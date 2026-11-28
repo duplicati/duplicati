@@ -35,7 +35,7 @@ namespace Duplicati.Service
         private readonly Action m_onStartedAction;
         private readonly Action<int?> m_onStoppedAction;
         private readonly Action<string, bool> m_reportMessage;
-        private readonly Action<System.Diagnostics.ProcessStartInfo> m_onBeforeFirstStart;
+        private readonly string[] m_secretArgs;
 
         private readonly object m_writelock = new object();
         private BlockingCollection<string> m_stdoutLines;
@@ -54,14 +54,19 @@ namespace Duplicati.Service
             Action onStartedAction = null,
             Action<int?> onStoppedAction = null,
             Action<string, bool> logMessage = null,
-            Action<System.Diagnostics.ProcessStartInfo> onBeforeFirstStart = null
+            string[] secretArgs = null
         )
         {
+            // Secret arguments, such as a password, are passed to an in-process run only, and are not logged.
+            // A spawned process would show them in its command line
+            if (secretArgs != null && secretArgs.Length > 0 && !inProcess)
+                throw new ArgumentException("Secret arguments can only be passed to an in-process run", nameof(secretArgs));
+
             m_inProcess = inProcess;
             m_onStartedAction = onStartedAction;
             m_onStoppedAction = onStoppedAction;
             m_reportMessage = logMessage;
-            m_onBeforeFirstStart = onBeforeFirstStart;
+            m_secretArgs = secretArgs ?? [];
             m_executable = executable;
             if (m_reportMessage == null)
                 m_reportMessage = (x, y) => Console.WriteLine(x);
@@ -83,16 +88,16 @@ namespace Duplicati.Service
             {
                 m_reportMessage(string.Format("Starting in-process {0} with cmd args {1}", m_executable, string.Join(Environment.NewLine, m_cmdargs ?? new string[0])), false);
 
-                m_onBeforeFirstStart?.Invoke(null);
                 m_onStartedAction?.Invoke();
 
                 var exitCode = 0;
                 if (!m_terminate && !m_softstop)
                 {
+                    var args = (m_cmdargs ?? []).Concat(m_secretArgs).ToArray();
                     if (m_executable == PackageHelper.NamedExecutable.Server)
-                        exitCode = Server.Program.Main(m_cmdargs ?? []);
+                        exitCode = Server.Program.Main(args);
                     else if (m_executable == PackageHelper.NamedExecutable.Agent)
-                        exitCode = Agent.Program.MainAsync(m_cmdargs ?? []).ConfigureAwait(false).GetAwaiter().GetResult();
+                        exitCode = Agent.Program.MainAsync(args).ConfigureAwait(false).GetAwaiter().GetResult();
                     else
                         throw new NotImplementedException($"In-process execution of {m_executable} is not implemented");
                 }
@@ -159,9 +164,6 @@ namespace Duplicati.Service
                         };
                         // The child reports the executable the user started, not itself
                         pr.Environment[PackageHelper.ENTRY_ASSEMBLY_ENV_NAME] = PackageHelper.EntryAssemblyName;
-
-                        if (firstRun && m_onBeforeFirstStart != null)
-                            m_onBeforeFirstStart(pr);
 
                         // Declare ourselves as the host, so the update helper can stop the respawn loop
                         pr.Environment[HostEnvironment.HostKindEnvName] = HostEnvironment.HostKindServiceWrapper;

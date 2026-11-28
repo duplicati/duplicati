@@ -226,15 +226,9 @@ namespace Duplicati.WindowsService
                             if (important || m_verbose_messages)
                                 m_eventLog.WriteEntry(msg);
                         },
-                        (startInfo) =>
-                        {
-                            // If we have a reset password, pass it to the server once
-                            if (!string.IsNullOrEmpty(resetPassword) && startInfo != null)
-                            {
-                                startInfo.EnvironmentVariables["DUPLICATI__WEBSERVICE_PASSWORD"] = resetPassword;
-                                resetPassword = null;
-                            }
-                        }
+                        // The reset password is given to the in-process server, which stores it,
+                        // and is not logged with the other arguments
+                        string.IsNullOrEmpty(resetPassword) ? null : ["--webservice-password=" + resetPassword]
                     );
                 }
         }
