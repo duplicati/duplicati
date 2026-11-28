@@ -135,6 +135,12 @@ public class Filesystem : IEndpointV1
                     res = plugin.GetEntries(path.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries));
                 }
             }
+            else if (OperatingSystem.IsWindows() && IsUncPathWithoutShare(path))
+            {
+                // The UI lists every parent of a path such as \\server\share\folder, but \\ and \\server\
+                // are not folders and cannot be listed
+                res = Enumerable.Empty<Dto.TreeNodeDto>();
+            }
             else
             {
                 res = ListFolderAsNodes(path, onlyFolders, showHidden);
@@ -197,6 +203,26 @@ public class Filesystem : IEndpointV1
         {
             throw new Exception($"Failed to process the path: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// Returns true if the path is a UNC path that stops before the share name, such as \\ or \\server\
+    /// </summary>
+    /// <param name="path">The Windows path to check</param>
+    /// <returns>True if the path names no share</returns>
+    public static bool IsUncPathWithoutShare(string path)
+    {
+        string rest;
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            rest = path.Substring(@"\\?\UNC\".Length);
+        else if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return false;
+        else if (path.StartsWith(@"\\", StringComparison.Ordinal))
+            rest = path.Substring(2);
+        else
+            return false;
+
+        return rest.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).Length < 2;
     }
 
     /// <summary>
