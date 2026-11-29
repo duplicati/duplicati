@@ -407,6 +407,8 @@ namespace Duplicati.Library.Main.Strings
         public static string DisablePartialDblockRecoveryShort { get { return LC.L("Disable partial dblock recovery"); } }
         public static string DisableReplaceMissingMetadataLong { get { return LC.L($"If metadata cannot be restored during the {"purge-broken-files"} command, Duplicati will recover the affected files by assigning replacement metadata to them, which means they lose their original permissions and timestamps, and may require uploading a new dblock file to store the replacement. Use this option to disable this behavior and remove the affected files instead."); } }
         public static string DisableReplaceMissingMetadataShort { get { return LC.L("Disable replacement of missing metadata"); } }
+        public static string AutoRecreateMissingDbLong { get { return LC.L($"When the local database is missing and the destination holds a backup, as after importing a backup configuration on another machine, a backup stops with an error about unknown remote files. Use this option to recreate the database from the destination first, as the {"repair"} command does, and then run the backup. A destination without a backup is backed up to as before."); } }
+        public static string AutoRecreateMissingDbShort { get { return LC.L("Recreate a missing local database before a backup"); } }
         public static string ReducedPurgeStatisticsLong { get { return LC.L("If this option is enabled, the purge-broken-files command will skip calculating the size of the removed files. This can speed up the operation on large datasets."); } }
         public static string ReducedPurgeStatisticsShort { get { return LC.L("Skip calculating removed file size"); } }
 
