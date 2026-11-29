@@ -1834,6 +1834,57 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A queued task is reported as finished once its result is stored, before its OnFinished
+    /// callback runs. The database must be free by then: a client that sees the task finished and
+    /// lists the files at once was refused with DatabaseLocked, as the lock was only released last.
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task TheDatabaseIsFreeWhenAQueuedTaskIsReportedFinished_Async()
+    {
+        File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "content");
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var backupId = await CreateBackupAsync(httpClient, "integration-passphrase").ConfigureAwait(false);
+
+            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
+            var tracker = (IDatabaseLockTracker)provider.GetService(typeof(IDatabaseLockTracker))!;
+            var queue = (IQueueRunnerService)provider.GetService(typeof(IQueueRunnerService))!;
+            var backup = connection.GetBackup(backupId)!;
+            var dbPath = Duplicati.Server.Runner.GetEffectiveDBPath(backup);
+
+            string? stateWhenFinished = null;
+            bool? databaseFree = null;
+            var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var task = Duplicati.Server.Runner.CreateTask(Duplicati.Server.Serialization.DuplicatiOperation.BackupOrSync, backup);
+            task.OnFinished = async ex =>
+            {
+                try
+                {
+                    stateWhenFinished = (await GetTaskStateAsync(httpClient, task.TaskID).ConfigureAwait(false)).Status;
+                    var held = tracker.TryAcquire(dbPath);
+                    databaseFree = held != null;
+                    if (held != null)
+                        await held.DisposeAsync().ConfigureAwait(false);
+                    finished.TrySetResult();
+                }
+                catch (Exception e)
+                {
+                    finished.TrySetException(e);
+                }
+            };
+
+            queue.AddTask(task);
+            await finished.Task.WaitAsync(TimeSpan.FromMinutes(2)).ConfigureAwait(false);
+
+            Assert.That(stateWhenFinished, Is.EqualTo("Completed"), "The task should be reported as finished when its OnFinished runs");
+            Assert.That(databaseFree, Is.True, "The database should be free once the task is reported as finished");
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// By default (--store-task-config=Auto) the task configuration is stored in an encrypted backup.
     /// A backup with a passphrase and no encryption-module is encrypted with the default module, so its
     /// configuration must be stored too.

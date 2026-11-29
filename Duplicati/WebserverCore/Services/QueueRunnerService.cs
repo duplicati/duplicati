@@ -165,6 +165,16 @@ public class QueueRunnerService(
 
             var result = await Runner.RunAsync(connection, eventPollNotify, notificationUpdateService, progressStateProviderService, applicationSettings, changeTracking, task, true).ConfigureAwait(false);
 
+            // The task is reported as finished as soon as its result is stored below, and a client
+            // may then use the database at once, so the lock is released first. Nothing after this
+            // uses the database of the task.
+            if (dbLock != null)
+            {
+                var released = dbLock;
+                dbLock = null;
+                await released.DisposeAsync().ConfigureAwait(false);
+            }
+
             // If the task is completed, don't call OnFinished again
             completed = true;
             AddTaskResult(new CachedTaskResult(task.TaskID, task.BackupID, task.TaskStarted, task.TaskFinished ?? DateTime.UtcNow, null, GetResultErrorMessage(result), TaskResultSummary.FromResults(result), task.Operation, false));
