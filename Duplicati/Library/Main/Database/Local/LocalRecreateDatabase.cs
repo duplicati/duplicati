@@ -642,17 +642,18 @@ namespace Duplicati.Library.Main.Database.Local
             // A blocklist is done once every blockset that uses it has the blocklist block, with its size, in the Block table:
             // its blocks and blockset entries are then in place, and processing it again adds nothing.
             // The others stay pending, as a later volume may hold the blocklist block.
+            // BlocklistHash has no index on Hash, so the unfinished blocklists are collected in one pass:
+            // looking them up per pending row read the whole table for each row.
             var str_fullBlockListBlockCount = Library.Utility.Utility.FormatInvariantValue(blocksize / hashsize);
             var str_blocksize = Library.Utility.Utility.FormatInvariantValue(blocksize);
             var str_hashsize = Library.Utility.Utility.FormatInvariantValue(hashsize);
             await cmd.ExecuteNonQueryAsync($@"
                 DELETE FROM ""{m_temppendingblocklist}""
-                WHERE NOT EXISTS (
-                    SELECT 1
+                WHERE ""BlockListHash"" NOT IN (
+                    SELECT ""A"".""Hash""
                     FROM ""BlocklistHash"" ""A""
                     WHERE
-                        ""A"".""Hash"" = ""{m_temppendingblocklist}"".""BlockListHash""
-                        AND NOT EXISTS (
+                        NOT EXISTS (
                             SELECT 1
                             FROM
                                 ""Blockset"" ""B"",
