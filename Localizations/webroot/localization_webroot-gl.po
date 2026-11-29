@@ -1,10 +1,10 @@
 # Translators:
-# Miguel Anxo Bouzada <mbouzada@gmail.com>, 2019
+# Miguel Anxo Bouzada <mbouzada@gmail.com>, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Miguel Anxo Bouzada <mbouzada@gmail.com>, 2019\n"
+"Last-Translator: Miguel Anxo Bouzada <mbouzada@gmail.com>, 2026\n"
 "Language-Team: Galician (https://app.transifex.com/duplicati/teams/67655/gl/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -19,12 +19,12 @@ msgstr "- escolla unha opción -"
 msgid "...loading..."
 msgstr "...cargando..."
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "ID de acceso do AWS"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "Chave de acceso do AWS"
@@ -33,7 +33,7 @@ msgstr "Chave de acceso do AWS"
 msgid "AWS IAM Policy"
 msgstr "Política de IAM do AWS"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "Sobre"
 
@@ -41,7 +41,7 @@ msgstr "Sobre"
 msgid "About {{appname}}"
 msgstr "Sobre {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Chave de acceso"
 
@@ -53,7 +53,7 @@ msgstr "Acceso denegado"
 msgid "Access to user interface"
 msgstr "Acceso á interface do usuario"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Nome da conta"
@@ -62,7 +62,7 @@ msgstr "Nome da conta"
 msgid "Add a new backup"
 msgstr "Engadir unha nova copia de seguranza"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Engadir unha ruta directamente"
 
@@ -70,15 +70,15 @@ msgstr "Engadir unha ruta directamente"
 msgid "Add advanced option"
 msgstr "Engadir unha opción avanzada"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Engadir unha copia de seguranza"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Engadir un filtro"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Engadir unha ruta"
 
@@ -86,8 +86,8 @@ msgstr "Engadir unha ruta"
 msgid "Added"
 msgstr "Engadido"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "Axustar o nome do contedor?"
 
@@ -95,7 +95,7 @@ msgstr "Axustar o nome do contedor?"
 msgid "Advanced Options"
 msgstr "Opcións avanzadas"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Opcións avanzadas"
@@ -104,7 +104,7 @@ msgstr "Opcións avanzadas"
 msgid "Advanced:"
 msgstr "Avanzado:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Todas as máquinas Hyper-V"
 
@@ -127,7 +127,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Permitir o acceso remoto (require reiniciar) "
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "Días permitidos"
 
@@ -143,7 +143,7 @@ msgstr ""
 "Atopouse un ficheiro existente na nova localización\n"
 "Confirma que quere que a base de datos apunte a un ficheiro existente?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -167,8 +167,8 @@ msgstr "Aplicativos"
 msgid "As Command-line"
 msgstr "Como liña de ordes"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -190,7 +190,7 @@ msgstr "Contrasinal de autenticación"
 msgid "Authentication username"
 msgstr "Nome de usuario de autenticación"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Frase de paso xerada automaticamente"
 
@@ -198,36 +198,40 @@ msgstr "Frase de paso xerada automaticamente"
 msgid "B2 Application Key"
 msgstr "Chave do aplicativo de B2"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "ID da conta de B2 Cloud Storage"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "Chave do aplicativo de B2 Cloud Storage"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Volver"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "Módulos da infraestrutura:"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Completouse a copia de seguranza!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Destino da copia de seguranza"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Localización da copia de seguranza"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Preservación da copia de seguranza"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Copia de seguranza:"
 
@@ -239,7 +243,7 @@ msgstr "Beta"
 msgid "Broken access"
 msgstr "Acceso crebado"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Navegar"
 
@@ -251,14 +255,14 @@ msgstr "Navegador predeterminado"
 msgid "Bucket create location"
 msgstr "Localización de creación do contedor"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -289,26 +293,26 @@ msgstr "Ficheiros da memoria caché"
 msgid "Canary"
 msgstr "Experimental e inestábel (Canary)"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -344,7 +348,7 @@ msgstr "Para comezar, escolla o tipo de almacenamento"
 msgid "Click the AuthID link to create an AuthID"
 msgstr "Prema na ligazón AuthID para crear unha AuthID"
 
-#: index.html:148 index.html:199
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "Prema para estabelecer as opcións de velocidade"
 
@@ -356,7 +360,11 @@ msgstr "Fase de compactación"
 msgid "Compact now"
 msgstr "Compactar agora "
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "Módulós de compresión:"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Computador"
 
@@ -378,7 +386,7 @@ msgstr "Configurar unha nova copia de seguranza"
 msgid "Confirm delete"
 msgstr "Confirmar a eliminación"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Requirese a confirmación"
 
@@ -386,11 +394,11 @@ msgstr "Requirese a confirmación"
 msgid "Connect"
 msgstr "Conectar"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Conectar agora"
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "Perdeuse a conexión"
 
@@ -399,7 +407,7 @@ msgstr "Perdeuse a conexión"
 msgid "Connection worked!"
 msgstr "Funcionou a conexión!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Nome do contedor"
@@ -408,11 +416,11 @@ msgstr "Nome do contedor"
 msgid "Container region"
 msgstr "Rexión do contedor"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Continuar"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Continuar sen cifrado"
 
@@ -424,7 +432,7 @@ msgstr "Copiado!"
 msgid "Copy"
 msgstr "Copia"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Copiar o URL de destino no portapapeis"
 
@@ -432,7 +440,7 @@ msgstr "Copiar o URL de destino no portapapeis"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Produciuse un fallo ao copiar. Copie o URL manualmente"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Opcións principais "
 
@@ -452,11 +460,11 @@ msgstr "Crear un cartafol?"
 msgid "Created new limited user"
 msgstr "Creouse un novo usuario limitado"
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "Acción en proceso:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Ficheiro actual:"
 
@@ -472,7 +480,7 @@ msgstr "Punto final S3 personailzado"
 msgid "Custom authentication url"
 msgstr "URL personalizada de autenticación"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Preservación personalizada de copias de seguranza"
 
@@ -480,7 +488,7 @@ msgstr "Preservación personalizada de copias de seguranza"
 msgid "Custom region for creating buckets"
 msgstr "Región personalizada de creación de contedores"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Días"
 
@@ -512,7 +520,7 @@ msgstr "Fase de eliminación (Versións antigas da copia de seguranza) "
 msgid "Delete backup"
 msgstr "Eliminar a copia de seguranza"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Eliminar as copias de seguranza de máis de "
 
@@ -545,7 +553,7 @@ msgstr "Versións eliminadas"
 msgid "Deleted files"
 msgstr "Ficheiros eliminados"
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Descrición (opcional)"
 
@@ -557,11 +565,11 @@ msgstr "Descrición:"
 msgid "Desktop"
 msgstr "Escritorio"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Destino"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16

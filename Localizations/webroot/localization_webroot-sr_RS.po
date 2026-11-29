@@ -1,12 +1,12 @@
 # Translators:
 # Stefan Kostic <reddevilserbia@gmail.com>, 2017
 # Milan Marinković <xaoc994@gmail.com>, 2017
-# Zoran Tasić <sagitarion.tasic@gmail.com>, 2023
+# Zoran Tasić <sagitarion.tasic@gmail.com>, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Zoran Tasić <sagitarion.tasic@gmail.com>, 2023\n"
+"Last-Translator: Zoran Tasić <sagitarion.tasic@gmail.com>, 2026\n"
 "Language-Team: Serbian (Serbia) (https://app.transifex.com/duplicati/teams/67655/sr_RS/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -21,18 +21,18 @@ msgstr "- odaberite opciju -"
 msgid "...loading..."
 msgstr "...učitavanje..."
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "API ključ"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS Access ID"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS Access Key"
@@ -41,7 +41,7 @@ msgstr "AWS Access Key"
 msgid "AWS IAM Policy"
 msgstr "AWS IAM Policy"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "O nama"
 
@@ -49,7 +49,7 @@ msgstr "O nama"
 msgid "About {{appname}}"
 msgstr "O aplikaciji {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Pristupni ključ - access key"
 
@@ -65,7 +65,7 @@ msgstr "Dozvola za pristup"
 msgid "Access to user interface"
 msgstr "Pristup korisničkom interfejsu"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Korisničko ime"
@@ -74,7 +74,7 @@ msgstr "Korisničko ime"
 msgid "Add a new backup"
 msgstr "Dodaj novu rezervnu kopiju"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Dodajte direktno putanju"
 
@@ -82,15 +82,15 @@ msgstr "Dodajte direktno putanju"
 msgid "Add advanced option"
 msgstr "Dodaj naprednu opciju"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Dodaj rezervnu kopiju"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Dodaj filter"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Dodaj putanju"
 
@@ -98,8 +98,8 @@ msgstr "Dodaj putanju"
 msgid "Added"
 msgstr "Dodato"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "Prilagodi ime segment-a?"
 
@@ -107,7 +107,7 @@ msgstr "Prilagodi ime segment-a?"
 msgid "Advanced Options"
 msgstr "Napredne opcije"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Napredne opcije"
@@ -116,7 +116,7 @@ msgstr "Napredne opcije"
 msgid "Advanced:"
 msgstr "Napredno:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Sve Hyper-V mašine"
 
@@ -138,7 +138,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Dozvoli udaljeni pristup (zahteva restartovanje)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "Dozvoljeni dani"
 
@@ -154,7 +154,7 @@ msgstr ""
 "Postojeća datoteka je pronađena na novoj lokaciji\n"
 "Da li ste sigurni da želite da baza podataka ukazuje na postojeću datoteku?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -178,8 +178,8 @@ msgstr "Aplikacije"
 msgid "As Command-line"
 msgstr "Kao komandna linija"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -189,7 +189,7 @@ msgstr "Kao komandna linija"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Metoda autentifikacije"
 
@@ -209,7 +209,7 @@ msgstr "Lozinka za autentifikaciju"
 msgid "Authentication username"
 msgstr "Korisničko ime za autentifikaciju"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Automatski generisana pristupna lozinka"
 
@@ -221,7 +221,7 @@ msgstr "B2 ID aplikacije"
 msgid "B2 Application Key"
 msgstr "B2 aplikacioni ključ"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "B2 ID naloga za skladište u oblaku"
 
@@ -229,32 +229,36 @@ msgstr "B2 ID naloga za skladište u oblaku"
 msgid "B2 Cloud Storage Application ID"
 msgstr "B2 ID aplikacije za skladište u oblaku"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "B2 ključ aplikacije za skladište u oblaku"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Nazad"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "Moduli u pozadini:"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Rezervna kopija je završena!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Odredište rezervne kopije"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Lokacija rezervne kopije"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Čuvanje rezervne kopije"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Rezervna kopija:"
 
@@ -266,7 +270,7 @@ msgstr "Beta"
 msgid "Broken access"
 msgstr "Neispravan pristup"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Pregledaj"
 
@@ -278,14 +282,14 @@ msgstr "Podrazumvani pretraživač"
 msgid "Bucket create location"
 msgstr "Segment kreira lokaciju"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -298,11 +302,11 @@ msgstr "Ime segmenta"
 msgid "Bucket storage class"
 msgstr "Klasa skladištenja segment-a"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "Pravljnje liste fajlova za vraćanje ..."
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "Pravljenje delimične privremene baze podataka ..."
 
@@ -338,26 +342,26 @@ msgstr "Keš fajlovi"
 msgid "Canary"
 msgstr "Canary"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -397,7 +401,7 @@ msgstr "Izaberite tip skladištenja da biste započeli"
 msgid "Click the AuthID link to create an AuthID"
 msgstr "Kliknite na vezu AuthID da biste kreirali AuthID"
 
-#: index.html:148 index.html:199
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "Kliknite da biste podesili opcije prigušivanja funkcije"
 
@@ -417,7 +421,7 @@ msgstr "Faza sažimanja"
 msgid "Compact now"
 msgstr "Sažmi sada"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "Sažimanje udaljenih podataka ..."
 
@@ -425,15 +429,19 @@ msgstr "Sažimanje udaljenih podataka ..."
 msgid "Complete log"
 msgstr "Kompletiram dnevnik"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "Kompletiranje rezervne kopije"
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "Kompletiranje prethodne rezervne kopije"
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "Moduli za kompresiju:"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Računar"
 
@@ -463,7 +471,7 @@ msgstr "Potvrdite pristupnu frazu lozinke za šifrovanje"
 msgid "Confirm passphrase"
 msgstr "Potvrdite pristupnu frazu lozinke"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Neophodna potvrda"
 
@@ -471,15 +479,15 @@ msgstr "Neophodna potvrda"
 msgid "Connect"
 msgstr "Poveži"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Poveži odmah"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "Povezivanje na server …"
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "Veza izgubljena"
 
@@ -488,7 +496,7 @@ msgstr "Veza izgubljena"
 msgid "Connection worked!"
 msgstr "Veza je radila!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Naziv kontejnera"
@@ -497,11 +505,11 @@ msgstr "Naziv kontejnera"
 msgid "Container region"
 msgstr "Region kontejnera"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Nastavi"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Nastavi bez šifrovanja"
 
@@ -513,7 +521,7 @@ msgstr "Prekopirano!"
 msgid "Copy"
 msgstr "Kopiraj"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Kopiraj odredišni URL u privremenu memoriju"
 
@@ -521,7 +529,7 @@ msgstr "Kopiraj odredišni URL u privremenu memoriju"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Kopiranje nije uspelo. Molimo ručno kopirajte URL"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Osnovne opcije"
 
@@ -545,7 +553,7 @@ msgstr "Napraviti fasciklu?"
 msgid "Created new limited user"
 msgstr "Napravljen novi korisnik sa ograničenjima"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "Kreira se izveštaj o greškama ..."
 
@@ -553,19 +561,19 @@ msgstr "Kreira se izveštaj o greškama ..."
 msgid "Creating new user with limited access …"
 msgstr "Pravljenje novog korisnika sa ograničenim pristupom …"
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "Pravljenje ciljnih foldera ..."
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "Pravljenje privremene rezervne kopije …"
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "Trenutna akcija:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Trenutni fajl:"
 
@@ -577,7 +585,7 @@ msgstr "Trenutna verzija je {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Prilagođena krajnja tačka S3"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Prilagođeni satelit"
 
@@ -589,7 +597,7 @@ msgstr "Prilagođeni satelit ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "Prilagođeni URL za autentifikaciju"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Prilagođeno zadržavanje rezervne kopije"
 
@@ -601,7 +609,7 @@ msgstr "Prilagođeni region za pravljenje segmenata"
 msgid "Database …"
 msgstr "Baza podataka ..."
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Dana"
 
@@ -633,7 +641,7 @@ msgstr "Faza brisanja (stare verzije rezervne kopije)"
 msgid "Delete backup"
 msgstr "Obriši backup"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Izbrisati rezervne kopije koje su starije od"
 
@@ -670,15 +678,15 @@ msgstr "Izbrisane verzije"
 msgid "Deleted files"
 msgstr "Izbrisani fajlovi"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "Brisanje udaljenih fajlova …"
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "Brisanje neželjenih fajlova …"
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Opis (opciono)"
 
@@ -690,11 +698,11 @@ msgstr "Opis:"
 msgid "Desktop"
 msgstr "Radna površina"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Odredište"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -706,12 +714,12 @@ msgstr "Putanja odredišta"
 msgid "Disabled"
 msgstr "Onemogućeno"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "Odbaci"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "Odbaci sve"
 
@@ -731,8 +739,8 @@ msgstr "Da li zaista želiš da obrišeš lokalnu bazu podataka za: {{name}}"
 msgid "Done"
 msgstr "Završi"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "Preuzmi"
 
@@ -740,11 +748,11 @@ msgstr "Preuzmi"
 msgid "Downloaded files"
 msgstr "Preuzeti fajlovi"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "Preuzimanje fajlova …"
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "Preuzimanje ažuriranja…"
 
@@ -752,11 +760,11 @@ msgstr "Preuzimanje ažuriranja…"
 msgid "Duplicate option {{opt}}"
 msgstr "Duplikat opcije {{opt}}"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "Duplicati veb sajt"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "Duplicati forum"
 
@@ -790,12 +798,12 @@ msgstr ""
 "Kada brišete rezervnu kopiju, takođe možete izbrisati lokalnu bazu podataka bez uticaja na mogućnost vraćanja udaljenih fajlova.\n"
 "Ako koristite lokalnu bazu podataka za rezervne kopije sa komandne linije, trebalo bi da zadržite bazu podataka."
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "Izmeni kao listu"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "Izmeni kao tekst"
@@ -808,16 +816,20 @@ msgstr "Izmeni ..."
 msgid "Encrypt file"
 msgstr "Šifrujte fajl"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "Šifrovanje"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "Šifrovanje promenjeno"
 
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "Moduli za šifrovanje:"
+
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "Šifrovanje pristupne fraze"
@@ -837,7 +849,7 @@ msgstr "Kraj"
 msgid "Enter URL"
 msgstr "Unesi URL"
 
-#: templates/addoredit.html:341
+#: templates/addoredit.html:339
 msgid ""
 "Enter a retention strategy manually. Placeholders are D/W/Y for "
 "days/weeks/years and U for unlimited. The syntax is: 7D:1D,4W:1W,36M:1M. "
@@ -863,11 +875,11 @@ msgstr "Unesite detalje konfiguracije"
 msgid "Enter encryption passphrase"
 msgstr "Unesite frazu lozinke enkripcije"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "Ovde unesite izraz"
 
-#: templates/restore.html:90
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "Unesite odredišnu putanju"
 
@@ -883,25 +895,26 @@ msgstr "Unesite odredišnu putanju"
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "Greška"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "Greška!"
 
@@ -913,7 +926,7 @@ msgstr "Greške i rušenja"
 msgid "Examined"
 msgstr "Ispitano"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "Izuzmi"
 
@@ -989,7 +1002,7 @@ msgstr "Spoljašnja veza"
 msgid "FTP (Alternative)"
 msgstr "FTP (Alternativno)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "Pravljenje privremene baze podataka nije uspelo: {{message}}"
 
@@ -1004,8 +1017,8 @@ msgstr "Neuspelo povezivanje:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1022,15 +1035,15 @@ msgstr "Brisanje nije uspelo:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "Nije uspelo preuzimanje informacija o putanji: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "Pronalaženje rezervne kopije nije uspelo:"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "Čitanje podrazumevanih rezervnih kopija nije uspelo:"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "Vraćanje fajlova nije uspelo: {{message}}"
 
@@ -1047,11 +1060,11 @@ msgstr "Preuzimanje informacija o putanji …"
 msgid "File"
 msgstr "Fajl"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "Fajlovi veći od:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "Filteri"
 
@@ -1059,7 +1072,7 @@ msgstr "Filteri"
 msgid "Finished!"
 msgstr "Završeno!"
 
-#: scripts/controllers/AppController.js:191
+#: scripts/controllers/AppController.js:211
 msgid "First run setup"
 msgstr "Podešavanje za prvo pokretanje"
 
@@ -1069,10 +1082,10 @@ msgstr "Fascikla"
 
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "Putanja do fascikle"
 
@@ -1092,20 +1105,20 @@ msgstr "GBajt/s"
 msgid "GCS Project ID"
 msgstr "GCS ID projekta"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "Generalno"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "Opšta podešavanja rezervnih kopija"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "Generalne opcije"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "Generiši"
 
@@ -1113,7 +1126,7 @@ msgstr "Generiši"
 msgid "Getting file versions …"
 msgstr "Dohvatanje verzija fajla ..."
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "Grupna e-pošta"
 
@@ -1121,11 +1134,11 @@ msgstr "Grupna e-pošta"
 msgid "Hidden files"
 msgstr "Skriveni fajlovi"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "Sakrij"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "Glavna"
 
@@ -1138,7 +1151,7 @@ msgstr "Imena hostova"
 msgid "Hours"
 msgstr "Sati"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "Kako želite da rukujete postojećim fajlovima?"
 
@@ -1150,17 +1163,17 @@ msgstr "Hyper-V mašina"
 msgid "Hyper-V Machines"
 msgstr "Hyper-V mašine"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "ID:"
 
-#: templates/addoredit.html:261
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr ""
 "Ako je neki datum propušten, posao će biti pokrenut što je pre moguće."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
@@ -1168,7 +1181,7 @@ msgstr ""
 "Ako se pronađe bar jedna novija rezervna kopija, sve rezervne kopije starije"
 " od ovog datuma se brišu."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1184,7 +1197,7 @@ msgstr "Ako ne unesete API ključ, potrebno je ime zakupca"
 msgid "Import"
 msgstr "Uvoz"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "Uvezite odredišnu URL adresu"
 
@@ -1226,13 +1239,13 @@ msgstr ""
 msgid "Information"
 msgstr "Informacije"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "Nevažeće vreme zadržavanja"
 
-#: scripts/services/EditUriBuiltins.js:1086
+#: scripts/services/EditUriBuiltins.js:1087
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1248,11 +1261,11 @@ msgstr "KBajt"
 msgid "KByte/s"
 msgstr "KBajt/s"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "Čuvajte određeni broj rezervnih kopija"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "Čuvajte sve rezervne kopije"
 
@@ -1290,11 +1303,11 @@ msgstr "Biblioteke"
 msgid "Listing backup dates …"
 msgstr "Navođenje datuma rezervnih kopija …"
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:70
 msgid "Listing remote files for purge …"
 msgstr "Lista udaljenih fajlova za čišćenje …"
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "Lista udaljenih fajlova ..."
 
@@ -1315,7 +1328,7 @@ msgstr "Učitajte odredište iz izvezenog posla ili dobavljača skladišta"
 msgid "Load older data"
 msgstr "Učitaj starije podatke"
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
@@ -1351,7 +1364,7 @@ msgstr "Podaci evidencije za <b>{{Backup.Backup.Name}}</b>"
 msgid "Log data from the server"
 msgstr "Evidentirajte podatke sa servera"
 
-#: index.html:226
+#: index.html:217
 msgid "Log out"
 msgstr "Odjavi se"
 
@@ -1367,7 +1380,7 @@ msgstr "MBajt/s"
 msgid "Maintenance"
 msgstr "Održavanje"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "Ručno unesite putanju"
 
@@ -1379,8 +1392,8 @@ msgstr "Maksimalna brzina preuzimanja"
 msgid "Max upload speed"
 msgstr "Maksimalna brzina otpremanja"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "Meni"
@@ -1390,15 +1403,15 @@ msgstr "Meni"
 msgid "Minutes"
 msgstr "Minute"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "Missing name"
 msgstr "Nedostaje naziv"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "Missing passphrase"
 msgstr "Nedostaje fraza lozinke"
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "Missing sources"
 msgstr "Nedostaju izvori"
 
@@ -1410,7 +1423,7 @@ msgstr "Modifikovano"
 msgid "Mon"
 msgstr "Pon"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "Meseci"
 
@@ -1430,7 +1443,7 @@ msgstr "Moji dokumenti"
 msgid "My Music"
 msgstr "Moja muzika"
 
-#: templates/addoredit.html:40
+#: templates/addoredit.html:38
 msgid "My Photos"
 msgstr "Moje fotografije"
 
@@ -1438,7 +1451,7 @@ msgstr "Moje fotografije"
 msgid "My Pictures"
 msgstr "Moje slike"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "Naziv"
 
@@ -1454,44 +1467,44 @@ msgstr ""
 "Novo korisničko ime je {{user}}.\n"
 "Ažurirani akreditivi za korišćenje novog korisnika sa ograničenjem"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "Sledeće"
 
-#: templates/home.html:99
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "Sledeće zakazano pokretanje:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "Sledeći zakazan zadatak:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "Sledeći zadatak:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "Sledeći put"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "Ne"
@@ -1511,7 +1524,7 @@ msgid "No editor found for the &quot;{{backend}}&quot; storage type"
 msgstr ""
 "Nije pronađen nijedan uređivač za &quot;{{backend}}&quot; tip skladištenja"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "Bez šifrovanja"
 
@@ -1527,11 +1540,11 @@ msgstr "Nema stavki za vraćanje, izaberite jednu ili više stavki"
 msgid "No passphrase entered"
 msgstr "Lozinka nije uneta"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "Nema zakazanih zadataka"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "Pristupna fraza koja se ne podudara"
 
@@ -1543,27 +1556,27 @@ msgstr "Ništa / onemogućeno"
 msgid "Not using encryption"
 msgstr "Ne koristi šifrovanje"
 
-#: templates/addoredit.html:330
+#: templates/addoredit.html:328
 msgid "Nothing will be deleted. The backup size will grow with each change."
 msgstr ""
 "Ništa neće biti izbrisano. Veličina rezervne kopije će rasti sa svakom "
 "promenom."
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "U redu"
 
-#: templates/addoredit.html:348
+#: templates/addoredit.html:346
 msgid ""
 "Once there are more backups than the specified number, the oldest backups "
 "are deleted."
@@ -1595,20 +1608,20 @@ msgstr "Operacija"
 msgid "Operations:"
 msgstr "Operacije:"
 
-#: templates/backends/file.html:34
+#: templates/backends/file.html:32
 msgid "Optional authentication password"
 msgstr "Opciona lozinka za autentifikaciju"
 
-#: templates/backends/file.html:30
+#: templates/backends/file.html:28
 msgid "Optional authentication username"
 msgstr "Opciono korisničko ime za autentifikaciju"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "Opcije"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "Originalna lokacija"
 
@@ -1616,7 +1629,7 @@ msgstr "Originalna lokacija"
 msgid "Others"
 msgstr "Ostalo"
 
-#: templates/addoredit.html:334
+#: templates/addoredit.html:332
 msgid ""
 "Over time backups will be deleted automatically. There will remain one "
 "backup for each of the last 7 days, each of the last 4 weeks, each of the "
@@ -1627,12 +1640,12 @@ msgstr ""
 " svaku od poslednjih 12 meseci. Uvek će biti najmanje jedna preostala "
 "rezervna kopija."
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "Prepiši"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Lozinka"
 
@@ -1640,11 +1653,11 @@ msgstr "Lozinka"
 msgid "Passphrase (if encrypted)"
 msgstr "Lozinka (ako je šifrovano)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "Lozinka promenjena"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "Lozinke se ne poklapaju"
 
@@ -1652,7 +1665,7 @@ msgstr "Lozinke se ne poklapaju"
 msgid "Passphrases do not match"
 msgstr "Pristupne fraze se ne podudaraju"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -1661,12 +1674,12 @@ msgstr "Pristupne fraze se ne podudaraju"
 msgid "Password"
 msgstr "Lozinka"
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Patching files with local blocks …"
 msgstr "Zakrpa fajlova sa lokalnim blokovima …"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "Putanja"
 
@@ -1694,15 +1707,15 @@ msgstr "Pauza"
 msgid "Pause after startup or hibernation"
 msgstr "Pauziraj nakon pokretanja ili hibernacije"
 
-#: scripts/controllers/AppController.js:56
+#: scripts/controllers/AppController.js:87
 msgid "Pause options"
 msgstr "Opcije pauze"
 
-#: templates/restore.html:123
+#: templates/restore.html:126
 msgid "Permissions"
 msgstr "Dozvole"
 
-#: templates/restore.html:85
+#: templates/restore.html:83
 msgid "Pick location"
 msgstr "Izaberite lokaciju"
 
@@ -1719,13 +1732,13 @@ msgstr "Port"
 msgid "Prevent tray icon automatic log-in"
 msgstr "Sprečite automatsko prijavljivanje ikonom na traci"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "Prethodno"
 
-#: templates/home.html:115
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "Napredak:"
 
@@ -1741,15 +1754,15 @@ msgstr "Vlasnički"
 msgid "Purge Phase"
 msgstr "Faza čišćenja"
 
-#: scripts/services/ServerStatus.js:71
+#: scripts/services/ServerStatus.js:73
 msgid "Purging files complete!"
 msgstr "Čišćenje fajlova je završeno!"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:71
 msgid "Purging files …"
 msgstr "Čišćenje fajlova …"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:53
 msgid "Rebuilding local database …"
 msgstr "Ponovno kreiranje lokalne baze podataka …"
 
@@ -1761,7 +1774,7 @@ msgstr "Ponovo kreirajte (izbrišite i popravite)"
 msgid "Recreate Database Phase"
 msgstr "Ponovo kreirajte fazu baze podataka"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Recreating database …"
 msgstr "Ponovo kreiranje baze podataka …"
 
@@ -1773,7 +1786,7 @@ msgstr "Registrovanje privremene rezervne kopije …"
 msgid "Relative paths not allowed"
 msgstr "Relativne putanje nisu dozvoljene"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "Učitaj ponovo"
 
@@ -1781,11 +1794,11 @@ msgstr "Učitaj ponovo"
 msgid "Remote"
 msgstr "Udaljeno"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1346
 msgid "Remote Path"
 msgstr "Udaljena putanja"
 
-#: scripts/services/EditUriBuiltins.js:1344
+#: scripts/services/EditUriBuiltins.js:1345
 msgid "Remote Repository"
 msgstr "Udaljeno spremište"
 
@@ -1797,11 +1810,11 @@ msgstr "Udaljena putanja"
 msgid "Remote repository"
 msgstr "Udaljeno spremište"
 
-#: templates/addoredit.html:307
+#: templates/addoredit.html:305
 msgid "Remote volume size"
 msgstr "Veličina udljenog volumena"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "Ukloni"
 
@@ -1821,11 +1834,7 @@ msgstr "Popravi"
 msgid "Repair Phase"
 msgstr "Popravi fazu"
 
-#: scripts/services/ServerStatus.js:62
-msgid "Repairing database …"
-msgstr "Popravljanje baze podataka …"
-
-#: templates/addoredit.html:62
+#: templates/addoredit.html:60
 msgid "Repeat Passphrase"
 msgstr "Ponovite lozinku"
 
@@ -1837,15 +1846,15 @@ msgstr "Izveštavanje:"
 msgid "Reset"
 msgstr "Resetovanje"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "Vrati"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Restore complete!"
 msgstr "Vraćanje je završeno!"
 
-#: templates/restore.html:45
+#: templates/restore.html:43
 msgid "Restore files"
 msgstr "Vrati fajlove"
 
@@ -1853,7 +1862,7 @@ msgstr "Vrati fajlove"
 msgid "Restore files …"
 msgstr "Vraćanje fajlova ..."
 
-#: templates/restore.html:48
+#: templates/restore.html:46
 msgid "Restore from"
 msgstr "Vrati iz"
 
@@ -1861,12 +1870,12 @@ msgstr "Vrati iz"
 msgid "Restore from backup configuration"
 msgstr "Vrati iz podešavanja rezervne kopije"
 
-#: templates/restore.html:24 templates/restore.html:39
-#: templates/restore.html:76 templates/restoredirect.html:24
+#: templates/restore.html:22 templates/restore.html:37
+#: templates/restore.html:74 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Vrati opcije"
 
-#: templates/restore.html:126
+#: templates/restore.html:129
 msgid "Restore read/write permissions"
 msgstr "Vrati dozvole za čitanje i upis"
 
@@ -1882,12 +1891,12 @@ msgstr "Vraćene fascikle"
 msgid "Restored Symlinks"
 msgstr "Vraćeni Symlinks"
 
-#: scripts/controllers/RestoreController.js:385
-#: scripts/controllers/RestoreController.js:407
+#: scripts/controllers/RestoreController.js:391
+#: scripts/controllers/RestoreController.js:413
 msgid "Restoring files …"
 msgstr "Vraćanje fajlova ..."
 
-#: index.html:217
+#: index.html:208
 msgid "Resume"
 msgstr "Nastavi"
 
@@ -1895,7 +1904,7 @@ msgstr "Nastavi"
 msgid "Rewritten File Lists"
 msgstr "Prepisane liste fajlova"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "Izvrši ponovo svaki"
 
@@ -1907,7 +1916,7 @@ msgstr "Izvrši sad"
 msgid "Running commandline entry"
 msgstr "Izvrši unos komandne linije"
 
-#: index.html:172
+#: index.html:163
 msgid "Running task:"
 msgstr "Izvršavanje zadatka:"
 
@@ -1931,7 +1940,7 @@ msgstr "Sub"
 msgid "Satellite"
 msgstr "Satelit"
 
-#: templates/addoredit.html:410 templates/localdatabase.html:29
+#: templates/addoredit.html:408 templates/localdatabase.html:29
 msgid "Save"
 msgstr "Sačuvaj"
 
@@ -1939,7 +1948,7 @@ msgstr "Sačuvaj"
 msgid "Save and repair"
 msgstr "Sačuvaj i popravi"
 
-#: templates/restore.html:118
+#: templates/restore.html:121
 msgid "Save different versions with timestamp in file name"
 msgstr "Sačuvaj drugu verziju sa vremenom u nazivu fajla"
 
@@ -1947,23 +1956,23 @@ msgstr "Sačuvaj drugu verziju sa vremenom u nazivu fajla"
 msgid "Save immediately"
 msgstr "Sačuvaj odmah"
 
-#: scripts/services/ServerStatus.js:54
+#: scripts/services/ServerStatus.js:57
 msgid "Scanning existing files …"
 msgstr "Skeniranje postojećih fajlova …"
 
-#: scripts/services/ServerStatus.js:55
+#: scripts/services/ServerStatus.js:58
 msgid "Scanning for local blocks …"
 msgstr "Skeniranje lokalnih blokova ..."
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "Raspored"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "Pretraga"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "Pretraga fajlova"
 
@@ -1975,7 +1984,7 @@ msgstr "Sekunde"
 msgid "Select a log level and see messages as they happen:"
 msgstr "Izaberite nivo dnevnika i pogledajte poruke kako se dešavaju:"
 
-#: templates/restore.html:23 templates/restore.html:38
+#: templates/restore.html:21 templates/restore.html:36
 #: templates/restoredirect.html:23
 msgid "Select files"
 msgstr "Izaberite fajlove"
@@ -1997,28 +2006,28 @@ msgstr "Ime servera ili IP adresa"
 msgid "Server is currently paused,"
 msgstr "Server je trenutno pauziran,"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr "Server je trenutno pauziran, da li želite da nastavite odmah?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "Server je pauziran"
 
-#: templates/about.html:71
+#: templates/about.html:73
 msgid "Server state properties"
 msgstr "Opcije stanja servera"
 
-#: index.html:220 templates/settings.html:2
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "Podešavanja"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "Prikaži"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "Prikaži napredni editor"
 
@@ -2030,11 +2039,11 @@ msgstr "Prikaži dnevnik"
 msgid "Show log …"
 msgstr "Prikazujem dnevnik ..."
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "Prikazujem izled stabla"
 
-#: templates/addoredit.html:326
+#: templates/addoredit.html:324
 msgid "Smart backup retention"
 msgstr "Pametno čuvanje rezervne kopije"
 
@@ -2053,7 +2062,7 @@ msgstr ""
 "Neki S3 provajderi mogu biti kompatibilni samo sa određenom bibliotekom "
 "klijenata"
 
-#: templates/addoredit.html:26
+#: templates/addoredit.html:24
 msgid "Source Data"
 msgstr "Izvorni podaci"
 
@@ -2061,15 +2070,15 @@ msgstr "Izvorni podaci"
 msgid "Source Files"
 msgstr "Izvorni fajlovi"
 
-#: scripts/directives/sourceFolderPicker.js:588 templates/addoredit.html:124
+#: scripts/directives/sourceFolderPicker.js:597 templates/addoredit.html:122
 msgid "Source data"
 msgstr "Izvorni podaci"
 
-#: templates/addoredit.html:149
+#: templates/addoredit.html:147
 msgid "Source folders"
 msgstr "Izvorne fascikle"
 
-#: templates/home.html:104
+#: templates/home.html:106
 msgid "Source:"
 msgstr "Izvor:"
 
@@ -2092,37 +2101,37 @@ msgstr "Standardni protokoli"
 msgid "Start"
 msgstr "Start"
 
-#: scripts/services/ServerStatus.js:36
+#: scripts/services/ServerStatus.js:38
 msgid "Starting backup …"
 msgstr "Startujem rezervnu kopiju ..."
 
-#: scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:52
 msgid "Starting restore …"
 msgstr "Startujem obnavljanje ..."
 
-#: scripts/controllers/RestoreController.js:381
-#: scripts/controllers/RestoreController.js:405
+#: scripts/controllers/RestoreController.js:387
+#: scripts/controllers/RestoreController.js:411
 msgid "Starting the restore process …"
 msgstr "Startujem proces obnavljanja ..."
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "Zaustavi nakon trenutnog fajla"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "Zaustavi pokrenutu rezervnu kopiju"
 
-#: scripts/controllers/StateController.js:126
+#: scripts/controllers/StateController.js:128
 msgid "Stop running task"
 msgstr "Zaustavi pokrenuti zadatak"
 
-#: index.html:168
+#: index.html:159
 msgid "Stopping after the current file:"
 msgstr "Zaustavljanje nakon trenutnog fajla:"
 
-#: index.html:173
+#: index.html:164
 msgid "Stopping task:"
 msgstr "Zaustavljanje zadatka:"
 
@@ -2175,7 +2184,7 @@ msgstr "Sistemski fajlovi"
 msgid "System info"
 msgstr "Sistemske informacije"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "Osobine sistema"
 
@@ -2215,10 +2224,10 @@ msgstr "Ispitivanje dozvola ..."
 msgid "Testing …"
 msgstr "Ispitivanje ..."
 
-#: scripts/services/EditUriBuiltins.js:1266
-#: scripts/services/EditUriBuiltins.js:1282
-#: scripts/services/EditUriBuiltins.js:1387
-#: scripts/services/EditUriBuiltins.js:1403
+#: scripts/services/EditUriBuiltins.js:1267
+#: scripts/services/EditUriBuiltins.js:1283
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1404
 msgid ""
 "The '{{fieldname}}' field contains an invalid character: {{character}} "
 "(value: {{value}}, index: {{pos}})"
@@ -2226,18 +2235,18 @@ msgstr ""
 "Polje '{{fieldname}}' sadrži nevažeći znak: {{character}} (vrednost: "
 "{{value}}, indeks: {{pos}})"
 
-#: scripts/directives/notificationArea.js:43
+#: scripts/directives/notificationArea.js:40
 msgid "The backup is missing, has it been deleted?"
 msgstr "Nedostaje rezervna kopija, da li je izbrisana?"
 
-#: scripts/directives/notificationArea.js:41
+#: scripts/directives/notificationArea.js:38
 msgid ""
 "The backup was temporary and does not exist anymore, so the log data is lost"
 msgstr ""
 "Rezervna kopija je bila privremena i više ne postoji, tako da su podaci "
 "dnevnika izgubljeni"
 
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr ""
 "Naziv segmenta treba da bude malim slovima, da li da se automatski "
@@ -2338,7 +2347,7 @@ msgstr ""
 "Korisnik ima previše dozvola, Da li želite da napravite novog ograničenog "
 "korisnika, samo sa dozvolama za izabranu putanju?"
 
-#: scripts/controllers/RestoreController.js:310
+#: scripts/controllers/RestoreController.js:315
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -2358,7 +2367,7 @@ msgstr "Ovog meseca"
 msgid "This week"
 msgstr "Ove sedmice"
 
-#: scripts/controllers/AppController.js:72
+#: scripts/controllers/AppController.js:103
 msgid "Throttle settings"
 msgstr "Podešavanja regulacije"
 
@@ -2412,11 +2421,11 @@ msgstr "Veruj sertifikatu servera?"
 msgid "Tue"
 msgstr "Uto"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "Ovde unesite pristupnu frazu."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "Ukucajte da biste istakli fajlove"
 
@@ -2444,7 +2453,7 @@ msgstr "Ažuriranje sa postojećom bazom podataka"
 msgid "Uploaded files"
 msgstr "Otpremanje fajlova"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "Otpremanje fajla za verifikaciju …"
 
@@ -2460,11 +2469,11 @@ msgstr "Statistika korišćenja, upozorenja, greške i rušenja"
 msgid "Use SSL"
 msgstr "Koristi SSL"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid "Use existing database?"
 msgstr "Koristi postojeću bazu podataka?"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Use weak passphrase"
 msgstr "Koristi slabu lozinku"
 
@@ -2472,7 +2481,7 @@ msgstr "Koristi slabu lozinku"
 msgid "Useless"
 msgstr "Beskorisno"
 
-#: scripts/directives/sourceFolderPicker.js:575
+#: scripts/directives/sourceFolderPicker.js:584
 msgid "User data"
 msgstr "Podaci o korisniku"
 
@@ -2488,9 +2497,9 @@ msgstr "Korisnik ima previše dozvola"
 msgid "User interface settings"
 msgstr "Podešavanja korisničkog interfejsa"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -2499,11 +2508,11 @@ msgstr "Podešavanja korisničkog interfejsa"
 msgid "Username"
 msgstr "Korisničko ime"
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "Usisavanje baze podataka …"
 
-#: templates/addoredit.html:155
+#: templates/addoredit.html:153
 msgid "Validating …"
 msgstr "Provera valjanosti ..."
 
@@ -2516,19 +2525,19 @@ msgstr "Provere"
 msgid "Verify files"
 msgstr "Proveri datoteke"
 
-#: scripts/services/ServerStatus.js:37 scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:40 scripts/services/ServerStatus.js:49
 msgid "Verifying backend data …"
 msgstr "Provra pozadinskih podataka ..."
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:65
 msgid "Verifying files …"
 msgstr "Provera fajlova ..."
 
-#: scripts/services/ServerStatus.js:38 scripts/services/ServerStatus.js:51
+#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:54
 msgid "Verifying remote data …"
 msgstr "Provera udaljenih podataka ..."
 
-#: scripts/services/ServerStatus.js:58
+#: scripts/services/ServerStatus.js:61
 msgid "Verifying restored files …"
 msgstr "Provera vraćenih fajlova ..."
 
@@ -2544,7 +2553,7 @@ msgstr "Veoma jaka"
 msgid "Very weak"
 msgstr "Veoma slaba"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "Posetite nas na"
 
@@ -2556,7 +2565,7 @@ msgstr "UPOZORENJE: Ovo će vas sprečiti da vratite podatke u budućnosti."
 msgid "Waiting for task to begin"
 msgstr "Čekanje na početak zadatka"
 
-#: scripts/services/ServerStatus.js:42
+#: scripts/services/ServerStatus.js:45
 msgid "Waiting for upload to finish …"
 msgstr "Čeka se da se otpremanje završi …"
 
@@ -2564,7 +2573,7 @@ msgstr "Čeka se da se otpremanje završi …"
 msgid "Warnings, errors and crashes"
 msgstr "Upozorenja, greške i padovi"
 
-#: templates/addoredit.html:54
+#: templates/addoredit.html:52
 msgid "We recommend that you encrypt all backups stored outside your system"
 msgstr ""
 "Preporučujemo da šifrujete sve backup-ove uskladištene van Vašeg sistema"
@@ -2573,7 +2582,7 @@ msgstr ""
 msgid "Weak"
 msgstr "Slaba"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "Slaba lozinka"
 
@@ -2581,7 +2590,7 @@ msgstr "Slaba lozinka"
 msgid "Wed"
 msgstr "Sre"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Sedmica"
 
@@ -2589,34 +2598,34 @@ msgstr "Sedmica"
 msgid "Where do you want to restore from?"
 msgstr "Odakle želite da vratite?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "Gde želite da vratite fajlove?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "Godina"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "Da"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "Da, uskladištio sam lozinku bezbedno"
 
@@ -2624,11 +2633,11 @@ msgstr "Da, uskladištio sam lozinku bezbedno"
 msgid "Yes, I understand the risk"
 msgstr "Da, razumem rizik"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "Da, hrabar sam!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "Da, molim te pauziraj moju rezervnu kopiju!"
 
@@ -2648,7 +2657,7 @@ msgstr ""
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "Trenutno koristite {{appname}} {{version}}"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid ""
 "You have changed the encryption mode. This may break stuff. You are "
 "encouraged to create a new backup instead"
@@ -2656,7 +2665,7 @@ msgstr ""
 "Promenili ste režim šifrovanja. Ovo bi moglo biti loš izbor. Preporučujemo "
 "vam da umesto toga napravite novu rezervnu kopiju"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid ""
 "You have changed the passphrase, which is not supported. You are encouraged "
 "to create a new backup instead."
@@ -2664,7 +2673,7 @@ msgstr ""
 "Promenili ste pristupnu frazu lozinke, koja nije podržana. Preporučujemo vam"
 " da umesto toga napravite novu rezervnu kopiju."
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid ""
 "You have chosen not to encrypt the backup. Encryption is recommended for all"
 " data stored on a remote server."
@@ -2672,11 +2681,11 @@ msgstr ""
 "Izabrali ste da ne šifrujete rezervnu kopiju. Šifrovanje se preporučuje za "
 "sve podatke uskladištene na udaljenom serveru."
 
-#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:309
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "Odabrali ste da vratite na novu lokaciju, ali niste je uneli"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid ""
 "You have generated a strong passphrase. Make sure you have made a safe copy "
 "of the passphrase, as the data cannot be recovered if you lose the "
@@ -2686,77 +2695,77 @@ msgstr ""
 "bezbednu kopiju pristupne fraze lozinke, jer podaci ne mogu da se povrate "
 "ako izgubite pristupnu frazu lozinke."
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "You must choose at least one source folder"
 msgstr "Morate odabrati najmanje jednu izvornu fasciklu"
 
-#: scripts/services/EditUriBuiltins.js:1180
+#: scripts/services/EditUriBuiltins.js:1181
 msgid "You must enter a domain name to use v3 API"
 msgstr "Morate uneti naziv domena da biste koristili v3 API"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "You must enter a name for the backup"
 msgstr "Morate uneti naziv za rezervnu kopiju"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "You must enter a passphrase or disable encryption"
 msgstr "Morate uneti lozinku ili isključiti šifrovanje"
 
-#: scripts/services/EditUriBuiltins.js:1177
+#: scripts/services/EditUriBuiltins.js:1178
 msgid "You must enter a password to use v3 API"
 msgstr "Morate uneti lozinku da biste koristili v3 API"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr "Morate da unesete važeće vreme trajanje za čuvanje rezervnih kopija"
 
-#: scripts/services/EditUriBuiltins.js:1183
+#: scripts/services/EditUriBuiltins.js:1184
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr ""
 "Morate da unesete ime zakupca (aka projekta) da biste koristili v3 API"
 
-#: scripts/controllers/EditBackupController.js:296
+#: scripts/controllers/EditBackupController.js:317
 msgid "You must enter a valid duration for the time to keep backups"
 msgstr "Morate da unesete važeće vreme trajanja za čuvanja rezervnih kopija"
 
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:334
 msgid "You must enter a valid retention policy string"
 msgstr "Morate da unesete važeći niz politike retencije"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "Morate uneti lozinku"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "Morate uneti naziv servera ili adresu"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "Morate uneti korisničko ime"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "Morate uneti {{field}}"
 
-#: scripts/services/EditUriBuiltins.js:1173
+#: scripts/services/EditUriBuiltins.js:1174
 msgid "You must select or fill in the AuthURI"
 msgstr "Morate izabrati ili uneti AuthURI"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "Morate izabrati ili uneti server"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "Morate navesti putanju"
 
-#: templates/restore.html:144
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "Vaše datoteke i fascikle su uspešno vraćene."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "Vaša lozinka je laka za pogađanje. Razmislite o promeni lozinke."
 
@@ -2772,7 +2781,7 @@ msgstr "bajt"
 msgid "byte/s"
 msgstr "bajt/ova"
 
-#: templates/addoredit.html:272 templates/addoredit.html:357
+#: templates/addoredit.html:270 templates/addoredit.html:355
 #: templates/advancedoptionseditor.html:29
 #: templates/advancedoptionseditor.html:36
 msgid "custom"
@@ -2782,7 +2791,7 @@ msgstr "poručen"
 msgid "resume now"
 msgstr "nastavi odmah"
 
-#: scripts/services/EditUriBuiltins.js:1150
+#: scripts/services/EditUriBuiltins.js:1151
 msgid "unless you are explicitly specifying --group-id"
 msgstr "osim ako izričito ne navedete --group-id"
 
@@ -2798,11 +2807,11 @@ msgstr ""
 "href=\"{{websitelink}}\">{{websitename}}</a>. {{appname}} je licenciran pod "
 "<a href=\"{{licenselink}}\">{{licensename}}</a>."
 
-#: scripts/controllers/StateController.js:53
+#: scripts/controllers/StateController.js:55
 msgid "{{files}} files ({{size}}) to go {{speed_txt}}"
 msgstr "{{files}} fajlovi ({{size}}) da ide {{speed_txt}}"
 
-#: templates/home.html:109 templates/restorewizard.html:23
+#: templates/home.html:111 templates/restorewizard.html:23
 msgid "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Version"
 msgid_plural "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versions"
 msgstr[0] "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} verzije"

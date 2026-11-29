@@ -1,12 +1,12 @@
 # Translators:
-# matan tal <matantal23@gmail.com>, 2016
-# Yaron Shahrabani <sh.yaron@gmail.com>, 2020
 # Mike Kolesnik <mkolesni@redhat.com>, 2021
+# matan tal <matantal23@gmail.com>, 2026
+# Yaron Shahrabani <sh.yaron@gmail.com>, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Mike Kolesnik <mkolesni@redhat.com>, 2021\n"
+"Last-Translator: Yaron Shahrabani <sh.yaron@gmail.com>, 2026\n"
 "Language-Team: Hebrew (Israel) (https://app.transifex.com/duplicati/teams/67655/he_IL/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -21,18 +21,18 @@ msgstr "- נא לבחור אפשרות -"
 msgid "...loading..."
 msgstr "…בטעינה…"
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "מפתח API"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "Access ID של AWS"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "Access Key של AWS"
@@ -41,7 +41,7 @@ msgstr "Access Key של AWS"
 msgid "AWS IAM Policy"
 msgstr "IAM Policy של AWS"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "אודות"
 
@@ -49,7 +49,7 @@ msgstr "אודות"
 msgid "About {{appname}}"
 msgstr "אודות {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Access Key"
 
@@ -65,7 +65,7 @@ msgstr "הענקת גישה"
 msgid "Access to user interface"
 msgstr "גישה למנשק המשתמש"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "שם חשבון"
@@ -74,7 +74,7 @@ msgstr "שם חשבון"
 msgid "Add a new backup"
 msgstr "הוספת גיבוי חדש"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "הוספת נתיב ידנית"
 
@@ -82,15 +82,15 @@ msgstr "הוספת נתיב ידנית"
 msgid "Add advanced option"
 msgstr "הוספת אפשרות מתקדמת"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "הוספת גיבוי"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "הוספת מסנן"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "הוספת נתיב"
 
@@ -98,8 +98,8 @@ msgstr "הוספת נתיב"
 msgid "Added"
 msgstr "נוסף"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "לשנות את שם הדלי (bucket)?"
 
@@ -107,7 +107,7 @@ msgstr "לשנות את שם הדלי (bucket)?"
 msgid "Advanced Options"
 msgstr "אפשרויות מתקדמות"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "אפשרויות מתקדמות"
@@ -116,7 +116,7 @@ msgstr "אפשרויות מתקדמות"
 msgid "Advanced:"
 msgstr "מתקדם:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "כל מכונות ה־Hyper-V"
 
@@ -137,7 +137,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "לאפשר גישה מרחוק (דורש אתחול)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "ימים מורשים"
 
@@ -153,7 +153,7 @@ msgstr ""
 "נמצא קובץ קיים במיקום החדש\n"
 "האם להורות למסד הנתונים להצביע לקובץ הקיים?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -177,8 +177,8 @@ msgstr "יישומים"
 msgid "As Command-line"
 msgstr "כשורת פקודה"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -188,7 +188,7 @@ msgstr "כשורת פקודה"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "שיטת אימות"
 
@@ -208,7 +208,7 @@ msgstr "ססמת אימות"
 msgid "Authentication username"
 msgstr "שם משתמש לאימות"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "מילת צופן שנוצרה אוטומטית"
 
@@ -220,7 +220,7 @@ msgstr "מזהה יישום B2"
 msgid "B2 Application Key"
 msgstr "מפתח יישום B2"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "מזהה חשבון אחסון ענן B2"
 
@@ -228,32 +228,36 @@ msgstr "מזהה חשבון אחסון ענן B2"
 msgid "B2 Cloud Storage Application ID"
 msgstr "מזהה יישום אחסון ענן B2"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "מפתח יישום אחסון ענן B2"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "חזרה"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "מודולים של מנגנון:"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "הגיבוי הושלם!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "יעד גיבוי"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "מיקום גיבוי"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "החזקת גיבויים"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "גיבוי:"
 
@@ -265,7 +269,7 @@ msgstr "בטא"
 msgid "Broken access"
 msgstr "הגישה פגומה"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "סייר"
 
@@ -277,14 +281,14 @@ msgstr "בררת המחדל של הדפדפן"
 msgid "Bucket create location"
 msgstr "מיקום יצירת ה־Bucket"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -297,11 +301,11 @@ msgstr "שם Bucket"
 msgid "Bucket storage class"
 msgstr "מחלקת אחסון Bucket"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "רשימת הקבצים לשחזור מורכבת…"
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "נבנה מסד נתונים זמני וחלקי…"
 
@@ -322,26 +326,26 @@ msgstr "קובצי מטמון"
 msgid "Canary"
 msgstr "קנרית"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -381,7 +385,7 @@ msgstr "נא לבחור סוג אחסון כדי להתחיל"
 msgid "Click the AuthID link to create an AuthID"
 msgstr "יש ללחוץ על הקישור AuthID כדי ליצור AuthID"
 
-#: index.html:148 index.html:199
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "יש ללחוץ כדי להגדיר את אפשרויות החניקה"
 
@@ -401,7 +405,7 @@ msgstr "שלב הדחיסה"
 msgid "Compact now"
 msgstr "כווץ עכשיו"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "הנתונים המרוחקים נדחסים…"
 
@@ -409,15 +413,19 @@ msgstr "הנתונים המרוחקים נדחסים…"
 msgid "Complete log"
 msgstr "יומן שלם"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "הגיבוי מושלם…"
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "הגיבוי הקודם מושלם…"
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "מודולי דחיסה:"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "מחשב"
 
@@ -447,7 +455,7 @@ msgstr "אישור מילת הצופן של ההצפנה"
 msgid "Confirm passphrase"
 msgstr "אישור מילת הצופן"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "דרוש אישור"
 
@@ -455,15 +463,15 @@ msgstr "דרוש אישור"
 msgid "Connect"
 msgstr "התחבר"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "התחבר עכשיו"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "מתבצעת התחברות לשרת…"
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "החיבור אבד"
 
@@ -472,7 +480,7 @@ msgstr "החיבור אבד"
 msgid "Connection worked!"
 msgstr "החיבור הצליח!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "שם המכולה"
@@ -481,11 +489,11 @@ msgstr "שם המכולה"
 msgid "Container region"
 msgstr "אזור המכולה"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "המשך"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "המשך ללא הצפנה"
 
@@ -497,7 +505,7 @@ msgstr "הועתק!"
 msgid "Copy"
 msgstr "העתקה"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "העתק כתובת יעד"
 
@@ -505,7 +513,7 @@ msgstr "העתק כתובת יעד"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "העתקה נכשלה. נא הזן כתובת באופן ידני"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "הגדרות שרת"
 
@@ -529,7 +537,7 @@ msgstr "ליצור תיקייה?"
 msgid "Created new limited user"
 msgstr "נוצר משתמש מוגבל חדש"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "נוצר דוח תקלה…"
 
@@ -537,19 +545,19 @@ msgstr "נוצר דוח תקלה…"
 msgid "Creating new user with limited access …"
 msgstr "נוצר משתמש חדש עם גישה מוגבלת…"
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "נוצרות תיקיות יעד…"
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "נוצר גיבוי זמני…"
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "פעולה נוכחית:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "קובץ נוכחי:"
 
@@ -561,7 +569,7 @@ msgstr "גרסה נוכחית {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "נקודת גישה מותאמת אישית ל־S3"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "לוויין מותאם אישית"
 
@@ -573,7 +581,7 @@ msgstr "לוויין מותאם אישית ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "כתובת אימות מותאמת אישית"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "שמירת גיבויים בהתאמה אישית"
 
@@ -585,7 +593,7 @@ msgstr "אזור מותאם אישית ליצירת buckets"
 msgid "Database …"
 msgstr "מסד נתונים…"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "ימים"
 
@@ -617,7 +625,7 @@ msgstr "שלב המחיקה (גרסאות גיבוי ישנות)"
 msgid "Delete backup"
 msgstr "מחק גיבוי"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "מחק גיבויים אשר ישנים מ-"
 
@@ -653,15 +661,15 @@ msgstr "גרסאות שנמחקו"
 msgid "Deleted files"
 msgstr "קבצים שנמחקו"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "קבצים מרוחקים נמחקים…"
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "קבצים בלתי רצויים נמחקים…"
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "תיאור (רשות)"
 
@@ -673,11 +681,11 @@ msgstr "תיאור:"
 msgid "Desktop"
 msgstr "שולחן עבודה"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "יעד"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -689,12 +697,12 @@ msgstr "נתיב היעד"
 msgid "Disabled"
 msgstr "מנוטרל"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "לסלק"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "לסלק הכל"
 
@@ -714,8 +722,8 @@ msgstr "האם ברצומכם באמת למקום את מסד הנתונים ה�
 msgid "Done"
 msgstr "הסתיים"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "הורד"
 
@@ -723,11 +731,11 @@ msgstr "הורד"
 msgid "Downloaded files"
 msgstr "קבצים שהורדו"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "מוריד קבצים ..."
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "מוריד עדכון ..."
 
@@ -735,11 +743,11 @@ msgstr "מוריד עדכון ..."
 msgid "Duplicate option {{opt}}"
 msgstr "אפשרות כפולה {{opt}}"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "אתר הבית של duplicati"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "פורום Duplicati"
 
@@ -772,12 +780,12 @@ msgstr ""
 "בעת מחיקת גיבוי, ניתן גם למחוק את מסד הנתונים המקומי מבלי להשפיע על יכולת שחזור הקבצים המרוחקים.\n"
 "אם אתם משתמשים במסד הנתונים המקומי לגיבויים משורת הפקודה, עליכם לשמור את מסד הנתונים."
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "עריכה כרשימה"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "עריכה כטקסט"
@@ -790,16 +798,20 @@ msgstr "עריכה…"
 msgid "Encrypt file"
 msgstr "הצפן קובץ"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "הצפנה"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "הצפנה שונתה"
 
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "שיטות הצפנה:"
+
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "מילת הצופן של ההצפנה"
@@ -819,7 +831,7 @@ msgstr "סוף"
 msgid "Enter URL"
 msgstr "הכנס כתובת"
 
-#: templates/addoredit.html:341
+#: templates/addoredit.html:339
 msgid ""
 "Enter a retention strategy manually. Placeholders are D/W/Y for "
 "days/weeks/years and U for unlimited. The syntax is: 7D:1D,4W:1W,36M:1M. "
@@ -845,11 +857,11 @@ msgstr "הכניסו פרטי הגדרות"
 msgid "Enter encryption passphrase"
 msgstr "הכניסו את מילת הצופן של ההצפנה"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "הכניסו ביטוי כאן"
 
-#: templates/restore.html:90
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "הכנס את נתיב היעד (שם תיקיית היעד)"
 
@@ -865,25 +877,26 @@ msgstr "הכנס את נתיב היעד (שם תיקיית היעד)"
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "שגיאה"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "שגיאה!"
 
@@ -895,7 +908,7 @@ msgstr "שגיאות וקריסות"
 msgid "Examined"
 msgstr "נבחן"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "החרג"
 
@@ -971,7 +984,7 @@ msgstr "קישור חיצוני"
 msgid "FTP (Alternative)"
 msgstr "שרת FTP (אלטרנטיבי)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "נכשלנו בבניית מסד נתונים זמני: {{message}}"
 
@@ -986,8 +999,8 @@ msgstr "נכשלנו בהתחברות:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1004,15 +1017,15 @@ msgstr "נכשלנו במחיקה:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "נכשלנו בהבאת מידע הנתיב: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "נכשלנו במציאת הגיבוי:"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "נכשלנו בקריאת ברירות המחדל של הגיבויים:"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "נכשלנו בשחזור הקבצים: {{message}}"
 
@@ -1029,11 +1042,11 @@ msgstr "מביא מידע נתיב ..."
 msgid "File"
 msgstr "קובץ"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "קבצים גדולים מ:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "פילטרים"
 
@@ -1041,7 +1054,7 @@ msgstr "פילטרים"
 msgid "Finished!"
 msgstr "הסתיים!"
 
-#: scripts/controllers/AppController.js:191
+#: scripts/controllers/AppController.js:211
 msgid "First run setup"
 msgstr "התקנה בריצה הראשונה"
 
@@ -1051,10 +1064,10 @@ msgstr "תיקייה"
 
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "נתיב התיקייה"
 
@@ -1074,20 +1087,20 @@ msgstr "גש\"ס"
 msgid "GCS Project ID"
 msgstr "GCS Project ID"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "כללי"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "הגדרות גיבוי כלליות"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "הגדרות כלליות"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "תייצר"
 
@@ -1095,7 +1108,7 @@ msgstr "תייצר"
 msgid "Getting file versions …"
 msgstr "מביא גרסאות קבצים ..."
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "אימייל קבוצתי"
 
@@ -1103,11 +1116,11 @@ msgstr "אימייל קבוצתי"
 msgid "Hidden files"
 msgstr "קצבים נסתרים"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "הסתר"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "הביתה"
 
@@ -1120,7 +1133,7 @@ msgstr "שמות שרתים"
 msgid "Hours"
 msgstr "שעות"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "איך ברצונכם לטפל בקבצים קיימים?"
 
@@ -1132,22 +1145,22 @@ msgstr "מכונת Hyper-V"
 msgid "Hyper-V Machines"
 msgstr "מכונות Hyper-V"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "מזהה:"
 
-#: templates/addoredit.html:261
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr "אם הזמן עבר, הפעולה תתבצע בהקדם האפשרי."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
 msgstr "אם לפחות גיבוי חדש נמצא, כל הגיבויים לפני תאריך זה יימחקו."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1163,7 +1176,7 @@ msgstr "במידה ולא תכניסו מפתח API, הכרחי להזסין א�
 msgid "Import"
 msgstr "ייבא"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "ייבא כתובת יעד"
 
@@ -1199,9 +1212,9 @@ msgstr "ביטוי רגולרי להכללה"
 msgid "Information"
 msgstr "מידע"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "זמן שמירה לא תקין"
 
@@ -1213,11 +1226,11 @@ msgstr "קילובייט"
 msgid "KByte/s"
 msgstr "קב\"ש"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "שמירת מספר גיבויים מסויים"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "שמירת כל הגיבויים"
 
@@ -1253,11 +1266,11 @@ msgstr "ספריות"
 msgid "Listing backup dates …"
 msgstr "קורא תאריכי גיבוי ..."
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:70
 msgid "Listing remote files for purge …"
 msgstr "קורא קבצים מרוחקים למחיקה ..."
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "קורא קבצים מרוחקים ..."
 
@@ -1278,7 +1291,7 @@ msgstr "טען יעד מגיבוי שמור או מספק אחסון"
 msgid "Load older data"
 msgstr "טען מידע ישן"
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
@@ -1306,7 +1319,7 @@ msgstr "מב\"ש"
 msgid "Maintenance"
 msgstr "תחזוקה"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "הזן נתיב ידנית"
 
@@ -1318,8 +1331,8 @@ msgstr "מהירות הורדה מירבית"
 msgid "Max upload speed"
 msgstr "מהירות העלאה מירבית"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "תפריט"
@@ -1329,7 +1342,7 @@ msgstr "תפריט"
 msgid "Minutes"
 msgstr "דקות"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "שם"
 
@@ -1337,49 +1350,49 @@ msgstr "שם"
 msgid "Never"
 msgstr "אף פעם"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "הבא"
 
-#: templates/home.html:99
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "ריצה הבאה מתוכננת:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "משימה הבאה מתוכננת:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "משימה הבאה:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "פעם הבאה"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "לא"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "ללא הצפנה"
 
@@ -1395,11 +1408,11 @@ msgstr "אין פריטים לשחזור , נא בחר פריט אחד או יו
 msgid "No passphrase entered"
 msgstr "לא הוכנסה סיסמה"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "אין משימות מתוזמנות"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "סיסמאות לא תואמות"
 
@@ -1411,21 +1424,21 @@ msgstr "כלום / מנוטרל"
 msgid "Not using encryption"
 msgstr "ללא שימוש בהצפנה"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "OK"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "מיקום מקורי"
 
@@ -1433,20 +1446,20 @@ msgstr "מיקום מקורי"
 msgid "Others"
 msgstr "אחרים"
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "שכתב"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "סיסמה"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "סיסמה שונתה"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -1455,8 +1468,8 @@ msgstr "סיסמה שונתה"
 msgid "Password"
 msgstr "סיסמה"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "מיקום"
 
@@ -1468,11 +1481,11 @@ msgstr "הפסק"
 msgid "Pause after startup or hibernation"
 msgstr "הפסק לאחר אתחול או כניסה למצב שינה"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "טען מחדש"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "הסר"
 
@@ -1488,11 +1501,11 @@ msgstr "תקן"
 msgid "Reset"
 msgstr "אתחול"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "שחזור"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "התחל שוב כל"
 
@@ -1504,15 +1517,15 @@ msgstr "התחל עכשיו"
 msgid "Sat"
 msgstr "שבת"
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "תזמן"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "חיפוש"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "חפש קבצים"
 
@@ -1533,24 +1546,24 @@ msgstr "שם שרת או כתובת IP"
 msgid "Server is currently paused,"
 msgstr "שרת מופסק,"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr "השרת מופסק, תרצה להמשיך כעת?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "שרת מופסק"
 
-#: index.html:220 templates/settings.html:2
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "הגדרות מערכת"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "הראה"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "הראה עורך מתקדם"
 
@@ -1562,15 +1575,15 @@ msgstr "צפה בלוגים"
 msgid "Show log …"
 msgstr "הראה לוג ..."
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "הראה תצוגת עץ"
 
-#: templates/addoredit.html:326
+#: templates/addoredit.html:324
 msgid "Smart backup retention"
 msgstr "שמירת גיבויים חכמה"
 
-#: templates/home.html:104
+#: templates/home.html:106
 msgid "Source:"
 msgstr "מקור:"
 
@@ -1584,37 +1597,37 @@ msgstr "מקור:"
 msgid "Start"
 msgstr "התחל"
 
-#: scripts/services/ServerStatus.js:36
+#: scripts/services/ServerStatus.js:38
 msgid "Starting backup …"
 msgstr "מתחיל בגיבוי ..."
 
-#: scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:52
 msgid "Starting restore …"
 msgstr "מתחיל בשחזור ..."
 
-#: scripts/controllers/RestoreController.js:381
-#: scripts/controllers/RestoreController.js:405
+#: scripts/controllers/RestoreController.js:387
+#: scripts/controllers/RestoreController.js:411
 msgid "Starting the restore process …"
 msgstr "מתחיל בתהליך השחזור ..."
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "עצור לאחר הקובץ הנוכחי"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "עצור גיבוי נוכחי"
 
-#: scripts/controllers/StateController.js:126
+#: scripts/controllers/StateController.js:128
 msgid "Stop running task"
 msgstr "עצור משימה נוכחית"
 
-#: index.html:168
+#: index.html:159
 msgid "Stopping after the current file:"
 msgstr "עוצר לאחר הקובץ הנוכחי:"
 
-#: index.html:173
+#: index.html:164
 msgid "Stopping task:"
 msgstr "עוצר משימה:"
 
@@ -1639,7 +1652,7 @@ msgstr "קבצי מערכת"
 msgid "System info"
 msgstr "מידע מערכת"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "מאפייני מערכת"
 
@@ -1655,7 +1668,7 @@ msgstr "טב\"ש"
 msgid "This week"
 msgstr "השבוע"
 
-#: scripts/controllers/AppController.js:72
+#: scripts/controllers/AppController.js:103
 msgid "Throttle settings"
 msgstr "הגדרות הגבלה"
 
@@ -1680,11 +1693,11 @@ msgstr "היום"
 msgid "Tue"
 msgstr "יום ג׳"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "נא להקליד את מילת הצופן כאן."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "יש להקליד כדי לסמן קבצים"
 
@@ -1712,13 +1725,13 @@ msgstr "עדכון עם מסד הנתונים הקיים"
 msgid "Uploaded files"
 msgstr "קבצים שהועלו"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "קובץ התיקוף נשלח…"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -1727,11 +1740,11 @@ msgstr "קובץ התיקוף נשלח…"
 msgid "Username"
 msgstr "שם משתמש"
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "מנקה מסד נתונים ..."
 
-#: templates/addoredit.html:155
+#: templates/addoredit.html:153
 msgid "Validating …"
 msgstr "מוודא ..."
 
@@ -1743,7 +1756,7 @@ msgstr "מאוד חזקה"
 msgid "Very weak"
 msgstr "מאוד חלשה"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "בקר אותנו ב-"
 
@@ -1755,7 +1768,7 @@ msgstr "אזהרות, שגיאות וקריסות"
 msgid "Weak"
 msgstr "חלש"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "מילת צופן חלשה"
 
@@ -1763,7 +1776,7 @@ msgstr "מילת צופן חלשה"
 msgid "Wed"
 msgstr "יום ד׳"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "שבועות"
 
@@ -1771,34 +1784,34 @@ msgstr "שבועות"
 msgid "Where do you want to restore from?"
 msgstr "מאיפה לשחזר?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "להיכן ברצונך לשחזר את הקבצים?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "שנים"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "כן"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "כן, אחסנתי את מילת הצופן במקום מאובטח"
 
@@ -1806,11 +1819,11 @@ msgstr "כן, אחסנתי את מילת הצופן במקום מאובטח"
 msgid "Yes, I understand the risk"
 msgstr "כן, הסיכונים ברורים לי"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "כן, יש בי אומץ רב!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "כן, נא לפגום בגיבוי שלי!"
 
@@ -1818,44 +1831,44 @@ msgstr "כן, נא לפגום בגיבוי שלי!"
 msgid "Yesterday"
 msgstr "אתמול"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr "עליך למלא מספר חיובי של גיבויים לשמירה"
 
-#: scripts/services/EditUriBuiltins.js:1183
+#: scripts/services/EditUriBuiltins.js:1184
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr "עליך למלא שם דייר (נודע גם כמיזם) כדי להשתמש בגרסה 3 של ה־API"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "עליך למלא את הססמה"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "עליך למלא את שם או כתובת השרת"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "עליך למלא את שם המשתמש"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "עליך למלא {{field}}"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "עליך לבחור או למלא שרת"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "עליך לציין נתיב"
 
-#: templates/restore.html:144
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "הקבצים והתיקיות שלך שוחזרו בהצלחה."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "מילת הצופן שלך קלה לניחוש. מוטב לשקול להחליף מילת צופן."
 
