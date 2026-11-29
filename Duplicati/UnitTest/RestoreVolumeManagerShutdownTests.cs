@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
 using CoCoL;
 using Duplicati.Library.Main;
@@ -53,11 +54,20 @@ public class RestoreVolumeManagerShutdownTests
         // with less free space than that, the manager would keep it waiting and process the first
         // volume instead, so the steps in `RunAsync` would not happen as written. The free space is set
         // to unlimited so the test does not depend on the disk it runs on.
+        // The manager checks the free space just before it starts a download, so the check also
+        // tells the test that the manager has taken the second request
+        var secondDownloadStarting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var armed = false;
         var original = VolumeManager.GetAvailableFreeSpace;
-        VolumeManager.GetAvailableFreeSpace = _ => long.MaxValue;
+        VolumeManager.GetAvailableFreeSpace = _ =>
+        {
+            if (Volatile.Read(ref armed))
+                secondDownloadStarting.TrySetResult();
+            return long.MaxValue;
+        };
         try
         {
-            await RunAsync(options);
+            await RunAsync(options, () => Volatile.Write(ref armed, true), secondDownloadStarting.Task);
         }
         finally
         {
@@ -65,7 +75,7 @@ public class RestoreVolumeManagerShutdownTests
         }
     }
 
-    private static async Task RunAsync(Options options)
+    private static async Task RunAsync(Options options, Action armSecondDownload, Task secondDownloadStarting)
     {
         var channels = new Channels(options);
         var manager = VolumeManager.RunAsync(channels, options, new RestoreResults());
@@ -74,8 +84,15 @@ public class RestoreVolumeManagerShutdownTests
         await channels.VolumeRequest.WriteAsync(new BlockRequest(1, 0, "a", 10, 1, BlockRequestType.Download)).WaitAsync(Timeout);
         Assert.That(await channels.DownloadRequest.ReadAsync().WaitAsync(Timeout), Is.EqualTo(1));
 
-        // The second volume is requested, and nothing takes its download, so the manager waits there
+        // The second volume is requested, and nothing takes its download, so the manager waits there.
+        // The manager reads requests and volumes at the same time, so the write returns as soon as
+        // the request is read, possibly before the manager has looked at it. If the volume below were
+        // handed over before that, the manager would take the volume first and wait to pass on its
+        // block instead, and stopping the downloader would not stop it. The test waits until the
+        // manager is starting the download
+        armSecondDownload();
         await channels.VolumeRequest.WriteAsync(new BlockRequest(2, 0, "b", 10, 2, BlockRequestType.Download)).WaitAsync(Timeout);
+        await secondDownloadStarting.WaitAsync(Timeout);
 
         // The first volume is handed over while the manager waits for the download
         var file = new TempFile();
