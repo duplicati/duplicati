@@ -221,7 +221,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteNonQueryAsync"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteNonQueryAsync", string.Format("ExecuteNonQueryAsync: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteNonQueryAsync"))
             return await self.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -283,7 +283,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteReaderAsync"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteReader", string.Format("ExecuteReader: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteReader"))
             return await self.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -339,7 +339,7 @@ public static partial class ExtensionMethods
         if (values != null && values.Count > 0)
             self.SetParameterValues(values);
 
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteReaderEnumerableAsync", $"ExecuteReaderEnumerableAsync: {self.GetPrintableCommandText()}") : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteReaderEnumerableAsync"))
         {
             // Only the time spent in the database is monitored, not the time the caller spends on each row
             SqliteDataReader rd;
@@ -423,7 +423,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteScalarAsync"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteScalarAsync", string.Format("ExecuteScalarAsync: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteScalarAsync"))
             return await self.ExecuteScalarAsync(cancellationToken)
                 .ConfigureAwait(false);
     }
@@ -569,7 +569,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteScalarInt64Async"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteScalarInt64Async", string.Format("ExecuteScalarInt64Async: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteScalarInt64Async"))
         await using (var rd = await self.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
             if (await rd.ReadAsync(cancellationToken).ConfigureAwait(false))
                 return ConvertValueToInt64(rd, 0, defaultvalue);
@@ -751,6 +751,19 @@ public static partial class ExtensionMethods
     /// </summary>
     private static readonly string LOGTAG = Logging.Log.LogTagFromType(typeof(ExtensionMethods));
 
+    /// <summary>
+    /// Starts a timer that logs the command and how long it took, if the timer is logged.
+    /// The command text with its values is only built then, as building it costs more than running a small query.
+    /// </summary>
+    /// <param name="self">The command to time.</param>
+    /// <param name="writeLog">Whether to log the command.</param>
+    /// <param name="operation">The name of the operation, used as the log id.</param>
+    /// <returns>The timer, or <c>null</c> if nothing is logged.</returns>
+    private static Logging.Timer? StartQueryTimer(IDbCommand self, bool writeLog, string operation)
+        => writeLog && Logging.Timer.IsLogged(LOGTAG, operation)
+            ? new Logging.Timer(LOGTAG, operation, $"{operation}: {self.GetPrintableCommandText()}")
+            : null;
+
     // This regex matches named parameters in the form of @paramName
     [GeneratedRegex(@"@\w+")]
     private static partial Regex MyRegex();
@@ -913,7 +926,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteNonQuery"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteNonQuery", string.Format("ExecuteNonQuery: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteNonQuery"))
             return self.ExecuteNonQuery();
     }
 
@@ -930,7 +943,7 @@ public static partial class ExtensionMethods
             self.SetCommandAndParameters(cmd);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteNonQuery"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteNonQuery", string.Format("ExecuteNonQuery: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteNonQuery"))
             return self.ExecuteNonQuery();
     }
 
@@ -969,7 +982,7 @@ public static partial class ExtensionMethods
             self.SetCommandAndParameters(cmd);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteScalar"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteScalar", string.Format("ExecuteScalar: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteScalar"))
             return self.ExecuteScalar();
     }
 
@@ -1029,7 +1042,7 @@ public static partial class ExtensionMethods
             self.SetCommandAndParameters(cmd);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteScalarInt64"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteScalarInt64", string.Format("ExecuteScalarInt64: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteScalarInt64"))
         using (var rd = self.ExecuteReader())
             if (rd.Read())
                 return ConvertValueToInt64(rd, 0, defaultvalue);
@@ -1070,7 +1083,7 @@ public static partial class ExtensionMethods
             self.SetCommandAndParameters(cmd);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteReader"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteReader", string.Format("ExecuteReader: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteReader"))
             return self.ExecuteReader();
     }
 
@@ -1091,7 +1104,7 @@ public static partial class ExtensionMethods
             self.SetParameterValues(values);
 
         using (SlowQueryMonitor.StartQuery(self, "ExecuteReader"))
-        using (writeLog ? new Logging.Timer(LOGTAG, "ExecuteReader", string.Format("ExecuteReader: {0}", self.GetPrintableCommandText())) : null)
+        using (StartQueryTimer(self, writeLog, "ExecuteReader"))
             return self.ExecuteReader();
     }
 

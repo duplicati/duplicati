@@ -53,6 +53,17 @@ namespace Duplicati.Library.Logging
             Log.WriteProfilingMessage(LOGTAG + ".Begin-" + m_logtag, m_logid, "Starting - {0}", m_operation);
         }
 
+        /// <summary>
+        /// Checks if a timer with the given log tag and id would write its messages.
+        /// Use this to skip building an operation text that is only needed for the log.
+        /// </summary>
+        /// <param name="logtag">The log tag addition to use</param>
+        /// <param name="logid">The ID for this log message</param>
+        /// <returns><c>true</c> if the start or the end of the timer would be logged; <c>false</c> otherwise</returns>
+        public static bool IsLogged(string logtag, string logid)
+            => Log.IsLogged(LogMessageType.Profiling, LOGTAG + ".Begin-" + logtag, logid)
+                || Log.IsLogged(LogMessageType.Profiling, LOGTAG + ".Finished-" + logtag, logid);
+
         #region IDisposable Members
 
         /// <summary>
