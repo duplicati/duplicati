@@ -28,6 +28,7 @@ using System.Linq;
 using Duplicati.Library.SQLiteHelper.DBUpdates;
 using Duplicati.Library.SQLiteHelper.DBSchemaUpgrades;
 using System.Globalization;
+using System.Threading;
 
 namespace Duplicati.Library.SQLiteHelper
 {
@@ -80,6 +81,47 @@ namespace Duplicati.Library.SQLiteHelper
         /// The log tag for this class
         /// </summary>
         private static readonly string LOGTAG = Logging.Log.LogTagFromType(typeof(DatabaseUpgrader));
+
+        /// <summary>
+        /// Where the upgrades that run in this call tree report how far they are
+        /// </summary>
+        private static readonly AsyncLocal<Action<float>> progressReporter = new AsyncLocal<Action<float>>();
+
+        /// <summary>
+        /// Reports how far the upgrades that run in this call tree are, until the returned value is disposed.
+        /// An upgrade can take hours on a large database, and the operation that opens the database
+        /// has nothing else to show meanwhile.
+        /// </summary>
+        /// <param name="report">Called with a value from 0 to 1 as the upgrade scripts run</param>
+        /// <returns>A value that stops the reports when disposed</returns>
+        public static IDisposable ReportUpgradeProgressTo(Action<float> report)
+        {
+            var previous = progressReporter.Value;
+            progressReporter.Value = report;
+            return new ProgressScope(previous);
+        }
+
+        /// <summary>
+        /// Puts back the reporter that was used before a <see cref="ReportUpgradeProgressTo"/> call
+        /// </summary>
+        private sealed class ProgressScope : IDisposable
+        {
+            /// <summary>
+            /// The reporter to put back
+            /// </summary>
+            private readonly Action<float> m_previous;
+
+            /// <summary>
+            /// Creates a scope that puts back the given reporter
+            /// </summary>
+            /// <param name="previous">The reporter to put back</param>
+            public ProgressScope(Action<float> previous)
+                => m_previous = previous;
+
+            /// <inheritdoc />
+            public void Dispose()
+                => progressReporter.Value = m_previous;
+        }
 
         /// <summary>
         /// The first word of the name of the copy kept before an upgrade:
@@ -503,6 +545,14 @@ namespace Duplicati.Library.SQLiteHelper
                                 System.IO.File.Delete(backupfile);
                         }
 
+                        var report = progressReporter.Value;
+                        var steps = versions.Count - dbversion;
+                        if (steps > 0)
+                        {
+                            Logging.Log.WriteInformationMessage(LOGTAG, "UpgradingDatabase", "Upgrading the database {0} from version {1} to {2}", sourcefile, dbversion, versions.Count);
+                            report?.Invoke(0);
+                        }
+
                         for (int i = dbversion; i < versions.Count; i++)
                         {
                             IDbSchemaUpgrade dbCodeUpgrade;
@@ -522,12 +572,13 @@ namespace Duplicati.Library.SQLiteHelper
                             string versionscript = PreparseSQL(versions[i], preparserVars);
 
                             //We split them to get a better error message
-                            foreach (string c in versionscript.Split(';'))
-                                if (c.Trim().Length > 0)
-                                {
-                                    cmd.CommandText = c;
-                                    cmd.ExecuteNonQuery();
-                                }
+                            var statements = versionscript.Split(';').Where(c => c.Trim().Length > 0).ToList();
+                            for (var j = 0; j < statements.Count; j++)
+                            {
+                                cmd.CommandText = statements[j];
+                                cmd.ExecuteNonQuery();
+                                report?.Invoke((i - dbversion + (j + 1f) / statements.Count) / steps);
+                            }
 
                             if (hookFound)
                             {
@@ -536,6 +587,10 @@ namespace Duplicati.Library.SQLiteHelper
 
                             // after upgrade, db_version should have changed to i + 1. If logic changes, just requery.
                             preparserVars["db_version"] = i + 1;
+
+                            // A version can be only a code change, with no statements
+                            report?.Invoke((i - dbversion + 1f) / steps);
+                            Logging.Log.WriteVerboseMessage(LOGTAG, "UpgradedDatabaseVersion", "Upgraded the database {0} to version {1}", sourcefile, i + 1);
                         }
 
                         if (dbversion < versions.Count)
