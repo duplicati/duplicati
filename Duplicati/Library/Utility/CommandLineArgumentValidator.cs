@@ -23,6 +23,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Duplicati.Library.Interface;
@@ -123,6 +124,16 @@ public static class CommandLineArgumentValidator
         {
             if (!long.TryParse(value, out _))
                 return Strings.CommandLineArgumentValidator.UnsupportedIntegerValue(optionname, value);
+        }
+        else if (arg.Type == CommandLineArgument.ArgumentType.Decimal)
+        {
+            // An empty value is left alone because the options that use this type fall back to
+            // their default when the value is empty. The styles are the union of what those
+            // options accept: decimal.Parse with the invariant culture allows digit grouping,
+            // and the double.TryParse call in Options.RestoreTestSamplePercent allows an exponent.
+            if (!string.IsNullOrEmpty(value)
+                && !decimal.TryParse(value, NumberStyles.Number | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out _))
+                return Strings.CommandLineArgumentValidator.UnsupportedDecimalValue(optionname, value);
         }
         else if (arg.Type == CommandLineArgument.ArgumentType.Path)
         {

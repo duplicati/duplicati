@@ -22,7 +22,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
+using Duplicati.Library.Utility;
 using NUnit.Framework;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
@@ -338,6 +340,54 @@ namespace Duplicati.UnitTest
             Assert.That(
                 options.SupportedCommands.Any(x => x.Name == "restore-preallocate-size"),
                 Is.True);
+        }
+
+        [Test]
+        [Category("Options")]
+        [TestCase("backup-test-percentage")]
+        [TestCase("restore-test-sample-percent")]
+        public void ADecimalOptionIsValidated(string optionname)
+        {
+            // Both options throw when the value is read, so the validation that runs first
+            // has to report it. Without a branch for the decimal type it reported nothing.
+            var argument = CreateOptions().SupportedCommands.Single(x => x.Name == optionname);
+
+            Assert.That(
+                CommandLineArgumentValidator.ValidateOptionValue(argument, optionname, "not-a-number"),
+                Is.Not.Null);
+        }
+
+        [Test]
+        [Category("Options")]
+        [TestCase("backup-test-percentage")]
+        [TestCase("restore-test-sample-percent")]
+        public void ADecimalOptionAcceptsTheValuesItsAccessorAccepts(string optionname)
+        {
+            var argument = CreateOptions().SupportedCommands.Single(x => x.Name == optionname);
+
+            // An empty value makes both accessors use their default, a grouped value is read by
+            // decimal.Parse and an exponent is read by double.TryParse, so none of them may warn.
+            foreach (var value in new string?[] { null, "", "0", "0.1", ".5", "100", " 0.1 ", "+0.1", "1,000", "1e2" })
+                Assert.That(
+                    CommandLineArgumentValidator.ValidateOptionValue(argument, optionname, value),
+                    Is.Null,
+                    $"The value \"{value}\" was reported as invalid");
+        }
+
+        [Test]
+        [Category("Options")]
+        public void TheDecimalOptionsAreTheOnesThisCovers()
+        {
+            // A new decimal option would need its accessor checked against the styles the
+            // validator uses, so this fails when one is added.
+            var declared = CreateOptions().SupportedCommands
+                .Where(x => x.Type == CommandLineArgument.ArgumentType.Decimal)
+                .Select(x => x.Name)
+                .OrderBy(x => x, StringComparer.Ordinal);
+
+            CollectionAssert.AreEqual(
+                new[] { "backup-test-percentage", "restore-test-sample-percent" },
+                declared.ToArray());
         }
     }
 }
