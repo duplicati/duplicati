@@ -688,7 +688,7 @@ public class SecretProviderHelperTests : BasicSetupHelper
         var resolved = await RemoteSyncConfig.ResolveSecretsAsync(config, secretProvider, SecretProviderHelper.DEFAULT_PATTERN, CancellationToken.None);
         Assert.IsNotNull(resolved);
 
-        var parsed = RemoteSyncConfig.Parse(new Options(new Dictionary<string, string?> { ["remote-sync-json-config"] = resolved }), null, true);
+        var parsed = RemoteSyncConfig.Parse(new Options(new Dictionary<string, string> { ["remote-sync-json-config"] = resolved }), null, true);
         Assert.IsNotNull(parsed);
         Assert.IsFalse(parsed!.SyncOnWarnings);
         Assert.AreEqual(3, parsed.Destinations.Count);
