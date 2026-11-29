@@ -141,6 +141,9 @@ CREATE TABLE "BlocklistHash" (
 /* Faster database recreation */
 CREATE UNIQUE INDEX "BlocklistHashBlocksetIDIndex" ON "BlocklistHash" ("BlocksetID", "Index");
 
+/* Finding the blocksets of a blocklist by its hash, as a backup and a recreate do for each blocklist */
+CREATE INDEX "BlocklistHashHashIndex" ON "BlocklistHash" ("Hash");
+
 /*
 The blockset is a list of blocks
 Note that Length is actually redundant,
@@ -327,4 +330,4 @@ CREATE TABLE "SourceProviderState" (
 );
 CREATE INDEX "SourceProviderStateFilesetID" ON "SourceProviderState" ("FilesetID");
 
-INSERT INTO "Version" ("Version") VALUES (22);
+INSERT INTO "Version" ("Version") VALUES (23);
