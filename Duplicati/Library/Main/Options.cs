@@ -137,6 +137,17 @@ namespace Duplicati.Library.Main
         private const string DEFAULT_RETRY_DELAY = "10s";
 
         /// <summary>
+        /// The default time between checks while a restore waits for volumes in archive storage;
+        /// bringing them back takes hours, so there is no need to ask often
+        /// </summary>
+        private const string DEFAULT_UNFREEZE_CHECK_INTERVAL = "15m";
+
+        /// <summary>
+        /// The shortest time between checks while a restore waits for volumes in archive storage
+        /// </summary>
+        private static readonly TimeSpan MIN_UNFREEZE_CHECK_INTERVAL = TimeSpan.FromSeconds(1);
+
+        /// <summary>
         /// The default number of retries
         /// </summary>
         private const int DEFAULT_NUMBER_OF_RETRIES = 5;
@@ -712,6 +723,8 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("restore-files-modified-after", CommandLineArgument.ArgumentType.DateTime, Strings.Options.RestoreFilesModifiedAfterShort, Strings.Options.RestoreFilesModifiedAfterLong),
             new CommandLineArgument("restore-preallocate-size", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestorePreallocateSizeShort, Strings.Options.RestorePreallocateSizeLong, "false"),
             new CommandLineArgument("restore-temp-tables-on-disk", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTempTablesOnDiskShort, Strings.Options.RestoreTempTablesOnDiskLong, "false"),
+            new CommandLineArgument("unfreeze", CommandLineArgument.ArgumentType.Boolean, Strings.Options.UnfreezeShort, Strings.Options.UnfreezeLong, "false"),
+            new CommandLineArgument("unfreeze-check-interval", CommandLineArgument.ArgumentType.Timespan, Strings.Options.UnfreezeCheckIntervalShort, Strings.Options.UnfreezeCheckIntervalLong, DEFAULT_UNFREEZE_CHECK_INTERVAL),
             new CommandLineArgument("restore-volume-cache-hint", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheHintShort, Strings.Options.RestoreVolumeCacheHintLong, DEFAULT_RESTORE_VOLUME_CACHE_HINT),
             new CommandLineArgument("restore-volume-cache-min-free", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheMinFreeShort, Strings.Options.RestoreVolumeCacheMinFreeLong, DEFAULT_RESTORE_VOLUME_CACHE_MIN_FREE),
             new CommandLineArgument("restore-volume-decompressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecompressorsShort, Strings.Options.RestoreVolumeDecompressorsLong, DEFAULT_RESTORE_VOLUME_DECOMPRESSORS.ToString()),
@@ -2471,6 +2484,24 @@ namespace Duplicati.Library.Main
         /// Gets the path to the MacOS Photos Library
         /// </summary>
         public string? MacOSPhotoLibraryPath => GetString("photos-library-path", null);
+
+        /// <summary>
+        /// Gets whether a restore first brings back the remote volumes it reads from archive storage,
+        /// and waits until they can be read
+        /// </summary>
+        public bool Unfreeze => GetBool("unfreeze");
+
+        /// <summary>
+        /// Gets how long a restore with --unfreeze waits between checks of the remote volumes
+        /// </summary>
+        public TimeSpan UnfreezeCheckInterval
+        {
+            get
+            {
+                var value = Library.Utility.Utility.ParseTimespanOption(m_options, "unfreeze-check-interval", DEFAULT_UNFREEZE_CHECK_INTERVAL);
+                return value < MIN_UNFREEZE_CHECK_INTERVAL ? MIN_UNFREEZE_CHECK_INTERVAL : value;
+            }
+        }
 
         /// <summary>
         /// Gets the maximum size of the restore volume cache in bytes.

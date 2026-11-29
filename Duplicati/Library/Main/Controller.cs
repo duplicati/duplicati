@@ -315,6 +315,15 @@ namespace Duplicati.Library.Main
                 if (config.Options.RawOptions.ContainsKey("restore-path") && string.IsNullOrWhiteSpace(config.Options.Restorepath))
                     throw new UserInformationException("The option --restore-path has no value. Write it as --restore-path=<folder>, or leave it out to restore to the original location.", "RestorePathHasNoValue");
 
+                // Bring the volumes back from archive storage first; this can take days, so it is
+                // done before the restore destination is opened
+                if (config.Options.Unfreeze
+                    && !await Operation.UnfreezeHandler.UnfreezeAndWaitAsync(config.Options, config.BackendUrl, config.Context.paths, config.Filter, config.Result.TaskControl).ConfigureAwait(false))
+                {
+                    config.Result.EndTime = DateTime.UtcNow;
+                    return;
+                }
+
                 using var restoreDestination =
                     (config.Options.Restorepath ?? "").StartsWith("@")
 

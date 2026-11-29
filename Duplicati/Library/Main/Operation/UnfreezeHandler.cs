@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
@@ -79,13 +80,122 @@ namespace Duplicati.Library.Main.Operation
             if (volumes.Count == 0)
                 return;
 
-            using var backend = DynamicLoader.BackendLoader.GetBackend(backendUrl, m_options.RawOptions)
+            var created = await CreateBackendAsync(backendUrl, m_options, token).ConfigureAwait(false);
+            using var backend = created.Backend;
+            var archiveBackend = created.ArchiveBackend;
+            var results = await AskForVolumesAsync(m_options, archiveBackend, volumes, token).ConfigureAwait(false);
+            m_result.Volumes = results;
+
+            // The volumes are not readable yet, so a restore run now fails; this is reported as a
+            // warning, so a script can wait for the command to finish without one
+            var waiting = results.Count(x => x.State != ArchiveRestoreState.Available);
+            if (waiting > 0)
+                Logging.Log.WriteWarningMessage(LOGTAG, "VolumesNotAvailable", null, "{0} of {1} remote volumes cannot be read yet. Run the command again to see the progress, and run the restore once all of them are available.", waiting, results.Count);
+        }
+
+        /// <summary>
+        /// For a restore with --unfreeze: asks for the remote volumes the restore reads to be brought
+        /// back, and waits until all of them can be read. Bringing them back can take hours or days,
+        /// so the states are checked again every --unfreeze-check-interval, with no limit.
+        /// </summary>
+        /// <param name="options">The options of the restore</param>
+        /// <param name="backendUrl">The destination</param>
+        /// <param name="paths">The paths to restore, as given to the restore command</param>
+        /// <param name="filter">The filter to restore with</param>
+        /// <param name="taskControl">The control of the restore, to abort or stop the wait</param>
+        /// <returns>False if the restore was stopped while it waited, so nothing is to be restored</returns>
+        internal static async Task<bool> UnfreezeAndWaitAsync(Options options, string backendUrl, string[]? paths, IFilter? filter, Common.ITaskControl taskControl)
+        {
+            var token = taskControl.ProgressToken;
+            var (_, _, volumes) = await ListRestoreVolumesHandler.GetRestoreVolumesAsync(options, paths, filter, token).ConfigureAwait(false);
+            if (volumes.Count == 0)
+                return true;
+
+            var created = await CreateBackendAsync(backendUrl, options, token).ConfigureAwait(false);
+            using var backend = created.Backend;
+            var archiveBackend = created.ArchiveBackend;
+            var results = await AskForVolumesAsync(options, archiveBackend, volumes, token).ConfigureAwait(false);
+
+            // A dry run asks for nothing, so there is nothing to wait for
+            if (options.Dryrun)
+                return true;
+
+            var waiting = results.Where(x => x.State != ArchiveRestoreState.Available).Select(x => x.Name).ToList();
+            using var waitToken = CancellationTokenSource.CreateLinkedTokenSource(token, taskControl.StopToken);
+            while (waiting.Count > 0)
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "WaitingForUnfreeze", "{0} of {1} remote volumes are being brought back from archive storage, checking again in {2}", waiting.Count, results.Count, options.UnfreezeCheckInterval);
+                try
+                {
+                    await Task.Delay(options.UnfreezeCheckInterval, waitToken.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "UnfreezeWaitStopped", null, "The restore was stopped while {0} of {1} remote volumes were being brought back from archive storage, so nothing was restored. They keep being brought back, and the restore can be run again.", waiting.Count, results.Count);
+                    return false;
+                }
+
+                var stillWaiting = new List<string>(waiting.Count);
+                foreach (var name in waiting)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var state = await archiveBackend.GetArchiveRestoreStateAsync(name, token).ConfigureAwait(false);
+
+                    // Archived again: the request was lost, or the copy expired before the restore started
+                    if (state == ArchiveRestoreState.Archived)
+                    {
+                        await archiveBackend.RequestArchiveRestoreAsync(name, token).ConfigureAwait(false);
+                        Logging.Log.WriteInformationMessage(LOGTAG, "UnfreezeVolumeAgain", "{0} was in archive storage again, asked for it to be brought back again", name);
+                        state = ArchiveRestoreState.RestoreInProgress;
+                    }
+
+                    if (state != ArchiveRestoreState.Available)
+                        stillWaiting.Add(name);
+                }
+                waiting = stillWaiting;
+            }
+
+            Logging.Log.WriteInformationMessage(LOGTAG, "UnfreezeComplete", "All {0} remote volumes the restore reads can be read", results.Count);
+            return true;
+        }
+
+        /// <summary>
+        /// Creates the backend for the destination, which must be able to bring files back from archive storage
+        /// </summary>
+        /// <param name="backendUrl">The destination</param>
+        /// <param name="options">The options</param>
+        /// <param name="token">The cancellation token</param>
+        /// <returns>The backend, to dispose, and its archive capability</returns>
+        private static async Task<(IBackend Backend, IArchiveRestoreEnabledBackend ArchiveBackend)> CreateBackendAsync(string backendUrl, Options options, CancellationToken token)
+        {
+            var backend = DynamicLoader.BackendLoader.GetBackend(backendUrl, options.RawOptions)
                 ?? throw new UserInformationException(string.Format("Backend not supported: {0}", Library.Utility.Utility.GetUrlWithoutCredentials(backendUrl)), "BackendNotSupported");
 
-            if (await backend.GetCapabilityAsync<IArchiveRestoreEnabledBackend>(token).ConfigureAwait(false) is not { } archiveBackend)
-                throw new UserInformationException("This destination cannot be asked to bring files back from archive storage. Use the list-restore-volumes command to list the files a restore reads, and bring them back with the tools of the storage provider.", "ArchiveRestoreNotSupported");
+            try
+            {
+                if (await backend.GetCapabilityAsync<IArchiveRestoreEnabledBackend>(token).ConfigureAwait(false) is not { } archiveBackend)
+                    throw new UserInformationException("This destination cannot be asked to bring files back from archive storage. Use the list-restore-volumes command to list the files a restore reads, and bring them back with the tools of the storage provider.", "ArchiveRestoreNotSupported");
 
-            var results = new List<IUnfreezeVolume>(volumes.Count);
+                return (backend, archiveBackend);
+            }
+            catch
+            {
+                backend.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Gets the state of each volume, and asks for the archived ones to be brought back
+        /// </summary>
+        /// <param name="options">The options, with the dry run setting</param>
+        /// <param name="archiveBackend">The destination</param>
+        /// <param name="volumes">The volumes the restore reads</param>
+        /// <param name="token">The cancellation token</param>
+        /// <returns>The state of each volume after asking</returns>
+        private static async Task<List<IUnfreezeVolume>> AskForVolumesAsync(Options options, IArchiveRestoreEnabledBackend archiveBackend, IEnumerable<IListRestoreVolume> volumes, CancellationToken token)
+        {
+            var results = new List<IUnfreezeVolume>();
             foreach (var volume in volumes)
             {
                 token.ThrowIfCancellationRequested();
@@ -94,7 +204,7 @@ namespace Duplicati.Library.Main.Operation
                 var requested = false;
                 if (state == ArchiveRestoreState.Archived)
                 {
-                    if (m_options.Dryrun)
+                    if (options.Dryrun)
                     {
                         Logging.Log.WriteDryrunMessage(LOGTAG, "WouldUnfreezeVolume", "Would ask for {0} to be brought back from archive storage", volume.Name);
                     }
@@ -110,13 +220,7 @@ namespace Duplicati.Library.Main.Operation
                 results.Add(new UnfreezeVolume(volume.Name, volume.Size, state, requested));
             }
 
-            m_result.Volumes = results;
-
-            // The volumes are not readable yet, so a restore run now fails; this is reported as a
-            // warning, so a script can wait for the command to finish without one
-            var waiting = results.Count(x => x.State != ArchiveRestoreState.Available);
-            if (waiting > 0)
-                Logging.Log.WriteWarningMessage(LOGTAG, "VolumesNotAvailable", null, "{0} of {1} remote volumes cannot be read yet. Run the command again to see the progress, and run the restore once all of them are available.", waiting, results.Count);
+            return results;
         }
     }
 }
