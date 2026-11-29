@@ -64,14 +64,17 @@ public class SharePointSliceUploadTimeoutTests : BasicSetupHelper
         public Stream? Chunk;
         public readonly SharePointBackend Backend;
 
-        public Upload()
+        private readonly int m_length;
+
+        public Upload(string timeout = "1s", int length = 10)
         {
+            m_length = length;
             var contexts = new Queue<ClientContext>(new ClientContext[] { Context, Next });
             Backend = new SharePointBackend("mssp://example.invalid/sites/site/folder", new Dictionary<string, string?>
             {
                 ["auth-username"] = "user@example.invalid",
                 ["auth-password"] = "password",
-                ["read-write-timeout"] = "1s",
+                ["read-write-timeout"] = timeout,
             })
             {
                 ContextFactory = () => contexts.Dequeue(),
@@ -83,7 +86,7 @@ public class SharePointSliceUploadTimeoutTests : BasicSetupHelper
         {
             var ctx = Backend.GetSpClientContextAsync(false, CancellationToken.None).Result;
             var folder = ctx.Web.GetFolderByServerRelativeUrl("/sites/site/folder");
-            return Backend.UploadFileSlicePerSlice(ctx, folder, new MemoryStream(new byte[10]), "file", CancellationToken.None);
+            return Backend.UploadFileSlicePerSlice(ctx, folder, new MemoryStream(new byte[m_length]), "file", CancellationToken.None);
         }
     }
 
@@ -127,13 +130,14 @@ public class SharePointSliceUploadTimeoutTests : BasicSetupHelper
     [Category("Utility")]
     public void ChunkThatIsSentSlowlyIsNotCutOff()
     {
-        var upload = new Upload();
+        // 50 bytes, one every 100 ms: five seconds in all, longer than the three second timeout,
+        // with a wide margin between the bytes for a slow runner
+        var upload = new Upload(timeout: "3s", length: 50);
         upload.Context.Query = async () =>
         {
-            // 10 bytes, one every 300 ms: three seconds in all, with a one second timeout
             var buffer = new byte[1];
             while (await upload.Chunk!.ReadAsync(buffer) > 0)
-                await Task.Delay(300);
+                await Task.Delay(100);
         };
 
         var task = upload.Start();
