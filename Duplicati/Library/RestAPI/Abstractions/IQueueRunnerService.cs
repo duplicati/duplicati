@@ -84,6 +84,12 @@ public interface IQueueRunnerService
     /// <param name="skipQueue">Whether to skip the queue</param>
     long AddTask(IQueuedTask task, bool skipQueue);
     /// <summary>
+    /// Removes the tasks that wait in the queue, so they do not run. Each is reported as
+    /// finished and skipped, and its finish callback is called.
+    /// </summary>
+    /// <returns>The removed tasks</returns>
+    Task<IList<IQueuedTask>> RemoveWaitingTasksAsync();
+    /// <summary>
     /// Removes a task from the queue
     /// </summary>
     /// <param name="wait">Whether to wait for the task to finish</param>

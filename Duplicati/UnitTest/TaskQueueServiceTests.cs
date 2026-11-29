@@ -49,6 +49,7 @@ public class TaskQueueServiceTests
         public IQueuedTask? CurrentTask { get; set; }
         public List<IQueuedTask> QueuedTasks { get; set; } = new();
         public Dictionary<long, CachedTaskResult> Results { get; } = new();
+        public List<string> Calls { get; } = new();
 
         public IQueuedTask? GetCurrentTask() => CurrentTask;
         public List<IQueuedTask> GetCurrentTasks() => QueuedTasks;
@@ -61,6 +62,13 @@ public class TaskQueueServiceTests
         public void Pause() { }
         public IList<Tuple<long, string?>> GetQueueWithIds() => new List<Tuple<long, string?>>();
         public void CancelCurrentTaskLockWait(long taskID) { }
+        public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync()
+        {
+            Calls.Add("remove waiting");
+            IList<IQueuedTask> removed = [.. QueuedTasks];
+            QueuedTasks.Clear();
+            return Task.FromResult(removed);
+        }
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
     }
 
@@ -73,10 +81,11 @@ public class TaskQueueServiceTests
         public Func<Exception?, Task>? OnFinished { get; set; }
         public DateTime? TaskStarted { get; set; }
         public DateTime? TaskFinished { get; set; }
+        public List<string>? Calls { get; set; }
 
         public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed) => Task.CompletedTask;
-        public Task StopAsync() => Task.CompletedTask;
-        public Task AbortAsync() => Task.CompletedTask;
+        public Task StopAsync() { Calls?.Add($"stop {TaskID}"); return Task.CompletedTask; }
+        public Task AbortAsync() { Calls?.Add($"abort {TaskID}"); return Task.CompletedTask; }
         public Task PauseAsync(bool alsoTransfers) => Task.CompletedTask;
         public Task ResumeAsync() => Task.CompletedTask;
     }
@@ -247,5 +256,37 @@ public class TaskQueueServiceTests
         Assert.That(queue.Select(x => x.Operation), Is.EqualTo(new[] { "BackupOrSync", "Verify" }));
         Assert.That(queue[0].TaskStarted, Is.EqualTo(Started));
         Assert.That(queue[1].TaskStarted, Is.Null);
+    }
+
+    /// <summary>
+    /// Stopping all tasks removes the waiting ones before it stops the running one, so none of
+    /// them starts when the running one stops. A waiting task is not asked to stop, as a queued
+    /// task ignores that.
+    /// </summary>
+    [TestCase(false, "stop 7")]
+    [TestCase(true, "abort 7")]
+    public async Task StopAllTasks_RemovesTheWaitingTasksBeforeStoppingTheRunningOne(bool abort, string expected)
+    {
+        var runner = new MockQueueRunnerService();
+        runner.CurrentTask = new MockQueuedTask { TaskID = 7, BackupID = "1", TaskStarted = Started, Calls = runner.Calls };
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 8, BackupID = "2", Calls = runner.Calls });
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 9, BackupID = "3", Calls = runner.Calls });
+
+        await new TaskQueueService(runner).StopAllTasksAsync(abort);
+
+        Assert.That(runner.Calls, Is.EqualTo(new[] { "remove waiting", expected }));
+        Assert.That(runner.QueuedTasks, Is.Empty);
+    }
+
+    [Test]
+    public async Task StopAllTasks_WithNothingRunning_RemovesTheWaitingTasks()
+    {
+        var runner = new MockQueueRunnerService();
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 8, BackupID = "2", Calls = runner.Calls });
+
+        await new TaskQueueService(runner).StopAllTasksAsync(false);
+
+        Assert.That(runner.Calls, Is.EqualTo(new[] { "remove waiting" }));
+        Assert.That(runner.QueuedTasks, Is.Empty);
     }
 }

@@ -92,6 +92,46 @@ public class QueueRunnerService(
         return task.TaskID;
     }
 
+    /// <inheritdoc/>
+    public async Task<IList<IQueuedTask>> RemoveWaitingTasksAsync()
+    {
+        List<IQueuedTask> removed;
+        lock (_lock)
+        {
+            removed = [.. _tasks];
+            _tasks.Clear();
+        }
+
+        foreach (var task in removed)
+        {
+            Library.Logging.Log.WriteInformationMessage(LOGTAG, "QueuedTaskRemoved", "Task {0} was removed from the queue before it started", task.TaskID);
+            task.TaskFinished = DateTime.UtcNow;
+            AddTaskResult(new CachedTaskResult(task.TaskID, task.BackupID, null, task.TaskFinished, null, null, null, task.Operation, true));
+
+            // The scheduler moves the schedule of a scheduled run on when it finishes. Without
+            // that, the run would be due again, and run, after the next start of the server.
+            try
+            {
+                if (task.OnFinished != null)
+                    await task.OnFinished(null).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                connection.LogError(task.BackupID, "Error in worker", ex);
+            }
+
+            eventPollNotify.SignalTaskCompleted(task.TaskID);
+        }
+
+        if (removed.Count > 0)
+        {
+            eventPollNotify.SignalNewEvent();
+            eventPollNotify.SignalTaskQueueUpdate();
+        }
+
+        return removed;
+    }
+
     public bool GetIsActive()
         => _current.Task != null;
 

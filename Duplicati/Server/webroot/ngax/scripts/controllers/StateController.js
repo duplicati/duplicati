@@ -101,6 +101,9 @@ backupApp.controller('StateController', function($scope, $timeout, ServerStatus,
         var taskId = $scope.activeTaskID;
         var txt = $scope.state.lastPgEvent == null ? '' : ($scope.state.lastPgEvent.Phase || '');
 
+        // The tasks waiting behind this one can be removed with it, so they do not start one by one
+        var waiting = ($scope.state.schedulerQueueIds || []).length;
+
         function handleClick(ix) {
             if (ix == 0)
             {
@@ -111,14 +114,27 @@ backupApp.controller('StateController', function($scope, $timeout, ServerStatus,
                 AppService.post('/task/' + taskId + '/abort');
                 $scope.StopReqId = taskId;
             }
+            else if (ix == 2 && waiting > 0) {
+                AppService.post('/tasks/stop');
+                $scope.StopReqId = taskId;
+            }
         };
+
+        var buttons = [gettextCatalog.getString("Stop after the current file"), gettextCatalog.getString("Terminate")];
+        if (waiting > 0)
+            buttons.push(gettextCatalog.getString("Stop and remove the waiting tasks"));
+        buttons.push(gettextCatalog.getString("Cancel"));
+
+        var waitingText = waiting > 0
+            ? ' ' + gettextCatalog.getPlural(waiting, "One more task is waiting to run, and can be removed from the queue.", "{{$count}} more tasks are waiting to run, and can be removed from the queue.", {})
+            : '';
 
         if (txt.indexOf('Backup_') == 0)
         {
             DialogService.dialog(
                 gettextCatalog.getString("Stop running backup"),
-                gettextCatalog.getString("You can stop the backup after any file uploads currently in progress have finished. If you terminate the backup, the next run will need to recover from a failed backup."),
-                [gettextCatalog.getString("Stop after the current file"), gettextCatalog.getString("Terminate"), gettextCatalog.getString("Cancel")],
+                gettextCatalog.getString("You can stop the backup after any file uploads currently in progress have finished. If you terminate the backup, the next run will need to recover from a failed backup.") + waitingText,
+                buttons,
                 handleClick
             );
         }
@@ -126,8 +142,8 @@ backupApp.controller('StateController', function($scope, $timeout, ServerStatus,
         {
             DialogService.dialog(
                 gettextCatalog.getString("Stop running task"),
-                gettextCatalog.getString("You can stop the task immediately, or allow the process to continue its current file and then stop. If you terminate the task, the backup could be left in an inconsistent state."),
-                [gettextCatalog.getString("Stop after the current file"), gettextCatalog.getString("Terminate"), gettextCatalog.getString("Cancel")],
+                gettextCatalog.getString("You can stop the task immediately, or allow the process to continue its current file and then stop. If you terminate the task, the backup could be left in an inconsistent state.") + waitingText,
+                buttons,
                 handleClick
             );
         }
