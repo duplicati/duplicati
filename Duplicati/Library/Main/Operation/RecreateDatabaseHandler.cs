@@ -183,13 +183,7 @@ namespace Duplicati.Library.Main.Operation
             if (filelistfilter != null)
                 await restoredb.PartiallyRecreatedAsync(m_result.TaskControl.ProgressToken, true).ConfigureAwait(false);
 
-            var expRecreateDb = false; // experimental recreate db code flag
             var volumeIds = new Dictionary<string, long>();
-
-            if (string.Equals(Environment.GetEnvironmentVariable("EXPERIMENTAL_RECREATEDB_DUPLICATI") ?? string.Empty, "1"))
-            {
-                expRecreateDb = true;
-            }
 
             var remotefiles = await ListRemoteVolumesAsync(backendManager, m_options, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
@@ -553,16 +547,9 @@ namespace Duplicati.Library.Main.Operation
                 await restoredb.CleanupMissingVolumesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
                 // Update the real tables from the temp tables
-                if (expRecreateDb)
-                    // add missing blocks and blocksetentry data (at this point
-                    // we have not yet anything in the blocksetentry table)
-                    await restoredb
-                        .AddBlockAndBlockSetEntryFromTempAsync(hashsize, m_options.Blocksize, false, m_result.TaskControl.ProgressToken)
-                        .ConfigureAwait(false);
-                else
-                    await restoredb
-                        .FindMissingBlocklistHashesAsync(hashsize, m_options.Blocksize, m_result.TaskControl.ProgressToken)
-                        .ConfigureAwait(false);
+                await restoredb
+                    .FindMissingBlocklistHashesAsync(hashsize, m_options.Blocksize, m_result.TaskControl.ProgressToken)
+                    .ConfigureAwait(false);
 
                 // We have now grabbed as much information as possible,
                 // if we are still missing data, we must now fetch block files
@@ -656,14 +643,9 @@ namespace Duplicati.Library.Main.Operation
                                     {
                                         Logging.Log.WriteWarningMessage(LOGTAG, "UpdatingTables", null, "Unexpected changes caused by block {0}", name);
                                     }
-                                    if (expRecreateDb)
-                                        await restoredb
-                                            .AddBlockAndBlockSetEntryFromTempAsync(hashsize, m_options.Blocksize, false, m_result.TaskControl.ProgressToken)
-                                            .ConfigureAwait(false);
-                                    else
-                                        await restoredb
-                                            .FindMissingBlocklistHashesAsync(hashsize, m_options.Blocksize, m_result.TaskControl.ProgressToken)
-                                            .ConfigureAwait(false);
+                                    await restoredb
+                                        .FindMissingBlocklistHashesAsync(hashsize, m_options.Blocksize, m_result.TaskControl.ProgressToken)
+                                        .ConfigureAwait(false);
                                 }
 
                                 using (new Logging.Timer(LOGTAG, "CommitRestoredBlocklist", "CommitRestoredBlocklist"))
