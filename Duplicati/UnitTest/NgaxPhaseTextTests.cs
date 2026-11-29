@@ -37,8 +37,29 @@ namespace Duplicati.UnitTest;
 [TestFixture]
 public class NgaxPhaseTextTests
 {
+    /// <summary>
+    /// Every phase has a text, so the UI never shows the name of a phase, such as the
+    /// Starting_Operation that every operation now begins with
+    /// </summary>
+    [Test]
+    public void EveryPhaseHasAText()
+    {
+        var keys = ReadPhaseTextKeys();
+        Assert.That(Enum.GetNames<OperationPhase>().Where(phase => !keys.Contains(phase)), Is.Empty, "These phases have no text");
+    }
+
     [Test]
     public void EveryPhaseTextKeyIsAPhaseName()
+    {
+        var phases = Enum.GetNames<OperationPhase>();
+        Assert.That(ReadPhaseTextKeys().Where(key => !phases.Contains(key)), Is.Empty, "These texts are for phases that do not exist");
+    }
+
+    /// <summary>
+    /// Reads the keys of the phase texts of the old web UI
+    /// </summary>
+    /// <returns>The phase names that have a text</returns>
+    private static System.Collections.Generic.List<string> ReadPhaseTextKeys()
     {
         var script = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "webroot", "ngax", "scripts", "services", "ServerStatus.js"));
         var table = Regex.Match(script, @"progress_state_text\s*=\s*\{(?<body>.*?)\};", RegexOptions.Singleline);
@@ -48,8 +69,6 @@ public class NgaxPhaseTextTests
             .Select(m => m.Groups["key"].Value)
             .ToList();
         Assert.That(keys, Is.Not.Empty);
-
-        var phases = Enum.GetNames<OperationPhase>();
-        Assert.That(keys.Where(key => !phases.Contains(key)), Is.Empty, "These texts are for phases that do not exist");
+        return keys;
     }
 }
