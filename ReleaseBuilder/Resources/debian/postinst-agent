@@ -1,3 +1,4 @@
+#!/bin/sh
 if ! command -v systemctl >/dev/null 2>&1; then
     echo "Warning: systemctl not found. Service 'duplicati-agent' will not be enabled or started."
 else
