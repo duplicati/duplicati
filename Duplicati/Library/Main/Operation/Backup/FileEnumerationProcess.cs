@@ -1348,6 +1348,8 @@ namespace Duplicati.Library.Main.Operation.Backup
                 LogExceptionHelper.LogCommonWarning(ex, FILTER_LOGTAG, "PathProcessingErrorAttributes", entry.Path, "Failed to process path, using default attributes: {0}");
             }
 
+            attributes = AddHiddenForWslDotFile(entry.Path, attributes);
+
             // If we exclude files based on attributes, filter that
             if ((fileAttributeFilter & attributes) != 0)
             {
@@ -1423,6 +1425,32 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// Extended attribute prefix for files that should be excluded from backup.
         /// The "unix-ext:" prefix is added when reading the xattrs via the ISourceProviderEntry interface.
         /// </summary>
+        /// <summary>
+        /// The starts of the paths of the WSL file systems, as Windows sees them
+        /// </summary>
+        private static readonly string[] WslSharePrefixes = [@"\\wsl.localhost\", @"\\wsl$\"];
+
+        /// <summary>
+        /// Windows reports the files of a WSL file system without the hidden attribute, while Linux
+        /// treats a name that starts with a dot as hidden. Such a path is reported as hidden, so that
+        /// excluding hidden files also applies to it (issue #5590). The attributes that are stored
+        /// in the backup are not changed.
+        /// </summary>
+        /// <param name="path">The path of the entry</param>
+        /// <param name="attributes">The attributes Windows reports</param>
+        /// <returns>The attributes to filter on</returns>
+        internal static FileAttributes AddHiddenForWslDotFile(string path, FileAttributes attributes)
+        {
+            if (!WslSharePrefixes.Any(x => path.StartsWith(x, StringComparison.OrdinalIgnoreCase)))
+                return attributes;
+
+            var trimmed = path.TrimEnd('\\', '/');
+            var name = trimmed.Substring(trimmed.LastIndexOfAny(['\\', '/']) + 1);
+            return name.Length > 1 && name[0] == '.' && name != ".."
+                ? attributes | FileAttributes.Hidden
+                : attributes;
+        }
+
         internal static readonly ReadOnlySet<string> ExcludedBackupAttributes = new HashSet<string>(StringComparer.Ordinal)
         {
             // macOS common backup exclusion attributes
