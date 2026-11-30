@@ -575,6 +575,23 @@ public class Connection
     }
 
     /// <summary>
+    /// Gets one page of a log, with the newest entries first
+    /// </summary>
+    /// <param name="path">The path of the log, relative to the API</param>
+    /// <param name="offset">Only entries before this value of the paging field are returned, or null for the newest</param>
+    /// <param name="pageSize">The number of entries to ask for</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The entries, as the server sent them</returns>
+    public async Task<List<JsonElement>> GetLogPageAsync(string path, long? offset, int pageSize, CancellationToken cancellationToken)
+    {
+        var query = $"{path}?pagesize={pageSize}" + (offset.HasValue ? $"&offset={offset.Value}" : "");
+        var response = await client.GetAsync(query, cancellationToken);
+        await EnsureSuccessStatusCodeWithParsingAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<JsonElement>>(cancellationToken)
+            ?? throw new InvalidDataException("Failed to parse server response");
+    }
+
+    /// <summary>
     /// Gets a backup's most recent log status by backup ID
     /// </summary>
     /// <param name="backupId">The ID of the backup</param>

@@ -505,6 +505,38 @@ namespace Duplicati.Library.Main.Operation
         /// and returned to the caller in an open state in either case.
         /// </summary>
         /// <returns>Results from the pre-backup verification</returns>
+        /// <summary>
+        /// Recreates the local database from the destination when the destination holds a backup
+        /// with the prefix of this one. A destination without one is a new backup, and is left alone.
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <param name="result">The results of the backup, which get the results of the recreate</param>
+        /// <param name="backendManager">The backend manager</param>
+        /// <returns>An awaitable task</returns>
+        private static async Task RecreateMissingDatabaseAsync(Options options, BackupResults result, IBackendManager backendManager)
+        {
+            var comparer = options.CaseInsensitiveRemote ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var remote = await backendManager.ListAsync(null, result.TaskControl.ProgressToken).ConfigureAwait(false);
+            var hasFilelist = remote
+                .Select(x => VolumeBase.ParseFilename(x, options.CaseInsensitiveRemote))
+                .Any(x => x != null && !x.IsParity && x.FileType == RemoteVolumeType.Files && comparer.Equals(x.Prefix, options.Prefix));
+
+            if (!hasFilelist)
+                return;
+
+            if (options.Dryrun)
+            {
+                Log.WriteDryrunMessage(LOGTAG, "WouldRecreateMissingDatabase", "The local database {0} is missing and the destination holds a backup, would recreate the database", options.Dbpath);
+                return;
+            }
+
+            Log.WriteInformationMessage(LOGTAG, "RecreatingMissingDatabase", "The local database {0} is missing and the destination holds a backup, recreating the database before the backup", options.Dbpath);
+            result.RepairResults = new RepairResults(result);
+            await new RepairHandler(options, (RepairResults)result.RepairResults)
+                .RunAsync(backendManager, null)
+                .ConfigureAwait(false);
+        }
+
         private static async Task<PreBackupVerifyResult> PreBackupVerifyAsync(Options options, BackupResults result, IBackendManager backendManager)
         {
             // The local database is opened and checked first, which can take a while on a large one,
@@ -516,6 +548,10 @@ namespace Duplicati.Library.Main.Operation
 
             // If we have an interrupted backup, grab the fileset
             RemoteVolumeEntry lastTempFilelist = default;
+
+            // Opening the database creates an empty one, so a missing one is recreated before that
+            if (options.AutoRecreateMissingDb && !options.NoLocalDb && !System.IO.File.Exists(options.Dbpath))
+                await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
 
             using (new Logging.Timer(LOGTAG, "PreBackupVerify", "PreBackupVerify"))
             {
@@ -783,7 +819,7 @@ namespace Duplicati.Library.Main.Operation
                                     options.FileAttributeFilter, filter, options.SymlinkPolicy,
                                     options.HardlinkPolicy, options.DisableBackupExclusionXattr, options.ExcludeEmptyFolders,
                                     changeTracking != null && changeTracking.HasLoadedState ? changeTracking.IsIncrementallyEnumeratedFolder : null,
-                                    options.IgnoreFilenames,
+                                    options.IgnoreFilenames, options.ExclusionFileName,
                                     blacklistPaths, options.ChangedFilelist, changeList, taskreader,
                                     () => result.PartialBackup = true, CancellationToken.None),
                                 Backup.FilePreFilterProcess.RunAsync(channels, options, stats, database, taskreader),

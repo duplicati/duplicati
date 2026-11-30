@@ -76,6 +76,13 @@ public class QueueRunnerService(
         lock (_lock)
             if (skipQueue)
                 _tasks.Insert(0, task);
+            else if (task.Operation == Duplicati.Server.Serialization.DuplicatiOperation.Restore)
+            {
+                // Someone waits for a restore, so it goes before the backups and other tasks
+                // that wait, after the restores that were asked for before it
+                var index = _tasks.FindIndex(x => x.Operation != Duplicati.Server.Serialization.DuplicatiOperation.Restore);
+                _tasks.Insert(index < 0 ? _tasks.Count : index, task);
+            }
             else
                 _tasks.Add(task);
 

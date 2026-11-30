@@ -385,6 +385,11 @@ namespace Duplicati.Library.Main
         /// The default percentage of the backup size to sample in a restore test
         /// </summary>
         private const string DEFAULT_RESTORE_TEST_SAMPLE_PERCENT = "5";
+
+        /// <summary>
+        /// The name of the file that holds exclusion rules for the folder it is in
+        /// </summary>
+        private const string DEFAULT_EXCLUSION_FILE_NAME = ".duplicati-ignore";
         /// <summary>
         /// The default rolling window for a restore test
         /// </summary>
@@ -488,6 +493,7 @@ namespace Duplicati.Library.Main
         [
             new CommandLineArgument("dblock-size", CommandLineArgument.ArgumentType.Size, Strings.Options.DblocksizeShort, Strings.Options.DblocksizeLong, DEFAULT_VOLUME_SIZE, ["remote-volume-size"]),
             new CommandLineArgument("auto-cleanup", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AutocleanupShort, Strings.Options.AutocleanupLong, "false"),
+            new CommandLineArgument("auto-recreate-missing-db", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AutoRecreateMissingDbShort, Strings.Options.AutoRecreateMissingDbLong, "false"),
 
             new CommandLineArgument("control-files", CommandLineArgument.ArgumentType.Path, Strings.Options.ControlfilesShort, Strings.Options.ControlfilesLong),
             new CommandLineArgument("skip-file-hash-checks", CommandLineArgument.ArgumentType.Boolean, Strings.Options.SkipfilehashchecksShort, Strings.Options.SkipfilehashchecksLong, "false"),
@@ -671,6 +677,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("exclude-empty-folders", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ExcludeemptyfoldersShort, Strings.Options.ExcludeemptyfoldersLong, "false"),
             new CommandLineArgument("one-file-system", CommandLineArgument.ArgumentType.Boolean, Strings.Options.OnefilesystemShort, Strings.Options.OnefilesystemLong, "false"),
             new CommandLineArgument("ignore-filenames", CommandLineArgument.ArgumentType.Path, Strings.Options.IgnorefilenamesShort, Strings.Options.IgnorefilenamesLong, "CACHEDIR.TAG"),
+            new CommandLineArgument("exclusion-file-name", CommandLineArgument.ArgumentType.String, Strings.Options.ExclusionfilenameShort, Strings.Options.ExclusionfilenameLong, DEFAULT_EXCLUSION_FILE_NAME),
             new CommandLineArgument("restore-symlink-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoresymlinkmetadataShort, Strings.Options.RestoresymlinkmetadataLong, "false"),
             new CommandLineArgument("rebuild-missing-dblock-files", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RebuildmissingdblockfilesShort, Strings.Options.RebuildmissingdblockfilesLong, "false"),
             new CommandLineArgument("disable-partial-dblock-recovery", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablePartialDblockRecoveryShort, Strings.Options.DisablePartialDblockRecoveryLong, "false"),
@@ -860,6 +867,11 @@ namespace Duplicati.Library.Main
         /// A value indicating if orphan files are deleted automatically
         /// </summary>
         public bool AutoCleanup => GetBool("auto-cleanup");
+
+        /// <summary>
+        /// Gets a value indicating if a backup recreates a missing local database from the destination first
+        /// </summary>
+        public bool AutoRecreateMissingDb => GetBool("auto-recreate-missing-db");
 
         /// <summary>
         /// A value indicating if we are running in unittest mode
@@ -1813,6 +1825,19 @@ namespace Duplicati.Library.Main
                     return null;
 
                 return v.Split(new char[] { System.IO.Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries);
+            }
+        }
+
+        /// <summary>
+        /// The name of the file that holds exclusion rules for the folder it is in, or null if such files are not read
+        /// </summary>
+        public string? ExclusionFileName
+        {
+            get
+            {
+                if (!m_options.TryGetValue("exclusion-file-name", out var v))
+                    v = DEFAULT_EXCLUSION_FILE_NAME;
+                return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
             }
         }
         /// <summary>

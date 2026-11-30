@@ -107,6 +107,7 @@ public class Issue6909
             FileAttributes.Normal,
             filter,
             null,
+            null,
             mixinqueue,
             false,
             CancellationToken.None

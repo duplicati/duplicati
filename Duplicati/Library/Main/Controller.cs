@@ -868,6 +868,16 @@ namespace Duplicati.Library.Main
                         result.TaskControl.Stop();
 
                     m_options.MainAction = result.MainOperation;
+
+                    // An upgrade of the local database runs when it is first opened, which is when the
+                    // options stored in it are read below, and it can take hours. The progress object
+                    // goes to the message sink before that, so the upgrade can be followed, and goes
+                    // back to 0 once the upgrade is done, for the phase that follows.
+                    result.MessageSink = m_messageSink;
+                    using var upgradeProgress = result is BasicResults progressResults
+                        ? SQLiteHelper.DatabaseUpgrader.ReportUpgradeProgressTo(p => progressResults.OperationProgressUpdater.UpdateProgress(p < 1 ? p : 0))
+                        : null;
+
                     await ApplySecretProviderAsync(CancellationToken.None).ConfigureAwait(false);
                     try
                     {
@@ -885,6 +895,7 @@ namespace Duplicati.Library.Main
                     ReportModulesHandler = await ReportModuleController.SetupAsync(this, result, m_options, m_currentTaskControl.StopToken);
 
                     logTarget.AddTarget(m_messageSink, m_options.ConsoleLoglevel, m_options.ConsoleLogFilter);
+                    // The report modules append their sinks, which can replace the sink given to the result above
                     result.MessageSink = m_messageSink;
                     Logging.Log.WriteInformationMessage(LOGTAG, "StartingOperation", Strings.Controller.StartingOperationMessage(m_options.MainAction));
 

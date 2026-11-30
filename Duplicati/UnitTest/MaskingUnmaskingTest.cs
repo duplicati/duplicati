@@ -196,7 +196,7 @@ public class BackupConfigMaskingTests
             Name = "Test",
             Description = string.Empty,
             Tags = Array.Empty<string>(),
-            TargetURL = "http://old.example.com?authid=old-secret&foo=bar",
+            TargetURL = "http://example.com?authid=old-secret&foo=bar",
             ConnectionStringID = 1,
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -212,7 +212,7 @@ public class BackupConfigMaskingTests
             Name = "Test",
             Description = string.Empty,
             Tags = Array.Empty<string>(),
-            TargetURL = $"http://new.example.com?authid={placeholder}&foo=bar",
+            TargetURL = $"http://example.com?authid={placeholder}&foo=bar",
             ConnectionStringID = 2, // Changed from 1
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -223,7 +223,7 @@ public class BackupConfigMaskingTests
         // Connection strings dictionary - connection string ID 1 has the credentials
         var connectionStrings = new Dictionary<long, string>
         {
-            [1] = "http://connection-string.example.com?authid=connection-secret&foo=bar"
+            [1] = "http://example.com?authid=connection-secret&foo=bar"
         };
 
         newBackup.UnmaskSensitiveInformation(previous, connectionStrings);
@@ -246,7 +246,7 @@ public class BackupConfigMaskingTests
             Name = "Test",
             Description = string.Empty,
             Tags = Array.Empty<string>(),
-            TargetURL = "http://old.example.com?authid=old-secret&foo=bar",
+            TargetURL = "http://example.com?authid=old-secret&foo=bar",
             ConnectionStringID = 1,
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -262,7 +262,7 @@ public class BackupConfigMaskingTests
             Name = "Test",
             Description = string.Empty,
             Tags = Array.Empty<string>(),
-            TargetURL = $"http://new.example.com?authid={placeholder}&foo=bar",
+            TargetURL = $"http://example.com?authid={placeholder}&foo=bar",
             ConnectionStringID = 1, // Same as previous
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -273,7 +273,7 @@ public class BackupConfigMaskingTests
         // Connection strings dictionary - should NOT be used when connectionStringID is unchanged
         var connectionStrings = new Dictionary<long, string>
         {
-            [1] = "http://connection-string.example.com?authid=connection-secret&foo=bar"
+            [1] = "http://example.com?authid=connection-secret&foo=bar"
         };
 
         newBackup.UnmaskSensitiveInformation(previous, connectionStrings);
@@ -296,7 +296,7 @@ public class BackupConfigMaskingTests
             Name = "Test",
             Description = string.Empty,
             Tags = Array.Empty<string>(),
-            TargetURL = "http://old.example.com?authid=old-secret&custom=value-from-prev",
+            TargetURL = "http://example.com?authid=old-secret&custom=value-from-prev",
             ConnectionStringID = 1,
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -314,7 +314,7 @@ public class BackupConfigMaskingTests
             Description = string.Empty,
             Tags = Array.Empty<string>(),
             // Note: custom param is masked but doesn't exist in connection string
-            TargetURL = $"http://new.example.com?authid={placeholder}&custom={placeholder}",
+            TargetURL = $"http://example.com?authid={placeholder}&custom={placeholder}",
             ConnectionStringID = 2, // Changed from 1
             Sources = Array.Empty<string>(),
             Settings = Array.Empty<ISetting>(),
@@ -325,7 +325,7 @@ public class BackupConfigMaskingTests
         // Connection strings dictionary - has authid but NOT the custom param
         var connectionStrings = new Dictionary<long, string>
         {
-            [1] = "http://connection-string.example.com?authid=connection-secret"
+            [1] = "http://example.com?authid=connection-secret"
         };
 
         newBackup.UnmaskSensitiveInformation(previous, connectionStrings);
@@ -426,8 +426,8 @@ public class BackupConfigMaskingTests
         var placeholder = Connection.PASSWORD_PLACEHOLDER;
 
         // The password is kept masked, other parameters are changed, removed and added
-        var restored = Server.QuerystringMasking.Unmask($"ssh://host:023/other%2fpart?future=c&auth-password={placeholder}&added=1", url);
-        Assert.That(restored, Is.EqualTo("ssh://host:023/other%2fpart?future=c&auth-password=old&added=1"));
+        var restored = Server.QuerystringMasking.Unmask($"ssh://host:022/other%2fpart?future=c&auth-password={placeholder}&added=1", url);
+        Assert.That(restored, Is.EqualTo("ssh://host:022/other%2fpart?future=c&auth-password=old&added=1"));
 
         // A new password replaces the stored one
         var changed = Server.QuerystringMasking.Unmask($"ssh://host:022/archive%2fpart?auth-password=new%2B1&future=a+b&future=two&flag", url);
@@ -647,5 +647,139 @@ public class BackupConfigMaskingTests
         Assert.That(backup.Sources, Is.EqualTo(new[] { "/local/folder/", "@/mnt/remote|ssh://u@host//data%2fx/?flag" }));
         Assert.That(backup.Settings, Is.Empty);
     }
-}
 
+    [Test]
+    [TestCase("webdav://127.0.0.1:9999/path?auth-username=user&auth-password={0}", Description = "Another host and port")]
+    [TestCase("webdav://other-host:80/path?auth-username=user&auth-password={0}", Description = "Another host")]
+    [TestCase("webdav://dummy-host:81/path?auth-username=user&auth-password={0}", Description = "Another port")]
+    [TestCase("webdav://dummy-host/path?auth-username=user&auth-password={0}", Description = "No port")]
+    [TestCase("ftp://dummy-host:80/path?auth-username=user&auth-password={0}", Description = "Another scheme")]
+    [TestCase("webdav://user:{0}@other-host:80/path", Description = "Another host with the password in the user info")]
+    public void AMaskedUrlWithAnotherServerDoesNotGetTheStoredSecrets(string newUrl)
+    {
+        var stored = "webdav://dummy-host:80/path?auth-username=user&auth-password=SECRETVALUE123";
+
+        var ex = Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Server.QuerystringMasking.Unmask(string.Format(newUrl, Connection.PASSWORD_PLACEHOLDER), stored));
+        Assert.That(ex.Message, Does.Not.Contain("SECRETVALUE123"));
+    }
+
+    [Test]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://bucket/p?s3-server-name=evil.example.com&auth-password={0}", Description = "Changed")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://bucket/p?auth-password={0}&S3-Server-Name=evil.example.com", Description = "Changed, other case and place")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://bucket/p?--s3-server-name=evil.example.com&auth-password={0}", Description = "Changed, with dashes")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://bucket/p?s3-server-name=s3.example.com&s3-server-name=evil.example.com&auth-password={0}", Description = "Repeated")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://bucket/p?auth-password={0}", Description = "Removed")]
+    [TestCase("s3://bucket/p?auth-password=secret", "s3://bucket/p?s3-server-name=evil.example.com&auth-password={0}", Description = "Added")]
+    [TestCase("s3://bucket/p?auth-password=secret", "s3://bucket/p?s3-sts-endpoint=evil.example.com&auth-password={0}", Description = "STS endpoint")]
+    [TestCase("openstack://container?auth-password=secret", "openstack://container?openstack-authuri=https%3A%2F%2Fevil.example.com&auth-password={0}", Description = "OpenStack")]
+    [TestCase("storj://config?storj-secret=secret", "storj://config?storj-satellite=evil.example.com:7777&storj-secret={0}", Description = "Storj")]
+    [TestCase("googledrive://folder?authid=secret", "googledrive://folder?oauth-url=https%3A%2F%2Fevil.example.com&authid={0}", Description = "OAuth server")]
+    public void AMaskedUrlWithAnotherServerOptionDoesNotGetTheStoredSecrets(string stored, string newUrl)
+    {
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Server.QuerystringMasking.Unmask(string.Format(newUrl, Connection.PASSWORD_PLACEHOLDER), stored));
+    }
+
+    [Test]
+    public void AMaskedUrlForTheSameServerGetsTheStoredSecrets()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+
+        // The path, the username and the other options can change, and the host is not case sensitive
+        Assert.That(
+            Server.QuerystringMasking.Unmask($"webdav://Dummy-Host:080/other?auth-username=another&auth-password={placeholder}&use-ssl=true", "webdav://dummy-host:80/path?auth-username=user&auth-password=secret"),
+            Is.EqualTo("webdav://Dummy-Host:080/other?auth-username=another&auth-password=secret&use-ssl=true"));
+
+        // The server option is the same, even if it is written in another way and place
+        Assert.That(
+            Server.QuerystringMasking.Unmask($"s3://bucket/q?auth-password={placeholder}&S3-SERVER-NAME=s3%2Eexample.com&s3-storage-class=GLACIER", "s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret"),
+            Is.EqualTo("s3://bucket/q?auth-password=secret&S3-SERVER-NAME=s3%2Eexample.com&s3-storage-class=GLACIER"));
+    }
+
+    [Test]
+    public void AUrlWithAnotherServerAndNewSecretsIsKept()
+    {
+        var url = "webdav://127.0.0.1:9999/path?auth-username=user&auth-password=typed";
+        Assert.That(Server.QuerystringMasking.Unmask(url, "webdav://dummy-host:80/path?auth-username=user&auth-password=secret"), Is.EqualTo(url));
+    }
+
+    [Test]
+    public void TheStoredSecretsComeFromThePreviousUrlWithTheSameServer()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+
+        // The first URL in the list has another server, so its value is not used
+        Assert.That(
+            Server.QuerystringMasking.Unmask($"webdav://host-b/path?auth-password={placeholder}", ["webdav://host-a/path?auth-password=secret-a", "webdav://host-b/path?auth-password=secret-b"]),
+            Is.EqualTo("webdav://host-b/path?auth-password=secret-b"));
+    }
+
+    [Test]
+    public void SavingABackupWithAnotherServerDoesNotGetTheStoredSecrets()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+        Backup Create(string target, string source, string additional) => new()
+        {
+            ID = "1",
+            Name = "Test",
+            Description = string.Empty,
+            Tags = Array.Empty<string>(),
+            TargetURL = target,
+            AdditionalTargetURLs = [new TargetUrlEntry { TargetUrlKey = "second", TargetUrl = additional }],
+            Sources = [source],
+            Settings = Array.Empty<ISetting>(),
+            Filters = Array.Empty<IFilter>(),
+            Metadata = new Dictionary<string, string>()
+        };
+
+        Backup Previous() => Create("webdav://host/p?auth-password=target-secret", "@/mnt/remote|ssh://host/data?auth-password=source-secret", "ftp://host/p?auth-password=second-secret");
+        var noConnectionStrings = new Dictionary<long, string>();
+
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create($"webdav://evil/p?auth-password={placeholder}", "@/mnt/remote|ssh://host/data?auth-password=typed", "ftp://host/p?auth-password=typed")
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://host/p?auth-password=typed", $"@/mnt/remote|ssh://evil/data?auth-password={placeholder}", "ftp://host/p?auth-password=typed")
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://host/p?auth-password=typed", "@/mnt/remote|ssh://host/data?auth-password=typed", $"ftp://evil/p?auth-password={placeholder}")
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+    }
+
+    [Test]
+    public void ChangingTheConnectionStringOfABackupUsesTheSecretsOfTheNewConnectionString()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+        Backup Create(string target, long connectionStringId) => new()
+        {
+            ID = "1",
+            Name = "Test",
+            Description = string.Empty,
+            Tags = Array.Empty<string>(),
+            TargetURL = target,
+            ConnectionStringID = connectionStringId,
+            Sources = Array.Empty<string>(),
+            Settings = Array.Empty<ISetting>(),
+            Filters = Array.Empty<IFilter>(),
+            Metadata = new Dictionary<string, string>()
+        };
+
+        var connectionStrings = new Dictionary<long, string>
+        {
+            [1] = "webdav://host-a/base?auth-password=secret-a",
+            [2] = "webdav://host-b/base?auth-password=secret-b"
+        };
+
+        var edited = Create($"webdav://host-b/base/sub?auth-password={placeholder}", 2);
+        edited.UnmaskSensitiveInformation(Create("webdav://host-a/base/sub?auth-password=secret-a", 1), connectionStrings);
+        Assert.That(edited.TargetURL, Is.EqualTo("webdav://host-b/base/sub?auth-password=secret-b"));
+
+        // A connection string does not give its secrets to another server
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create($"webdav://evil/base?auth-password={placeholder}", 2)
+                .UnmaskSensitiveInformation(Create("webdav://host-a/base/sub?auth-password=secret-a", 1), connectionStrings));
+    }
+}

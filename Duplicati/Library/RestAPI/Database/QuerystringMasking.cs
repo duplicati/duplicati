@@ -23,6 +23,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Duplicati.Library.Interface;
 using Duplicati.Server.Database;
 
 #nullable enable
@@ -120,6 +121,12 @@ public static class QuerystringMasking
     /// <param name="newUrl">The new URL which may contain masked properties.</param>
     /// <param name="previousUrls">The list of previous URLs to copy unmasked values from, used as a priority list.</param>
     /// <returns>The unmasked URL.</returns>
+    /// <remarks>
+    /// A value is only copied from a previous URL that has the same destination as the new URL, see
+    /// <see cref="IsSameDestination"/>. Otherwise a caller could change the server in a masked URL
+    /// and have the stored credentials sent to that server.
+    /// </remarks>
+    /// <exception cref="UserInformationException">The new URL has masked values, and none of the previous URLs has the same destination.</exception>
     public static string Unmask(string newUrl, IReadOnlyList<string>? previousUrls)
     {
         if (string.IsNullOrEmpty(newUrl))
@@ -127,10 +134,16 @@ public static class QuerystringMasking
 
         var url = newUrl;
 
+        // The previous URLs are only compared with the new URL when it has a masked value,
+        // so a URL where the user has typed all the values can have any destination
+        IReadOnlyList<string>? sameDestinationUrls = null;
+        IReadOnlyList<string> GetSameDestinationUrls()
+            => sameDestinationUrls ??= GetUrlsWithSameDestination(newUrl, previousUrls);
+
         // A masked password in the user info of the URL is restored from the previous URLs
         if (TryGetUserInfoPassword(url, out var userInfo) && Connection.IsPasswordPlaceholder(userInfo.Groups["password"].Value))
         {
-            var password = GetPreviousPassword(previousUrls)
+            var password = GetPreviousPassword(GetSameDestinationUrls())
                 ?? throw new InvalidOperationException("Missing previous value for the password in the URL.");
             url = userInfo.Groups["before"].Value + password + url.Substring(userInfo.Length);
         }
@@ -161,7 +174,7 @@ public static class QuerystringMasking
             }
 
             if (!previousByKey.TryGetValue(key, out var previous))
-                previousByKey[key] = previous = GetPreviousParameters(key, GetEncodedKey(parameter), previousUrls);
+                previousByKey[key] = previous = GetPreviousParameters(key, GetEncodedKey(parameter), GetSameDestinationUrls());
 
             var index = seenByKey.GetValueOrDefault(key);
             seenByKey[key] = index + 1;
@@ -178,6 +191,95 @@ public static class QuerystringMasking
         }
 
         return beforeQuery + string.Join("&", result);
+    }
+
+    /// <summary>
+    /// The options that select the server a backend connects to, or the program it starts, instead of the host of the URL.
+    /// A backend that gets such an option must have it listed here, as the stored credentials are otherwise
+    /// sent to the server that a changed option points to.
+    /// </summary>
+    private static readonly IReadOnlySet<string> DestinationOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        // S3 and the S3 compatible backends
+        "s3-server-name",
+        "s3-sts-endpoint",
+        // Aliyun OSS
+        "oss-endpoint",
+        // OpenStack
+        "openstack-authuri",
+        // Storj
+        "storj-satellite",
+        // Drime, Filejump and Internxt
+        "api-url",
+        // Duplicati storage
+        "duplicati-endpoint",
+        // Backblaze B2
+        "b2-download-url",
+        // The backends that use an OAuth server to get their access token from the AuthID
+        "oauth-url",
+        // Rclone
+        "rclone-executable",
+    };
+
+    /// <summary>
+    /// Checks if two URLs have the same destination, meaning that credentials used with one URL
+    /// are sent to the same place when they are used with the other URL.
+    /// </summary>
+    /// <param name="url">The first URL.</param>
+    /// <param name="otherUrl">The second URL.</param>
+    /// <returns><c>true</c> if the scheme, the host, the port and the options that select a server are the same; <c>false</c> otherwise.</returns>
+    public static bool IsSameDestination(string url, string otherUrl)
+    {
+        var uri = new Library.Utility.RelaxedUri(url);
+        var otherUri = new Library.Utility.RelaxedUri(otherUrl);
+
+        if (!string.Equals(uri.Scheme, otherUri.Scheme, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (!string.Equals(uri.Host ?? "", otherUri.Host ?? "", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (uri.Port != otherUri.Port)
+            return false;
+
+        return GetDestinationOptions(url).SequenceEqual(GetDestinationOptions(otherUrl), StringComparer.Ordinal);
+    }
+
+    /// <summary>
+    /// Gets the options of a URL that select the server, in an order that does not depend on where they are in the query.
+    /// </summary>
+    /// <param name="url">The URL to get the options from.</param>
+    /// <returns>The options as "key=value", with the key in lower case and both parts decoded.</returns>
+    private static List<string> GetDestinationOptions(string url)
+    {
+        if (!TrySplitQuery(url, out _, out var parameters))
+            return [];
+
+        // The order of the entries of a repeated key is kept, as it decides which entry a backend reads
+        return parameters
+            .Select(x => (Key: GetKey(x).TrimStart('-').ToLowerInvariant(), Value: Library.Utility.UrlEncoding.UrlDecode(GetEncodedValue(x))))
+            .Where(x => DestinationOptions.Contains(x.Key))
+            .OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => x.Key + "=" + x.Value)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Finds the previous URLs that masked values of a new URL may be copied from.
+    /// </summary>
+    /// <param name="newUrl">The new URL, which has masked values.</param>
+    /// <param name="previousUrls">The previous URLs, used as a priority list.</param>
+    /// <returns>The previous URLs that have the same destination as the new URL, in the same order.</returns>
+    /// <exception cref="UserInformationException">There are previous URLs, and none of them has the same destination.</exception>
+    private static IReadOnlyList<string> GetUrlsWithSameDestination(string newUrl, IReadOnlyList<string>? previousUrls)
+    {
+        var stored = (previousUrls ?? []).Where(x => !string.IsNullOrEmpty(x)).ToList();
+        var sameDestination = stored.Where(x => IsSameDestination(newUrl, x)).ToList();
+
+        if (stored.Count > 0 && sameDestination.Count == 0)
+            throw new UserInformationException(
+                "The server of the destination was changed, and the stored credentials are only used with the server they were saved for. Enter the credentials again to use the new server.",
+                "DestinationChangedWithMaskedCredentials");
+
+        return sameDestination;
     }
 
     /// <summary>
