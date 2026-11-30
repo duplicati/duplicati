@@ -618,6 +618,15 @@ namespace Duplicati.Library.Main.Operation
             => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreSelectionReceiver;
 
         /// <summary>
+        /// The destination as one that can give its files another name, looking through the wrapper of a
+        /// restore of several versions, or null when it cannot
+        /// </summary>
+        /// <param name="restoreDestination">The destination</param>
+        /// <returns>The renamer, or null</returns>
+        internal static IRestoreFileRenamer? AsFileRenamer(IRestoreDestinationProvider restoreDestination)
+            => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileRenamer;
+
+        /// <summary>
         /// A selected fileset: its database ID, its timestamp, and its version index (position
         /// in the newest-first fileset list, where 0 is the newest).
         /// </summary>
