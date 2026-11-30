@@ -59,6 +59,11 @@
                 </a>
             </div>
 
+            <div class="input checkbox">
+                <input type="checkbox" id="missingonly" ng-model="MissingOnly" ng-change="doSearch()" />
+                <label for="missingonly" translate>Only show the files that are no longer in the source</label>
+            </div>
+
             <div class="resizable filepicker">
                 <restore-file-picker id="restore_file_picker" ng-sources="Paths" ng-backup-id="BackupID" ng-timestamp="filesetStamps[RestoreVersion + '']" treedata="treedata" ng-selected="Selected" ng-search-filter="SearchFilter" ng-search-mode="InSearchMode"></restore-file-picker>
             </div>

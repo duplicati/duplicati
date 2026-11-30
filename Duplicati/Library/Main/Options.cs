@@ -508,6 +508,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("prevent-backend-rename", CommandLineArgument.ArgumentType.Boolean, Strings.Options.PreventbackendrenameShort, Strings.Options.PreventbackendrenameLong, "false"),
             new CommandLineArgument("truncate-before-delete", CommandLineArgument.ArgumentType.Boolean, Strings.Options.TruncatebeforedeleteShort, Strings.Options.TruncatebeforedeleteLong, "false"),
             new CommandLineArgument("list-folder-contents", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ListfoldercontentsShort, Strings.Options.ListfoldercontentsLong, "false"),
+            new CommandLineArgument("list-missing-from-source", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ListmissingfromsourceShort, Strings.Options.ListmissingfromsourceLong, "false"),
             new CommandLineArgument("list-sets-only", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ListsetsonlyShort, Strings.Options.ListsetsonlyLong, "false"),
             new CommandLineArgument("disable-autocreate-folder", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisableautocreatefolderShort, Strings.Options.DisableautocreatefolderLong, "false"),
             new CommandLineArgument("allow-missing-source", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowmissingsourceShort, Strings.Options.AllowmissingsourceLong, "false"),
@@ -958,6 +959,11 @@ namespace Duplicati.Library.Main
         /// A value indicating if only folder contents are returned
         /// </summary>
         public bool ListFolderContents => GetBool("list-folder-contents");
+
+        /// <summary>
+        /// A value indicating if a list of files only has the files that are not at their path on this machine
+        /// </summary>
+        public bool ListMissingFromSource => GetBool("list-missing-from-source");
 
         /// <summary>
         /// A value indicating that only filesets are returned

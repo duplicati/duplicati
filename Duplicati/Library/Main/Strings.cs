@@ -112,6 +112,8 @@ namespace Duplicati.Library.Main.Strings
         public static string TruncatebeforedeleteShort { get { return LC.L(@"Truncate files that fail to delete"); } }
         public static string ListfoldercontentsLong { get { return LC.L(@"When searching for files, all matching files are returned. Use this option to return only the entries found in the folder specified as filter."); } }
         public static string ListfoldercontentsShort { get { return LC.L(@"Show folder contents"); } }
+        public static string ListmissingfromsourceLong { get { return LC.L(@"Use this option to list only the files that are no longer at their path on this machine, such as files that were deleted or moved since they were backed up. Folders are not listed, and a file that cannot be seen from here, such as one on a share that is not connected, is listed as missing. Combine it with --all-versions to find such files in every version."); } }
+        public static string ListmissingfromsourceShort { get { return LC.L(@"List only the files that are not in the source"); } }
         public static string RetrydelayLong { get { return LC.L(@"After a failed transmission, {AppName} will wait a short period before attempting again. This is useful if the network drops out occasionally during transmissions."); } }
         public static string RetrydelayShort { get { return LC.L(@"Time to wait between retries"); } }
         public static string RetrywithexponentialbackoffLong { get { return LC.L(@"After a failed transmission, {AppName} will wait a short period before attempting again. This period is controlled by the retry-delay option. Use this option to double that period after each consecutive failure."); } }
