@@ -201,12 +201,87 @@ namespace Duplicati.Library.Encryption
 
         public override Stream Encrypt(Stream input)
         {
-            return this.Execute(m_encryption_args, input, true);
+            return this.Execute(m_encryption_args, input, true, PassphraseLine);
         }
+
+        /// <summary>
+        /// The passphrase as GPG reads it with --passphrase-fd: up to the end of the line, and a line ends with LF only.
+        /// </summary>
+        private string PassphraseLine => m_key + "\n";
+
+        /// <summary>
+        /// The passphrase as earlier versions gave it to GPG on Windows, where a line ended with CRLF, so GPG took the
+        /// CR as part of the passphrase. A volume made that way only decrypts with it.
+        /// </summary>
+        private string EarlierWindowsPassphraseLine => m_key + "\r\n";
 
         public override Stream Decrypt(Stream input)
         {
-            return this.Execute(m_decryption_args, input, false);
+            // A stream that cannot be read again cannot be decrypted a second time
+            if (!input.CanSeek)
+                return this.Execute(m_decryption_args, input, false, PassphraseLine);
+
+            // A temporary file as the others: only the current user can read it, and it is deleted
+            // when the caller disposes the stream
+            var output = Utility.TempFileStream.Create();
+            try
+            {
+                Decrypt(input, output);
+                output.Position = 0;
+                return output;
+            }
+            catch
+            {
+                output.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Decrypts with the passphrase, and when GPG fails, once more with the passphrase as earlier versions gave it
+        /// on Windows, so the volumes made that way are still read, also on another system
+        /// </summary>
+        /// <param name="input">The encrypted data</param>
+        /// <param name="output">Where the decrypted data goes</param>
+        public override void Decrypt(Stream input, Stream output)
+        {
+            var inputStart = input.CanSeek ? input.Position : -1;
+            var outputStart = output.CanSeek ? output.Position : -1;
+            try
+            {
+                DecryptOnce(input, output, PassphraseLine);
+            }
+            catch (System.Security.Cryptography.CryptographicException first) when (inputStart >= 0 && outputStart >= 0)
+            {
+                input.Position = inputStart;
+                output.Position = outputStart;
+                output.SetLength(outputStart);
+                try
+                {
+                    DecryptOnce(input, output, EarlierWindowsPassphraseLine);
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "DecryptedWithEarlierWindowsPassphrase", "Decrypted with the passphrase as earlier versions gave it to GPG on Windows");
+                }
+                catch (System.Security.Cryptography.CryptographicException)
+                {
+                    throw new System.Security.Cryptography.CryptographicException(Strings.EncryptionBase.DecryptionError(first.Message), first);
+                }
+            }
+            catch (System.Security.Cryptography.CryptographicException cex)
+            {
+                throw new System.Security.Cryptography.CryptographicException(Strings.EncryptionBase.DecryptionError(cex.Message), cex);
+            }
+        }
+
+        /// <summary>
+        /// Runs GPG once to decrypt the input into the output
+        /// </summary>
+        /// <param name="input">The encrypted data</param>
+        /// <param name="output">Where the decrypted data goes</param>
+        /// <param name="passphraseLine">The passphrase, as it is written to GPG</param>
+        private void DecryptOnce(Stream input, Stream output, string passphraseLine)
+        {
+            using var cs = this.Execute(m_decryption_args, input, false, passphraseLine);
+            Utility.Utility.CopyStream(cs, output, true);
         }
 
         public override IList<ICommandLineArgument> SupportedCommands
@@ -233,7 +308,9 @@ namespace Duplicati.Library.Encryption
         /// </summary>
         /// <param name="args">The commandline arguments</param>
         /// <param name="input">The input stream</param>
-        private Stream Execute(string args, Stream input, bool encrypt)
+        /// <param name="encrypt">True to encrypt, false to decrypt</param>
+        /// <param name="passphraseLine">The passphrase and the end of its line, as it is written to GPG</param>
+        private Stream Execute(string args, Stream input, bool encrypt, string passphraseLine)
         {
             var psi = new System.Diagnostics.ProcessStartInfo
             {
@@ -267,7 +344,8 @@ namespace Duplicati.Library.Encryption
                 //Read the error output while GPG runs, or GPG stops when the pipe is full
                 stderr = p.StandardError.ReadToEndAsync();
 
-                p.StandardInput.WriteLine(m_key);
+                // Not WriteLine: on Windows it ends the line with CRLF, and GPG takes the CR as part of the passphrase
+                p.StandardInput.Write(passphraseLine);
                 p.StandardInput.Flush();
 
                 System.Threading.Thread.Sleep(1000);
