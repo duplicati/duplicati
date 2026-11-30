@@ -29,6 +29,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
+using SharpAESCrypt;
 
 namespace Duplicati.Library.Main.Operation
 {
@@ -81,6 +82,9 @@ namespace Duplicati.Library.Main.Operation
                     throw new UserInformationException("No remote volumes were found, refusing purge", "CannotPurgeWithNoRemoteVolumes");
 
                 missing = remotestate.MissingVolumes.ToList();
+                if (options.PurgeDamagedVolumes)
+                    missing.AddRange(await FindDamagedBlockVolumesAsync(backendManager, db, options, missing, result.TaskControl.ProgressToken).ConfigureAwait(false));
+
                 if (missing.Count == 0)
                 {
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoMissingFilesFound", "Skipping operation because no files were found to be missing, and no filesets were recorded as broken.");
@@ -113,6 +117,54 @@ namespace Duplicati.Library.Main.Operation
             }
 
             return (brokensets, missing);
+        }
+
+        /// <summary>
+        /// Downloads every block volume and returns the ones that fail the size or hash check and
+        /// cannot be repaired from a parity file. Any other failure to download stops the operation,
+        /// so a volume is never taken as damaged because the destination could not be reached.
+        /// </summary>
+        /// <param name="backendManager">The backend manager</param>
+        /// <param name="db">The database</param>
+        /// <param name="options">The options</param>
+        /// <param name="missing">The volumes that are missing, which are not downloaded</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The damaged block volumes</returns>
+        private static async Task<List<Database.RemoteVolumeEntry>> FindDamagedBlockVolumesAsync(IBackendManager backendManager, Database.Local.LocalListBrokenFilesDatabase db, Options options, List<Database.RemoteVolumeEntry> missing, System.Threading.CancellationToken cancellationToken)
+        {
+            if (options.SkipFileHashChecks)
+                throw new UserInformationException("Damaged volumes cannot be found when the hash checks are skipped", "CannotFindDamagedVolumesWithoutHashChecks");
+
+            var missingNames = new HashSet<string>(missing.Select(x => x.Name));
+            var volumes = await db.GetRemoteVolumesAsync(cancellationToken)
+                .Where(x => x.Type == RemoteVolumeType.Blocks && (x.State == RemoteVolumeState.Uploaded || x.State == RemoteVolumeState.Verified) && !missingNames.Contains(x.Name))
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            var damaged = new List<Database.RemoteVolumeEntry>();
+            foreach (var volume in volumes)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (volume.Size <= 0 || string.IsNullOrWhiteSpace(volume.Hash))
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "DamagedVolumeCheckSkipped", null, "No size or hash is recorded for {0}, so it is not checked", volume.Name);
+                    continue;
+                }
+
+                try
+                {
+                    using (await backendManager.GetAsync(volume.Name, volume.Hash, volume.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false))
+                    { }
+                }
+                catch (HashMismatchException ex)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "DamagedVolumeFound", ex, "The block volume {0} is damaged and will be purged: {1}", volume.Name, ex.Message);
+                    damaged.Add(volume);
+                }
+            }
+
+            Logging.Log.WriteInformationMessage(LOGTAG, "DamagedVolumesChecked", "Checked {0} block volumes, found {1} damaged", volumes.Count, damaged.Count);
+            return damaged;
         }
 
         private async Task DoRunAsync(IBackendManager backendManager, Database.Local.LocalListBrokenFilesDatabase db, IFilter filter, Func<long, DateTime, long, string, long, bool>? callbackhandler)
