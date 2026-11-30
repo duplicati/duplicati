@@ -6,14 +6,14 @@
 # Clement Machado <cm@do360now.com>, 2019
 # Jose Couto <revenarius@gmail.com>, 2020
 # AmadeusGraves, 2022
-# Pruebas, 2024
 # Juan Antonio Esteban, 2025
 # Gonzalo Seguel, 2026
+# Pruebas, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Gonzalo Seguel, 2026\n"
+"Last-Translator: Pruebas, 2026\n"
 "Language-Team: Spanish (https://app.transifex.com/duplicati/teams/67655/es/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -28,18 +28,18 @@ msgstr "- escoja una opción -"
 msgid "...loading..."
 msgstr "...cargando..."
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "Clave API"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS Acceso ID"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS Clave de aceso"
@@ -48,7 +48,7 @@ msgstr "AWS Clave de aceso"
 msgid "AWS IAM Policy"
 msgstr "AWS IAM Política"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "Acerca de"
 
@@ -56,7 +56,7 @@ msgstr "Acerca de"
 msgid "About {{appname}}"
 msgstr "Acerca de {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Clave de acceso"
 
@@ -76,7 +76,7 @@ msgstr "Clave de acceso"
 msgid "Access to user interface"
 msgstr "Acceso a la interfaz de usuario"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Nombre de la cuenta"
@@ -85,7 +85,7 @@ msgstr "Nombre de la cuenta"
 msgid "Add a new backup"
 msgstr "Añadir nueva copia de seguridad"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Agregar la ruta directamente"
 
@@ -93,15 +93,15 @@ msgstr "Agregar la ruta directamente"
 msgid "Add advanced option"
 msgstr "Añadir opción avanzada"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Añadir copia de seguridad"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Añadir filtro"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Añadir ruta"
 
@@ -109,8 +109,8 @@ msgstr "Añadir ruta"
 msgid "Added"
 msgstr "Agregado"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "¿Ajustar el nombre del deposito?"
 
@@ -118,7 +118,7 @@ msgstr "¿Ajustar el nombre del deposito?"
 msgid "Advanced Options"
 msgstr "Opciones Avanzadas"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Opciones avanzadas"
@@ -127,7 +127,7 @@ msgstr "Opciones avanzadas"
 msgid "Advanced:"
 msgstr "Avanzado:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Todas las máquinas de Hyper-V"
 
@@ -149,7 +149,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Permitir el acceso remoto (requiere reiniciar)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "Días permitidos"
 
@@ -169,7 +169,7 @@ msgstr ""
 "Se encontró un archivo existente en la nueva ubicación\n"
 "¿Está seguro que desea que la base de datos apunte a un archivo existente?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -193,8 +193,8 @@ msgstr "Aplicaciones"
 msgid "As Command-line"
 msgstr "Como Línea de comandos"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -204,7 +204,7 @@ msgstr "Como Línea de comandos"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Método de autentificación"
 
@@ -224,7 +224,7 @@ msgstr "Contraseña de autenticación"
 msgid "Authentication username"
 msgstr "Nombre de usuario de autenticación"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Autogenerar frase de seguridad"
 
@@ -236,7 +236,7 @@ msgstr "ID de la aplicación B2"
 msgid "B2 Application Key"
 msgstr "B2 clave de aplicación"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "B2 Cuenta Cloud Storage ID"
 
@@ -244,32 +244,36 @@ msgstr "B2 Cuenta Cloud Storage ID"
 msgid "B2 Cloud Storage Application ID"
 msgstr "ID de la aplicación de almacenamiento en la nube B2"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "B2 Clave de aplicación de Cloud Storage"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Volver"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "Módulos de respaldo:"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Respaldo completo!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Destino de la copia de seguridad"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Ubicación de la copia de seguridad"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Conservación de copia de respaldo"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Copia de seguridad:"
 
@@ -281,7 +285,7 @@ msgstr "Beta"
 msgid "Broken access"
 msgstr "Acceso roto"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Navega"
 
@@ -293,14 +297,14 @@ msgstr "Navegador por defecto"
 msgid "Bucket create location"
 msgstr "Crear la ubicación del depósito"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -313,11 +317,11 @@ msgstr "Nombre del depósito"
 msgid "Bucket storage class"
 msgstr "Categoría de almacenamiento del depósito"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "Creando una lista de archivos para restaurar ..."
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "Construyendo una base de datos parcial temporal ..."
 
@@ -354,26 +358,26 @@ msgstr "Archivos caché"
 msgid "Canary"
 msgstr "Experimental e inestable (Canary)"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -413,7 +417,7 @@ msgstr "Elija un tipo de almacenamiento para empezar"
 msgid "Click the AuthID link to create an AuthID"
 msgstr "Haga clic en el enlace de AuthID para crear una AuthID"
 
-#: index.html:148 index.html:199
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "Acceda para opciones de aceleración"
 
@@ -437,7 +441,7 @@ msgstr "Fase de compactación"
 msgid "Compact now"
 msgstr "Compactar ahora"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "Compactando datos remotos ..."
 
@@ -445,15 +449,19 @@ msgstr "Compactando datos remotos ..."
 msgid "Complete log"
 msgstr "Registro completo"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "Completando copia de seguridad ..."
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "Completando copia de seguridad precia ..."
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "Módulos de compresión:"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Ordenador"
 
@@ -483,7 +491,7 @@ msgstr "Confirmar frase de seguridad cifrada"
 msgid "Confirm passphrase"
 msgstr "Confirme contraseña"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Confirmación necesaria"
 
@@ -491,15 +499,15 @@ msgstr "Confirmación necesaria"
 msgid "Connect"
 msgstr "Conectar"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Conectar ahora"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "Conectando al servidor ..."
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "Conexión perdida"
 
@@ -508,7 +516,7 @@ msgstr "Conexión perdida"
 msgid "Connection worked!"
 msgstr "¡La conexión funcionó!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Nombre del contenedor"
@@ -517,11 +525,11 @@ msgstr "Nombre del contenedor"
 msgid "Container region"
 msgstr "Contenedor de región"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Continuar"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Continuar sin cifrado"
 
@@ -533,7 +541,7 @@ msgstr "¡Copiado!"
 msgid "Copy"
 msgstr "Copia"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Copiar la URL de destino al portapapeles"
 
@@ -541,7 +549,7 @@ msgstr "Copiar la URL de destino al portapapeles"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Copía fallida. Por favor, copia manualmente la dirección URL"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Opciones de base"
 
@@ -565,7 +573,7 @@ msgstr "¿Crear carpeta?"
 msgid "Created new limited user"
 msgstr "Creó un nuevo usuario limitado"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "Creando informe de errores ..."
 
@@ -573,19 +581,19 @@ msgstr "Creando informe de errores ..."
 msgid "Creating new user with limited access …"
 msgstr "Creando nuevo usuario con acceso limitado ..."
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "Creando carpetas de destino …"
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "Creando copia de seguridad temporal ..."
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "Proceso actual:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Archivo actual:"
 
@@ -597,7 +605,7 @@ msgstr "La versión actual es {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Personalizada S3 endpoint"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Satélite personalizado"
 
@@ -609,7 +617,7 @@ msgstr "Satélite personalizado ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "Url de autenticación personalizada"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Conservación de copia de respaldo personalizada"
 
@@ -621,7 +629,7 @@ msgstr "Región personalizada para la creación de depósitos"
 msgid "Database …"
 msgstr "Base de datos ..."
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Días"
 
@@ -653,7 +661,7 @@ msgstr "Elimine Fase (Versiones Antiguas del Respaldo)"
 msgid "Delete backup"
 msgstr "Eliminar copia de seguridad"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Eliminar copias de seguridad que tengan mas de"
 
@@ -691,15 +699,15 @@ msgstr "Versiones eliminadas"
 msgid "Deleted files"
 msgstr "Archivos eliminados"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "Eliminando archivos remotos ..."
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "Eliminando archivos no deseados ..."
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Descripción (opcional)"
 
@@ -711,11 +719,11 @@ msgstr "Descripción:"
 msgid "Desktop"
 msgstr "Escritorio"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Destino"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -727,12 +735,12 @@ msgstr "Ruta de destino"
 msgid "Disabled"
 msgstr "Desactivar"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "Descartar"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "Ignorar todo"
 
@@ -752,8 +760,8 @@ msgstr "Realmente desea eliminar la base de datos local: {{name}}"
 msgid "Done"
 msgstr "Hecho"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "Descargar"
 
@@ -761,11 +769,11 @@ msgstr "Descargar"
 msgid "Downloaded files"
 msgstr "Ficheros descargados"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "Descargando archivos ..."
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "Descargando actualización ..."
 
@@ -773,11 +781,11 @@ msgstr "Descargando actualización ..."
 msgid "Duplicate option {{opt}}"
 msgstr "Opciones de duplicado {{opt}}"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "Sitio Web Duplicati"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "Foro de Duplicati"
 
@@ -810,12 +818,12 @@ msgstr ""
 "Al eliminar una copia de seguridad, también puede borrar la base de datos local sin afectar a la habilidad de restaurar los archivos remotos.\n"
 "Si está utilizando la base de datos local para copias de seguridad desde la línea de comandos, debe mantener la base de datos."
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "Editar lista"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "Editar como texto"
@@ -828,16 +836,20 @@ msgstr "Editar ..."
 msgid "Encrypt file"
 msgstr "Cifrar archivo"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "Cifrado"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "Cambios de cifrado"
 
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "Módulos de cifrado:"
+
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "Contraseña de cifrado"
@@ -857,7 +869,7 @@ msgstr "Fin"
 msgid "Enter URL"
 msgstr "Introduzca URL"
 
-#: templates/addoredit.html:341
+#: templates/addoredit.html:339
 msgid ""
 "Enter a retention strategy manually. Placeholders are D/W/Y for "
 "days/weeks/years and U for unlimited. The syntax is: 7D:1D,4W:1W,36M:1M. "
@@ -883,11 +895,11 @@ msgstr "Introduzca los detalles de configuración"
 msgid "Enter encryption passphrase"
 msgstr "Introduzca la frase de seguridad"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "Introduzca aquí la expresión"
 
-#: templates/restore.html:90
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "Introduzca la ruta de destino"
 
@@ -903,25 +915,26 @@ msgstr "Introduzca la ruta de destino"
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "Error"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "¡Error!"
 
@@ -933,7 +946,7 @@ msgstr "Errores y bloqueos"
 msgid "Examined"
 msgstr "Examinado"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "Excluir"
 
@@ -1009,7 +1022,7 @@ msgstr "Enlace externo"
 msgid "FTP (Alternative)"
 msgstr "FTP (Alternativa)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "Error al crear base de datos temporal: {{message}}"
 
@@ -1024,8 +1037,8 @@ msgstr "Fallo al conectar:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1042,15 +1055,15 @@ msgstr "Error al eliminar:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "Error al recuperar información de la ruta: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "Error para encontrar respaldo:"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "Error al leer los valores predeterminados de copia de seguridad:"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "Fallo al restaurar archivos: {{message}}"
 
@@ -1067,11 +1080,11 @@ msgstr "Obteniendo información de ruta ..."
 msgid "File"
 msgstr "Archivo"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "Archivos que superen:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "Filtros"
 
@@ -1079,7 +1092,7 @@ msgstr "Filtros"
 msgid "Finished!"
 msgstr "¡Terminado!"
 
-#: scripts/controllers/AppController.js:191
+#: scripts/controllers/AppController.js:211
 msgid "First run setup"
 msgstr "Configuración de primera ejecución"
 
@@ -1089,10 +1102,10 @@ msgstr "Carpeta"
 
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "Ruta de la carpeta"
 
@@ -1112,20 +1125,20 @@ msgstr "GByte/s"
 msgid "GCS Project ID"
 msgstr "GCS Proyecto ID"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "General"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "Configuración general de la copia de seguridad"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "Opciones generales"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "Generar"
 
@@ -1137,7 +1150,7 @@ msgstr "Generar política de acceso IAM"
 msgid "Getting file versions …"
 msgstr "Obteniendo versiones de archivos ..."
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "Correo del grupo"
 
@@ -1145,11 +1158,11 @@ msgstr "Correo del grupo"
 msgid "Hidden files"
 msgstr "Archivos ocultos"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "Ocultar"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "Inicio"
 
@@ -1162,7 +1175,7 @@ msgstr "Nombres de host"
 msgid "Hours"
 msgstr "Horas"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "¿Cómo desea manejar los archivos existentes?"
 
@@ -1174,17 +1187,17 @@ msgstr "Máquina Hyper-V"
 msgid "Hyper-V Machines"
 msgstr "Máquinas Hyper-V"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "ID:"
 
-#: templates/addoredit.html:261
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr ""
 "Si la fecha se paso, se ejecutará el trabajo tan pronto como sea posible."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
@@ -1192,7 +1205,7 @@ msgstr ""
 "Si al menos una copia mas nueva es encontrada, todas las copias anteriores\n"
 "a ese día s eliminarán."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1208,7 +1221,7 @@ msgstr "Si no introduce una clave API, requerirá el nombre de cliente"
 msgid "Import"
 msgstr "Importar"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "Importar Destino URL"
 
@@ -1260,13 +1273,13 @@ msgstr "Información"
 msgid "Interrupted, no statistics collected"
 msgstr "Interrumpido. No se recogieron estadísticas"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "Tiempo de retención no válido"
 
-#: scripts/services/EditUriBuiltins.js:1086
+#: scripts/services/EditUriBuiltins.js:1087
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1282,11 +1295,11 @@ msgstr "KByte"
 msgid "KByte/s"
 msgstr "KByte/s"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "Mantener un número específico de copias de seguridad"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "Mantener todas las copias de seguridad"
 
@@ -1323,11 +1336,11 @@ msgstr "Librerías"
 msgid "Listing backup dates …"
 msgstr "Listando fechas de las copias de seguridad"
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:70
 msgid "Listing remote files for purge …"
 msgstr "Listando archivos remotos para purgar ..."
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "Listando archivos remotos ..."
 
@@ -1356,7 +1369,7 @@ msgstr "Cargar datos anteriores"
 msgid "Loading remote storage usage …"
 msgstr "Cargando el uso del almacenamiento remoto ..."
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
@@ -1392,11 +1405,11 @@ msgstr "Registrar datos para <b>{{Backup.Backup.Name}}</b>"
 msgid "Log data from the server"
 msgstr "Registrar datos desde el servidor"
 
-#: index.html:310
+#: index.html:301
 msgid "Log in"
 msgstr "Identificación"
 
-#: index.html:226
+#: index.html:217
 msgid "Log out"
 msgstr "Desconectar"
 
@@ -1412,7 +1425,7 @@ msgstr "MByte/s"
 msgid "Maintenance"
 msgstr "Mantenimiento"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "Escribir manualmente la ruta"
 
@@ -1424,8 +1437,8 @@ msgstr "Velocidad máxima de descarga"
 msgid "Max upload speed"
 msgstr "Velocidad máxima de carga"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "Menú"
@@ -1435,15 +1448,15 @@ msgstr "Menú"
 msgid "Minutes"
 msgstr "Minutos"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "Missing name"
 msgstr "Falta el nombre"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "Missing passphrase"
 msgstr "Falta la frase de seguridad"
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "Missing sources"
 msgstr "Faltan las fuentes"
 
@@ -1455,7 +1468,7 @@ msgstr "Modificado"
 msgid "Mon"
 msgstr "Lun"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "Meses"
 
@@ -1475,7 +1488,7 @@ msgstr "Mis Documentos"
 msgid "My Music"
 msgstr "Mi Música"
 
-#: templates/addoredit.html:40
+#: templates/addoredit.html:38
 msgid "My Photos"
 msgstr "Mis Fotos"
 
@@ -1483,7 +1496,7 @@ msgstr "Mis Fotos"
 msgid "My Pictures"
 msgstr "Mis Imágenes"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "Nombre"
 
@@ -1499,44 +1512,44 @@ msgstr ""
 "El nuevo nombre de usuario es {{user}}.\n"
 "Credenciales actualizadas para el nuevo usuario restringido"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "Siguiente"
 
-#: templates/home.html:99
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "Siguiente ejecución programada:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "Siguiente tarea programada:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "Siguiente tarea:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "La próxima vez"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "No"
@@ -1555,7 +1568,7 @@ msgstr ""
 msgid "No editor found for the &quot;{{backend}}&quot; storage type"
 msgstr "Ningún editor para el &quot;{{backend}}&quot; tipo de almacenamiento"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "Sin cifrado"
 
@@ -1571,11 +1584,11 @@ msgstr "No hay artículos para restaurar, seleccione uno o más elementos"
 msgid "No passphrase entered"
 msgstr "No se introdujo clave de seguridad"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "No hay tareas programadas"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "No coincide la frase de seguridad"
 
@@ -1587,27 +1600,27 @@ msgstr "Ninguno / desactivado"
 msgid "Not using encryption"
 msgstr "Sin usar cifrado"
 
-#: templates/addoredit.html:330
+#: templates/addoredit.html:328
 msgid "Nothing will be deleted. The backup size will grow with each change."
 msgstr ""
 "Nada será borrado. El tamaño de la copia de seguridad aumentará con cada "
 "cambio."
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "OK"
 
-#: templates/addoredit.html:348
+#: templates/addoredit.html:346
 msgid ""
 "Once there are more backups than the specified number, the oldest backups "
 "are deleted."
@@ -1639,20 +1652,20 @@ msgstr "Operación"
 msgid "Operations:"
 msgstr "Operaciones:"
 
-#: templates/backends/file.html:34
+#: templates/backends/file.html:32
 msgid "Optional authentication password"
 msgstr "Contraseña de autentificación opcional"
 
-#: templates/backends/file.html:30
+#: templates/backends/file.html:28
 msgid "Optional authentication username"
 msgstr "Nombre de usuario para autentificación opcional"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "Opciones"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "Localización original"
 
@@ -1660,7 +1673,7 @@ msgstr "Localización original"
 msgid "Others"
 msgstr "Otros"
 
-#: templates/addoredit.html:334
+#: templates/addoredit.html:332
 msgid ""
 "Over time backups will be deleted automatically. There will remain one "
 "backup for each of the last 7 days, each of the last 4 weeks, each of the "
@@ -1671,12 +1684,12 @@ msgstr ""
 " cada una de las últimas 4 semanas, cada uno de los últimos 12 meses. "
 "Siempre permanecerá, al menos, una copia de seguridad."
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "Sobrescribir"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Frase de seguridad"
 
@@ -1684,11 +1697,11 @@ msgstr "Frase de seguridad"
 msgid "Passphrase (if encrypted)"
 msgstr "Frase de seguridad (con cifrado)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "Frase de seguridad cambiada"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "Las frases de seguridad no coinciden"
 
@@ -1696,7 +1709,7 @@ msgstr "Las frases de seguridad no coinciden"
 msgid "Passphrases do not match"
 msgstr "Las frases de seguridad no coinciden"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -1705,12 +1718,12 @@ msgstr "Las frases de seguridad no coinciden"
 msgid "Password"
 msgstr "Contraseña"
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Patching files with local blocks …"
 msgstr "Parchear archivos con bloques locales"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "Ruta"
 
@@ -1738,15 +1751,15 @@ msgstr "Pausa"
 msgid "Pause after startup or hibernation"
 msgstr "Pausar después del arranque o de hibernación"
 
-#: scripts/controllers/AppController.js:56
+#: scripts/controllers/AppController.js:87
 msgid "Pause options"
 msgstr "Opciones de pausa"
 
-#: templates/restore.html:123
+#: templates/restore.html:126
 msgid "Permissions"
 msgstr "Permisos"
 
-#: templates/restore.html:85
+#: templates/restore.html:83
 msgid "Pick location"
 msgstr "Elegir ubicación"
 
@@ -1762,13 +1775,13 @@ msgstr "Puerto"
 msgid "Prevent tray icon automatic log-in"
 msgstr "Impedir el inicio de sesión automático con el icono de la bandeja"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "Anterior"
 
-#: templates/home.html:115
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "Progreso"
 
@@ -1784,15 +1797,15 @@ msgstr "Propietario"
 msgid "Purge Phase"
 msgstr "Fase de purgado"
 
-#: scripts/services/ServerStatus.js:71
+#: scripts/services/ServerStatus.js:73
 msgid "Purging files complete!"
 msgstr "¡Purgado de ficheros finalizado!"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:71
 msgid "Purging files …"
 msgstr "Purgando archivos ..."
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:53
 msgid "Rebuilding local database …"
 msgstr "Reconstruyendo base de datos local ..."
 
@@ -1804,7 +1817,7 @@ msgstr "Recrear (borrar y reparar)"
 msgid "Recreate Database Phase"
 msgstr "Fase de recreación de base de datos"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Recreating database …"
 msgstr "Recreando base de datos …"
 
@@ -1816,7 +1829,7 @@ msgstr "Registrando copia de seguridad temporal …"
 msgid "Relative paths not allowed"
 msgstr "No se permiten rutas relativas"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "Recargar"
 
@@ -1824,11 +1837,11 @@ msgstr "Recargar"
 msgid "Remote"
 msgstr "Remoto"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1346
 msgid "Remote Path"
 msgstr "Ruta Remota"
 
-#: scripts/services/EditUriBuiltins.js:1344
+#: scripts/services/EditUriBuiltins.js:1345
 msgid "Remote Repository"
 msgstr "Repositorio Remoto"
 
@@ -1840,11 +1853,11 @@ msgstr "Ruta remota"
 msgid "Remote repository"
 msgstr "Repositorio remoto"
 
-#: templates/addoredit.html:307
+#: templates/addoredit.html:305
 msgid "Remote volume size"
 msgstr "Tamaño de volumen remoto"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "Quitar"
 
@@ -1864,11 +1877,7 @@ msgstr "Reparar"
 msgid "Repair Phase"
 msgstr "Fase de reparación"
 
-#: scripts/services/ServerStatus.js:62
-msgid "Repairing database …"
-msgstr "Reparando base de datos…"
-
-#: templates/addoredit.html:62
+#: templates/addoredit.html:60
 msgid "Repeat Passphrase"
 msgstr "Repita la frase de seguridad"
 
@@ -1880,15 +1889,15 @@ msgstr "Reportando:"
 msgid "Reset"
 msgstr "Resetear"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "Restaurar"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Restore complete!"
 msgstr "¡Restauración finalizada!"
 
-#: templates/restore.html:45
+#: templates/restore.html:43
 msgid "Restore files"
 msgstr "Restaurar archivos"
 
@@ -1896,7 +1905,7 @@ msgstr "Restaurar archivos"
 msgid "Restore files …"
 msgstr "Restaurando archivos ..."
 
-#: templates/restore.html:48
+#: templates/restore.html:46
 msgid "Restore from"
 msgstr "Restaurar desde"
 
@@ -1904,12 +1913,12 @@ msgstr "Restaurar desde"
 msgid "Restore from backup configuration"
 msgstr "Restaurar desde una configuración de copia de seguridad"
 
-#: templates/restore.html:24 templates/restore.html:39
-#: templates/restore.html:76 templates/restoredirect.html:24
+#: templates/restore.html:22 templates/restore.html:37
+#: templates/restore.html:74 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Opciones de restauración"
 
-#: templates/restore.html:126
+#: templates/restore.html:129
 msgid "Restore read/write permissions"
 msgstr "Restaurar permisos de lectura/escritura"
 
@@ -1925,12 +1934,12 @@ msgstr "Carpetas Restauradas"
 msgid "Restored Symlinks"
 msgstr "Symlinks restaurados"
 
-#: scripts/controllers/RestoreController.js:385
-#: scripts/controllers/RestoreController.js:407
+#: scripts/controllers/RestoreController.js:391
+#: scripts/controllers/RestoreController.js:413
 msgid "Restoring files …"
 msgstr "Restaurando archivos ...."
 
-#: index.html:217
+#: index.html:208
 msgid "Resume"
 msgstr "Resumir"
 
@@ -1938,7 +1947,7 @@ msgstr "Resumir"
 msgid "Rewritten File Lists"
 msgstr "Listas de ficheros reescritos"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "Volver a ejecutar cada"
 
@@ -1950,7 +1959,7 @@ msgstr "Ejecutar ahora"
 msgid "Running commandline entry"
 msgstr "Ejecutando entrada de linea de comandos"
 
-#: index.html:172
+#: index.html:163
 msgid "Running task:"
 msgstr "Ejecutando tarea:"
 
@@ -1974,7 +1983,7 @@ msgstr "Sab"
 msgid "Satellite"
 msgstr "Satélite"
 
-#: templates/addoredit.html:410 templates/localdatabase.html:29
+#: templates/addoredit.html:408 templates/localdatabase.html:29
 msgid "Save"
 msgstr "Guardar"
 
@@ -1982,7 +1991,7 @@ msgstr "Guardar"
 msgid "Save and repair"
 msgstr "Guardar y reparar"
 
-#: templates/restore.html:118
+#: templates/restore.html:121
 msgid "Save different versions with timestamp in file name"
 msgstr "Guardar diferentes versiones con fecha y hora en el nombre de archivo"
 
@@ -1990,23 +1999,23 @@ msgstr "Guardar diferentes versiones con fecha y hora en el nombre de archivo"
 msgid "Save immediately"
 msgstr "Guardar inmediatamente"
 
-#: scripts/services/ServerStatus.js:54
+#: scripts/services/ServerStatus.js:57
 msgid "Scanning existing files …"
 msgstr "Escaneando archivos existentes ..."
 
-#: scripts/services/ServerStatus.js:55
+#: scripts/services/ServerStatus.js:58
 msgid "Scanning for local blocks …"
 msgstr "Buscando bloques locales…"
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "Horario"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "Buscar"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "Buscar archivos"
 
@@ -2019,7 +2028,7 @@ msgid "Select a log level and see messages as they happen:"
 msgstr ""
 "Seleccione un nivel de registro y vea los mensajes a medida que ocurren:"
 
-#: templates/restore.html:23 templates/restore.html:38
+#: templates/restore.html:21 templates/restore.html:36
 #: templates/restoredirect.html:23
 msgid "Select files"
 msgstr "Seleccionar ficheros"
@@ -2041,28 +2050,28 @@ msgstr "Nombre del servidor o IP"
 msgid "Server is currently paused,"
 msgstr "El servidor se encuentra en pausa,"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr "El servidor se encuentra en pausa, ¿quiere reanudar ahora?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "Servidor pausado"
 
-#: templates/about.html:71
+#: templates/about.html:73
 msgid "Server state properties"
 msgstr "Propiedades del estado del servidor"
 
-#: index.html:220 templates/settings.html:2
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "Configuraciones"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "Mostrar"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "Mostrar el editor avanzado"
 
@@ -2074,11 +2083,11 @@ msgstr "Mostrar registro"
 msgid "Show log …"
 msgstr "Mostrar registro …"
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "Mostrar vista de árbol"
 
-#: templates/addoredit.html:326
+#: templates/addoredit.html:324
 msgid "Smart backup retention"
 msgstr "Retención de copias inteligente"
 
@@ -2097,7 +2106,7 @@ msgstr ""
 "Es posible que algunos proveedores de S3 solo sean compatibles con una "
 "biblioteca de cliente determinada"
 
-#: templates/addoredit.html:26
+#: templates/addoredit.html:24
 msgid "Source Data"
 msgstr "Datos de Origen"
 
@@ -2105,15 +2114,15 @@ msgstr "Datos de Origen"
 msgid "Source Files"
 msgstr "Archivos de origen"
 
-#: scripts/directives/sourceFolderPicker.js:588 templates/addoredit.html:124
+#: scripts/directives/sourceFolderPicker.js:597 templates/addoredit.html:122
 msgid "Source data"
 msgstr "Datos de origen"
 
-#: templates/addoredit.html:149
+#: templates/addoredit.html:147
 msgid "Source folders"
 msgstr "Carpetas de origen"
 
-#: templates/home.html:104
+#: templates/home.html:106
 msgid "Source:"
 msgstr "Origen:"
 
@@ -2137,37 +2146,37 @@ msgstr "Protocolos estándar"
 msgid "Start"
 msgstr "Comenzar"
 
-#: scripts/services/ServerStatus.js:36
+#: scripts/services/ServerStatus.js:38
 msgid "Starting backup …"
 msgstr "Comenzando copia de seguridad"
 
-#: scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:52
 msgid "Starting restore …"
 msgstr "Comenzando restauración ..."
 
-#: scripts/controllers/RestoreController.js:381
-#: scripts/controllers/RestoreController.js:405
+#: scripts/controllers/RestoreController.js:387
+#: scripts/controllers/RestoreController.js:411
 msgid "Starting the restore process …"
 msgstr "Comenzando el proceso de restauración ..."
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "Detener después del archivo actual"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "Detener respaldo en curso"
 
-#: scripts/controllers/StateController.js:126
+#: scripts/controllers/StateController.js:128
 msgid "Stop running task"
 msgstr "Detener tarea en ejecución"
 
-#: index.html:168
+#: index.html:159
 msgid "Stopping after the current file:"
 msgstr "Parando después del archivo actual:"
 
-#: index.html:173
+#: index.html:164
 msgid "Stopping task:"
 msgstr "Deteniendo tarea:"
 
@@ -2220,7 +2229,7 @@ msgstr "Archivos de sistema"
 msgid "System info"
 msgstr "Información del sistema"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "Propiedades del sistema"
 
@@ -2260,10 +2269,10 @@ msgstr "Probando permisos…"
 msgid "Testing …"
 msgstr "Probando ..."
 
-#: scripts/services/EditUriBuiltins.js:1266
-#: scripts/services/EditUriBuiltins.js:1282
-#: scripts/services/EditUriBuiltins.js:1387
-#: scripts/services/EditUriBuiltins.js:1403
+#: scripts/services/EditUriBuiltins.js:1267
+#: scripts/services/EditUriBuiltins.js:1283
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1404
 msgid ""
 "The '{{fieldname}}' field contains an invalid character: {{character}} "
 "(value: {{value}}, index: {{pos}})"
@@ -2271,18 +2280,18 @@ msgstr ""
 "El campo '{{fieldname}}' contiene un carácter no válido: {{carácter}} "
 "(valor: {{valor}}, índice: {{pos}})"
 
-#: scripts/directives/notificationArea.js:43
+#: scripts/directives/notificationArea.js:40
 msgid "The backup is missing, has it been deleted?"
 msgstr "Falta la copia de seguridad, ¿se ha eliminado?"
 
-#: scripts/directives/notificationArea.js:41
+#: scripts/directives/notificationArea.js:38
 msgid ""
 "The backup was temporary and does not exist anymore, so the log data is lost"
 msgstr ""
 "La copia de seguridad era temporal y ya no existe, por lo que los datos de "
 "registro se han perdido."
 
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr ""
 "El nombre del depósito debe ser todo en minúsculas, ¿convertir "
@@ -2386,7 +2395,7 @@ msgstr ""
 "El usuario tiene demasiados permisos. ¿Quieres crear un usuario nuevo, con "
 "sólo permisos para la ruta seleccionada?"
 
-#: scripts/controllers/RestoreController.js:310
+#: scripts/controllers/RestoreController.js:315
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -2406,7 +2415,7 @@ msgstr "Este mes"
 msgid "This week"
 msgstr "Esta semana"
 
-#: scripts/controllers/AppController.js:72
+#: scripts/controllers/AppController.js:103
 msgid "Throttle settings"
 msgstr "Ajustes de aceleración."
 
@@ -2462,11 +2471,11 @@ msgstr "¿Confiar en el certificado del servidor?"
 msgid "Tue"
 msgstr "Mar"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "Escriba la frase de seguridad aquí."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "Tipo para seleccionar archivos"
 
@@ -2494,7 +2503,7 @@ msgstr "Actualizando la base de datos existente"
 msgid "Uploaded files"
 msgstr "Archivos subidos"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "Subiendo archivo de verificación…"
 
@@ -2510,11 +2519,11 @@ msgstr "Estadísticas de uso, advertencias, errores y bloqueos"
 msgid "Use SSL"
 msgstr "Usar SSL"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid "Use existing database?"
 msgstr "¿Usar base de datos existente?"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Use weak passphrase"
 msgstr "Uso de frase de seguridad débil"
 
@@ -2522,7 +2531,7 @@ msgstr "Uso de frase de seguridad débil"
 msgid "Useless"
 msgstr "Inútil"
 
-#: scripts/directives/sourceFolderPicker.js:575
+#: scripts/directives/sourceFolderPicker.js:584
 msgid "User data"
 msgstr "Datos de usuario"
 
@@ -2538,9 +2547,9 @@ msgstr "El usuario tiene demasiados permisos"
 msgid "User interface settings"
 msgstr "Preferencias de la interfaz de usuario"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -2549,11 +2558,11 @@ msgstr "Preferencias de la interfaz de usuario"
 msgid "Username"
 msgstr "Nombre de usuario"
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "Limpiando la base de datos ..."
 
-#: templates/addoredit.html:155
+#: templates/addoredit.html:153
 msgid "Validating …"
 msgstr "Validando ..."
 
@@ -2566,19 +2575,19 @@ msgstr "Verificaciones"
 msgid "Verify files"
 msgstr "Verificar archivos"
 
-#: scripts/services/ServerStatus.js:37 scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:40 scripts/services/ServerStatus.js:49
 msgid "Verifying backend data …"
 msgstr "Verificando datos del servidor ..."
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:65
 msgid "Verifying files …"
 msgstr "Verificando archivos ..."
 
-#: scripts/services/ServerStatus.js:38 scripts/services/ServerStatus.js:51
+#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:54
 msgid "Verifying remote data …"
 msgstr "Verificando datos remotos ..."
 
-#: scripts/services/ServerStatus.js:58
+#: scripts/services/ServerStatus.js:61
 msgid "Verifying restored files …"
 msgstr "Verificando archivos restaurados ..."
 
@@ -2594,7 +2603,7 @@ msgstr "Muy fuerte"
 msgid "Very weak"
 msgstr "Muy débil"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "Visítenos en"
 
@@ -2606,7 +2615,7 @@ msgstr "ADVERTENCIA: Esto le impedirá restaurar los datos en el futuro."
 msgid "Waiting for task to begin"
 msgstr "Esperando que se inicie la tarea"
 
-#: scripts/services/ServerStatus.js:42
+#: scripts/services/ServerStatus.js:45
 msgid "Waiting for upload to finish …"
 msgstr "Esperando a que finalice la carga …"
 
@@ -2614,7 +2623,7 @@ msgstr "Esperando a que finalice la carga …"
 msgid "Warnings, errors and crashes"
 msgstr "Advertencias, errores y bloqueos"
 
-#: templates/addoredit.html:54
+#: templates/addoredit.html:52
 msgid "We recommend that you encrypt all backups stored outside your system"
 msgstr ""
 "Recomendamos cifrar todas las copias de seguridad almacenadas fuera de su "
@@ -2624,7 +2633,7 @@ msgstr ""
 msgid "Weak"
 msgstr "Débil"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "Frase de seguridad débil"
 
@@ -2632,7 +2641,7 @@ msgstr "Frase de seguridad débil"
 msgid "Wed"
 msgstr "Mié"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Semanas"
 
@@ -2640,34 +2649,34 @@ msgstr "Semanas"
 msgid "Where do you want to restore from?"
 msgstr "¿Desde dónde quiere restaurar?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "¿Dónde desea restaurar los archivos?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "Años"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "Sí"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "Sí, he guardado la frase de seguridad de forma segura"
 
@@ -2675,11 +2684,11 @@ msgstr "Sí, he guardado la frase de seguridad de forma segura"
 msgid "Yes, I understand the risk"
 msgstr "Sí, entiendo el riesgo"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "Sí, ¡soy valiente!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "Sí, por favor, ¡rompe mi copia de seguridad!"
 
@@ -2699,7 +2708,7 @@ msgstr ""
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "Actualmente está ejecutando {{appname}} {{version}}"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid ""
 "You have changed the encryption mode. This may break stuff. You are "
 "encouraged to create a new backup instead"
@@ -2707,7 +2716,7 @@ msgstr ""
 "Ha cambiado el modo de encriptación. Esto puede quebrar cosas. Le animamos a"
 " crear una nueva copia de seguridad en su lugar"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid ""
 "You have changed the passphrase, which is not supported. You are encouraged "
 "to create a new backup instead."
@@ -2715,7 +2724,7 @@ msgstr ""
 "Ha cambiado la frase de seguridad, la cual no es compatible. Le animamos a "
 "crear una nueva copia de seguridad en su lugar."
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid ""
 "You have chosen not to encrypt the backup. Encryption is recommended for all"
 " data stored on a remote server."
@@ -2723,11 +2732,11 @@ msgstr ""
 "Ha optado por no cifrar la copia de seguridad. El cifrado se recomienda para"
 " todos los datos almacenados en un servidor remoto."
 
-#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:309
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "Ha elegido restaurar a una nueva ubicación, pero no la ha indicado"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid ""
 "You have generated a strong passphrase. Make sure you have made a safe copy "
 "of the passphrase, as the data cannot be recovered if you lose the "
@@ -2737,80 +2746,80 @@ msgstr ""
 "copia segura de la frase de contraseña, ya que los datos no se pueden "
 "recuperar si la pierde."
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "You must choose at least one source folder"
 msgstr "Debe seleccionar al menos una carpeta de origen"
 
-#: scripts/services/EditUriBuiltins.js:1180
+#: scripts/services/EditUriBuiltins.js:1181
 msgid "You must enter a domain name to use v3 API"
 msgstr "Debe ingresar un nombre de dominio para usar la API v3"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "You must enter a name for the backup"
 msgstr "Debe introducir un nombre para la copia de seguridad"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "You must enter a passphrase or disable encryption"
 msgstr "Debe ingresar una frase de seguridad o deshabilitar el cifrado"
 
-#: scripts/services/EditUriBuiltins.js:1177
+#: scripts/services/EditUriBuiltins.js:1178
 msgid "You must enter a password to use v3 API"
 msgstr "Debe ingresar una contraseña para usar la API v3"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr "Debe especificar un número positivo de copias de seguridad a guardar"
 
-#: scripts/services/EditUriBuiltins.js:1183
+#: scripts/services/EditUriBuiltins.js:1184
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr ""
 "Debe ingresar un nombre de cliente (también conocido como proyecto) para "
 "usar la API v3"
 
-#: scripts/controllers/EditBackupController.js:296
+#: scripts/controllers/EditBackupController.js:317
 msgid "You must enter a valid duration for the time to keep backups"
 msgstr ""
 "Debe introducir una duración válida para el tiempo de retención de las "
 "copias de seguridad"
 
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:334
 msgid "You must enter a valid retention policy string"
 msgstr "Debes ingresar una cadena de política de retención válida"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "Debe rellenar la contraseña"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "Debe introducir el nombre del servidor o la dirección"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "Debe rellenar el nombre de usuario"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "Debe rellenar el {{field}}"
 
-#: scripts/services/EditUriBuiltins.js:1173
+#: scripts/services/EditUriBuiltins.js:1174
 msgid "You must select or fill in the AuthURI"
 msgstr "Debe seleccionar o rellenar la AuthURI"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "Debe seleccionar o rellenar en el servidor"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "Debe especificar una ruta de acceso"
 
-#: templates/restore.html:144
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "Los archivos y carpetas han sido restaurados con éxito."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "Tu frase de seguridad es fácil de adivinar. Considere cambiarla."
 
@@ -2826,7 +2835,7 @@ msgstr "byte"
 msgid "byte/s"
 msgstr "byte/s"
 
-#: templates/addoredit.html:272 templates/addoredit.html:357
+#: templates/addoredit.html:270 templates/addoredit.html:355
 #: templates/advancedoptionseditor.html:29
 #: templates/advancedoptionseditor.html:36
 msgid "custom"
@@ -2836,7 +2845,7 @@ msgstr "Personalizar"
 msgid "resume now"
 msgstr "reanudar ahora"
 
-#: scripts/services/EditUriBuiltins.js:1150
+#: scripts/services/EditUriBuiltins.js:1151
 msgid "unless you are explicitly specifying --group-id"
 msgstr "a menos que usted haya especificando explícitamente --group-id"
 
@@ -2853,11 +2862,11 @@ msgstr ""
 "{{websitename}}</a>. {{appname}} está licenciado bajo <a "
 "href=\"{{licenselink}}\"> {{licensename}}</a>."
 
-#: scripts/controllers/StateController.js:53
+#: scripts/controllers/StateController.js:55
 msgid "{{files}} files ({{size}}) to go {{speed_txt}}"
 msgstr "{{files}} ficheros ({{size}}) para finalizar {{speed_txt}} "
 
-#: templates/home.html:109 templates/restorewizard.html:23
+#: templates/home.html:111 templates/restorewizard.html:23
 msgid "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Version"
 msgid_plural "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versions"
 msgstr[0] "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versión"

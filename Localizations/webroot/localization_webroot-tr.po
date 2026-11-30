@@ -59,7 +59,7 @@ msgstr "<i class=\"fa fa-check\"></i>Metin olarak düzenle"
 msgid "<i class=\"fa\"></i> Edit as text"
 msgstr "<i class=\"fa\"></i>Metin olarak düzenle"
 
-#: templates/addoredit.html:312
+#: templates/addoredit.html:310
 msgid ""
 "<p ng-show=\"(parseSizeString(Options['dblock-size']) &gt; 1024 * 1024 * 1024 * 2) || (parseSizeString(Options['dblock-size']) &lt; 1024 * 1024 * 5)\" class=\"warning\" translate>\n"
 "                            The chosen size is outside the recommended range. This may cause performance issues, excessively large temporary files or other problems.\n"
@@ -71,7 +71,7 @@ msgstr ""
 "                        </p>\n"
 "                        Yedekler, birim adı verilen birden çok dosyaya bölünür. Burada tek tek birim dosyalarının en büyük boyutunu ayarlayabilirsiniz. <external-link link=\"'https://forum.duplicati.com/t/choosing-sizes-in-duplicati/17683'\">Daha fazla bilgi için bu sayfaya bakın.</external-link>"
 
-#: index.html:298
+#: index.html:289
 msgid ""
 "<p>Connection to server was rejected due to invalid authentication.</p>\n"
 "                <p>Log in again, or re-open the page from the TrayIcon (if applicable)</p>"
@@ -87,22 +87,22 @@ msgstr ""
 "<span ng-show=\"!$parent.UsernamePasswordAuth\" translate>Kullanıcı adı ve parola ile kimlik doğrulaması kullan</span>\n"
 "        <span ng-show=\"$parent.UsernamePasswordAuth\" translate>API belirteci ile kimlik doğrulaması kullan (önerilir)</span>"
 
-#: scripts/services/EditUriBuiltins.js:1068
+#: scripts/services/EditUriBuiltins.js:1069
 msgid "API Token"
 msgstr "API Belirteci"
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "API Anahtarı"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS Erişim Kimliği"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS Erişim Anahtarı"
@@ -111,7 +111,7 @@ msgstr "AWS Erişim Anahtarı"
 msgid "AWS IAM Policy"
 msgstr "AWS IAM Politikası"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "Hakkında"
 
@@ -119,7 +119,7 @@ msgstr "Hakkında"
 msgid "About {{appname}}"
 msgstr "{{appname}} Hakkında"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Erişim Anahtarı"
 
@@ -147,7 +147,7 @@ msgstr "Erişim anahtarı"
 msgid "Access to user interface"
 msgstr "Kullanıcı arayüzüne erişim"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Hesap adı"
@@ -156,7 +156,7 @@ msgstr "Hesap adı"
 msgid "Add a new backup"
 msgstr "Yeni bir yedekleme ekleyin"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Doğrudan bir yol ekleyin"
 
@@ -164,15 +164,15 @@ msgstr "Doğrudan bir yol ekleyin"
 msgid "Add advanced option"
 msgstr "Gelişmiş seçenek ekle"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Yedekleme ekle"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Filtre ekle"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Yol ekle"
 
@@ -180,8 +180,8 @@ msgstr "Yol ekle"
 msgid "Added"
 msgstr "Eklendi"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "Bucket adını ayarla?"
 
@@ -189,7 +189,7 @@ msgstr "Bucket adını ayarla?"
 msgid "Advanced Options"
 msgstr "Gelişmiş Seçenekler"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Gelişmiş seçenekler"
@@ -206,11 +206,11 @@ msgstr "Aliyun OSS Uç Noktası"
 msgid "Aliyun OSS documents and resources"
 msgstr "Aliyun OSS belgeleri ve kaynakları"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Tüm Hyper-V Makineleri"
 
-#: scripts/directives/sourceFolderPicker.js:319
+#: scripts/directives/sourceFolderPicker.js:327
 msgid "All Microsoft SQL Servers"
 msgstr "Tüm Microsoft SQL Sunucuları"
 
@@ -232,7 +232,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Uzaktan erişime izin ver (yeniden başlatma gerektirir)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "İzin verilen günler"
 
@@ -252,7 +252,7 @@ msgstr ""
 "Yeni konumda mevcut bir dosya bulundu.\n"
 "Veritabanının mevcut bir dosyaya yönlendirilmesini gerçekten istiyor musunuz?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -280,8 +280,8 @@ msgstr "Uzaktan denetim kaydını silmek istediğinizden emin misiniz?"
 msgid "As Command-line"
 msgstr "Komut satırı olarak"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -295,7 +295,7 @@ msgstr "AuthID"
 msgid "Authentication Domain"
 msgstr "Kimlik Doğrulama Etki Alanı"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Kimlik doğrulama yöntemi"
 
@@ -315,11 +315,11 @@ msgstr "Kimlik doğrulama şifresi"
 msgid "Authentication username"
 msgstr "Kimlik doğrulama kullanıcı adı"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Otomatik oluşturulan anahtar söz öbeği"
 
-#: templates/addoredit.html:258
+#: templates/addoredit.html:256
 msgid "Automatically run backups"
 msgstr "Yedeklemeleri otomatik olarak çalıştırın"
 
@@ -331,7 +331,7 @@ msgstr "B2 Uygulama Kimliği"
 msgid "B2 Application Key"
 msgstr "B2 Uygulama Anahtarı"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "B2 Bulut Depolama Hesabı Kimliği"
 
@@ -339,31 +339,23 @@ msgstr "B2 Bulut Depolama Hesabı Kimliği"
 msgid "B2 Cloud Storage Application ID"
 msgstr "B2 Bulut Depolama Uygulama Kimliği"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "B2 Bulut Depolama Uygulama Anahtarı"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Geri"
 
-#: templates/about.html:66
-msgid ""
-"Backend modules: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.BackendModules\">{{item.Key}} </p>"
-msgstr ""
-"Arka uç modülleri: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.BackendModules\">{{item.Key}}</p>"
-
-#: scripts/services/ServerStatus.js:47
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Yedekleme tamamlandı!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Yedekleme hedefi"
 
-#: templates/restore.html:131
+#: templates/restore.html:134
 msgid ""
 "Backup is encrypted but no passphrase is available. Type a passphrase below "
 "to use for restoring your files, or, in case of GPG encryption, leave blank "
@@ -374,16 +366,16 @@ msgstr ""
 "durumunda, gpg'nin sisteminizin anahtar zincirini çağırarak parolayı "
 "almasına izin vermek için boş bırakın."
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Yedekleme konumu"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Yedekleme saklama"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Yedekleme:"
 
@@ -395,7 +387,7 @@ msgstr "Beta"
 msgid "Broken access"
 msgstr "Bozuk erişim"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Gözat"
 
@@ -407,14 +399,14 @@ msgstr "Tarayıcı varsayılanı"
 msgid "Bucket create location"
 msgstr "Kova oluşturma konumu"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -423,7 +415,7 @@ msgstr "Kova oluşturma konumu"
 msgid "Bucket name"
 msgstr "Kova adı"
 
-#: scripts/services/EditUriBuiltins.js:1335
+#: scripts/services/EditUriBuiltins.js:1336
 msgid ""
 "Bucket name can only be between 3 and 63 characters long and contain only "
 "lower-case characters, numbers, periods and dashes"
@@ -447,15 +439,15 @@ msgstr "Kova depolama sınıfı"
 msgid "Bucket, format: BucketName-APPID"
 msgstr "Paket, biçim: PaketAdi-APPID"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "Geri yüklenecek dosyaların listesi oluşturuluyor…"
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "Kısmi geçici veritabanı oluşturuluyor…"
 
-#: templates/restore.html:59
+#: templates/restore.html:57
 msgid "Busy …"
 msgstr "Meşgul ..."
 
@@ -508,26 +500,26 @@ msgstr "Önbellek Dosyaları"
 msgid "Canary"
 msgstr "Canary"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -537,7 +529,7 @@ msgstr "İptal"
 msgid "Cancel registration"
 msgstr "Kaydı iptal et"
 
-#: scripts/directives/sourceFolderPicker.js:460
+#: scripts/directives/sourceFolderPicker.js:469
 msgid "Cannot include \"{{text}}\""
 msgstr "\"{{text}}\" dahil edilemiyor"
 
@@ -553,7 +545,7 @@ msgstr "Ek seçeneklerde dahil etme veya hariç tutma filtresi belirtilemez"
 msgid "Change server passphrase"
 msgstr "Sunucu anahtar sözcüğünü değiştir"
 
-#: scripts/controllers/AppController.js:202
+#: scripts/controllers/AppController.js:222
 msgid "Change server password"
 msgstr "Sunucu şifresini değiştir"
 
@@ -593,7 +585,7 @@ msgstr ""
 "Bir API belirteci ayarlamak için Filejump API belirteci bağlantısına "
 "tıklayın"
 
-#: index.html:148 index.html:199
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "Hız kısıtlama seçeneklerini ayarlamak için tıklayın"
 
@@ -629,7 +621,7 @@ msgstr "Sıkıştırma (Compact) Aşaması"
 msgid "Compact now"
 msgstr "Şimdi sıkıştır"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "Uzak veriler sıkıştırılıyor…"
 
@@ -637,23 +629,15 @@ msgstr "Uzak veriler sıkıştırılıyor…"
 msgid "Complete log"
 msgstr "Tam günlük"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "Yedekleme tamamlanıyor…"
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "Önceki yedekleme tamamlanıyor…"
 
-#: templates/about.html:67
-msgid ""
-"Compression modules: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.CompressionModules\">{{item.Key}} </p>"
-msgstr ""
-"Sıkıştırma modülleri: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.CompressionModules\">{{item.Key}} </p>"
-
-#: scripts/directives/sourceFolderPicker.js:582
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Bilgisayar"
 
@@ -687,7 +671,7 @@ msgstr "Yeni şifreyi onayla"
 msgid "Confirm passphrase"
 msgstr "Parolayı onayla"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Doğrulama gerekli"
 
@@ -695,11 +679,11 @@ msgstr "Doğrulama gerekli"
 msgid "Connect"
 msgstr "Bağlan"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Şimdi bağlan"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "Sunucuya bağlanılıyor ..."
 
@@ -707,11 +691,11 @@ msgstr "Sunucuya bağlanılıyor ..."
 msgid "Connecting to task …"
 msgstr "Göreve bağlanıyor ..."
 
-#: index.html:313
+#: index.html:304
 msgid "Connecting …"
 msgstr "Bağlanıyor ..."
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "Bağlantı kesildi"
 
@@ -720,7 +704,7 @@ msgstr "Bağlantı kesildi"
 msgid "Connection worked!"
 msgstr "Bağlantı çalıştı!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Kapsayıcı adı"
@@ -729,11 +713,11 @@ msgstr "Kapsayıcı adı"
 msgid "Container region"
 msgstr "Kapsayıcı bölgesi"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Devam et"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Şifreleme olmadan devam et"
 
@@ -745,7 +729,7 @@ msgstr "Kopyalandı!"
 msgid "Copy"
 msgstr "Kopyala"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Hedef URL'yi Panoya Kopyala"
 
@@ -762,7 +746,7 @@ msgstr "Kopyalama başarısız oldu. Lütfen URL'yi manuel olarak kopyalayın"
 msgid "Copy log"
 msgstr "Kopyalama günlüğü"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Temel seçenekler"
 
@@ -794,7 +778,7 @@ msgstr "Klasör oluştur?"
 msgid "Created new limited user"
 msgstr "Yeni sınırlı kullanıcı oluşturuldu"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "Hata raporu oluşturma ..."
 
@@ -802,11 +786,11 @@ msgstr "Hata raporu oluşturma ..."
 msgid "Creating new user with limited access …"
 msgstr "Sınırlı erişime sahip yeni kullanıcı oluşturma ..."
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "Hedef klasörler oluşturma ..."
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "Geçici yedekleme oluşturma ..."
 
@@ -814,11 +798,11 @@ msgstr "Geçici yedekleme oluşturma ..."
 msgid "Creating user …"
 msgstr "Kullanıcı oluşturma ..."
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "Mevcut eylem:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Mevcut dosya:"
 
@@ -830,7 +814,7 @@ msgstr "Mevcut sürüm {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Özel S3 uç noktası"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Özel Uydu"
 
@@ -842,7 +826,7 @@ msgstr "Özel Uydu ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "Özel kimlik doğrulama URL'si"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Özel yedek saklama"
 
@@ -878,7 +862,7 @@ msgstr "KULLANIMDAN KALDIRILDI: {{getDeprecationMessage(item)}}"
 msgid "Database …"
 msgstr "Veritabanı ..."
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Günler"
 
@@ -914,7 +898,7 @@ msgstr "Silme Aşaması (Eski Yedek Sürümleri)"
 msgid "Delete backup"
 msgstr "Yedeklemeyi sil"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Şundan eski yedekleri sil:"
 
@@ -954,15 +938,15 @@ msgstr "Silinmiş Sürümler"
 msgid "Deleted files"
 msgstr "Silinmiş dosyalar"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "Uzak dosyalar siliniyor ..."
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "İstenmeyen dosyalar siliniyor ..."
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Açıklama (isteğe bağlı)"
 
@@ -974,7 +958,7 @@ msgstr "Açıklama:"
 msgid "Desktop"
 msgstr "Masaüstü"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Hedef"
 
@@ -986,7 +970,7 @@ msgstr "Hedef Türü"
 msgid "Destination Type (descending)"
 msgstr "Hedef Türü (azalan)"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -1022,12 +1006,12 @@ msgstr "Uzaktan denetimi devre dışı bırak"
 msgid "Disabled"
 msgstr "Devre dışı"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "Reddet"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "Tümünü reddet"
 
@@ -1055,8 +1039,8 @@ msgstr "Alan adı"
 msgid "Done"
 msgstr "Bitti"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "İndir"
 
@@ -1064,11 +1048,11 @@ msgstr "İndir"
 msgid "Downloaded files"
 msgstr "İndirilmiş dosyalar"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "İndirilen dosyalar …"
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "Güncelleme indiriliyor..."
 
@@ -1076,15 +1060,15 @@ msgstr "Güncelleme indiriliyor..."
 msgid "Duplicate option {{opt}}"
 msgstr "Yinelenen seçenek: {{opt}}"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "Duplicati Web Sitesi"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "Duplicati forumu"
 
-#: scripts/controllers/AppController.js:192
+#: scripts/controllers/AppController.js:212
 msgid ""
 "Duplicati needs to be secured with a passphrase and a random passphrase has been generated for you.\n"
 "If you open Duplicati from the tray icon, you do not need a passphrase, but if you plan to open it from another location you need to set a passphrase you know.\n"
@@ -1140,12 +1124,12 @@ msgstr ""
 "yapılmasını sağlar ve her işlem için indirilmesi gereken veri miktarını "
 "azaltır."
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "Liste olarak düzenle"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "Metin olarak düzenle"
@@ -1166,24 +1150,16 @@ msgstr "Uzaktan denetimi etkinleştir"
 msgid "Encrypt file"
 msgstr "Dosya şifrele"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "Şifreleme"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "Şifreleme değişti"
 
-#: templates/about.html:68
-msgid ""
-"Encryption modules: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.EncryptionModules\">{{item.Key}} </p>"
-msgstr ""
-"Şifreleme modülleri: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.EncryptionModules\">{{item.Key}} </p>"
-
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "Şifreleme anahtar sözcüğü"
@@ -1212,7 +1188,7 @@ msgstr "URL Giriniz"
 msgid "Enter a backup destination URL:"
 msgstr "Bir yedekleme hedefi URL'si giriniz:"
 
-#: templates/addoredit.html:341
+#: templates/addoredit.html:339
 msgid ""
 "Enter a retention strategy manually. Placeholders are D/W/Y for "
 "days/weeks/years and U for unlimited. The syntax is: 7D:1D,4W:1W,36M:1M. "
@@ -1242,7 +1218,7 @@ msgstr "Yapılandırma ayrıntılarını girin"
 msgid "Enter encryption passphrase"
 msgstr "Şifreleme parolasını girin"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "İfadeyi buraya girin"
 
@@ -1262,7 +1238,7 @@ msgstr ""
 msgid "Enter one option per line in command-line format, e.g. {0}"
 msgstr "Her satıra komut satırı biçiminde bir seçenek girin, örn. {0}"
 
-#: templates/restore.html:90
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "Hedef yolunu girin"
 
@@ -1278,25 +1254,26 @@ msgstr "Hedef yolunu girin"
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "Hata"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "Hata!"
 
@@ -1308,7 +1285,7 @@ msgstr "Hatalar ve çökmeler"
 msgid "Examined"
 msgstr "İncelendi"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "Hariç tut"
 
@@ -1384,7 +1361,7 @@ msgstr "Dış bağlantı"
 msgid "FTP (Alternative)"
 msgstr "FTP (Alternatif)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "Geçici veritabanı oluşturulamadı: {{message}}"
 
@@ -1399,8 +1376,8 @@ msgstr "Bağlanılamadı:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1417,11 +1394,11 @@ msgstr "Silinemedi:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "Yol bilgisi alınamadı: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "Yedek bulunamadı:"
 
-#: scripts/directives/notificationArea.js:68
+#: scripts/directives/notificationArea.js:77
 msgid "Failed to get bug report URL: {{message}}"
 msgstr "Hata raporu URL'si alınamadı: {{message}}"
 
@@ -1430,7 +1407,7 @@ msgstr "Hata raporu URL'si alınamadı: {{message}}"
 msgid "Failed to import: {{message}}"
 msgstr "İçe aktarılamadı: {{message}}"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "Yedekleme varsayılanları okunamadı:"
 
@@ -1438,7 +1415,7 @@ msgstr "Yedekleme varsayılanları okunamadı:"
 msgid "Failed to read file: {{message}}"
 msgstr "Dosya okunamadı: {{message}}"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "Dosyalar geri yüklenemedi: {{message}}"
 
@@ -1463,11 +1440,11 @@ msgstr "Dosya"
 msgid "Filejump API token"
 msgstr "Filejump API belirteci"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "Şundan büyük dosyalar:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "Filtreler"
 
@@ -1475,7 +1452,7 @@ msgstr "Filtreler"
 msgid "Finished!"
 msgstr "Bitti!"
 
-#: scripts/controllers/AppController.js:191
+#: scripts/controllers/AppController.js:211
 msgid "First run setup"
 msgstr "İlk çalıştırma kurulumu"
 
@@ -1489,10 +1466,10 @@ msgstr "Paket içindeki klasör"
 
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "Klasör yolu"
 
@@ -1520,20 +1497,20 @@ msgstr "GBayt/s"
 msgid "GCS Project ID"
 msgstr "GCS Proje Kimliği"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "Genel"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "Genel yedekleme ayarları"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "Genel seçenekler"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "Oluştur"
 
@@ -1545,7 +1522,7 @@ msgstr "IAM erişim ilkesi oluştur"
 msgid "Getting file versions …"
 msgstr "Dosya sürümleri alınıyor…"
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "Grup e-postası"
 
@@ -1557,7 +1534,7 @@ msgstr "Zamanlanmış"
 msgid "Has Scheduled (descending)"
 msgstr "Zamanlanmış (azalan)"
 
-#: index.html:311
+#: index.html:302
 msgid "Help"
 msgstr "Yardım"
 
@@ -1565,15 +1542,15 @@ msgstr "Yardım"
 msgid "Hidden files"
 msgstr "Gizli dosyalar"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "Gizle"
 
-#: templates/backends/file.html:15 templates/restore.html:98
+#: templates/backends/file.html:13 templates/restore.html:101
 msgid "Hide hidden items"
 msgstr "Gizli öğeleri gizle"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "Ana Sayfa"
 
@@ -1586,7 +1563,7 @@ msgstr "Ana bilgisayar adları"
 msgid "Hours"
 msgstr "Saat"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "Mevcut dosyaları nasıl işlemek istiyorsunuz?"
 
@@ -1594,7 +1571,7 @@ msgstr "Mevcut dosyaları nasıl işlemek istiyorsunuz?"
 msgid "Hyper-V Machine"
 msgstr "Hyper-V Makinesi"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "Hyper-V Machine: {{name}}"
 msgstr "Hyper-V Makinesi: {{name}}"
 
@@ -1602,8 +1579,8 @@ msgstr "Hyper-V Makinesi: {{name}}"
 msgid "Hyper-V Machines"
 msgstr "Hyper-V Makineleri"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "Kimlik:"
 
@@ -1611,19 +1588,19 @@ msgstr "Kimlik:"
 msgid "IDrive Sync directory path"
 msgstr "IDrive Sync dizin yolu"
 
-#: scripts/services/EditUriBuiltins.js:1377 templates/backends/e2.html:3
+#: scripts/services/EditUriBuiltins.js:1378 templates/backends/e2.html:3
 msgid "IDrive e2 Access Key ID"
 msgstr "IDrive e2 Erişim Anahtarı Kimliği"
 
-#: scripts/services/EditUriBuiltins.js:1378 templates/backends/e2.html:7
+#: scripts/services/EditUriBuiltins.js:1379 templates/backends/e2.html:7
 msgid "IDrive e2 Access Key Secret"
 msgstr "IDrive e2 Erişim Anahtarı Gizli Değeri"
 
-#: templates/addoredit.html:261
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr "Bir tarih kaçırıldıysa, iş mümkün olan en kısa sürede çalıştırılır."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
@@ -1660,7 +1637,7 @@ msgstr ""
 "href=\"{{item.DownloadLink}}\" target=\"_blank\">sağ tıklayıp &quot;Farklı "
 "kaydet…&quot; seçeneğini seçin</a>."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1691,7 +1668,7 @@ msgstr ""
 msgid "Import"
 msgstr "İçe aktar"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "Hedef URL'sini İçe Aktar"
 
@@ -1743,13 +1720,13 @@ msgstr "Bilgi"
 msgid "Interrupted, no statistics collected"
 msgstr "Kesintiye uğradı, hiçbir istatistik toplanmadı"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "Geçersiz saklama süresi"
 
-#: scripts/services/EditUriBuiltins.js:1086
+#: scripts/services/EditUriBuiltins.js:1087
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1765,11 +1742,11 @@ msgstr "KBayt"
 msgid "KByte/s"
 msgstr "KBayt/s"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "Belirli sayıda yedek tut"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "Tüm yedekleri tut"
 
@@ -1802,6 +1779,10 @@ msgid "Last successful restore: {{time}} (took {{duration || '0 seconds'}})"
 msgstr ""
 "Son başarılı geri yükleme: {{time}} (süre: {{duration || '0 seconds'}})"
 
+#: templates/home.html:81
+msgid "Last successful sync:"
+msgstr "Son başarılı eşitleme:"
+
 #: scripts/controllers/RestoreController.js:62
 msgid "Latest"
 msgstr "En son"
@@ -1814,11 +1795,11 @@ msgstr "Kitaplıklar"
 msgid "Listing backup dates …"
 msgstr "Yedekleme tarihleri listeleniyor…"
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:70
 msgid "Listing remote files for purge …"
 msgstr "Temizleme için uzak dosyalar listeleniyor…"
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "Uzak dosyalar listeleniyor…"
 
@@ -1846,7 +1827,7 @@ msgstr "Daha eski verileri yükle"
 msgid "Loading remote storage usage …"
 msgstr "Uzak depolama kullanımı yükleniyor…"
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
@@ -1891,11 +1872,11 @@ msgstr "<b>{{Backup.Backup.Name}}</b> için günlük verileri"
 msgid "Log data from the server"
 msgstr "Sunucudan günlük verileri"
 
-#: index.html:310
+#: index.html:301
 msgid "Log in"
 msgstr "Oturum aç"
 
-#: index.html:226
+#: index.html:217
 msgid "Log out"
 msgstr "Oturumu kapat"
 
@@ -1923,15 +1904,15 @@ msgstr ""
 "rclone'un yolunuzda (PATH) olduğundan emin olun veya gelişmiş seçenekler "
 "aracılığıyla rclone konumunu ekleyin."
 
-#: index.html:259
+#: index.html:250
 msgid "Manual"
 msgstr "El ile"
 
-#: templates/notificationarea.html:37
+#: templates/notificationarea.html:39
 msgid "Manual update found:"
 msgstr "El ile güncelleme bulundu:"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "Yolu el ile yazın"
 
@@ -1943,17 +1924,17 @@ msgstr "En yüksek indirme hızı"
 msgid "Max upload speed"
 msgstr "En yüksek yükleme hızı"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "Menü"
 
-#: scripts/directives/sourceFolderPicker.js:323
+#: scripts/directives/sourceFolderPicker.js:331
 msgid "Microsoft SQL Database: {{name}}"
 msgstr "Microsoft SQL Veritabanı: {{name}}"
 
-#: scripts/directives/sourceFolderPicker.js:323
+#: scripts/directives/sourceFolderPicker.js:331
 msgid "Microsoft SQL Server: {{name}}"
 msgstr "Microsoft SQL Sunucusu: {{name}}"
 
@@ -1962,15 +1943,15 @@ msgstr "Microsoft SQL Sunucusu: {{name}}"
 msgid "Minutes"
 msgstr "Dakika"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "Missing name"
 msgstr "Ad eksik"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "Missing passphrase"
 msgstr "Parola eksik"
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "Missing sources"
 msgstr "Kaynaklar eksik"
 
@@ -1982,11 +1963,11 @@ msgstr "Değiştirilme"
 msgid "Mon"
 msgstr "Pzt"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "Ay"
 
-#: scripts/services/EditUriBackendConfig.js:137
+#: scripts/services/EditUriBackendConfig.js:142
 msgid ""
 "Most servers require a username, so you will likely need to enter one.\n"
 "Are you sure want to continue without a username?"
@@ -2018,7 +1999,7 @@ msgstr "Filmlerim"
 msgid "My Music"
 msgstr "Müziğim"
 
-#: templates/addoredit.html:40
+#: templates/addoredit.html:38
 msgid "My Photos"
 msgstr "Fotoğraflarım"
 
@@ -2026,7 +2007,7 @@ msgstr "Fotoğraflarım"
 msgid "My Pictures"
 msgstr "Resimlerim"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "Ad"
 
@@ -2046,7 +2027,7 @@ msgstr "Hiçbir zaman"
 msgid "New Password"
 msgstr "Yeni Parola"
 
-#: templates/notificationarea.html:24
+#: templates/notificationarea.html:26
 msgid "New update found: <a href=\"{{state.updateDownloadLink}}\">{{message}}</a>"
 msgstr ""
 "Yeni güncelleme bulundu: <a "
@@ -2060,8 +2041,8 @@ msgstr ""
 "Yeni kullanıcı adı: {{user}}.\n"
 "Kimlik bilgileri yeni sınırlı kullanıcıyı kullanacak şekilde güncellendi"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
@@ -2075,37 +2056,37 @@ msgstr "Sonraki Zamanlanmış Çalıştırma"
 msgid "Next Scheduled Run (descending)"
 msgstr "Sonraki Zamanlanmış Çalıştırma (azalan)"
 
-#: templates/home.html:99
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "Sonraki zamanlanmış çalıştırma:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "Sonraki zamanlanmış görev:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "Sonraki görev:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "Sonraki sefer"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "Hayır"
@@ -2124,7 +2105,7 @@ msgstr ""
 msgid "No editor found for the &quot;{{backend}}&quot; storage type"
 msgstr "&quot;{{backend}}&quot; depolama türü için düzenleyici bulunamadı"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "Şifreleme yok"
 
@@ -2140,11 +2121,11 @@ msgstr "Geri yüklenecek öğe yok, lütfen bir veya daha çok öğe seçin"
 msgid "No passphrase entered"
 msgstr "Parola girilmedi"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "Zamanlanmış görev yok"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "Parolalar eşleşmiyor"
 
@@ -2166,20 +2147,20 @@ msgstr ""
 "cinsinden bildirildiğini unutmayın. Dönüştürmek için 8 katsayısını kullanın;"
 " örneğin 8 mbit/s bir hat 1 MBayt/s'ye eşdeğerdir."
 
-#: templates/addoredit.html:330
+#: templates/addoredit.html:328
 msgid "Nothing will be deleted. The backup size will grow with each change."
 msgstr "Hiçbir şey silinmez. Yedek boyutu her değişiklikle büyür."
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "Tamam"
@@ -2216,7 +2197,7 @@ msgstr "OSS Bölgesi"
 msgid "Official releases"
 msgstr "Resmî sürümler"
 
-#: templates/addoredit.html:348
+#: templates/addoredit.html:346
 msgid ""
 "Once there are more backups than the specified number, the oldest backups "
 "are deleted."
@@ -2234,7 +2215,7 @@ msgstr "OpenStack Nesne Depolama / Swift"
 msgid "Opened"
 msgstr "Açıldı"
 
-#: scripts/services/EditUriBuiltins.js:1186
+#: scripts/services/EditUriBuiltins.js:1187
 msgid "Openstack API key are not supported in v3 keystone API"
 msgstr "Openstack API anahtarları v3 keystone API'de desteklenmez"
 
@@ -2254,11 +2235,11 @@ msgstr "İşlemler:"
 msgid "Optional API key"
 msgstr "İsteğe bağlı API anahtarı"
 
-#: templates/backends/file.html:34
+#: templates/backends/file.html:32
 msgid "Optional authentication password"
 msgstr "İsteğe bağlı kimlik doğrulama parolası"
 
-#: templates/backends/file.html:30
+#: templates/backends/file.html:28
 msgid "Optional authentication username"
 msgstr "İsteğe bağlı kimlik doğrulama kullanıcı adı"
 
@@ -2270,7 +2251,7 @@ msgstr "İsteğe bağlı bölge"
 msgid "Optional tenant name"
 msgstr "İsteğe bağlı kiracı (tenant) adı"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "Seçenekler"
@@ -2287,7 +2268,7 @@ msgstr ""
 msgid "Order by"
 msgstr "Sıralama ölçütü"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "Özgün konum"
 
@@ -2295,7 +2276,7 @@ msgstr "Özgün konum"
 msgid "Others"
 msgstr "Diğerleri"
 
-#: templates/addoredit.html:334
+#: templates/addoredit.html:332
 msgid ""
 "Over time backups will be deleted automatically. There will remain one "
 "backup for each of the last 7 days, each of the last 4 weeks, each of the "
@@ -2305,12 +2286,12 @@ msgstr ""
 "haftanın her biri ve son 12 ayın her biri için birer yedek kalır. Her zaman "
 "en az bir yedek kalır."
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "Üzerine yaz"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Parola"
 
@@ -2318,11 +2299,11 @@ msgstr "Parola"
 msgid "Passphrase (if encrypted)"
 msgstr "Parola (şifrelenmişse)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "Parola değiştirildi"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "Parolalar eşleşmiyor"
 
@@ -2330,7 +2311,7 @@ msgstr "Parolalar eşleşmiyor"
 msgid "Passphrases do not match"
 msgstr "Parolalar eşleşmiyor"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -2339,12 +2320,12 @@ msgstr "Parolalar eşleşmiyor"
 msgid "Password"
 msgstr "Parola"
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Patching files with local blocks …"
 msgstr "Dosyalar yerel bloklarla yamalanıyor…"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "Yol"
 
@@ -2372,15 +2353,15 @@ msgstr "Duraklat"
 msgid "Pause after startup or hibernation"
 msgstr "Başlangıç veya hazırda bekletme sonrası duraklat"
 
-#: scripts/controllers/AppController.js:56
+#: scripts/controllers/AppController.js:87
 msgid "Pause options"
 msgstr "Duraklatma seçenekleri"
 
-#: templates/restore.html:123
+#: templates/restore.html:126
 msgid "Permissions"
 msgstr "İzinler"
 
-#: templates/restore.html:85
+#: templates/restore.html:83
 msgid "Pick location"
 msgstr "Konum seç"
 
@@ -2400,17 +2381,17 @@ msgstr "Port"
 msgid "Prevent tray icon automatic log-in"
 msgstr "Sistem tepsisi simgesinin otomatik oturum açmasını engelle"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "Geri"
 
-#: scripts/services/ServerStatus.js:40
+#: scripts/services/ServerStatus.js:43
 msgid "Processing files to backup …"
 msgstr "Yedeklenecek dosyalar işleniyor…"
 
-#: templates/home.html:115
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "İlerleme:"
 
@@ -2430,15 +2411,15 @@ msgstr "Genel"
 msgid "Purge Phase"
 msgstr "Temizleme (Purge) Aşaması"
 
-#: scripts/services/ServerStatus.js:71
+#: scripts/services/ServerStatus.js:73
 msgid "Purging files complete!"
 msgstr "Dosya temizleme tamamlandı!"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:71
 msgid "Purging files …"
 msgstr "Dosyalar temizleniyor…"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:53
 msgid "Rebuilding local database …"
 msgstr "Yerel veritabanı yeniden oluşturuluyor…"
 
@@ -2450,7 +2431,7 @@ msgstr "Yeniden oluştur (sil ve onar)"
 msgid "Recreate Database Phase"
 msgstr "Veritabanını Yeniden Oluşturma Aşaması"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Recreating database …"
 msgstr "Veritabanı yeniden oluşturuluyor…"
 
@@ -2486,7 +2467,7 @@ msgstr "Kayıt başarısız oldu"
 msgid "Relative paths not allowed"
 msgstr "Göreli yollara izin verilmez"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "Yeniden yükle"
 
@@ -2494,11 +2475,11 @@ msgstr "Yeniden yükle"
 msgid "Remote"
 msgstr "Uzak"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1346
 msgid "Remote Path"
 msgstr "Uzak Yol"
 
-#: scripts/services/EditUriBuiltins.js:1344
+#: scripts/services/EditUriBuiltins.js:1345
 msgid "Remote Repository"
 msgstr "Uzak Depo"
 
@@ -2530,11 +2511,11 @@ msgstr "Uzaktan yol"
 msgid "Remote repository"
 msgstr "Uzak depo"
 
-#: templates/addoredit.html:307
+#: templates/addoredit.html:305
 msgid "Remote volume size"
 msgstr "Uzak birim boyutu"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "Kaldır"
 
@@ -2554,11 +2535,7 @@ msgstr "Onar"
 msgid "Repair Phase"
 msgstr "Onarım Aşaması"
 
-#: scripts/services/ServerStatus.js:62
-msgid "Repairing database …"
-msgstr "Veritabanı onarılıyor…"
-
-#: templates/addoredit.html:62
+#: templates/addoredit.html:60
 msgid "Repeat Passphrase"
 msgstr "Parolayı Yinele"
 
@@ -2570,19 +2547,19 @@ msgstr "Raporlama:"
 msgid "Reset"
 msgstr "Sıfırla"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "Geri Yükle"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Restore complete!"
 msgstr "Geri yükleme tamamlandı!"
 
-#: templates/restore.html:45
+#: templates/restore.html:43
 msgid "Restore files"
 msgstr "Dosyaları geri yükle"
 
-#: templates/restore.html:46
+#: templates/restore.html:44
 msgid "Restore files from:"
 msgstr "Dosyaları şuradan geri yükle:"
 
@@ -2590,7 +2567,7 @@ msgstr "Dosyaları şuradan geri yükle:"
 msgid "Restore files …"
 msgstr "Dosyaları geri yükle…"
 
-#: templates/restore.html:48
+#: templates/restore.html:46
 msgid "Restore from"
 msgstr "Şuradan geri yükle:"
 
@@ -2602,12 +2579,12 @@ msgstr "Yedekleme yapılandırmasından geri yükle"
 msgid "Restore from configuration …"
 msgstr "Yapılandırmadan geri yükle…"
 
-#: templates/restore.html:24 templates/restore.html:39
-#: templates/restore.html:76 templates/restoredirect.html:24
+#: templates/restore.html:22 templates/restore.html:37
+#: templates/restore.html:74 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Geri yükleme seçenekleri"
 
-#: templates/restore.html:126
+#: templates/restore.html:129
 msgid "Restore read/write permissions"
 msgstr "Okuma/yazma izinlerini geri yükle"
 
@@ -2623,12 +2600,12 @@ msgstr "Geri Yüklenen Klasörler"
 msgid "Restored Symlinks"
 msgstr "Geri Yüklenen Sembolik Bağlantılar"
 
-#: scripts/controllers/RestoreController.js:385
-#: scripts/controllers/RestoreController.js:407
+#: scripts/controllers/RestoreController.js:391
+#: scripts/controllers/RestoreController.js:413
 msgid "Restoring files …"
 msgstr "Dosyalar geri yükleniyor…"
 
-#: index.html:217
+#: index.html:208
 msgid "Resume"
 msgstr "Sürdür"
 
@@ -2636,7 +2613,7 @@ msgstr "Sürdür"
 msgid "Rewritten File Lists"
 msgstr "Yeniden Yazılan Dosya Listeleri"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "Şu aralıkla yeniden çalıştır:"
 
@@ -2648,11 +2625,11 @@ msgstr "Şimdi çalıştır"
 msgid "Running commandline entry"
 msgstr "Komut satırı girdisi çalıştırılıyor"
 
-#: scripts/services/ServerStatus.js:65
+#: scripts/services/ServerStatus.js:67
 msgid "Running script …"
 msgstr "Komut dosyası çalıştırılıyor…"
 
-#: index.html:172
+#: index.html:163
 msgid "Running task:"
 msgstr "Çalışan görev:"
 
@@ -2686,7 +2663,7 @@ msgstr "Cmt"
 msgid "Satellite"
 msgstr "Uydu"
 
-#: templates/addoredit.html:410 templates/localdatabase.html:29
+#: templates/addoredit.html:408 templates/localdatabase.html:29
 msgid "Save"
 msgstr "Kaydet"
 
@@ -2694,7 +2671,7 @@ msgstr "Kaydet"
 msgid "Save and repair"
 msgstr "Kaydet ve onar"
 
-#: templates/restore.html:118
+#: templates/restore.html:121
 msgid "Save different versions with timestamp in file name"
 msgstr "Farklı sürümleri dosya adında zaman damgasıyla kaydet"
 
@@ -2702,23 +2679,23 @@ msgstr "Farklı sürümleri dosya adında zaman damgasıyla kaydet"
 msgid "Save immediately"
 msgstr "Hemen kaydet"
 
-#: scripts/services/ServerStatus.js:54
+#: scripts/services/ServerStatus.js:57
 msgid "Scanning existing files …"
 msgstr "Mevcut dosyalar taranıyor…"
 
-#: scripts/services/ServerStatus.js:55
+#: scripts/services/ServerStatus.js:58
 msgid "Scanning for local blocks …"
 msgstr "Yerel bloklar taranıyor…"
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "Zamanlama"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "Ara"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "Dosya ara"
 
@@ -2730,7 +2707,7 @@ msgstr "Saniye"
 msgid "Select a log level and see messages as they happen:"
 msgstr "Bir günlük düzeyi seçin ve iletileri gerçekleştikçe görün:"
 
-#: templates/restore.html:23 templates/restore.html:38
+#: templates/restore.html:21 templates/restore.html:36
 #: templates/restoredirect.html:23
 msgid "Select files"
 msgstr "Dosyaları seç"
@@ -2760,16 +2737,16 @@ msgstr ""
 "Sunucu şu anda duraklatılmış durumda, <a style=\"cursor: pointer\" ng-"
 "click=\"ServerStatus.resume()\">şimdi sürdür</a>"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr ""
 "Sunucu şu anda duraklatılmış durumda, şimdi sürdürmek istiyor musunuz?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "Sunucu duraklatıldı"
 
-#: templates/about.html:71
+#: templates/about.html:73
 msgid "Server state properties"
 msgstr "Sunucu durumu özellikleri"
 
@@ -2777,7 +2754,7 @@ msgstr "Sunucu durumu özellikleri"
 msgid "Set timezone to default"
 msgstr "Saat dilimini varsayılana ayarla"
 
-#: index.html:220 templates/settings.html:2
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "Ayarlar"
 
@@ -2785,25 +2762,25 @@ msgstr "Ayarlar"
 msgid "Share Name"
 msgstr "Paylaşım Adı"
 
-#: scripts/services/EditUriBuiltins.js:1049 templates/backends/smb.html:24
+#: scripts/services/EditUriBuiltins.js:1050 templates/backends/smb.html:24
 msgid "Share name"
 msgstr "Paylaşım adı"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "Göster"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "Gelişmiş düzenleyiciyi göster"
 
-#: templates/notificationarea.html:18 templates/notificationarea.html:19
+#: templates/notificationarea.html:20 templates/notificationarea.html:21
 msgid "Show help"
 msgstr "Yardımı göster"
 
-#: templates/addoredit.html:143 templates/backends/file.html:16
-#: templates/restore.html:99
+#: templates/addoredit.html:141 templates/backends/file.html:14
+#: templates/restore.html:102
 msgid "Show hidden items"
 msgstr "Gizli öğeleri göster"
 
@@ -2815,11 +2792,11 @@ msgstr "Günlüğü göster"
 msgid "Show log …"
 msgstr "Günlüğü göster…"
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "Ağaç görünümünü göster"
 
-#: templates/addoredit.html:326
+#: templates/addoredit.html:324
 msgid "Smart backup retention"
 msgstr "Akıllı yedek saklama"
 
@@ -2838,7 +2815,7 @@ msgstr ""
 "Bazı S3 sağlayıcıları yalnızca belirli bir istemci kitaplığıyla uyumlu "
 "olabilir"
 
-#: templates/addoredit.html:26
+#: templates/addoredit.html:24
 msgid "Source Data"
 msgstr "Kaynak Verileri"
 
@@ -2846,11 +2823,11 @@ msgstr "Kaynak Verileri"
 msgid "Source Files"
 msgstr "Kaynak Dosyalar"
 
-#: scripts/directives/sourceFolderPicker.js:588 templates/addoredit.html:124
+#: scripts/directives/sourceFolderPicker.js:597 templates/addoredit.html:122
 msgid "Source data"
 msgstr "Kaynak verileri"
 
-#: templates/addoredit.html:149
+#: templates/addoredit.html:147
 msgid "Source folders"
 msgstr "Kaynak klasörler"
 
@@ -2862,7 +2839,7 @@ msgstr "Kaynak boyutu"
 msgid "Source size (descending)"
 msgstr "Kaynak boyutu (azalan)"
 
-#: templates/home.html:104
+#: templates/home.html:106
 msgid "Source:"
 msgstr "Kaynak:"
 
@@ -2890,16 +2867,16 @@ msgstr "Standart protokoller"
 msgid "Start"
 msgstr "Başlat"
 
-#: scripts/services/ServerStatus.js:36
+#: scripts/services/ServerStatus.js:38
 msgid "Starting backup …"
 msgstr "Yedekleme başlatılıyor…"
 
-#: scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:52
 msgid "Starting restore …"
 msgstr "Geri yükleme başlatılıyor…"
 
-#: scripts/controllers/RestoreController.js:381
-#: scripts/controllers/RestoreController.js:405
+#: scripts/controllers/RestoreController.js:387
+#: scripts/controllers/RestoreController.js:411
 msgid "Starting the restore process …"
 msgstr "Geri yükleme süreci başlatılıyor…"
 
@@ -2907,24 +2884,24 @@ msgstr "Geri yükleme süreci başlatılıyor…"
 msgid "Status: {{getRemoteControlStatusText()}}"
 msgstr "Durum: {{getRemoteControlStatusText()}}"
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "Geçerli dosyadan sonra durdur"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "Çalışan yedeklemeyi durdur"
 
-#: scripts/controllers/StateController.js:126
+#: scripts/controllers/StateController.js:128
 msgid "Stop running task"
 msgstr "Çalışan görevi durdur"
 
-#: index.html:168
+#: index.html:159
 msgid "Stopping after the current file:"
 msgstr "Geçerli dosyadan sonra durduruluyor:"
 
-#: index.html:173
+#: index.html:164
 msgid "Stopping task:"
 msgstr "Görev durduruluyor:"
 
@@ -2961,13 +2938,13 @@ msgstr "Paz"
 msgid "Symbolic link"
 msgstr "Sembolik bağlantı"
 
-#: scripts/controllers/StateController.js:80
+#: scripts/controllers/StateController.js:82
 msgid ""
 "Synchronizing remote destination: {{files}} files ({{size}}) to "
 "go{{speed_txt}}"
 msgstr "Uzak hedef eşitleniyor: {{files}} dosya ({{size}}) kaldı{{speed_txt}}"
 
-#: scripts/services/ServerStatus.js:48
+#: scripts/services/ServerStatus.js:51
 msgid "Synchronizing secondary destination …"
 msgstr "İkincil hedef eşitleniyor…"
 
@@ -2987,7 +2964,7 @@ msgstr "Sistem dosyaları"
 msgid "System info"
 msgstr "Sistem bilgisi"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "Sistem özellikleri"
 
@@ -3027,8 +3004,8 @@ msgstr "Tencent Cloud Hesap APPID"
 msgid "Tencent Cloud COS documents and resources"
 msgstr "Tencent Cloud COS belgeleri ve kaynakları"
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Terminate"
 msgstr "Sonlandır"
 
@@ -3052,10 +3029,10 @@ msgstr "İzinler sınanıyor…"
 msgid "Testing …"
 msgstr "Sınanıyor…"
 
-#: scripts/services/EditUriBuiltins.js:1266
-#: scripts/services/EditUriBuiltins.js:1282
-#: scripts/services/EditUriBuiltins.js:1387
-#: scripts/services/EditUriBuiltins.js:1403
+#: scripts/services/EditUriBuiltins.js:1267
+#: scripts/services/EditUriBuiltins.js:1283
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1404
 msgid ""
 "The '{{fieldname}}' field contains an invalid character: {{character}} "
 "(value: {{value}}, index: {{pos}})"
@@ -3063,23 +3040,23 @@ msgstr ""
 "'{{fieldname}}' alanı geçersiz bir karakter içeriyor: {{character}} (değer: "
 "{{value}}, konum: {{pos}})"
 
-#: scripts/directives/notificationArea.js:43
+#: scripts/directives/notificationArea.js:40
 msgid "The backup is missing, has it been deleted?"
 msgstr "Yedek eksik, silinmiş olabilir mi?"
 
-#: scripts/directives/notificationArea.js:41
+#: scripts/directives/notificationArea.js:38
 msgid ""
 "The backup was temporary and does not exist anymore, so the log data is lost"
 msgstr ""
 "Yedekleme geçiciydi ve artık mevcut değil, bu yüzden günlük verileri "
 "kayboldu"
 
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr ""
 "Paket adının tamamı küçük harf olmalıdır, otomatik olarak dönüştürülsün mü?"
 
-#: templates/addoredit.html:313
+#: templates/addoredit.html:311
 msgid ""
 "The chosen size is outside the recommended range. This may cause performance"
 " issues, excessively large temporary files or other problems."
@@ -3095,7 +3072,7 @@ msgstr ""
 "Yapılandırma güvende tutulmalıdır. Parolalarınızı içeren şifrelenmemiş bir "
 "dosya kaydetmek istediğinizden emin misiniz?"
 
-#: index.html:302
+#: index.html:293
 msgid "The connection to the server is lost, attempting again in {{time}} …"
 msgstr "Sunucuyla bağlantı kesildi, {{time}} içinde yeniden denenecek…"
 
@@ -3107,11 +3084,11 @@ msgstr "Koyu tema (Michal)"
 msgid "The default blue on white theme (by Alex)"
 msgstr "Varsayılan beyaz üzerine mavi tema (Alex)"
 
-#: scripts/services/EditUriBuiltins.js:1331
+#: scripts/services/EditUriBuiltins.js:1332
 msgid "The encryption passphrases do not match"
 msgstr "Şifreleme parolaları eşleşmiyor"
 
-#: scripts/directives/sourceFolderPicker.js:461
+#: scripts/directives/sourceFolderPicker.js:470
 msgid ""
 "The file size is {{size}}, larger than the maximum specified size. If the "
 "file size decreases, it will be included in future backups."
@@ -3197,7 +3174,7 @@ msgstr ""
 "Kullanıcının çok fazla izni var. Yalnızca seçilen yola izinleri olan yeni "
 "bir sınırlı kullanıcı oluşturmak istiyor musunuz?"
 
-#: scripts/controllers/RestoreController.js:310
+#: scripts/controllers/RestoreController.js:315
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -3217,7 +3194,7 @@ msgstr "Bu ay"
 msgid "This week"
 msgstr "Bu hafta"
 
-#: scripts/controllers/AppController.js:72
+#: scripts/controllers/AppController.js:103
 msgid "Throttle settings"
 msgstr "Hız kısıtlama ayarları"
 
@@ -3254,7 +3231,7 @@ msgstr ""
 "Parolasız dışa aktarmak için \"Dosyayı şifrele\" kutusunun işaretini "
 "kaldırın"
 
-#: scripts/services/EditUriBuiltins.js:1222
+#: scripts/services/EditUriBuiltins.js:1223
 msgid ""
 "To prevent bucket naming conflicts, it is recommended to prepend your "
 "account ID to the bucket name. Prepend automatically?"
@@ -3307,11 +3284,11 @@ msgstr ""
 msgid "Tue"
 msgstr "Sal"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "Parolayı buraya yazın."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "Dosyaları vurgulamak için yazın"
 
@@ -3349,7 +3326,7 @@ msgstr "Mevcut veritabanıyla güncelleniyor"
 msgid "Uploaded files"
 msgstr "Yüklenen dosyalar"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "Doğrulama dosyası yükleniyor…"
 
@@ -3380,11 +3357,11 @@ msgstr "API belirteci ile kimlik doğrulaması kullan (önerilir)"
 msgid "Use SSL"
 msgstr "SSL kullan"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid "Use existing database?"
 msgstr "Mevcut veritabanı kullanılsın mı?"
 
-#: index.html:263
+#: index.html:254
 msgid "Use new UI"
 msgstr "Yeni arayüzü kullan"
 
@@ -3392,7 +3369,7 @@ msgstr "Yeni arayüzü kullan"
 msgid "Use username and password authentication"
 msgstr "Kullanıcı adı ve parola ile kimlik doğrulaması kullan"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Use weak passphrase"
 msgstr "Zayıf parola kullan"
 
@@ -3400,7 +3377,7 @@ msgstr "Zayıf parola kullan"
 msgid "Useless"
 msgstr "İşe yaramaz"
 
-#: scripts/directives/sourceFolderPicker.js:575
+#: scripts/directives/sourceFolderPicker.js:584
 msgid "User data"
 msgstr "Kullanıcı verileri"
 
@@ -3416,9 +3393,9 @@ msgstr "Kullanıcının çok fazla izni var"
 msgid "User interface settings"
 msgstr "Kullanıcı arayüzü ayarları"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -3435,11 +3412,11 @@ msgstr ""
 "Kullanıcı adı ve parola ile kimlik doğrulaması önerilmez ve MFA/2FA etkin hesaplarla çalışmaz.\n"
 "        Mümkünse API belirtecini kullanın."
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "Veritabanında vacuum yapılıyor…"
 
-#: templates/addoredit.html:155
+#: templates/addoredit.html:153
 msgid "Validating …"
 msgstr "Doğrulanıyor…"
 
@@ -3456,19 +3433,19 @@ msgstr "Şifreleme parolasını doğrula"
 msgid "Verify files"
 msgstr "Dosyaları doğrula"
 
-#: scripts/services/ServerStatus.js:37 scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:40 scripts/services/ServerStatus.js:49
 msgid "Verifying backend data …"
 msgstr "Arka uç verileri doğrulanıyor…"
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:65
 msgid "Verifying files …"
 msgstr "Dosyalar doğrulanıyor…"
 
-#: scripts/services/ServerStatus.js:38 scripts/services/ServerStatus.js:51
+#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:54
 msgid "Verifying remote data …"
 msgstr "Uzak veriler doğrulanıyor…"
 
-#: scripts/services/ServerStatus.js:58
+#: scripts/services/ServerStatus.js:61
 msgid "Verifying restored files …"
 msgstr "Geri yüklenen dosyalar doğrulanıyor…"
 
@@ -3484,7 +3461,7 @@ msgstr "Çok güçlü"
 msgid "Very weak"
 msgstr "Çok zayıf"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "Bizi ziyaret edin"
 
@@ -3508,7 +3485,7 @@ msgstr "Görevin başlaması bekleniyor"
 msgid "Waiting for task to start …"
 msgstr "Görevin başlaması bekleniyor…"
 
-#: scripts/services/ServerStatus.js:42
+#: scripts/services/ServerStatus.js:45
 msgid "Waiting for upload to finish …"
 msgstr "Yüklemenin bitmesi bekleniyor…"
 
@@ -3516,7 +3493,7 @@ msgstr "Yüklemenin bitmesi bekleniyor…"
 msgid "Warnings, errors and crashes"
 msgstr "Uyarılar, hatalar ve çökmeler"
 
-#: templates/addoredit.html:54
+#: templates/addoredit.html:52
 msgid "We recommend that you encrypt all backups stored outside your system"
 msgstr "Sisteminizin dışında saklanan tüm yedekleri şifrelemenizi öneririz"
 
@@ -3524,7 +3501,7 @@ msgstr "Sisteminizin dışında saklanan tüm yedekleri şifrelemenizi öneririz
 msgid "Weak"
 msgstr "Zayıf"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "Zayıf parola"
 
@@ -3532,7 +3509,7 @@ msgstr "Zayıf parola"
 msgid "Wed"
 msgstr "Çar"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Hafta"
 
@@ -3540,34 +3517,34 @@ msgstr "Hafta"
 msgid "Where do you want to restore from?"
 msgstr "Nereden geri yüklemek istiyorsunuz?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "Dosyaları nereye geri yüklemek istiyorsunuz?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "Yıl"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "Evet"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "Evet, parolayı güvenli bir şekilde sakladım"
 
@@ -3575,11 +3552,11 @@ msgstr "Evet, parolayı güvenli bir şekilde sakladım"
 msgid "Yes, I understand the risk"
 msgstr "Evet, riski anlıyorum"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "Evet, cesurum!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "Evet, lütfen yedeğimi boz!"
 
@@ -3599,7 +3576,7 @@ msgstr ""
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "Şu anda {{appname}} {{version}} çalıştırıyorsunuz"
 
-#: scripts/controllers/StateController.js:118
+#: scripts/controllers/StateController.js:120
 msgid ""
 "You can stop the backup after any file uploads currently in progress have "
 "finished. If you terminate the backup, the next run will need to recover "
@@ -3609,7 +3586,7 @@ msgstr ""
 " Yedeklemeyi sonlandırırsanız, bir sonraki çalıştırmanın başarısız bir "
 "yedekten kurtulması gerekir."
 
-#: scripts/controllers/StateController.js:127
+#: scripts/controllers/StateController.js:129
 msgid ""
 "You can stop the task immediately, or allow the process to continue its "
 "current file and then stop. If you terminate the task, the backup could be "
@@ -3619,7 +3596,7 @@ msgstr ""
 "durmasına izin verebilirsiniz. Görevi sonlandırırsanız, yedekleme tutarsız "
 "bir durumda kalabilir."
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid ""
 "You have changed the encryption mode. This may break stuff. You are "
 "encouraged to create a new backup instead"
@@ -3627,7 +3604,7 @@ msgstr ""
 "Şifreleme modunu değiştirdiniz. Bu bazı şeyleri bozabilir. Bunun yerine yeni"
 " bir yedekleme oluşturmanız önerilir"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid ""
 "You have changed the passphrase, which is not supported. You are encouraged "
 "to create a new backup instead."
@@ -3635,7 +3612,7 @@ msgstr ""
 "Parolayı değiştirdiniz; bu desteklenmez. Bunun yerine yeni bir yedekleme "
 "oluşturmanız önerilir."
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid ""
 "You have chosen not to encrypt the backup. Encryption is recommended for all"
 " data stored on a remote server."
@@ -3643,11 +3620,11 @@ msgstr ""
 "Yedeklemeyi şifrelememeyi seçtiniz. Uzak bir sunucuda saklanan tüm veriler "
 "için şifreleme önerilir."
 
-#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:309
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "Yeni bir konuma geri yüklemeyi seçtiniz ancak konum girmediniz"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid ""
 "You have generated a strong passphrase. Make sure you have made a safe copy "
 "of the passphrase, as the data cannot be recovered if you lose the "
@@ -3657,92 +3634,92 @@ msgstr ""
 "kurtarılamayacağından, parolanın güvenli bir kopyasını aldığınızdan emin "
 "olun."
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "You must choose at least one source folder"
 msgstr "En az bir kaynak klasör seçmelisiniz"
 
-#: scripts/services/EditUriBuiltins.js:1180
+#: scripts/services/EditUriBuiltins.js:1181
 msgid "You must enter a domain name to use v3 API"
 msgstr "v3 API'yi kullanmak için bir etki alanı adı girmelisiniz"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "You must enter a name for the backup"
 msgstr "Yedekleme için bir ad girmelisiniz"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "You must enter a passphrase or disable encryption"
 msgstr "Bir parola girmeli veya şifrelemeyi devre dışı bırakmalısınız"
 
-#: scripts/services/EditUriBuiltins.js:1177
+#: scripts/services/EditUriBuiltins.js:1178
 msgid "You must enter a password to use v3 API"
 msgstr "v3 API'yi kullanmak için bir parola girmelisiniz"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr "Tutulacak yedekler için pozitif bir sayı girmelisiniz"
 
-#: scripts/services/EditUriBuiltins.js:1183
+#: scripts/services/EditUriBuiltins.js:1184
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr "v3 API'yi kullanmak için bir kiracı (yani proje) adı girmelisiniz"
 
-#: scripts/services/EditUriBuiltins.js:1197
+#: scripts/services/EditUriBuiltins.js:1198
 msgid "You must enter a tenant name if you do not provide an API key"
 msgstr "API anahtarı sağlamıyorsanız bir kiracı adı girmelisiniz"
 
-#: scripts/controllers/EditBackupController.js:296
+#: scripts/controllers/EditBackupController.js:317
 msgid "You must enter a valid duration for the time to keep backups"
 msgstr "Yedeklerin tutulacağı süre için geçerli bir süre girmelisiniz"
 
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:334
 msgid "You must enter a valid retention policy string"
 msgstr "Geçerli bir saklama ilkesi dizesi girmelisiniz"
 
-#: scripts/services/EditUriBuiltins.js:1194
+#: scripts/services/EditUriBuiltins.js:1195
 msgid "You must enter either a password or an API key"
 msgstr "Bir parola veya bir API anahtarı girmelisiniz"
 
-#: scripts/services/EditUriBuiltins.js:1201
+#: scripts/services/EditUriBuiltins.js:1202
 msgid "You must enter either a password or an API key, not both"
 msgstr "Bir parola veya bir API anahtarı girmelisiniz, ikisini birden değil"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "Parolayı doldurmalısınız"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "Sunucu adını veya adresini doldurmalısınız"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "Kullanıcı adını doldurmalısınız"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "{{field}} alanını doldurmalısınız"
 
-#: scripts/services/EditUriBuiltins.js:1173
+#: scripts/services/EditUriBuiltins.js:1174
 msgid "You must select or fill in the AuthURI"
 msgstr "AuthURI'yi seçmeli veya doldurmalısınız"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "Sunucuyu seçmeli veya doldurmalısınız"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "Bir yol belirtmelisiniz"
 
-#: scripts/services/EditUriBackendConfig.js:93
+#: scripts/services/EditUriBackendConfig.js:98
 msgid "You should fill in {{field}} {{reason}}"
 msgstr "{{field}} alanını doldurmalısınız {{reason}}"
 
-#: templates/restore.html:144
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "Dosya ve klasörleriniz başarıyla geri yüklendi."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "Parolanızın tahmin edilmesi kolay. Parolayı değiştirmeyi düşünün."
 
@@ -3758,27 +3735,27 @@ msgstr "bayt"
 msgid "byte/s"
 msgstr "bayt/s"
 
-#: scripts/services/EditUriBuiltins.js:1353
+#: scripts/services/EditUriBuiltins.js:1354
 msgid "cos_app_id"
 msgstr "cos_app_id"
 
-#: scripts/services/EditUriBuiltins.js:1357
+#: scripts/services/EditUriBuiltins.js:1358
 msgid "cos_bucket"
 msgstr "cos_bucket"
 
-#: scripts/services/EditUriBuiltins.js:1356
+#: scripts/services/EditUriBuiltins.js:1357
 msgid "cos_region"
 msgstr "cos_region"
 
-#: scripts/services/EditUriBuiltins.js:1354
+#: scripts/services/EditUriBuiltins.js:1355
 msgid "cos_secret_id"
 msgstr "cos_secret_id"
 
-#: scripts/services/EditUriBuiltins.js:1355
+#: scripts/services/EditUriBuiltins.js:1356
 msgid "cos_secret_key"
 msgstr "cos_secret_key"
 
-#: templates/addoredit.html:272 templates/addoredit.html:357
+#: templates/addoredit.html:270 templates/addoredit.html:355
 #: templates/advancedoptionseditor.html:29
 #: templates/advancedoptionseditor.html:36
 msgid "custom"
@@ -3792,23 +3769,23 @@ msgstr "başarısız"
 msgid "local repository, leave empty for local"
 msgstr "yerel depo, yerel için boş bırakın"
 
-#: scripts/services/EditUriBuiltins.js:1366
+#: scripts/services/EditUriBuiltins.js:1367
 msgid "oss_access_key_id"
 msgstr "oss_access_key_id"
 
-#: scripts/services/EditUriBuiltins.js:1367
+#: scripts/services/EditUriBuiltins.js:1368
 msgid "oss_access_key_secret"
 msgstr "oss_access_key_secret"
 
-#: scripts/services/EditUriBuiltins.js:1369
+#: scripts/services/EditUriBuiltins.js:1370
 msgid "oss_bucket_name"
 msgstr "oss_bucket_name"
 
-#: scripts/services/EditUriBuiltins.js:1365
+#: scripts/services/EditUriBuiltins.js:1366
 msgid "oss_endpoint"
 msgstr "oss_endpoint"
 
-#: scripts/services/EditUriBuiltins.js:1368
+#: scripts/services/EditUriBuiltins.js:1369
 msgid "oss_region"
 msgstr "oss_region"
 
@@ -3832,11 +3809,11 @@ msgstr "uzak depo, örn. remote"
 msgid "resume now"
 msgstr "şimdi sürdür"
 
-#: scripts/services/EditUriBuiltins.js:1316
+#: scripts/services/EditUriBuiltins.js:1317
 msgid "storj_shared_access"
 msgstr "storj_shared_access"
 
-#: scripts/services/EditUriBuiltins.js:1150
+#: scripts/services/EditUriBuiltins.js:1151
 msgid "unless you are explicitly specifying --group-id"
 msgstr "--group-id seçeneğini açıkça belirtmiyorsanız"
 
@@ -3853,16 +3830,16 @@ msgstr ""
 "{{appname}}, <a href=\"{{licenselink}}\">{{licensename}}</a> ile "
 "lisanslanmıştır."
 
-#: templates/about.html:53
+#: templates/about.html:55
 msgid ""
 "{{brandingService.appName}} is using the following third party libraries:"
 msgstr "{{brandingService.appName}} şu üçüncü taraf kitaplıkları kullanıyor:"
 
-#: scripts/controllers/StateController.js:53
+#: scripts/controllers/StateController.js:55
 msgid "{{files}} files ({{size}}) to go {{speed_txt}}"
 msgstr "{{files}} dosya ({{size}}) kaldı {{speed_txt}}"
 
-#: templates/home.html:109 templates/restorewizard.html:23
+#: templates/home.html:111 templates/restorewizard.html:23
 msgid "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Version"
 msgid_plural "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versions"
 msgstr[0] "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Sürüm"

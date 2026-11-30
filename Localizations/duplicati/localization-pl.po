@@ -6,21 +6,21 @@
 # Translators:
 # Jerzy Wartałowicz <juwicz@gmail.com>, 2017
 # Mikolaj Zajac <mikolaj.zajac@outlook.com>, 2017
-# Waldemar Stoczkowski, 2024
 # marekjedrzejewski <marekjedrzejewski@users.noreply.github.com>, 2024
 # Jakub, 2024
 # Slawomir Ciunczyk <s.ciunczyk@ciunczyk.com>, 2025
 # Mariusz Wierzbicki <engineer@post.pl>, 2026
 # Stanley <a.stanczyk@onet.pl>, 2026
+# Waldemar Stoczkowski, 2026
 # 
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-02 15:34+0200\n"
+"POT-Creation-Date: 2026-11-29 11:31+0100\n"
 "PO-Revision-Date: 2016-10-04 18:53+0000\n"
-"Last-Translator: Stanley <a.stanczyk@onet.pl>, 2026\n"
+"Last-Translator: Waldemar Stoczkowski, 2026\n"
 "Language-Team: Polish (https://app.transifex.com/duplicati/teams/67655/pl/)\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -54,8 +54,8 @@ msgstr ""
 msgid "Set thread level utilized for crypting"
 msgstr "Ustaw poziom wątków używany do szyfrowania"
 
-#: Library/Encryption/Strings.cs:33 Library/Main/Strings.cs:216
-#: Library/Main/Strings.cs:276
+#: Library/Encryption/Strings.cs:33 Library/Main/Strings.cs:244
+#: Library/Main/Strings.cs:310
 #, csharp-format
 msgid "The option --{0} is no longer used and has been deprecated."
 msgstr "Opcja --{0} nie jest już używana i została uznana za przestarzałą."
@@ -121,14 +121,6 @@ msgstr ""
 msgid "GNU Privacy Guard, external"
 msgstr "Zewnętrzne, chrona prywatności GNU"
 
-#: Library/Encryption/Strings.cs:49
-msgid ""
-"Use this switch to specify any extra options to GPG. You cannot specify the "
-"--passphrase-fd option here. The --decrypt option is always specified."
-msgstr ""
-"Użyj tego przełącznika, aby określić dodatkowe opcje GPG. W tym miejscu nie "
-"można określić opcji --passphrase-fd. Opcja --decrypt jest zawsze określona."
-
 #: Library/Encryption/Strings.cs:50
 msgid "Extra GPG commandline options for decryption"
 msgstr "Dodatkowe opcje wiersza poleceń GPG do odszyfrowania"
@@ -145,12 +137,12 @@ msgstr ""
 msgid "Extra GPG commandline options for encryption"
 msgstr "Dodatkowe opcje wiersza poleceń GPG do szyfrowania"
 
-#: Library/Encryption/Strings.cs:53
+#: Library/Encryption/Strings.cs:55
 #, csharp-format
 msgid "Failed to execute GPG with \"{0} {1}\": {2}"
 msgstr "Nie udało się wykonać GPG z \"{0} {1}\": {2}"
 
-#: Library/Encryption/Strings.cs:54
+#: Library/Encryption/Strings.cs:56
 msgid ""
 "The path to the GNU Privacy Guard program. If not supplied, Duplicati will "
 "search for \"gpg2\" and \"gpg\" on the system."
@@ -158,11 +150,11 @@ msgstr ""
 "Ścieżka do programu GNU Privacy Guard. Jeśli nie zostanie podana, Duplicati "
 "spróbuje znaleźć \"gpg2\" i \"gpg\" w systemie."
 
-#: Library/Encryption/Strings.cs:55
+#: Library/Encryption/Strings.cs:57
 msgid "The path to GnuPG"
 msgstr "Ścieżka do GnuPG"
 
-#: Library/Encryption/Strings.cs:56
+#: Library/Encryption/Strings.cs:58
 msgid ""
 "Use this option to supply the --armor option to GPG. The files will be "
 "larger but can be sent as pure text files."
@@ -170,19 +162,19 @@ msgstr ""
 "Użyj tej opcji, aby dostarczyć opcję --armor do GPG. Pliki będą większe, ale"
 " można je wysłać jako zwykłe pliki tekstowe."
 
-#: Library/Encryption/Strings.cs:57
+#: Library/Encryption/Strings.cs:59
 msgid "Use GPG Armor"
 msgstr "Użyj GPG Armor"
 
-#: Library/Encryption/Strings.cs:58
+#: Library/Encryption/Strings.cs:60
 msgid "Override the GPG command supplied for decryption."
 msgstr "Zastąp polecenie GPG używane w celu odszyfrowania."
 
-#: Library/Encryption/Strings.cs:59
+#: Library/Encryption/Strings.cs:61
 msgid "The GPG decryption command"
 msgstr "Polecenie deszyfrowania GPG"
 
-#: Library/Encryption/Strings.cs:60
+#: Library/Encryption/Strings.cs:62
 #, csharp-format
 msgid ""
 "Override the default GPG encryption command \"{0}\". Normal usage is to "
@@ -191,33 +183,33 @@ msgstr ""
 "Zastąp domyślne polecenie szyfrowania GPG \"{0}\". Normalnym zastosowaniem "
 "jest żądanie szyfrowania asymetrycznego z ustawieniem {1}."
 
-#: Library/Encryption/Strings.cs:61
+#: Library/Encryption/Strings.cs:63
 msgid "The GPG encryption command"
 msgstr "Polecenie szyfrowania GPG"
 
-#: Library/Encryption/Strings.cs:65
+#: Library/Encryption/Strings.cs:71
 #, csharp-format
 msgid "Decryption failed: {0}"
 msgstr "Odszyfrowanie nie powiodło się: {0}"
 
-#: Library/Encryption/Strings.cs:66
+#: Library/Encryption/Strings.cs:72
 msgid "Failure while invoking GnuPG, program won't flush output"
 msgstr ""
 "Błąd podczas wywoływania GnuPG, program nie opróżnia danych wyjściowych"
 
-#: Library/Encryption/Strings.cs:67
+#: Library/Encryption/Strings.cs:73
 msgid "Failure while invoking GnuPG, program won't terminate"
 msgstr "Błąd podczas wywoływania GnuPG, program się nie kończy"
 
-#: Library/Encryption/Strings.cs:71
+#: Library/Encryption/Strings.cs:77
 msgid "Key must be at least 8 characters long"
 msgstr "Klucz musi składać się z co najmniej 8 znaków"
 
-#: Library/Encryption/Strings.cs:72
+#: Library/Encryption/Strings.cs:78
 msgid "Key must not be empty"
 msgstr "Klucz nie może być pusty"
 
-#: Library/Encryption/Strings.cs:73
+#: Library/Encryption/Strings.cs:79
 msgid "Refusing to encrypt with blacklisted key"
 msgstr "Odmowa szyfrowania kluczem z czarnej listy"
 
@@ -293,27 +285,38 @@ msgstr "Nie można utworzyć folderu, ponieważ już istnieje"
 msgid "The requested folder does not exist"
 msgstr "Żądany folder nie istnieje"
 
-#: Library/Interface/Strings.cs:50
+#: Library/Interface/Strings.cs:52
 msgid "Cancelled"
 msgstr "Anulowano"
 
-#: Library/Interface/Strings.cs:51
+#: Library/Interface/Strings.cs:53
 msgid ""
 "Encryption key used to encrypt target settings does not match current key."
 msgstr ""
 "Klucz szyfrowania użyty do zaszyfrowania ustawień docelowych nie pasuje do "
 "klucza bieżącego"
 
-#: Library/Interface/Strings.cs:52
+#: Library/Interface/Strings.cs:54
 msgid "Encryption key is missing."
 msgstr "Brak klucza szyfrowania."
 
 #: Library/Interface/CustomExceptions.cs:85
 #: Library/Interface/CustomExceptions.cs:93
-#: Library/Backend/Jottacloud/Jottacloud.cs:319
-#: Library/Backend/SMB/SMBShareConnection.cs:428
+#: Library/Backend/Jottacloud/Jottacloud.cs:354
+#: Library/Backend/SMB/SMBShareConnection.cs:607
 msgid "The requested file does not exist"
 msgstr "Żądany plik nie istnieje"
+
+#: Library/Interface/CustomExceptions.cs:353
+#: Library/Interface/CustomExceptions.cs:359
+msgid ""
+"The backup database is currently in use by another operation and cannot be "
+"accessed concurrently. Please wait for the running operation to finish and "
+"try again."
+msgstr ""
+"Baza danych kopii zapasowej jest obecnie wykorzystywana przez inną operację "
+"i nie można uzyskać do niej dostępu w tym samym czasie. Proszę poczekać na "
+"zakończenie trwającej operacji i spróbować ponownie."
 
 #: Library/Snapshots/Strings.cs:24
 #, csharp-format
@@ -377,15 +380,15 @@ msgstr "Nie można określić pełnej ścieżki pliku dla wpisu USN"
 msgid "USN journal entries were purged since last scan"
 msgstr "Wpisy do dziennika USN zostały usunięte od ostatniego skanowania"
 
-#: Library/Snapshots/Strings.cs:40
+#: Library/Snapshots/Strings.cs:41
 msgid "Unexpected empty response while enumerating"
 msgstr "Nieoczekiwana pusta odpowiedź podczas wyliczania"
 
-#: Library/Snapshots/Strings.cs:41
+#: Library/Snapshots/Strings.cs:42
 msgid "USN is not supported on Linux"
 msgstr "USN nie jest obsługiwany w systemie Linux"
 
-#: Library/Snapshots/Strings.cs:42
+#: Library/Snapshots/Strings.cs:43
 msgid ""
 "The number of files returned by USN was zero. This is likely an error. To "
 "remedy this, USN has been disabled."
@@ -393,27 +396,27 @@ msgstr ""
 "Liczba plików zwrócona przez USN jest zerowa. Jest to prawdopodobnie błąd. "
 "Aby temu zaradzić, USN został wyłączony."
 
-#: Library/Snapshots/Strings.cs:43
+#: Library/Snapshots/Strings.cs:44
 msgid "Unexpected path format encountered"
 msgstr "Napotkano nieoczekiwany format ścieżki"
 
-#: Library/Snapshots/Strings.cs:44
+#: Library/Snapshots/Strings.cs:45
 msgid "Unsupported USN journal version."
 msgstr "Nieobsługiwana wersja dziennika USN."
 
-#: Library/Snapshots/Strings.cs:45
+#: Library/Snapshots/Strings.cs:46
 msgid "Previous backup did not record USN journal info"
 msgstr "Poprzednia kopia zapasowa nie zawierała informacji dziennika USN"
 
-#: Library/Snapshots/Strings.cs:46
+#: Library/Snapshots/Strings.cs:47
 msgid "USN journal ID changed"
 msgstr "Zmieniono identyfikator dziennika USN"
 
-#: Library/Snapshots/Strings.cs:47
+#: Library/Snapshots/Strings.cs:48
 msgid "Next USN is zero"
 msgstr "Następny USN wynosi zero"
 
-#: Library/Snapshots/Strings.cs:48
+#: Library/Snapshots/Strings.cs:49
 msgid "Backup configuration changed"
 msgstr "Zmieniono konfigurację kopii zapasowej"
 
@@ -446,7 +449,7 @@ msgstr ""
 "być również ustawione."
 
 #: Library/Backend/OpenStack/Strings.cs:31 Library/Backend/S3/Strings.cs:33
-#: Library/Backend/Mega/Strings.cs:27 Library/Utility/Strings.cs:97
+#: Library/Backend/Mega/Strings.cs:27 Library/Utility/Strings.cs:106
 msgid "Supply the password used to connect to the server"
 msgstr "Podaj hasło używane do łączenia się z serwerem"
 
@@ -459,7 +462,7 @@ msgid "Supply the domain used to connect to the server"
 msgstr "Podaj domenę używaną do łączenia się z serwerem"
 
 #: Library/Backend/OpenStack/Strings.cs:34 Library/Backend/S3/Strings.cs:34
-#: Library/Backend/Mega/Strings.cs:28 Library/Utility/Strings.cs:98
+#: Library/Backend/Mega/Strings.cs:28 Library/Utility/Strings.cs:107
 msgid ""
 "The username used to connect to the server. This may also be supplied as the"
 " environment variable \"AUTH_USERNAME\"."
@@ -468,7 +471,7 @@ msgstr ""
 "podane jako zmienna środowiskowa „AUTH_USERNAME”."
 
 #: Library/Backend/OpenStack/Strings.cs:35 Library/Backend/S3/Strings.cs:35
-#: Library/Backend/Mega/Strings.cs:29 Library/Utility/Strings.cs:99
+#: Library/Backend/Mega/Strings.cs:29 Library/Utility/Strings.cs:108
 msgid "Supply the username used to connect to the server"
 msgstr "Podaj nazwę użytkownika używaną do łączenia się z serwerem"
 
@@ -545,14 +548,14 @@ msgid "OpenStack configuration module"
 msgstr "Moduł konfiguracji OpenStack"
 
 #: Library/Backend/OpenStack/Strings.cs:51
-#: Library/Backend/GoogleServices/Strings.cs:66
-#: Library/Backend/S3/Strings.cs:73 Library/Backend/Storj/StorjConfig.cs:48
+#: Library/Backend/GoogleServices/Strings.cs:72
+#: Library/Backend/S3/Strings.cs:96 Library/Backend/Storj/StorjConfig.cs:48
 msgid "Provide different config values"
 msgstr "Podaj różne wartości konfiguracji"
 
 #: Library/Backend/OpenStack/Strings.cs:52
-#: Library/Backend/GoogleServices/Strings.cs:65
-#: Library/Backend/S3/Strings.cs:72 Library/Backend/Storj/StorjConfig.cs:48
+#: Library/Backend/GoogleServices/Strings.cs:71
+#: Library/Backend/S3/Strings.cs:95 Library/Backend/Storj/StorjConfig.cs:48
 msgid "The config to get"
 msgstr "Konfiguracja do pobrania"
 
@@ -693,7 +696,7 @@ msgstr ""
 "Skonfiguruj zasady SSL, które mają być używane, gdy włączone jest "
 "szyfrowanie"
 
-#: Library/Backend/FTP/Strings.cs:51
+#: Library/Backend/FTP/Strings.cs:54
 msgid ""
 "Some FTP servers need a small delay before reporting the correct file size. "
 "The required delay depends on network topology. If you experience errors "
@@ -704,11 +707,11 @@ msgstr ""
 "Jeśli wystąpią błędy związane z niedopasowaniem rozmiaru przesyłanych "
 "plików, spróbuj dodać kilka sekund opóźnienia."
 
-#: Library/Backend/FTP/Strings.cs:52
+#: Library/Backend/FTP/Strings.cs:55
 msgid "Add a delay after uploading a file"
 msgstr "Dodaj opóźnienie po przesłaniu pliku"
 
-#: Library/Backend/FTP/Strings.cs:53
+#: Library/Backend/FTP/Strings.cs:56
 msgid ""
 "Use this option to communicate using Secure Socket Layer (SSL) over ftp "
 "(ftps)."
@@ -716,11 +719,11 @@ msgstr ""
 "Użyj tej opcję, aby korzystać z bezpiecznej komunikacji SSL w protokole FTP "
 "(FTPS)."
 
-#: Library/Backend/FTP/Strings.cs:54
+#: Library/Backend/FTP/Strings.cs:57
 msgid "Instruct Duplicati to use an SSL (ftps) connection"
 msgstr "Poleć Duplicati, aby korzystał z połączenia SSL (FTPS)."
 
-#: Library/Backend/FTP/Strings.cs:55
+#: Library/Backend/FTP/Strings.cs:58
 #, csharp-format
 msgid ""
 "Activate this option to make the FTP connection in active mode. Even if the "
@@ -730,11 +733,11 @@ msgstr ""
 " ustawiona jest również opcja --{0}, połączenie zostanie nawiązane w trybie "
 "aktywnym."
 
-#: Library/Backend/FTP/Strings.cs:56 Library/Backend/FTP/Strings.cs:58
+#: Library/Backend/FTP/Strings.cs:59 Library/Backend/FTP/Strings.cs:61
 msgid "Toggle the FTP connections method"
 msgstr "Przełącz metodę połączenia FTP"
 
-#: Library/Backend/FTP/Strings.cs:57
+#: Library/Backend/FTP/Strings.cs:60
 #, csharp-format
 msgid ""
 "Activate this option to make the FTP connection in passive mode, which works"
@@ -745,32 +748,32 @@ msgstr ""
 "działa lepiej z niektórymi zaporami sieciowymi. Jeśli ustawiona jest opcja "
 "--{0}, ta opcja zostanie zignorowana."
 
-#: Library/Backend/FTP/Strings.cs:59
+#: Library/Backend/FTP/Strings.cs:62
 msgid ""
 "The option ftp-passive is deprecated, use ftp-data-connection-type instead."
 msgstr ""
 "Opcja ftp-passive jest przestarzała, zamiast niej użyj ftp-data-connection-"
 "type."
 
-#: Library/Backend/FTP/Strings.cs:60
+#: Library/Backend/FTP/Strings.cs:63
 msgid "ftp-regular is deprecated, use ftp-data-connection-type instead."
 msgstr ""
 "ftp-regular jest przestarzałe, zamiast tego użyj ftp-data-connection-type."
 
-#: Library/Backend/FTP/Strings.cs:61
+#: Library/Backend/FTP/Strings.cs:64
 msgid "use-ssl is deprecated, use ftp-ssl-protocols instead."
 msgstr "use-ssl jest przestarzałe, zamiast tego użyj ftp-ssl-protocols."
 
-#: Library/Backend/FTP/Strings.cs:62
+#: Library/Backend/FTP/Strings.cs:65
 #, csharp-format
 msgid "The file {0} was not found. Message: {1}"
 msgstr "The file {0} was not found. Wiadomość: {1}"
 
-#: Library/Backend/FTP/Strings.cs:63
+#: Library/Backend/FTP/Strings.cs:66
 msgid "Treat the url path as absolute"
 msgstr "Traktuj ścieżkę URL jako bezwzględną"
 
-#: Library/Backend/FTP/Strings.cs:64
+#: Library/Backend/FTP/Strings.cs:67
 msgid ""
 "Use this option to interpret the url path as an absolute path. This option "
 "only has an effect if the initial starting folder in the FTP server is not "
@@ -783,11 +786,11 @@ msgstr ""
 "ścieżka w URL-u jest traktowana jako względna względem początkowego folderu "
 "logowania."
 
-#: Library/Backend/FTP/Strings.cs:65
+#: Library/Backend/FTP/Strings.cs:68
 msgid "Treat the url path as relative"
 msgstr "Traktuj ścieżkę URL jako względną"
 
-#: Library/Backend/FTP/Strings.cs:66
+#: Library/Backend/FTP/Strings.cs:69
 msgid ""
 "Use this option to interpret the url path as a path that is relative to the "
 "initial login folder. This option only has an effect if the initial starting"
@@ -800,11 +803,11 @@ msgstr ""
 "głównym. Jeśli opcja nie jest ustawiona, ścieżka w URL-u jest traktowana "
 "jako bezwzględna, z pominięciem początkowego folderu logowania."
 
-#: Library/Backend/FTP/Strings.cs:67
+#: Library/Backend/FTP/Strings.cs:70
 msgid "Use CWD instead of absolute paths"
 msgstr "Używaj polecenia CWD zamiast ścieżek bezwzględnych"
 
-#: Library/Backend/FTP/Strings.cs:68
+#: Library/Backend/FTP/Strings.cs:71
 msgid ""
 "Use this option to start the connection with a CWD command instead of an "
 "absolute path. This can be useful if the FTP server does not support "
@@ -814,21 +817,21 @@ msgstr ""
 "bezwzględnej. Może to być przydatne, jeśli serwer FTP nie obsługuje ścieżek "
 "bezwzględnych."
 
-#: Library/Backend/FTP/Strings.cs:69
+#: Library/Backend/FTP/Strings.cs:72
 #, csharp-format
 msgid "Error creating folder {0}, gave folder: {1}"
 msgstr "Błąd podczas tworzenia folderu {0}, podano folder: {1}"
 
-#: Library/Backend/FTP/Strings.cs:70 Library/Utility/Strings.cs:129
+#: Library/Backend/FTP/Strings.cs:73 Library/Utility/Strings.cs:138
 #, csharp-format
 msgid "Error writing file: {0}, error: {1}"
 msgstr "Błąd podczas zapisu pliku: {0}, błąd: {1}"
 
-#: Library/Backend/FTP/Strings.cs:71
+#: Library/Backend/FTP/Strings.cs:75
 msgid "Ignore PureFTPd limit warnings"
 msgstr "Ignoruj ostrzeżenia o limitach PureFTPd"
 
-#: Library/Backend/FTP/Strings.cs:72
+#: Library/Backend/FTP/Strings.cs:76
 #, csharp-format
 msgid ""
 "PureFTPd is known to truncate file listings. If server has been configured "
@@ -891,7 +894,7 @@ msgstr ""
 msgid "Specify storage class for creating a bucket"
 msgstr "Określ klasę przechowywania przy tworzeniu zasobnika."
 
-#: Library/Backend/GoogleServices/Strings.cs:38
+#: Library/Backend/GoogleServices/Strings.cs:40
 msgid ""
 "This option is only used when creating new buckets. Use this option to "
 "supply the project ID that the bucket is attached to. The project determines"
@@ -901,17 +904,17 @@ msgstr ""
 "aby podać identyfikator projektu, do którego będzie przypisany zasobnik. "
 "Projekt określa, gdzie zostaną naliczone opłaty za użycie."
 
-#: Library/Backend/GoogleServices/Strings.cs:39
+#: Library/Backend/GoogleServices/Strings.cs:41
 msgid "Specify project for creating a bucket"
 msgstr "Określ projekt do utworzenia zasobnika"
 
-#: Library/Backend/GoogleServices/Strings.cs:40
 #: Library/Backend/GoogleServices/Strings.cs:42
+#: Library/Backend/GoogleServices/Strings.cs:44
 #: Library/SecretProvider/Strings.cs:129
 msgid "Service account JSON"
 msgstr "JSON konta usługi"
 
-#: Library/Backend/GoogleServices/Strings.cs:41
+#: Library/Backend/GoogleServices/Strings.cs:43
 msgid ""
 "String with JSON credentials for a Google Cloud service account. When set, "
 "AuthID is not required."
@@ -919,7 +922,7 @@ msgstr ""
 "Ciąg tekstowy zawierający dane uwierzytelniające w formacie JSON dla konta "
 "usługi Google Cloud. Gdy wartość jest ustawiona, AuthID nie jest wymagany."
 
-#: Library/Backend/GoogleServices/Strings.cs:43
+#: Library/Backend/GoogleServices/Strings.cs:45
 msgid ""
 "Path to a file with JSON credentials for a Google Cloud service account. "
 "When set, AuthID is not required."
@@ -928,7 +931,7 @@ msgstr ""
 "konta usługi Google Cloud. Gdy wartość jest ustawiona, AuthID nie jest "
 "wymagany."
 
-#: Library/Backend/GoogleServices/Strings.cs:45
+#: Library/Backend/GoogleServices/Strings.cs:49
 msgid ""
 "This option specifies the retention policy mode to use when setting object "
 "lock. Possible values are 'Locked' and 'Unlocked'."
@@ -937,7 +940,7 @@ msgstr ""
 "blokady obiektu. Dostępne wartości to „Locked” (zablokowany) i „Unlocked” "
 "(odblokowany)."
 
-#: Library/Backend/GoogleServices/Strings.cs:50
+#: Library/Backend/GoogleServices/Strings.cs:54
 msgid ""
 "This backend can read and write data to Google Drive. Allowed format is "
 "\"googledrive://folder/subfolder\"."
@@ -945,24 +948,24 @@ msgstr ""
 "Ten backend może odczytywać i zapisywać dane na Dysku Google. Dozwolony "
 "format to \"googledrive://folder/podfolder”."
 
-#: Library/Backend/GoogleServices/Strings.cs:51
+#: Library/Backend/GoogleServices/Strings.cs:55
 msgid "Google Drive"
 msgstr "Google Drive"
 
-#: Library/Backend/GoogleServices/Strings.cs:52
+#: Library/Backend/GoogleServices/Strings.cs:56
 #, csharp-format
 msgid "There is more than one item named \"{0}\" in the folder \"{1}\"."
 msgstr ""
 "W folderze „{1}” znajduje się więcej niż jeden element o nazwie „{0}”."
 
-#: Library/Backend/GoogleServices/Strings.cs:53
-#: Library/Backend/File/Strings.cs:42 Library/Compression/Strings.cs:38
+#: Library/Backend/GoogleServices/Strings.cs:57
+#: Library/Backend/File/Strings.cs:44 Library/Compression/Strings.cs:38
 #: Library/Compression/Strings.cs:49 Library/Compression/Strings.cs:60
 #, csharp-format
 msgid "File not found: {0}"
 msgstr "Nie znaleziono pliku: {0}"
 
-#: Library/Backend/GoogleServices/Strings.cs:54
+#: Library/Backend/GoogleServices/Strings.cs:58
 msgid ""
 "This option sets the team drive to use. Leaving it empty uses the personal "
 "drive."
@@ -970,29 +973,35 @@ msgstr ""
 "Ta opcja ustawia dysk zespołu, który ma być używany. Pozostawienie pustego "
 "pola spowoduje użycie dysku osobistego."
 
-#: Library/Backend/GoogleServices/Strings.cs:55
+#: Library/Backend/GoogleServices/Strings.cs:59
 msgid "Team drive ID"
 msgstr "Identyfikator zespołu dysku"
 
-#: Library/Backend/GoogleServices/Strings.cs:56
+#: Library/Backend/GoogleServices/Strings.cs:62
 msgid "The list response was not valid."
 msgstr "Odpowiedź z listą była nieprawidłowa."
 
-#: Library/Backend/GoogleServices/Strings.cs:57
+#: Library/Backend/GoogleServices/Strings.cs:63
 msgid "The about response was not valid."
 msgstr "Odpowiedź „about” była nieprawidłowa."
 
-#: Library/Backend/GoogleServices/Strings.cs:58
+#: Library/Backend/GoogleServices/Strings.cs:64
 msgid "The create folder response was not valid."
 msgstr "Odpowiedź operacji tworzenia folderu była nieprawidłowa."
 
-#: Library/Backend/GoogleServices/Strings.cs:63
+#: Library/Backend/GoogleServices/Strings.cs:69
 msgid "Google Cloud Storage configuration module"
 msgstr "Moduł konfiguracji Google Cloud Storage"
 
-#: Library/Backend/GoogleServices/Strings.cs:64
+#: Library/Backend/GoogleServices/Strings.cs:70
 msgid "Expose Google Cloud Storage configuration as a web module"
 msgstr "Udostępnij konfigurację Google Cloud Storage jako moduł webowy"
+
+#: Library/Backend/Duplicati/Strings.cs:31
+msgid "The API ID for authenticating with the Duplicati storage server."
+msgstr ""
+"Identyfikator API służący do uwierzytelniania na serwerze przechowywania "
+"danych Duplicati."
 
 #: Library/Backend/S3/Strings.cs:26
 msgid ""
@@ -1012,7 +1021,7 @@ msgid "Access Key ID"
 msgstr "ID Klucza Dostępu"
 
 #: Library/Backend/S3/Strings.cs:32 Library/Backend/Mega/Strings.cs:26
-#: Library/Utility/Strings.cs:96
+#: Library/Utility/Strings.cs:105
 msgid ""
 "The password used to connect to the server. This may also be supplied as the"
 " environment variable \"AUTH_PASSWORD\"."
@@ -1024,11 +1033,11 @@ msgstr ""
 msgid "No S3 secret key given"
 msgstr "Nie podano tajnego klucza S3"
 
-#: Library/Backend/S3/Strings.cs:37
+#: Library/Backend/S3/Strings.cs:38
 msgid "No S3 userID given"
 msgstr "Nie podano identyfikatora użytkownika S3"
 
-#: Library/Backend/S3/Strings.cs:38
+#: Library/Backend/S3/Strings.cs:39
 #, csharp-format
 msgid ""
 "This option is only used when creating new buckets. Use this option to change what region the data is stored in. Amazon charges slightly more for non-US buckets. Known bucket locations:\n"
@@ -1037,11 +1046,11 @@ msgstr ""
 "Ta opcja jest używana tylko podczas tworzenia nowych zasobników. Użyj tej opcji, aby zmienić region, w którym przechowywane są dane. Amazon pobiera nieco wyższe opłaty za zasobniki poza Stanami Zjednoczonymi. Znane lokalizacje zasobników:\n"
 "{0}"
 
-#: Library/Backend/S3/Strings.cs:40
+#: Library/Backend/S3/Strings.cs:41
 msgid "Specify S3 location constraints"
 msgstr "Określ ograniczenia lokalizacji S3"
 
-#: Library/Backend/S3/Strings.cs:41
+#: Library/Backend/S3/Strings.cs:42
 #, csharp-format
 msgid ""
 "Companies other than Amazon are now supporting the S3 API, meaning that this backend can read and write data to those providers as well. Use this option to set the hostname. Currently known providers are:\n"
@@ -1050,11 +1059,11 @@ msgstr ""
 "Firmy inne niż Amazon obsługują teraz interfejs API S3, co oznacza, że ​​ten backend może również odczytywać i zapisywać dane do tych dostawców. Użyj tej opcji, aby ustawić nazwę hosta. Obecnie znanymi dostawcami są:\n"
 "{0}"
 
-#: Library/Backend/S3/Strings.cs:43
+#: Library/Backend/S3/Strings.cs:44
 msgid "Specify an alternate S3 server name"
 msgstr "Określ alternatywną nazwę serwera S3"
 
-#: Library/Backend/S3/Strings.cs:44
+#: Library/Backend/S3/Strings.cs:45
 msgid ""
 "Set either to aws or minio. Then either the AWS SDK or Minio SDK will be "
 "used to communicate with S3 services."
@@ -1062,11 +1071,11 @@ msgstr ""
 "Ustaw wartość na «aws» albo «minio». Wtedy do komunikacji z "
 "usługami S3 zostanie użyty odpowiednio AWS SDK lub MinIO SDK."
 
-#: Library/Backend/S3/Strings.cs:45
+#: Library/Backend/S3/Strings.cs:46
 msgid "Specify the S3 client library to use"
 msgstr "Określ bibliotekę klienta S3 do użycia"
 
-#: Library/Backend/S3/Strings.cs:46
+#: Library/Backend/S3/Strings.cs:47
 msgid ""
 "Use this option to communicate using Secure Socket Layer (SSL) over http "
 "(https). Note that bucket names containing a period has problems with SSL "
@@ -1076,12 +1085,12 @@ msgstr ""
 "przez HTTP (HTTPS). Zwróć uwagę, że nazwy zasobników zawierające kropkę mogą"
 " powodować problemy z połączeniami SSL."
 
-#: Library/Backend/S3/Strings.cs:47 Library/Backend/TahoeLAFS/Strings.cs:29
-#: Library/Utility/Strings.cs:89
+#: Library/Backend/S3/Strings.cs:48 Library/Backend/TahoeLAFS/Strings.cs:29
+#: Library/Utility/Strings.cs:98
 msgid "Instruct Duplicati to use an SSL (https) connection"
 msgstr "Poleć aplikacji Duplicati korzystanie z połączenia SSL (HTTPS)."
 
-#: Library/Backend/S3/Strings.cs:48
+#: Library/Backend/S3/Strings.cs:49
 msgid ""
 "This disables chunk encoding for the aws client, which is not supported by "
 "all S3 providers."
@@ -1089,11 +1098,11 @@ msgstr ""
 "Wyłącza kodowanie kawałkowe (chunk encoding) dla klienta AWS, ponieważ nie "
 "wszyscy dostawcy S3 je wspierają."
 
-#: Library/Backend/S3/Strings.cs:49
+#: Library/Backend/S3/Strings.cs:50
 msgid "Disable chunk encoding (aws client only)"
 msgstr "Wyłącz kodowanie kawałkowe (chunk encoding) - tylko klient AWS."
 
-#: Library/Backend/S3/Strings.cs:50
+#: Library/Backend/S3/Strings.cs:51
 msgid ""
 "This disables payload signing for the aws client, which is not supported by "
 "all S3 providers."
@@ -1101,11 +1110,11 @@ msgstr ""
 "Wyłącza podpisywanie zawartości (payload signing) dla klienta AWS, ponieważ "
 "nie wszyscy dostawcy usług S3 to wspierają."
 
-#: Library/Backend/S3/Strings.cs:51
+#: Library/Backend/S3/Strings.cs:52
 msgid "Disable payload signing (aws client only)"
 msgstr "Wyłącz podpisywanie zawartości (tylko klient AWS)"
 
-#: Library/Backend/S3/Strings.cs:52
+#: Library/Backend/S3/Strings.cs:53
 msgid ""
 "Use this option to specify a storage class. If this option is not used, the "
 "server will choose a default storage class."
@@ -1113,15 +1122,15 @@ msgstr ""
 "Użyj tej opcji, aby określić klasę pamięci. Jeśli ta opcja nie jest używana,"
 " serwer wybierze domyślną klasę pamięci."
 
-#: Library/Backend/S3/Strings.cs:53
+#: Library/Backend/S3/Strings.cs:54
 msgid "Specify storage class"
 msgstr "Określ klasę magazynu"
 
-#: Library/Backend/S3/Strings.cs:54
+#: Library/Backend/S3/Strings.cs:55
 msgid "Specify archive storage class"
 msgstr "Określ klasę archiwalną przechowywania."
 
-#: Library/Backend/S3/Strings.cs:55
+#: Library/Backend/S3/Strings.cs:56
 msgid ""
 "Use this option to specify what storage classes are considered archive "
 "storage classes. With this option it is possible to allow lifecycle policies"
@@ -1134,24 +1143,15 @@ msgstr ""
 "dostęp do zarchiwizowanych danych. Ta opcja jest obsługiwana wyłącznie przez"
 " klienta AWS."
 
-#: Library/Backend/S3/Strings.cs:56
+#: Library/Backend/S3/Strings.cs:62
 msgid "Specify the S3 list API version to use"
 msgstr "Określ wersję API listowania S3 do użycia"
 
-#: Library/Backend/S3/Strings.cs:57
-msgid ""
-"Use this option to specify the S3 list API version to use. This can be used "
-"to work around issues with some S3 providers."
-msgstr ""
-"Użyj tej opcji, aby określić wersję wersję API listowania S3, której chcesz "
-"używać. Można jej użyć, aby obejść problemy z kompatybilnością u niektórych "
-"dostawców S3."
-
-#: Library/Backend/S3/Strings.cs:58
+#: Library/Backend/S3/Strings.cs:65
 msgid "Use this option to list all files in the bucket"
 msgstr "Użyj tej opcji, aby wyświetlić listę wszystkich plików w zasobniku"
 
-#: Library/Backend/S3/Strings.cs:59
+#: Library/Backend/S3/Strings.cs:66
 msgid ""
 "To reduce the number of objects listed, the default is to only list the "
 "first level of objects. Use this option to list all objects in the bucket."
@@ -1160,52 +1160,52 @@ msgstr ""
 " pierwszy poziom obiektów. Użyj tej opcji, aby wyświetlić wszystkie obiekty "
 "w zasobniku."
 
-#: Library/Backend/S3/Strings.cs:64
+#: Library/Backend/S3/Strings.cs:78
 #, csharp-format
 msgid "Unknown S3 client: {0}"
 msgstr "Nieznany klient S3: {0}"
 
-#: Library/Backend/S3/Strings.cs:65
+#: Library/Backend/S3/Strings.cs:88
 msgid "No path allowed in endpoint"
 msgstr "W adresie serwera nie można używać ścieżki."
 
-#: Library/Backend/S3/Strings.cs:70
+#: Library/Backend/S3/Strings.cs:93
 msgid "S3 configuration module"
 msgstr "Moduł konfiguracji S3"
 
-#: Library/Backend/S3/Strings.cs:71
+#: Library/Backend/S3/Strings.cs:94
 msgid "Expose S3 configuration as a web module"
 msgstr "Udostępnij konfigurację S3 jako moduł webowy"
 
-#: Library/Backend/S3/Strings.cs:78
+#: Library/Backend/S3/Strings.cs:101
 msgid "S3 IAM support module"
 msgstr "Moduł obsługi IAM dla S3"
 
-#: Library/Backend/S3/Strings.cs:79
+#: Library/Backend/S3/Strings.cs:102
 msgid "Expose S3 IAM manipulation as a web module"
 msgstr "Udostępnij manipulację IAM dla S3 jako moduł webowy"
 
-#: Library/Backend/S3/Strings.cs:80
+#: Library/Backend/S3/Strings.cs:103
 msgid "The operation to perform"
 msgstr "Operacja do wykonania"
 
-#: Library/Backend/S3/Strings.cs:81
+#: Library/Backend/S3/Strings.cs:104
 msgid "Select the operation to perform"
 msgstr "Wybierz operację do wykonania"
 
-#: Library/Backend/S3/Strings.cs:82
+#: Library/Backend/S3/Strings.cs:105
 msgid "The username to use"
 msgstr "Nazwa użytkownika do użycia"
 
-#: Library/Backend/S3/Strings.cs:83
+#: Library/Backend/S3/Strings.cs:106
 msgid "The Amazon Access Key ID"
 msgstr "Identyfikator klucza dostępu Amazon"
 
-#: Library/Backend/S3/Strings.cs:84
+#: Library/Backend/S3/Strings.cs:107
 msgid "The password to use"
 msgstr "Hasło do użycia"
 
-#: Library/Backend/S3/Strings.cs:85
+#: Library/Backend/S3/Strings.cs:108
 msgid "The Amazon Secret Key"
 msgstr "Poufny klucz Amazon"
 
@@ -1544,25 +1544,6 @@ msgstr ""
 msgid "Local folder or drive"
 msgstr "Katalog lub dysk lokalny"
 
-#: Library/Backend/File/Strings.cs:28
-#, csharp-format
-msgid ""
-"This option only works when the option --{0} is also specified. If there are"
-" alternate paths specified, this option indicates the name of a marker file "
-"that must be present in the folder. This can be used to handle situations "
-"where an external drive changes drive letter or mount point. By ensuring "
-"that a certain file exists, it is possible to prevent writing data to an "
-"unwanted external drive. The contents of the file are never examined, only "
-"file existence."
-msgstr ""
-"Ta opcja działa tylko wtedy, gdy dodatkowo podana jest opcja --{0}. Jeśli "
-"określono alternatywne ścieżki, opcja ta wskazuje nazwę pliku markerowego, "
-"który musi znajdować się w folderze. Można jej użyć w sytuacjach, gdy "
-"zewnętrzny dysk zmienia literę dysku lub punkt montowania. Dzięki "
-"sprawdzeniu obecności określonego pliku można zapobiec zapisywaniu danych na"
-" niepożądanym dysku zewnętrznym. Zawartość pliku nigdy nie jest sprawdzana –"
-" liczy się tylko jego obecność."
-
 #: Library/Backend/File/Strings.cs:29
 msgid "Look for a file in the destination folder"
 msgstr "Szukaj pliku w folderze docelowym"
@@ -1610,25 +1591,11 @@ msgstr ""
 "Plik znacznika \"{0}\" nie został znaleziony w żadnym z przebadanych miejsc "
 "docelowych: {1}"
 
-#: Library/Backend/File/Strings.cs:34
-#, csharp-format
-msgid ""
-"When storing the file, the standard operation is to copy the file and delete"
-" the original. This sequence ensures that the operation can be retried if "
-"something goes wrong. Activating this option may cause the retry operation "
-"to fail. This option has no effect unless the option --{0} is activated."
-msgstr ""
-"Podczas zapisywania pliku standardowa operacja polega na skopiowaniu pliku i"
-" usunięciu oryginału. Taka sekwencja zapewnia możliwość ponowienia operacji "
-"w razie wystąpienia problemu. Włączenie tej opcji może spowodować "
-"niepowodzenie operacji ponownego wykonania. Opcja ta nie ma efektu, jeśli "
-"nie jest aktywowana opcja --{0}."
-
 #: Library/Backend/File/Strings.cs:35
 msgid "Move the file instead of copying it"
 msgstr "Przenieś plik zamiast go kopiować"
 
-#: Library/Backend/File/Strings.cs:36
+#: Library/Backend/File/Strings.cs:38
 msgid ""
 "If this option is set, any existing authentication against the remote share "
 "is dropped before attempting to authenticate."
@@ -1636,11 +1603,11 @@ msgstr ""
 "Jeśli ta opcja jest włączona, każde istniejące uwierzytelnienie wobec "
 "zdalnego udziału zostanie usunięte przed próbą ponownego uwierzytelnienia."
 
-#: Library/Backend/File/Strings.cs:37
+#: Library/Backend/File/Strings.cs:39
 msgid "Force authentication against remote share"
 msgstr "Wymuś autentykacje na zdalny udział"
 
-#: Library/Backend/File/Strings.cs:38
+#: Library/Backend/File/Strings.cs:40
 msgid ""
 "As an extra precaution the uploaded file length will be checked against the "
 "local source length."
@@ -1648,11 +1615,11 @@ msgstr ""
 "Dla dodatkowego bezpieczeństwa długość przesyłanego pliku będzie sprawdzana "
 "względem długości lokalnego źródła."
 
-#: Library/Backend/File/Strings.cs:39
+#: Library/Backend/File/Strings.cs:41
 msgid "Disable length verification"
 msgstr "Wyłącz weryfikację długości"
 
-#: Library/Backend/File/Strings.cs:40
+#: Library/Backend/File/Strings.cs:42
 msgid ""
 "When this option is set, the backend will not sanitize filenames. This may "
 "lead to issues with certain characters in the filename, but is necessary for"
@@ -1741,33 +1708,29 @@ msgstr "Microsoft SharePoint"
 msgid "ID of the site"
 msgstr "Identyfikator strony"
 
-#: Library/Backend/OneDrive/Strings.cs:51
-msgid "No site ID was provided"
-msgstr "Nie podano identyfikatora strony"
-
-#: Library/Backend/OneDrive/Strings.cs:58
+#: Library/Backend/OneDrive/Strings.cs:59
 msgid "Microsoft Office 365 Group"
 msgstr "Grupa Microsoft Office 365"
 
-#: Library/Backend/OneDrive/Strings.cs:60
+#: Library/Backend/OneDrive/Strings.cs:61
 msgid "ID of the group"
 msgstr "Identyfikator grupy"
 
-#: Library/Backend/OneDrive/Strings.cs:62
+#: Library/Backend/OneDrive/Strings.cs:63
 msgid "Email address of the group"
 msgstr "Adres e-mail grupy"
 
-#: Library/Backend/OneDrive/Strings.cs:64
+#: Library/Backend/OneDrive/Strings.cs:65
 #, csharp-format
 msgid "No groups were found with the given email address: {0}"
 msgstr "Nie znaleziono grup o podanym adresie e-mail: {0}"
 
-#: Library/Backend/OneDrive/Strings.cs:65
+#: Library/Backend/OneDrive/Strings.cs:66
 #, csharp-format
 msgid "Multiple groups were found with the given email address: {0}"
 msgstr "Znaleziono wiele grup z podanym adresem e-mail: {0}"
 
-#: Library/Backend/OneDrive/Strings.cs:66
+#: Library/Backend/OneDrive/Strings.cs:67
 #, csharp-format
 msgid "Conflicting group IDs used: given {0} but found {1}"
 msgstr ""
@@ -1832,7 +1795,7 @@ msgstr "Podano niedozwolony punkt montowania."
 msgid "Failed to upload file"
 msgstr "Nie udało się przesłać pliku"
 
-#: Library/Backend/Jottacloud/Strings.cs:34
+#: Library/Backend/Jottacloud/Strings.cs:39
 #, csharp-format
 msgid ""
 "The backup device to use. Will be created if not already exists. You can "
@@ -1846,7 +1809,7 @@ msgstr ""
 "niestandardowego należy również określić punkt montowania, który ma być "
 "używany na tym urządzeniu, za pomocą opcji \"{0}\"."
 
-#: Library/Backend/Jottacloud/Strings.cs:36
+#: Library/Backend/Jottacloud/Strings.cs:41
 #, csharp-format
 msgid ""
 "The mount point to use on the server. The default is \"Archive\" for using "
@@ -1861,7 +1824,7 @@ msgstr ""
 "synchronizacji lub jeśli określono niestandardowe urządzenie z opcją '{0}', "
 "możesz nadać nazwę punktowi instalacji, jaką chcesz."
 
-#: Library/Backend/Jottacloud/Strings.cs:38
+#: Library/Backend/Jottacloud/Strings.cs:43
 msgid ""
 "Number of threads for restore operations. In some cases the download rate is"
 " limited to 18.5 Mbps per stream. Use multiple threads to increase "
@@ -1871,11 +1834,11 @@ msgstr ""
 "pobierania jest ograniczona do 18,5 Mb/s na strumień. Użyj wielu wątków, aby"
 " zwiększyć przepustowość."
 
-#: Library/Backend/Jottacloud/Strings.cs:39
+#: Library/Backend/Jottacloud/Strings.cs:44
 msgid "Number of threads for restore operations"
 msgstr "Liczba wątków dla operacji przywracania"
 
-#: Library/Backend/Jottacloud/Strings.cs:40
+#: Library/Backend/Jottacloud/Strings.cs:45
 msgid ""
 "The chunk size for simultaneous downloading. These chunks will be held in "
 "memory, so keep it as low as possible."
@@ -1883,7 +1846,7 @@ msgstr ""
 "Rozmiar segmentu danych do jednoczesnego pobrania. Sekcje te są "
 "przechowywane w pamięci, więc utrzymuj je jak najniżej."
 
-#: Library/Backend/Jottacloud/Strings.cs:41
+#: Library/Backend/Jottacloud/Strings.cs:46
 msgid "The chunk size for simultaneous downloading"
 msgstr "Rozmiar fragmentu do jednoczesnego pobierania"
 
@@ -2014,13 +1977,13 @@ msgid "Dropbox"
 msgstr "Dropbox"
 
 #: Library/Backend/Dropbox/Strings.cs:29
-#: Library/Backend/OAuthHelper/Strings.cs:29 Library/Utility/Strings.cs:105
+#: Library/Backend/OAuthHelper/Strings.cs:29 Library/Utility/Strings.cs:114
 #, csharp-format
 msgid "The authorization token retrieved from {0}"
 msgstr "Token autoryzacji otrzymany od {0}"
 
 #: Library/Backend/Dropbox/Strings.cs:30
-#: Library/Backend/OAuthHelper/Strings.cs:30 Library/Utility/Strings.cs:106
+#: Library/Backend/OAuthHelper/Strings.cs:30 Library/Utility/Strings.cs:115
 msgid "The authorization code"
 msgstr "Kod autoryzacji"
 
@@ -2147,7 +2110,7 @@ msgstr ""
 msgid "--{0}: {1}"
 msgstr "--{0}: {1}"
 
-#: Library/RestAPI/Strings.cs:39 CommandLine/CLI/Strings.cs:46
+#: Library/RestAPI/Strings.cs:39 CommandLine/CLI/Strings.cs:47
 msgid "Path to a file with parameters"
 msgstr "Ścieżka do pliku parametrów"
 
@@ -2164,7 +2127,7 @@ msgstr ""
 " filtry wewnątrz pliku parametrów. Każdy filtr musi być poprzedzony przez + "
 "lub -, a wiele filtrów musi być połączone za pomocą {3}"
 
-#: Library/RestAPI/Strings.cs:41 CommandLine/CLI/Strings.cs:42
+#: Library/RestAPI/Strings.cs:41 CommandLine/CLI/Strings.cs:43
 #, csharp-format
 msgid "Unable to read the parameters file \"{0}\", reason: {1}"
 msgstr "Nie można odczytać pliku parametrów \"{0}\", powód: {1}"
@@ -2213,11 +2176,11 @@ msgstr ""
 "hostów to „*”, wszystkie nazwy hostów są dozwolone, a sprawdzanie nazwy "
 "hosta jest wyłączone."
 
-#: Library/RestAPI/Strings.cs:67 Library/Main/Strings.cs:296
+#: Library/RestAPI/Strings.cs:67 Library/Main/Strings.cs:332
 msgid "Set the time after which log data will be purged from the database."
 msgstr "Ustaw czas, po którym dane dziennika zostaną usunięte z bazy danych."
 
-#: Library/RestAPI/Strings.cs:68 Library/Main/Strings.cs:297
+#: Library/RestAPI/Strings.cs:68 Library/Main/Strings.cs:333
 msgid "Clean up old log data"
 msgstr "Wyczyść stare dane dziennika"
 
@@ -2243,20 +2206,28 @@ msgstr ""
 "lokalnych. Ta opcja może być również ustawiona za pomocą zmiennej "
 "środowiskowej {0}. Użyj opcji --{1} aby wyłączyć szyfrowanie bazy danych."
 
-#: Library/RestAPI/Strings.cs:76 Library/Main/Strings.cs:106
+#: Library/RestAPI/Strings.cs:76 Library/Main/Strings.cs:132
 msgid "Temporary storage folder"
 msgstr "Folder Tymczasowy"
 
-#: Library/RestAPI/Strings.cs:102 Library/RestAPI/Strings.cs:148
+#: Library/RestAPI/Strings.cs:78 Library/Main/Strings.cs:341
+msgid "Force the locale setting"
+msgstr "Wymuś ustawienie regionalne"
+
+#: Library/RestAPI/Strings.cs:121 Library/RestAPI/Strings.cs:175
 #, csharp-format
 msgid "Server has started and is listening on {0}, port {1}"
 msgstr "Serwer został uruchomiony i nasłuchuje {0}, port {1}"
 
-#: Library/RestAPI/Strings.cs:118
+#: Library/RestAPI/Strings.cs:137
 msgid "Register for remote control"
 msgstr "Rejestracja do zdalnego sterowania"
 
-#: Library/RestAPI/Strings.cs:144
+#: Library/RestAPI/Strings.cs:161
+msgid "Disable the backup when on battery power"
+msgstr "Wyłącz kopię zapasową przy zasilaniu bateryjnym"
+
+#: Library/RestAPI/Strings.cs:171
 #, csharp-format
 msgid ""
 "Unable to find a valid date, given the start date {0}, the repetition "
@@ -2265,7 +2236,7 @@ msgstr ""
 "Nie odnaleziono prawidłowej daty, podaj datę rozpoczęcia {0}, interwał "
 "powtórzeń {1} i dozwolonych dni {2}"
 
-#: Library/RestAPI/Strings.cs:150
+#: Library/RestAPI/Strings.cs:178
 #, csharp-format
 msgid "Unable to open a socket for listening, tried ports: {0}"
 msgstr ""
@@ -2292,15 +2263,11 @@ msgstr ""
 "kompresji, a ustawienie 9 oznacza maksymalną kompresję."
 
 #: Library/SQLiteHelper/Strings.cs:24
-msgid "backup"
-msgstr "kopia"
-
-#: Library/SQLiteHelper/Strings.cs:25
 #, csharp-format
 msgid "Unable to determine database format: {0}"
 msgstr "Nie można określić formatu bazy danych: {0}"
 
-#: Library/SQLiteHelper/Strings.cs:26
+#: Library/SQLiteHelper/Strings.cs:25
 #, csharp-format
 msgid ""
 "\n"
@@ -2315,11 +2282,11 @@ msgstr ""
 "Jest to prawdopodobnie spowodowane uaktualnieniem do nowszej wersji, a następnie obniżeniem wersji.\n"
 "W takim przypadku prawdopodobnie w folderze {2} znajduje się plik kopii zapasowej poprzedniej wersji bazy danych."
 
-#: Library/SQLiteHelper/Strings.cs:31
+#: Library/SQLiteHelper/Strings.cs:30
 msgid "Unknown table layout detected"
 msgstr "Wykryto nieznany układ tabeli"
 
-#: Library/SQLiteHelper/Strings.cs:32
+#: Library/SQLiteHelper/Strings.cs:31
 #, csharp-format
 msgid ""
 "Failed to execute SQL: {0}\n"
@@ -2330,14 +2297,14 @@ msgstr ""
 "Błąd: {1}\n"
 "Baza danych NIE JEST uaktualniona."
 
-#: Library/Main/Strings.cs:29
+#: Library/Main/Strings.cs:31
 #, csharp-format
 msgid "Hash mismatch on file \"{0}\", recorded hash: {1}, actual hash {2}"
 msgstr ""
 "Niezgodność skrótu w pliku \"{0}\", zarejestrowany skrót: {1}, rzeczywisty "
 "skrót {2}"
 
-#: Library/Main/Strings.cs:30
+#: Library/Main/Strings.cs:32
 #, csharp-format
 msgid ""
 "The file {0} was downloaded and had size {1} but the size was expected to be"
@@ -2345,18 +2312,18 @@ msgid ""
 msgstr ""
 "Plik {0} został pobrany i miał rozmiar {1}, ale spodziewany rozmiar to {2}"
 
-#: Library/Main/Strings.cs:34
+#: Library/Main/Strings.cs:39
 msgid "No source folders specified for backup"
 msgstr "Nie określono folderów źródłowych do wykonania kopii zapasowej"
 
-#: Library/Main/Strings.cs:38
+#: Library/Main/Strings.cs:43
 #, csharp-format
 msgid "Unauthorized to access source folder {0}, aborting backup"
 msgstr ""
 "Brak autoryzacji dostępu do folderu źródłowego {0}, przerywam tworzenie "
 "kopii zapasowej"
 
-#: Library/Main/Strings.cs:39
+#: Library/Main/Strings.cs:45
 #, csharp-format
 msgid ""
 "The option --{0} is not supported because the module {1} is not currently "
@@ -2365,27 +2332,27 @@ msgstr ""
 "Opcja --{0} nie jest obsługiwana, ponieważ moduł {1} nie jest aktualnie "
 "załadowany"
 
-#: Library/Main/Strings.cs:40
+#: Library/Main/Strings.cs:46
 #, csharp-format
 msgid "The supplied option --{0} is not supported and will be ignored"
 msgstr "Podana opcja --{0} nie jest obsługiwana i zostanie zignorowana"
 
-#: Library/Main/Strings.cs:41
+#: Library/Main/Strings.cs:49
 #, csharp-format
 msgid "The operation {0} has started"
 msgstr "Operacja {0} rozpoczęta"
 
-#: Library/Main/Strings.cs:42
+#: Library/Main/Strings.cs:50
 #, csharp-format
 msgid "The operation {0} has completed"
 msgstr "Operacja {0} zakończona"
 
-#: Library/Main/Strings.cs:44
+#: Library/Main/Strings.cs:52
 #, csharp-format
 msgid "Invalid path: \"{0}\" ({1})"
 msgstr "Nieprawidłowa ścieżka: \"{0}\" ({1})"
 
-#: Library/Main/Strings.cs:46
+#: Library/Main/Strings.cs:54
 #, csharp-format
 msgid ""
 "Failed to apply 'force-locale' setting. Please try to update .NET-Framework."
@@ -2394,14 +2361,14 @@ msgstr ""
 "Nie można zastosować ustawienia 'force-locale'. Spróbuj zaktualizować . NET-"
 "Framework. Wyjątkiem było: \"{0}\""
 
-#: Library/Main/Strings.cs:47
+#: Library/Main/Strings.cs:55
 #, csharp-format
 msgid "The source {0} uses an invalid volume name, aborting backup"
 msgstr ""
 "Źródło {0} używa nieprawidłowej nazwy woluminu, przerywam tworzenie kopii "
 "zapasowej"
 
-#: Library/Main/Strings.cs:48
+#: Library/Main/Strings.cs:56
 #, csharp-format
 msgid ""
 "The source {0} is on volume {1}, which could not be found, aborting backup"
@@ -2409,7 +2376,7 @@ msgstr ""
 "Źródło {0} znajduje się na woluminie {1}, którego nie można znaleźć, "
 "przerywam tworzenie kopii zapasowej"
 
-#: Library/Main/Strings.cs:57
+#: Library/Main/Strings.cs:65
 msgid ""
 "A string used to prefix the filenames of the remote volumes, can be used to "
 "store multiple backups in the same remote folder. The prefix cannot contain "
@@ -2421,19 +2388,19 @@ msgstr ""
 "nie może zawierać łącznika (-), ale może zawierać wszystkie inne znaki "
 "dozwolone przez magazyn zdalny."
 
-#: Library/Main/Strings.cs:58
+#: Library/Main/Strings.cs:66
 msgid "Remote filename prefix"
 msgstr "Zdalny prefiks nazwy pliku"
 
-#: Library/Main/Strings.cs:60
+#: Library/Main/Strings.cs:70
 msgid "Disable checks based on file time"
 msgstr "Wyłącz sprawdzanie na podstawie czasu pliku"
 
-#: Library/Main/Strings.cs:62
+#: Library/Main/Strings.cs:74
 msgid "Restore to another folder"
 msgstr "Przywróć do innego folderu"
 
-#: Library/Main/Strings.cs:65
+#: Library/Main/Strings.cs:77
 msgid ""
 "By setting this value you can limit how much bandwidth Duplicati consumes "
 "for downloads. Setting this limit can make the backups take longer, but will"
@@ -2443,11 +2410,11 @@ msgstr ""
 "Duplicati do pobierania. Ustawienie tego limitu może wydłużyć czas tworzenia"
 " kopii zapasowych, ale sprawi, że Duplicati będzie mniej inwazyjne."
 
-#: Library/Main/Strings.cs:66
+#: Library/Main/Strings.cs:78
 msgid "Max number of kilobytes to download pr. second"
 msgstr "Maksymalna liczba kilobajtów do pobrania na sekundę"
 
-#: Library/Main/Strings.cs:67
+#: Library/Main/Strings.cs:85
 msgid ""
 "By setting this value you can limit how much bandwidth Duplicati consumes "
 "for uploads. Setting this limit can make the backups take longer, but will "
@@ -2457,11 +2424,11 @@ msgstr ""
 "Duplicati na przesyłanie. Ustawienie tego limitu może wydłużyć czas "
 "tworzenia kopii zapasowych, ale sprawi, że Duplicati będzie mniej inwazyjne."
 
-#: Library/Main/Strings.cs:68
+#: Library/Main/Strings.cs:86
 msgid "Max number of kilobytes to upload pr. second"
 msgstr "Maksymalna liczba kilobajtów do przesłania na sekundę"
 
-#: Library/Main/Strings.cs:73
+#: Library/Main/Strings.cs:91
 msgid ""
 "If you store the backups on a local disk, and prefer that they are kept "
 "unencrypted, you can turn of encryption completely by using this switch."
@@ -2470,11 +2437,11 @@ msgstr ""
 "niezaszyfrowane, możesz całkowicie wyłączyć szyfrowanie za pomocą tego "
 "przełącznika."
 
-#: Library/Main/Strings.cs:74
+#: Library/Main/Strings.cs:92
 msgid "Disable encryption"
 msgstr "Wyłącz szyfrowanie"
 
-#: Library/Main/Strings.cs:75
+#: Library/Main/Strings.cs:93
 msgid ""
 "If an upload or download fails, Duplicati will retry a number of times "
 "before failing. Use this to handle unstable network connections better."
@@ -2483,11 +2450,11 @@ msgstr ""
 "kilka razy, zanim zakończy się niepowodzeniem. Użyj tego, aby lepiej "
 "obsługiwać niestabilne połączenia sieciowe."
 
-#: Library/Main/Strings.cs:76
+#: Library/Main/Strings.cs:94
 msgid "Number of times to retry a failed transmission"
 msgstr "Ile razy należy ponowić próbę nieudanej transmisji"
 
-#: Library/Main/Strings.cs:77
+#: Library/Main/Strings.cs:95
 msgid ""
 "Supply a passphrase that Duplicati will use to encrypt the backup volumes, "
 "making them unreadable without the passphrase. This variable can also be "
@@ -2497,19 +2464,19 @@ msgstr ""
 "zapasowych, dzięki czemu będą nie do odczytu bez hasła. Tę zmienną można "
 "również podać poprzez zmienną środowiskową PASSPHRASE."
 
-#: Library/Main/Strings.cs:78
+#: Library/Main/Strings.cs:96
 msgid "Passphrase used to encrypt backups"
 msgstr "Hasło używane do zaszyfrowania kopii zapasowych"
 
-#: Library/Main/Strings.cs:80
+#: Library/Main/Strings.cs:98
 msgid "The time to list/restore files"
 msgstr "Czas na wyświetlenie/przywrócenie plików"
 
-#: Library/Main/Strings.cs:82
+#: Library/Main/Strings.cs:100
 msgid "The version to list/restore files"
 msgstr "Wersja do wyświetlania/przywracania plików"
 
-#: Library/Main/Strings.cs:85
+#: Library/Main/Strings.cs:103
 msgid ""
 "When searching for files, only the most recent backup is searched. Use this "
 "option to show all previous versions too."
@@ -2518,11 +2485,11 @@ msgstr ""
 "zapasowa. Użyj tej opcji, aby wyświetlić również wszystkie poprzednie "
 "wersje."
 
-#: Library/Main/Strings.cs:86
+#: Library/Main/Strings.cs:104
 msgid "Show all versions"
 msgstr "Pokaż wszystkie wersje"
 
-#: Library/Main/Strings.cs:87
+#: Library/Main/Strings.cs:105
 msgid ""
 "When searching for files, all matching files are returned. Use this option "
 "to return only the largest common prefix path."
@@ -2530,11 +2497,11 @@ msgstr ""
 "Podczas wyszukiwania plików zwracane są wszystkie pasujące pliki. Użyj tej "
 "opcji, aby zwrócić tylko największą wspólną ścieżkę prefiksu."
 
-#: Library/Main/Strings.cs:88
+#: Library/Main/Strings.cs:106
 msgid "Show largest prefix"
 msgstr "Pokaż największy prefiks"
 
-#: Library/Main/Strings.cs:93
+#: Library/Main/Strings.cs:113
 msgid ""
 "When searching for files, all matching files are returned. Use this option "
 "to return only the entries found in the folder specified as filter."
@@ -2542,11 +2509,11 @@ msgstr ""
 "Podczas wyszukiwania plików zwracane są wszystkie pasujące pliki. Użyj tej "
 "opcji, aby zwrócić tylko wpisy znalezione w folderze określonym jako filtr."
 
-#: Library/Main/Strings.cs:94
+#: Library/Main/Strings.cs:114
 msgid "Show folder contents"
 msgstr "Pokaż zawartość folderu"
 
-#: Library/Main/Strings.cs:95
+#: Library/Main/Strings.cs:115
 msgid ""
 "After a failed transmission, Duplicati will wait a short period before "
 "attempting again. This is useful if the network drops out occasionally "
@@ -2555,23 +2522,23 @@ msgstr ""
 "Po nieudanej transmisji Duplicati odczeka chwilę przed ponowną próbą. Jest "
 "to przydatne, gdy sieć czasami przerywa się podczas transmisji."
 
-#: Library/Main/Strings.cs:96
+#: Library/Main/Strings.cs:116
 msgid "Time to wait between retries"
 msgstr "Czas oczekiwania pomiędzy próbami"
 
-#: Library/Main/Strings.cs:100
+#: Library/Main/Strings.cs:120
 msgid "Set control files"
 msgstr "Ustaw pliki kontrolne"
 
-#: Library/Main/Strings.cs:109
+#: Library/Main/Strings.cs:135
 msgid "Thread priority"
 msgstr "Priorytet wątku"
 
-#: Library/Main/Strings.cs:111
+#: Library/Main/Strings.cs:137
 msgid "Limit the size of the volumes"
 msgstr "Limit rozmiaru wolumenów"
 
-#: Library/Main/Strings.cs:118
+#: Library/Main/Strings.cs:144
 msgid ""
 "Duplicati supports pluggable compression modules. Use this option to select "
 "a module to use for compression. This is only applied when creating new "
@@ -2583,11 +2550,11 @@ msgstr ""
 "nowych woluminów, podczas odczytu istniejącego pliku nazwa pliku służy do "
 "wyboru modułu kompresji."
 
-#: Library/Main/Strings.cs:119
+#: Library/Main/Strings.cs:145
 msgid "Select what module to use for compression"
 msgstr "Wybierz moduł do kompresji"
 
-#: Library/Main/Strings.cs:120
+#: Library/Main/Strings.cs:146
 msgid ""
 "Duplicati supports pluggable encryption modules. Use this option to select a"
 " module to use for encryption. This is only applied when creating new "
@@ -2599,36 +2566,28 @@ msgstr ""
 "nowych woluminów, podczas odczytu istniejącego pliku nazwa pliku jest "
 "używana do wyboru modułu szyfrowania."
 
-#: Library/Main/Strings.cs:121
+#: Library/Main/Strings.cs:147
 msgid "Select what module to use for encryption"
 msgstr "Wybierz moduł do szyfrowania"
 
-#: Library/Main/Strings.cs:135
+#: Library/Main/Strings.cs:161
 msgid "The path where ready volumes are placed until uploaded"
 msgstr ""
 "Ścieżka, w której umieszczane są gotowe woluminy do momentu przesłania"
 
-#: Library/Main/Strings.cs:136
-msgid ""
-"When performing asynchronous uploads, the maximum number of concurrent "
-"uploads allowed. Set to zero to disable the limit."
-msgstr ""
-"W przypadku przekazywania asynchronicznego maksymalna dozwolona liczba "
-"jednoczesnych operacji przekazywania. Ustaw na zero, aby wyłączyć limit."
-
-#: Library/Main/Strings.cs:137
+#: Library/Main/Strings.cs:163
 msgid "The number of concurrent uploads allowed"
 msgstr "Dozwolona liczba jednoczesnych operacji przesyłania"
 
-#: Library/Main/Strings.cs:141
+#: Library/Main/Strings.cs:167
 msgid "Log internal information to a file"
 msgstr "Rejestrowanie informacji wewnętrznych w pliku"
 
-#: Library/Main/Strings.cs:143
+#: Library/Main/Strings.cs:169
 msgid "Log information level"
 msgstr "Poziom informacji dziennika"
 
-#: Library/Main/Strings.cs:151
+#: Library/Main/Strings.cs:177
 msgid ""
 "If Duplicati detects that the target folder is missing, it will create it "
 "automatically. Activate this option to prevent automatic folder creation."
@@ -2637,7 +2596,7 @@ msgstr ""
 "automatycznie. Aktywuj tę opcję, aby zapobiec automatycznemu tworzeniu "
 "folderów."
 
-#: Library/Main/Strings.cs:153
+#: Library/Main/Strings.cs:179
 msgid ""
 "Use this option to exclude faulty writers from a snapshot. This is "
 "equivalent to the -wx flag of the vshadow.exe tool, except that it only "
@@ -2652,26 +2611,26 @@ msgstr ""
 "GUID musi być oddzielonych średnikami, a większość form identyfikatorów GUID"
 " jest dozwolona, w tym z nawiasami klamrowymi i bez."
 
-#: Library/Main/Strings.cs:154
+#: Library/Main/Strings.cs:180
 msgid ""
 "A semicolon separated list of guids of VSS writers to exclude (Windows only)"
 msgstr ""
 "Rozdzielana średnikami lista identyfikatorów guids obiektów zapisywania "
 "usługi VSS, które mają zostać wykluczone (tylko system Windows)"
 
-#: Library/Main/Strings.cs:166
+#: Library/Main/Strings.cs:192
 msgid "Verify uploads by listing contents"
 msgstr "Weryfikowanie przesłanych treści przez wyświetlanie zawartości listy"
 
-#: Library/Main/Strings.cs:168
+#: Library/Main/Strings.cs:194
 msgid "Upload files synchronously"
 msgstr "Wysyłaj pliki synchronicznie"
 
-#: Library/Main/Strings.cs:171
+#: Library/Main/Strings.cs:197
 msgid "Do not re-use connections"
 msgstr "Nie używaj ponownie połączeń"
 
-#: Library/Main/Strings.cs:172
+#: Library/Main/Strings.cs:198
 msgid ""
 "When an error occurs, Duplicati will silently retry, and only report the "
 "number of retries. Enable this option to have the error messages displayed "
@@ -2681,23 +2640,23 @@ msgstr ""
 " liczbę ponownych prób. Włącz tę opcję, aby komunikaty o błędach były "
 "wyświetlane po wykonaniu ponownej próby."
 
-#: Library/Main/Strings.cs:173
+#: Library/Main/Strings.cs:199
 msgid "Show error messages when a retry is performed"
 msgstr "Pokaż komunikaty o błędach po wykonaniu ponownej próby"
 
-#: Library/Main/Strings.cs:175
+#: Library/Main/Strings.cs:201
 msgid "Upload empty backup files"
 msgstr "Prześlij puste pliki kopii zapasowej"
 
-#: Library/Main/Strings.cs:179
+#: Library/Main/Strings.cs:205
 msgid "Threshold for warning about low quota"
 msgstr "Próg ostrzeżenia o niskim przydziale"
 
-#: Library/Main/Strings.cs:183
+#: Library/Main/Strings.cs:209
 msgid "Symlink handling"
 msgstr "Obsługa dowiązania symbolicznego"
 
-#: Library/Main/Strings.cs:184
+#: Library/Main/Strings.cs:210
 #, csharp-format
 msgid ""
 "Use this option to handle hardlinks (only works on Linux/OSX). The \"{0}\" "
@@ -2713,15 +2672,15 @@ msgstr ""
 "traktować każde dowiązanie twarde jako unikalną ścieżkę. Opcja \"{2}\" "
 "zignoruje wszystkie dowiązania twarde z więcej niż jednym łączem."
 
-#: Library/Main/Strings.cs:185
+#: Library/Main/Strings.cs:211
 msgid "Hardlink handling"
 msgstr "Obsługa dowiązań twardych"
 
-#: Library/Main/Strings.cs:187
+#: Library/Main/Strings.cs:213
 msgid "Exclude files by attribute"
 msgstr "Wyklucz pliki według atrybutu"
 
-#: Library/Main/Strings.cs:190
+#: Library/Main/Strings.cs:216
 msgid ""
 "Activate this option to map VSS snapshots to a drive (similar to SUBST, "
 "using Win32 DefineDosDevice). This will create temporary drives that are "
@@ -2733,23 +2692,23 @@ msgstr ""
 "które są następnie używane do uzyskiwania dostępu do zawartości migawki. To "
 "obejście może przyspieszyć dostęp do plików w systemie Windows XP."
 
-#: Library/Main/Strings.cs:191
+#: Library/Main/Strings.cs:217
 msgid "Map snapshots to a drive (Windows only)"
 msgstr "Mapuj migawki na dysk (tylko Windows)"
 
-#: Library/Main/Strings.cs:195
+#: Library/Main/Strings.cs:221
 msgid "Name of the backup"
 msgstr "Nazwa kopii zapasowej"
 
-#: Library/Main/Strings.cs:197
+#: Library/Main/Strings.cs:223
 msgid "Backup ID"
 msgstr "ID kopii"
 
-#: Library/Main/Strings.cs:205
+#: Library/Main/Strings.cs:231
 msgid "Manage non-compressible file extensions"
 msgstr "Zarządzaj nieskompresowanymi rozszerzeniami plików"
 
-#: Library/Main/Strings.cs:206
+#: Library/Main/Strings.cs:232
 msgid ""
 "The block size determines how files are fragmented. Choosing a large value "
 "will cause a larger overhead on file changes, choosing a small value will "
@@ -2761,31 +2720,31 @@ msgstr ""
 "spowoduje duży narzut na przechowywanie list plików. Należy zauważyć, że "
 "wartości nie można zmienić po utworzeniu plików zdalnych."
 
-#: Library/Main/Strings.cs:207
+#: Library/Main/Strings.cs:233
 msgid "Block size used in hashing"
 msgstr "Rozmiar bloku dla sum kontrolnych"
 
-#: Library/Main/Strings.cs:209
+#: Library/Main/Strings.cs:235
 msgid "List of files to examine for changes"
 msgstr "Lista plików do sprawdzenia pod kątem zmian"
 
-#: Library/Main/Strings.cs:211
+#: Library/Main/Strings.cs:239
 msgid "Path to the local state database"
 msgstr "Ścieżka do lokalnego stanu bazy danych"
 
-#: Library/Main/Strings.cs:213
+#: Library/Main/Strings.cs:241
 msgid "List of deleted files"
 msgstr "Lista usuniętych plików"
 
-#: Library/Main/Strings.cs:215
+#: Library/Main/Strings.cs:243
 msgid "Reduce memory footprint by disabling in-memory lookups"
 msgstr "Zmniejsz zużycie pamięci, wyłączając wyszukiwanie w pamięci"
 
-#: Library/Main/Strings.cs:218
+#: Library/Main/Strings.cs:246
 msgid "Do not query backend at startup"
 msgstr "Nie wysyłaj zapytań podczas uruchamiania"
 
-#: Library/Main/Strings.cs:221
+#: Library/Main/Strings.cs:249
 msgid ""
 "The index files are used to limit the need for downloading dblock files when"
 " there is no local database present. The more information is recorded in the"
@@ -2799,7 +2758,7 @@ msgstr ""
 "Kompromis polega na tym, że większe pliki indeksów zajmują więcej "
 "przestrzeni zdalnej i mogą nigdy nie być używane."
 
-#: Library/Main/Strings.cs:223
+#: Library/Main/Strings.cs:251
 msgid ""
 "As files are changed, some data stored at the remote destination may not be "
 "required. This option controls how much wasted space the destination can "
@@ -2811,19 +2770,19 @@ msgstr ""
 "przestrzeni może zawierać miejsce docelowe przed odzyskaniem. Ta wartość "
 "jest procentem wykorzystanym na każdym woluminie i całkowitej pamięci."
 
-#: Library/Main/Strings.cs:224
+#: Library/Main/Strings.cs:252
 msgid "The maximum wasted space in percent"
 msgstr "Maksymalna zmarnowana przestrzeń w procentach"
 
-#: Library/Main/Strings.cs:228
+#: Library/Main/Strings.cs:256
 msgid "The hash algorithm used on blocks"
 msgstr "Algorytm haszujący zastosowany do bloków"
 
-#: Library/Main/Strings.cs:230
+#: Library/Main/Strings.cs:258
 msgid "The hash algorithm used on files"
 msgstr "Algorytm haszujący zastosowany do plików"
 
-#: Library/Main/Strings.cs:231
+#: Library/Main/Strings.cs:259
 msgid ""
 "If a large number of small files are detected during a backup, or wasted "
 "space is found after deleting backups, the remote data will be compacted. "
@@ -2836,11 +2795,11 @@ msgstr ""
 "takie automatyczne kompaktowanie i kompaktować tylko podczas uruchamiania "
 "polecenia kompaktowania."
 
-#: Library/Main/Strings.cs:232
+#: Library/Main/Strings.cs:260
 msgid "Disable automatic compacting"
 msgstr "Wyłącz automatyczne kompaktowanie"
 
-#: Library/Main/Strings.cs:233
+#: Library/Main/Strings.cs:261
 msgid ""
 "When examining the size of a volume in consideration for compacting, a small"
 " tolerance value is used, by default 20 percent of the volume size. This "
@@ -2852,11 +2811,11 @@ msgstr ""
 "to, że duże woluminy, które mogą mieć kilka bajtów zmarnowane miejsce nie są"
 " pobierane i przepisywane."
 
-#: Library/Main/Strings.cs:234
+#: Library/Main/Strings.cs:262
 msgid "Volume size threshold"
 msgstr "Próg rozmiaru woluminu"
 
-#: Library/Main/Strings.cs:235
+#: Library/Main/Strings.cs:263
 msgid ""
 "To avoid filling the remote storage with small files, this value can force "
 "grouping small files. The small volumes will always be combined when they "
@@ -2866,11 +2825,11 @@ msgstr ""
 "wymusić grupowanie małych plików. Małe objętości będą zawsze łączone, jeśli "
 "mogą wypełnić całą objętość."
 
-#: Library/Main/Strings.cs:236
+#: Library/Main/Strings.cs:264
 msgid "Maximum number of small volumes"
 msgstr "Maksymalna liczba małych woluminów"
 
-#: Library/Main/Strings.cs:237
+#: Library/Main/Strings.cs:265
 msgid ""
 "Enable this option to look into other files on this machine to find existing"
 " blocks. This is a fairly slow operation but can limit the size of "
@@ -2880,25 +2839,25 @@ msgstr ""
 "istniejące bloki. Jest to dość powolna operacja, ale może ograniczyć rozmiar"
 " pobieranych plików."
 
-#: Library/Main/Strings.cs:238
+#: Library/Main/Strings.cs:266
 msgid "Use local file data when restoring"
 msgstr "Użyj lokalnych danych z pliku podczas przywracania"
 
-#: Library/Main/Strings.cs:243
+#: Library/Main/Strings.cs:271
 msgid "Keep a number of versions"
 msgstr "Zachowaj kilka wersji"
 
-#: Library/Main/Strings.cs:244
+#: Library/Main/Strings.cs:272
 msgid "Use this option to set the timespan in which backups are kept."
 msgstr ""
 "Użyj tej opcji, aby ustawić przedział czasu, w którym przechowywane są kopie"
 " zapasowe."
 
-#: Library/Main/Strings.cs:245
+#: Library/Main/Strings.cs:273
 msgid "Keep all versions within a timespan"
 msgstr "Przechowuj wszystkie wersje w określonym przedziale czasowym"
 
-#: Library/Main/Strings.cs:248
+#: Library/Main/Strings.cs:276
 msgid ""
 "Use this option to reduce the number of versions that are kept with "
 "increasing version age by deleting most of the old backups. The expected "
@@ -2919,15 +2878,15 @@ msgstr ""
 "kopię zapasową ”. Ta opcja obsługuje również użycie specyfikatora 'U' do "
 "wskazania nieograniczonego przedziału czasu."
 
-#: Library/Main/Strings.cs:249
+#: Library/Main/Strings.cs:277
 msgid "Reduce number of versions by deleting old intermediate backups"
 msgstr "Zmniejsz liczbę wersji, usuwając stare pośrednie kopie zapasowe"
 
-#: Library/Main/Strings.cs:252
+#: Library/Main/Strings.cs:284
 msgid "Ignore missing source elements"
 msgstr "Zignoruj ​​brakujące elementy źródłowe"
 
-#: Library/Main/Strings.cs:255
+#: Library/Main/Strings.cs:289
 msgid ""
 "Use this option to prevent backups from running if one or more source "
 "folders are empty. This is useful to prevent backups from running when the "
@@ -2938,12 +2897,12 @@ msgstr ""
 "Jest to przydatne, aby uniknąć wykonywania kopii zapasowych, gdy źródło nie jest dostępne, na przykład gdy dysk USB nie jest podłączony.\n"
 "Działa to tylko dla ścieżek źródłowych w systemie plików."
 
-#: Library/Main/Strings.cs:256
+#: Library/Main/Strings.cs:290
 msgid "Prevent backups from running if source folders are empty"
 msgstr ""
 "Zapobiegaj uruchamianiu kopii zapasowych, jeśli foldery źródłowe są puste"
 
-#: Library/Main/Strings.cs:257
+#: Library/Main/Strings.cs:291
 msgid ""
 "Use this option to overwrite target files when restoring. If this option is "
 "not set, the files will be restored with a timestamp and a number appended."
@@ -2952,11 +2911,11 @@ msgstr ""
 "opcja nie jest włączona, pliki zostaną przywrócone z dopisanym znacznikiem "
 "czasu i numerem."
 
-#: Library/Main/Strings.cs:258
+#: Library/Main/Strings.cs:292
 msgid "Overwrite files when restoring"
 msgstr "Nadpisz pliki podczas przywracania"
 
-#: Library/Main/Strings.cs:259
+#: Library/Main/Strings.cs:293
 msgid ""
 "Use this option to increase the amount of output generated when running an "
 "option. Generally this option will produce a line for each file processed."
@@ -2965,11 +2924,11 @@ msgstr ""
 "uruchamiania opcji. Ogólnie ta opcja wygeneruje linię dla każdego "
 "przetwarzanego pliku."
 
-#: Library/Main/Strings.cs:260
+#: Library/Main/Strings.cs:294
 msgid "Output more progress information"
 msgstr "Wyświetl więcej informacji o postępie"
 
-#: Library/Main/Strings.cs:262
+#: Library/Main/Strings.cs:296
 msgid ""
 "Use this option to increase the amount of output generated as the result of "
 "the operation, including all filenames."
@@ -2977,11 +2936,11 @@ msgstr ""
 "Użyj tej opcji, aby zwiększyć ilość danych wyjściowych generowanych w wyniku"
 " operacji, w tym wszystkie nazwy plików."
 
-#: Library/Main/Strings.cs:263
+#: Library/Main/Strings.cs:297
 msgid "Output full results"
 msgstr "Wyprowadzaj pełne wyniki"
 
-#: Library/Main/Strings.cs:264
+#: Library/Main/Strings.cs:298
 msgid ""
 "Use this option to upload a verification file after changing the remote "
 "storage. The file is not encrypted and contains the size and SHA256 hashes "
@@ -2993,11 +2952,11 @@ msgstr ""
 "wszystkich zdalnych plików i może być używany do weryfikacji integralności "
 "plików."
 
-#: Library/Main/Strings.cs:265
+#: Library/Main/Strings.cs:299
 msgid "Determine if verification files are uploaded"
 msgstr "Sprawdź, czy pliki weryfikacyjne zostały przesłane"
 
-#: Library/Main/Strings.cs:266
+#: Library/Main/Strings.cs:300
 #, csharp-format
 msgid ""
 "After a backup is completed, some (dblock, dindex, dlist) files from the "
@@ -3013,11 +2972,11 @@ msgstr ""
 "ustawiona na 0 lub opcja --{1} jest użyta, żadne zdalne pliki nie są "
 "weryfikowane."
 
-#: Library/Main/Strings.cs:267
+#: Library/Main/Strings.cs:301
 msgid "The number of samples to test after a backup"
 msgstr "Liczba próbek do przetestowania po wykonaniu kopii zapasowej"
 
-#: Library/Main/Strings.cs:268
+#: Library/Main/Strings.cs:302
 #, csharp-format
 msgid ""
 "After a backup is completed, some samples (one sample is 1 dblock, 1 dindex,"
@@ -3034,11 +2993,11 @@ msgstr ""
 "próbek będzie maksymalną wartością wynikającą z obu opcji. Jeśli podana jest"
 " opcja --{1}, żadne zdalne pliki nie są weryfikowane."
 
-#: Library/Main/Strings.cs:269
+#: Library/Main/Strings.cs:303
 msgid "The percentage of samples to test after a backup"
 msgstr "Procent próbek do przetestowania po utworzeniu kopii zapasowej"
 
-#: Library/Main/Strings.cs:270
+#: Library/Main/Strings.cs:304
 #, csharp-format
 msgid ""
 "After a backup is completed, some (dblock, dindex, dlist) files from the "
@@ -3058,19 +3017,19 @@ msgstr ""
 "ListAndIndexes działa jak True, ale przetwarzane są tylko woluminy dlist i "
 "index."
 
-#: Library/Main/Strings.cs:275
+#: Library/Main/Strings.cs:309
 msgid "Size of the file read buffer"
 msgstr "Rozmiar bufora odczytu pliku"
 
-#: Library/Main/Strings.cs:278
+#: Library/Main/Strings.cs:312
 msgid "Allow the passphrase to change"
 msgstr "Pozwól na zmianę hasła szyfrowania"
 
-#: Library/Main/Strings.cs:280
+#: Library/Main/Strings.cs:314
 msgid "List only filesets"
 msgstr "Wyświetlaj tylko zestawy plików"
 
-#: Library/Main/Strings.cs:282
+#: Library/Main/Strings.cs:316
 msgid ""
 "Use this option to disable the storage of metadata, such as file timestamps."
 " Disabling metadata storage will speed up the backup and restore operations,"
@@ -3081,7 +3040,7 @@ msgstr ""
 "tworzenia kopii zapasowych i przywracania, ale nie ma dużego wpływu na "
 "rozmiar pliku."
 
-#: Library/Main/Strings.cs:284
+#: Library/Main/Strings.cs:318
 msgid ""
 "By default permissions are not restored as they might prevent you from "
 "accessing your files. Use this option to restore the permissions as well."
@@ -3089,11 +3048,11 @@ msgstr ""
 "Domyślnie uprawnienia nie są przywracane, ponieważ mogą uniemożliwić dostęp "
 "do plików. Użyj tej opcji, aby przywrócić również uprawnienia."
 
-#: Library/Main/Strings.cs:285
+#: Library/Main/Strings.cs:319
 msgid "Restore file permissions"
 msgstr "Przywróć uprawnienia plików"
 
-#: Library/Main/Strings.cs:286
+#: Library/Main/Strings.cs:322
 msgid ""
 "After restoring files, the file hash of all restored files are checked to "
 "verify that the restore was successful. Use this option to disable the check"
@@ -3103,11 +3062,11 @@ msgstr ""
 " w celu sprawdzenia, czy przywracanie powiodło się. Użyj tej opcji, aby "
 "wyłączyć sprawdzanie i uniknąć czekania na weryfikację."
 
-#: Library/Main/Strings.cs:287
+#: Library/Main/Strings.cs:323
 msgid "Skip restored file check"
 msgstr "Pomiń sprawdzanie przywróconego pliku"
 
-#: Library/Main/Strings.cs:288
+#: Library/Main/Strings.cs:324
 msgid ""
 "Duplicati will attempt to use data from source files to minimize the amount "
 "of downloaded data. Use this option to skip this optimization and only use "
@@ -3117,11 +3076,11 @@ msgstr ""
 " pobieranych danych. Użyj tej opcji, aby pominąć tę optymalizację i używać "
 "tylko danych zdalnych."
 
-#: Library/Main/Strings.cs:289
+#: Library/Main/Strings.cs:325
 msgid "Do not use local data"
 msgstr "Nie używaj danych lokalnych"
 
-#: Library/Main/Strings.cs:294
+#: Library/Main/Strings.cs:330
 msgid ""
 "Use this option to increase verification by checking the hash of blocks read"
 " from a volume before patching restored files with the data."
@@ -3129,11 +3088,11 @@ msgstr ""
 "Użyj tej opcji, aby zwiększyć weryfikację poprzez sprawdzenie skrótu bloków "
 "odczytanych z woluminu przed dodaniem danych do przywracanych plików."
 
-#: Library/Main/Strings.cs:295
+#: Library/Main/Strings.cs:331
 msgid "Check block hashes"
 msgstr "Sprawdź haszowane bloki"
 
-#: Library/Main/Strings.cs:298
+#: Library/Main/Strings.cs:334
 msgid ""
 "Use this option to build a searchable local database which only contains "
 "path information. This option is usable for quickly building a database to "
@@ -3147,15 +3106,11 @@ msgstr ""
 "Wynikową bazę danych można przeszukiwać, ale nie można jej używać do "
 "przywracania danych."
 
-#: Library/Main/Strings.cs:299
+#: Library/Main/Strings.cs:335
 msgid "Repair database with paths"
 msgstr "Napraw bazę danych ze ścieżkami"
 
-#: Library/Main/Strings.cs:303
-msgid "Force the locale setting"
-msgstr "Wymuś ustawienie regionalne"
-
-#: Library/Main/Strings.cs:304
+#: Library/Main/Strings.cs:342
 msgid ""
 "By default, dates are displayed in the calendar format, meaning \"Today\" or"
 " \"Last Thursday\". By setting this option, only the actual dates are "
@@ -3165,11 +3120,11 @@ msgstr ""
 "„Ostatni czwartek”. Po ustawieniu tej opcji wyświetlane są tylko rzeczywiste"
 " daty, na przykład „12 listopada 2018, 8:01”."
 
-#: Library/Main/Strings.cs:307
+#: Library/Main/Strings.cs:345
 msgid "Handle file communication with backend using threaded pipes"
 msgstr "Zarządzaj komunikacją plików z serwerem za pomocą wątków potokowych."
 
-#: Library/Main/Strings.cs:308
+#: Library/Main/Strings.cs:346
 msgid ""
 "Use this option to set the maximum number of threads used. Setting this "
 "value to zero or less will dynamically balance the number of active threads "
@@ -3179,22 +3134,22 @@ msgstr ""
 "tej wartości na zero lub mniej spowoduje dynamiczne zrównoważenie liczby "
 "aktywnych wątków w celu dopasowania do sprzętu."
 
-#: Library/Main/Strings.cs:309
+#: Library/Main/Strings.cs:347
 msgid "Limit number of concurrent threads"
 msgstr "Ogranicz liczbę jednoczesnych wątków"
 
-#: Library/Main/Strings.cs:310
+#: Library/Main/Strings.cs:348
 msgid ""
 "Use this option to set the number of processes that perform hashing of data."
 msgstr ""
 "Użyj tej opcji, aby ustawić liczbę procesów, które wykonują haszowanie "
 "danych."
 
-#: Library/Main/Strings.cs:311
+#: Library/Main/Strings.cs:349
 msgid "Specify the number of concurrent hashing processes"
 msgstr "Określanie liczby jednoczesnych procesów pobierania odcisków palców"
 
-#: Library/Main/Strings.cs:312
+#: Library/Main/Strings.cs:350
 msgid ""
 "Use this option to set the number of processes that perform compression of "
 "output data."
@@ -3202,11 +3157,11 @@ msgstr ""
 "Użyj tej opcji, aby ustawić liczbę procesów, które wykonują kompresję danych"
 " wyjściowych."
 
-#: Library/Main/Strings.cs:313
+#: Library/Main/Strings.cs:351
 msgid "Specify the number of concurrent compression processes"
 msgstr "Określ liczbę jednoczesnych procesów kompresji"
 
-#: Library/Main/Strings.cs:316
+#: Library/Main/Strings.cs:354
 msgid ""
 "If Duplicati detects that the previous backup did not complete, it will "
 "generate a filelist that is a merge of the last completed backup and the "
@@ -3217,11 +3172,11 @@ msgstr ""
 "zapasowej i zawartości przesłanej w niekompletnej sesji tworzenia kopii "
 "zapasowej."
 
-#: Library/Main/Strings.cs:323
+#: Library/Main/Strings.cs:361
 msgid "Allow removing all filesets"
 msgstr "Zezwól na usunięcie wszystkich zestawów plików"
 
-#: Library/Main/Strings.cs:324
+#: Library/Main/Strings.cs:362
 msgid ""
 "Some operations that manipulate the local database leave unused entries "
 "behind. These entries are not deleted from a hard drive until a VACUUM "
@@ -3237,11 +3192,11 @@ msgstr ""
 " danych. Ustawienie tego na true pozwoli Duplicati na wykonywanie operacji "
 "VACUUM według własnego uznania."
 
-#: Library/Main/Strings.cs:327
+#: Library/Main/Strings.cs:365
 msgid "Disable the read-ahead scanner"
 msgstr "Wyłącz skaner z wyprzedzeniem"
 
-#: Library/Main/Strings.cs:328
+#: Library/Main/Strings.cs:366
 msgid ""
 "In backups with a large number of filesets, the verification can take up a "
 "large part of the backup time. If you disable the checks, make sure you run "
@@ -3252,19 +3207,15 @@ msgstr ""
 "sprawdzanie, upewnij się, że uruchamiasz regularne polecenia sprawdzania, "
 "aby upewnić się, że wszystko działa zgodnie z oczekiwaniami."
 
-#: Library/Main/Strings.cs:329
+#: Library/Main/Strings.cs:367
 msgid "Disable filelist consistency checks"
 msgstr "Wyłącz sprawdzanie spójności listy plików"
 
-#: Library/Main/Strings.cs:331
-msgid "Disable the backup when on battery power"
-msgstr "Wyłącz kopię zapasową przy zasilaniu bateryjnym"
-
-#: Library/Main/Strings.cs:334
+#: Library/Main/Strings.cs:370
 msgid "Log file information level"
 msgstr "Poziom informacji o pliku dziennika"
 
-#: Library/Main/Strings.cs:335
+#: Library/Main/Strings.cs:371
 #, csharp-format
 msgid ""
 "This option accepts filters that removes or includes messages regardless of "
@@ -3280,11 +3231,11 @@ msgstr ""
 "regularne są obsługiwane w nawiasach klamrowych. Przykład: "
 "\"+Path*{0}+*Mail*{0}-[.*DNS]\""
 
-#: Library/Main/Strings.cs:340
+#: Library/Main/Strings.cs:376
 msgid "Console information level"
 msgstr "Poziom informacyjny konsoli"
 
-#: Library/Main/Strings.cs:351
+#: Library/Main/Strings.cs:389
 msgid ""
 "Use this option to set a filename, or list of filenames, that indicate "
 "exclusion of a folder which contains it. A common use would be to have a "
@@ -3296,11 +3247,11 @@ msgstr ""
 " posiadanie pliku o nazwie „.nobackup” i umieszczenie tego pliku w "
 "folderach, których nie należy tworzyć kopii zapasowej."
 
-#: Library/Main/Strings.cs:352
+#: Library/Main/Strings.cs:390
 msgid "List of filenames that exclude folders"
 msgstr "Lista nazw plików wykluczających foldery"
 
-#: Library/Main/Strings.cs:358
+#: Library/Main/Strings.cs:396
 #, csharp-format
 msgid ""
 "To improve performance of the backups, frequent database queries are not "
@@ -3313,7 +3264,7 @@ msgstr ""
 "wszystkie zapytania do bazy danych i pamiętaj, aby ustawić --{0}={2} lub "
 "--{1}={2}, aby raportować dodatkowe dane dziennika"
 
-#: Library/Main/Strings.cs:387
+#: Library/Main/Strings.cs:429
 msgid ""
 "Set the CPU intensity level to limit CPU resource utilization. A higher "
 "number translates into a higher utilization budget. E.g. 10 would mean no "
@@ -3324,11 +3275,11 @@ msgstr ""
 "Np. 10 oznacza brak ograniczeń. Wartość musi być liczbą całkowitą od 1 do "
 "10."
 
-#: Library/Main/Strings.cs:392
+#: Library/Main/Strings.cs:434
 msgid "Maximum cache size for restoring files"
 msgstr "Maksymalny rozmiar pamięci podręcznej do przywracania plików"
 
-#: Library/Main/Strings.cs:482
+#: Library/Main/Strings.cs:540
 #, csharp-format
 msgid ""
 "The cryptolibrary does not support re-usable transforms for the hash "
@@ -3337,12 +3288,12 @@ msgstr ""
 "Biblioteka kryptograficzna nie obsługuje przekształceń wielokrotnego użytku "
 "dla algorytmu mieszającego {0}"
 
-#: Library/Main/Strings.cs:483
+#: Library/Main/Strings.cs:541
 #, csharp-format
 msgid "The cryptolibrary does not support the hash algorithm {0}"
 msgstr "Biblioteka kryptograficzna nie obsługuje algorytmu hash {0}"
 
-#: Library/Main/Strings.cs:484
+#: Library/Main/Strings.cs:542
 msgid "The passphrase cannot be changed for an existing backup"
 msgstr ""
 "Hasło szyfrowania nie może być zmienione dla istniejącej kopii zapasowej"
@@ -3393,107 +3344,97 @@ msgstr ""
 msgid "Read passphrase from STDIN"
 msgstr "Odczyt hasła z STDIN"
 
-#: Library/Modules/Builtin/Strings.cs:46
-msgid ""
-"This module works internaly to parse source parameters to backup Hyper-V "
-"virtual machines"
-msgstr ""
-"Ten moduł działa wewnętrznie, analizując parametry źródła w celu tworzenia "
-"kopii zapasowych maszyn wirtualnych Hyper-V"
-
 #: Library/Modules/Builtin/Strings.cs:47
-msgid "Configure Hyper-V module"
-msgstr "Skonfiguruj moduł Hyper-V"
-
-#: Library/Modules/Builtin/Strings.cs:53
-msgid ""
-"This module works internaly to parse source parameters to backup Microsoft "
-"SQL Server databases"
-msgstr ""
-"Ten moduł działa wewnętrznie w celu przeanalizowania parametrów źródłowych w"
-" celu tworzenia kopii zapasowych baz danych programu Microsoft SQL Server"
-
-#: Library/Modules/Builtin/Strings.cs:54
-msgid "Configure Microsoft SQL Server module"
-msgstr "Konfigurowanie modułu programu Microsoft SQL Server"
-
-#: Library/Modules/Builtin/Strings.cs:112
 msgid "Run script"
 msgstr "Wykonaj skrypt"
 
-#: Library/Modules/Builtin/Strings.cs:114
+#: Library/Modules/Builtin/Strings.cs:49
 msgid "Run a script on exit"
 msgstr "Wykonaj skrypt na koniec"
 
-#: Library/Modules/Builtin/Strings.cs:117
+#: Library/Modules/Builtin/Strings.cs:52
 #, csharp-format
 msgid "The script \"{0}\" returned with exit code {1}"
 msgstr "Skrypt \"{0}\" zwrócił kod zakończenia {1}"
 
-#: Library/Modules/Builtin/Strings.cs:118
+#: Library/Modules/Builtin/Strings.cs:53
 #, csharp-format
 msgid "The script \"{0}\" returned with exit code {1}{2}"
 msgstr "Skrypt \"{0}\" zwrócił kod zakończenia {1}{2}"
 
-#: Library/Modules/Builtin/Strings.cs:120
+#: Library/Modules/Builtin/Strings.cs:55
 msgid "Run a required script on startup"
 msgstr "Wykonaj skrypt podczas startu"
 
-#: Library/Modules/Builtin/Strings.cs:123
+#: Library/Modules/Builtin/Strings.cs:58
 #, csharp-format
 msgid "Error while executing script \"{0}\": {1}"
 msgstr "Błąd podczas wykonywania skryptu \"{0}\": {1}"
 
-#: Library/Modules/Builtin/Strings.cs:124
+#: Library/Modules/Builtin/Strings.cs:59
 #, csharp-format
 msgid "Execution of the script \"{0}\" timed out"
 msgstr "Przekroczono limit czasu wykonania skryptu \"{0}\""
 
-#: Library/Modules/Builtin/Strings.cs:126
+#: Library/Modules/Builtin/Strings.cs:61
 msgid "Run a script on startup"
 msgstr "Uruchom skrypt podczas uruchamiania"
 
-#: Library/Modules/Builtin/Strings.cs:127
+#: Library/Modules/Builtin/Strings.cs:62
 #, csharp-format
 msgid "The script \"{0}\" reported error messages: {1}"
 msgstr "Skrypt \"{0}\" zgłosił komunikaty o błędach: {1}"
 
-#: Library/Modules/Builtin/Strings.cs:135
+#: Library/Modules/Builtin/Strings.cs:73
+#: Library/Modules/Builtin/Strings.cs:162
+#: Library/Modules/Builtin/Strings.cs:243
+#: Library/Modules/Builtin/Strings.cs:283 Library/Utility/Strings.cs:94
+msgid "Accept any server certificate"
+msgstr "Zaakceptuj dowolny certyfikat serwera"
+
+#: Library/Modules/Builtin/Strings.cs:75
+#: Library/Modules/Builtin/Strings.cs:164
+#: Library/Modules/Builtin/Strings.cs:245
+#: Library/Modules/Builtin/Strings.cs:285 Library/Utility/Strings.cs:96
+msgid "Optionally accept a known SSL certificate"
+msgstr "Opcjonalnie zaakceptuj znany certyfikat SSL"
+
+#: Library/Modules/Builtin/Strings.cs:78
 msgid "This module can send email after an operation completes"
 msgstr "Ten moduł może wysyłać wiadomości e-mail po zakończeniu operacji"
 
-#: Library/Modules/Builtin/Strings.cs:136
+#: Library/Modules/Builtin/Strings.cs:79
 msgid "Send mail"
 msgstr "Wyślij email"
 
-#: Library/Modules/Builtin/Strings.cs:147
+#: Library/Modules/Builtin/Strings.cs:93
 msgid "The message body"
 msgstr "Treść wiadomości"
 
-#: Library/Modules/Builtin/Strings.cs:149
+#: Library/Modules/Builtin/Strings.cs:97
 msgid "SMTP Password"
 msgstr "Hasło SMTP"
 
-#: Library/Modules/Builtin/Strings.cs:154
+#: Library/Modules/Builtin/Strings.cs:102
 msgid "Email recipient(s)"
 msgstr "Adresat(ci) wiadomości e-mail"
 
-#: Library/Modules/Builtin/Strings.cs:161
+#: Library/Modules/Builtin/Strings.cs:109
 msgid "Email sender"
 msgstr "Nadawca wiadomości e-mail"
 
-#: Library/Modules/Builtin/Strings.cs:164
-#: Library/Modules/Builtin/Strings.cs:204
-#: Library/Modules/Builtin/Strings.cs:238
-#: Library/Modules/Builtin/Strings.cs:267
+#: Library/Modules/Builtin/Strings.cs:112
+#: Library/Modules/Builtin/Strings.cs:155
+#: Library/Modules/Builtin/Strings.cs:198
+#: Library/Modules/Builtin/Strings.cs:233
 msgid "The messages to send"
 msgstr "Wiadomości do wysłania"
 
-#: Library/Modules/Builtin/Strings.cs:169
+#: Library/Modules/Builtin/Strings.cs:117
 msgid "SMTP Url"
 msgstr "SMTP Url"
 
-#: Library/Modules/Builtin/Strings.cs:170
+#: Library/Modules/Builtin/Strings.cs:118
 #, csharp-format
 msgid ""
 "This setting supplies the email subject. Values are replaced as described in"
@@ -3502,105 +3443,95 @@ msgstr ""
 "To ustawienie dostarcza temat wiadomości e-mail. Wartości są zastępowane "
 "zgodnie z opisem w opisie --{0}."
 
-#: Library/Modules/Builtin/Strings.cs:171
+#: Library/Modules/Builtin/Strings.cs:119
 msgid "The email subject"
 msgstr "Temat wiadomości"
 
-#: Library/Modules/Builtin/Strings.cs:173
+#: Library/Modules/Builtin/Strings.cs:121
 msgid "SMTP Username"
 msgstr "Nazwa użytkownika SMTP"
 
-#: Library/Modules/Builtin/Strings.cs:174
+#: Library/Modules/Builtin/Strings.cs:122
 #, csharp-format
 msgid "Whole SMTP communication: {0}"
 msgstr "Całość komunikacji SMTP: {0}"
 
-#: Library/Modules/Builtin/Strings.cs:175
+#: Library/Modules/Builtin/Strings.cs:123
 #, csharp-format
 msgid "Failed to send email with server: {0}, message: {1}, retrying with {2}"
 msgstr ""
 "Nie można wysłać wiadomości e-mail z serwera: {0}, wiadomość: {1}, "
 "ponawianie próby z {2}"
 
-#: Library/Modules/Builtin/Strings.cs:176
+#: Library/Modules/Builtin/Strings.cs:124
 #, csharp-format
 msgid "Email sent successfully using server: {0}"
 msgstr "E-mail wysłany pomyślnie za pomocą serwera: {0}"
 
-#: Library/Modules/Builtin/Strings.cs:184
+#: Library/Modules/Builtin/Strings.cs:132
 msgid ""
 "This module provides support for sending status reports via XMPP messages"
 msgstr ""
 "Ten moduł zapewnia obsługę wysyłania raportów o stanie za pośrednictwem "
 "komunikatów XMPP"
 
-#: Library/Modules/Builtin/Strings.cs:185
+#: Library/Modules/Builtin/Strings.cs:133
 msgid "XMPP report module"
 msgstr "Moduł raportowania XMPP"
 
-#: Library/Modules/Builtin/Strings.cs:187
+#: Library/Modules/Builtin/Strings.cs:135
 msgid "XMPP recipient email"
 msgstr "E-mail odbiorcy XMPP"
 
-#: Library/Modules/Builtin/Strings.cs:197
-#: Library/Modules/Builtin/Strings.cs:229
-#: Library/Modules/Builtin/Strings.cs:260
+#: Library/Modules/Builtin/Strings.cs:148
+#: Library/Modules/Builtin/Strings.cs:189
+#: Library/Modules/Builtin/Strings.cs:223
 msgid "The message template"
 msgstr "Szablon wiadomości"
 
-#: Library/Modules/Builtin/Strings.cs:199
+#: Library/Modules/Builtin/Strings.cs:150
 msgid "The XMPP username"
 msgstr "Nazwa użytkownika XMPP"
 
-#: Library/Modules/Builtin/Strings.cs:201
+#: Library/Modules/Builtin/Strings.cs:152
 msgid "The XMPP password"
 msgstr "Hasło XMPP"
 
-#: Library/Modules/Builtin/Strings.cs:206
-#: Library/Modules/Builtin/Strings.cs:240
-#: Library/Modules/Builtin/Strings.cs:269
+#: Library/Modules/Builtin/Strings.cs:157
+#: Library/Modules/Builtin/Strings.cs:200
+#: Library/Modules/Builtin/Strings.cs:235
 msgid "Send messages for all operations"
 msgstr "Wysyłaj wiadomości dla wszystkich operacji"
 
-#: Library/Modules/Builtin/Strings.cs:207
+#: Library/Modules/Builtin/Strings.cs:158
 msgid "Timeout occurred while logging in to jabber server"
 msgstr "Limit czasu upłynął podczas logowania do serwera Jabber"
 
-#: Library/Modules/Builtin/Strings.cs:247
+#: Library/Modules/Builtin/Strings.cs:207
 msgid ""
 "This module provides support for sending status reports via HTTP messages"
 msgstr ""
 "Ten moduł zapewnia obsługę wysyłania raportów o stanie za pośrednictwem "
 "wiadomości HTTP"
 
-#: Library/Modules/Builtin/Strings.cs:248
+#: Library/Modules/Builtin/Strings.cs:208
 msgid "HTTP report module"
 msgstr "Moduł raportów HTTP"
 
-#: Library/Modules/Builtin/Strings.cs:262
+#: Library/Modules/Builtin/Strings.cs:225
 msgid "The name of the parameter to send the message as"
 msgstr "Nazwa parametru, który ma wysłać wiadomość jako"
 
-#: Library/Modules/Builtin/Strings.cs:277
-#: Library/Modules/Builtin/Strings.cs:314 Library/Utility/Strings.cs:85
-msgid "Accept any server certificate"
-msgstr "Zaakceptuj dowolny certyfikat serwera"
-
-#: Library/Modules/Builtin/Strings.cs:279
-#: Library/Modules/Builtin/Strings.cs:316 Library/Utility/Strings.cs:87
-msgid "Optionally accept a known SSL certificate"
-msgstr "Opcjonalnie zaakceptuj znany certyfikat SSL"
-
-#: Library/Modules/Builtin/Strings.cs:290
+#: Library/Modules/Builtin/Strings.cs:256
 #, csharp-format
 msgid "Failed to send message: {0}"
 msgstr "Nie udało się wysłać wiadomości: {0}"
 
-#: Library/Modules/Builtin/Strings.cs:294
+#: Library/Modules/Builtin/Strings.cs:260
 msgid "Log message filter"
 msgstr "Filtr komunikatów dziennika"
 
-#: Library/Modules/Builtin/Strings.cs:295
+#: Library/Modules/Builtin/Strings.cs:261
 msgid ""
 "Use this option to set the maximum number of log lines to include in the "
 "report. Zero or negative values means unlimited."
@@ -3688,33 +3619,33 @@ msgstr ""
 "Ciąg {0} nie reprezentuje znanej nazwy grupy filtrów. Prawidłowe wartości "
 "to: {1}"
 
-#: Library/Utility/Strings.cs:109
+#: Library/Utility/Strings.cs:118
 msgid "Alternate OAuth URL"
 msgstr "Alternatywny adres URL OAuth"
 
-#: Library/Utility/Strings.cs:118
+#: Library/Utility/Strings.cs:127
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid integer"
 msgstr ""
 "Wartość \"{1}\" podana do --{0} nie reprezentuje prawidłowej liczby "
 "całkowitej"
 
-#: Library/Utility/Strings.cs:119
+#: Library/Utility/Strings.cs:128
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid path"
 msgstr "Wartość \"{1}\" podana do --{0} nie reprezentuje prawidłowej ścieżki"
 
-#: Library/Utility/Strings.cs:120
+#: Library/Utility/Strings.cs:129
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid size"
 msgstr "Wartość \"{1}\" podana do --{0} nie reprezentuje prawidłowego rozmiaru"
 
-#: Library/Utility/Strings.cs:121
+#: Library/Utility/Strings.cs:130
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid time"
 msgstr "Wartość \"{1}\" podana do --{0} nie reprezentuje prawidłowego czasu"
 
-#: Library/Utility/Strings.cs:122
+#: Library/Utility/Strings.cs:131
 #, csharp-format
 msgid ""
 "The size \"{1}\" supplied to --{0} does not have a multiplier (b, kb, mb, "
@@ -3809,53 +3740,53 @@ msgstr ""
 msgid "Command not supported: {0}"
 msgstr "Polecenie nieobsługiwane: {0}"
 
-#: CommandLine/CLI/Strings.cs:32
+#: CommandLine/CLI/Strings.cs:33
 msgid "The following filesets would be deleted:"
 msgstr "Następujące zestawy plików zostaną usunięte:"
 
-#: CommandLine/CLI/Strings.cs:33
+#: CommandLine/CLI/Strings.cs:34
 msgid "These filesets were deleted:"
 msgstr "Te zestawy plików zostały usunięte:"
 
-#: CommandLine/CLI/Strings.cs:34
+#: CommandLine/CLI/Strings.cs:35
 msgid "Supported backends:"
 msgstr "Wspierane backendy:"
 
-#: CommandLine/CLI/Strings.cs:35
+#: CommandLine/CLI/Strings.cs:36
 msgid "Supported compression modules:"
 msgstr "Obsługiwane moduły kompresji:"
 
-#: CommandLine/CLI/Strings.cs:36
+#: CommandLine/CLI/Strings.cs:37
 msgid "Supported encryption modules:"
 msgstr "Obsługiwane moduły szyfrujące:"
 
-#: CommandLine/CLI/Strings.cs:38
+#: CommandLine/CLI/Strings.cs:39
 msgid "Supported options:"
 msgstr "Wspierane opcje:"
 
-#: CommandLine/CLI/Strings.cs:41
+#: CommandLine/CLI/Strings.cs:42
 msgid "Supported generic modules:"
 msgstr "Obsługiwane moduły ogólne:"
 
-#: CommandLine/CLI/Strings.cs:47
+#: CommandLine/CLI/Strings.cs:48
 #, csharp-format
 msgid "An error occured: {0}"
 msgstr "Wystąpił błąd: {0}"
 
-#: CommandLine/CLI/Strings.cs:48
+#: CommandLine/CLI/Strings.cs:49
 #, csharp-format
 msgid "The inner error message is: {0}"
 msgstr "Komunikat o wewnętrznym błędzie: {0}"
 
-#: CommandLine/CLI/Strings.cs:50
+#: CommandLine/CLI/Strings.cs:51
 msgid "Include files"
 msgstr "Dołącz pliki"
 
-#: CommandLine/CLI/Strings.cs:52
+#: CommandLine/CLI/Strings.cs:53
 msgid "Exclude files"
 msgstr "Wyklucz pliki"
 
-#: CommandLine/CLI/Strings.cs:53
+#: CommandLine/CLI/Strings.cs:54
 msgid ""
 "If this option is used with a backup operation, it is interpreted as a list "
 "of files to add to the filesets. When used with list or restore, it will "
@@ -3866,11 +3797,11 @@ msgstr ""
 "użycia z listą lub przywracaniem wyświetli lub przywróci pliki kontrolne "
 "zamiast zwykłych plików."
 
-#: CommandLine/CLI/Strings.cs:54
+#: CommandLine/CLI/Strings.cs:55
 msgid "Use control files"
 msgstr "Używaj plików kontrolnych"
 
-#: CommandLine/CLI/Strings.cs:55
+#: CommandLine/CLI/Strings.cs:56
 msgid ""
 "If this option is set, progress reports and other messages that would "
 "normally go to the console will be redirected to the log."
@@ -3878,15 +3809,15 @@ msgstr ""
 "Jeśli ta opcja jest włączona, status postępu i inne komunikaty, które "
 "normalnie wyświetlane są na konsoli będą przekierowane do logu."
 
-#: CommandLine/CLI/Strings.cs:56
+#: CommandLine/CLI/Strings.cs:57
 msgid "Disable console output"
 msgstr "Dezaktywuj wyjście na konsoli"
 
-#: CommandLine/CLI/Strings.cs:59
+#: CommandLine/CLI/Strings.cs:60
 msgid "Toggle automatic updates"
 msgstr "Przełącz automatyczne aktualizacje"
 
-#: CommandLine/CLI/Strings.cs:60
+#: CommandLine/CLI/Strings.cs:61
 msgid ""
 "Set this option if you prefer to have the commandline version automatically "
 "update"
@@ -3894,7 +3825,7 @@ msgstr ""
 "Włącz tę opcję jeśli chcesz mieć automatyczne aktualizacje wersji wiersza "
 "poleceń"
 
-#: CommandLine/CLI/Strings.cs:94
+#: CommandLine/CLI/Strings.cs:97
 #, csharp-format
 msgid "This link may provide additional information: {0}"
 msgstr "Ten link może dostarczyć dodatkowych informacji: {0}"

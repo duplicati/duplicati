@@ -3,13 +3,14 @@
 # M D, 2026
 # Jakub Loucký <jakub.loucky@outlook.cz>, 2026
 # Filip Maleček, 2026
-# Pavel Borecki <pavel.borecki@gmail.com>, 2026
 # J Nezbeda, 2026
+# Marek Paraniak <mparaniak@gmail.com>, 2026
+# Pavel Borecki <pavel.borecki@gmail.com>, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: J Nezbeda, 2026\n"
+"Last-Translator: Pavel Borecki <pavel.borecki@gmail.com>, 2026\n"
 "Language-Team: Czech (Czech Republic) (https://app.transifex.com/duplicati/teams/67655/cs_CZ/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -36,18 +37,50 @@ msgstr "<i class=\"fa fa-check\"></i> Upravit jako text"
 msgid "<i class=\"fa\"></i> Edit as text"
 msgstr "<i class=\"fa\"></i> Upravit jako text"
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: templates/addoredit.html:310
+msgid ""
+"<p ng-show=\"(parseSizeString(Options['dblock-size']) &gt; 1024 * 1024 * 1024 * 2) || (parseSizeString(Options['dblock-size']) &lt; 1024 * 1024 * 5)\" class=\"warning\" translate>\n"
+"                            The chosen size is outside the recommended range. This may cause performance issues, excessively large temporary files or other problems.\n"
+"                        </p>\n"
+"                        The backups will be split up into multiple files called volumes. Here you can set the maximum size of the individual volume files. <external-link link=\"'https://forum.duplicati.com/t/choosing-sizes-in-duplicati/17683'\">See this page for more information.</external-link>"
+msgstr ""
+"<p ng-show=\"(parseSizeString(Options['dblock-size']) &gt; 1024 * 1024 * 1024 * 2) || (parseSizeString(Options['dblock-size']) &lt; 1024 * 1024 * 5)\" class=\"warning\" translate>\n"
+"                            Zvolená velikost je mimo doporučený rozsah. To může způsobit problémy s výkonem, vznik nadměrně velkých dočasných souborů nebo jiné potíže.\n"
+"                        </p>\n"
+"                        Zálohy budou rozděleny do několika souborů, kterým se říká svazky (volumes). Zde můžete nastavit maximální velikost jednotlivých souborů svazků.<external-link link=\"'https://forum.duplicati.com/t/choosing-sizes-in-duplicati/17683'\">Další informace naleznete na této stránce.</external-link>"
+
+#: index.html:289
+msgid ""
+"<p>Connection to server was rejected due to invalid authentication.</p>\n"
+"                <p>Log in again, or re-open the page from the TrayIcon (if applicable)</p>"
+msgstr ""
+"<p>Připojení k serveru bylo odmítnuto kvůli neplatnému ověření.</p>\n"
+"                <p>Přihlaste se znovu nebo znovu otevřete stránku prostřednictvím ikony v oznamovací oblasti (je-li k dispozici).</p>"
+
+#: templates/backends/filejump.html:30
+msgid ""
+"<span ng-show=\"!$parent.UsernamePasswordAuth\" translate>Use username and password authentication</span>\n"
+"        <span ng-show=\"$parent.UsernamePasswordAuth\" translate>Use API token authentication (recommended)</span>"
+msgstr ""
+"<span ng-show=\"!$parent.UsernamePasswordAuth\" translate>Použijte ověření pomocí uživatelského jména a hesla</span>\n"
+"        <span ng-show=\"$parent.UsernamePasswordAuth\" translate>Použijte ověřování pomocí API tokenu (doporučeno)</span>"
+
+#: scripts/services/EditUriBuiltins.js:1069
+msgid "API Token"
+msgstr "API Token"
+
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "Klíč k aplikačnímu programovému rozhraní (API)"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "Přístupový identifikátor ke službě AWS"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "Přístupový klíč ke službě AWS"
@@ -56,7 +89,7 @@ msgstr "Přístupový klíč ke službě AWS"
 msgid "AWS IAM Policy"
 msgstr "Zásady IAM služby AWS"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "O aplikaci"
 
@@ -64,13 +97,17 @@ msgstr "O aplikaci"
 msgid "About {{appname}}"
 msgstr "O aplikaci {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Přístupový klíč"
 
 #: templates/backends/e2.html:2
 msgid "Access Key ID"
 msgstr "ID přístupového klíče"
+
+#: templates/backends/e2.html:6
+msgid "Access Key Secret"
+msgstr "Tajný přístupový klíč"
 
 #: scripts/services/AppUtils.js:76
 msgid "Access denied"
@@ -88,7 +125,7 @@ msgstr "Přístupový klíč"
 msgid "Access to user interface"
 msgstr "Přístup k uživatelskému rozhraní"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Název účtu"
@@ -97,7 +134,7 @@ msgstr "Název účtu"
 msgid "Add a new backup"
 msgstr "Přidat novou zálohu"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Přidat popis umístění přímo"
 
@@ -105,15 +142,15 @@ msgstr "Přidat popis umístění přímo"
 msgid "Add advanced option"
 msgstr "Přidat pokročilou volbu"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Přidat zálohu"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Přidat filtr"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Přidat popis umístění"
 
@@ -121,8 +158,8 @@ msgstr "Přidat popis umístění"
 msgid "Added"
 msgstr "Přidáno"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "Přizpůsobit název „nádoby“ (bucket)?"
 
@@ -130,7 +167,7 @@ msgstr "Přizpůsobit název „nádoby“ (bucket)?"
 msgid "Advanced Options"
 msgstr "Pokročilé volby"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Pokročilé volby"
@@ -139,11 +176,19 @@ msgstr "Pokročilé volby"
 msgid "Advanced:"
 msgstr "Pokročilé:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: templates/backends/aliyunoss.html:4
+msgid "Aliyun OSS Endpoint"
+msgstr "Aliyun OSS Endpoint"
+
+#: templates/backends/aliyunoss.html:35
+msgid "Aliyun OSS documents and resources"
+msgstr "Dokumentace a zdroje pro Aliyun OSS"
+
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Všechny Hyper-V stroje"
 
-#: scripts/directives/sourceFolderPicker.js:319
+#: scripts/directives/sourceFolderPicker.js:327
 msgid "All Microsoft SQL Servers"
 msgstr "Všechny Microsoft SQL servery"
 
@@ -162,7 +207,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Umožnit přístup na dálku (vyžaduje restart)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "Dny, ve které je přístup umožněn"
 
@@ -182,7 +227,7 @@ msgstr ""
 "V novém umístění byl nalezen už existující soubor\n"
 "Opravdu chcete nasměrovat databázi do existujícího souboru?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -202,12 +247,16 @@ msgstr "Anonymní hlášení o použití"
 msgid "Applications"
 msgstr "Aplikace"
 
+#: scripts/controllers/SystemSettingsController.js:194
+msgid "Are you sure you want to delete the remote control registration?"
+msgstr "Opravdu chcete smazat registraci vzdáleného ovládání?"
+
 #: templates/export.html:8
 msgid "As Command-line"
 msgstr "Jako příkazový řádek"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -217,7 +266,11 @@ msgstr "Jako příkazový řádek"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: templates/backends/smb.html:34
+msgid "Authentication Domain"
+msgstr "Autentizační doména"
+
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Způsob autentizace"
 
@@ -237,9 +290,13 @@ msgstr "Ověřovací heslo"
 msgid "Authentication username"
 msgstr "Ověřovací uživatelské jméno"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Automaticky vytvořená heslová fráze"
+
+#: templates/addoredit.html:256
+msgid "Automatically run backups"
+msgstr "Automaticky provádět zálohy"
 
 #: templates/backends/b2.html:12
 msgid "B2 Application ID"
@@ -249,7 +306,7 @@ msgstr "B2 Aplikační ID"
 msgid "B2 Application Key"
 msgstr "Aplikační klíč ke službě B2"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "Identifikátor účtu u cloudového úložiště B2"
 
@@ -257,32 +314,47 @@ msgstr "Identifikátor účtu u cloudového úložiště B2"
 msgid "B2 Cloud Storage Application ID"
 msgstr "Aplikační klíč ke cloudovému úložišti B2"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "Aplikační klíč ke cloudovému úložišti B2"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Zpět"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "Moduly podpůrných vrstev (backend):"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Záloha dokončena!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Cíl zálohy"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:134
+msgid ""
+"Backup is encrypted but no passphrase is available. Type a passphrase below "
+"to use for restoring your files, or, in case of GPG encryption, leave blank "
+"to let gpg retrieve the passphrase by invoking your system's keychain."
+msgstr ""
+"Záloha je šifrovaná, ale není k dispozici žádné heslo. Zadejte níže heslo, "
+"které bude použito k obnovení vašich souborů; v případě šifrování pomocí GPG"
+" můžete pole ponechat prázdné – nástroj GPG si v takovém případě heslo "
+"vyžádá ze systémové klíčenky."
+
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Umístění zálohy"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Doba uchovávání záloh"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Záloha:"
 
@@ -294,7 +366,7 @@ msgstr "Vývojová testovací (beta)"
 msgid "Broken access"
 msgstr "Nefunkční přístup"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Procházet"
 
@@ -306,14 +378,14 @@ msgstr "Výchozí nastavení webového prohlížeče"
 msgid "Bucket create location"
 msgstr "Umístění ve kterém „nádobu“ (bucket) vytvořit"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -322,19 +394,39 @@ msgstr "Umístění ve kterém „nádobu“ (bucket) vytvořit"
 msgid "Bucket name"
 msgstr "Název „nádoby“ (bucket)"
 
+#: scripts/services/EditUriBuiltins.js:1336
+msgid ""
+"Bucket name can only be between 3 and 63 characters long and contain only "
+"lower-case characters, numbers, periods and dashes"
+msgstr ""
+"Název bucketu může mít délku pouze 3 až 63 znaků a smí obsahovat pouze malá "
+"písmena, číslice, tečky a pomlčky."
+
+#: templates/backends/s3.html:29
+msgid "Bucket region"
+msgstr "Oblast bucketu"
+
+#: templates/backends/cos.html:21
+msgid "Bucket region ap-guangzhou"
+msgstr "Bucket region ap-guangzhou"
+
 #: templates/backends/gcs.html:26
 msgid "Bucket storage class"
 msgstr "Třída úložiště nesoucí „nádobu“ (bucket)"
 
-#: scripts/services/ServerStatus.js:52
+#: templates/backends/cos.html:26
+msgid "Bucket, format: BucketName-APPID"
+msgstr "Bucket, format: BucketName-APPID"
+
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "Vytváření seznamu souborů k obnovení…"
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "Vytváření částečné dočasné databáze…"
 
-#: templates/restore.html:59
+#: templates/restore.html:57
 msgid "Busy …"
 msgstr "Zaneprázdněný..."
 
@@ -362,6 +454,22 @@ msgstr ""
 "zadání hesla. Pokud upřednostňujete zadávání hesla i při přístupu k "
 "uživatelskému rozhraní z ikony v oznamovací oblasti, zapněte tuto volbu."
 
+#: templates/backends/cos.html:2
+msgid "COS App ID"
+msgstr "COS App ID"
+
+#: templates/backends/cos.html:32
+msgid "COS Path or subfolder in the bucket"
+msgstr "COS Cesta nebo podsložka v bucketu"
+
+#: templates/backends/cos.html:8
+msgid "COS Secret ID"
+msgstr "COS Secret ID"
+
+#: templates/backends/cos.html:14
+msgid "COS Secret Key"
+msgstr "COS  Tajný klíč"
+
 #: scripts/services/AppUtils.js:206
 msgid "Cache Files"
 msgstr "Soubory mezipaměti"
@@ -370,26 +478,26 @@ msgstr "Soubory mezipaměti"
 msgid "Canary"
 msgstr "Kanárek"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -399,13 +507,26 @@ msgstr "Storno"
 msgid "Cancel registration"
 msgstr "Zrušit registraci"
 
-#: scripts/directives/sourceFolderPicker.js:460
+#: scripts/directives/sourceFolderPicker.js:469
 msgid "Cannot include \"{{text}}\""
 msgstr "Nelze zahrnout „{{text}}“"
 
 #: scripts/controllers/LocalDatabaseController.js:103
 msgid "Cannot move to existing file"
 msgstr "Nelze přesunout do existujícího souboru"
+
+#: scripts/services/AppUtils.js:348
+msgid "Cannot specify filter include or excludes in extra options"
+msgstr ""
+"V doplňkových možnostech nelze zadat filtry pro zahrnutí nebo vyloučení"
+
+#: templates/settings.html:8
+msgid "Change server passphrase"
+msgstr "Změnit přístupové heslo serveru"
+
+#: scripts/controllers/AppController.js:222
+msgid "Change server password"
+msgstr "Změnit heslo k serveru"
 
 #: templates/about.html:5
 msgid "Changelog"
@@ -437,13 +558,33 @@ msgstr "Pro začátek vyberte typ úložiště"
 msgid "Click the AuthID link to create an AuthID"
 msgstr "AuthID vytvoříte kliknutím na odkaz AuthID"
 
-#: index.html:148 index.html:199
+#: templates/backends/filejump.html:10
+msgid "Click the Filejump API token link to set up an API token"
+msgstr "Click the Filejump API token link to set up an API token"
+
+#: index.html:139 index.html:190
 msgid "Click to set throttle options"
 msgstr "Kliknutím nastavte předvolby přiškrcování"
 
 #: templates/backends/s3.html:78
 msgid "Client library to use"
 msgstr "Používaná klientská knihovna"
+
+#: templates/backends/cos.html:10
+msgid "Cloud API Secret ID"
+msgstr "Tajné ID cloudového API"
+
+#: templates/backends/cos.html:16
+msgid "Cloud API Secret Key"
+msgstr "Tajný klíč Cloud API"
+
+#: templates/commandline.html:8
+msgid "Command"
+msgstr "Příkaz"
+
+#: templates/commandline.html:18
+msgid "Commandline arguments"
+msgstr "Argumenty příkazového řádku"
 
 #: templates/home.html:69
 msgid "Commandline …"
@@ -457,7 +598,7 @@ msgstr "Fáze zkompaktňování"
 msgid "Compact now"
 msgstr "Zkompaktnit nyní"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "Zkompaktňování dat na protějšku…"
 
@@ -465,15 +606,19 @@ msgstr "Zkompaktňování dat na protějšku…"
 msgid "Complete log"
 msgstr "Úplný záznam událostí"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "Dokončování zálohy…"
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "Dokončování předchozí zálohy…"
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "Komprimační moduly:"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Počítač"
 
@@ -499,11 +644,15 @@ msgstr "Potvrzení smazání"
 msgid "Confirm encryption passphrase"
 msgstr "Potvrzení zadání šifrovací heslové fráze"
 
+#: templates/changepassword.html:14 templates/settings.html:15
+msgid "Confirm new password"
+msgstr "Potvrdit nové heslo"
+
 #: templates/export.html:29
 msgid "Confirm passphrase"
 msgstr "Zopakování zadání heslové fráze"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Vyžadováno potvrzení"
 
@@ -511,15 +660,23 @@ msgstr "Vyžadováno potvrzení"
 msgid "Connect"
 msgstr "Připojit"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Připojit nyní"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "Připojování k serveru…"
 
-#: index.html:297
+#: templates/commandline.html:48
+msgid "Connecting to task …"
+msgstr "Připojování k úloze …"
+
+#: index.html:304
+msgid "Connecting …"
+msgstr "Připojování …"
+
+#: index.html:288
 msgid "Connection lost"
 msgstr "Spojení ztraceno"
 
@@ -528,7 +685,7 @@ msgstr "Spojení ztraceno"
 msgid "Connection worked!"
 msgstr "Spojení funguje!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Název kontejneru"
@@ -537,11 +694,11 @@ msgstr "Název kontejneru"
 msgid "Container region"
 msgstr "Region umístění kontejneru"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Pokračovat"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Pokračovat bez šifrování"
 
@@ -553,7 +710,7 @@ msgstr "Zkopírováno!"
 msgid "Copy"
 msgstr "Kopírovat"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Zkopírovat URL adresu cíle do schránky"
 
@@ -566,7 +723,11 @@ msgstr "Zkopírovat URL"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Kopie se nezdařila. Zkopírujte URL adresu ručně"
 
-#: scripts/services/AppUtils.js:741
+#: templates/backup-result/box.html:41
+msgid "Copy log"
+msgstr "Kopírovat záznam"
+
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Základní volby"
 
@@ -577,6 +738,14 @@ msgstr "Počítání ({{files}} souborů nalezeno, {{size}})"
 #: templates/settings.html:170
 msgid "Crashes only"
 msgstr "Pouze pády"
+
+#: templates/home.html:11
+msgid "Create Order"
+msgstr "Vytvořit objednávku"
+
+#: templates/home.html:21
+msgid "Create Order (descending)"
+msgstr "Vytvořit pořadí (sestupné)"
 
 #: templates/home.html:75
 msgid "Create bug report …"
@@ -590,7 +759,7 @@ msgstr "Vytvořit složku?"
 msgid "Created new limited user"
 msgstr "Vytvořen nový uživatelský účet s omezenými oprávněními"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "Vytvořit hlášení chyby…"
 
@@ -598,11 +767,11 @@ msgstr "Vytvořit hlášení chyby…"
 msgid "Creating new user with limited access …"
 msgstr "Vytváření nového uživatele s omezeným přístupem…"
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "Vytváření cílových složek…"
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "Vytváření dočasné zálohy…"
 
@@ -610,11 +779,11 @@ msgstr "Vytváření dočasné zálohy…"
 msgid "Creating user …"
 msgstr "Vytváření uživatele..."
 
-#: templates/home.html:113
+#: templates/home.html:115
 msgid "Current action:"
 msgstr "Stávající akce:"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Stávající soubor:"
 
@@ -626,7 +795,7 @@ msgstr "Stávající verze je {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Vlastní S3 koncový bod"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Vlastní satelit"
 
@@ -638,19 +807,43 @@ msgstr "Vlastní satelit ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "Vlastní ověřovací URL adresa"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Uživatelem určená doba uchovávání záloh"
+
+#: templates/backends/s3.html:55
+msgid "Custom bucket storage class"
+msgstr "Vlastní třída úložiště pro kbelík"
+
+#: templates/backends/gcs.html:18
+msgid "Custom location"
+msgstr "Vlastní umístění"
 
 #: templates/backends/s3.html:39
 msgid "Custom region for creating buckets"
 msgstr "Vlastní region pro vytváření „nádob“ (bucket)"
 
+#: templates/backends/s3.html:34
+msgid "Custom region value"
+msgstr "Vlastní hodnota oblasti"
+
+#: templates/backends/openstack.html:10 templates/backends/s3.html:12
+msgid "Custom server url"
+msgstr "Vlastní URL serveru"
+
+#: templates/backends/gcs.html:29 templates/backends/s3.html:50
+msgid "Custom storage class"
+msgstr "Vlastní třída úložiště"
+
+#: templates/advancedoptionseditor.html:43
+msgid "DEPRECATED: {{getDeprecationMessage(item)}}"
+msgstr "ZASTARALÉ:{{getDeprecationMessage(item)}}"
+
 #: templates/home.html:66
 msgid "Database …"
 msgstr "Databáze…"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Dnů"
 
@@ -670,6 +863,10 @@ msgstr "Ve výchozím stavu vynecháno"
 msgid "Default options"
 msgstr "Výchozí volby"
 
+#: templates/advancedoptionseditor.html:44
+msgid "Default value: \"{{getDefaultValue(item)}}\""
+msgstr "Výchozí hodnota: \"{{getDefaultValue(item)}}\""
+
 #: scripts/controllers/DeleteController.js:67 templates/localdatabase.html:16
 msgid "Delete"
 msgstr "Smazat"
@@ -682,13 +879,17 @@ msgstr "Fáze mazání (staré verze zálohy)"
 msgid "Delete backup"
 msgstr "Smazat zálohu"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Smazat zálohy starší než"
 
 #: templates/delete.html:13
 msgid "Delete local database"
 msgstr "Smazat místní databázi"
+
+#: templates/settings.html:68
+msgid "Delete remote control setup"
+msgstr "Odstranit dálkové ovládání"
 
 #: templates/delete.html:38 templates/delete.html:47
 msgid "Delete remote files"
@@ -718,15 +919,15 @@ msgstr "Smazané verze"
 msgid "Deleted files"
 msgstr "Smazané soubory"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "Mazání souborů na protějšku…"
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "Mazání nepotřebných souborů…"
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Popis (volitelné)"
 
@@ -738,11 +939,19 @@ msgstr "Popis:"
 msgid "Desktop"
 msgstr "Osobní počítač"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Cíl"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/home.html:12
+msgid "Destination Type"
+msgstr "Typ cíle"
+
+#: templates/home.html:22
+msgid "Destination Type (descending)"
+msgstr "Typ cíle (sestupně)"
+
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -754,6 +963,22 @@ msgstr "Cílové umístění"
 msgid "Destination size"
 msgstr "Velikost v cíli"
 
+#: templates/home.html:28
+msgid "Destination size (descending)"
+msgstr "Velikost cíle (sestupně)"
+
+#: templates/backends/smb.html:8
+msgid "Direct TCP"
+msgstr "Přímé TCP"
+
+#: templates/restorewizard.html:9
+msgid "Direct restore from backup files …"
+msgstr "Přímá obnova ze záložních souborů …"
+
+#: templates/backends/idrive.html:3
+msgid "Directory path"
+msgstr "Cesta k adresáři"
+
 #: templates/settings.html:60
 msgid "Disable remote control"
 msgstr "Zakázat vzdálené ovládání"
@@ -762,12 +987,12 @@ msgstr "Zakázat vzdálené ovládání"
 msgid "Disabled"
 msgstr "Vypnuto"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "Zavřít"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "Zavřít vše"
 
@@ -795,8 +1020,8 @@ msgstr "Doménové jméno"
 msgid "Done"
 msgstr "Hotovo"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "Stáhnout"
 
@@ -804,11 +1029,11 @@ msgstr "Stáhnout"
 msgid "Downloaded files"
 msgstr "Stažené soubory"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "Stahování souborů…"
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "Stahování aktualizace…"
 
@@ -816,13 +1041,23 @@ msgstr "Stahování aktualizace…"
 msgid "Duplicate option {{opt}}"
 msgstr "Volba duplikace {{opt}}"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "Webové stránky projektu Duplicati"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "Diskuzní fórum o Duplicati"
+
+#: scripts/controllers/AppController.js:212
+msgid ""
+"Duplicati needs to be secured with a passphrase and a random passphrase has been generated for you.\n"
+"If you open Duplicati from the tray icon, you do not need a passphrase, but if you plan to open it from another location you need to set a passphrase you know.\n"
+"Do you want to set a passphrase now?"
+msgstr ""
+"Aplikaci Duplicati je třeba zabezpečit přístupovým heslem; pro tento účel bylo vygenerováno náhodné heslo.\n"
+"Pokud Duplicati otevíráte přes ikonu v oznamovací oblasti (systémové liště), heslo zadávat nemusíte. Pokud jej však hodláte otevírat jiným způsobem, je nutné nastavit heslo, které musíte znát.\n"
+"Chcete heslo nastavit nyní?"
 
 #: templates/settings.html:93
 msgid ""
@@ -844,6 +1079,10 @@ msgstr ""
 msgid "Duration"
 msgstr "Doba trvání"
 
+#: templates/home.html:29
+msgid "Duration (descending)"
+msgstr "Doba trvání (sestupně)"
+
 #: templates/delete.html:15
 msgid ""
 "Each backup has a local database associated with it, which stores information about the remote backup on the local machine.\n"
@@ -854,12 +1093,23 @@ msgstr ""
 "            Při mazání zálohy je také možné smazat lokální databázi aniž by tím byla postižena schopnost obnovovat vzdálené soubory.\n"
 "            Pokud používáte místní databáze pro zálohy z příkazového řádku, měli byste databázi ponechat."
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/localdatabase.html:5
+msgid ""
+"Each backup has a local database associated with it, which stores "
+"information about the remote backup on the local machine. This makes it "
+"faster to perform many operations, and reduces the amount of data that needs"
+" to be downloaded for each operation."
+msgstr ""
+"Ke každé záloze je přiřazena lokální databáze, která na místním počítači "
+"uchovává informace o vzdálené záloze. Díky tomu lze řadu operací provádět "
+"rychleji a snižuje se objem dat, která je nutné pro každou operaci stáhnout."
+
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "Upravit jako seznam"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "Upravit jako text"
@@ -880,24 +1130,20 @@ msgstr "Povolit vzdálené ovládání"
 msgid "Encrypt file"
 msgstr "Zašifrovat soubor"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "Šifrování"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "Šifrování změněno"
 
-#: templates/about.html:68
-msgid ""
-"Encryption modules: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.EncryptionModules\">{{item.Key}} </p>"
-msgstr ""
-"Šifrovací moduly: <p style=\"display: inline\" ng-repeat=\"item in "
-"sysinfo.EncryptionModules\">{{item.Key}} </p>"
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "Šifrovací moduly:"
 
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "Šifrovací heslová fráze"
@@ -926,7 +1172,7 @@ msgstr "Zadejte URL adresu"
 msgid "Enter a backup destination URL:"
 msgstr "Zadejte vzdálenou URL pro zálohy:"
 
-#: templates/addoredit.html:341
+#: templates/addoredit.html:339
 msgid ""
 "Enter a retention strategy manually. Placeholders are D/W/Y for "
 "days/weeks/years and U for unlimited. The syntax is: 7D:1D,4W:1W,36M:1M. "
@@ -940,6 +1186,10 @@ msgstr ""
 " týdne po dobu příštích 4 týdnů a jedna z každého měsíce po dobu příštích 36"
 " měsíců. Je možné zapsat také jako 1W:1D,1M:1W,3Y:1M."
 
+#: templates/commandline.html:14
+msgid "Enter a url, or click the &quot;Target URL &gt;&quot; link"
+msgstr "Zadejte URL nebo klikněte na odkaz „Cílová URL >“"
+
 #: templates/restoredirect.html:61
 msgid "Enter backup passphrase, if any"
 msgstr "Zadejte záložní heslovou frázi, pokud existuje"
@@ -952,11 +1202,26 @@ msgstr "Zadejte podrobnosti nastavení"
 msgid "Enter encryption passphrase"
 msgstr "Zadejte šifrovací heslovou frázi"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "Sem zadejte výraz"
 
-#: templates/restore.html:90
+#: templates/commandline.html:19
+msgid "Enter one argument per line without quotes, e.g. *.txt"
+msgstr "Zadejte jeden argument na řádek, bez uvozovek, např. *.txt"
+
+#: templates/commandline.html:26
+msgid ""
+"Enter one option per line in command-line format, e.g. --dblock-size=100MB"
+msgstr ""
+"Zadejte jednu volbu na řádek ve formátu příkazového řádku, např. --dblock-"
+"size=100MB"
+
+#: scripts/services/AppUtils.js:128
+msgid "Enter one option per line in command-line format, e.g. {0}"
+msgstr "Zadejte jednu volbu na řádek ve formátu příkazového řádku, např. {0}"
+
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "Zadejte popis cílového umístění "
 
@@ -972,25 +1237,26 @@ msgstr "Zadejte popis cílového umístění "
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "Chyba"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "Chyba!"
 
@@ -1002,7 +1268,7 @@ msgstr "Chyby a pády"
 msgid "Examined"
 msgstr "Prozkoumáno"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "Vynechat"
 
@@ -1078,7 +1344,7 @@ msgstr "Vnější odkaz"
 msgid "FTP (Alternative)"
 msgstr "FTP (alternativní)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "Nepodařilo se vytvořit dočasnou databázi: {{message}}"
 
@@ -1093,8 +1359,8 @@ msgstr "Nepodařilo se připojit:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1111,11 +1377,11 @@ msgstr "Nepodařilo se smazat:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "Nepodařilo se stáhnout informaci o popisu umístění: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "Zálohu se nepodařilo nalézt:"
 
-#: scripts/directives/notificationArea.js:68
+#: scripts/directives/notificationArea.js:77
 msgid "Failed to get bug report URL: {{message}}"
 msgstr "Chyba získání URL pro nahlášení chyb: {{message}}"
 
@@ -1124,7 +1390,7 @@ msgstr "Chyba získání URL pro nahlášení chyb: {{message}}"
 msgid "Failed to import: {{message}}"
 msgstr "Chyba importu: {{message}}"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "Nepodařilo se načíst výchozí parametry zálohy:"
 
@@ -1132,13 +1398,17 @@ msgstr "Nepodařilo se načíst výchozí parametry zálohy:"
 msgid "Failed to read file: {{message}}"
 msgstr "Chyba čtení souboru: {{message}}"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "Nepodařilo se obnovit soubory: {{message}}"
 
 #: scripts/controllers/SystemSettingsController.js:263
 msgid "Failed to save:"
 msgstr "Nepodařilo se uložit:"
+
+#: templates/backup-result/top-right-box.html:6
+msgid "Fatal error, no statistics collected"
+msgstr "Závažná chyba, statistiky nebyly shromážděny"
 
 #: scripts/controllers/RestoreController.js:122
 #: scripts/controllers/RestoreController.js:161
@@ -1149,11 +1419,15 @@ msgstr "Získávání informací o popisu umístění…"
 msgid "File"
 msgstr "Soubor"
 
-#: templates/addoredit.html:237
+#: templates/backends/filejump.html:8
+msgid "Filejump API token"
+msgstr "Filejump API token"
+
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "Soubory větší než:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "Filtry"
 
@@ -1161,7 +1435,7 @@ msgstr "Filtry"
 msgid "Finished!"
 msgstr "Dokončeno!"
 
-#: scripts/controllers/AppController.js:191
+#: scripts/controllers/AppController.js:211
 msgid "First run setup"
 msgstr "Úvodní nastavení při prvním spuštění"
 
@@ -1169,18 +1443,30 @@ msgstr "Úvodní nastavení při prvním spuštění"
 msgid "Folder"
 msgstr "Složka"
 
+#: templates/backends/storj.html:42
+msgid "Folder in the bucket"
+msgstr "Složka v \"Kbelíku\""
+
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "Popis umístění složky"
+
+#: templates/backends/mega.html:3
+msgid "Folder path name"
+msgstr "Cesta ke složce"
 
 #: scripts/services/AppUtils.js:114
 msgid "Fri"
 msgstr "Pá"
+
+#: templates/backends/sharepoint.html:3
+msgid "Full destination path, including the server name, but without https"
+msgstr "Úplná cílová cesta, včetně názvu serveru, ale bez https"
 
 #: scripts/services/AppUtils.js:90
 msgid "GByte"
@@ -1194,20 +1480,20 @@ msgstr "GB/s"
 msgid "GCS Project ID"
 msgstr "GCS identifikátor projektu"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "Obecné"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "Obecná nastavení zálohy"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "Obecné volby"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "Vytvořit"
 
@@ -1219,11 +1505,19 @@ msgstr "Vytvořit IAM zásady přístupu"
 msgid "Getting file versions …"
 msgstr "Získávání verzí souboru…"
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "E-mail skupiny"
 
-#: index.html:311
+#: templates/home.html:16
+msgid "Has Scheduled"
+msgstr "Bylo naplánváno"
+
+#: templates/home.html:26
+msgid "Has Scheduled (descending)"
+msgstr "Naplánováno (sestupně)"
+
+#: index.html:302
 msgid "Help"
 msgstr "Nápověda"
 
@@ -1231,15 +1525,15 @@ msgstr "Nápověda"
 msgid "Hidden files"
 msgstr "Skryté soubory"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "Skrýt"
 
-#: templates/backends/file.html:15 templates/restore.html:98
+#: templates/backends/file.html:13 templates/restore.html:101
 msgid "Hide hidden items"
 msgstr "Skrýt skryté soubory"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "Domovská složka"
 
@@ -1252,7 +1546,7 @@ msgstr "Názvy strojů"
 msgid "Hours"
 msgstr "Hodin"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "Jak chcete zacházet s existujícími soubory?"
 
@@ -1260,7 +1554,7 @@ msgstr "Jak chcete zacházet s existujícími soubory?"
 msgid "Hyper-V Machine"
 msgstr "Hyper-V stroj"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "Hyper-V Machine: {{name}}"
 msgstr "Hyper-V stroj: {{name}}"
 
@@ -1268,16 +1562,28 @@ msgstr "Hyper-V stroj: {{name}}"
 msgid "Hyper-V Machines"
 msgstr "Hyper-V stroje"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "Identifikátor:"
 
-#: templates/addoredit.html:261
+#: templates/backends/idrive.html:2
+msgid "IDrive Sync directory path"
+msgstr "IDrive Cesta k adresáři pro synchronizaci"
+
+#: scripts/services/EditUriBuiltins.js:1378 templates/backends/e2.html:3
+msgid "IDrive e2 Access Key ID"
+msgstr "IDrive e2 Access Key ID"
+
+#: scripts/services/EditUriBuiltins.js:1379 templates/backends/e2.html:7
+msgid "IDrive e2 Access Key Secret"
+msgstr "IDrive e2 Access Key Secret"
+
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr "Pokud chybělo datum, úloha bude spuštěna co možná nejdříve."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
@@ -1285,7 +1591,36 @@ msgstr ""
 "Pokud je nalezena alespoň jedna novější záloha, všechny zálohy starší než "
 "tento datum budou smazány."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: templates/localdatabase.html:10
+msgid ""
+"If the backup and the remote storage is out of sync, Duplicati will require "
+"that you perform a repair operation to synchronize the database. If the "
+"repair is unsuccessful, you can delete the local database and re-generate."
+msgstr ""
+"Pokud nejsou záloha a vzdálené úložiště vzájemně synchronizovány, Duplicati "
+"bude vyžadovat provedení opravy za účelem synchronizace databáze. Pokud "
+"oprava nebude úspěšná, můžete místní databázi smazat a znovu ji vygenerovat."
+
+#: templates/export.html:49
+msgid ""
+"If the backup file was not downloaded automatically, <a "
+"href=\"{{DownloadURL}}\" target=\"_blank\">right click and choose &quot;Save"
+" as …&quot;</a>."
+msgstr ""
+"Pokud se záložní soubor nestáhl automaticky, <a href=\"{{DownloadURL}}\" "
+"target=\"_blank\">klikněte pravým tlačítkem a vyberte &quot;Ulozit "
+"jako…&quot;</a>."
+
+#: templates/notificationarea.html:7
+msgid ""
+"If the backup file was not downloaded automatically, <a "
+"href=\"{{item.DownloadLink}}\" target=\"_blank\">right click and choose "
+"&quot;Save as …&quot;</a>."
+msgstr ""
+"Pokud se záložní soubor nestáhl automaticky, 1klikněte pravým tlačítkem a "
+"vyberte &quot;Ulozit jako…&quot;1."
+
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1297,11 +1632,26 @@ msgstr ""
 msgid "If you do not enter an API Key, the tenant name is required"
 msgstr "Pokud nezadáte klíč k API, je vyžadováno jméno nájemníka (tenant)"
 
+#: templates/pause.html:53
+msgid ""
+"If you pause transfers they could time out and cause retries or failures."
+msgstr ""
+"Pokud přenosy pozastavíte, může u nich vypršet časový limit, což povede k "
+"opakovaným pokusům nebo selháním."
+
+#: templates/delete.html:32
+msgid ""
+"If you want to use the backup later, you can export the configuration before"
+" deleting it."
+msgstr ""
+"Pokud chcete zálohu později využít, můžete před jejím smazáním exportovat "
+"konfiguraci."
+
 #: templates/import.html:29
 msgid "Import"
 msgstr "Import"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "Importovat URL adresu cíle"
 
@@ -1353,13 +1703,13 @@ msgstr "Informace"
 msgid "Interrupted, no statistics collected"
 msgstr "Přerušeno, žádné statistiky nebyly posbírány"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "Neplatná doba ponechání"
 
-#: scripts/services/EditUriBuiltins.js:1086
+#: scripts/services/EditUriBuiltins.js:1087
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1375,11 +1725,11 @@ msgstr "KB"
 msgid "KByte/s"
 msgstr "KB/s"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "Ponechat konkrétní počet záloh"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "Ponechat všechny zálohy"
 
@@ -1390,6 +1740,14 @@ msgstr "Verze aplikačního program. rozhraní stavebního bloku"
 #: templates/settings.html:98
 msgid "Language in user interface"
 msgstr "Jazyk textů v uživatelském rozhraní"
+
+#: templates/home.html:13
+msgid "Last Run"
+msgstr "Poslední spuštění"
+
+#: templates/home.html:23
+msgid "Last Run (descending)"
+msgstr "Poslední spuštění (sestupně)"
 
 #: scripts/controllers/RestoreController.js:40
 msgid "Last month"
@@ -1403,6 +1761,10 @@ msgstr "Minulá úspěšná záloha:"
 msgid "Last successful restore: {{time}} (took {{duration || '0 seconds'}})"
 msgstr "Minulé úspěšné obnovení: {{time}} (trvalo {{duration || '0 sekund'}})"
 
+#: templates/home.html:81
+msgid "Last successful sync:"
+msgstr "Poslední úspěšná synchronizace:"
+
 #: scripts/controllers/RestoreController.js:62
 msgid "Latest"
 msgstr "Poslední"
@@ -1415,11 +1777,11 @@ msgstr "Knihovny"
 msgid "Listing backup dates …"
 msgstr "Vypisování datumů záloh…"
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:70
 msgid "Listing remote files for purge …"
 msgstr "Vypisování souborů na protějšku, které trvale vymazat…"
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "Vypisování souborů na protějšku…"
 
@@ -1444,13 +1806,23 @@ msgstr "Načíst starší data"
 msgid "Loading remote storage usage …"
 msgstr "Načítání využití vzdáleného úložiště..."
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
 #: templates/updatechangelog.html:7
 msgid "Loading …"
 msgstr "Načítání…"
+
+#: templates/localdatabase.html:2
+msgid ""
+"Local database for <b ng-"
+"show=\"Backup.Backup.Name\">{{Backup.Backup.Name}}</b><b ng-"
+"hide=\"Backup.Backup.Name\">…loading…</b>"
+msgstr ""
+"Místní databáze pro <b ng-"
+"show=\"Backup.Backup.Name\">{{Backup.Backup.Name}}</b><b ng-"
+"hide=\"Backup.Backup.Name\">…načítání…</b>"
 
 #: templates/localdatabase.html:23
 msgid "Local database path:"
@@ -1480,7 +1852,11 @@ msgstr "Zaznamenávat (log) údaje pro <b>{{Backup.Backup.Name}}</b>"
 msgid "Log data from the server"
 msgstr "Zaznamenávat data ze serveru"
 
-#: index.html:226
+#: index.html:301
+msgid "Log in"
+msgstr "Přihlásit se"
+
+#: index.html:217
 msgid "Log out"
 msgstr "Odhlásit se"
 
@@ -1492,11 +1868,33 @@ msgstr "MB"
 msgid "MByte/s"
 msgstr "MB/s"
 
+#: templates/settings.html:51
+msgid "Machine is now registered, open this link to add it to your account:"
+msgstr ""
+"Zařízení je nyní zaregistrováno; otevřete tento odkaz a přidejte jej ke "
+"svému účtu:"
+
 #: templates/localdatabase.html:8
 msgid "Maintenance"
 msgstr "Údržba"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/rclone.html:13
+msgid ""
+"Make sure that rclone is in your path, or add the location to rclone via the"
+" advanced options."
+msgstr ""
+"Ujistěte se, že je rclone ve vaší cestě (PATH), případně přidejte jeho "
+"umístění v pokročilých možnostech."
+
+#: index.html:250
+msgid "Manual"
+msgstr "Manualně"
+
+#: templates/notificationarea.html:39
+msgid "Manual update found:"
+msgstr "Nalezena manuální aktualizace:"
+
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "Zadejte popis umístění ručně"
 
@@ -1508,26 +1906,34 @@ msgstr "Nejvyšší rychlost stahování"
 msgid "Max upload speed"
 msgstr "Nejvyšší rychlost odesílání"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "Nabídka"
+
+#: scripts/directives/sourceFolderPicker.js:331
+msgid "Microsoft SQL Database: {{name}}"
+msgstr "Microsoft SQL Database: {{name}}"
+
+#: scripts/directives/sourceFolderPicker.js:331
+msgid "Microsoft SQL Server: {{name}}"
+msgstr "Microsoft SQL Server: {{name}}"
 
 #: scripts/services/AppUtils.js:105 scripts/services/AppUtils.js:95
 #: templates/settings.html:90
 msgid "Minutes"
 msgstr "Minut"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "Missing name"
 msgstr "Chybějící název"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "Missing passphrase"
 msgstr "Chybějící heslová fráze"
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "Missing sources"
 msgstr "Chybějící zdroje"
 
@@ -1539,9 +1945,17 @@ msgstr "Změněno"
 msgid "Mon"
 msgstr "Po"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "Měsíců"
+
+#: scripts/services/EditUriBackendConfig.js:142
+msgid ""
+"Most servers require a username, so you will likely need to enter one.\n"
+"Are you sure want to continue without a username?"
+msgstr ""
+"Většina serverů vyžaduje uživatelské jméno, takže jej pravděpodobně budete muset zadat.\n"
+"Opravdu chcete pokračovat bez uživatelského jména?"
 
 #: templates/localdatabase.html:31
 msgid "Move existing database"
@@ -1567,7 +1981,7 @@ msgstr "Moje filmy"
 msgid "My Music"
 msgstr "Hudba"
 
-#: templates/addoredit.html:40
+#: templates/addoredit.html:38
 msgid "My Photos"
 msgstr "Fotografie"
 
@@ -1575,9 +1989,17 @@ msgstr "Fotografie"
 msgid "My Pictures"
 msgstr "Obrázky"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "Název"
+
+#: templates/home.html:25
+msgid "Name (descending)"
+msgstr "Název  (sestupně)"
+
+#: templates/backends/smb.html:11
+msgid "Netbios over TCP"
+msgstr "Netbios over TCP"
 
 #: templates/home.html:95
 msgid "Never"
@@ -1587,6 +2009,12 @@ msgstr "Nikdy"
 msgid "New Password"
 msgstr "Nové heslo"
 
+#: templates/notificationarea.html:26
+msgid "New update found: <a href=\"{{state.updateDownloadLink}}\">{{message}}</a>"
+msgstr ""
+"Nalezena nová aktualizace:<a "
+"href=\"{{state.updateDownloadLink}}\">{{message}}</a>"
+
 #: scripts/services/EditUriBuiltins.js:140
 msgid ""
 "New user name is {{user}}.\n"
@@ -1595,44 +2023,52 @@ msgstr ""
 "Nové uživatelské jméno je {{user}}.\n"
 "Nyní budou používány přihlašovací údaje tohoto uživatele"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "Další"
 
-#: templates/home.html:99
+#: templates/home.html:14
+msgid "Next Scheduled Run"
+msgstr "Další naplánované spuštění"
+
+#: templates/home.html:24
+msgid "Next Scheduled Run (descending)"
+msgstr "Příští naplánované spuštění (sestupně)"
+
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "Příští naplánované spuštění:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "Příští naplánovaná úloha:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "Příští úloha:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "Příště"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "Ne"
@@ -1651,7 +2087,7 @@ msgstr ""
 msgid "No editor found for the &quot;{{backend}}&quot; storage type"
 msgstr "Nebyl nalezen žádný editor pro typ úložiště „{{backend}}“"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "Nešifrovat"
 
@@ -1667,11 +2103,11 @@ msgstr "Žádné položky pro obnovení – vyberte alespoň jednu"
 msgid "No passphrase entered"
 msgstr "Není zadaná žádná heslová fráze"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "Žádné naplánované úlohy"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "Zadání heslové fráze se neshodují"
 
@@ -1683,29 +2119,67 @@ msgstr "Žádné / vypnuté"
 msgid "Not using encryption"
 msgstr "Nepoužívá šifrování"
 
-#: templates/addoredit.html:330
+#: templates/throttle.html:22
+msgid ""
+"Note that speeds are entered in bytes, and line speeds are typically "
+"reported in bits. Use a factor of 8 to convert, such that an 8 mbit/s line "
+"is equivalent to 1 MByte/s."
+msgstr ""
+"Vezměte na vědomí, že rychlosti se zadávají v bajtech, zatímco rychlosti "
+"linek se obvykle uvádějí v bitech. Pro přepočet použijte koeficient 8; linka"
+" o rychlosti 8 Mbit/s tedy odpovídá 1 MB/s."
+
+#: templates/addoredit.html:328
 msgid "Nothing will be deleted. The backup size will grow with each change."
 msgstr "Nic nebude smazáno. Velikost zálohy naroste při každé změně."
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "OK"
+
+#: templates/backends/aliyunoss.html:10 templates/backends/aliyunoss.html:8
+msgid "OSS Access Key ID"
+msgstr "OSS Access Key ID"
+
+#: templates/backends/aliyunoss.html:14 templates/backends/aliyunoss.html:16
+msgid "OSS Access Key Secret"
+msgstr "OSS Access Key Secret"
+
+#: templates/backends/aliyunoss.html:21
+msgid "OSS Bucket Region"
+msgstr "OSS Bucket Region"
+
+#: templates/backends/aliyunoss.html:25 templates/backends/aliyunoss.html:26
+msgid "OSS Bucket name"
+msgstr "OSS Bucket name"
+
+#: templates/backends/aliyunoss.html:2
+msgid "OSS Endpoint"
+msgstr "OSS Endpoint"
+
+#: templates/backends/aliyunoss.html:32
+msgid "OSS Path or subfolder in the bucket"
+msgstr "OSS Path or subfolder in the bucket"
+
+#: templates/backends/aliyunoss.html:20
+msgid "OSS Region"
+msgstr "OSS Region"
 
 #: templates/settings.html:136
 msgid "Official releases"
 msgstr "Oficiální vydání"
 
-#: templates/addoredit.html:348
+#: templates/addoredit.html:346
 msgid ""
 "Once there are more backups than the specified number, the oldest backups "
 "are deleted."
@@ -1724,6 +2198,10 @@ msgstr "Objektové úložiště OpenStack (Swift)"
 msgid "Opened"
 msgstr "Otevřeno"
 
+#: scripts/services/EditUriBuiltins.js:1187
+msgid "Openstack API key are not supported in v3 keystone API"
+msgstr "Klíče API OpenStack nejsou v API Keystone verze 3 podporovány."
+
 #: scripts/services/AppUtils.js:203
 msgid "Operating System"
 msgstr "Operační systém"
@@ -1740,24 +2218,40 @@ msgstr "Operace:"
 msgid "Optional API key"
 msgstr "Volitelný API klíč"
 
-#: templates/backends/file.html:34
+#: templates/backends/file.html:32
 msgid "Optional authentication password"
 msgstr "Volitelné ověřovací heslo"
 
-#: templates/backends/file.html:30
+#: templates/backends/file.html:28
 msgid "Optional authentication username"
 msgstr "Volitelné uživatelské jméno pro ověření"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/backends/openstack.html:50
+msgid "Optional region"
+msgstr "Volitelná oblast"
+
+#: templates/backends/openstack.html:40
+msgid "Optional tenant name"
+msgstr "Volitelný název tenanta"
+
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "Předvolby"
+
+#: templates/settings.html:191
+msgid ""
+"Options added here are applied to all backups, but can be overridden in each"
+" individual backup."
+msgstr ""
+"Možnosti přidané zde se uplatní u všech záloh, lze je však u každé "
+"jednotlivé zálohy změnit."
 
 #: templates/home.html:7
 msgid "Order by"
 msgstr "Třídit podle"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "Původní umístění"
 
@@ -1765,7 +2259,7 @@ msgstr "Původní umístění"
 msgid "Others"
 msgstr "Ostatní"
 
-#: templates/addoredit.html:334
+#: templates/addoredit.html:332
 msgid ""
 "Over time backups will be deleted automatically. There will remain one "
 "backup for each of the last 7 days, each of the last 4 weeks, each of the "
@@ -1776,12 +2270,12 @@ msgstr ""
 "jedna z každého měsíce za minulých 12 měsíců. A vždy zde bude přinejmenším "
 "jedna ponechaná záloha."
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "Přepsat"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Heslová fráze"
 
@@ -1789,11 +2283,11 @@ msgstr "Heslová fráze"
 msgid "Passphrase (if encrypted)"
 msgstr "Heslová fráze (v případě, že je použito šifrování)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "Heslová fráze změněna"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "Zadání heslové fráze se neshodují"
 
@@ -1801,7 +2295,7 @@ msgstr "Zadání heslové fráze se neshodují"
 msgid "Passphrases do not match"
 msgstr "Zadání heslové fráze se neshodují"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -1810,12 +2304,12 @@ msgstr "Zadání heslové fráze se neshodují"
 msgid "Password"
 msgstr "Heslo"
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Patching files with local blocks …"
 msgstr "Opravování souborů pomocí místních bloků…"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "Popis umístění"
 
@@ -1843,17 +2337,21 @@ msgstr "Pozastavit"
 msgid "Pause after startup or hibernation"
 msgstr "Pozastavit po spuštění nebo hibernaci"
 
-#: scripts/controllers/AppController.js:56
+#: scripts/controllers/AppController.js:87
 msgid "Pause options"
 msgstr "Předvolby pozastavení"
 
-#: templates/restore.html:123
+#: templates/restore.html:126
 msgid "Permissions"
 msgstr "Přístupová práva"
 
-#: templates/restore.html:85
+#: templates/restore.html:83
 msgid "Pick location"
 msgstr "Vyberte umístění"
+
+#: scripts/controllers/ImportController.js:17
+msgid "Please select a file to import"
+msgstr "Vyberte prosím soubor k importu"
 
 #: templates/restorewizard.html:10
 msgid "Point to your backup files and restore from there"
@@ -1867,13 +2365,17 @@ msgstr "Port"
 msgid "Prevent tray icon automatic log-in"
 msgstr "Zabránit automatickému přihlašování ikony v oznamovací oblasti"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "Předchozí"
 
-#: templates/home.html:115
+#: scripts/services/ServerStatus.js:43
+msgid "Processing files to backup …"
+msgstr "Zpracování souborů pro zálohování …"
+
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "Postup:"
 
@@ -1887,19 +2389,23 @@ msgstr ""
 msgid "Proprietary"
 msgstr "Proprietární"
 
+#: scripts/services/AppUtils.js:68
+msgid "Public"
+msgstr "Veřejný"
+
 #: templates/backup-result/phases/purge.html:3
 msgid "Purge Phase"
 msgstr "Fáze trvalého mazání"
 
-#: scripts/services/ServerStatus.js:71
+#: scripts/services/ServerStatus.js:73
 msgid "Purging files complete!"
 msgstr "Trvalé smazání souborů dokončeno!"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:71
 msgid "Purging files …"
 msgstr "Trvalé vymazávání souborů…"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:53
 msgid "Rebuilding local database …"
 msgstr "Znovuvytváření místní databáze…"
 
@@ -1911,7 +2417,7 @@ msgstr "Vytvořit znovu (smazat a opravit)"
 msgid "Recreate Database Phase"
 msgstr "Fáze znovuvytváření databáze"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Recreating database …"
 msgstr "Znovuvytváření databáze…"
 
@@ -1919,15 +2425,35 @@ msgstr "Znovuvytváření databáze…"
 msgid "Region"
 msgstr "Region"
 
+#: templates/settings.html:47
+msgid "Register for remote control"
+msgstr "Registrace pro dálkové ovládání"
+
+#: scripts/controllers/SystemSettingsController.js:213
+msgid "Registered, waiting for accept"
+msgstr "Registrováno, čeká na přijetí"
+
+#: scripts/controllers/SystemSettingsController.js:209
+msgid "Registering machine..."
+msgstr "Registrace stroje..."
+
 #: scripts/controllers/RestoreDirectController.js:40
 msgid "Registering temporary backup …"
 msgstr "Registrace dočasné zálohy…"
+
+#: templates/settings.html:42
+msgid "Registration URL"
+msgstr "URL pro registraci"
+
+#: scripts/controllers/SystemSettingsController.js:211
+msgid "Registration failed"
+msgstr "Registrace se nezdařila"
 
 #: scripts/controllers/EditBackupController.js:146
 msgid "Relative paths not allowed"
 msgstr "Vztažené (relativní) popisy umístění není možné použít"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "Načíst znovu"
 
@@ -1935,13 +2461,33 @@ msgstr "Načíst znovu"
 msgid "Remote"
 msgstr "Vzdálené"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1346
 msgid "Remote Path"
 msgstr "Vzdálené umístění"
 
-#: scripts/services/EditUriBuiltins.js:1344
+#: scripts/services/EditUriBuiltins.js:1345
 msgid "Remote Repository"
 msgstr "Vzdálený repozitář"
+
+#: templates/settings.html:34
+msgid "Remote access control"
+msgstr "Řízení vzdáleného přístupu"
+
+#: scripts/controllers/SystemSettingsController.js:215
+msgid "Remote control is configured but not enabled"
+msgstr "Vzdálené ovládání je nakonfigurováno, ale není povoleno."
+
+#: scripts/controllers/SystemSettingsController.js:207
+msgid "Remote control is connected"
+msgstr "Vzdálené ovládání je připojeno"
+
+#: scripts/controllers/SystemSettingsController.js:205
+msgid "Remote control is enabled but not connected"
+msgstr "Vzdálené ovládání je povoleno, ale není připojeno"
+
+#: scripts/controllers/SystemSettingsController.js:219
+msgid "Remote control is not set up"
+msgstr "Vzdálené ovládání není nastaveno"
 
 #: templates/backends/rclone.html:10
 msgid "Remote path"
@@ -1951,11 +2497,11 @@ msgstr "Vzdálené umístění"
 msgid "Remote repository"
 msgstr "Vzdálený repozitář"
 
-#: templates/addoredit.html:307
+#: templates/addoredit.html:305
 msgid "Remote volume size"
 msgstr "Velikost vzdáleného svazku"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "Odebrat"
 
@@ -1975,11 +2521,7 @@ msgstr "Opravit"
 msgid "Repair Phase"
 msgstr "Fáze oprav"
 
-#: scripts/services/ServerStatus.js:62
-msgid "Repairing database …"
-msgstr "Oprava databáze…"
-
-#: templates/addoredit.html:62
+#: templates/addoredit.html:60
 msgid "Repeat Passphrase"
 msgstr "Zopakování heslové fráze"
 
@@ -1991,23 +2533,27 @@ msgstr "Hlášení:"
 msgid "Reset"
 msgstr "Resetovat"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "Obnovit"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Restore complete!"
 msgstr "Obnovení dokončeno!"
 
-#: templates/restore.html:45
+#: templates/restore.html:43
 msgid "Restore files"
 msgstr "Obnovit soubory"
+
+#: templates/restore.html:44
+msgid "Restore files from:"
+msgstr "Obnovit soubory z:"
 
 #: templates/home.html:53
 msgid "Restore files …"
 msgstr "Obnovit soubory…"
 
-#: templates/restore.html:48
+#: templates/restore.html:46
 msgid "Restore from"
 msgstr "Obnovit z"
 
@@ -2015,12 +2561,16 @@ msgstr "Obnovit z"
 msgid "Restore from backup configuration"
 msgstr "Obnovit nastavení ze zálohy"
 
-#: templates/restore.html:24 templates/restore.html:39
-#: templates/restore.html:76 templates/restoredirect.html:24
+#: templates/restorewizard.html:15
+msgid "Restore from configuration …"
+msgstr "Obnovit z konfigurace …"
+
+#: templates/restore.html:22 templates/restore.html:37
+#: templates/restore.html:74 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Volby obnovení"
 
-#: templates/restore.html:126
+#: templates/restore.html:129
 msgid "Restore read/write permissions"
 msgstr "Obnovit práva pro čtení/zápis"
 
@@ -2036,12 +2586,12 @@ msgstr "Obnovené složky"
 msgid "Restored Symlinks"
 msgstr "Obnovené symbolické odkazy"
 
-#: scripts/controllers/RestoreController.js:385
-#: scripts/controllers/RestoreController.js:407
+#: scripts/controllers/RestoreController.js:391
+#: scripts/controllers/RestoreController.js:413
 msgid "Restoring files …"
 msgstr "Obnovování souborů…"
 
-#: index.html:217
+#: index.html:208
 msgid "Resume"
 msgstr "Pokračovat"
 
@@ -2049,7 +2599,7 @@ msgstr "Pokračovat"
 msgid "Rewritten File Lists"
 msgstr "Seznamy přepsaných souborů"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "Spustit znovu každou"
 
@@ -2061,7 +2611,11 @@ msgstr "Spustit nyní"
 msgid "Running commandline entry"
 msgstr "Spuštěná položka příkazového řádku"
 
-#: index.html:172
+#: scripts/services/ServerStatus.js:67
+msgid "Running script …"
+msgstr "Spouštění skriptu …"
+
+#: index.html:163
 msgid "Running task:"
 msgstr "Spuštěná úloha:"
 
@@ -2069,9 +2623,17 @@ msgstr "Spuštěná úloha:"
 msgid "Running …"
 msgstr "Spuštěné…"
 
+#: templates/commandline.html:54
+msgid "Running … <a href ng-click=\"Abort()\" ng-hide=\"RawFinished\">stop now</a>"
+msgstr "Spouštění …<a href ng-click=\"Abort()\" ng-hide=\"RawFinished\">stop now</a>"
+
 #: scripts/services/SystemInfo.js:51
 msgid "S3 Compatible"
 msgstr "Kompatibilní s S3"
+
+#: scripts/services/SystemInfo.js:53
+msgid "SMB / CIFS"
+msgstr "SMB / CIFS"
 
 #: templates/settings.html:130
 msgid "Same as the base install version: {{channelname}}"
@@ -2085,7 +2647,7 @@ msgstr "So"
 msgid "Satellite"
 msgstr "Satelit"
 
-#: templates/addoredit.html:410 templates/localdatabase.html:29
+#: templates/addoredit.html:408 templates/localdatabase.html:29
 msgid "Save"
 msgstr "Uložit"
 
@@ -2093,7 +2655,7 @@ msgstr "Uložit"
 msgid "Save and repair"
 msgstr "Uložit a opravit"
 
-#: templates/restore.html:118
+#: templates/restore.html:121
 msgid "Save different versions with timestamp in file name"
 msgstr "Uložit různé verze odlišené časovou značkou v názvu souboru"
 
@@ -2101,23 +2663,23 @@ msgstr "Uložit různé verze odlišené časovou značkou v názvu souboru"
 msgid "Save immediately"
 msgstr "Okamžitě uložit"
 
-#: scripts/services/ServerStatus.js:54
+#: scripts/services/ServerStatus.js:57
 msgid "Scanning existing files …"
 msgstr "Skenování existujících souborů…"
 
-#: scripts/services/ServerStatus.js:55
+#: scripts/services/ServerStatus.js:58
 msgid "Scanning for local blocks …"
 msgstr "Skenování místních bloků…"
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "Plán"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "Hledat"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "Hledat soubory"
 
@@ -2130,7 +2692,7 @@ msgid "Select a log level and see messages as they happen:"
 msgstr ""
 "Vyberte úroveň podrobnosti zaznamenávaných událostí a sledujte zprávy:"
 
-#: templates/restore.html:23 templates/restore.html:38
+#: templates/restore.html:21 templates/restore.html:36
 #: templates/restoredirect.html:23
 msgid "Select files"
 msgstr "Vybrat soubory"
@@ -2152,30 +2714,59 @@ msgstr "Název nebo IP adresa serveru"
 msgid "Server is currently paused,"
 msgstr "Server je nyní pozastavený,"
 
-#: scripts/controllers/HomeController.js:22
+#: templates/commandline.html:45
+msgid ""
+"Server is currently paused, <a style=\"cursor: pointer\" ng-"
+"click=\"ServerStatus.resume()\">resume now</a>"
+msgstr ""
+"Server je momentálně pozastaven, <a style=\"cursor: pointer\" ng-"
+"click=\"ServerStatus.resume()\">pokračivat</a>"
+
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr "Server je nyní pozastavený, chcete ho nyní znovu spustit?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "Server pozastaven"
 
-#: templates/about.html:71
+#: templates/about.html:73
 msgid "Server state properties"
 msgstr "Vlastnosti stavu serveru"
 
-#: index.html:220 templates/settings.html:2
+#: templates/settings.html:121
+msgid "Set timezone to default"
+msgstr "Nastavit časové pásmo na výchozí"
+
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "Nastavení"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/backends/smb.html:23
+msgid "Share Name"
+msgstr "Název sdílení"
+
+#: scripts/services/EditUriBuiltins.js:1050 templates/backends/smb.html:24
+msgid "Share name"
+msgstr "Název sdílení"
+
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "Zobrazit"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "Zobrazit pokročilý editor"
+
+#: templates/notificationarea.html:20 templates/notificationarea.html:21
+msgid "Show help"
+msgstr "Zobrazit nápovědu"
+
+#: templates/addoredit.html:141 templates/backends/file.html:14
+#: templates/restore.html:102
+msgid "Show hidden items"
+msgstr "Zobrazit skryté položky"
 
 #: templates/about.html:8
 msgid "Show log"
@@ -2185,11 +2776,11 @@ msgstr "Zobrazit záznam událostí (log)"
 msgid "Show log …"
 msgstr "Zobrazit záznam událostí (log)…"
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "Zobrazit stromový pohled"
 
-#: templates/addoredit.html:326
+#: templates/addoredit.html:324
 msgid "Smart backup retention"
 msgstr "Chytrá doba uchovávání záloh"
 
@@ -2208,7 +2799,7 @@ msgstr ""
 "Někteří S3 poskytovatelé mohou být kompatibilní pouze s některými "
 "klientskými knihovnami"
 
-#: templates/addoredit.html:26
+#: templates/addoredit.html:24
 msgid "Source Data"
 msgstr "Zdrojová data"
 
@@ -2216,15 +2807,23 @@ msgstr "Zdrojová data"
 msgid "Source Files"
 msgstr "Zdrojové soubory"
 
-#: scripts/directives/sourceFolderPicker.js:588 templates/addoredit.html:124
+#: scripts/directives/sourceFolderPicker.js:597 templates/addoredit.html:122
 msgid "Source data"
 msgstr "Zdrojová data"
 
-#: templates/addoredit.html:149
+#: templates/addoredit.html:147
 msgid "Source folders"
 msgstr "Zdrojové složky"
 
-#: templates/home.html:104
+#: templates/home.html:17
+msgid "Source size"
+msgstr "Velikost zdroje"
+
+#: templates/home.html:27
+msgid "Source size (descending)"
+msgstr "Velikost zdroje (sestupně)"
+
+#: templates/home.html:106
 msgid "Source:"
 msgstr "Zdroj:"
 
@@ -2233,6 +2832,10 @@ msgid "Specific builds for developers only. Not for use with important data."
 msgstr ""
 "Konkrétní sestavení určená pouze pro vývojáře. Nepoužívejte pro důležitá "
 "data."
+
+#: templates/settings.html:135
+msgid "Stable"
+msgstr "Stabilní"
 
 #: scripts/services/SystemInfo.js:87
 msgid "Standard protocols"
@@ -2248,37 +2851,41 @@ msgstr "Standardní protokoly"
 msgid "Start"
 msgstr "Začátek"
 
-#: scripts/services/ServerStatus.js:36
+#: scripts/services/ServerStatus.js:38
 msgid "Starting backup …"
 msgstr "Spouštění zálohy…"
 
-#: scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:52
 msgid "Starting restore …"
 msgstr "Spouštění obnovení…"
 
-#: scripts/controllers/RestoreController.js:381
-#: scripts/controllers/RestoreController.js:405
+#: scripts/controllers/RestoreController.js:387
+#: scripts/controllers/RestoreController.js:411
 msgid "Starting the restore process …"
 msgstr "Spouštění procesu obnovení…"
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: templates/settings.html:36
+msgid "Status: {{getRemoteControlStatusText()}}"
+msgstr "Status: {{getRemoteControlStatusText()}}"
+
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "Zastavit po stávajícím souboru"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "Zastavit probíhající zálohu"
 
-#: scripts/controllers/StateController.js:126
+#: scripts/controllers/StateController.js:128
 msgid "Stop running task"
 msgstr "Zastavit probíhající úlohu"
 
-#: index.html:168
+#: index.html:159
 msgid "Stopping after the current file:"
 msgstr "Zastavování pro stávajícím souboru:"
 
-#: index.html:173
+#: index.html:164
 msgid "Stopping task:"
 msgstr "Zastavování úlohy:"
 
@@ -2315,6 +2922,18 @@ msgstr "Ne"
 msgid "Symbolic link"
 msgstr "Symbolický odkaz"
 
+#: scripts/controllers/StateController.js:82
+msgid ""
+"Synchronizing remote destination: {{files}} files ({{size}}) to "
+"go{{speed_txt}}"
+msgstr ""
+"Synchronizace vzdáleného cíle: zbývá {{files}} souborů "
+"({{size}}){{speed_txt}}"
+
+#: scripts/services/ServerStatus.js:51
+msgid "Synchronizing secondary destination …"
+msgstr "Synchronizace sekundárního umístění…"
+
 #: scripts/services/AppUtils.js:200
 msgid "System Files"
 msgstr "Systémové soubory"
@@ -2331,7 +2950,7 @@ msgstr "Systémové soubory"
 msgid "System info"
 msgstr "Informace o systému"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "Vlastnosti systému"
 
@@ -2342,6 +2961,10 @@ msgstr "TB"
 #: scripts/services/AppUtils.js:124
 msgid "TByte/s"
 msgstr "TB/s"
+
+#: templates/commandline.html:13
+msgid "Target URL &gt;"
+msgstr "Target URL &gt;"
 
 #: templates/waitarea.html:5
 msgid "Task is running"
@@ -2355,6 +2978,23 @@ msgstr "Dočasné soubory"
 msgid "Temporary files"
 msgstr "Dočasné soubory"
 
+#: templates/backends/openstack.html:39
+msgid "Tenant name"
+msgstr "Název Tenanta"
+
+#: templates/backends/cos.html:4
+msgid "Tencent Cloud Account APPID"
+msgstr "Tencent Cloud Account APPID"
+
+#: templates/backends/cos.html:35
+msgid "Tencent Cloud COS documents and resources"
+msgstr "Dokumentace a zdroje pro Tencent Cloud COS"
+
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
+msgid "Terminate"
+msgstr "Ukončit"
+
 #: templates/backup-result/phases/test.html:3
 msgid "Test Phase"
 msgstr "Fáze zkoušení"
@@ -2362,6 +3002,10 @@ msgstr "Fáze zkoušení"
 #: templates/edituri.html:22
 msgid "Test connection"
 msgstr "Vyzkoušet spojení"
+
+#: scripts/directives/backupEditUri.js:45
+msgid "Testing connection …"
+msgstr "Testuji spojení..."
 
 #: scripts/services/EditUriBuiltins.js:52
 msgid "Testing permissions …"
@@ -2371,10 +3015,10 @@ msgstr "Zkoušení přístupových práv…"
 msgid "Testing …"
 msgstr "Testování…"
 
-#: scripts/services/EditUriBuiltins.js:1266
-#: scripts/services/EditUriBuiltins.js:1282
-#: scripts/services/EditUriBuiltins.js:1387
-#: scripts/services/EditUriBuiltins.js:1403
+#: scripts/services/EditUriBuiltins.js:1267
+#: scripts/services/EditUriBuiltins.js:1283
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1404
 msgid ""
 "The '{{fieldname}}' field contains an invalid character: {{character}} "
 "(value: {{value}}, index: {{pos}})"
@@ -2382,20 +3026,28 @@ msgstr ""
 "Kolonka „{{fieldname}}“ obsahuje neplatný znak: {{character}} (hodnota: "
 "{{value}}, index: {{pos}})"
 
-#: scripts/directives/notificationArea.js:43
+#: scripts/directives/notificationArea.js:40
 msgid "The backup is missing, has it been deleted?"
 msgstr "Záloha chybí, byla smazána?"
 
-#: scripts/directives/notificationArea.js:41
+#: scripts/directives/notificationArea.js:38
 msgid ""
 "The backup was temporary and does not exist anymore, so the log data is lost"
 msgstr ""
 "Záloha byla dočasná a už neexistuje, takže data záznamu událostí jsou "
 "ztracena"
 
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr "Název nádoby by měl být malými písmeny, převést automaticky?"
+
+#: templates/addoredit.html:311
+msgid ""
+"The chosen size is outside the recommended range. This may cause performance"
+" issues, excessively large temporary files or other problems."
+msgstr ""
+"Zvolená velikost je mimo doporučený rozsah. To může způsobit problémy s "
+"výkonem, vznik nadměrně velkých dočasných souborů nebo jiné potíže."
 
 #: scripts/controllers/ExportController.js:13
 msgid ""
@@ -2405,6 +3057,12 @@ msgstr ""
 "Nastavení by měla být uchovávána bezpečně. Opravdu chcete uložit nešifrovaný"
 " soubor obsahující vaše hesla?"
 
+#: index.html:293
+msgid "The connection to the server is lost, attempting again in {{time}} …"
+msgstr ""
+"Spojení se serverem bylo ztraceno, probíhá pokus o opětovné připojení za "
+"{{time}} …"
+
 #: templates/settings.html:112
 msgid "The dark theme (by Michal)"
 msgstr "Tmavé téma vzhledu (od Michala)"
@@ -2412,6 +3070,18 @@ msgstr "Tmavé téma vzhledu (od Michala)"
 #: templates/settings.html:111
 msgid "The default blue on white theme (by Alex)"
 msgstr "Výchozí téma vzhledu modrá na bílé (od Alexe)"
+
+#: scripts/services/EditUriBuiltins.js:1332
+msgid "The encryption passphrases do not match"
+msgstr "Šifrovací hesla se neshodují"
+
+#: scripts/directives/sourceFolderPicker.js:470
+msgid ""
+"The file size is {{size}}, larger than the maximum specified size. If the "
+"file size decreases, it will be included in future backups."
+msgstr ""
+"Velikost souboru je {{size}}, což překračuje stanovenou maximální velikost. "
+"Pokud se velikost souboru zmenší, bude zahrnut do budoucích záloh."
 
 #: scripts/directives/backupEditUri.js:132
 msgid ""
@@ -2491,7 +3161,7 @@ msgstr ""
 "Uživatel má příliš vysoká přístupová práva. Chcete vytvořit nového uživatele"
 " s právy omezenými pouze na vybraný popis umístění?"
 
-#: scripts/controllers/RestoreController.js:310
+#: scripts/controllers/RestoreController.js:315
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -2510,7 +3180,7 @@ msgstr "Tento měsíc"
 msgid "This week"
 msgstr "Tento týden"
 
-#: scripts/controllers/AppController.js:72
+#: scripts/controllers/AppController.js:103
 msgid "Throttle settings"
 msgstr "Nastavení přiškrcování"
 
@@ -2523,13 +3193,35 @@ msgstr "Čt"
 msgid "Time"
 msgstr "Čas"
 
+#: templates/settings.html:117
+msgid "Time zone"
+msgstr "Časové pásmo"
+
 #: templates/export.html:14
 msgid "To File"
 msgstr "Do souboru"
 
+#: templates/confirmdelete.html:3
+msgid ""
+"To confirm you want to delete all remote files for\n"
+"      <span class=\"backupname\">\"{{selection.backupname}}\"</span>, please enter\n"
+"      this phrase:"
+msgstr ""
+"Pro potvrzení, že chcete smazat všechny vzdálené soubory pro\n"
+"<span class=\"backupname\">\"{{selection.backupname}}\"</span>, zadejte prosím\n"
+"tuto frázi:"
+
 #: scripts/controllers/ExportController.js:67
 msgid "To export without a passphrase, uncheck the \"Encrypt file\" box"
 msgstr "Pro exportování bez heslové fráze odškrtněte „Šifrovat soubor“"
+
+#: scripts/services/EditUriBuiltins.js:1223
+msgid ""
+"To prevent bucket naming conflicts, it is recommended to prepend your "
+"account ID to the bucket name. Prepend automatically?"
+msgstr ""
+"Aby se předešlo konfliktům v názvech bucketů, doporučuje se k názvu bucketu "
+"připojit ID vašeho účtu. Připojit automaticky?"
 
 #: templates/settings.html:26
 msgid ""
@@ -2552,6 +3244,10 @@ msgstr ""
 msgid "Today"
 msgstr "Út"
 
+#: templates/backends/smb.html:3
+msgid "Transport"
+msgstr "Přenos"
+
 #: scripts/directives/backupEditUri.js:174
 msgid "Trust host certificate?"
 msgstr "Důvěřovat certifikátu stroje?"
@@ -2560,15 +3256,23 @@ msgstr "Důvěřovat certifikátu stroje?"
 msgid "Trust server certificate?"
 msgstr "Důvěřovat certifikátu serveru?"
 
+#: templates/settings.html:141
+msgid ""
+"Try out the new features that we are working on. Test Backup &amp; Restore "
+"before using this in production environments."
+msgstr ""
+"Vyzkoušejte nové funkce, na kterých pracujeme. Před nasazením v produkčním "
+"prostředí otestujte zálohování a obnovu."
+
 #: scripts/services/AppUtils.js:111
 msgid "Tue"
 msgstr "Út"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "Sem zadejte heslovou frázi."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "Soubory zvýrazňujte psaním"
 
@@ -2579,6 +3283,16 @@ msgstr "Neznámá velikost a verze databáze"
 #: templates/pause.html:46
 msgid "Until resumed"
 msgstr "Dokud není pokračováno"
+
+#: templates/about.html:30
+msgid ""
+"Update <a href ng-"
+"click=\"doShowUpdateChangelog()\">{{state.updatedVersion}}</a> is available."
+" <a href=\"{{state.updateDownloadLink}}\">Download now</a>"
+msgstr ""
+"Aktualizace <a href ng-"
+"click=\"doShowUpdateChangelog()\">{{state.updatedVersion}}</a> je k "
+"dispozici. <a href=\"{{state.updateDownloadLink}}\">Stáhnout ihned</a>"
 
 #: templates/settings.html:126
 msgid "Update channel"
@@ -2596,9 +3310,20 @@ msgstr "Aktualizace se stávající databází"
 msgid "Uploaded files"
 msgstr "Nahrané soubory"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "Nahrávání ověřovacího souboru…"
+
+#: templates/settings.html:173
+msgid ""
+"Usage reports help us improve the user experience and evaluate impact of new"
+" features. We use them to generate <external-link link=\"'https://usage-"
+"reporter.duplicati.com/'\">public usage statistics</external-link>."
+msgstr ""
+"Zprávy o používání nám pomáhají zlepšovat uživatelskou zkušenost a "
+"vyhodnocovat dopad nových funkcí. Používáme je ke generování <external-link "
+"link=\"'https://usage-reporter.duplicati.com/'\">statistiky veřejného "
+"užívání</external-link>."
 
 #: templates/settings.html:161
 msgid "Usage statistics"
@@ -2608,15 +3333,27 @@ msgstr "Statistiky využití"
 msgid "Usage statistics, warnings, errors, and crashes"
 msgstr "Statistiky využití, varování, chyby a pády"
 
+#: templates/backends/filejump.html:32
+msgid "Use API token authentication (recommended)"
+msgstr "Použijte ověřování pomocí API tokenu (doporučeno)"
+
 #: templates/backends/generic.html:2 templates/backends/s3.html:2
 msgid "Use SSL"
 msgstr "Použít SSL"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid "Use existing database?"
 msgstr "Použít existující databázi?"
 
-#: scripts/controllers/EditBackupController.js:352
+#: index.html:254
+msgid "Use new UI"
+msgstr "Použít nové uživatelské rozhraní"
+
+#: templates/backends/filejump.html:31
+msgid "Use username and password authentication"
+msgstr "Použijte ověření pomocí uživatelského jména a hesla"
+
+#: scripts/controllers/EditBackupController.js:373
 msgid "Use weak passphrase"
 msgstr "Použít slabou heslovou frázi"
 
@@ -2624,7 +3361,7 @@ msgstr "Použít slabou heslovou frázi"
 msgid "Useless"
 msgstr "Nepoužitelné"
 
-#: scripts/directives/sourceFolderPicker.js:575
+#: scripts/directives/sourceFolderPicker.js:584
 msgid "User data"
 msgstr "Uživatelská data"
 
@@ -2640,9 +3377,9 @@ msgstr "Uživatel má příliš mnoho oprávnění"
 msgid "User interface settings"
 msgstr "Nastavení uživatelského rozhraní"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -2651,11 +3388,19 @@ msgstr "Nastavení uživatelského rozhraní"
 msgid "Username"
 msgstr "Uživatelské jméno"
 
-#: scripts/services/ServerStatus.js:61
+#: templates/backends/filejump.html:14
+msgid ""
+"Username and password authentication is not recommended and does not work with MFA/2FA enabled accounts.\n"
+"        Use the API token if possible."
+msgstr ""
+"Ověřování pomocí uživatelského jména a hesla se nedoporučuje a nefunguje u účtů s aktivovaným vícefaktorovým ověřováním (MFA/2FA). \n"
+"Pokud je to možné, použijte API token."
+
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "Úklid v databázi…"
 
-#: templates/addoredit.html:155
+#: templates/addoredit.html:153
 msgid "Validating …"
 msgstr "Ověřování…"
 
@@ -2664,23 +3409,27 @@ msgstr "Ověřování…"
 msgid "Verifications"
 msgstr "Ověřování"
 
+#: templates/backends/storj.html:29
+msgid "Verify encryption passphrase"
+msgstr "Ověřit šifrovací heslo"
+
 #: templates/home.html:67
 msgid "Verify files"
 msgstr "Ověřit soubory"
 
-#: scripts/services/ServerStatus.js:37 scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:40 scripts/services/ServerStatus.js:49
 msgid "Verifying backend data …"
 msgstr "Ověřování dat podpůrné vrstvy (backend)…"
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:65
 msgid "Verifying files …"
 msgstr "Ověřování správnosti souborů…"
 
-#: scripts/services/ServerStatus.js:38 scripts/services/ServerStatus.js:51
+#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:54
 msgid "Verifying remote data …"
 msgstr "Ověřování správnosti dat na protějšku…"
 
-#: scripts/services/ServerStatus.js:58
+#: scripts/services/ServerStatus.js:61
 msgid "Verifying restored files …"
 msgstr "Ověřování obnovených souborů…"
 
@@ -2696,9 +3445,17 @@ msgstr "Velmi silné"
 msgid "Very weak"
 msgstr "Velmi slabé"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "Navštivte nás na"
+
+#: templates/delete.html:21
+msgid ""
+"WARNING: The remote database is found to be in use by the commandline "
+"library."
+msgstr ""
+"VAROVÁNÍ: Bylo zjištěno, že vzdálenou databázi využívá knihovna pro "
+"příkazový řádek."
 
 #: templates/delete.html:44
 msgid "WARNING: This will prevent you from restoring the data in the future."
@@ -2708,7 +3465,11 @@ msgstr "VAROVÁNÍ: toto zabrání v budoucnu obnovovat data!"
 msgid "Waiting for task to begin"
 msgstr "Čekání na zahájení úlohy"
 
-#: scripts/services/ServerStatus.js:42
+#: templates/commandline.html:51
+msgid "Waiting for task to start …"
+msgstr "Čekání na zahájení úlohy …"
+
+#: scripts/services/ServerStatus.js:45
 msgid "Waiting for upload to finish …"
 msgstr "Čeká se na dokončení nahrání…"
 
@@ -2716,7 +3477,7 @@ msgstr "Čeká se na dokončení nahrání…"
 msgid "Warnings, errors and crashes"
 msgstr "Varování, chyby a pády"
 
-#: templates/addoredit.html:54
+#: templates/addoredit.html:52
 msgid "We recommend that you encrypt all backups stored outside your system"
 msgstr ""
 "Doporučujeme šifrovat všechny zálohy, které jsou ukládány mimo váš stroj"
@@ -2725,7 +3486,7 @@ msgstr ""
 msgid "Weak"
 msgstr "Slabé"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "Slabá heslová fráze"
 
@@ -2733,7 +3494,7 @@ msgstr "Slabá heslová fráze"
 msgid "Wed"
 msgstr "St"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Týdny"
 
@@ -2741,34 +3502,34 @@ msgstr "Týdny"
 msgid "Where do you want to restore from?"
 msgstr "Odkud chcete obnovit?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "Kam chcete soubory obnovit?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "Let"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "Ano"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "Ano, heslovou frázi mám bezpečně uloženou"
 
@@ -2776,11 +3537,11 @@ msgstr "Ano, heslovou frázi mám bezpečně uloženou"
 msgid "Yes, I understand the risk"
 msgstr "Ano, rozumím riziku"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "Ano, mám odvahu!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "Ano, chci rozbít své zálohy!"
 
@@ -2800,7 +3561,27 @@ msgstr ""
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "Nyní provozujete {{appname}} {{version}}"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/StateController.js:120
+msgid ""
+"You can stop the backup after any file uploads currently in progress have "
+"finished. If you terminate the backup, the next run will need to recover "
+"from a failed backup."
+msgstr ""
+"Zálohování můžete zastavit poté, co budou dokončeny všechny právě "
+"probíhající přenosy souborů. Pokud zálohování ukončíte, bude při příštím "
+"spuštění nutné provést obnovu po neúspěšném zálohování."
+
+#: scripts/controllers/StateController.js:129
+msgid ""
+"You can stop the task immediately, or allow the process to continue its "
+"current file and then stop. If you terminate the task, the backup could be "
+"left in an inconsistent state."
+msgstr ""
+"Úlohu můžete okamžitě zastavit, nebo nechat proces dokončit zpracování "
+"aktuálního souboru a teprve poté jej zastavit. Pokud úlohu ukončíte, může "
+"záloha zůstat v nekonzistentním stavu."
+
+#: scripts/controllers/EditBackupController.js:431
 msgid ""
 "You have changed the encryption mode. This may break stuff. You are "
 "encouraged to create a new backup instead"
@@ -2808,7 +3589,7 @@ msgstr ""
 "Změnili jste režim šifrování. To může něco rozbít. Doporučujeme namísto toho"
 " vytvořit novou zálohu"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid ""
 "You have changed the passphrase, which is not supported. You are encouraged "
 "to create a new backup instead."
@@ -2816,7 +3597,7 @@ msgstr ""
 "Změnili jste heslovou frázi, což není podporováno. Doporučujeme namísto toho"
 " vytvořit novou zálohu."
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid ""
 "You have chosen not to encrypt the backup. Encryption is recommended for all"
 " data stored on a remote server."
@@ -2824,11 +3605,11 @@ msgstr ""
 "Zvolili jste že záloha nebude šifrována. Šifrování je doporučeno pro veškerá"
 " data ukládaná na vzdálený server."
 
-#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:309
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "Zvolili jste obnovu do nového umístění, ale nezadali jste ho"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid ""
 "You have generated a strong passphrase. Make sure you have made a safe copy "
 "of the passphrase, as the data cannot be recovered if you lose the "
@@ -2837,82 +3618,98 @@ msgstr ""
 "Vytvořili jste odolnou heslovou frázi. Tu si dobře uschovejte, protože v "
 "případě její ztráty data nebude možné obnovit."
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "You must choose at least one source folder"
 msgstr "Je třeba zvolit alespoň jednu zdrojovou složku"
 
-#: scripts/services/EditUriBuiltins.js:1180
+#: scripts/services/EditUriBuiltins.js:1181
 msgid "You must enter a domain name to use v3 API"
 msgstr ""
 "Aby bylo možné použít verzi 3 aplikačního programového rozhraní, je třeba "
 "zadat doménový název"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "You must enter a name for the backup"
 msgstr "Je třeba zadat název zálohy"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "You must enter a passphrase or disable encryption"
 msgstr "Buď je třeba zadat heslovou frázi nebo šifrování vypnout"
 
-#: scripts/services/EditUriBuiltins.js:1177
+#: scripts/services/EditUriBuiltins.js:1178
 msgid "You must enter a password to use v3 API"
 msgstr ""
 "Aby bylo možné použít verzi 3 aplikačního programového rozhraní, je třeba "
 "zadat heslo"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr "Je třeba zadat kladný počet záloh které uchovávat"
 
-#: scripts/services/EditUriBuiltins.js:1183
+#: scripts/services/EditUriBuiltins.js:1184
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr ""
 "Aby bylo možné použít verzi 3 aplikačního programového rozhraní, je třeba "
 "zadat název projektu (tenant)"
 
-#: scripts/controllers/EditBackupController.js:296
+#: scripts/services/EditUriBuiltins.js:1198
+msgid "You must enter a tenant name if you do not provide an API key"
+msgstr "Pokud nezadáte klíč API, musíte uvést název tenanta."
+
+#: scripts/controllers/EditBackupController.js:317
 msgid "You must enter a valid duration for the time to keep backups"
 msgstr "Je třeba zadat platnou dobu po kterou ponechávat zálohy"
 
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:334
 msgid "You must enter a valid retention policy string"
 msgstr "Je třeba zadat platný řetězec zásady doby uchovávání záloh"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBuiltins.js:1195
+msgid "You must enter either a password or an API key"
+msgstr "Musíte zadat buď heslo, nebo klíč API."
+
+#: scripts/services/EditUriBuiltins.js:1202
+msgid "You must enter either a password or an API key, not both"
+msgstr "Musíte zadat buď heslo, nebo klíč API, nikoli obojí."
+
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "Je třeba vyplnit heslo"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "Je třeba vyplnit název nebo adresu serveru"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "Je třeba vyplnit uživatelské jméno"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "Je třeba vyplnit kolonku {{field}}"
 
-#: scripts/services/EditUriBuiltins.js:1173
+#: scripts/services/EditUriBuiltins.js:1174
 msgid "You must select or fill in the AuthURI"
 msgstr "Je třeba vybrat nebo vyplnit AuthURI"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "Je třeba vybrat nebo vyplnit server"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "Je třeba zadat popis umístění"
 
-#: templates/restore.html:144
+#: scripts/services/EditUriBackendConfig.js:98
+msgid "You should fill in {{field}} {{reason}}"
+msgstr "Měli byste vyplnit {{field}} {{reason}}"
+
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "Soubory a složky byly úspěšně obnoveny."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "Vaše heslová fráze je snadno uhodnutelná. Zvažte volbu jiné."
 
@@ -2928,17 +3725,85 @@ msgstr "B"
 msgid "byte/s"
 msgstr "B/s"
 
-#: templates/addoredit.html:272 templates/addoredit.html:357
+#: scripts/services/EditUriBuiltins.js:1354
+msgid "cos_app_id"
+msgstr "cos_app_id"
+
+#: scripts/services/EditUriBuiltins.js:1358
+msgid "cos_bucket"
+msgstr "cos_bucket"
+
+#: scripts/services/EditUriBuiltins.js:1357
+msgid "cos_region"
+msgstr "cos_region"
+
+#: scripts/services/EditUriBuiltins.js:1355
+msgid "cos_secret_id"
+msgstr "cos_secret_id"
+
+#: scripts/services/EditUriBuiltins.js:1356
+msgid "cos_secret_key"
+msgstr "cos_secret_key"
+
+#: templates/addoredit.html:270 templates/addoredit.html:355
 #: templates/advancedoptionseditor.html:29
 #: templates/advancedoptionseditor.html:36
 msgid "custom"
 msgstr "vlastní"
 
+#: templates/backup-result/entryline.html:4
+msgid "failed"
+msgstr "selhal"
+
+#: templates/backends/rclone.html:3
+msgid "local repository, leave empty for local"
+msgstr "lokální repozitář, pro lokální ponechte prázdné"
+
+#: scripts/services/EditUriBuiltins.js:1367
+msgid "oss_access_key_id"
+msgstr "oss_access_key_id"
+
+#: scripts/services/EditUriBuiltins.js:1368
+msgid "oss_access_key_secret"
+msgstr "oss_access_key_secret"
+
+#: scripts/services/EditUriBuiltins.js:1370
+msgid "oss_bucket_name"
+msgstr "oss_bucket_name"
+
+#: scripts/services/EditUriBuiltins.js:1366
+msgid "oss_endpoint"
+msgstr "oss_endpoint"
+
+#: scripts/services/EditUriBuiltins.js:1369
+msgid "oss_region"
+msgstr "oss_region"
+
+#: templates/backends/pcloud.html:10
+msgid "pCloud EU (eapi.pcloud.com)"
+msgstr "pCloud EU (eapi.pcloud.com)"
+
+#: templates/backends/pcloud.html:7
+msgid "pCloud Global (api.pcloud.com)"
+msgstr "pCloud Global (api.pcloud.com)"
+
+#: templates/backends/rclone.html:11
+msgid "remote path, e.g. backup"
+msgstr "vzdálené umístění např. záloha"
+
+#: templates/backends/rclone.html:7
+msgid "remote repository, e.g. remote"
+msgstr "vzdálený repozitář, např. remote"
+
 #: templates/restoredirect.html:95 templates/waitarea.html:15
 msgid "resume now"
 msgstr "pokračovat nyní"
 
-#: scripts/services/EditUriBuiltins.js:1150
+#: scripts/services/EditUriBuiltins.js:1317
+msgid "storj_shared_access"
+msgstr "storj_shared_access"
+
+#: scripts/services/EditUriBuiltins.js:1151
 msgid "unless you are explicitly specifying --group-id"
 msgstr "pokud výslovně neuvedete --group-id"
 
@@ -2954,11 +3819,17 @@ msgstr ""
 "href=\"{{websitelink}}\">{{websitename}}</a>. {{appname}} je šířeno pod "
 "licencí <a href=\"{{licenselink}}\">{{licensename}}</a>."
 
-#: scripts/controllers/StateController.js:53
+#: templates/about.html:55
+msgid ""
+"{{brandingService.appName}} is using the following third party libraries:"
+msgstr ""
+"{{brandingService.appName}} využívá následující knihovny třetích stran:"
+
+#: scripts/controllers/StateController.js:55
 msgid "{{files}} files ({{size}}) to go {{speed_txt}}"
 msgstr "{{files}} souborů ({{size}}) zbývá {{speed_txt}}"
 
-#: templates/home.html:109 templates/restorewizard.html:23
+#: templates/home.html:111 templates/restorewizard.html:23
 msgid "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Version"
 msgid_plural "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versions"
 msgstr[0] "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} verze"

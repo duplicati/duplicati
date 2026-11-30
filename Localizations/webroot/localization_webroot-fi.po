@@ -1,12 +1,12 @@
 # Translators:
 # Hese <heikki.nikula@iki.fi>, 2020
-# Kari Koskinen <kakoskin@gmail.com>, 2024
 # Marko Kohtala <marko.kohtala@gmail.com>, 2025
+# Kari Koskinen <kakoskin@gmail.com>, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Marko Kohtala <marko.kohtala@gmail.com>, 2025\n"
+"Last-Translator: Kari Koskinen <kakoskin@gmail.com>, 2026\n"
 "Language-Team: Finnish (https://app.transifex.com/duplicati/teams/67655/fi/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -21,18 +21,18 @@ msgstr "- Valitse jokin vaihtoehto -"
 msgid "...loading..."
 msgstr "...ladataan..."
 
-#: scripts/services/EditUriBuiltins.js:1321
+#: scripts/services/EditUriBuiltins.js:1322
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "API-avain"
 
-#: scripts/services/EditUriBuiltins.js:1211 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS pääsytunniste"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS pääsyavain"
@@ -41,7 +41,7 @@ msgstr "AWS pääsyavain"
 msgid "AWS IAM Policy"
 msgstr "AWS IAM-asetukset"
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "Tietoja"
 
@@ -49,7 +49,7 @@ msgstr "Tietoja"
 msgid "About {{appname}}"
 msgstr "Tietoja sovelluksesta {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "Pääsyavain"
 
@@ -69,7 +69,7 @@ msgstr "Pääsy evätty"
 msgid "Access to user interface"
 msgstr "Käyttöoikeus käyttöliittymään"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Käyttäjätunnus"
@@ -78,7 +78,7 @@ msgstr "Käyttäjätunnus"
 msgid "Add a new backup"
 msgstr "Lisää uusi varmuuskopio"
 
-#: templates/addoredit.html:153
+#: templates/addoredit.html:151
 msgid "Add a path directly"
 msgstr "Lisää suora polku"
 
@@ -86,15 +86,15 @@ msgstr "Lisää suora polku"
 msgid "Add advanced option"
 msgstr "Anna harvoin tarvittava valitsin"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "Lisää varmuuskopio"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "Lisää suodatin"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "Lisää polku"
 
@@ -102,8 +102,8 @@ msgstr "Lisää polku"
 msgid "Added"
 msgstr "Lisätty"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "Muuta säilön nimeä?"
 
@@ -111,7 +111,7 @@ msgstr "Muuta säilön nimeä?"
 msgid "Advanced Options"
 msgstr "Harvoin tarvittavat valitsimet"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "Harvoin tarvittavat valitsimet"
@@ -120,7 +120,7 @@ msgstr "Harvoin tarvittavat valitsimet"
 msgid "Advanced:"
 msgstr "Harvoin tarvittavat asetukset"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "Kaikki Hyper-V-virtuaalikoneet"
 
@@ -142,7 +142,7 @@ msgstr ""
 msgid "Allow remote access (requires restart)"
 msgstr "Salli etäyhteydet (Vaatii Duplicatin uudeleenkäynnistämisen)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "Sallitut päivät"
 
@@ -158,7 +158,7 @@ msgstr ""
 "Annettu tiedosto on jo olemassa.\n"
 "Oletko varma, että haluat käyttää olemassaolevaa tiedostoa tietokantana?"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -182,8 +182,8 @@ msgstr "Sovellukset"
 msgid "As Command-line"
 msgstr "Komentona"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -193,7 +193,7 @@ msgstr "Komentona"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1312 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Tunnistautumistapa"
 
@@ -209,7 +209,7 @@ msgstr "Kirjautumissalasana"
 msgid "Authentication username"
 msgstr "Käyttäjätunnus"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Autogenerated passphrase"
 msgstr "Automaattisesti luotu salauslauseke"
 
@@ -217,36 +217,40 @@ msgstr "Automaattisesti luotu salauslauseke"
 msgid "B2 Application Key"
 msgstr "B2 Application Key"
 
-#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1258
 msgid "B2 Cloud Storage Account ID"
 msgstr "Tunnus B2 Cloud Storage Account ID"
 
-#: scripts/services/EditUriBuiltins.js:1258 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "B2 Cloud Storage Application Key"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "Palaa"
 
-#: scripts/services/ServerStatus.js:47
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "Etäpalvelinmoduulit:"
+
+#: scripts/services/ServerStatus.js:50
 msgid "Backup complete!"
 msgstr "Varmuuskopiointi valmis!"
 
-#: templates/addoredit.html:92
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "Sijainti, johon varmuuskopio tehdään"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "Varmuuskopion sijainti"
 
-#: templates/addoredit.html:321
+#: templates/addoredit.html:319
 msgid "Backup retention"
 msgstr "Varmuuskopion säilyttäminen"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "Varmuuskopio:"
 
@@ -258,7 +262,7 @@ msgstr "Beta"
 msgid "Broken access"
 msgstr "Pääsy epäonnistui"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "Selaa"
 
@@ -270,14 +274,14 @@ msgstr "Selaimen oletusasetus"
 msgid "Bucket create location"
 msgstr "Luo säilö sijaintiin"
 
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1210
-#: scripts/services/EditUriBuiltins.js:1256
-#: scripts/services/EditUriBuiltins.js:1270
-#: scripts/services/EditUriBuiltins.js:1317
-#: scripts/services/EditUriBuiltins.js:1323
-#: scripts/services/EditUriBuiltins.js:1379
-#: scripts/services/EditUriBuiltins.js:1391 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1171
+#: scripts/services/EditUriBuiltins.js:1211
+#: scripts/services/EditUriBuiltins.js:1257
+#: scripts/services/EditUriBuiltins.js:1271
+#: scripts/services/EditUriBuiltins.js:1318
+#: scripts/services/EditUriBuiltins.js:1324
+#: scripts/services/EditUriBuiltins.js:1380
+#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -286,7 +290,7 @@ msgstr "Luo säilö sijaintiin"
 msgid "Bucket name"
 msgstr "Säilön nimi"
 
-#: scripts/services/EditUriBuiltins.js:1335
+#: scripts/services/EditUriBuiltins.js:1336
 msgid ""
 "Bucket name can only be between 3 and 63 characters long and contain only "
 "lower-case characters, numbers, periods and dashes"
@@ -302,15 +306,15 @@ msgstr "Säilön alue"
 msgid "Bucket storage class"
 msgstr "Säilön tallennusluokka"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Building list of files to restore …"
 msgstr "Koostetaan listaa palautettavista tiedostoista …"
 
-#: scripts/controllers/RestoreController.js:375
+#: scripts/controllers/RestoreController.js:381
 msgid "Building partial temporary database …"
 msgstr "Koostetaan osittaista tilapäistä tietokantaa …"
 
-#: templates/restore.html:59
+#: templates/restore.html:57
 msgid "Busy …"
 msgstr "Kiireinen …"
 
@@ -346,26 +350,26 @@ msgstr "Välimuistitiedostot"
 msgid "Canary"
 msgstr "Canary"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -421,7 +425,7 @@ msgstr "Tiivistys-vaihe"
 msgid "Compact now"
 msgstr "Tiivistä nyt"
 
-#: scripts/services/ServerStatus.js:44 scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
 msgid "Compacting remote data …"
 msgstr "Tiiistetään kohteen tiedostoja ..."
 
@@ -429,15 +433,19 @@ msgstr "Tiiistetään kohteen tiedostoja ..."
 msgid "Complete log"
 msgstr "Koko loki"
 
-#: scripts/services/ServerStatus.js:41
+#: scripts/services/ServerStatus.js:44
 msgid "Completing backup …"
 msgstr "Viimeistellään varmuuskopiota ..."
 
-#: scripts/services/ServerStatus.js:39
+#: scripts/services/ServerStatus.js:42
 msgid "Completing previous backup …"
 msgstr "Viimeistellään edellistä varmuuskopiota ..."
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: templates/about.html:69
+msgid "Compression modules:"
+msgstr "Pakkausmoduulit"
+
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "Tietokone"
 
@@ -471,7 +479,7 @@ msgstr "Vahvista uusi salasana"
 msgid "Confirm passphrase"
 msgstr "Vahvista salauslauseke"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "Tarvitsen vahvistuksen"
 
@@ -479,19 +487,19 @@ msgstr "Tarvitsen vahvistuksen"
 msgid "Connect"
 msgstr "Yhdistä"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "Yhdistä nyt"
 
-#: index.html:305
+#: index.html:296
 msgid "Connecting to server …"
 msgstr "Yhdistetään palvelimeen ..."
 
-#: index.html:313
+#: index.html:304
 msgid "Connecting …"
 msgstr "Yhdistää …"
 
-#: index.html:297
+#: index.html:288
 msgid "Connection lost"
 msgstr "Yhteys katkesi"
 
@@ -500,7 +508,7 @@ msgstr "Yhteys katkesi"
 msgid "Connection worked!"
 msgstr "Yhteys toimi!"
 
-#: scripts/services/EditUriBuiltins.js:1161 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Kontin nimi"
@@ -509,11 +517,11 @@ msgstr "Kontin nimi"
 msgid "Container region"
 msgstr "Kontin alue"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "Jatka"
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid "Continue without encryption"
 msgstr "Jatka salaamatta"
 
@@ -525,7 +533,7 @@ msgstr "Kopioitu!"
 msgid "Copy"
 msgstr "Kopioi"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "Kopio etäpalvelimen osoite leikepöydälle"
 
@@ -533,7 +541,7 @@ msgstr "Kopio etäpalvelimen osoite leikepöydälle"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Kopionti epäonnistui. Kopio osoite käsin"
 
-#: scripts/services/AppUtils.js:741
+#: scripts/services/AppUtils.js:742
 msgid "Core options"
 msgstr "Ydinasetukset"
 
@@ -557,7 +565,7 @@ msgstr "Luo kansio?"
 msgid "Created new limited user"
 msgstr "Luotiin uusi rajoitettu käyttäjä"
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:66
 msgid "Creating bug report …"
 msgstr "Luodaan virheraporttia ..."
 
@@ -565,11 +573,11 @@ msgstr "Luodaan virheraporttia ..."
 msgid "Creating new user with limited access …"
 msgstr "Luodaan uusi rajoitettu käyttäjä"
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Creating target folders …"
 msgstr "Luodaan kohdekansiot ..."
 
-#: scripts/controllers/RestoreController.js:370
+#: scripts/controllers/RestoreController.js:376
 msgid "Creating temporary backup …"
 msgstr "Luodaan tilapäinen varmuuskopio ..."
 
@@ -577,7 +585,7 @@ msgstr "Luodaan tilapäinen varmuuskopio ..."
 msgid "Creating user …"
 msgstr "Luo käyttäjää …"
 
-#: templates/home.html:123
+#: templates/home.html:125
 msgid "Current file:"
 msgstr "Nykyinen tiedosto:"
 
@@ -589,7 +597,7 @@ msgstr "Nykyinen versio on {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Mukautettu S3-päätepiste"
 
-#: scripts/services/EditUriBuiltins.js:1327 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Mukautettu satelliitti"
 
@@ -601,7 +609,7 @@ msgstr "Mukautettu satelliitti ({{satellite}})"
 msgid "Custom authentication url"
 msgstr "Mukautettu todennus-URL"
 
-#: templates/addoredit.html:327
+#: templates/addoredit.html:325
 msgid "Custom backup retention"
 msgstr "Mukautettu varmuuskopion säilyttäminen"
 
@@ -617,7 +625,7 @@ msgstr "Mukautettu alue säilön luomista varten"
 msgid "Database …"
 msgstr "Tietokanta ..."
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "Päivää"
 
@@ -641,7 +649,7 @@ msgstr "Poista"
 msgid "Delete backup"
 msgstr "Poista varmuuskopio"
 
-#: templates/addoredit.html:324
+#: templates/addoredit.html:322
 msgid "Delete backups that are older than"
 msgstr "Poista varmuuskopiot, jotka ovat vanhempia kuin"
 
@@ -677,15 +685,15 @@ msgstr "Poistetut versiot"
 msgid "Deleted files"
 msgstr "Poistetut tiedostot"
 
-#: scripts/services/ServerStatus.js:67
+#: scripts/services/ServerStatus.js:69
 msgid "Deleting remote files …"
 msgstr "Poistetaan kohteen tiedostoja ..."
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:46
 msgid "Deleting unwanted files …"
 msgstr "Poistetaan turhia tiedostoja ..."
 
-#: templates/addoredit.html:43
+#: templates/addoredit.html:41
 msgid "Description (optional)"
 msgstr "Kuvaus (valinnainen)"
 
@@ -697,11 +705,11 @@ msgstr "Kuvaus:"
 msgid "Desktop"
 msgstr "Työpöytä"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "Kohde"
 
-#: templates/backends/file.html:7 templates/backends/filejump.html:3
+#: templates/backends/file.html:5 templates/backends/filejump.html:3
 #: templates/backends/filen.html:3 templates/backends/generic.html:14
 #: templates/backends/jottacloud.html:3 templates/backends/msgroup.html:8
 #: templates/backends/oauth.html:3 templates/backends/pcloud.html:16
@@ -713,12 +721,12 @@ msgstr "Kohdepolku"
 msgid "Disabled"
 msgstr "Poistettu käytöstä"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "Ohita"
 
-#: templates/notificationarea.html:50
+#: templates/notificationarea.html:52
 msgid "Dismiss all"
 msgstr "Hylkää kaikki"
 
@@ -739,8 +747,8 @@ msgstr ""
 msgid "Done"
 msgstr "Valmis"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "Lataa"
 
@@ -748,11 +756,11 @@ msgstr "Lataa"
 msgid "Downloaded files"
 msgstr "Ladatut tiedostot"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Downloading files …"
 msgstr "Ladataan tiedostoja ..."
 
-#: templates/notificationarea.html:26
+#: templates/notificationarea.html:28
 msgid "Downloading update…"
 msgstr "Ladataan päivitystä ..."
 
@@ -760,11 +768,11 @@ msgstr "Ladataan päivitystä ..."
 msgid "Duplicate option {{opt}}"
 msgstr "Sama valitsin {{opt}} annettiin kahdesti"
 
-#: index.html:254
+#: index.html:245
 msgid "Duplicati Website"
 msgstr "Duplicatin verkkosivu"
 
-#: index.html:248
+#: index.html:239
 msgid "Duplicati forum"
 msgstr "Duplicatin keskustelualue"
 
@@ -778,12 +786,12 @@ msgstr "Duplicatin keskustelualue"
 msgid "Duration"
 msgstr "Kesto"
 
-#: templates/addoredit.html:174 templates/addoredit.html:389
+#: templates/addoredit.html:172 templates/addoredit.html:387
 #: templates/edituri.html:40 templates/settings.html:194
 msgid "Edit as list"
 msgstr "Muokkaa listana"
 
-#: templates/addoredit.html:177 templates/addoredit.html:392
+#: templates/addoredit.html:175 templates/addoredit.html:390
 #: templates/edituri.html:43 templates/settings.html:200
 msgid "Edit as text"
 msgstr "Muokkaa tekstinä"
@@ -800,16 +808,20 @@ msgstr "Salli etähallinta"
 msgid "Encrypt file"
 msgstr "Salaa tiedosto"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "Salaus"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "Salausasetukset ovat muuttuneet"
 
-#: scripts/services/EditUriBuiltins.js:1322 templates/backends/storj.html:25
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "Saluasmoduulit:"
+
+#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "Salauslauseke"
@@ -845,11 +857,11 @@ msgstr "Syötä asetukset"
 msgid "Enter encryption passphrase"
 msgstr "Anna salauslauseke"
 
-#: templates/addoredit.html:196
+#: templates/addoredit.html:194
 msgid "Enter expression here"
 msgstr "Anna ilmaisu"
 
-#: templates/restore.html:90
+#: templates/restore.html:93
 msgid "Enter the destination path"
 msgstr "Anna kohdekansion polku"
 
@@ -865,25 +877,26 @@ msgstr "Anna kohdekansion polku"
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "Virhe"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "Virhe!"
 
@@ -891,7 +904,7 @@ msgstr "Virhe!"
 msgid "Errors and crashes"
 msgstr "Virheet ja kaatumiset"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "Ohita"
 
@@ -963,7 +976,7 @@ msgstr "Ulkoinen linkki"
 msgid "FTP (Alternative)"
 msgstr "FTP (vaihtoehtoinen)"
 
-#: scripts/controllers/RestoreController.js:392
+#: scripts/controllers/RestoreController.js:398
 msgid "Failed to build temporary database: {{message}}"
 msgstr "Tilapäisen tietokannan luominen epäonnistui. Virhe: {{message}}"
 
@@ -978,8 +991,8 @@ msgstr "Yhteyden muodostaminen epäonnistui:"
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -996,15 +1009,15 @@ msgstr "Poistaminen epäonnistui:"
 msgid "Failed to fetch path information: {{message}}"
 msgstr "Polkutietojen noutaminen epäonnistui: {{message}}"
 
-#: scripts/directives/notificationArea.js:45
+#: scripts/directives/notificationArea.js:42
 msgid "Failed to find backup:"
 msgstr "Varmuuskopiota ei löydetty:"
 
-#: scripts/controllers/EditBackupController.js:714
+#: scripts/controllers/EditBackupController.js:740
 msgid "Failed to read backup defaults:"
 msgstr "Varmuuskopion oletusasetusten lukeminen epäonnistui:"
 
-#: scripts/controllers/RestoreController.js:425
+#: scripts/controllers/RestoreController.js:431
 msgid "Failed to restore files: {{message}}"
 msgstr "Tiedostojen palauttaminen epäonnistui: {{message}}"
 
@@ -1016,11 +1029,11 @@ msgstr "Tallennus epäonnistui:"
 msgid "File"
 msgstr "Tiedosto"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "Tiedostot, joiden koko on suurempi kuin:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "Suodattimet"
 
@@ -1038,10 +1051,10 @@ msgstr "Kansio säilössä"
 
 #: templates/backends/aliyunoss.html:30 templates/backends/b2.html:7
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
-#: templates/backends/file.html:22 templates/backends/file.html:6
+#: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
 #: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:105 templates/restore.html:89
+#: templates/restore.html:108 templates/restore.html:92
 msgid "Folder path"
 msgstr "Kansion polku"
 
@@ -1061,20 +1074,20 @@ msgstr "Gt/s"
 msgid "GCS Project ID"
 msgstr "GCS Projektin ID"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "Yleinen"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "Yleiset varmuuskopioasetukset"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "Yleiset asetukset"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "Luo"
 
@@ -1086,7 +1099,7 @@ msgstr "Luo Amazon IAM access policy"
 msgid "Getting file versions …"
 msgstr "Haetaan tiedostojen versioita ..."
 
-#: scripts/services/EditUriBuiltins.js:1150 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "Ryhmäsähköpostiosoite"
 
@@ -1094,11 +1107,11 @@ msgstr "Ryhmäsähköpostiosoite"
 msgid "Hidden files"
 msgstr "Piilotetut tiedostot"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "Piilota"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "Etusivu"
 
@@ -1111,7 +1124,7 @@ msgstr "Isäntänimet"
 msgid "Hours"
 msgstr "tuntia"
 
-#: templates/restore.html:111
+#: templates/restore.html:114
 msgid "How do you want to handle existing files?"
 msgstr "Mitä tehdään olemassa oleville tiedostoille?"
 
@@ -1123,18 +1136,18 @@ msgstr "Hyper-V-virtuaalikone"
 msgid "Hyper-V Machines"
 msgstr "Hyper-V-virtuaalikoneet"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "ID:"
 
-#: templates/addoredit.html:261
+#: templates/addoredit.html:259
 msgid "If a date was missed, the job will run as soon as possible."
 msgstr ""
 "Jos ajastettu varmuuskopio jää tekemättä, se tehdään niin pian kuin "
 "mahdollista."
 
-#: templates/addoredit.html:361
+#: templates/addoredit.html:359
 msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
@@ -1142,7 +1155,7 @@ msgstr ""
 "Kaikki tätä päivämäärää vanhemmat varmuuskopiot poistetaan, mikäli vähintään"
 " yksi uudempi varmuuskopio löytyy."
 
-#: scripts/services/EditUriBackendConfig.js:114
+#: scripts/services/EditUriBackendConfig.js:119
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1166,7 +1179,7 @@ msgstr ""
 msgid "Import"
 msgstr "Tuo"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "Tuo etäpalvelimen osoite"
 
@@ -1209,13 +1222,13 @@ msgstr ""
 msgid "Information"
 msgstr "Informaatio"
 
-#: scripts/controllers/EditBackupController.js:296
-#: scripts/controllers/EditBackupController.js:303
-#: scripts/controllers/EditBackupController.js:313
+#: scripts/controllers/EditBackupController.js:317
+#: scripts/controllers/EditBackupController.js:324
+#: scripts/controllers/EditBackupController.js:334
 msgid "Invalid retention time"
 msgstr "Epäkelpo säilytysaika"
 
-#: scripts/services/EditUriBuiltins.js:1086
+#: scripts/services/EditUriBuiltins.js:1087
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1231,11 +1244,11 @@ msgstr "kt"
 msgid "KByte/s"
 msgstr "kt/s"
 
-#: templates/addoredit.html:325
+#: templates/addoredit.html:323
 msgid "Keep a specific number of backups"
 msgstr "Säilytä määritelty määrä varmuuskopioita"
 
-#: templates/addoredit.html:323
+#: templates/addoredit.html:321
 msgid "Keep all backups"
 msgstr "Säilytä kaikki varmuuskopiot"
 
@@ -1263,7 +1276,7 @@ msgstr "Kirjastot"
 msgid "Listing backup dates …"
 msgstr "Listataan varmuuskopioiden päivämääriä ..."
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:68
 msgid "Listing remote files …"
 msgstr "Listataan kohteen tiedostoja ..."
 
@@ -1282,7 +1295,7 @@ msgstr ""
 msgid "Load older data"
 msgstr "Lataa vanhoja tietoja"
 
-#: templates/about.html:43 templates/about.html:49 templates/about.html:55
+#: templates/about.html:45 templates/about.html:51 templates/about.html:57
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
@@ -1314,7 +1327,7 @@ msgstr "Varmuuskopion <b>{{Backup.Backup.Name}}</b> lokitiedot"
 msgid "Log data from the server"
 msgstr "Palvelimen lokitiedot"
 
-#: index.html:226
+#: index.html:217
 msgid "Log out"
 msgstr "Kirjaudu ulos"
 
@@ -1330,7 +1343,7 @@ msgstr "Mt/s"
 msgid "Maintenance"
 msgstr "Ylläpito"
 
-#: templates/backends/file.html:19 templates/restore.html:102
+#: templates/backends/file.html:17 templates/restore.html:105
 msgid "Manually type path"
 msgstr "Anna polku"
 
@@ -1342,8 +1355,8 @@ msgstr "Suurin latausnopeus"
 msgid "Max upload speed"
 msgstr "Suurin lähetysnopeus"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "Valikko"
@@ -1353,15 +1366,15 @@ msgstr "Valikko"
 msgid "Minutes"
 msgstr "Minuuttia"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "Missing name"
 msgstr "Nimi puuttuu"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "Missing passphrase"
 msgstr "Salauslauseke puuttuu"
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "Missing sources"
 msgstr "Et valinnut varmuuskopioitavia tietostoja"
 
@@ -1369,7 +1382,7 @@ msgstr "Et valinnut varmuuskopioitavia tietostoja"
 msgid "Mon"
 msgstr "Ma"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "Kuukautta"
 
@@ -1389,7 +1402,7 @@ msgstr "Tiedostot"
 msgid "My Music"
 msgstr "Musiikki"
 
-#: templates/addoredit.html:40
+#: templates/addoredit.html:38
 msgid "My Photos"
 msgstr "Kuvat"
 
@@ -1397,7 +1410,7 @@ msgstr "Kuvat"
 msgid "My Pictures"
 msgstr "Kuvat"
 
-#: templates/addoredit.html:39 templates/home.html:15
+#: templates/addoredit.html:37 templates/home.html:15
 msgid "Name"
 msgstr "Nimi"
 
@@ -1413,44 +1426,44 @@ msgstr ""
 "Uusi käyttäjätunnus on {{user}}.\n"
 "Päivitä tunnukset käyttääksesi uutta rajoitettua käyttäjää."
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "Seuraava"
 
-#: templates/home.html:99
+#: templates/home.html:101
 msgid "Next scheduled run:"
 msgstr "Seuraava varmuuskopio tehdään:"
 
-#: index.html:183
+#: index.html:174
 msgid "Next scheduled task:"
 msgstr "Seuraava ajoitettu tehtävä:"
 
-#: index.html:180
+#: index.html:171
 msgid "Next task:"
 msgstr "Seuraava tehtävä:"
 
-#: templates/addoredit.html:264
+#: templates/addoredit.html:262
 msgid "Next time"
 msgstr "Seuraavalla kerralla"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "Ei"
@@ -1469,7 +1482,7 @@ msgstr ""
 msgid "No editor found for the &quot;{{backend}}&quot; storage type"
 msgstr "Etäpalvelimelle &quot;{{backend}}&quot; ei löytynyt editoria."
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "Ei salausta"
 
@@ -1487,11 +1500,11 @@ msgstr ""
 msgid "No passphrase entered"
 msgstr "Et antanut salauslauseketta"
 
-#: index.html:185
+#: index.html:176
 msgid "No scheduled tasks"
 msgstr "Ei ajastettuja tehtäviä"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Non-matching passphrase"
 msgstr "Selauslausekkeet eivät ole samat"
 
@@ -1513,25 +1526,25 @@ msgstr ""
 "kerrottu bitteinä. Käytä kerrointa 8 muuntaaksesi siten, että 8 Mbit/s linja"
 " vastaa 1 Mt/s nopeutta."
 
-#: templates/addoredit.html:330
+#: templates/addoredit.html:328
 msgid "Nothing will be deleted. The backup size will grow with each change."
 msgstr "Mitään ei poisteta. Varmuuskopion koko kasvaa jokaisella muutoksella."
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "OK"
 
-#: templates/addoredit.html:348
+#: templates/addoredit.html:346
 msgid ""
 "Once there are more backups than the specified number, the oldest backups "
 "are deleted."
@@ -1559,11 +1572,11 @@ msgstr "Käyttöjärjestelmä"
 msgid "Operations:"
 msgstr "Toimenpiteet:"
 
-#: templates/backends/file.html:34
+#: templates/backends/file.html:32
 msgid "Optional authentication password"
 msgstr "Salasana (ei välttämätön)"
 
-#: templates/backends/file.html:30
+#: templates/backends/file.html:28
 msgid "Optional authentication username"
 msgstr "Käyttäjätunnus (ei välttämätön)"
 
@@ -1571,12 +1584,12 @@ msgstr "Käyttäjätunnus (ei välttämätön)"
 msgid "Optional tenant name"
 msgstr "Valinnainen projektin nimi"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "Valitsimet"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "Alkuperäinen sijainti"
 
@@ -1584,12 +1597,12 @@ msgstr "Alkuperäinen sijainti"
 msgid "Others"
 msgstr "Muut"
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "Korvaa"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Salauslauseke"
 
@@ -1597,11 +1610,11 @@ msgstr "Salauslauseke"
 msgid "Passphrase (if encrypted)"
 msgstr "Salauslauseke (jos varmuuskopio on salattu)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "Salauslauseke vaihdettiin"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "Salauslausekkeet eivät täsmää"
 
@@ -1609,7 +1622,7 @@ msgstr "Salauslausekkeet eivät täsmää"
 msgid "Passphrases do not match"
 msgstr "Salauslausekkeet eivät täsmää"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -1618,8 +1631,8 @@ msgstr "Salauslausekkeet eivät täsmää"
 msgid "Password"
 msgstr "Salasana"
 
-#: scripts/services/EditUriBuiltins.js:1286
-#: scripts/services/EditUriBuiltins.js:1407
+#: scripts/services/EditUriBuiltins.js:1287
+#: scripts/services/EditUriBuiltins.js:1408
 msgid "Path"
 msgstr "Polku"
 
@@ -1647,11 +1660,11 @@ msgstr "Tauko"
 msgid "Pause after startup or hibernation"
 msgstr "Tauko käynnistyksen tai lepotilasta heräämisen jälkeen"
 
-#: templates/restore.html:123
+#: templates/restore.html:126
 msgid "Permissions"
 msgstr "Oikeudet"
 
-#: templates/restore.html:85
+#: templates/restore.html:83
 msgid "Pick location"
 msgstr "Valitse sijainti"
 
@@ -1659,13 +1672,13 @@ msgstr "Valitse sijainti"
 msgid "Port"
 msgstr "Portti"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "Edellinen"
 
-#: templates/home.html:115
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "Edistyminen: "
 
@@ -1677,7 +1690,7 @@ msgstr "Tunniste ProjectID on valinnainen, jos säilö on jo olemassa"
 msgid "Proprietary"
 msgstr "Suljettu"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:53
 msgid "Rebuilding local database …"
 msgstr "Rakennetaan paikallinen tietokanta uudelleen ..."
 
@@ -1685,7 +1698,7 @@ msgstr "Rakennetaan paikallinen tietokanta uudelleen ..."
 msgid "Recreate (delete and repair)"
 msgstr "Luo uudelleen (poista ja korjaa)"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Recreating database …"
 msgstr "Luodaan tietokanta uudelleen ..."
 
@@ -1697,7 +1710,7 @@ msgstr "Rekisteröidään tilapäinen varmuuskopio ..."
 msgid "Relative paths not allowed"
 msgstr "Suhteelliset polut eivät ole sallittuja"
 
-#: index.html:309
+#: index.html:300
 msgid "Reload"
 msgstr "Lataa uudelleen"
 
@@ -1705,7 +1718,7 @@ msgstr "Lataa uudelleen"
 msgid "Remote"
 msgstr "Etäpalvelimella"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1346
 msgid "Remote Path"
 msgstr "Kohteen polku"
 
@@ -1713,7 +1726,7 @@ msgstr "Kohteen polku"
 msgid "Remote path"
 msgstr "Kohteen polku"
 
-#: templates/addoredit.html:203
+#: templates/addoredit.html:201
 msgid "Remove"
 msgstr "Poista"
 
@@ -1729,11 +1742,7 @@ msgstr "Korjaa"
 msgid "Repair Phase"
 msgstr "Korjausvaihe"
 
-#: scripts/services/ServerStatus.js:62
-msgid "Repairing database …"
-msgstr "Korjataan tietokantaa ..."
-
-#: templates/addoredit.html:62
+#: templates/addoredit.html:60
 msgid "Repeat Passphrase"
 msgstr "Toista salauslauseke"
 
@@ -1745,15 +1754,15 @@ msgstr "Raportoin:"
 msgid "Reset"
 msgstr "Palauta edelliset asetukset"
 
-#: index.html:214 templates/restore.html:137
+#: index.html:205 templates/restore.html:140
 msgid "Restore"
 msgstr "Palauta"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Restore complete!"
 msgstr "Palautus valmis!"
 
-#: templates/restore.html:45
+#: templates/restore.html:43
 msgid "Restore files"
 msgstr "Palauta tiedostoja"
 
@@ -1761,16 +1770,16 @@ msgstr "Palauta tiedostoja"
 msgid "Restore files …"
 msgstr "Palauta tiedostoja ..."
 
-#: templates/restore.html:48
+#: templates/restore.html:46
 msgid "Restore from"
 msgstr "Palauta etäpalvelimelta"
 
-#: templates/restore.html:24 templates/restore.html:39
-#: templates/restore.html:76 templates/restoredirect.html:24
+#: templates/restore.html:22 templates/restore.html:37
+#: templates/restore.html:74 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Palautusasetukset"
 
-#: templates/restore.html:126
+#: templates/restore.html:129
 msgid "Restore read/write permissions"
 msgstr "Palauta luku- ja kirjoitusoikeudet"
 
@@ -1782,16 +1791,16 @@ msgstr "Palautetut tiedostot"
 msgid "Restored Folders"
 msgstr "Palautetut kansiot"
 
-#: scripts/controllers/RestoreController.js:385
-#: scripts/controllers/RestoreController.js:407
+#: scripts/controllers/RestoreController.js:391
+#: scripts/controllers/RestoreController.js:413
 msgid "Restoring files …"
 msgstr "Palautetaan tiedostoja ..."
 
-#: index.html:217
+#: index.html:208
 msgid "Resume"
 msgstr "Jatka"
 
-#: templates/addoredit.html:269
+#: templates/addoredit.html:267
 msgid "Run again every"
 msgstr "Suorita uudelleen joka"
 
@@ -1803,7 +1812,7 @@ msgstr "Suorita nyt"
 msgid "Running commandline entry"
 msgstr "Ajetaan komentorivin komentoa"
 
-#: index.html:172
+#: index.html:163
 msgid "Running task:"
 msgstr "Suoritettava tehtävä:"
 
@@ -1823,7 +1832,7 @@ msgstr "Sama kuin asennettu versio: {{channelname}}"
 msgid "Sat"
 msgstr "La"
 
-#: templates/addoredit.html:410 templates/localdatabase.html:29
+#: templates/addoredit.html:408 templates/localdatabase.html:29
 msgid "Save"
 msgstr "Tallenna"
 
@@ -1831,7 +1840,7 @@ msgstr "Tallenna"
 msgid "Save and repair"
 msgstr "Tallenna ja korjaa"
 
-#: templates/restore.html:118
+#: templates/restore.html:121
 msgid "Save different versions with timestamp in file name"
 msgstr "Tallenna eri versiot aikaleima tiedoston nimessä"
 
@@ -1839,15 +1848,15 @@ msgstr "Tallenna eri versiot aikaleima tiedoston nimessä"
 msgid "Save immediately"
 msgstr "Tallenna heti"
 
-#: templates/addoredit.html:255 templates/addoredit.html:27
+#: templates/addoredit.html:25 templates/addoredit.html:253
 msgid "Schedule"
 msgstr "Aikataulu"
 
-#: templates/restore.html:60
+#: templates/restore.html:58
 msgid "Search"
 msgstr "Etsi"
 
-#: templates/restore.html:56
+#: templates/restore.html:54
 msgid "Search for files"
 msgstr "Etsi tiedostoja"
 
@@ -1859,7 +1868,7 @@ msgstr "Sekuntia"
 msgid "Select a log level and see messages as they happen:"
 msgstr "Valitse lokitiedot ja näe ne heti, kun ne ilmoitetaan lokiin:"
 
-#: templates/restore.html:23 templates/restore.html:38
+#: templates/restore.html:21 templates/restore.html:36
 #: templates/restoredirect.html:23
 msgid "Select files"
 msgstr "Valitse tiedostot"
@@ -1881,28 +1890,28 @@ msgstr "Palvelimen nimi ja IP-osoite"
 msgid "Server is currently paused,"
 msgstr "Palvelin on pysäytetty,"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server is currently paused, do you want to resume now?"
 msgstr "Palvelin on pysäytetty, haluatko aktivoida sen nyt?"
 
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/HomeController.js:37
 msgid "Server paused"
 msgstr "Palvelin on pysäytetty"
 
-#: templates/about.html:71
+#: templates/about.html:73
 msgid "Server state properties"
 msgstr "Palvelimen tila"
 
-#: index.html:220 templates/settings.html:2
+#: index.html:211 templates/settings.html:2
 msgid "Settings"
 msgstr "Asetukset"
 
-#: templates/addoredit.html:69 templates/notificationarea.html:12
-#: templates/notificationarea.html:31 templates/notificationarea.html:41
+#: templates/addoredit.html:67 templates/notificationarea.html:12
+#: templates/notificationarea.html:33 templates/notificationarea.html:43
 msgid "Show"
 msgstr "Näytä"
 
-#: templates/addoredit.html:132
+#: templates/addoredit.html:130
 msgid "Show advanced editor"
 msgstr "Näytä asetusten muokkain"
 
@@ -1910,7 +1919,7 @@ msgstr "Näytä asetusten muokkain"
 msgid "Show log"
 msgstr "Näytä loki"
 
-#: templates/addoredit.html:135
+#: templates/addoredit.html:133
 msgid "Show treeview"
 msgstr "Näytä puunäkymä"
 
@@ -1922,19 +1931,19 @@ msgstr ""
 "Jotkin OpenStack-palveluntarjoajat sallivat API-avaimen käytön salasanan ja "
 "käyttäjätunnuksen sijaan"
 
-#: templates/addoredit.html:26
+#: templates/addoredit.html:24
 msgid "Source Data"
 msgstr "Lähdetiedostot"
 
-#: scripts/directives/sourceFolderPicker.js:588 templates/addoredit.html:124
+#: scripts/directives/sourceFolderPicker.js:597 templates/addoredit.html:122
 msgid "Source data"
 msgstr "Lähdetiedostot"
 
-#: templates/addoredit.html:149
+#: templates/addoredit.html:147
 msgid "Source folders"
 msgstr "Lähekansiot"
 
-#: templates/home.html:104
+#: templates/home.html:106
 msgid "Source:"
 msgstr "Varmuuskopioitavat tiedostot:"
 
@@ -1942,12 +1951,12 @@ msgstr "Varmuuskopioitavat tiedostot:"
 msgid "Standard protocols"
 msgstr "Standardinmukaiset protokollat"
 
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 msgid "Stop after the current file"
 msgstr "Keskeytä nykyisen tiedoston jälkeen"
 
-#: scripts/controllers/StateController.js:117
+#: scripts/controllers/StateController.js:119
 msgid "Stop running backup"
 msgstr "Keskeytä käynnissä oleva varmuuskopiointi"
 
@@ -2000,7 +2009,7 @@ msgstr "Järjestelmätiedostot"
 msgid "System info"
 msgstr "Järjestelmän tiedot"
 
-#: templates/about.html:63
+#: templates/about.html:65
 msgid "System properties"
 msgstr "Järjestelmän ominaisuudet"
 
@@ -2032,7 +2041,7 @@ msgstr "Projektin nimi"
 msgid "Test connection"
 msgstr "Kokeile yhteysasetuksia"
 
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr ""
 "Säilön nimen tulisi olla kirjoitettu pienillä kirjaimilla. Muuta "
@@ -2046,7 +2055,7 @@ msgstr "Tumma teema (by Michal)"
 msgid "The default blue on white theme (by Alex)"
 msgstr "Oletusteema, sinistä valkoisella (by Alex)"
 
-#: scripts/services/EditUriBuiltins.js:1331
+#: scripts/services/EditUriBuiltins.js:1332
 msgid "The encryption passphrases do not match"
 msgstr "Salauslausekkeet eivät täsmää"
 
@@ -2114,7 +2123,7 @@ msgstr ""
 "Käyttäjällä on liikaa oikeuksia. Haluatko luoda uuden rajoitetun käyttäjän, "
 "jolla on käyttöoikeus vain valittuun polkuun?"
 
-#: scripts/controllers/RestoreController.js:310
+#: scripts/controllers/RestoreController.js:315
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -2153,7 +2162,7 @@ msgstr ""
 "Viedäksesi ilmaan salauslauseketta poista rasti \"Salaa tiedosto\" "
 "-valinnasta"
 
-#: scripts/services/EditUriBuiltins.js:1222
+#: scripts/services/EditUriBuiltins.js:1223
 msgid ""
 "To prevent bucket naming conflicts, it is recommended to prepend your "
 "account ID to the bucket name. Prepend automatically?"
@@ -2193,11 +2202,11 @@ msgstr "Luota palvelimen varmenteeseen?"
 msgid "Tue"
 msgstr "Ti"
 
-#: templates/restore.html:133
+#: templates/restore.html:136
 msgid "Type passphrase here."
 msgstr "Kirjoita salauslauseke tähän."
 
-#: templates/restore.html:57
+#: templates/restore.html:55
 msgid "Type to highlight files"
 msgstr "Kirjoita korostaaksesi tiedostoja"
 
@@ -2213,7 +2222,7 @@ msgstr "Päivityskanava"
 msgid "Update failed:"
 msgstr "Päivitys epäonnistui:"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:48
 msgid "Uploading verification file …"
 msgstr "Lähetetään varmennustiedosto ..."
 
@@ -2229,11 +2238,11 @@ msgstr "Käyttötilastot, varoitukset, virheet ja kaatumiset"
 msgid "Use SSL"
 msgstr "Käytä SSL:ää"
 
-#: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 msgid "Use existing database?"
 msgstr "Käytä olemassaolevaa tietokantaa?"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Use weak passphrase"
 msgstr "Käytä heikkoa salauslauseketta"
 
@@ -2241,7 +2250,7 @@ msgstr "Käytä heikkoa salauslauseketta"
 msgid "Useless"
 msgstr "Hyödytön"
 
-#: scripts/directives/sourceFolderPicker.js:575
+#: scripts/directives/sourceFolderPicker.js:584
 msgid "User data"
 msgstr "Käyttäjätiedot"
 
@@ -2253,9 +2262,9 @@ msgstr "Käyttäjällä on liikaa oikeuksia"
 msgid "User interface settings"
 msgstr "Käyttöliittymän asetukset"
 
-#: scripts/services/EditUriBuiltins.js:1081
-#: scripts/services/EditUriBuiltins.js:1169
-#: scripts/services/EditUriBuiltins.js:1301 templates/backends/file.html:29
+#: scripts/services/EditUriBuiltins.js:1082
+#: scripts/services/EditUriBuiltins.js:1170
+#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
@@ -2264,7 +2273,7 @@ msgstr "Käyttöliittymän asetukset"
 msgid "Username"
 msgstr "Käyttäjätunnus"
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64
 msgid "Vacuuming database …"
 msgstr "Puhdistetaan tietokanta ..."
 
@@ -2280,7 +2289,7 @@ msgstr "Hyvin vahva"
 msgid "Very weak"
 msgstr "Hyvin heikko"
 
-#: index.html:245
+#: index.html:236
 msgid "Visit us on"
 msgstr "Tutustu meihin"
 
@@ -2296,7 +2305,7 @@ msgstr "Odotetaan tehtävän alkamista"
 msgid "Warnings, errors and crashes"
 msgstr "Varoitukset, virheet ja kaatumiset"
 
-#: templates/addoredit.html:54
+#: templates/addoredit.html:52
 msgid "We recommend that you encrypt all backups stored outside your system"
 msgstr ""
 "Suosittelemme salausta varmuuskopioihin, jotka säilötään oman tietokoneesi "
@@ -2306,7 +2315,7 @@ msgstr ""
 msgid "Weak"
 msgstr "Heikko"
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Weak passphrase"
 msgstr "Heikko salauslauseke"
 
@@ -2314,7 +2323,7 @@ msgstr "Heikko salauslauseke"
 msgid "Wed"
 msgstr "Ke"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Viikkoa"
 
@@ -2322,34 +2331,34 @@ msgstr "Viikkoa"
 msgid "Where do you want to restore from?"
 msgstr "Mistä haluat palauttaa?"
 
-#: templates/restore.html:78
+#: templates/restore.html:76
 msgid "Where do you want to restore the files to?"
 msgstr "Mihin tiedostot palautetaan?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:356
+#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
 msgid "Years"
 msgstr "Vuotta"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "Yes"
 msgstr "Kyllä"
 
-#: scripts/controllers/EditBackupController.js:367
+#: scripts/controllers/EditBackupController.js:388
 msgid "Yes, I have stored the passphrase safely"
 msgstr "Kyllä, olen tallentanut salauslausekkeen turvallisesti"
 
@@ -2357,11 +2366,11 @@ msgstr "Kyllä, olen tallentanut salauslausekkeen turvallisesti"
 msgid "Yes, I understand the risk"
 msgstr "Kyllä, ymmärrän riskin"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Yes, I'm brave!"
 msgstr "Kyllä, olen rohkea!"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Yes, please break my backup!"
 msgstr "Kyllä, riko varmuuskopioni!"
 
@@ -2373,7 +2382,7 @@ msgstr "Eilen"
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "Käytössä oleva versio: {{appname}} {{version}}"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid ""
 "You have changed the encryption mode. This may break stuff. You are "
 "encouraged to create a new backup instead"
@@ -2381,7 +2390,7 @@ msgstr ""
 "Vaihdoit salausmenetelmää, ja se saattaa rikkoa asioita. Harkitse kokonaan "
 "uuden varmuuskopion luomista sen sijaan."
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid ""
 "You have changed the passphrase, which is not supported. You are encouraged "
 "to create a new backup instead."
@@ -2389,7 +2398,7 @@ msgstr ""
 "Vaihdoit salauslauseketta, mutta tätä toiminnallisuutta ei tueta. Luo sen "
 "sijaan kokonaan uusi varmuuskopio."
 
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:458
 msgid ""
 "You have chosen not to encrypt the backup. Encryption is recommended for all"
 " data stored on a remote server."
@@ -2397,69 +2406,69 @@ msgstr ""
 "Valitsit salaamattoman varmuuskopioinnin. Salaaminen on suositeltua kaikella"
 " datalle, joka säilötään etäpalvelimelle."
 
-#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:309
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "Valitsit palautuksen uuteen sijaintiin, mutta et antanut sijaintia."
 
-#: scripts/controllers/EditBackupController.js:267
+#: scripts/controllers/EditBackupController.js:288
 msgid "You must choose at least one source folder"
 msgstr "Vähintään yksi lähdekansio pitää valita"
 
-#: scripts/controllers/EditBackupController.js:247
+#: scripts/controllers/EditBackupController.js:268
 msgid "You must enter a name for the backup"
 msgstr "Varmuuskopiolle pitää antaa nimi"
 
-#: scripts/controllers/EditBackupController.js:254
+#: scripts/controllers/EditBackupController.js:275
 msgid "You must enter a passphrase or disable encryption"
 msgstr "Anna salauslauseke tai poista salaus käytöstä"
 
-#: scripts/controllers/EditBackupController.js:303
+#: scripts/controllers/EditBackupController.js:324
 msgid "You must enter a positive number of backups to keep"
 msgstr ""
 "Syötä säilytettävien varmuuskopioiden määrä (positiivinen kokonaisluku)"
 
-#: scripts/services/EditUriBuiltins.js:1197
+#: scripts/services/EditUriBuiltins.js:1198
 msgid "You must enter a tenant name if you do not provide an API key"
 msgstr "Projektin nimi on pakollinen, jos et anna API-keytä"
 
-#: scripts/controllers/EditBackupController.js:296
+#: scripts/controllers/EditBackupController.js:317
 msgid "You must enter a valid duration for the time to keep backups"
 msgstr "Syötä sallittu varmuuskopioiden säilytysaika"
 
-#: scripts/services/EditUriBackendConfig.js:123
+#: scripts/services/EditUriBackendConfig.js:128
 msgid "You must fill in the password"
 msgstr "Täytä salasana"
 
-#: scripts/services/EditUriBackendConfig.js:100
+#: scripts/services/EditUriBackendConfig.js:105
 msgid "You must fill in the server name or address"
 msgstr "Täytä palvelimen nimi tai osoite"
 
-#: scripts/services/EditUriBackendConfig.js:121
-#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:126
+#: scripts/services/EditUriBackendConfig.js:135
 msgid "You must fill in the username"
 msgstr "Täytä käyttäjätunnus"
 
-#: scripts/services/EditUriBackendConfig.js:86
+#: scripts/services/EditUriBackendConfig.js:91
 msgid "You must fill in {{field}}"
 msgstr "Täytä kenttä {{field}}"
 
-#: scripts/services/EditUriBuiltins.js:1173
+#: scripts/services/EditUriBuiltins.js:1174
 msgid "You must select or fill in the AuthURI"
 msgstr "Valitse tai syötä AuthURI"
 
-#: scripts/services/EditUriBuiltins.js:1215
+#: scripts/services/EditUriBuiltins.js:1216
 msgid "You must select or fill in the server"
 msgstr "Valitse tai syötä palvelin"
 
-#: scripts/services/EditUriBackendConfig.js:107
+#: scripts/services/EditUriBackendConfig.js:112
 msgid "You must specify a path"
 msgstr "Määritä polku"
 
-#: templates/restore.html:144
+#: templates/restore.html:147
 msgid "Your files and folders have been restored successfully."
 msgstr "Tiedostot ja kansiot palautettiin onnistuneesti."
 
-#: scripts/controllers/EditBackupController.js:352
+#: scripts/controllers/EditBackupController.js:373
 msgid "Your passphrase is easy to guess. Consider changing passphrase."
 msgstr "Salauslausekkeesi on helppo arvata. Harkitse lausekkeen vaihtamista."
 
@@ -2475,7 +2484,7 @@ msgstr "tavu"
 msgid "byte/s"
 msgstr "tavua/s"
 
-#: templates/addoredit.html:272 templates/addoredit.html:357
+#: templates/addoredit.html:270 templates/addoredit.html:355
 #: templates/advancedoptionseditor.html:29
 #: templates/advancedoptionseditor.html:36
 msgid "custom"
@@ -2498,7 +2507,7 @@ msgstr ""
 "href=\"{{websitelink}}\">{{websitename}}</a>. {{appname}} on lisensoitu <a "
 "href=\"{{licenselink}}\">{{licensename}}</a> -lisenssillä."
 
-#: templates/home.html:109 templates/restorewizard.html:23
+#: templates/home.html:111 templates/restorewizard.html:23
 msgid "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Version"
 msgid_plural "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} Versions"
 msgstr[0] "{{item.Backup.Metadata.TargetSizeString}} / {{$count}} versio"
