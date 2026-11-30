@@ -619,7 +619,8 @@ namespace Duplicati.Library.Main.Database.Local
                     var cartesianPathFileset = $@"
                             SELECT
                                 ""A"".""Path"",
-                                ""B"".""FilesetID""
+                                ""B"".""FilesetID"",
+                                ""B"".""Timestamp""
                             FROM
                                 ""{tbname}"" ""A"",
                                 ({filesets}) ""B""
@@ -655,6 +656,9 @@ namespace Duplicati.Library.Main.Database.Local
                             LEFT OUTER JOIN ({filesWithSizes}) ""D""
                                 ON ""C"".""FilesetID"" = ""D"".""FilesetID""
                                 AND ""C"".""Path"" = ""D"".""Path""
+                            ORDER BY
+                                ""C"".""Path"" ASC,
+                                ""C"".""Timestamp"" DESC
                         ";
 
                     await using var rd = await cmd
@@ -732,7 +736,8 @@ namespace Duplicati.Library.Main.Database.Local
                 var cartesianPathFileset = $@"
                         SELECT
                             ""A"".""Path"",
-                            ""B"".""FilesetID""
+                            ""B"".""FilesetID"",
+                            ""B"".""Timestamp""
                         FROM
                             ""{tmpnames.Tablename}"" ""A"",
                             ({filesets}) ""B""
@@ -768,6 +773,9 @@ namespace Duplicati.Library.Main.Database.Local
                         LEFT OUTER JOIN ({filesWithSizes}) ""D""
                             ON ""C"".""FilesetID"" = ""D"".""FilesetID""
                             AND ""C"".""Path"" = ""D"".""Path""
+                        ORDER BY
+                            ""C"".""Path"" ASC,
+                            ""C"".""Timestamp"" DESC
                     ";
 
                 await using var rd = await cmd.ExecuteReaderAsync(query, token)

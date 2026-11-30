@@ -140,10 +140,15 @@ namespace Duplicati.UnitTest
             Assert.That(Remote("dblock"), Has.Length.EqualTo(2));
             File.Delete(DBFILE);
 
+            // The folder is not removed between tests, so a copy left by another test case or an
+            // earlier run would be mixed into this backup
             var original = Path.Combine(BASEFOLDER, "original-backup");
+            if (Directory.Exists(original))
+                Directory.Delete(original, true);
             Directory.CreateDirectory(original);
             foreach (var file in Directory.GetFiles(TARGETFOLDER))
                 File.Copy(file, Path.Combine(original, Path.GetFileName(file)));
+            Assert.That(Directory.GetFiles(original), Has.Length.EqualTo(Directory.GetFiles(TARGETFOLDER).Length), "The copy should hold this backup only");
 
             for (var i = 0; i < 2; i++)
             {

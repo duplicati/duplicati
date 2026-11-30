@@ -1,10 +1,10 @@
 # Translators:
-# Arthit Suriyawongkul, 2020
+# Arthit Suriyawongkul, 2026
 # 
 msgid ""
 msgstr ""
 "Project-Id-Version: \n"
-"Last-Translator: Arthit Suriyawongkul, 2020\n"
+"Last-Translator: Arthit Suriyawongkul, 2026\n"
 "Language-Team: Thai (https://app.transifex.com/duplicati/teams/67655/th/)\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -19,7 +19,7 @@ msgstr "- เลือกตัวเลือก -"
 msgid "...loading..."
 msgstr "...กำลังดึงข้อมูล..."
 
-#: index.html:223 index.html:239
+#: index.html:214 index.html:230
 msgid "About"
 msgstr "เกี่ยวกับ"
 
@@ -27,7 +27,7 @@ msgstr "เกี่ยวกับ"
 msgid "About {{appname}}"
 msgstr "เกี่ยวกับ {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1160
+#: scripts/services/EditUriBuiltins.js:1161
 msgid "Access Key"
 msgstr "กุญแจเข้าถึง"
 
@@ -39,7 +39,7 @@ msgstr "การเข้าถึงถูกปฏิเสธ"
 msgid "Access to user interface"
 msgstr "การเข้าถึงส่วนติดต่อผู้ใช้"
 
-#: scripts/services/EditUriBuiltins.js:1159 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "ชื่อบัญชี"
@@ -52,15 +52,15 @@ msgstr "เพิ่มการสำรองข้อมูลใหม่"
 msgid "Add advanced option"
 msgstr "เพิ่มตัวเลือกขั้นสูง"
 
-#: index.html:211
+#: index.html:202
 msgid "Add backup"
 msgstr "เพิ่มข้อมูลสำรอง"
 
-#: templates/addoredit.html:207
+#: templates/addoredit.html:205
 msgid "Add filter"
 msgstr "เพิ่มตัวกรอง"
 
-#: templates/addoredit.html:156
+#: templates/addoredit.html:154
 msgid "Add path"
 msgstr "เพิ่ม path"
 
@@ -68,8 +68,8 @@ msgstr "เพิ่ม path"
 msgid "Added"
 msgstr "เพิ่มแล้ว"
 
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 msgid "Adjust bucket name?"
 msgstr "ปรับแก้ชื่อถัง?"
 
@@ -77,7 +77,7 @@ msgstr "ปรับแก้ชื่อถัง?"
 msgid "Advanced Options"
 msgstr "ตัวเลือกขั้นสูง"
 
-#: templates/addoredit.html:378 templates/commandline.html:23
+#: templates/addoredit.html:376 templates/commandline.html:23
 #: templates/commandline.html:31 templates/edituri.html:29
 msgid "Advanced options"
 msgstr "ตัวเลือกขั้นสูง:"
@@ -86,7 +86,7 @@ msgstr "ตัวเลือกขั้นสูง:"
 msgid "Advanced:"
 msgstr "ขั้นสูง:"
 
-#: scripts/directives/sourceFolderPicker.js:279
+#: scripts/directives/sourceFolderPicker.js:287
 msgid "All Hyper-V Machines"
 msgstr "เครื่อง Hyper-V ทั้งหมด"
 
@@ -94,12 +94,12 @@ msgstr "เครื่อง Hyper-V ทั้งหมด"
 msgid "Allow remote access (requires restart)"
 msgstr "อนุญาตการเข้าถึงจากทางไกล (จำเป็นต้องปิดเครื่องแล้วเปิดใหม่)"
 
-#: templates/addoredit.html:278
+#: templates/addoredit.html:276
 msgid "Allowed days"
 msgstr "วันที่อนุญาต"
 
-#: scripts/services/EditUriBuiltins.js:1117
-#: scripts/services/EditUriBuiltins.js:1127 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1118
+#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -109,20 +109,24 @@ msgstr "วันที่อนุญาต"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: templates/restore.html:138 templates/restore.html:70
+#: templates/restore.html:141 templates/restore.html:68
 msgid "Back"
 msgstr "กลับ"
 
-#: templates/addoredit.html:92
+#: templates/about.html:68
+msgid "Backend modules:"
+msgstr "มอดูลสนับสนุน:"
+
+#: templates/addoredit.html:90
 msgid "Backup destination"
 msgstr "ปลายทางข้อมูลสำรอง"
 
-#: templates/restore.html:21 templates/restoredirect.html:21
+#: templates/restore.html:19 templates/restoredirect.html:21
 #: templates/restoredirect.html:31
 msgid "Backup location"
 msgstr "ตำแหน่งข้อมูลสำรอง"
 
-#: templates/home.html:108
+#: templates/home.html:110
 msgid "Backup:"
 msgstr "ข้อมูลสำรอง:"
 
@@ -134,7 +138,7 @@ msgstr "เบต้า"
 msgid "Broken access"
 msgstr "การเข้าถึงเสียหาย"
 
-#: templates/backends/file.html:8 templates/restore.html:91
+#: templates/backends/file.html:6 templates/restore.html:94
 msgid "Browse"
 msgstr "ดู"
 
@@ -142,26 +146,26 @@ msgstr "ดู"
 msgid "Browser default"
 msgstr "ค่ามาตรฐานของเบราว์เซอร์"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/DeleteController.js:67
 #: scripts/controllers/EditBackupController.js:103
-#: scripts/controllers/EditBackupController.js:352
-#: scripts/controllers/EditBackupController.js:367
-#: scripts/controllers/EditBackupController.js:401
-#: scripts/controllers/EditBackupController.js:410
-#: scripts/controllers/EditBackupController.js:437
+#: scripts/controllers/EditBackupController.js:373
+#: scripts/controllers/EditBackupController.js:388
+#: scripts/controllers/EditBackupController.js:422
+#: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
+#: scripts/controllers/EditBackupController.js:479
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:119
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:121
+#: scripts/controllers/StateController.js:130
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
@@ -179,7 +183,7 @@ msgstr "การตรวจสอบล้มเหลว:"
 msgid "Check for updates now"
 msgstr "ตรวจหาการปรับปรุงตอนนี้"
 
-#: scripts/directives/sourceFolderPicker.js:582
+#: scripts/directives/sourceFolderPicker.js:591
 msgid "Computer"
 msgstr "คอมพิวเตอร์"
 
@@ -197,7 +201,7 @@ msgstr "ตั้งค่าข้อมูลสำรองอันใหม
 msgid "Confirm delete"
 msgstr "ยืนยันการลบ"
 
-#: scripts/services/EditUriBackendConfig.js:74
+#: scripts/services/EditUriBackendConfig.js:79
 msgid "Confirmation required"
 msgstr "จำเป็นต้องได้รับการยืนยัน"
 
@@ -205,11 +209,11 @@ msgstr "จำเป็นต้องได้รับการยืนยั
 msgid "Connect"
 msgstr "เชื่อมต่อ"
 
-#: index.html:312
+#: index.html:303
 msgid "Connect now"
 msgstr "เชื่อมต่อเดี๋ยวนี้"
 
-#: templates/restore.html:69
+#: templates/restore.html:67
 msgid "Continue"
 msgstr "ทำต่อ"
 
@@ -217,7 +221,7 @@ msgstr "ทำต่อ"
 msgid "Copied!"
 msgstr "คัดลอกแล้ว!"
 
-#: templates/addoredit.html:103 templates/restoredirect.html:42
+#: templates/addoredit.html:101 templates/restoredirect.html:42
 msgid "Copy Destination URL to Clipboard"
 msgstr "คัดลอก URL ปลายทางไปยังคลิปบอร์ด"
 
@@ -229,7 +233,7 @@ msgstr "สร้างโฟลเดอร์?"
 msgid "Created new limited user"
 msgstr "สร้างผู้ใช้จำกัดสิทธิ์คนใหม่"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
 msgid "Days"
 msgstr "วัน"
 
@@ -269,7 +273,7 @@ msgstr "ลบ {{filecount}} แฟ้ม ({{filesize}}) จากที่เ�
 msgid "Desktop"
 msgstr "เดสก์ทอป"
 
-#: templates/addoredit.html:25
+#: templates/addoredit.html:23
 msgid "Destination"
 msgstr "ปลายทาง"
 
@@ -277,8 +281,8 @@ msgstr "ปลายทาง"
 msgid "Disabled"
 msgstr "ปิดใช้"
 
-#: templates/notificationarea.html:10 templates/notificationarea.html:29
-#: templates/notificationarea.html:40
+#: templates/notificationarea.html:10 templates/notificationarea.html:31
+#: templates/notificationarea.html:42
 msgid "Dismiss"
 msgstr "รับทราบ"
 
@@ -290,8 +294,8 @@ msgstr "การแสดงผลและชุดสี"
 msgid "Done"
 msgstr "เสร็จ"
 
-#: templates/notificationarea.html:16 templates/notificationarea.html:30
-#: templates/updatechangelog.html:10
+#: templates/notificationarea.html:16 templates/notificationarea.html:18
+#: templates/notificationarea.html:32 templates/updatechangelog.html:10
 msgid "Download"
 msgstr "ดาวน์โหลด"
 
@@ -299,14 +303,18 @@ msgstr "ดาวน์โหลด"
 msgid "Encrypt file"
 msgstr "เข้ารหัสลับแฟ้ม"
 
-#: templates/addoredit.html:47 templates/restore.html:22
+#: templates/addoredit.html:45 templates/restore.html:20
 #: templates/restoredirect.html:22 templates/restoredirect.html:58
 msgid "Encryption"
 msgstr "การเข้ารหัสลับ"
 
-#: scripts/controllers/EditBackupController.js:410
+#: scripts/controllers/EditBackupController.js:431
 msgid "Encryption changed"
 msgstr "การเข้ารหัสลับถูกเปลี่ยนแล้ว"
+
+#: templates/about.html:70
+msgid "Encryption modules:"
+msgstr "มอดูลเข้ารหัสลับ:"
 
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/RestoreDirectController.js:24
@@ -329,25 +337,26 @@ msgstr "ใส่วลีรหัสผ่านเข้ารหัสลั
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
 #: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:334
-#: scripts/controllers/RestoreController.js:392
-#: scripts/controllers/RestoreController.js:425
-#: scripts/controllers/RestoreController.js:433
+#: scripts/controllers/RestoreController.js:339
+#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:439
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
 #: scripts/directives/backupEditUri.js:144
 #: scripts/directives/backupEditUri.js:165
 #: scripts/directives/backupEditUri.js:199
-#: scripts/directives/notificationArea.js:41
-#: scripts/directives/notificationArea.js:43
-#: scripts/directives/notificationArea.js:68 scripts/services/AppUtils.js:343
+#: scripts/directives/notificationArea.js:38
+#: scripts/directives/notificationArea.js:40
+#: scripts/directives/notificationArea.js:65
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
 #: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
 #: scripts/services/AppUtils.js:402
 msgid "Error"
 msgstr "ผิดพลาด"
 
-#: scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:74
 msgid "Error!"
 msgstr "ผิดพลาด!"
 
@@ -355,7 +364,7 @@ msgstr "ผิดพลาด!"
 msgid "Errors and crashes"
 msgstr "ผิดพลาดและพัง"
 
-#: templates/addoredit.html:214
+#: templates/addoredit.html:212
 msgid "Exclude"
 msgstr "ไม่นับรวม"
 
@@ -403,11 +412,11 @@ msgstr "การลบล้มเหลว:"
 msgid "File"
 msgstr "แฟ้ม"
 
-#: templates/addoredit.html:237
+#: templates/addoredit.html:235
 msgid "Files larger than:"
 msgstr "แฟ้มที่ใหญ่กว่า:"
 
-#: templates/addoredit.html:163
+#: templates/addoredit.html:161
 msgid "Filters"
 msgstr "ตัวกรอง"
 
@@ -431,20 +440,20 @@ msgstr "กิกะไบต์"
 msgid "GByte/s"
 msgstr "กิกะไบต์/วิ"
 
-#: templates/about.html:4 templates/addoredit.html:24
+#: templates/about.html:4 templates/addoredit.html:22
 #: templates/backuplog.html:6
 msgid "General"
 msgstr "ทั่วไป"
 
-#: templates/addoredit.html:36
+#: templates/addoredit.html:34
 msgid "General backup settings"
 msgstr "การตั้งค่าข้อมูลสำรองทั่วไป"
 
-#: templates/addoredit.html:305
+#: templates/addoredit.html:303
 msgid "General options"
 msgstr "ตัวเลือกทั่วไป"
 
-#: templates/addoredit.html:73
+#: templates/addoredit.html:71
 msgid "Generate"
 msgstr "สร้าง"
 
@@ -452,11 +461,11 @@ msgstr "สร้าง"
 msgid "Hidden files"
 msgstr "แฟ้มที่ซ่อนอยู่"
 
-#: templates/addoredit.html:68
+#: templates/addoredit.html:66
 msgid "Hide"
 msgstr "ซ่อน"
 
-#: index.html:208 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:62
 msgid "Home"
 msgstr "เหย้า"
 
@@ -465,8 +474,8 @@ msgstr "เหย้า"
 msgid "Hours"
 msgstr "ชั่วโมง"
 
-#: scripts/directives/sourceFolderPicker.js:65
-#: scripts/directives/sourceFolderPicker.js:71
+#: scripts/directives/sourceFolderPicker.js:73
+#: scripts/directives/sourceFolderPicker.js:79
 msgid "ID:"
 msgstr "ID:"
 
@@ -474,7 +483,7 @@ msgstr "ID:"
 msgid "Import"
 msgstr "นำเข้า"
 
-#: templates/addoredit.html:100 templates/restoredirect.html:39
+#: templates/addoredit.html:98 templates/restoredirect.html:39
 msgid "Import Destination URL"
 msgstr "นำเข้า URL ปลายทาง"
 
@@ -527,7 +536,7 @@ msgstr "ที่เก็บข้อมูลในท้องถิ่น"
 msgid "Location"
 msgstr "ที่ตั้ง"
 
-#: index.html:226
+#: index.html:217
 msgid "Log out"
 msgstr "ลงชื่อออก"
 
@@ -543,8 +552,8 @@ msgstr "เมกะไบต์/วิ"
 msgid "Maintenance"
 msgstr "การบำรุงรักษา"
 
-#: index.html:144 templates/addoredit.html:127 templates/addoredit.html:169
-#: templates/addoredit.html:384 templates/addoredit.html:95
+#: index.html:135 templates/addoredit.html:125 templates/addoredit.html:167
+#: templates/addoredit.html:382 templates/addoredit.html:93
 #: templates/edituri.html:35 templates/restoredirect.html:34
 msgid "Menu"
 msgstr "เมนู"
@@ -558,50 +567,50 @@ msgstr "นาที"
 msgid "Mon"
 msgstr "จ"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:355
+#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
 msgid "Months"
 msgstr "เดือน"
 
-#: templates/addoredit.html:113 templates/addoredit.html:246
-#: templates/addoredit.html:296 templates/addoredit.html:82
+#: templates/addoredit.html:111 templates/addoredit.html:244
+#: templates/addoredit.html:294 templates/addoredit.html:80
 #: templates/addwizard.html:28 templates/restoredirect.html:52
 #: templates/restorewizard.html:36
 msgid "Next"
 msgstr "ถัดไป"
 
-#: scripts/controllers/AppController.js:193
+#: scripts/controllers/AppController.js:213
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/HomeController.js:22
+#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:74
-#: scripts/services/EditUriBuiltins.js:1222
-#: scripts/services/EditUriBuiltins.js:1238
+#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1239
 #: scripts/services/EditUriBuiltins.js:61
 msgid "No"
 msgstr "ไม่"
 
-#: scripts/controllers/EditBackupController.js:437 templates/addoredit.html:49
+#: scripts/controllers/EditBackupController.js:458 templates/addoredit.html:47
 msgid "No encryption"
 msgstr "ไม่เข้ารหัสลับ"
 
-#: scripts/controllers/AppController.js:204
-#: scripts/controllers/AppController.js:58
-#: scripts/controllers/AppController.js:74
+#: scripts/controllers/AppController.js:105
+#: scripts/controllers/AppController.js:224
+#: scripts/controllers/AppController.js:89
 #: scripts/controllers/EditBackupController.js:103
 #: scripts/controllers/EditBackupController.js:111
 #: scripts/controllers/RestoreDirectController.js:24
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:147
+#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
 #: templates/settings.html:206
 msgid "OK"
 msgstr "ตกลง"
@@ -610,12 +619,12 @@ msgstr "ตกลง"
 msgid "Opened"
 msgstr "เปิดแล้ว"
 
-#: templates/addoredit.html:28 templates/edituri.html:52
+#: templates/addoredit.html:26 templates/edituri.html:52
 #: templates/settings.html:193 templates/settings.html:199
 msgid "Options"
 msgstr "ตัวเลือก"
 
-#: templates/restore.html:81
+#: templates/restore.html:79
 msgid "Original location"
 msgstr "ตำแหน่งที่ตั้งตั้งต้น"
 
@@ -623,12 +632,12 @@ msgstr "ตำแหน่งที่ตั้งตั้งต้น"
 msgid "Others"
 msgstr "อื่นๆ"
 
-#: templates/restore.html:114
+#: templates/restore.html:117
 msgid "Overwrite"
 msgstr "เขียนทับ"
 
-#: templates/addoredit.html:58 templates/export.html:25
-#: templates/restore.html:130 templates/restoredirect.html:60
+#: templates/addoredit.html:56 templates/export.html:25
+#: templates/restore.html:133 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "วลีรหัสผ่าน"
 
@@ -636,11 +645,11 @@ msgstr "วลีรหัสผ่าน"
 msgid "Passphrase (if encrypted)"
 msgstr "วลีรหัสผ่าน (ถ้าเข้ารหัสลับ)"
 
-#: scripts/controllers/EditBackupController.js:401
+#: scripts/controllers/EditBackupController.js:422
 msgid "Passphrase changed"
 msgstr "เปลี่ยนวลีรหัสผ่านแล้ว"
 
-#: scripts/controllers/EditBackupController.js:260
+#: scripts/controllers/EditBackupController.js:281
 msgid "Passphrases are not matching"
 msgstr "วลีรหัสผ่านไม่ตรงกัน"
 
@@ -648,7 +657,7 @@ msgstr "วลีรหัสผ่านไม่ตรงกัน"
 msgid "Passphrases do not match"
 msgstr "วลีรหัสผ่านไม่ตรง"
 
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:33
+#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
@@ -661,13 +670,13 @@ msgstr "รหัสผ่าน"
 msgid "Pause"
 msgstr "หยุดชั่วคราว"
 
-#: templates/addoredit.html:114 templates/addoredit.html:247
-#: templates/addoredit.html:297 templates/addoredit.html:411
+#: templates/addoredit.html:112 templates/addoredit.html:245
+#: templates/addoredit.html:295 templates/addoredit.html:409
 #: templates/restoredirect.html:81
 msgid "Previous"
 msgstr "ก่อหน้า"
 
-#: templates/home.html:115
+#: templates/home.html:117
 msgid "Progress:"
 msgstr "คืบหน้า:"
 
