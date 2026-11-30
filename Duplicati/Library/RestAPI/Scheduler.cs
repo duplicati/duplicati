@@ -66,6 +66,17 @@ namespace Duplicati.Server
         public const string SKIP_MISSED_SCHEDULED_BACKUPS_OPTION = "skip-missed-scheduled-backups";
 
         /// <summary>
+        /// The server-only option that runs a backup when the local folder it writes to becomes available,
+        /// such as when the drive that holds it is connected
+        /// </summary>
+        public const string RUN_WHEN_DESTINATION_CONNECTED_OPTION = "run-when-destination-connected";
+
+        /// <summary>
+        /// How often the destinations of the backups that run when they are connected are checked
+        /// </summary>
+        internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
+
+        /// <summary>
         /// Removes the options that are handled by the scheduler, as the engine and the command line do not know them
         /// </summary>
         /// <param name="options">The options to remove the scheduler options from</param>
@@ -75,6 +86,7 @@ namespace Duplicati.Server
             options.Remove(MIN_TIME_BETWEEN_SCHEDULED_RUNS_OPTION);
             options.Remove(RUN_SKIPPED_ON_AC_POWER_OPTION);
             options.Remove(SKIP_MISSED_SCHEDULED_BACKUPS_OPTION);
+            options.Remove(RUN_WHEN_DESTINATION_CONNECTED_OPTION);
         }
 
         /// <summary>
@@ -136,16 +148,40 @@ namespace Duplicati.Server
         private readonly HashSet<string> m_skippedOnBattery = new HashSet<string>();
 
         /// <summary>
+        /// Tells whether the local folder of a backup can be reached, from its destination and options
+        /// </summary>
+        private readonly Func<string, IReadOnlyDictionary<string, string?>, bool> m_isDestinationAvailable;
+
+        /// <summary>
+        /// Whether the destination of each backup that runs when it is connected was available when it was
+        /// last checked. A backup runs when its destination goes from not available to available.
+        /// Only used by the scheduler thread.
+        /// </summary>
+        private readonly Dictionary<string, bool> m_destinationAvailable = new Dictionary<string, bool>();
+
+        /// <summary>
+        /// When the destinations are checked next. Only used by the scheduler thread.
+        /// </summary>
+        private DateTime m_nextDestinationCheck = DateTime.MinValue;
+
+        /// <summary>
+        /// Whether a backup waited for its destination at the last check. Only used by the scheduler thread.
+        /// </summary>
+        private bool m_watchingDestinations;
+
+        /// <summary>
         /// Constructs a new scheduler
         /// </summary>
         /// <param name="connection">The data connection</param>
         /// <param name="queueRunnerService">The queue runner service</param>
         /// <param name="getPowerSource">Returns the current power source; defaults to <see cref="Library.Utility.Power.PowerSupply.GetSource"/></param>
-        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null)
+        /// <param name="isDestinationAvailable">Tells whether a local destination can be reached; defaults to <see cref="DestinationAvailability.IsAvailable"/></param>
+        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null, Func<string, IReadOnlyDictionary<string, string?>, bool>? isDestinationAvailable = null)
         {
             m_dataConnection = connection;
             m_queueRunnerService = queueRunnerService;
             m_getPowerSource = getPowerSource ?? Library.Utility.Power.PowerSupply.GetSource;
+            m_isDestinationAvailable = isDestinationAvailable ?? ((url, options) => DestinationAvailability.IsAvailable(url, options));
             m_thread = new Thread(new ThreadStart(Runner));
             m_schedule = [];
             m_terminate = false;
@@ -626,6 +662,69 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Queues the backups that run when their destination is connected, when the local folder they
+        /// write to has become available since it was last checked. A destination that is available
+        /// when it is first checked, such as when the server starts, does not start a backup.
+        /// </summary>
+        /// <returns>True if a backup is waiting for its destination, so the destinations are checked again soon</returns>
+        internal bool QueueRunsOnConnectedDestinations()
+        {
+            var watched = new HashSet<string>();
+            var queued = GetQueuedBackupIDs().ToHashSet();
+            foreach (var listed in m_dataConnection.Backups)
+            {
+                if (!listed.Enabled || !DestinationAvailability.IsLocalFolder(listed.TargetURL))
+                    continue;
+
+                // The list does not hold the settings of the backups
+                var entry = m_dataConnection.GetBackup(listed.ID);
+                if (entry == null)
+                    continue;
+
+                var options = Server.Runner.GetCommonOptions(m_dataConnection);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                if (!Utility.ParseBoolOption(options, RUN_WHEN_DESTINATION_CONNECTED_OPTION))
+                    continue;
+
+                watched.Add(entry.ID);
+                bool available;
+                try
+                {
+                    available = m_isDestinationAvailable(entry.TargetURL, options);
+                }
+                catch (Exception ex)
+                {
+                    Library.Logging.Log.WriteVerboseMessage(LOGTAG, "DestinationCheckFailed", ex, "Failed to check the destination of backup {0}", entry.Name);
+                    available = false;
+                }
+
+                var wasAvailable = m_destinationAvailable.TryGetValue(entry.ID, out var before) ? before : (bool?)null;
+                m_destinationAvailable[entry.ID] = available;
+                if (!available || wasAvailable != false || queued.Contains(entry.ID))
+                    continue;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "RunningBackupOnConnectedDestination",
+                    "Running backup {0} as its destination was connected.", entry.Name);
+
+                // Not a run of the schedule, so it does not check that the backup is still scheduled:
+                // a backup that runs when its destination is connected often has no schedule
+                var job = TryCreateBackupTask(entry, null);
+                if (job == null)
+                    continue;
+
+                m_queueRunnerService.AddTask(job);
+                queued.Add(entry.ID);
+            }
+
+            // Forget the backups that are no longer watched, so they start over if they are again
+            foreach (var id in m_destinationAvailable.Keys.Where(x => !watched.Contains(x)).ToArray())
+                m_destinationAvailable.Remove(id);
+
+            return watched.Count > 0;
+        }
+
+        /// <summary>
         /// The actual scheduling procedure
         /// </summary>
         private void Runner()
@@ -633,6 +732,17 @@ namespace Duplicati.Server
             var scheduled = new Dictionary<long, KeyValuePair<string, DateTime>>();
             while (!m_terminate)
             {
+                // The destinations are read once per interval, not on every pass: a pass that follows at
+                // once, as after a change is saved, then reads the schedules as soon as before. A change
+                // saved while a pass is between reading the schedules and setting them is overwritten by
+                // what was read before it, until the next pass, so that time is kept short.
+                var destinationCheckSkipped = DateTime.UtcNow < m_nextDestinationCheck;
+                if (!destinationCheckSkipped)
+                {
+                    m_watchingDestinations = QueueRunsOnConnectedDestinations();
+                    m_nextDestinationCheck = DateTime.UtcNow + DestinationCheckInterval;
+                }
+
                 //TODO: As this is executed repeatedly we should cache it
                 // to avoid frequent db lookups
 
@@ -795,6 +905,11 @@ namespace Duplicati.Server
                 // Check the power source at least once a minute while a skipped run is waiting for it
                 if (m_skippedOnBattery.Count > 0)
                     waittime = Math.Min(waittime, 60 * 1000);
+
+                // Check the destinations of the backups that run when they are connected, and make the check
+                // this pass skipped when it is due, as a backup saved meanwhile may wait for its destination
+                if (m_watchingDestinations || destinationCheckSkipped)
+                    waittime = Math.Min(waittime, (int)Math.Max(0, (m_nextDestinationCheck - DateTime.UtcNow).TotalMilliseconds));
 
                 //Waiting on the event, enables a wakeup call from termination
                 // never use waittime = 0

@@ -151,6 +151,12 @@ public class DuplicatiWebserver
             CommandLineArgument.ArgumentType.Boolean,
             Server.Strings.Program.SkipMissedScheduledBackupsShort,
             Server.Strings.Program.SkipMissedScheduledBackupsLong,
+            "false"),
+        new CommandLineArgument(
+            Server.Scheduler.RUN_WHEN_DESTINATION_CONNECTED_OPTION,
+            CommandLineArgument.ArgumentType.Boolean,
+            Server.Strings.Program.RunWhenDestinationConnectedShort,
+            Server.Strings.Program.RunWhenDestinationConnectedLong,
             "false")
     ];
 
