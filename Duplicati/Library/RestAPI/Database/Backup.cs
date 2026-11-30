@@ -292,13 +292,18 @@ namespace Duplicati.Server.Database
 
             // If there is a connection string ID, and it is different from the previous one,
             // the user has changed the connection strings source
-            var constr = ConnectionStringID > 0 && ConnectionStringID != previous.ConnectionStringID
+            var constrChanged = ConnectionStringID > 0 && ConnectionStringID != previous.ConnectionStringID;
+            var constr = constrChanged
                 ? connectionStrings.GetValueOrDefault(previous.ConnectionStringID)
                 : previous.TargetURL;
 
+            // The values are only copied from a URL with the same destination as the new URL,
+            // so the connection string that the user changed to is the first place to look
+            var newConstr = constrChanged ? connectionStrings.GetValueOrDefault(ConnectionStringID) : null;
+
             // An empty target is left for the validation to report, rather than failing here
             if (!string.IsNullOrEmpty(TargetURL))
-                TargetURL = QuerystringMasking.Unmask(TargetURL, [constr, previous.TargetURL]);
+                TargetURL = QuerystringMasking.Unmask(TargetURL, [newConstr, constr, previous.TargetURL]);
             Sources = SourceMasking.UnmaskSources(Sources, previous.Sources);
 
             // Unmask additional target URLs
@@ -319,11 +324,13 @@ namespace Duplicati.Server.Database
                     {
                         if (prevTargets.TryGetValue(target.TargetUrlKey, out var prevValue))
                         {
-                            var prevTarget = target.ConnectionStringID > 0 && target.ConnectionStringID != prevValue.ConnectionStringID
+                            var targetConstrChanged = target.ConnectionStringID > 0 && target.ConnectionStringID != prevValue.ConnectionStringID;
+                            var prevTarget = targetConstrChanged
                                 ? connectionStrings.GetValueOrDefault(prevValue.ConnectionStringID)
                                 : prevValue.TargetUrl;
+                            var newTarget = targetConstrChanged ? connectionStrings.GetValueOrDefault(target.ConnectionStringID) : null;
 
-                            target.TargetUrl = QuerystringMasking.Unmask(target.TargetUrl, [prevTarget, prevValue.TargetUrl]);
+                            target.TargetUrl = QuerystringMasking.Unmask(target.TargetUrl, [newTarget, prevTarget, prevValue.TargetUrl]);
                         }
                         else if (target.ConnectionStringID > 0)
                         {
