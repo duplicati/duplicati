@@ -493,6 +493,7 @@ namespace Duplicati.Library.Main
         [
             new CommandLineArgument("dblock-size", CommandLineArgument.ArgumentType.Size, Strings.Options.DblocksizeShort, Strings.Options.DblocksizeLong, DEFAULT_VOLUME_SIZE, ["remote-volume-size"]),
             new CommandLineArgument("auto-cleanup", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AutocleanupShort, Strings.Options.AutocleanupLong, "false"),
+            new CommandLineArgument("auto-recreate-missing-db", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AutoRecreateMissingDbShort, Strings.Options.AutoRecreateMissingDbLong, "false"),
 
             new CommandLineArgument("control-files", CommandLineArgument.ArgumentType.Path, Strings.Options.ControlfilesShort, Strings.Options.ControlfilesLong),
             new CommandLineArgument("skip-file-hash-checks", CommandLineArgument.ArgumentType.Boolean, Strings.Options.SkipfilehashchecksShort, Strings.Options.SkipfilehashchecksLong, "false"),
@@ -865,6 +866,11 @@ namespace Duplicati.Library.Main
         /// A value indicating if orphan files are deleted automatically
         /// </summary>
         public bool AutoCleanup => GetBool("auto-cleanup");
+
+        /// <summary>
+        /// Gets a value indicating if a backup recreates a missing local database from the destination first
+        /// </summary>
+        public bool AutoRecreateMissingDb => GetBool("auto-recreate-missing-db");
 
         /// <summary>
         /// A value indicating if we are running in unittest mode
