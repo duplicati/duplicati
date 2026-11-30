@@ -49,7 +49,7 @@ public class GPGPassphraseLineEndingTests
     /// <summary>
     /// Finds a gpg program, or returns null
     /// </summary>
-    private static string? FindGpg()
+    internal static string? FindGpg()
     {
         if (OperatingSystem.IsWindows())
             return new[]
@@ -112,7 +112,7 @@ public class GPGPassphraseLineEndingTests
     /// <summary>
     /// Runs a program with the given input, and returns its exit code, output and error output
     /// </summary>
-    private static (int ExitCode, byte[] Output, string Error) Run(string program, string arguments, byte[] input)
+    internal static (int ExitCode, byte[] Output, string Error) Run(string program, string arguments, byte[] input)
     {
         var psi = new ProcessStartInfo(program, arguments)
         {

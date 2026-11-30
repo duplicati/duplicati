@@ -69,6 +69,10 @@ namespace Duplicati.Library.Encryption
         /// The commandline option that encrypts to a public key instead of the passphrase (--gpg-encryption-recipient)
         /// </summary>
         private const string COMMANDLINE_OPTIONS_RECIPIENT = "gpg-encryption-recipient";
+        /// <summary>
+        /// The commandline option that gives the passphrase of the private key for decryption only (--gpg-decryption-passphrase)
+        /// </summary>
+        public const string COMMANDLINE_OPTIONS_DECRYPTION_PASSPHRASE = "gpg-decryption-passphrase";
         #endregion
 
         /// <summary>
@@ -112,6 +116,11 @@ namespace Duplicati.Library.Encryption
         private const string GPG_ARMOR_OPTION = "--armor";
 
         /// <summary>
+        /// The GPG option that makes GPG take the passphrase of a private key from Duplicati instead of asking for it
+        /// </summary>
+        private const string GPG_LOOPBACK_OPTION = "--pinentry-mode loopback";
+
+        /// <summary>
         /// The command used to signal encryption (--symmetric)
         /// </summary>
         private const string GPG_ENCRYPTION_COMMAND = "--symmetric";
@@ -142,6 +151,11 @@ namespace Duplicati.Library.Encryption
         private string m_key;
 
         /// <summary>
+        /// The key used for decryption: the passphrase of the private key if one is given, else the same as <see cref="m_key"/>
+        /// </summary>
+        private string m_decryptionKey;
+
+        /// <summary>
         /// Constructs a GPG instance for reading the interface values
         /// </summary>
         public GPGEncryption()
@@ -156,6 +170,11 @@ namespace Duplicati.Library.Encryption
         public GPGEncryption(string passphrase, Dictionary<string, string> options)
         {
             m_key = passphrase;
+
+            // The passphrase of the private key is only needed to decrypt. It is not the passphrase of the backup,
+            // which the local database checks, so a backup can be recreated without changing that.
+            var decryptionPassphrase = options.TryGetValue(COMMANDLINE_OPTIONS_DECRYPTION_PASSPHRASE, out var dp) ? dp : null;
+            m_decryptionKey = string.IsNullOrEmpty(decryptionPassphrase) ? passphrase : decryptionPassphrase;
 
             //NOTE: For reasons unknown, GPG commandline options are divided into "options" and "commands".
             //NOTE: The "options" must be placed before "commands" or it wont work!
@@ -182,6 +201,9 @@ namespace Duplicati.Library.Encryption
             m_encryption_args += " " + GPG_COMMANDLINE_STANDARD_OPTIONS + " " + recipientOption + cipherOption + encryptOptions + " " + encryptCmd;
 
             var decryptOptions = options.ContainsKey(COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS) ? options[COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS] : GPG_DECRYPTION_DEFAULT_OPTIONS;
+            // GPG only takes the passphrase of a private key from Duplicati in loopback mode
+            if (!string.IsNullOrEmpty(decryptionPassphrase) && !(decryptOptions ?? "").Contains("--pinentry-mode", StringComparison.Ordinal))
+                decryptOptions = GPG_LOOPBACK_OPTION + " " + decryptOptions;
             var decryptCmd = options.ContainsKey(COMMANDLINE_OPTIONS_DECRYPTION_COMMAND) ? options[COMMANDLINE_OPTIONS_DECRYPTION_COMMAND] : GPG_DECRYPTION_COMMAND;
             m_decryption_args += " " + GPG_COMMANDLINE_STANDARD_OPTIONS + " " + decryptOptions + " " + decryptCmd;
 
@@ -197,7 +219,7 @@ namespace Duplicati.Library.Encryption
         public override string FilenameExtension { get { return "gpg"; } }
         public override string Description { get { return Strings.GPGEncryption.Description; } }
         public override string DisplayName { get { return Strings.GPGEncryption.DisplayName; } }
-        protected override void Dispose(bool disposing) { m_key = null; }
+        protected override void Dispose(bool disposing) { m_key = null; m_decryptionKey = null; }
 
         public override Stream Encrypt(Stream input)
         {
@@ -210,16 +232,21 @@ namespace Duplicati.Library.Encryption
         private string PassphraseLine => m_key + "\n";
 
         /// <summary>
+        /// The passphrase GPG decrypts with, as GPG reads it with --passphrase-fd
+        /// </summary>
+        private string DecryptionPassphraseLine => m_decryptionKey + "\n";
+
+        /// <summary>
         /// The passphrase as earlier versions gave it to GPG on Windows, where a line ended with CRLF, so GPG took the
         /// CR as part of the passphrase. A volume made that way only decrypts with it.
         /// </summary>
-        private string EarlierWindowsPassphraseLine => m_key + "\r\n";
+        private string EarlierWindowsPassphraseLine => m_decryptionKey + "\r\n";
 
         public override Stream Decrypt(Stream input)
         {
             // A stream that cannot be read again cannot be decrypted a second time
             if (!input.CanSeek)
-                return this.Execute(m_decryption_args, input, false, PassphraseLine);
+                return this.Execute(m_decryption_args, input, false, DecryptionPassphraseLine);
 
             // A temporary file as the others: only the current user can read it, and it is deleted
             // when the caller disposes the stream
@@ -249,7 +276,7 @@ namespace Duplicati.Library.Encryption
             var outputStart = output.CanSeek ? output.Position : -1;
             try
             {
-                DecryptOnce(input, output, PassphraseLine);
+                DecryptOnce(input, output, DecryptionPassphraseLine);
             }
             catch (System.Security.Cryptography.CryptographicException first) when (inputStart >= 0 && outputStart >= 0)
             {
@@ -296,6 +323,7 @@ namespace Duplicati.Library.Encryption
                     new CommandLineArgument(COMMANDLINE_OPTIONS_ENCRYPTION_OPTIONS , CommandLineArgument.ArgumentType.String, Strings.GPGEncryption.GpgencryptionencryptionswitchesShort, Strings.GPGEncryption.GpgencryptionencryptionswitchesLong, GPG_ENCRYPTION_DEFAULT_OPTIONS),
                     new CommandLineArgument(COMMANDLINE_OPTIONS_CIPHER_ALGO, CommandLineArgument.ArgumentType.Enumeration, Strings.GPGEncryption.GpgencryptioncipheralgoShort, Strings.GPGEncryption.GpgencryptioncipheralgoLong(GPG_CIPHER_ALGO_OPTION, COMMANDLINE_OPTIONS_ENCRYPTION_OPTIONS), null, null, GPG_CIPHER_ALGORITHMS),
                     new CommandLineArgument(COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS, CommandLineArgument.ArgumentType.String, Strings.GPGEncryption.GpgencryptiondecryptionswitchesShort, Strings.GPGEncryption.GpgencryptiondecryptionswitchesLong, GPG_DECRYPTION_DEFAULT_OPTIONS),
+                    new CommandLineArgument(COMMANDLINE_OPTIONS_DECRYPTION_PASSPHRASE, CommandLineArgument.ArgumentType.Password, Strings.GPGEncryption.GpgdecryptionpassphraseShort, Strings.GPGEncryption.GpgdecryptionpassphraseLong(GPG_LOOPBACK_OPTION)),
                     new CommandLineArgument(COMMANDLINE_OPTIONS_PATH, CommandLineArgument.ArgumentType.Path, Strings.GPGEncryption.GpgprogrampathShort, Strings.GPGEncryption.GpgprogrampathLong, GetGpgProgramPath()),
                 });
             }
@@ -401,7 +429,7 @@ namespace Duplicati.Library.Encryption
         /// <param name="message">The error output of GPG</param>
         /// <returns>The message to show</returns>
         internal static string AddPinentryHint(string message)
-            => PinentryError.IsMatch(message) ? Strings.GPGEncryption.PinentryHint(message.TrimEnd(), COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS) : message;
+            => PinentryError.IsMatch(message) ? Strings.GPGEncryption.PinentryHint(message.TrimEnd(), COMMANDLINE_OPTIONS_DECRYPTION_PASSPHRASE, COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS) : message;
 
         /// <summary>
         /// Matches the value of a --passphrase switch, but not --passphrase-fd or --passphrase-file
