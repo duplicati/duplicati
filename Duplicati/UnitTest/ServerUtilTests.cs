@@ -67,6 +67,9 @@ namespace Duplicati.UnitTest
             ["update-backup", "my-backup", "changes.json"],
             ["export", "all"],
             ["export", "1", "2", "--encryption-passphrase", "pw", "--export-passwords", "--overwrite", "--unencrypted", "--destination", "/tmp"],
+            ["export-log", "job", "1"],
+            ["export-log", "remote", "my-backup", "--output", "remote.json", "--overwrite"],
+            ["export-log", "stored"],
             ["health"],
             ["issue-forever-token"],
             ["status"],
@@ -121,7 +124,7 @@ namespace Duplicati.UnitTest
             var expected = new[]
             {
                 "pause", "resume", "delete", "list-backups", "run", "restore-test", "login",
-                "change-password", "logout", "import", "export", "update-backup", "health",
+                "change-password", "logout", "import", "export", "export-log", "update-backup", "health",
                 "issue-forever-token", "status"
             };
 
