@@ -215,7 +215,7 @@ public class AbortedSourceEnumerationTests : BasicSetupHelper
 
             var listing = Library.Main.Operation.Backup.FileEnumerationProcess.RunAsync(
                 channels, provider, null, default, new Library.Utility.FilterExpression(),
-                Options.SymlinkStrategy.Store, Options.HardlinkStrategy.First, false, false, null, null,
+                Options.SymlinkStrategy.Store, Options.HardlinkStrategy.First, false, false, null, null, null,
                 new HashSet<string>(), null, null, taskControl, null, listingNoLongerWanted.Token);
 
             var output = channels.SourcePaths.AsRead();

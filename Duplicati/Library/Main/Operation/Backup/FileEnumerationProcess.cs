@@ -66,6 +66,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             bool excludeemptyfolders,
             Func<string, bool>? keepEmptyFolder,
             string[]? ignorenames,
+            string? exclusionFileName,
             HashSet<string> blacklistPaths,
             IEnumerable<string>? changedfilelist,
             ChangeList? changeList,
@@ -107,9 +108,12 @@ namespace Duplicati.Library.Main.Operation.Backup
             if (ignorenames != null && ignorenames.Length == 0)
                 ignorenames = null;
 
+            // The exclusion files in the folders are read as the folders are listed (#5934)
+            var exclusionFiles = string.IsNullOrWhiteSpace(exclusionFileName) ? null : new ExclusionFileTracker(sourceProvider, exclusionFileName);
+
             // Shared filter function with bound variables
             ValueTask<bool> FilterEntry(ISourceProviderEntry entry)
-                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, mixinqueue, disableBackupExclusionXattr, token);
+                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, mixinqueue, disableBackupExclusionXattr, token);
 
             // Prepare the work list
             IAsyncEnumerable<ISourceProviderEntry> worklist;
@@ -119,7 +123,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             {
                 // Ancestor checks must not mark hardlinks as seen or queue symlinks for the enumeration
                 ValueTask<bool> CheckEntry(ISourceProviderEntry entry)
-                    => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
+                    => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
 
                 worklist = ExpandChangeListAsync(changeList, sourceProvider, FilterEntry, CheckEntry, examinedFolders!, token);
 
@@ -282,7 +286,7 @@ namespace Duplicati.Library.Main.Operation.Backup
 
             await foreach (var entry in folder.Enumerate(token).WithCancellation(token).ConfigureAwait(false))
             {
-                if (await SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, mixinqueue, disableBackupExclusionXattr, token).ConfigureAwait(false))
+                if (await SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, null, mixinqueue, disableBackupExclusionXattr, token).ConfigureAwait(false))
                     yield return entry;
 
                 // "Store" symlinks were enqueued by the filter instead of being yielded.
@@ -305,6 +309,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             bool excludeemptyfolders,
             Func<string, bool>? keepEmptyFolder,
             string[]? ignorenames,
+            string? exclusionFileName,
             HashSet<string> blacklistPaths,
             IEnumerable<string>? changedfilelist,
             ChangeList? changeList,
@@ -333,7 +338,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 // disposed once the backup returns.
                 await Task.Run(async () =>
                 {
-                    var source = EnumerateAsync(sourceProvider, journalService, fileAttributeFilter, emitfilter, symlinkPolicy, hardlinkPolicy, disableBackupExclusionXattr, excludeemptyfolders, keepEmptyFolder, ignorenames, blacklistPaths, changedfilelist, changeList, token);
+                    var source = EnumerateAsync(sourceProvider, journalService, fileAttributeFilter, emitfilter, symlinkPolicy, hardlinkPolicy, disableBackupExclusionXattr, excludeemptyfolders, keepEmptyFolder, ignorenames, exclusionFileName, blacklistPaths, changedfilelist, changeList, token);
 
                     await foreach (var s in source.WithCancellation(token).ConfigureAwait(false))
                     {
@@ -710,7 +715,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             // A filter with throwaway state, so a decision here does not mark a hardlink as
             // seen or queue a symlink for the enumeration
             ValueTask<bool> Check(ISourceProviderEntry entry)
-                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
+                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, null, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
 
             // Path (as the file system compares names) -> spelling, whether the spelling is
             // in doubt, and whether the subtree must be rescanned
@@ -1245,9 +1250,10 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="fileAttributeFilter">The file attributes to exclude.</param>
         /// <param name="enumeratefilter">The enumerate filter.</param>
         /// <param name="ignorenames">The ignore names.</param>
+        /// <param name="exclusionFiles">The exclusion files read so far, or null if they are not used</param>
         /// <param name="mixinqueue">The mixin queue.</param>
         /// <returns>True if the path should be returned, false otherwise.</returns>
-        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter enumeratefilter, string[]? ignorenames, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
+        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter enumeratefilter, string[]? ignorenames, ExclusionFileTracker? exclusionFiles, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
         {
             // Do the course pre-filtering first
             if (!PreFilterSourceEntry(entry, blacklistPaths))
@@ -1255,7 +1261,11 @@ namespace Duplicati.Library.Main.Operation.Backup
 
             // Never exclude the root entries
             if (entry.IsRootEntry)
+            {
+                if (exclusionFiles != null && entry.IsFolder)
+                    await exclusionFiles.LoadAsync(entry, cancellationToken).ConfigureAwait(false);
                 return true;
+            }
 
             // If we have a hardlink strategy, obey it
             if (hardlinkPolicy != Options.HardlinkStrategy.All)
@@ -1309,6 +1319,19 @@ namespace Duplicati.Library.Main.Operation.Backup
                 {
                     LogExceptionHelper.LogCommonWarning(ex, FILTER_LOGTAG, "PathProcessingErrorIgnoreFile", entry.Path);
                 }
+            }
+
+            // Check the exclusion files of the folders above, and read the one in this folder
+            if (exclusionFiles != null)
+            {
+                if (exclusionFiles.IsExcluded(entry))
+                {
+                    Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingPathFromExclusionFile", "Excluding path due to an exclusion file: {0}", entry.Path);
+                    return false;
+                }
+
+                if (entry.IsFolder)
+                    await exclusionFiles.LoadAsync(entry, cancellationToken).ConfigureAwait(false);
             }
 
             // Setup some basic processing attributes
