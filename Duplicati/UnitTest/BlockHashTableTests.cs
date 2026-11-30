@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Duplicati.Library.Main.Operation.Restore;
 using NUnit.Framework;
@@ -117,20 +118,47 @@ namespace Duplicati.UnitTest
                 return GC.GetTotalMemory(false);
             }
 
-            // The hashes are made while filling, as the database reader makes a new string for each
-            var before = Settled();
-            var table = new BlockHashTable<(long, long, long)>();
-            for (var i = 0; i < count; i++)
-                table.Add(Sha256Hash(i), (i, i, i));
-            var tableBytes = Settled() - before;
-            GC.KeepAlive(table);
+            // The total memory is that of the whole process, so in a full test run it also counts
+            // what threads left by other tests hold or let go of at that moment (a run on macOS
+            // read 129 bytes per block where a run on its own reads 106). That moves a measurement
+            // either way, so the middle one of a few is taken.
+            // A method of its own, so nothing of what it filled is still held when it returns,
+            // or that would be counted in the next "before" and the next measurement would be 0
+            [MethodImpl(MethodImplOptions.NoInlining)]
+            static long Measure(Func<object> fill)
+            {
+                var before = Settled();
+                var filled = fill();
+                var retained = Settled() - before;
+                GC.KeepAlive(filled);
+                return retained;
+            }
 
-            before = Settled();
-            var strings = new Dictionary<string, (long, long, long)>(StringComparer.Ordinal);
-            for (var i = 0; i < count; i++)
-                strings.Add(Sha256Hash(i), (i, i, i));
-            var stringBytes = Settled() - before;
-            GC.KeepAlive(strings);
+            static long Middle(Func<object> fill)
+            {
+                var measured = new long[5];
+                for (var attempt = 0; attempt < measured.Length; attempt++)
+                    measured[attempt] = Measure(fill);
+                Array.Sort(measured);
+                return measured[measured.Length / 2];
+            }
+
+            // The hashes are made while filling, as the database reader makes a new string for each
+            var tableBytes = Middle(() =>
+            {
+                var table = new BlockHashTable<(long, long, long)>();
+                for (var i = 0; i < count; i++)
+                    table.Add(Sha256Hash(i), (i, i, i));
+                return table;
+            });
+
+            var stringBytes = Middle(() =>
+            {
+                var strings = new Dictionary<string, (long, long, long)>(StringComparer.Ordinal);
+                for (var i = 0; i < count; i++)
+                    strings.Add(Sha256Hash(i), (i, i, i));
+                return strings;
+            });
 
             TestContext.Progress.WriteLine($"Retained per block: table {tableBytes / count} bytes, string keys {stringBytes / count} bytes");
             Assert.That(tableBytes / count, Is.LessThan(120), "The table should keep under 120 bytes per block");
