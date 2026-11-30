@@ -400,37 +400,30 @@ partial class RestoreProvider
             };
 
             // Write PATCH payload to a temp file so retries can reopen a fresh stream
-            var tempPath = Path.Combine(Path.GetTempPath(), $"msgpatch_{Guid.NewGuid():N}.json");
-            try
+            using var tempFile = new Library.Utility.TempFile();
+            await using (var fs = new FileStream(tempFile, FileMode.Create, FileAccess.Write, FileShare.Read))
             {
-                await using (var fs = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-                {
-                    await JsonSerializer.SerializeAsync(fs, patch, jsonOptions, cancellationToken).ConfigureAwait(false);
-                    await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
-                }
-
-                async Task<HttpRequestMessage> requestFactory(CancellationToken ct)
-                {
-                    var req = new HttpRequestMessage(HttpMethod.Patch, new Uri(url));
-                    req.Headers.Authorization = await provider.GetAuthenticationHeaderAsync(false, ct).ConfigureAwait(false);
-
-                    // New stream per attempt (safe for retries; avoids in-memory buffering)
-                    var bodyStream = new FileStream(tempPath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                    req.Content = new StreamContent(bodyStream);
-                    req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-                    return req;
-                }
-
-                using var resp = await provider.SendWithRetryShortAsync(
-                    requestFactory,
-                    cancellationToken).ConfigureAwait(false);
-
-                await APIHelper.EnsureOfficeApiSuccessAsync(resp, cancellationToken).ConfigureAwait(false);
+                await JsonSerializer.SerializeAsync(fs, patch, jsonOptions, cancellationToken).ConfigureAwait(false);
+                await fs.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
-            finally
+
+            async Task<HttpRequestMessage> requestFactory(CancellationToken ct)
             {
-                try { File.Delete(tempPath); } catch { /* ignore */ }
+                var req = new HttpRequestMessage(HttpMethod.Patch, new Uri(url));
+                req.Headers.Authorization = await provider.GetAuthenticationHeaderAsync(false, ct).ConfigureAwait(false);
+
+                // New stream per attempt (safe for retries; avoids in-memory buffering)
+                var bodyStream = new FileStream(tempFile, FileMode.Open, FileAccess.Read, FileShare.Read);
+                req.Content = new StreamContent(bodyStream);
+                req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                return req;
             }
+
+            using var resp = await provider.SendWithRetryShortAsync(
+                requestFactory,
+                cancellationToken).ConfigureAwait(false);
+
+            await APIHelper.EnsureOfficeApiSuccessAsync(resp, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<GraphMailFolder?> GetChildFolderAsync(
