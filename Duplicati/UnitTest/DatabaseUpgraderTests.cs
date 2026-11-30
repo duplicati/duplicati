@@ -53,14 +53,14 @@ namespace Duplicati.UnitTest
         /// last line of <c>Duplicati/Library/Main/Database/Local/Database schema/Schema.sql</c>
         /// and must be kept in sync if the schema is bumped.
         /// </summary>
-        private const int EXPECTED_LATEST_SCHEMA_VERSION = 22;
+        private const int EXPECTED_LATEST_SCHEMA_VERSION = 23;
 
         /// <summary>
         /// The most recent numbered upgrade script in the LocalDatabase schema
-        /// resources, e.g. <c>22. Add source provider state.sql</c>. This is the
+        /// resources, e.g. <c>23. Add BlocklistHash hash index.sql</c>. This is the
         /// last upgrade the upgrader should be able to discover and apply.
         /// </summary>
-        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 22;
+        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 23;
 
         /// <summary>
         /// Calling <c>UpgradeDatabase</c> on a fresh (empty) database should load the
@@ -108,14 +108,14 @@ namespace Duplicati.UnitTest
             using (var cmd = db.CreateCommand())
             {
                 // Load the current schema, then rewind it to look like the previous
-                // version: drop the column the most recent upgrade script introduces.
+                // version: drop the index the most recent upgrade script introduces.
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-                // The final upgrade script ("22. Add source provider state.sql") creates
-                // the "SourceProviderState" table. Remove that table to simulate the
-                // pre-upgrade (version 21) state so the upgrader has an outstanding upgrade
+                // The final upgrade script ("23. Add BlocklistHash hash index.sql") creates
+                // the "BlocklistHashHashIndex" index. Remove that index to simulate the
+                // pre-upgrade (version 22) state so the upgrader has an outstanding upgrade
                 // to apply.
-                cmd.CommandText = @"DROP TABLE ""SourceProviderState""";
+                cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
                 await cmd.ExecuteNonQueryAsync();
 
                 // Pin the recorded version one below the latest so the upgrader has work to do.
@@ -134,10 +134,10 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, version,
                     "Upgrader should apply the outstanding upgrade script and reach the latest version.");
 
-                // The table added by the final upgrade script must now exist again,
+                // The index added by the final upgrade script must now exist again,
                 // proving the upgrade script was actually executed and not just skipped.
-                Assert.IsTrue(await TableExistsAsync(db, "SourceProviderState"),
-                    "The SourceProviderState table (added by the final upgrade script) should exist after the upgrade.");
+                Assert.IsTrue(await IndexExistsAsync(db, "BlocklistHashHashIndex"),
+                    "The BlocklistHashHashIndex index (added by the final upgrade script) should exist after the upgrade.");
             }
         }
 
@@ -270,9 +270,9 @@ namespace Duplicati.UnitTest
 
             DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-            // Drop the table the most recent upgrade script introduces, so that
+            // Drop the index the most recent upgrade script introduces, so that
             // re-applying that script is valid.
-            cmd.CommandText = @"DROP TABLE ""SourceProviderState""";
+            cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
             await cmd.ExecuteNonQueryAsync();
 
             cmd.CommandText = @"UPDATE ""Version"" SET ""Version"" = @ver";
@@ -387,7 +387,7 @@ namespace Duplicati.UnitTest
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
                 cmd.CommandText = @"
                     DROP TABLE ""SchemaScript"";
-                    DROP TABLE ""SourceProviderState"";
+                    DROP INDEX ""BlocklistHashHashIndex"";
                     UPDATE ""Version"" SET ""Version"" = @ver;
                 ";
                 cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
@@ -487,7 +487,7 @@ namespace Duplicati.UnitTest
                     Assert.That(errors.Where(x => x != null), Is.Empty, $"An upgrade failed in run {run}");
                     using var check = await SQLiteLoader.LoadConnectionAsync(dbfile);
                     Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, await ReadVersionAsync(check));
-                    Assert.IsTrue(await TableExistsAsync(check, "SourceProviderState"));
+                    Assert.IsTrue(await IndexExistsAsync(check, "BlocklistHashHashIndex"));
                 }
                 finally
                 {
@@ -511,12 +511,11 @@ namespace Duplicati.UnitTest
             using (var db = await SQLiteLoader.LoadConnectionAsync(dbfile))
             using (var cmd = db.CreateCommand())
             {
-                // Two versions behind, where the last upgrade fails because its table is in the way
+                // Two versions behind, where the last upgrade fails because the table of its index is missing
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
                 cmd.CommandText = @"
-                    DROP TABLE ""RestoreTestHistory"";
                     DROP TABLE ""SourceProviderState"";
-                    CREATE TABLE ""SourceProviderState"" (""ID"" INTEGER PRIMARY KEY);
+                    DROP TABLE ""BlocklistHash"";
                     UPDATE ""Version"" SET ""Version"" = @ver;";
                 cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 2);
                 await cmd.ExecuteNonQueryAsync();
@@ -533,7 +532,7 @@ namespace Duplicati.UnitTest
                 SqliteConnection.ClearAllPools();
                 using var check = await SQLiteLoader.LoadConnectionAsync(dbfile);
                 Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION - 2, await ReadVersionAsync(check));
-                Assert.IsFalse(await TableExistsAsync(check, "RestoreTestHistory"), "The upgrade before the one that failed was kept");
+                Assert.IsFalse(await TableExistsAsync(check, "SourceProviderState"), "The upgrade before the one that failed was kept");
             }
             finally
             {
@@ -596,6 +595,14 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"SELECT max(""Version"") FROM ""Version""";
             var result = await cmd.ExecuteScalarAsync();
             return Convert.ToInt32(result);
+        }
+
+        private static async Task<bool> IndexExistsAsync(SqliteConnection db, string indexName)
+        {
+            using var cmd = db.CreateCommand();
+            cmd.CommandText = @"SELECT COUNT(*) FROM SQLITE_MASTER WHERE type = 'index' AND Name = @name";
+            cmd.Parameters.AddWithValue("@name", indexName);
+            return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
         }
 
         private static async Task<bool> TableExistsAsync(SqliteConnection db, string tableName)
