@@ -385,6 +385,11 @@ namespace Duplicati.Library.Main
         /// The default percentage of the backup size to sample in a restore test
         /// </summary>
         private const string DEFAULT_RESTORE_TEST_SAMPLE_PERCENT = "5";
+
+        /// <summary>
+        /// The name of the file that holds exclusion rules for the folder it is in
+        /// </summary>
+        private const string DEFAULT_EXCLUSION_FILE_NAME = ".duplicati-ignore";
         /// <summary>
         /// The default rolling window for a restore test
         /// </summary>
@@ -671,6 +676,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("exclude-empty-folders", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ExcludeemptyfoldersShort, Strings.Options.ExcludeemptyfoldersLong, "false"),
             new CommandLineArgument("one-file-system", CommandLineArgument.ArgumentType.Boolean, Strings.Options.OnefilesystemShort, Strings.Options.OnefilesystemLong, "false"),
             new CommandLineArgument("ignore-filenames", CommandLineArgument.ArgumentType.Path, Strings.Options.IgnorefilenamesShort, Strings.Options.IgnorefilenamesLong, "CACHEDIR.TAG"),
+            new CommandLineArgument("exclusion-file-name", CommandLineArgument.ArgumentType.String, Strings.Options.ExclusionfilenameShort, Strings.Options.ExclusionfilenameLong, DEFAULT_EXCLUSION_FILE_NAME),
             new CommandLineArgument("restore-symlink-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoresymlinkmetadataShort, Strings.Options.RestoresymlinkmetadataLong, "false"),
             new CommandLineArgument("rebuild-missing-dblock-files", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RebuildmissingdblockfilesShort, Strings.Options.RebuildmissingdblockfilesLong, "false"),
             new CommandLineArgument("disable-partial-dblock-recovery", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablePartialDblockRecoveryShort, Strings.Options.DisablePartialDblockRecoveryLong, "false"),
@@ -1812,6 +1818,19 @@ namespace Duplicati.Library.Main
                     return null;
 
                 return v.Split(new char[] { System.IO.Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries);
+            }
+        }
+
+        /// <summary>
+        /// The name of the file that holds exclusion rules for the folder it is in, or null if such files are not read
+        /// </summary>
+        public string? ExclusionFileName
+        {
+            get
+            {
+                if (!m_options.TryGetValue("exclusion-file-name", out var v))
+                    v = DEFAULT_EXCLUSION_FILE_NAME;
+                return string.IsNullOrWhiteSpace(v) ? null : v.Trim();
             }
         }
         /// <summary>

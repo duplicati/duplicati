@@ -783,7 +783,7 @@ namespace Duplicati.Library.Main.Operation
                                     options.FileAttributeFilter, filter, options.SymlinkPolicy,
                                     options.HardlinkPolicy, options.DisableBackupExclusionXattr, options.ExcludeEmptyFolders,
                                     changeTracking != null && changeTracking.HasLoadedState ? changeTracking.IsIncrementallyEnumeratedFolder : null,
-                                    options.IgnoreFilenames,
+                                    options.IgnoreFilenames, options.ExclusionFileName,
                                     blacklistPaths, options.ChangedFilelist, changeList, taskreader,
                                     () => result.PartialBackup = true, CancellationToken.None),
                                 Backup.FilePreFilterProcess.RunAsync(channels, options, stats, database, taskreader),
