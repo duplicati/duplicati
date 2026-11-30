@@ -25,7 +25,7 @@ using Duplicati.Library.Snapshots;
 
 namespace Duplicati.Library.SourceProvider;
 
-public class FileRestoreDestinationProvider(string mountedPath, bool allowRestoreOutsideTargetDirectory, bool overwrite) : IRestoreDestinationProvider
+public class FileRestoreDestinationProvider(string mountedPath, bool allowRestoreOutsideTargetDirectory, bool overwrite) : IRestoreDestinationProvider, IRestoreFileRenamer
 {
     private static readonly string LOGTAG = Logging.Log.LogTagFromType<FileRestoreDestinationProvider>();
     private static readonly string DIRSEP = Path.DirectorySeparatorChar.ToString();
@@ -58,6 +58,15 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         SystemIO.IO_OS.FileDelete(path);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task RenameFile(string sourcePath, string targetPath, CancellationToken cancel)
+    {
+        VerifyPath(sourcePath);
+        VerifyPath(targetPath);
+        SystemIO.IO_OS.FileMove(sourcePath, targetPath);
         return Task.CompletedTask;
     }
 
