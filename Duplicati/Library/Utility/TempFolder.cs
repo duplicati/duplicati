@@ -41,7 +41,15 @@ namespace Duplicati.Library.Utility
         {
             m_protect = false;
             m_folder = Util.AppendDirSeparator(folder);
-            System.IO.Directory.CreateDirectory(m_folder);
+
+            // Make a private temp folder, a folder that already exists keeps its permissions
+            if (!OperatingSystem.IsWindows())
+                System.IO.Directory.CreateDirectory(m_folder, System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite | System.IO.UnixFileMode.UserExecute);
+            else if (!System.IO.Directory.Exists(m_folder))
+            {
+                System.IO.Directory.CreateDirectory(m_folder);
+                TempFile.TrySetWindowsPermissions(m_folder, () => SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(m_folder, false));
+            }
         }
 
         /// <summary>
@@ -57,11 +65,6 @@ namespace Duplicati.Library.Utility
         public static implicit operator string(TempFolder folder)
         {
             return folder == null ? null : folder.m_folder;
-        }
-
-        public static implicit operator TempFolder(string folder)
-        {
-            return new TempFolder(folder);
         }
 
         #region IDisposable Members
@@ -87,7 +90,8 @@ namespace Duplicati.Library.Utility
         /// </summary>
         public static string SystemTempPath
         {
-            get {
+            get
+            {
                 return SystemContextSettings.Tempdir;
             }
             set

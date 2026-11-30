@@ -149,8 +149,61 @@ namespace Duplicati.Library.Utility
             m_path = path;
             m_protect = false;
             if (!System.IO.File.Exists(m_path))
-                using (System.IO.File.Create(m_path))
-                { /*Dispose it immediately*/ }
+                CreateOwnerOnlyFile(m_path);
+        }
+
+        /// <summary>
+        /// Creates an empty file that only the current user can access.
+        /// Code that later opens the file for writing truncates it, which keeps the permissions.
+        /// </summary>
+        /// <param name="path">The path of the file to create</param>
+        private static void CreateOwnerOnlyFile(string path)
+        {
+            // CreateNew maps to O_EXCL, so a file that another user manages to place
+            // at the path after the check above is refused instead of being reused
+            var options = new System.IO.FileStreamOptions
+            {
+                Mode = System.IO.FileMode.CreateNew,
+                Access = System.IO.FileAccess.ReadWrite,
+                Share = System.IO.FileShare.None
+            };
+
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite;
+
+            using (new System.IO.FileStream(path, options))
+            {
+                // On Windows the file starts with the permissions inherited from the folder.
+                // The stream is not shared, so nobody else can open the file before
+                // the permissions are replaced.
+                if (OperatingSystem.IsWindows())
+                    TrySetWindowsPermissions(path, () => SystemIO.IO_OS.FileSetPermissionUserRWOnly(path));
+            }
+        }
+
+        /// <summary>
+        /// Flag that keeps the warning about permissions that cannot be set to one per process
+        /// </summary>
+        private static int m_permissionWarningLogged;
+
+        /// <summary>
+        /// Applies owner-only permissions to a temporary file or folder on Windows.
+        /// The temporary folder can be on a filesystem without permissions, such as FAT on a RAM disk,
+        /// and that must not prevent the operation, so a failure is logged and otherwise ignored.
+        /// </summary>
+        /// <param name="path">The path the permissions are applied to</param>
+        /// <param name="apply">The method that applies the permissions</param>
+        internal static void TrySetWindowsPermissions(string path, Action apply)
+        {
+            try
+            {
+                apply();
+            }
+            catch (Exception ex)
+            {
+                if (System.Threading.Interlocked.Exchange(ref m_permissionWarningLogged, 1) == 0)
+                    Logging.Log.WriteWarningMessage("TempFile", "TempPermissionsNotSet", ex, "Failed to restrict access to the temporary item \"{0}\", other users may be able to read temporary files: {1}", path, ex.Message);
+            }
         }
 
         /// <summary>
