@@ -2572,6 +2572,64 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Returns the ID, target path and length of each file in the prepared restore file list.
+        /// Folders and symlinks (which use special blockset IDs without a corresponding
+        /// <c>Blockset</c> row) are not returned. The target paths must have been set.
+        /// </summary>
+        /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The ID, target path and length of each file.</returns>
+        public async IAsyncEnumerable<(long ID, string TargetPath, long Length)> GetFileTargetPathsAsync([EnumeratorCancellation] CancellationToken token)
+        {
+            if (m_tempfiletable == null)
+                yield break;
+
+            await using var cmd = m_connection.CreateCommand($@"
+                SELECT
+                    ""{m_tempfiletable}"".""ID"",
+                    ""{m_tempfiletable}"".""TargetPath"",
+                    ""Blockset"".""Length""
+                FROM ""{m_tempfiletable}""
+                INNER JOIN ""Blockset""
+                    ON ""{m_tempfiletable}"".""BlocksetID"" = ""Blockset"".""ID""
+            ")
+                .SetTransaction(m_rtr);
+
+            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+                yield return (rd.ConvertValueToInt64(0), rd.ConvertValueToString(1) ?? "", rd.ConvertValueToInt64(2));
+        }
+
+        /// <summary>
+        /// Removes the given entries from the prepared restore file list. Used by the
+        /// <c>--skip-existing-files</c> option to leave out the files that already exist in the target.
+        /// </summary>
+        /// <param name="ids">The IDs of the entries to remove.</param>
+        /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The number of entries removed from the restore list.</returns>
+        public async Task<long> RemoveFilesByIdAsync(IEnumerable<long> ids, CancellationToken token)
+        {
+            if (m_tempfiletable == null)
+                return 0;
+
+            var idList = ids as IList<long> ?? ids.ToList();
+            if (idList.Count == 0)
+                return 0;
+
+            // One statement for all the entries; a long list goes through a temporary table
+            await using var tmptable = await TemporaryDbValueList.CreateAsync(m_connection, m_rtr, idList, token)
+                .ConfigureAwait(false);
+            await using var cmd = m_connection.CreateCommand($@"
+                DELETE FROM ""{m_tempfiletable}""
+                WHERE ""ID"" IN (@IDs)
+            ")
+                .SetTransaction(m_rtr);
+            await cmd.ExpandInClauseParameterMssqliteAsync("@IDs", tmptable, token)
+                .ConfigureAwait(false);
+
+            return await cmd.ExecuteNonQueryAsync(writeLog: false, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
         /// Removes files from the prepared restore file list whose size exceeds the given
         /// threshold. Used by the <c>--skip-files-larger-than</c> option to skip restoring
         /// files larger than the configured limit. The size is taken from the joined
