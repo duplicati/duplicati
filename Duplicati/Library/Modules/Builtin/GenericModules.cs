@@ -38,6 +38,7 @@ public static class GenericModules
         new RunScript(),
         new HttpReportStatus(),
         new SendHttpMessage(),
+        new PrometheusReport(),
         new SendJabberMessage(),
         new SendTelegramMessage(),
         new SendMail(),
