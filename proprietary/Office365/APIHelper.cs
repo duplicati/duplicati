@@ -15,7 +15,7 @@ namespace Duplicati.Proprietary.Office365;
 /// <summary>
 /// Implements the API helper class for Microsoft Graph API access
 /// </summary>
-internal class APIHelper : IDisposable
+internal partial class APIHelper : IDisposable
 {
     /// <summary>
     /// The log tag for this class
@@ -1148,11 +1148,13 @@ internal class APIHelper : IDisposable
 
             HttpResponseMessage? resp = null;
             Exception? transportError = null;
+            var isReadRequest = false;
             string? mailbox = null;
             MailboxRequestGate.Slot? mailboxSlot = null;
             try
             {
                 using var request = await requestFactory(ct).ConfigureAwait(false);
+                isReadRequest = request.Method == HttpMethod.Get || request.Method == HttpMethod.Head;
 
                 // Requests for a mailbox wait for a free slot, and for the end of any
                 // throttling the mailbox has reported. The wait is not part of the timeout.
@@ -1206,11 +1208,18 @@ internal class APIHelper : IDisposable
                 // 503: ServiceUnavailable
                 // 502: BadGateway
                 // 504: GatewayTimeout
+                // 500: InternalServerError, for requests that only read
 
                 switch (resp.StatusCode)
                 {
                     case HttpStatusCode.TooManyRequests:
                         throttled = true;
+                        break;
+                    // Services behind Graph, Planner in particular, answer with a 500 when
+                    // their own back end fails for a moment, and giving up drops a whole
+                    // folder listing from the backup. A request that writes is not sent
+                    // again, as the first attempt may have been carried out.
+                    case HttpStatusCode.InternalServerError when isReadRequest:
                         break;
                     case HttpStatusCode.ServiceUnavailable:
                     case HttpStatusCode.BadGateway:

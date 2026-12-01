@@ -211,6 +211,11 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     private readonly Office365GroupType[] _includedGroupTypes;
 
     /// <summary>
+    /// The included directory types.
+    /// </summary>
+    private readonly Office365DirectoryType[] _includedDirectoryTypes;
+
+    /// <summary>
     /// The included user classifications.
     /// </summary>
     private readonly SourceItems.Office365UserClassification _includedUserClassifications;
@@ -245,6 +250,19 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// </summary>
     internal bool UsedForRestoreOperation { get; set; } = false;
 
+    /// <summary>
+    /// Whether every root type is enumerated, whatever the included root types are. Set
+    /// when the provider is used to find a restore target, which can be a root type that
+    /// the backup configuration leaves out, such as the directory.
+    /// </summary>
+    internal bool IncludeAllRootTypes { get; set; } = false;
+
+    /// <summary>
+    /// The queue that combines the requests for the related items of directory objects
+    /// into Graph batch requests.
+    /// </summary>
+    private readonly GraphBatchQueue _batchQueue;
+
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SourceProvider"/> class.
@@ -259,6 +277,8 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
         _includedRootTypes = null!;
         _includedUserTypes = null!;
         _includedGroupTypes = null!;
+        _includedDirectoryTypes = null!;
+        _batchQueue = null!;
         _includedUserClassifications = OptionsHelper.ALL_USER_CLASSIFICATIONS;
         _includedGroupClassifications = OptionsHelper.ALL_GROUP_CLASSIFICATIONS;
         _includedSiteClassifications = OptionsHelper.ALL_SITE_CLASSIFICATIONS;
@@ -300,6 +320,7 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
         _includedRootTypes = parsedOptions.IncludedRootTypes;
         _includedUserTypes = parsedOptions.IncludedUserTypes;
         _includedGroupTypes = parsedOptions.IncludedGroupTypes;
+        _includedDirectoryTypes = parsedOptions.IncludedDirectoryTypes;
         if (_includedGroupTypes.Contains(Office365GroupType.Calendar))
             Library.Logging.Log.WriteWarningMessage(LOGTAG, "GroupCalendarNotSupported", null, "The Calendar group type is included, but the Graph API only allows access to group calendars with delegated permissions, which are not supported. Group calendar backup will most likely fail.");
         _includedUserClassifications = parsedOptions.IncludedUserClassifications;
@@ -312,6 +333,7 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
         DriveDeltaEnabled = parsedOptions.DriveDelta;
         DriveDeltaMaxItems = parsedOptions.DriveDeltaMaxItems;
         _apiHelper = apiHelper ?? CreateApiHelper(parsedOptions, _timeouts);
+        _batchQueue = new GraphBatchQueue(_apiHelper);
     }
 
     /// <summary>
@@ -1220,7 +1242,19 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// Gets the included root types.
     /// </summary>
     internal IEnumerable<Office365MetaType> IncludedRootTypes =>
+       IncludeAllRootTypes ? Enum.GetValues<Office365MetaType>() : _includedRootTypes;
+
+    /// <summary>
+    /// Gets the root types the provider is configured with, which is what a backup reads.
+    /// </summary>
+    internal IEnumerable<Office365MetaType> ConfiguredRootTypes =>
        _includedRootTypes;
+
+    /// <summary>
+    /// Gets the included directory types.
+    /// </summary>
+    internal IEnumerable<Office365DirectoryType> IncludedDirectoryTypes =>
+        _includedDirectoryTypes;
 
     /// <summary>
     /// Gets the included user types.

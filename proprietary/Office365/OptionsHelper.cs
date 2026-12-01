@@ -19,6 +19,9 @@ internal static class OptionsHelper
     internal const string OFFICE_INCLUDED_ROOT_TYPES_OPTION = "office365-included-root-types";
     internal const string OFFICE_INCLUDED_USER_TYPES_OPTION = "office365-included-user-types";
     internal const string OFFICE_INCLUDED_GROUP_TYPES_OPTION = "office365-included-group-types";
+    internal const string OFFICE_INCLUDED_DIRECTORY_TYPES_OPTION = "office365-included-directory-types";
+    internal const string OFFICE_DIRECTORY_KEEP_CONDITIONAL_ACCESS_STATE_OPTION = "office365-directory-keep-conditional-access-state";
+    internal const string OFFICE_DIRECTORY_RESTORE_ROLE_ASSIGNMENTS_OPTION = "office365-directory-restore-role-assignments";
     internal const string OFFICE_INCLUDED_USER_CLASSIFICATIONS_OPTION = "office365-included-user-classifications";
     internal const string OFFICE_INCLUDED_GROUP_CLASSIFICATIONS_OPTION = "office365-included-group-classifications";
     internal const string OFFICE_INCLUDED_SITE_CLASSIFICATIONS_OPTION = "office365-included-site-classifications";
@@ -69,10 +72,29 @@ internal static class OptionsHelper
     ];
 
     /// <summary>
+    /// Root types that are excluded by default.
+    /// The directory is opt-in: reading it requires application permissions that a
+    /// backup of the content roots does not need, so it is not added to existing backups.
+    /// </summary>
+    private static readonly Office365MetaType[] DEFAULT_EXCLUDED_ROOT_TYPES =
+    [
+        Office365MetaType.Directory
+    ];
+
+    /// <summary>
     /// The default included root types.
     /// </summary>
     private static readonly Office365MetaType[] DEFAULT_INCLUDED_ROOT_TYPES =
         Enum.GetValues<Office365MetaType>()
+            .Except(DEFAULT_EXCLUDED_ROOT_TYPES)
+            .ToArray();
+
+    /// <summary>
+    /// The default included directory types, which is all of them. They only apply when
+    /// the directory root type is included.
+    /// </summary>
+    private static readonly Office365DirectoryType[] DEFAULT_INCLUDED_DIRECTORY_TYPES =
+        Enum.GetValues<Office365DirectoryType>()
             .ToArray();
 
     /// <summary>
@@ -133,6 +155,7 @@ internal static class OptionsHelper
         Office365MetaType[] IncludedRootTypes,
         Office365UserType[] IncludedUserTypes,
         Office365GroupType[] IncludedGroupTypes,
+        Office365DirectoryType[] IncludedDirectoryTypes,
         Office365UserClassification IncludedUserClassifications,
         Office365GroupClassification IncludedGroupClassifications,
         Office365SiteClassification IncludedSiteClassifications,
@@ -167,6 +190,7 @@ internal static class OptionsHelper
         var includedRootTypes = Library.Utility.Utility.ParseFlagsOption(options, OFFICE_INCLUDED_ROOT_TYPES_OPTION, (Office365MetaType)DEFAULT_INCLUDED_ROOT_TYPES.Aggregate(0, (acc, type) => acc | (int)type));
         var includedUserTypes = Library.Utility.Utility.ParseFlagsOption(options, OFFICE_INCLUDED_USER_TYPES_OPTION, (Office365UserType)DEFAULT_INCLUDED_USER_TYPES.Aggregate(0, (acc, type) => acc | (int)type));
         var includedGroupTypes = Library.Utility.Utility.ParseFlagsOption(options, OFFICE_INCLUDED_GROUP_TYPES_OPTION, (Office365GroupType)DEFAULT_INCLUDED_GROUP_TYPES.Aggregate(0, (acc, type) => acc | (int)type));
+        var includedDirectoryTypes = Library.Utility.Utility.ParseFlagsOption(options, OFFICE_INCLUDED_DIRECTORY_TYPES_OPTION, (Office365DirectoryType)DEFAULT_INCLUDED_DIRECTORY_TYPES.Aggregate(0, (acc, type) => acc | (int)type));
 
         // Classification include filters default to all classifications included.
         var includedUserClassifications = Library.Utility.Utility.ParseFlagsOption(options, OFFICE_INCLUDED_USER_CLASSIFICATIONS_OPTION, ALL_USER_CLASSIFICATIONS);
@@ -196,6 +220,7 @@ internal static class OptionsHelper
             IncludedRootTypes: Enum.GetValues<Office365MetaType>().Where(n => includedRootTypes.HasFlag(n)).ToArray(),
             IncludedUserTypes: Enum.GetValues<Office365UserType>().Where(n => includedUserTypes.HasFlag(n)).ToArray(),
             IncludedGroupTypes: Enum.GetValues<Office365GroupType>().Where(n => includedGroupTypes.HasFlag(n)).ToArray(),
+            IncludedDirectoryTypes: Enum.GetValues<Office365DirectoryType>().Where(n => includedDirectoryTypes.HasFlag(n)).ToArray(),
             IncludedUserClassifications: includedUserClassifications,
             IncludedGroupClassifications: includedGroupClassifications,
             IncludedSiteClassifications: includedSiteClassifications,
@@ -220,6 +245,7 @@ internal static class OptionsHelper
         new CommandLineArgument(OFFICE_INCLUDED_ROOT_TYPES_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedRootTypesShort, Strings.OfficeIncludedRootTypesLong, string.Join(",", DEFAULT_INCLUDED_ROOT_TYPES.Select(n => n.ToString()).ToArray()), null, Enum.GetNames<Office365MetaType>()),
         new CommandLineArgument(OFFICE_INCLUDED_USER_TYPES_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedUserTypesShort, Strings.OfficeIncludedUserTypesLong, string.Join(",", DEFAULT_INCLUDED_USER_TYPES.Select(n => n.ToString()).ToArray()), null, Enum.GetNames<Office365UserType>()),
         new CommandLineArgument(OFFICE_INCLUDED_GROUP_TYPES_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedGroupTypesShort, Strings.OfficeIncludedGroupTypesLong, string.Join(",", DEFAULT_INCLUDED_GROUP_TYPES.Select(n => n.ToString()).ToArray()), null, Enum.GetNames<Office365GroupType>()),
+        new CommandLineArgument(OFFICE_INCLUDED_DIRECTORY_TYPES_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedDirectoryTypesShort, Strings.OfficeIncludedDirectoryTypesLong, string.Join(",", DEFAULT_INCLUDED_DIRECTORY_TYPES.Select(n => n.ToString()).ToArray()), null, Enum.GetNames<Office365DirectoryType>()),
         new CommandLineArgument(OFFICE_INCLUDED_USER_CLASSIFICATIONS_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedUserClassificationsShort, Strings.OfficeIncludedUserClassificationsLong, string.Join(",", Enum.GetNames<Office365UserClassification>()), null, Enum.GetNames<Office365UserClassification>()),
         new CommandLineArgument(OFFICE_INCLUDED_GROUP_CLASSIFICATIONS_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedGroupClassificationsShort, Strings.OfficeIncludedGroupClassificationsLong, string.Join(",", Enum.GetNames<Office365GroupClassification>()), null, Enum.GetNames<Office365GroupClassification>()),
         new CommandLineArgument(OFFICE_INCLUDED_SITE_CLASSIFICATIONS_OPTION, CommandLineArgument.ArgumentType.Flags, Strings.OfficeIncludedSiteClassificationsShort, Strings.OfficeIncludedSiteClassificationsLong, string.Join(",", INDIVIDUAL_SITE_CLASSIFICATION_NAMES), null, Enum.GetNames<Office365SiteClassification>()),

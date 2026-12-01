@@ -136,7 +136,24 @@ internal class GroupTypeSourceEntry(SourceProvider provider, string path, GraphG
 
     private async IAsyncEnumerable<ISourceProviderEntry> FilesEntries([EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var drive in provider.GroupDriveApi.ListGroupDrivesAsync(group.Id, cancellationToken))
+        // Only Microsoft 365 (Unified) groups have a SharePoint site. For security groups
+        // and distribution lists Graph answers the drives request with HTTP 404
+        // "Unable to provision resource", so there is nothing to list.
+        if (!SourceProvider.GroupCountsAsSeat(group))
+        {
+            Log.WriteVerboseMessage(LOGTAG, "GroupFilesSkippedNotUnified", "Skipping files for group '{0}' as it is not a Microsoft 365 group and has no site", group.Id);
+            yield break;
+        }
+
+        // A Microsoft 365 group can also be without a site, if the site was never
+        // provisioned or has been deleted; Graph reports that with the same HTTP 404.
+        var drives = EnumerationHelper.EndOnError(
+            provider.GroupDriveApi.ListGroupDrivesAsync(group.Id, cancellationToken),
+            ex => ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound },
+            ex => Log.WriteVerboseMessage(LOGTAG, "GroupFilesSkippedNoSite", ex, "Skipping files for group '{0}' as it has no site: {1}", group.Id, ex.Message),
+            cancellationToken);
+
+        await foreach (var drive in drives.ConfigureAwait(false))
         {
             if (cancellationToken.IsCancellationRequested)
                 yield break;
