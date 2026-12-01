@@ -1053,6 +1053,14 @@ namespace Duplicati.Library.Main.Database.Local
                         .ExecuteNonQueryAsync(true, token)
                         .ConfigureAwait(false);
 
+                // The update below looks up the replacement of each block of the volume,
+                // which read the whole table for each block without an index
+                await cmd.ExecuteNonQueryAsync($@"
+                        CREATE UNIQUE INDEX ""{replacementBlocks}-BlockID""
+                        ON ""{replacementBlocks}"" (""BlockID"")
+                    ", token)
+                    .ConfigureAwait(false);
+
                 var targetCount = await cmd.ExecuteScalarInt64Async($@"
                         SELECT COUNT(*)
                         FROM ""{updatedBlocks}""
