@@ -118,7 +118,11 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
                     if (cancellationToken.IsCancellationRequested)
                         throw new OperationCanceledException("Operation was cancelled", cancellationToken);
 
-                    using var request = await CreateRequestAsync(_OAuthUrl, HttpMethod.Get, false, cancellationToken).ConfigureAwait(false);
+                    // The AuthID goes in the form data as well as in the header, as some firewalls strip the
+                    // header (#2072). Both OAuth servers read it from either; it is never put in the URL, which
+                    // is kept in logs and caches.
+                    using var request = await CreateRequestAsync(_OAuthUrl, HttpMethod.Post, false, cancellationToken).ConfigureAwait(false);
+                    request.Content = new FormUrlEncodedContent([new System.Collections.Generic.KeyValuePair<string, string>("authid", _Authid)]);
 
                     return await Utility.Utility.WithTimeout(AUTHENTICATION_TIMEOUT, cancellationToken, async ct =>
                     {
