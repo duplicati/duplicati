@@ -381,11 +381,13 @@ namespace Duplicati.Server
             };
         }
 
-        public static IRunnerData CreateListTask(IBackup backup, string[]? filters, bool onlyPrefix, bool allVersions, bool folderContents, DateTime time)
+        public static IRunnerData CreateListTask(IBackup backup, string[]? filters, bool onlyPrefix, bool allVersions, bool folderContents, DateTime time, bool missingFromSource = false)
         {
             var dict = new Dictionary<string, string?>();
             if (onlyPrefix)
                 dict["list-prefix-only"] = "true";
+            if (missingFromSource)
+                dict["list-missing-from-source"] = "true";
             // Always set, so an all-versions option of the backup or the server does not turn
             // the list of one version into a list of every version
             dict["all-versions"] = allVersions ? "true" : "false";

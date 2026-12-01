@@ -172,10 +172,16 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
 
                         dirsep = resp.data.Files[0].Path[0] == '/' ? '/' : '\\';
 
+                        // Another version lists its own files that are no longer in the source
+                        if ($scope.MissingOnly)
+                            $scope.doSearch();
+
                     }, handleError);
             }
         } else {
             $scope.Paths = filesetsBuilt[version];
+            if ($scope.MissingOnly)
+                $scope.doSearch();
         }
     };
 
@@ -211,7 +217,8 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
         if ($scope.Searching || $scope.restore_step != 0)
             return;
 
-        if (($scope.SearchFilter || '').trim().length == 0) {
+        // The files that are no longer in the source are listed also without a search text (#2669)
+        if (($scope.SearchFilter || '').trim().length == 0 && !$scope.MissingOnly) {
             $scope.clearSearch();
             return;
         }
@@ -220,8 +227,9 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
 
         var version = $scope.RestoreVersion + '';
         var stamp = filesetStamps[version];
+        var missingOnly = $scope.MissingOnly ? '&missing-only=true' : '';
 
-        AppService.get('/backup/' + $scope.BackupID + '/files?prefix-only=false&time=' + encodeURIComponent(stamp) + '&filter=*' + encodeURIComponent($scope.SearchFilter) + '*').then(
+        AppService.get('/backup/' + $scope.BackupID + '/files?prefix-only=false&time=' + encodeURIComponent(stamp) + '&filter=*' + encodeURIComponent($scope.SearchFilter || '') + '*' + missingOnly).then(
             function(resp) {
                 $scope.Searching = false;
                 var searchNodes = [];
