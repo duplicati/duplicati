@@ -145,6 +145,24 @@ public class TaskQueueService(IQueueRunnerService queueRunnerService) : ITaskQue
     public Task AbortTaskAsync(long taskid)
         => StopOrAbortTaskAsync(taskid, true);
 
+    /// <inheritdoc/>
+    public async Task StopAllTasksAsync(bool abort)
+    {
+        // The waiting tasks go first, so none of them starts when the running one stops
+        await queueRunnerService.RemoveWaitingTasksAsync().ConfigureAwait(false);
+
+        var task = queueRunnerService.GetCurrentTask();
+        if (task == null)
+            return;
+
+        queueRunnerService.CancelCurrentTaskLockWait(task.TaskID);
+
+        if (abort)
+            await task.AbortAsync().ConfigureAwait(false);
+        else
+            await task.StopAsync().ConfigureAwait(false);
+    }
+
     /// <summary>
     /// Stops or aborts a task based on the provided task ID.
     /// </summary>

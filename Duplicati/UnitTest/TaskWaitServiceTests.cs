@@ -83,6 +83,7 @@ public class TaskWaitServiceTests
         public IEnumerable<SystemStatusQueueItemDto> GetTaskQueueDetails() => [];
         public Task StopTaskAsync(long taskid) => Task.CompletedTask;
         public Task AbortTaskAsync(long taskid) => Task.CompletedTask;
+        public Task StopAllTasksAsync(bool abort) => Task.CompletedTask;
     }
 
     /// <summary>

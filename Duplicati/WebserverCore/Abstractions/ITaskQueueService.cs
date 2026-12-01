@@ -56,4 +56,10 @@ public interface ITaskQueueService
     /// </summary>
     /// <param name="taskid">The ID of the task to abort.</param>
     Task AbortTaskAsync(long taskid);
+
+    /// <summary>
+    /// Stops the running task and removes the tasks that wait in the queue, so none of them run.
+    /// </summary>
+    /// <param name="abort">If true, the running task is aborted; otherwise, it is stopped after the current file.</param>
+    Task StopAllTasksAsync(bool abort);
 }

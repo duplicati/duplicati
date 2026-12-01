@@ -81,6 +81,7 @@ public class SchedulerEditedScheduleTests
         public IList<Tuple<long, string?>> GetQueueWithIds() => new List<Tuple<long, string?>>();
         public void CancelCurrentTaskLockWait(long taskID) { }
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
+        public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync() => Task.FromResult<IList<IQueuedTask>>([]);
     }
 
     [SetUp]
