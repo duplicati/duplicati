@@ -6,7 +6,15 @@
           <a class="type {{node.iconCls}}" alt="{{loading ? 'loading' : node.entrytype}}" ng-class="{invisible: node.hidden, loading: node.loading}"></a>
 
           <span ng-click="toggleSelected(node)" ng-bind-html="node.text | highlight:AppUtils.globToRegexp(ngSearchFilter)"></span>
+          <a href class="versions" ng-if="node.leaf &amp;&amp; !node.root" ng-click="toggleVersions(node)" ng-class="{expanded: node.showVersions}" title="{{'Show the versions of the backup that have this file' | translate}}" translate>Versions</a>
     </div>
+    <ul class="file-versions" ng-if="node.showVersions">
+      <li class="file-version" ng-if="node.versionsLoading" translate>Loading …</li>
+      <li class="file-version" ng-repeat="version in node.versions" ng-class="{current: version.Version == ngVersion}">
+        <a href ng-click="selectVersion(node, version)" title="{{'Restore the file from this version' | translate}}">{{version.Version}}: {{formatVersionTime(version.Time)}}</a>
+        <span class="size">{{AppUtils.formatSizeString(version.Size)}}</span>
+      </li>
+    </ul>
     <ul ng-class="{expanded: node.expanded}" dx-connect="node" alt="{{node.expanded ? 'expanded' : 'contracted'}}"/>
   </li>
 </ul>

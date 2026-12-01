@@ -10,7 +10,8 @@ backupApp.directive('restoreFilePicker', function() {
             treedata: '=',
             ngSelected: '=',
             ngSearchFilter: '=',
-            ngSearchMode: '='
+            ngSearchMode: '=',
+            ngVersion: '='
         },
         templateUrl: 'templates/restorefilepicker.html',
 
@@ -73,6 +74,53 @@ backupApp.directive('restoreFilePicker', function() {
                         AppUtils.connectionError.apply(AppUtils, arguments);
                     });
                 }
+            };
+
+            $scope.formatVersionTime = function(time) {
+                return AppUtils.toDisplayDateAndTime(AppUtils.parseDate(time));
+            };
+
+            // Shows the versions of the backup that have the file, with its size in each
+            $scope.toggleVersions = function(node) {
+                node.showVersions = !node.showVersions;
+
+                if (!node.showVersions || node.versions || node.versionsLoading)
+                    return;
+
+                node.versionsLoading = true;
+
+                // With all versions, the sizes of a path follow the order of the versions,
+                // and a version without the path has the size -1
+                AppService.get('/backup/' + $scope.ngBackupId + '/files?all-versions=true&prefix-only=false&folder-contents=false&filter=' + encodeURIComponent('@' + node.id)).then(function(resp) {
+                    var versions = [];
+                    var files = resp.data.Files || [];
+                    var filesets = resp.data.Filesets || [];
+
+                    for (var n in files) {
+                        if (compareablePath(files[n].Path) != compareablePath(node.id))
+                            continue;
+
+                        for (var i = 0; i < filesets.length && i < files[n].Sizes.length; i++)
+                            if (files[n].Sizes[i] >= 0)
+                                versions.push({ Version: filesets[i].Version, Time: filesets[i].Time, Size: files[n].Sizes[i] });
+                    }
+
+                    node.versions = versions;
+                    node.versionsLoading = false;
+                }, function() {
+                    node.versionsLoading = false;
+                    node.showVersions = false;
+                    AppUtils.connectionError.apply(AppUtils, arguments);
+                });
+            };
+
+            // Restores the file from the chosen version: the version is selected for the restore,
+            // which keeps the selected files, and the file is selected if it was not
+            $scope.selectVersion = function(node, version) {
+                if (node.include != '+')
+                    $scope.toggleCheck(node);
+
+                $scope.ngVersion = version.Version;
             };
 
             $scope.toggleSelected = function(node) {

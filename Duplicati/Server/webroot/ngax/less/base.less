@@ -2344,6 +2344,35 @@ div.modal-dialog {
             display: block;
         }
 
+        a.versions {
+            margin-left: 8px;
+            font-size: 0.85em;
+            cursor: pointer;
+
+            &.expanded {
+                font-weight: bold;
+            }
+        }
+
+        > ul.file-versions {
+            display: block;
+            margin-left: 52px;
+            font-size: 0.9em;
+
+            .file-version {
+                padding: 1px 0;
+
+                &.current {
+                    font-weight: bold;
+                }
+
+                .size {
+                    margin-left: 8px;
+                    color: #777;
+                }
+            }
+        }
+
         a {
             &.nav {
                 cursor: pointer;
