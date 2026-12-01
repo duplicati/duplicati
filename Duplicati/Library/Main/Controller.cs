@@ -915,8 +915,15 @@ namespace Duplicati.Library.Main
                     {
                         try
                         {
-                            backend.UpdateThrottleValues(m_options.MaxUploadPrSecond, m_options.MaxDownloadPrSecond);
+                            m_uploadSchedule = ThrottleSchedule.Parse(m_options.ThrottleUploadSchedule, "throttle-upload-schedule");
+                            m_downloadSchedule = ThrottleSchedule.Parse(m_options.ThrottleDownloadSchedule, "throttle-download-schedule");
                             m_currentBackendManager = backend;
+                            ApplyThrottle();
+
+                            // The limits of a schedule change with the time of day, also while the operation runs
+                            using var throttleTimer = m_uploadSchedule == null && m_downloadSchedule == null
+                                ? null
+                                : new Timer(_ => ApplyThrottle(), null, ThrottleScheduleCheckInterval, ThrottleScheduleCheckInterval);
                             var config = new RunActionData<TRes, TCon>(result, context, m_backendUrl, paths, m_options, filter, backend, logTarget);
                             await method(config).ConfigureAwait(false);
                         }
@@ -2346,9 +2353,60 @@ namespace Duplicati.Library.Main
             // Set these values in the options, in case the backend is not up yet
             m_options.MaxUploadPrSecond = maxUploadPrSecond;
             m_options.MaxDownloadPrSecond = maxDownloadPrSecond;
-            m_currentBackendManager?.UpdateThrottleValues(maxUploadPrSecond, maxDownloadPrSecond);
+            ApplyThrottle();
             return Task.CompletedTask;
         }
+
+        /// <summary>
+        /// How often the limits of a throttle schedule are checked while an operation runs
+        /// </summary>
+        internal static TimeSpan ThrottleScheduleCheckInterval = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// The upload limits for times of the day, or null if there are none
+        /// </summary>
+        private ThrottleSchedule m_uploadSchedule;
+
+        /// <summary>
+        /// The download limits for times of the day, or null if there are none
+        /// </summary>
+        private ThrottleSchedule m_downloadSchedule;
+
+        /// <summary>
+        /// The limits from the schedules that were applied last, to log only a change
+        /// </summary>
+        private long m_scheduledUpload, m_scheduledDownload;
+
+        /// <summary>
+        /// Gives the backend the limits of the options, lowered by the schedules for the time it is now
+        /// </summary>
+        private void ApplyThrottle()
+        {
+            var backend = m_currentBackendManager;
+            if (backend == null)
+                return;
+
+            var now = DateTime.Now;
+            var scheduledUpload = m_uploadSchedule?.LimitAt(now) ?? 0;
+            var scheduledDownload = m_downloadSchedule?.LimitAt(now) ?? 0;
+
+            if (m_uploadSchedule != null && Interlocked.Exchange(ref m_scheduledUpload, scheduledUpload) != scheduledUpload)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("upload", DescribeLimit(ThrottleSchedule.Combine(m_options.MaxUploadPrSecond, scheduledUpload))));
+            if (m_downloadSchedule != null && Interlocked.Exchange(ref m_scheduledDownload, scheduledDownload) != scheduledDownload)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("download", DescribeLimit(ThrottleSchedule.Combine(m_options.MaxDownloadPrSecond, scheduledDownload))));
+
+            backend.UpdateThrottleValues(
+                ThrottleSchedule.Combine(m_options.MaxUploadPrSecond, scheduledUpload),
+                ThrottleSchedule.Combine(m_options.MaxDownloadPrSecond, scheduledDownload));
+        }
+
+        /// <summary>
+        /// Writes a limit for the log
+        /// </summary>
+        /// <param name="limit">The limit in bytes per second, or 0 for none</param>
+        /// <returns>The limit as text</returns>
+        private static string DescribeLimit(long limit)
+            => limit <= 0 ? "unlimited" : Library.Utility.Utility.FormatSizeString(limit) + "/s";
 
         /// <summary>
         /// The time of the last compact operation

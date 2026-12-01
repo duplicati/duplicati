@@ -543,6 +543,8 @@ namespace Duplicati.Library.Main
 
             new CommandLineArgument("throttle-upload", CommandLineArgument.ArgumentType.Size, Strings.Options.ThrottleuploadShort, Strings.Options.ThrottleuploadLong, "0kb"),
             new CommandLineArgument("throttle-download", CommandLineArgument.ArgumentType.Size, Strings.Options.ThrottledownloadShort, Strings.Options.ThrottledownloadLong, "0kb"),
+            new CommandLineArgument("throttle-upload-schedule", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottleuploadscheduleShort, Strings.Options.ThrottleuploadscheduleLong("throttle-upload")),
+            new CommandLineArgument("throttle-download-schedule", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottledownloadscheduleShort, Strings.Options.ThrottledownloadscheduleLong("throttle-download")),
             new CommandLineArgument("max-upload-per-run", CommandLineArgument.ArgumentType.Size, Strings.Options.MaxUploadPerRunShort, Strings.Options.MaxUploadPerRunLong),
             new CommandLineArgument("max-backup-runtime", CommandLineArgument.ArgumentType.Timespan, Strings.Options.MaxBackupRuntimeShort, Strings.Options.MaxBackupRuntimeLong),
             new CommandLineArgument("throttle-disabled", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablethrottleShort, Strings.Options.DisablethrottleLong, "false"),
@@ -1323,6 +1325,16 @@ namespace Duplicati.Library.Main
                     m_options["throttle-download"] = value <= 0 ? "" : $"{value}b";
             }
         }
+
+        /// <summary>
+        /// The upload limits for times of the day, as written in the option
+        /// </summary>
+        public string? ThrottleUploadSchedule => m_options.GetValueOrDefault("throttle-upload-schedule");
+
+        /// <summary>
+        /// The download limits for times of the day, as written in the option
+        /// </summary>
+        public string? ThrottleDownloadSchedule => m_options.GetValueOrDefault("throttle-download-schedule");
 
         /// <summary>
         /// A value indicating if the throttling is disabled
