@@ -67,8 +67,8 @@ namespace Duplicati.Library.Modules.Builtin.Strings
     }
     internal static class SendMail
     {
-        public static string TestMessageSubject { get { return LC.L(@"Duplicati test email"); } }
-        public static string TestMessageBody { get { return LC.L(@"This is a test email from Duplicati. The email report settings work, and reports will be sent to this address."); } }
+        public static string TestMessageSubject { get { return LC.L(@"{AppName} test email"); } }
+        public static string TestMessageBody { get { return LC.L(@"This is a test email from {AppName}. The email report settings work, and reports will be sent to this address."); } }
         public static string AcceptAnyCertificateLong(string optionname) { return LC.L(@"Use this option to accept any server certificate, regardless of what errors it may have. Please use --{0} instead, whenever possible.", optionname); }
         public static string AcceptAnyCertificateShort { get { return LC.L(@"Accept any server certificate"); } }
         public static string AcceptSpecifiedCertificateLong { get { return LC.L(@"If your server certificate is reported as invalid (e.g. with self-signed certificates), you can supply the certificate hash (SHA1) to approve it anyway. The hash value must be entered in hex format without spaces or colons. You can enter multiple hashes separated by commas."); } }
@@ -200,6 +200,24 @@ You can supply multiple options with a comma separator, e.g. ""{0},{1}"". The sp
         public static string SendTelegramManyOperationShort => LC.L(@"Send messages for all operations");
         public static string SendTelegramExtraParametersLong { get { return LC.L(@"Use this option to set extra parameters for the message body. This parameter can either be a querystring (e.g. 'parameter1=value1&parameter2=value2') or a JSON key/value object."); } }
         public static string SendTelegramExtraParametersShort { get { return LC.L(@"Extra parameters for the message sent"); } }
+    }
+
+    internal static class PrometheusReport
+    {
+        public static string DisplayName { get { return LC.L(@"Prometheus report module"); } }
+        public static string Description { get { return LC.L(@"This module reports the result of each run as Prometheus metrics, in a file for the textfile collector of the node exporter or pushed to a Pushgateway"); } }
+        public static string TextfileShort { get { return LC.L(@"File for the Prometheus metrics"); } }
+        public static string TextfileLong { get { return LC.L(@"Use this option to write the metrics of each run to this file, in the Prometheus text format. Point the textfile collector of the node exporter at its folder; the collector only reads files whose name ends with .prom. The file is replaced at once, so the collector never reads half of it. Use a different file for each backup."); } }
+        public static string PushgatewayUrlShort { get { return LC.L(@"Prometheus Pushgateway URL"); } }
+        public static string PushgatewayUrlLong { get { return LC.L(@"Use this option to push the metrics of each run to a Prometheus Pushgateway, such as http://pushgateway:9091. The metrics are grouped by job, backup name and operation, and each run replaces the metrics of the earlier run of the same group. A user and password in the URL are sent as Basic authentication."); } }
+        public static string JobShort { get { return LC.L(@"Prometheus job name"); } }
+        public static string JobLong(string pushgatewayoption) { return LC.L(@"The job name the metrics are pushed under with --{0}.", pushgatewayoption); }
+        public static string OperationsShort { get { return LC.L(@"Operations reported to Prometheus"); } }
+        public static string OperationsLong { get { return LC.L(@"The operations whose results are reported to Prometheus, separated by commas."); } }
+        public static string FormatError(string message) { return LC.L(@"Failed to make the Prometheus metrics: {0}", message); }
+        public static string TextfileError(string path, string message) { return LC.L(@"Failed to write the Prometheus metrics to {0}: {1}", path, message); }
+        public static string PushError(string message) { return LC.L(@"Failed to push the Prometheus metrics: {0}", message); }
+        public static string PushRejected(int status, string reason, string body) { return LC.L(@"The Pushgateway answered {0} {1}: {2}", status, reason, body); }
     }
 
     internal static class SendHttpMessage

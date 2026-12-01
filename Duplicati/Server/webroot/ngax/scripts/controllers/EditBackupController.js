@@ -466,8 +466,11 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
 
         if ($routeParams.backupid == null) {
 
+            // The server keeps the database path of a new backup only when asked to
+            var useExistingDb = false;
+
             function postDb() {
-                AppService.postJson('/backups', result).then(function() {
+                AppService.postJson('/backups' + (useExistingDb ? '?existingdb=true' : ''), result).then(function() {
                     $location.path('/');
                 }, AppUtils.connectionError);
             };
@@ -477,7 +480,9 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
                     function(resp) {
                         if (resp.data.Exists) {
                             DialogService.dialog(gettextCatalog.getString('Use existing database?'), gettextCatalog.getString('An existing local database for the storage has been found.\nRe-using the database will allow the command-line and server instances to work on the same remote storage.\n\n Do you wish to use the existing database?'), [gettextCatalog.getString('Cancel'), gettextCatalog.getString('Yes'), gettextCatalog.getString('No')], function(ix) {
-                                if (ix == 2)
+                                // The buttons are Cancel, Yes and No
+                                useExistingDb = ix == 1;
+                                if (useExistingDb)
                                     result.Backup.DBPath = resp.data.Path;
 
                                 if (ix == 1 || ix == 2)

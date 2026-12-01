@@ -42,7 +42,7 @@ jobs:
       - name: Run unit tests with coverage
         run: |
           mkdir -p "$GITHUB_WORKSPACE/TestResults/unit"
-          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&ClassName!~SecretProviderSetSecretTests" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/unit" Duplicati.slnx
+          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/unit" Duplicati.slnx
 
   integration_tests:
     name: Integration tests
@@ -73,6 +73,32 @@ jobs:
         run: |
           mkdir -p "$GITHUB_WORKSPACE/TestResults/integration"
           dotnet test --no-build --verbosity minimal --filter "Category=Integration" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/integration" Duplicati.slnx
+
+  prometheus_tests:
+    # A backup reports to a real Prometheus, through a Pushgateway and the textfile collector of the
+    # node exporter, in Linux containers; the GitHub Ubuntu runners have Docker
+    name: Prometheus report tests
+    runs-on: ubuntu-latest
+    env:
+      DUPLICATI__AES_V3_ITERATIONS: 10000
+
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.x
+
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore Duplicati.slnx
+
+      - name: Build Duplicati
+        run: dotnet build --no-restore Duplicati.slnx
+
+      - name: Run the Prometheus container tests
+        run: dotnet test --no-build --verbosity normal --filter "Category=PrometheusContainer" Duplicati.slnx
 
   playwright_tests:
     name: Playwright UI tests

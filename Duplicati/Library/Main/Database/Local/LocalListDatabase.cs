@@ -527,10 +527,84 @@ namespace Duplicati.Library.Main.Database.Local
                 }
             }
 
+            /// <summary>
+            /// Creates a temporary table with the size of each of the given paths in each of the selected filesets,
+            /// indexed by path and fileset. Folders and paths that are not in a fileset have no row.
+            /// </summary>
+            /// <remarks>
+            /// The path of a file is built from its prefix and name, so a join on it cannot use an index.
+            /// Joining the listed paths with these sizes as a subquery read all the files of a fileset for each listed path.
+            /// </remarks>
+            /// <param name="cmd">The command to use.</param>
+            /// <param name="pathTable">The table with the paths to look up, in a column named Path.</param>
+            /// <param name="token">A cancellation token to cancel the operation.</param>
+            /// <returns>A task that when awaited contains the name of the new table.</returns>
+            private async Task<string> CreateFileSizesTableAsync(SqliteCommand cmd, string pathTable, CancellationToken token)
+            {
+                var name = $"FileSizes-{Library.Utility.Utility.GetHexGuid()}";
+                await cmd.ExecuteNonQueryAsync($@"
+                        CREATE TEMPORARY TABLE ""{name}"" AS
+                        SELECT
+                            ""Blockset"".""Length"" AS ""Length"",
+                            ""FilesetEntry"".""FilesetID"" AS ""FilesetID"",
+                            ""File"".""Path"" AS ""Path""
+                        FROM
+                            ""Blockset"",
+                            ""FilesetEntry"",
+                            ""File""
+                        WHERE
+                            ""File"".""BlocksetID"" = ""Blockset"".""ID""
+                            AND ""FilesetEntry"".""FileID"" = ""File"".""ID""
+                            AND ""FilesetEntry"".""FilesetID"" IN (
+                                SELECT DISTINCT ""FilesetID""
+                                FROM ""{m_tablename}""
+                            )
+                            AND ""File"".""Path"" IN (
+                                SELECT ""Path""
+                                FROM ""{pathTable}""
+                            )
+                    ", token)
+                    .ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                        CREATE INDEX ""{name}_PathFilesetIndex""
+                        ON ""{name}"" (
+                            ""Path"",
+                            ""FilesetID""
+                        )
+                    ", token)
+                    .ConfigureAwait(false);
+
+                return name;
+            }
+
+            /// <summary>
+            /// Drops a temporary table, ignoring errors.
+            /// </summary>
+            /// <param name="name">The name of the table, or <c>null</c> if it was not created.</param>
+            /// <param name="token">A cancellation token to cancel the operation.</param>
+            /// <returns>A task that completes when the table is dropped.</returns>
+            private async Task DropTableAsync(string? name, CancellationToken token)
+            {
+                if (name == null)
+                    return;
+
+                try
+                {
+                    await using var c = m_db.Connection.CreateCommand();
+                    await c.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{name}""", token)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+
             /// <inheritdoc />
             public async IAsyncEnumerable<IFileversion> SelectFolderContentsAsync(IFilter filter, [EnumeratorCancellation] CancellationToken token)
             {
                 var tbname = $"Filenames-{Library.Utility.Utility.GetHexGuid()}";
+                string? sizesTable = null;
                 try
                 {
                     string pathprefix;
@@ -629,23 +703,8 @@ namespace Duplicati.Library.Main.Database.Local
                                 ""B"".""Timestamp"" DESC
                         ";
 
-                    var filesWithSizes = $@"
-                            SELECT
-                                ""Length"",
-                                ""FilesetEntry"".""FilesetID"",
-                                ""File"".""Path""
-                            FROM
-                                ""Blockset"",
-                                ""FilesetEntry"",
-                                ""File""
-                            WHERE
-                                ""File"".""BlocksetID"" = ""Blockset"".""ID""
-                                AND ""FilesetEntry"".""FileID"" = ""File"".""ID""
-                                AND FilesetEntry.""FilesetID"" IN (
-                                    SELECT DISTINCT ""FilesetID""
-                                    FROM ""{m_tablename}""
-                                )
-                        ";
+                    sizesTable = await CreateFileSizesTableAsync(cmd, tbname, token)
+                        .ConfigureAwait(false);
 
                     var query = @$"
                             SELECT
@@ -653,7 +712,7 @@ namespace Duplicati.Library.Main.Database.Local
                                 ""D"".""Length"",
                                 ""C"".""FilesetID""
                             FROM ({cartesianPathFileset}) ""C""
-                            LEFT OUTER JOIN ({filesWithSizes}) ""D""
+                            LEFT OUTER JOIN ""{sizesTable}"" ""D""
                                 ON ""C"".""FilesetID"" = ""D"".""FilesetID""
                                 AND ""C"".""Path"" = ""D"".""Path""
                             ORDER BY
@@ -687,15 +746,8 @@ namespace Duplicati.Library.Main.Database.Local
                 }
                 finally
                 {
-                    try
-                    {
-                        await using var c = m_db.Connection.CreateCommand();
-                        await c.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{tbname}""", token)
-                            .ConfigureAwait(false);
-                    }
-                    catch
-                    {
-                    }
+                    await DropTableAsync(sizesTable, token).ConfigureAwait(false);
+                    await DropTableAsync(tbname, token).ConfigureAwait(false);
                 }
             }
 
@@ -746,49 +798,42 @@ namespace Duplicati.Library.Main.Database.Local
                             ""B"".""Timestamp"" DESC
                     ";
 
-                var filesWithSizes = $@"
-                        SELECT
-                            ""Length"",
-                            ""FilesetEntry"".""FilesetID"",
-                            ""File"".""Path""
-                        FROM
-                            ""Blockset"",
-                            ""FilesetEntry"",
-                            ""File""
-                        WHERE
-                            ""File"".""BlocksetID"" = ""Blockset"".""ID""
-                            AND ""FilesetEntry"".""FileID"" = ""File"".""ID""
-                            AND FilesetEntry.""FilesetID"" IN (
-                                SELECT DISTINCT ""FilesetID""
-                                FROM ""{m_tablename}""
-                            )
-                    ";
-
-                var query = @$"
-                        SELECT
-                            ""C"".""Path"",
-                            ""D"".""Length"",
-                            ""C"".""FilesetID""
-                        FROM ({cartesianPathFileset}) ""C""
-                        LEFT OUTER JOIN ({filesWithSizes}) ""D""
-                            ON ""C"".""FilesetID"" = ""D"".""FilesetID""
-                            AND ""C"".""Path"" = ""D"".""Path""
-                        ORDER BY
-                            ""C"".""Path"" ASC,
-                            ""C"".""Timestamp"" DESC
-                    ";
-
-                await using var rd = await cmd.ExecuteReaderAsync(query, token)
-                    .ConfigureAwait(false);
-                if (await rd.ReadAsync(token).ConfigureAwait(false))
+                string? sizesTable = null;
+                try
                 {
-                    bool more;
-                    do
+                    sizesTable = await CreateFileSizesTableAsync(cmd, tmpnames.Tablename, token)
+                        .ConfigureAwait(false);
+
+                    var query = @$"
+                            SELECT
+                                ""C"".""Path"",
+                                ""D"".""Length"",
+                                ""C"".""FilesetID""
+                            FROM ({cartesianPathFileset}) ""C""
+                            LEFT OUTER JOIN ""{sizesTable}"" ""D""
+                                ON ""C"".""FilesetID"" = ""D"".""FilesetID""
+                                AND ""C"".""Path"" = ""D"".""Path""
+                            ORDER BY
+                                ""C"".""Path"" ASC,
+                                ""C"".""Timestamp"" DESC
+                        ";
+
+                    await using var rd = await cmd.ExecuteReaderAsync(query, token)
+                        .ConfigureAwait(false);
+                    if (await rd.ReadAsync(token).ConfigureAwait(false))
                     {
-                        var f = new Fileversion(rd);
-                        yield return f;
-                        more = f.More;
-                    } while (more);
+                        bool more;
+                        do
+                        {
+                            var f = new Fileversion(rd);
+                            yield return f;
+                            more = f.More;
+                        } while (more);
+                    }
+                }
+                finally
+                {
+                    await DropTableAsync(sizesTable, token).ConfigureAwait(false);
                 }
             }
 
