@@ -104,6 +104,69 @@ public class RcloneConfigPasswordTests
     }
 
     [Test]
+    public async Task RcloneIsNotAllowedToAskForThePasswordAsync()
+    {
+        await ListAsync(new Dictionary<string, string?>());
+        Assert.That(File.ReadAllText(ArgumentsFile), Does.Contain("--ask-password=false"));
+    }
+
+    /// <summary>
+    /// Creates a fake rclone that asks for a password and reads it from its input, as rclone does for an
+    /// encrypted configuration when it may ask, and fails when the input ends
+    /// </summary>
+    private string CreateAskingRclone()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var path = Path.Combine(m_folder, "asking-rclone.cmd");
+            File.WriteAllText(path,
+                "@set /p P=Enter configuration password:\r\n" +
+                "@echo Failed to read line: EOF 1>&2\r\n" +
+                "@exit /b 1\r\n");
+            return path;
+        }
+        else
+        {
+            var path = Path.Combine(m_folder, "asking-rclone.sh");
+            File.WriteAllText(path,
+                "#!/bin/sh\n" +
+                "printf 'Enter configuration password:'\n" +
+                "read P\n" +
+                "echo 'Failed to read line: EOF' >&2\n" +
+                "exit 1\n");
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return path;
+        }
+    }
+
+    /// <summary>
+    /// Nothing is typed into rclone, so a question it asks ends at once, instead of when the call times out
+    /// (#7974: the connection test waited minutes for an encrypted configuration without its password)
+    /// </summary>
+    [Test]
+    public void AQuestionOfRcloneEndsAtOnce()
+    {
+        var options = new Dictionary<string, string?>
+        {
+            ["rclone-executable"] = CreateAskingRclone(),
+            ["list-timeout"] = "60s",
+        };
+        var backend = new Rclone("rclone://remote/backup", options);
+
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var ex = Assert.CatchAsync(async () =>
+        {
+            await foreach (var _ in backend.ListAsync(CancellationToken.None))
+            { }
+        });
+        stopwatch.Stop();
+
+        Assert.That(ex, Is.Not.InstanceOf<TimeoutException>(), "rclone is not left waiting until the call times out");
+        Assert.That(ex!.Message, Does.Contain("Failed to read line"));
+        Assert.That(stopwatch.Elapsed, Is.LessThan(TimeSpan.FromSeconds(30)));
+    }
+
+    [Test]
     public async Task NoPasswordIsSetWithoutTheOptionAsync()
     {
         if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable(Rclone.RCLONE_CONFIG_PASS)))
