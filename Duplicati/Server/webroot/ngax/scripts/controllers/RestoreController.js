@@ -356,6 +356,10 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
             'passphrase' : $scope.passphrase
         };
 
+        // A file that already exists is left as it is, and only the missing ones are restored
+        if ($scope.RestoreMode == 'skip')
+            p.options = { 'skip-existing-files': 'true' };
+
         var paths = [];
         for(var n in $scope.Selected) {
             var item = $scope.Selected[n];

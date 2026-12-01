@@ -125,6 +125,10 @@
                 <input type="radio" id="restorenewcopy" name="restoreoverwrite" ng-model="RestoreMode" value="copy"  />
                 <label for="restorenewcopy" translate>Save different versions with timestamp in file name</label>
             </div>
+            <div class="input checkbox multiple leftflush">
+                <input type="radio" id="restoreskipexisting" name="restoreoverwrite" ng-model="RestoreMode" value="skip" />
+                <label for="restoreskipexisting" translate>Keep existing files and restore only the missing ones</label>
+            </div>
 
 
 

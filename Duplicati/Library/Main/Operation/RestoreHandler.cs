@@ -1917,6 +1917,34 @@ namespace Duplicati.Library.Main.Operation
                     await MapVirtualEntriesToOriginalPathsAsync(database, restoreDestination, result.TaskControl.ProgressToken).ConfigureAwait(false);
                 }
 
+            // With --skip-existing-files, the files that are already in the target are left out
+            // before anything is read for them, so their volumes are not downloaded either (#1966)
+            if (options.SkipExistingFiles)
+                using (new Logging.Timer(LOGTAG, "RemoveExistingFiles", "Removing files that already exist in the target"))
+                {
+                    var existing = new List<long>();
+                    var existingSize = 0L;
+                    await foreach (var (id, targetPath, length) in database.GetFileTargetPathsAsync(result.TaskControl.ProgressToken).ConfigureAwait(false))
+                        if (await restoreDestination.FileExists(targetPath, result.TaskControl.ProgressToken).ConfigureAwait(false))
+                        {
+                            Logging.Log.WriteVerboseMessage(LOGTAG, "SkippedExistingFile", "Keeping the existing file {0}", targetPath);
+                            existing.Add(id);
+                            existingSize += length;
+                        }
+
+                    var removed = await database.RemoveFilesByIdAsync(existing, result.TaskControl.ProgressToken).ConfigureAwait(false);
+                    if (removed > 0)
+                    {
+                        Logging.Log.WriteInformationMessage(LOGTAG, "SkippedExistingFiles", "Skipped {0} file(s) that already exist in the target", removed);
+
+                        // They are left as they are, so they count as the files the restore did not change
+                        result.UnmodifiedFiles += removed;
+                        result.SizeOfUnmodifiedFiles += existingSize;
+                        var c = await database.PrepareRestoreFilelistCountAsync(result.TaskControl.ProgressToken).ConfigureAwait(false);
+                        result.OperationProgressUpdater.UpdatefileCount(c.Item1, c.Item2, true);
+                    }
+                }
+
             // A destination that has to see the whole selection is given it before any file is written
             if (AsSelectionReceiver(restoreDestination) is { } selectionReceiver)
             {

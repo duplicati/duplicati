@@ -610,6 +610,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("full-result", CommandLineArgument.ArgumentType.Boolean, Strings.Options.FullresultShort, Strings.Options.FullresultLong, "false", new string[] { "full-results" }),
 
             new CommandLineArgument("overwrite", CommandLineArgument.ArgumentType.Boolean, Strings.Options.OverwriteShort, Strings.Options.OverwriteLong, "false"),
+            new CommandLineArgument("skip-existing-files", CommandLineArgument.ArgumentType.Boolean, Strings.Options.SkipexistingfilesShort, Strings.Options.SkipexistingfilesLong("overwrite"), "false"),
 
             new CommandLineArgument("dbpath", CommandLineArgument.ArgumentType.Path, Strings.Options.DbpathShort, Strings.Options.DbpathLong),
             new CommandLineArgument("blocksize", CommandLineArgument.ArgumentType.Size, Strings.Options.BlocksizeShort, Strings.Options.BlocksizeLong, DEFAULT_BLOCKSIZE),
@@ -1617,6 +1618,11 @@ namespace Duplicati.Library.Main
         /// A value indicating restored files overwrite existing ones
         /// </summary>
         public bool Overwrite => GetBool("overwrite");
+
+        /// <summary>
+        /// A value indicating that a restore leaves the files that already exist in the target as they are
+        /// </summary>
+        public bool SkipExistingFiles => GetBool("skip-existing-files");
 
         /// <summary>
         /// Gets the total size in bytes that the backup should use, returns -1 if there is no upper limit

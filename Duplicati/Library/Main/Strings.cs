@@ -298,6 +298,8 @@ namespace Duplicati.Library.Main.Strings
         public static string PreventemptysourceShort { get { return LC.L(@"Prevent backups from running if source folders are empty"); } }
         public static string OverwriteLong { get { return LC.L(@"Use this option to overwrite target files when restoring. If this option is not set, the files will be restored with a timestamp and a number appended."); } }
         public static string OverwriteShort { get { return LC.L(@"Overwrite files when restoring"); } }
+        public static string SkipexistingfilesLong(string overwriteoption) { return LC.L(@"Use this option to restore only the files that do not exist in the target. A file that already exists is left as it is, even if it differs from the backup, and its data is not downloaded. Folders are still restored with their metadata. This also keeps a file that an earlier restore was stopped while writing, so do not use this option to finish a restore that was stopped. It takes precedence over --{0}.", overwriteoption); }
+        public static string SkipexistingfilesShort { get { return LC.L(@"Keep the files that already exist when restoring"); } }
         public static string VerboseLong { get { return LC.L(@"Use this option to increase the amount of output generated when running an option. Generally this option will produce a line for each file processed."); } }
         public static string VerboseShort { get { return LC.L(@"Output more progress information"); } }
         public static string VerboseDeprecated { get { return LC.L("Use the options --{0} and --{1} instead.", "log-file-log-level", "console-log-level"); } }
