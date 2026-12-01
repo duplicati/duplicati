@@ -15,6 +15,10 @@ internal enum Office365MetaType
     Groups = 2,
     Sites = 4,
 
+    // The Microsoft Entra ID directory configuration: users, groups, roles,
+    // applications, access policies and devices
+    Directory = 8,
+
     // // Compliance/audit
     // AuditLogBlobs        // Management Activity API content items
 }
@@ -33,6 +37,7 @@ internal class MetaRootSourceEntry(SourceProvider provider, string mountPoint, O
                     Office365MetaType.Users => SourceItemType.MetaRootUsers.ToString(),
                     Office365MetaType.Groups => SourceItemType.MetaRootGroups.ToString(),
                     Office365MetaType.Sites => SourceItemType.MetaRootSites.ToString(),
+                    Office365MetaType.Directory => SourceItemType.MetaRootDirectory.ToString(),
                     _ => null
                 } },
                 { "o365:Name", type switch
@@ -40,6 +45,7 @@ internal class MetaRootSourceEntry(SourceProvider provider, string mountPoint, O
                     Office365MetaType.Users => "Users",
                     Office365MetaType.Groups => "Groups",
                     Office365MetaType.Sites => "Sites",
+                    Office365MetaType.Directory => "Directory",
                     _ => null
                 } },
                 { "o365:MetaType", type.ToString() },
@@ -136,6 +142,21 @@ internal class MetaRootSourceEntry(SourceProvider provider, string mountPoint, O
                     if (provider.LicenseApprovedForEntry(Path, type, site.Id, false, siteCountsAsSeat))
                         yield return new SiteSourceEntry(provider, this.Path, site);
                 }
+                break;
+            case Office365MetaType.Directory:
+                // The directory is tenant configuration and not content, so its entries
+                // consume no seat and are not filtered by the classifications.
+                foreach (var collection in DirectoryCollections.All)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        yield break;
+
+                    if (provider.IncludedDirectoryTypes.Contains(collection.Category))
+                        yield return new DirectoryCollectionSourceEntry(provider, Path, collection);
+                }
+
+                if (provider.IncludedDirectoryTypes.Contains(Office365DirectoryType.Policies))
+                    yield return new DirectoryPoliciesSourceEntry(provider, Path);
                 break;
             default:
                 Log.WriteWarningMessage(LOGTAG, "MetaSourceEntryEnumerateUnknownType", null, $"Attempted to enumerate unknown meta entry type: {type}");

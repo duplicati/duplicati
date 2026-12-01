@@ -66,7 +66,19 @@ internal static class Strings
     public static string OfficeExcludeSystemLibrariesLong => LC.L("If set, document libraries that SharePoint marks as system libraries (such as the Web Part Gallery, Master Page Gallery, Style Library and Site Pages) are left out of site and group file backups. These hold SharePoint internals rather than user documents.");
 
     public static string OfficeIncludedRootTypesShort => LC.L("Included root types.");
-    public static string OfficeIncludedRootTypesLong => LC.L("The root types to include in the backup (e.g. Users, Groups, Sites).");
+    public static string OfficeIncludedRootTypesLong => LC.L("The root types to include in the backup (e.g. Users, Groups, Sites). The Directory root type holds the Microsoft Entra ID configuration and is not included by default, as reading it requires the Directory.Read.All, Policy.Read.All, Policy.Read.PermissionGrant and RoleManagement.Read.Directory application permissions.");
+
+    public static string OfficeIncludedDirectoryTypesShort => LC.L("Included directory types.");
+    public static string OfficeIncludedDirectoryTypesLong => LC.L("The parts of the Microsoft Entra ID directory to include in the backup when the Directory root type is included (e.g. Users, Groups, Roles, Applications, ConditionalAccess). Defaults to all.");
+
+    public static string OfficeDirectoryKeepConditionalAccessStateShort => LC.L("Restore Conditional Access policies with their original state.");
+    public static string OfficeDirectoryKeepConditionalAccessStateLong => LC.L("By default a Conditional Access policy that the restore has to create or bring back from the deleted items is left in report-only mode, as a policy that refers to accounts or locations that have since changed can lock every user out of the tenant. Set this option to restore such policies with the state they had in the backup. A policy that still exists keeps its current state unless this option is set.");
+
+    public static string OfficeDirectoryRestoreRoleAssignmentsShort => LC.L("Restore directory role assignments.");
+    public static string OfficeDirectoryRestoreRoleAssignmentsLong => LC.L("By default the restore does not create directory role assignments, eligible role assignments or administrative unit scoped role members, as doing so grants privileges that may have been removed on purpose since the backup was made. Set this option to restore them.");
+
+    public static string DirectoryCollectionNotLicensed(string name, string message) => LC.L($"The directory collection \"{name}\" is not available with the licenses of the tenant and is left out of the backup: {message}");
+    public static string DirectoryCollectionNotReadable(string name, string message) => LC.L($"The directory collection \"{name}\" could not be read and is left out of the backup: {message}");
 
     public static string OfficeIncludedUserTypesShort => LC.L("Included user types.");
     public static string OfficeIncludedUserTypesLong => LC.L("The user types to include in the backup (e.g. Mailbox, Calendar, Contacts).");

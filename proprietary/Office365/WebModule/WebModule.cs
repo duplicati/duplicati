@@ -43,10 +43,14 @@ public class WebModule : IWebModule
         SourceItemType.ChatMessage.ToString(),
         SourceItemType.Notebook.ToString(),
         SourceItemType.Site.ToString(),
+        SourceItemType.MetaRootDirectory.ToString(),
     };
 
     private static readonly IReadOnlySet<string> RESTORE_TARGET_LEAF_TYPES = new HashSet<string>
     {
+        // The directory is restored as a whole; the objects in it are matched by their
+        // ID and not by where they are restored to
+        SourceItemType.MetaRootDirectory.ToString(),
         SourceItemType.TaskListTask.ToString(),
         SourceItemType.PlannerBucket.ToString(),
         SourceItemType.DriveFolder.ToString(),
@@ -94,7 +98,11 @@ public class WebModule : IWebModule
         foreach (var key in uri.QueryParameters.AllKeys)
             forwardoptions[key!] = uri.QueryParameters[key];
 
-        using var client = new SourceProvider(url, "", forwardoptions);
+        using var client = new SourceProvider(url, "", forwardoptions)
+        {
+            // A restore can target a root type that the backup configuration leaves out
+            IncludeAllRootTypes = op == Operation.ListDestinationRestoreTargets
+        };
         await client.InitializeAsync(cancellationToken);
 
         if (op == Operation.CountItems)
@@ -174,11 +182,19 @@ public class WebModule : IWebModule
 
         // A permission is enabled when it is granted directly, or when a granted write
         // permission covers it (e.g. User.ReadWrite.All includes User.Read.All access)
-        var result = GraphPermissions.Required
+        // The permissions of the directory root are only reported when that root is
+        // included, so that a configuration without it is not told they are missing
+        var directoryIncluded = client.ConfiguredRootTypes.Contains(Office365MetaType.Directory);
+        var required = GraphPermissions.Required
+            .Where(p => directoryIncluded || p.Area != GraphPermissionArea.Directory)
+            .ToList();
+
+        var result = required
             .Select(p => new PermissionStatus
             {
                 Name = p.Name,
                 Description = p.Description,
+                Area = p.Area.ToString(),
                 RequiredForBackup = p.RequiredForBackup,
                 RequiredForRestore = p.RequiredForRestore,
                 Enabled = granted.Contains(p.Name) || (p.CoveredBy != null && granted.Contains(p.CoveredBy))
@@ -186,13 +202,14 @@ public class WebModule : IWebModule
             .ToList();
 
         // Include granted permissions that are not required for backup or restore
-        var known = new HashSet<string>(GraphPermissions.Required.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+        var known = new HashSet<string>(required.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
         foreach (var extra in granted.Where(g => !known.Contains(g)).OrderBy(g => g, StringComparer.OrdinalIgnoreCase))
         {
             result.Add(new PermissionStatus
             {
                 Name = extra,
                 Description = "",
+                Area = "",
                 RequiredForBackup = false,
                 RequiredForRestore = false,
                 Enabled = true
@@ -294,6 +311,10 @@ public class WebModule : IWebModule
 
         [System.Text.Json.Serialization.JsonPropertyName("description")]
         public required string Description { get; init; }
+
+        /// <summary>The part of the provider that uses the permission, or empty for a permission that is not required.</summary>
+        [System.Text.Json.Serialization.JsonPropertyName("area")]
+        public required string Area { get; init; }
 
         [System.Text.Json.Serialization.JsonPropertyName("requiredForBackup")]
         public bool RequiredForBackup { get; init; }

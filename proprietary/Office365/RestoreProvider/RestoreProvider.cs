@@ -148,6 +148,8 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         _restorePath = null!;
         SourceProvider = null!;
         _hasSetOverwriteOption = false;
+        _keepConditionalAccessState = false;
+        _restoreRoleAssignments = false;
     }
 
     /// <summary>
@@ -165,6 +167,8 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
 
         _ignoreExisting = Utility.ParseBoolOption(options, OptionsHelper.OFFICE_IGNORE_EXISTING_OPTION);
         _hasSetOverwriteOption = Utility.ParseBoolOption(options, "overwrite");
+        _keepConditionalAccessState = Utility.ParseBoolOption(options, OptionsHelper.OFFICE_DIRECTORY_KEEP_CONDITIONAL_ACCESS_STATE_OPTION);
+        _restoreRoleAssignments = Utility.ParseBoolOption(options, OptionsHelper.OFFICE_DIRECTORY_RESTORE_ROLE_ASSIGNMENTS_OPTION);
 
         var sourceOpts = new Dictionary<string, string?>(options);
         sourceOpts["store-metadata-content-in-database"] = "true";
@@ -172,7 +176,9 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         SourceProvider = new SourceProvider("office365://", "", sourceOpts)
         {
             // Make sure we can reach all items during restore
-            UsedForRestoreOperation = true
+            UsedForRestoreOperation = true,
+            // The restore target can be a root type the backup configuration leaves out
+            IncludeAllRootTypes = true
         };
     }
 
@@ -186,7 +192,11 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
     public string Description => Strings.ProviderDescription;
 
     /// <inheritdoc />
-    public IList<ICommandLineArgument> SupportedCommands => OptionsHelper.SupportedCommands.Concat([new CommandLineArgument(OptionsHelper.OFFICE_IGNORE_EXISTING_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.OfficeIgnoreExistingOptionShort, Strings.OfficeIgnoreExistingOptionLong)]).ToList();
+    public IList<ICommandLineArgument> SupportedCommands => OptionsHelper.SupportedCommands.Concat([
+        new CommandLineArgument(OptionsHelper.OFFICE_IGNORE_EXISTING_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.OfficeIgnoreExistingOptionShort, Strings.OfficeIgnoreExistingOptionLong),
+        new CommandLineArgument(OptionsHelper.OFFICE_DIRECTORY_KEEP_CONDITIONAL_ACCESS_STATE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.OfficeDirectoryKeepConditionalAccessStateShort, Strings.OfficeDirectoryKeepConditionalAccessStateLong, "false"),
+        new CommandLineArgument(OptionsHelper.OFFICE_DIRECTORY_RESTORE_ROLE_ASSIGNMENTS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.OfficeDirectoryRestoreRoleAssignmentsShort, Strings.OfficeDirectoryRestoreRoleAssignmentsLong, "false")
+    ]).ToList();
 
     /// <inheritdoc />
     public string TargetDestination => _restorePath;
@@ -380,6 +390,19 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
     public async Task Finalize(Action<double>? progressCallback, bool isComplete, CancellationToken cancel)
     {
         var totalFiles = _metadata.Count;
+
+        // The directory comes first: the content below belongs to its users and groups
+        try
+        {
+            await RestoreDirectory(cancel).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log.WriteErrorMessage(LOGTAG, "FinalizeRestoreDirectoryFailed", ex, $"Failed to restore the directory");
+        }
+
+        progressCallback?.Invoke(_metadata.Count / (double)totalFiles);
+
         try
         {
             await RestoreUserEmailFolders(cancel).ConfigureAwait(false);
