@@ -49,6 +49,42 @@ namespace Duplicati.UnitTest
             return data;
         }
 
+        /// <summary>
+        /// An archive opened for reading holds its decompressed content in a temporary file. It is made as the
+        /// other temporary files are: in the temporary folder of Duplicati (--tempdir), only readable by the
+        /// current user, and deleted when the archive is disposed.
+        /// </summary>
+        [Test]
+        public void TheDecompressedContentIsInTheTemporaryFolderOfDuplicati([Values("zstd", "gzip")] string format)
+        {
+            using var archiveStream = new MemoryStream();
+            var options = new Dictionary<string, string?>();
+            using (var archive = format == "zstd" ? (ICompression)new FileArchiveTarZstd(archiveStream, ArchiveMode.Write, options) : new FileArchiveTarGzip(archiveStream, ArchiveMode.Write, options))
+            using (var entry = archive.CreateFile("test.txt", CompressionHint.Compressible, DateTime.Now))
+                entry.Write(GenerateTestData(1024), 0, 1024);
+
+            var tempdir = Path.Combine(BASEFOLDER, "archive-tempdir");
+            if (Directory.Exists(tempdir))
+                Directory.Delete(tempdir, true);
+            Directory.CreateDirectory(tempdir);
+            var previous = Library.Utility.TempFolder.SystemTempPath;
+            Library.Utility.TempFolder.SystemTempPath = tempdir;
+            try
+            {
+                archiveStream.Position = 0;
+                var archive = format == "zstd" ? (ICompression)new FileArchiveTarZstd(archiveStream, ArchiveMode.Read, options) : new FileArchiveTarGzip(archiveStream, ArchiveMode.Read, options);
+                Assert.That(Directory.GetFiles(tempdir), Has.Length.EqualTo(1), "the decompressed content is in the temporary folder of Duplicati");
+                Assert.That(archive.ListFiles(null), Is.EqualTo(new[] { "test.txt" }));
+
+                archive.Dispose();
+                Assert.That(Directory.GetFiles(tempdir), Is.Empty, "the temporary file is deleted with the archive");
+            }
+            finally
+            {
+                Library.Utility.TempFolder.SystemTempPath = previous;
+            }
+        }
+
         [Test]
         public void TestCreateAndReadArchive()
         {
