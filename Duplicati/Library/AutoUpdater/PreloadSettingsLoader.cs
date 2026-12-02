@@ -180,7 +180,71 @@ public static class PreloadSettingsLoader
 
         dbsettings = db;
         ApplyEnvironmentVariables(env);
+        ApplyPreloadArguments(ref arguments, args);
+    }
+
+    /// <summary>
+    /// Applies the arguments from the preload settings. The options that choose the data folder,
+    /// and whether an insecure one is accepted, are read from the process command line and
+    /// environment before the arguments reach the program, so they are also applied as the
+    /// environment variables they can be given as. Like the other preload settings, they do not
+    /// overwrite a variable that is already set, and the command line still wins.
+    /// </summary>
+    /// <param name="arguments">The source commandline arguments</param>
+    /// <param name="args">The arguments from the preload settings</param>
+    internal static void ApplyPreloadArguments(ref string[] arguments, List<string> args)
+    {
+        arguments ??= [];
+        // An option that is already given is not taken from the preload settings
+        var given = new HashSet<string>(arguments.Select(GetArgumentName), StringComparer.OrdinalIgnoreCase);
+        var applied = args.Where(x => !given.Contains(GetArgumentName(x))).ToList();
+
         ApplyCommandLineArguments(ref arguments, args);
+        ApplyEnvironmentVariables(GetEarlyOptionVariables(applied));
+    }
+
+    /// <summary>
+    /// Finds the options in the arguments that are read before the arguments reach the program
+    /// </summary>
+    /// <param name="args">The arguments</param>
+    /// <returns>The environment variables for the options that are given, with their values</returns>
+    internal static Dictionary<string, string> GetEarlyOptionVariables(IReadOnlyList<string> args)
+    {
+        var options = new (string Option, string Variable)[] {
+            (DataFolderManager.PORTABLE_MODE_OPTION, DataFolderManager.GetOptionVariableName(DataFolderManager.PORTABLE_MODE_OPTION)),
+            (DataFolderManager.SERVER_DATAFOLDER_OPTION, DataFolderManager.GetOptionVariableName(DataFolderManager.SERVER_DATAFOLDER_OPTION)),
+            (Util.AllowInsecureDatafolderOption, Util.AllowInsecureDatafolderEnvVar),
+        };
+
+        var result = new Dictionary<string, string>();
+        foreach (var (option, variable) in options)
+        {
+            var value = FindOptionValue(args, option);
+            if (value != null)
+                result[variable] = value;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Finds the value of an option in the arguments, read as the data folder options are read
+    /// from the command line: the last one counts, and a flag without a value is true
+    /// </summary>
+    /// <param name="args">The arguments</param>
+    /// <param name="option">The option, without the leading dashes</param>
+    /// <returns>The value, or null if the option is not given</returns>
+    private static string? FindOptionValue(IReadOnlyList<string> args, string option)
+    {
+        var opt = $"--{option}";
+        for (var i = args.Count - 1; i >= 0; i--)
+        {
+            var token = args[i];
+            if (token.StartsWith(opt + "=", StringComparison.OrdinalIgnoreCase))
+                return token[(opt.Length + 1)..].Trim('"');
+            if (string.Equals(token, opt, StringComparison.OrdinalIgnoreCase))
+                return i + 1 < args.Count && !args[i + 1].StartsWith("--", StringComparison.Ordinal) ? args[i + 1] : "true";
+        }
+        return null;
     }
 
     /// <summary>
