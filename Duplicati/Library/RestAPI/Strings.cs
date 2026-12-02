@@ -45,6 +45,7 @@ Error message: {0}", message); }
         public static string LogConsoleDescription { get { return LC.L(@"Output log information to the console"); } }
         public static string PortablemodeCommandDescription { get { return LC.L(@"Activate portable mode where the database is placed below the program executable"); } }
         public static string SeriousError(string message) { return LC.L(@"A serious error occurred in {AppName}: {0}", message); }
+        public static string PreloadLegacyLocationHint(string files, string target) { return LC.L(@"The preload settings file {0} is in a location that is no longer read, so the settings in it, such as the settings encryption key or the secret provider, were not used. Move the file to {1} to use it.", files, target); }
         public static string TearDownError(string message) { return LC.L(@"An error occurred on server tear down: {0}", message); }
         public static string StartupFailure(System.Exception error) { return LC.L(@"Unable to start up. Perhaps another process is already running?
 Error message: {0}", error); }
