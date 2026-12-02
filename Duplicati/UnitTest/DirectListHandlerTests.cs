@@ -1319,6 +1319,60 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// A caller compares the hashes of two versions to see what changed between them.
+        /// The size cannot show an edit that keeps the length, nor a change of only the metadata.
+        /// </summary>
+        [Test]
+        public async Task ListFileVersions_ReportsContentAndMetadataHashesAsync()
+        {
+            var options = new Dictionary<string, string>(this.TestOptions) { ["upload-unchanged-backups"] = "true" };
+            var file = Path.Combine(this.DATAFOLDER, "a.txt");
+            var folder = Library.Common.IO.Util.AppendDirSeparator(this.DATAFOLDER);
+            var firstTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+            {
+                // Oldest: the first contents
+                File.WriteAllText(file, "aaa");
+                File.SetLastWriteTimeUtc(file, firstTime);
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+
+                // An edit that keeps the size
+                File.WriteAllText(file, "bbb");
+                File.SetLastWriteTimeUtc(file, firstTime.AddDays(1));
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+
+                // Nothing changed
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+
+                // Only the metadata changed
+                File.SetLastWriteTimeUtc(file, firstTime.AddDays(2));
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+            }
+
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+            {
+                var res = await c.ListFileVersionsAsync(new[] { file, folder }, 0, 0);
+                var versions = res.FileVersions.Items.Where(x => x.Path == file).OrderByDescending(x => x.Version).ToArray();
+
+                Assert.That(versions, Has.Length.EqualTo(4), "The file should be listed in every version");
+                Assert.That(versions.Select(x => x.Size), Is.All.EqualTo(3));
+                Assert.That(versions.Select(x => x.Hash), Is.All.Not.Null.And.All.Not.Empty);
+                Assert.That(versions.Select(x => x.MetadataHash), Is.All.Not.Null.And.All.Not.Empty);
+
+                Assert.That(versions[1].Hash, Is.Not.EqualTo(versions[0].Hash), "An edit that keeps the size changes the hash");
+                Assert.That(versions[2].Hash, Is.EqualTo(versions[1].Hash), "An unchanged file keeps its hash");
+                Assert.That(versions[2].MetadataHash, Is.EqualTo(versions[1].MetadataHash), "An unchanged file keeps its metadata hash");
+                Assert.That(versions[3].Hash, Is.EqualTo(versions[2].Hash), "A change of only the metadata keeps the content hash");
+                Assert.That(versions[3].MetadataHash, Is.Not.EqualTo(versions[2].MetadataHash), "A change of the metadata changes the metadata hash");
+
+                var folders = res.FileVersions.Items.Where(x => x.Path == folder).ToArray();
+                Assert.That(folders, Is.Not.Empty);
+                Assert.That(folders.Select(x => x.Hash), Is.All.Null, "A folder has no contents to hash");
+            }
+        }
+
+        /// <summary>
         /// Tests that <see cref="LocalListDatabase.SearchEntriesAsync"/> works correctly
         /// with a large number of fileset IDs that triggers the temporary table code path
         /// (when count > CHUNK_SIZE = 128).

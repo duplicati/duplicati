@@ -647,7 +647,7 @@ namespace Duplicati.Library.Main
         public IPaginatedResults<IListFolderEntry> Entries { get; set; }
     }
 
-    internal sealed record ListFileVersion(long Version, DateTime Time, string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified) : IListFileVersion;
+    internal sealed record ListFileVersion(long Version, DateTime Time, string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified, string Hash = null, string MetadataHash = null) : IListFileVersion;
 
     internal class ListFileVersionsResults : BasicResults, IListFileVersionsResults
     {
@@ -655,7 +655,7 @@ namespace Duplicati.Library.Main
         public IPaginatedResults<IListFileVersion> FileVersions { get; set; }
     }
 
-    internal sealed record SearchFileVersion(long FileId, long Version, DateTime Time, string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified, Range MatchedPathRange, Dictionary<string, string> Metadata) : ISearchFileVersion;
+    internal sealed record SearchFileVersion(long FileId, long Version, DateTime Time, string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified, Range MatchedPathRange, Dictionary<string, string> Metadata, string Hash = null, string MetadataHash = null) : ISearchFileVersion;
 
     internal class SearchFilesResults : BasicResults, ISearchFilesResults
     {

@@ -1483,7 +1483,9 @@ namespace Duplicati.Library.Main.Database.Local
                         THEN 1
                         ELSE 0
                     END AS ""IsSymlink"",
-                    ""fe"".""Lastmodified""
+                    ""fe"".""Lastmodified"",
+                    ""b"".""FullHash"" AS ""Hash"",
+                    ""mb"".""FullHash"" AS ""MetadataHash""
                 FROM ""FilesetEntry"" ""fe""
                 INNER JOIN ""FileLookup"" ""fl""
                     ON ""fe"".""FileID"" = ""fl"".""ID""
@@ -1493,6 +1495,10 @@ namespace Duplicati.Library.Main.Database.Local
                     ON ""fe"".""FilesetID"" = ""f"".""ID""
                 LEFT JOIN ""Blockset"" ""b""
                     ON ""fl"".""BlocksetID"" = ""b"".""ID""
+                LEFT JOIN ""Metadataset"" ""m""
+                    ON ""fl"".""MetadataID"" = ""m"".""ID""
+                LEFT JOIN ""Blockset"" ""mb""
+                    ON ""m"".""BlocksetID"" = ""mb"".""ID""
                 {countWhere}
                 ORDER BY
                     ""pp"".""Prefix"" ASC,
@@ -1535,7 +1541,9 @@ namespace Duplicati.Library.Main.Database.Local
                     size,
                     isDirectory,
                     isSymlink,
-                    lastModified
+                    lastModified,
+                    rd.ConvertValueToString(7),
+                    rd.ConvertValueToString(8)
                 ));
             }
 
