@@ -33,7 +33,8 @@ namespace Duplicati.UnitTest
     /// <summary>
     /// Without index files, a recreate reads the block volumes one by one and builds the blocks and
     /// blockset entries from the blocklists it finds in each of them (#2889).
-    /// The database it builds must hold the same blocks and blockset entries as the one the backup made.
+    /// The database it builds must hold the same blocks and blockset entries as the one the backup made,
+    /// as must one built from the index files.
     /// </summary>
     public class RecreateWithoutIndexFilesTests : BasicSetupHelper
     {
@@ -69,7 +70,9 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Recreate")]
-        public async Task ARecreateFromTheBlockVolumesBuildsTheSameBlocksetsAsTheBackup_Async()
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ARecreateBuildsTheSameBlocksetsAsTheBackup_Async(bool withIndexFiles)
         {
             // 1 KB blocks give 32 hashes per blocklist, so a file of a few hundred KB has many blocklists,
             // and 1 MB volumes spread the blocks and blocklists of a file over several volumes.
@@ -128,8 +131,9 @@ namespace Duplicati.UnitTest
             var expected = await ReadContentsAsync(DBFILE).ConfigureAwait(false);
             Assert.That(expected["BlocklistHash"], Is.Not.Empty);
 
-            foreach (var f in Directory.GetFiles(TARGETFOLDER, "*.dindex.*"))
-                File.Delete(f);
+            if (!withIndexFiles)
+                foreach (var f in Directory.GetFiles(TARGETFOLDER, "*.dindex.*"))
+                    File.Delete(f);
             File.Delete(DBFILE);
 
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
