@@ -24,6 +24,10 @@ namespace Duplicati.GUI.TrayIcon.Net10
     // Wrapper class to keep code independent
     public static class Program
     {
+        // This is the entry point, so the attribute must be here: on the method it calls, it has no effect.
+        // On Windows the clipboard of the user interface needs a single-threaded apartment, so copying the
+        // text of the error dialog failed without it.
+        [System.STAThread]
         public static int Main(string[] args)
             => Duplicati.GUI.TrayIcon.Program.Main(args);
     }
