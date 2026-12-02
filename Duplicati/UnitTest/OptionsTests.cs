@@ -389,5 +389,52 @@ namespace Duplicati.UnitTest
                 new[] { "backup-test-percentage", "restore-test-sample-percent" },
                 declared.ToArray());
         }
+
+        [Test]
+        [Category("Options")]
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase(" ")]
+        public void AnEmptyAttributeExclusionIsNotReportedAsInvalid(string? value)
+        {
+            // The new UI sends an empty value to clear the exclusions a backup inherits from the
+            // server settings, and an empty value excludes nothing, so it must not warn on every run.
+            var argument = CreateOptions().SupportedCommands.Single(x => x.Name == "exclude-files-attributes");
+
+            Assert.That(
+                CommandLineArgumentValidator.ValidateOptionValue(argument, "exclude-files-attributes", value),
+                Is.Null);
+            Assert.That(Library.Common.IO.ExtendedFileAttributes.Parse(value!), Is.EqualTo(System.IO.FileAttributes.None));
+        }
+
+        [Test]
+        [Category("Options")]
+        [TestCase("hidden")]
+        [TestCase("Hidden,System")]
+        [TestCase(" hidden , system ")]
+        [TestCase("hidden,")]
+        [TestCase(",hidden,,system")]
+        public void AttributeExclusionsAreValidatedAsTheyAreParsed(string value)
+        {
+            // The parser skips empty entries and spaces, so the validator does too
+            var argument = CreateOptions().SupportedCommands.Single(x => x.Name == "exclude-files-attributes");
+
+            Assert.That(
+                CommandLineArgumentValidator.ValidateOptionValue(argument, "exclude-files-attributes", value),
+                Is.Null);
+        }
+
+        [Test]
+        [Category("Options")]
+        [TestCase("hidden,nonsense")]
+        [TestCase("nonsense")]
+        public void AnUnknownAttributeIsStillReported(string value)
+        {
+            var argument = CreateOptions().SupportedCommands.Single(x => x.Name == "exclude-files-attributes");
+
+            Assert.That(
+                CommandLineArgumentValidator.ValidateOptionValue(argument, "exclude-files-attributes", value),
+                Is.Not.Null);
+        }
     }
 }
