@@ -532,6 +532,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                             sw_work_hash?.Stop();
 
                             Stream? fs = null;
+                            SparseBlockWriter? sparse = null;
                             // How far the file got through its missing blocks: the download
                             // requests sent, the responses read and the blocks released. A file
                             // that fails part way uses these to leave the channels as the next
@@ -566,6 +567,8 @@ namespace Duplicati.Library.Main.Operation.Restore
                                     }
 
                                     fs = await restoreDestination.OpenReadWrite(writeFile.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                    // A preallocated file has its full length from the start, so it has no part to leave holes in
+                                    sparse = new SparseBlockWriter(fs, writeFile.TargetPath, options.RestoreSparseFiles && !options.RestorePreAllocate);
                                 }
 
                                 sw_req?.Start();
@@ -639,7 +642,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                                         {
                                             // Write the block to the file
                                             sw_work_write?.Start();
-                                            await fs!.WriteAsync(datablock.Data.AsMemory(0, (int)blocks[i].BlockSize), results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                            await sparse!.WriteAsync(datablock.Data.AsMemory(0, (int)blocks[i].BlockSize), results.TaskControl.ProgressToken).ConfigureAwait(false);
                                             sw_work_write?.Stop();
                                         }
 
@@ -706,6 +709,8 @@ namespace Duplicati.Library.Main.Operation.Restore
                                         fs.SetLength(file.Length);
                                     }
                                 }
+                                // Blocks with zeros skipped at the end left the file short
+                                sparse?.Complete(file.Length);
                                 sw_work?.Stop();
                             }
                             // A requested shutdown stops the file wherever it happened to be, so

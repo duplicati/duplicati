@@ -722,6 +722,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("disable-fast-direct-restore", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisableFastDirectRestoreShort, Strings.Options.DisableFastDirectRestoreLong, "false"),
             new CommandLineArgument("restore-files-modified-after", CommandLineArgument.ArgumentType.DateTime, Strings.Options.RestoreFilesModifiedAfterShort, Strings.Options.RestoreFilesModifiedAfterLong),
             new CommandLineArgument("restore-preallocate-size", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestorePreallocateSizeShort, Strings.Options.RestorePreallocateSizeLong, "false"),
+            new CommandLineArgument("restore-sparse-files", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreSparseFilesShort, Strings.Options.RestoreSparseFilesLong, "false"),
             new CommandLineArgument("restore-temp-tables-on-disk", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTempTablesOnDiskShort, Strings.Options.RestoreTempTablesOnDiskLong, "false"),
             new CommandLineArgument("unfreeze", CommandLineArgument.ArgumentType.Boolean, Strings.Options.UnfreezeShort, Strings.Options.UnfreezeLong, "false"),
             new CommandLineArgument("unfreeze-check-interval", CommandLineArgument.ArgumentType.Timespan, Strings.Options.UnfreezeCheckIntervalShort, Strings.Options.UnfreezeCheckIntervalLong, DEFAULT_UNFREEZE_CHECK_INTERVAL),
@@ -2474,6 +2475,11 @@ namespace Duplicati.Library.Main
         /// Gets whether to preallocate files during restore
         /// </summary>
         public bool RestorePreAllocate => GetBool("restore-preallocate-size");
+
+        /// <summary>
+        /// Gets whether to leave the blocks with only zeros as holes in restored files
+        /// </summary>
+        public bool RestoreSparseFiles => GetBool("restore-sparse-files");
 
         /// <summary>
         /// Gets whether to handle MacOS Photo Libraries specially
