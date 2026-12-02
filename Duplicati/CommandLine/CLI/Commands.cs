@@ -129,7 +129,20 @@ namespace Duplicati.CommandLine
                         if (m_task != null)
                         {
                             m_cancellationTokenSource.Cancel();
-                            m_task.WaitAsync(TimeSpan.FromMilliseconds(500)).Await();
+                            try
+                            {
+                                m_task.WaitAsync(TimeSpan.FromMilliseconds(500)).Await();
+                            }
+                            // The output is disposed while the command ends, also with an error, so
+                            // it must not throw and hide that error. The task is cancelled if the
+                            // thread pool had not started it yet, and the wait times out if it is
+                            // still waiting for a thread; it then ends without writing anything.
+                            catch (OperationCanceledException)
+                            {
+                            }
+                            catch (TimeoutException)
+                            {
+                            }
                         }
                     }
                     finally
