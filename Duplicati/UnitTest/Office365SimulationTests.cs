@@ -549,6 +549,7 @@ public class Office365SimulationTests : BasicSetupHelper
 
         private static readonly Regex UsersRx = new(@"^/v1\.0/users$");
         private static readonly Regex MailRootRx = new(@"^/v1\.0/users/([^/]+)/mailFolders/msgfolderroot$");
+        private static readonly Regex WellKnownMailFolderRx = new(@"^/v1\.0/users/([^/]+)/mailFolders/(inbox|drafts|sentitems|deleteditems|outbox|junkemail|archive)$");
         private static readonly Regex ChildFoldersRx = new(@"^/v1\.0/users/([^/]+)/mailFolders/([^/]+)/childFolders$");
         private static readonly Regex MailDeltaRx = new(@"^/v1\.0/users/([^/]+)/mailFolders/([^/]+)/messages/delta$");
         private static readonly Regex MailContentRx = new(@"^/v1\.0/users/([^/]+)/messages/([^/]+)/\$value$");
@@ -582,6 +583,10 @@ public class Office365SimulationTests : BasicSetupHelper
                         ["assignedLicenses"] = new object[] { new { skuId = "sku" } },
                     }).ToList()
                 });
+
+            // The simulated mailboxes have none of the standard folders
+            if (WellKnownMailFolderRx.IsMatch(path))
+                return Error(HttpStatusCode.NotFound, "ErrorItemNotFound");
 
             if ((m = MailRootRx.Match(path)).Success)
             {

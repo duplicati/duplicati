@@ -19,6 +19,44 @@ partial class RestoreProvider
         /// </summary>
         private const long MAX_SIZE_FOR_SIMPLE_EMAIL_RESTORE = (long)((4 * 1024 * 1024) * (1 - 0.33)) - 1024; // 4MB - 33% base64 overhead - 1KB margin
 
+        /// <summary>
+        /// The MAPI message flags. Graph creates every message as a draft unless these are given,
+        /// and it only accepts them when the message is created.
+        /// </summary>
+        private const string MESSAGE_FLAGS_PROPERTY = "Integer 0x0E07";
+
+        /// <summary>
+        /// The message flags of a message that is read and is not a draft. The read state is
+        /// corrected afterwards, as it can be changed on any message.
+        /// </summary>
+        private const string MESSAGE_FLAGS_NOT_DRAFT = "1";
+
+        /// <summary>
+        /// The MAPI property with the time the message was delivered
+        /// </summary>
+        private const string DELIVERY_TIME_PROPERTY = "SystemTime 0x0E06";
+
+        /// <summary>
+        /// The MAPI property with the time the message was sent
+        /// </summary>
+        private const string SUBMIT_TIME_PROPERTY = "SystemTime 0x0039";
+
+        /// <summary>
+        /// Restores a message into a mail folder.
+        /// </summary>
+        /// <remarks>
+        /// Graph has two ways to create a message. Uploading the MIME keeps all of the message,
+        /// but always gives a draft, and the draft flag cannot be cleared afterwards. Creating
+        /// the message from its parts allows it to be created as a message that is not a draft,
+        /// but only keeps what Graph has properties for. A message that was not a draft is
+        /// therefore created from its parts, unless it has content only the MIME can carry.
+        /// </remarks>
+        /// <param name="userId">The user that owns the mailbox</param>
+        /// <param name="targetFolderId">The folder to restore the message into</param>
+        /// <param name="contentStream">The MIME content of the message</param>
+        /// <param name="metadataStream">The mailbox state stored with the message</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The id of the restored message</returns>
         public async Task<string> RestoreEmailToFolderAsync(
             string userId,
             string targetFolderId,
@@ -26,14 +64,88 @@ partial class RestoreProvider
             Stream metadataStream,
             CancellationToken ct)
         {
-            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
-            var user = System.Uri.EscapeDataString(userId);
-
             long length = 0;
             try { length = contentStream.Length; } catch { }
 
-            if (length > MAX_SIZE_FOR_SIMPLE_EMAIL_RESTORE)
-                return await RestoreLargeEmailAsync(userId, targetFolderId, contentStream, metadataStream, ct);
+            var metadata = await ReadMetadataAsync(metadataStream, ct).ConfigureAwait(false);
+
+            if (contentStream.CanSeek) contentStream.Position = 0;
+            var message = await MimeMessage.LoadAsync(contentStream, ct).ConfigureAwait(false);
+
+            var asDraft = WasDraft(metadata);
+            var small = length <= MAX_SIZE_FOR_SIMPLE_EMAIL_RESTORE;
+
+            string restoredId;
+            if (small && (asDraft || NeedsMime(message)))
+                restoredId = await RestoreEmailFromMimeAsync(userId, targetFolderId, contentStream, ct).ConfigureAwait(false);
+            else
+                restoredId = await RestoreEmailFromPartsAsync(userId, targetFolderId, message, metadata, asDraft, small, ct).ConfigureAwait(false);
+
+            if (metadataStream != null)
+                await PatchRestoredEmailMetadataAsync(userId, restoredId, metadataStream, ct).ConfigureAwait(false);
+
+            return restoredId;
+        }
+
+        /// <summary>
+        /// Reads the mailbox state stored with a message
+        /// </summary>
+        /// <param name="metadataStream">The stored state, if any</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The state, which is empty if there is none</returns>
+        private static async Task<GraphEmailMessageMetadata> ReadMetadataAsync(Stream? metadataStream, CancellationToken ct)
+        {
+            if (metadataStream == null)
+                return new GraphEmailMessageMetadata();
+
+            if (metadataStream.CanSeek) metadataStream.Position = 0;
+            return await JsonSerializer.DeserializeAsync<GraphEmailMessageMetadata>(metadataStream, APIHelper.GraphJsonOptions, ct).ConfigureAwait(false)
+                ?? new GraphEmailMessageMetadata();
+        }
+
+        /// <summary>
+        /// Whether a message was a draft when it was backed up
+        /// </summary>
+        /// <param name="metadata">The mailbox state stored with the message</param>
+        /// <returns><c>true</c> if the message was a draft</returns>
+        internal static bool WasDraft(GraphEmailMessageMetadata metadata)
+            // Older backups do not have the flag. A message that was sent or received has a sender, and a draft seldom has one
+            => metadata.IsDraft ?? (metadata.From?.EmailAddress == null && metadata.Sender?.EmailAddress == null);
+
+        /// <summary>
+        /// Whether a message has content that is lost unless its MIME is uploaded: a signature,
+        /// encryption or a meeting request
+        /// </summary>
+        /// <param name="message">The message</param>
+        /// <returns><c>true</c> if the message needs its MIME</returns>
+        internal static bool NeedsMime(MimeMessage message)
+        {
+            var body = message.Body?.ContentType;
+            if (body != null && (body.IsMimeType("multipart", "signed") || body.IsMimeType("multipart", "encrypted")))
+                return true;
+
+            return message.BodyParts.Any(p =>
+                p.ContentType.IsMimeType("application", "pkcs7-mime")
+                || p.ContentType.IsMimeType("application", "x-pkcs7-mime")
+                || p.ContentType.IsMimeType("text", "calendar"));
+        }
+
+        /// <summary>
+        /// Restores a message by uploading its MIME, which gives a draft, and moving it to the folder
+        /// </summary>
+        /// <param name="userId">The user that owns the mailbox</param>
+        /// <param name="targetFolderId">The folder to restore the message into</param>
+        /// <param name="contentStream">The MIME content of the message</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The id of the restored message</returns>
+        private async Task<string> RestoreEmailFromMimeAsync(
+            string userId,
+            string targetFolderId,
+            Stream contentStream,
+            CancellationToken ct)
+        {
+            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
+            var user = System.Uri.EscapeDataString(userId);
 
             // 1) Create draft message via MIME (always goes to Drafts by default)
             // POST /users/{id}/messages (MIME = base64 in text/plain body)
@@ -75,8 +187,24 @@ partial class RestoreProvider
             var createdId = await ReadIdAsync(createResp, ct).ConfigureAwait(false);
 
             // 2) Move to target folder (move returns a NEW message id)
+            return await MoveMessageAsync(userId, createdId, targetFolderId, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Moves a message to a folder
+        /// </summary>
+        /// <param name="userId">The user that owns the mailbox</param>
+        /// <param name="messageId">The message to move</param>
+        /// <param name="targetFolderId">The folder to move it to</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The id the message has in the folder</returns>
+        private async Task<string> MoveMessageAsync(string userId, string messageId, string targetFolderId, CancellationToken ct)
+        {
+            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
+            var user = Uri.EscapeDataString(userId);
+
             // POST /users/{id}/messages/{id}/move
-            var moveUrl = $"{baseUrl}/v1.0/users/{user}/messages/{Uri.EscapeDataString(createdId)}/move";
+            var moveUrl = $"{baseUrl}/v1.0/users/{user}/messages/{Uri.EscapeDataString(messageId)}/move";
 
             async Task<HttpRequestMessage> moveRequestFactory(CancellationToken rct)
             {
@@ -95,34 +223,33 @@ partial class RestoreProvider
 
             await APIHelper.EnsureOfficeApiSuccessAsync(moveResp, ct).ConfigureAwait(false);
 
-            var movedId = await ReadIdAsync(moveResp, ct).ConfigureAwait(false);
-
-            if (metadataStream != null)
-            {
-                // 3) Patch metadata on moved message
-                await PatchRestoredEmailMetadataAsync(
-                    userId,
-                    movedId,
-                    metadataStream,
-                    ct).ConfigureAwait(false);
-            }
-
-            return movedId;
+            return await ReadIdAsync(moveResp, ct).ConfigureAwait(false);
         }
 
-        private async Task<string> RestoreLargeEmailAsync(
+        /// <summary>
+        /// Restores a message by creating it from its parts
+        /// </summary>
+        /// <param name="userId">The user that owns the mailbox</param>
+        /// <param name="targetFolderId">The folder to restore the message into</param>
+        /// <param name="message">The parsed message</param>
+        /// <param name="metadata">The mailbox state stored with the message</param>
+        /// <param name="asDraft">Whether the message is restored as a draft</param>
+        /// <param name="attachmentsInRequest">Whether the attachments are small enough to be sent with the message</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The id of the restored message</returns>
+        private async Task<string> RestoreEmailFromPartsAsync(
             string userId,
             string targetFolderId,
-            Stream contentStream,
-            Stream metadataStream,
+            MimeMessage message,
+            GraphEmailMessageMetadata metadata,
+            bool asDraft,
+            bool attachmentsInRequest,
             CancellationToken ct)
         {
-            // 1. Parse MIME
-            if (contentStream.CanSeek) contentStream.Position = 0;
-            var message = await MimeMessage.LoadAsync(contentStream, ct);
+            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
+            var user = Uri.EscapeDataString(userId);
 
-            // 2. Create Draft Message (without attachments)
-            var draft = new GraphCreateMessageRequest
+            var request = new GraphCreateMessageRequest
             {
                 Subject = message.Subject,
                 Body = new GraphBody
@@ -137,57 +264,82 @@ partial class RestoreProvider
                 BccRecipients = ConvertToGraphRecipients(message.Bcc)
             };
 
-            var createdDraft = await CreateMessageAsync(userId, draft, ct);
+            var attachments = PartsToAttach(message);
 
-            // 3. Upload Attachments
-            foreach (var attachment in message.Attachments)
+            if (asDraft)
             {
-                await UploadAttachmentAsync(userId, createdDraft.Id, attachment, ct);
+                // A draft is created in the drafts folder, as before, and moved
+                var created = await CreateMessageAsync($"{baseUrl}/v1.0/users/{user}/messages", request, ct).ConfigureAwait(false);
+                foreach (var attachment in attachments)
+                    await UploadAttachmentAsync(userId, created.Id, attachment, ct).ConfigureAwait(false);
+
+                return await MoveMessageAsync(userId, created.Id, targetFolderId, ct).ConfigureAwait(false);
             }
 
-            // 4. Move to target folder
-            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
-            var userEncoded = Uri.EscapeDataString(userId);
-            var moveUrl = $"{baseUrl}/v1.0/users/{userEncoded}/messages/{Uri.EscapeDataString(createdDraft.Id)}/move";
+            // The message identity and the reply addresses can only be set before the message stops being a draft
+            request.ReplyTo = ConvertToGraphRecipients(message.ReplyTo);
+            request.InternetMessageId = !string.IsNullOrWhiteSpace(metadata.InternetMessageId)
+                ? metadata.InternetMessageId
+                : string.IsNullOrWhiteSpace(message.MessageId) ? null : $"<{message.MessageId}>";
 
-            async Task<HttpRequestMessage> moveRequestFactory(CancellationToken rct)
+            request.SingleValueExtendedProperties = [new GraphSingleValueExtendedProperty { Id = MESSAGE_FLAGS_PROPERTY, Value = MESSAGE_FLAGS_NOT_DRAFT }];
+
+            // Without these, the message shows the time of the restore
+            var headerDate = message.Date == default ? (DateTimeOffset?)null : message.Date;
+            if ((metadata.ReceivedDateTime ?? headerDate) is DateTimeOffset received)
+                request.SingleValueExtendedProperties.Add(new GraphSingleValueExtendedProperty { Id = DELIVERY_TIME_PROPERTY, Value = FormatTime(received) });
+            if ((metadata.SentDateTime ?? headerDate) is DateTimeOffset sent)
+                request.SingleValueExtendedProperties.Add(new GraphSingleValueExtendedProperty { Id = SUBMIT_TIME_PROPERTY, Value = FormatTime(sent) });
+
+            if (attachmentsInRequest)
             {
-                var req = new HttpRequestMessage(HttpMethod.Post, moveUrl);
-                req.Headers.Authorization = await provider.GetAuthenticationHeaderAsync(false, rct).ConfigureAwait(false);
+                // Sent with the message, so nothing has to be changed on it once it is no longer a draft
+                var inRequest = new List<GraphCreateAttachmentRequest>();
+                foreach (var attachment in attachments)
+                    if (await CreateAttachmentRequestAsync(attachment, ct).ConfigureAwait(false) is { } attachmentRequest)
+                        inRequest.Add(attachmentRequest);
 
-                var moveBody = JsonSerializer.SerializeToUtf8Bytes(new GraphMoveRequest { DestinationId = targetFolderId });
-                req.Content = new ByteArrayContent(moveBody);
-                req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-                return req;
+                if (inRequest.Count > 0)
+                    request.Attachments = inRequest;
             }
 
-            using var moveResp = await provider.SendWithRetryShortAsync(
-                moveRequestFactory,
-                ct).ConfigureAwait(false);
+            // Created directly in the folder: POST /users/{id}/mailFolders/{id}/messages
+            var createUrl = $"{baseUrl}/v1.0/users/{user}/mailFolders/{Uri.EscapeDataString(targetFolderId)}/messages";
+            var restored = await CreateMessageAsync(createUrl, request, ct).ConfigureAwait(false);
 
-            await APIHelper.EnsureOfficeApiSuccessAsync(moveResp, ct).ConfigureAwait(false);
+            if (!attachmentsInRequest)
+                foreach (var attachment in attachments)
+                    await UploadAttachmentAsync(userId, restored.Id, attachment, ct).ConfigureAwait(false);
 
-            var movedId = await ReadIdAsync(moveResp, ct).ConfigureAwait(false);
-
-            // 5. Patch metadata
-            if (metadataStream != null)
-            {
-                await PatchRestoredEmailMetadataAsync(
-                    userId,
-                    movedId,
-                    metadataStream,
-                    ct).ConfigureAwait(false);
-            }
-
-            return movedId;
+            return restored.Id;
         }
 
-        private async Task<GraphCreatedMessage> CreateMessageAsync(string userId, GraphCreateMessageRequest message, CancellationToken ct)
-        {
-            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
-            var user = Uri.EscapeDataString(userId);
-            var url = $"{baseUrl}/v1.0/users/{user}/messages";
+        /// <summary>
+        /// Formats a time as the value of a MAPI time property
+        /// </summary>
+        /// <param name="time">The time</param>
+        /// <returns>The formatted time</returns>
+        private static string FormatTime(DateTimeOffset time)
+            => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
+        /// <summary>
+        /// The parts of a message that are restored as attachments: the attached files and
+        /// messages, and the images the body refers to
+        /// </summary>
+        /// <param name="message">The message</param>
+        /// <returns>The parts</returns>
+        internal static List<MimeEntity> PartsToAttach(MimeMessage message)
+        {
+            var parts = message.Attachments.ToList();
+            foreach (var part in message.BodyParts.OfType<MimePart>())
+                if (!part.IsAttachment && part is not TextPart && !string.IsNullOrEmpty(part.ContentId) && !parts.Contains(part))
+                    parts.Add(part);
+
+            return parts;
+        }
+
+        private async Task<GraphCreatedMessage> CreateMessageAsync(string url, GraphCreateMessageRequest message, CancellationToken ct)
+        {
             async Task<HttpRequestMessage> requestFactory(CancellationToken rct)
             {
                 var req = new HttpRequestMessage(HttpMethod.Post, url);
@@ -255,20 +407,8 @@ partial class RestoreProvider
             var msg = Uri.EscapeDataString(messageId);
             var url = $"{baseUrl}/v1.0/users/{user}/messages/{msg}/attachments";
 
-            using var ms = new MemoryStream();
-            await part.Content.DecodeToAsync(ms, ct);
-            var bytes = ms.ToArray();
-
-            var attach = new GraphCreateAttachmentRequest
-            {
-                ODataType = "#microsoft.graph.fileAttachment",
-                Name = part.FileName ?? "attachment",
-                ContentType = part.ContentType.MimeType,
-                Size = (int)size,
-                IsInline = !string.IsNullOrEmpty(part.ContentId),
-                ContentId = part.ContentId,
-                ContentBytes = Convert.ToBase64String(bytes)
-            };
+            var attach = await CreateAttachmentRequestAsync(part, ct).ConfigureAwait(false);
+            if (attach == null) return;
 
             async Task<HttpRequestMessage> requestFactory(CancellationToken rct)
             {
@@ -280,6 +420,48 @@ partial class RestoreProvider
 
             using var resp = await provider.SendWithRetryShortAsync(requestFactory, ct).ConfigureAwait(false);
             await APIHelper.EnsureOfficeApiSuccessAsync(resp, ct).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Creates the request for attaching a part of a message as a file. An attached message
+        /// is attached as an .eml file.
+        /// </summary>
+        /// <param name="attachment">The part to attach</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The request, or <c>null</c> if the part has no content</returns>
+        private static async Task<GraphCreateAttachmentRequest?> CreateAttachmentRequestAsync(MimeEntity attachment, CancellationToken ct)
+        {
+            using var ms = new MemoryStream();
+            string name;
+            string? contentId = null;
+            var contentType = attachment.ContentType.MimeType;
+
+            if (attachment is MessagePart msgPart && msgPart.Message != null)
+            {
+                await msgPart.Message.WriteToAsync(ms, ct).ConfigureAwait(false);
+                name = (msgPart.Message.Subject ?? "attached") + ".eml";
+            }
+            else if (attachment is MimePart part && part.Content != null)
+            {
+                await part.Content.DecodeToAsync(ms, ct).ConfigureAwait(false);
+                name = part.FileName ?? "attachment";
+                contentId = part.ContentId;
+            }
+            else
+            {
+                return null;
+            }
+
+            return new GraphCreateAttachmentRequest
+            {
+                ODataType = "#microsoft.graph.fileAttachment",
+                Name = name,
+                ContentType = contentType,
+                Size = (int)ms.Length,
+                IsInline = !string.IsNullOrEmpty(contentId),
+                ContentId = contentId,
+                ContentBytes = Convert.ToBase64String(ms.GetBuffer(), 0, (int)ms.Length)
+            };
         }
 
         private async Task UploadLargeAttachmentAsync(string userId, string messageId, MimePart part, long size, CancellationToken ct)

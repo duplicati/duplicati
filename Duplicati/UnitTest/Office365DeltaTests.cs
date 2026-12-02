@@ -154,6 +154,11 @@ public class Office365DeltaTests
         return sb.Append('}').ToString();
     }
 
+    /// <summary>
+    /// The well-known folder names of a mailbox where none of the folders under test is a standard folder
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> NoWellKnownFolders = new Dictionary<string, string>();
+
     private static string MailLink(string token) => $"{GRAPH}/v1.0/users/u1/mailFolders/f1/messages/delta?$deltatoken={token}";
     private static string DriveLink(string token) => $"{GRAPH}/v1.0/drives/d1/root/delta?$select=id&token={token}";
     private static string MailState(string token) => token;
@@ -283,6 +288,50 @@ public class Office365DeltaTests
 
     [Test]
     [Category("Office365")]
+    public async Task StandardMailFoldersAreRecordedByTheirWellKnownNameAsync()
+    {
+        // A mailbox in Danish: the display names say nothing about the role of a folder
+        var handler = new FakeGraphHandler()
+            .Json("/users/u1/mailFolders/inbox", "{\"id\":\"f1\"}")
+            .Json("/users/u1/mailFolders/sentitems", "{\"id\":\"f2\"}");
+        var provider = CreateProvider(handler, null);
+
+        var names = await provider.UserEmailApi.GetWellKnownMailFolderNamesAsync("u1", CancellationToken.None);
+        Assert.That(names, Is.EqualTo(new Dictionary<string, string> { ["f1"] = "inbox", ["f2"] = "sentitems" }), "A folder the mailbox does not have is left out");
+
+        var inbox = new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, names);
+        Assert.That((await inbox.GetMinorMetadata(CancellationToken.None))["o365:WellKnownName"], Is.EqualTo("inbox"));
+
+        var other = new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders);
+        Assert.That((await other.GetMinorMetadata(CancellationToken.None)).ContainsKey("o365:WellKnownName"), Is.False);
+    }
+
+    [Test]
+    [Category("Office365")]
+    public async Task SeriesIsReadWithItsOccurrencesAndWithoutThemWhenRefusedAsync()
+    {
+        var handler = new FakeGraphHandler()
+            .Json("/events/single", "{\"id\":\"single\"}")
+            .Json("/events/series", "{\"id\":\"series\"}")
+            .Sequence("$expand=exceptionOccurrences", () => FakeGraphHandler.GraphError(HttpStatusCode.BadRequest, "BadRequest"))
+            .Json("/events/refused", "{\"id\":\"refused\"}");
+        var provider = CreateProvider(handler, null);
+
+        using (var stream = await provider.CalendarApi.GetCalendarEventStreamAsync("u1", "c1", "single", false, CancellationToken.None))
+            Assert.That(new StreamReader(stream).ReadToEnd(), Does.Contain("single"));
+        Assert.That(handler.Requests[^1], Does.Contain("isReminderOn").And.Contain("originalStartTimeZone").And.Not.Contain("exceptionOccurrences").And.Not.Contain("cancelledOccurrences"));
+
+        using (var stream = await provider.CalendarApi.GetCalendarEventStreamAsync("u1", "c1", "series", true, CancellationToken.None))
+            Assert.That(new StreamReader(stream).ReadToEnd(), Does.Contain("series"));
+        Assert.That(handler.Requests[^1], Does.Contain("cancelledOccurrences").And.Contain("$expand=exceptionOccurrences"));
+
+        using (var stream = await provider.CalendarApi.GetCalendarEventStreamAsync("u1", "c1", "refused", true, CancellationToken.None))
+            Assert.That(new StreamReader(stream).ReadToEnd(), Does.Contain("refused"), "The series is stored without its occurrences when they cannot be read");
+        Assert.That(handler.CountRequests("/events/refused"), Is.EqualTo(2));
+    }
+
+    [Test]
+    [Category("Office365")]
     public async Task MailInitialWalkListsEverythingAndStoresTheLinkAsync()
     {
         var handler = new FakeGraphHandler()
@@ -291,7 +340,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string>());
 
-        var entry = new UserMailboxFolderSourceEntry(provider, User, MailboxPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + "f1", MailFolder, MailFolder.ParentFolderId);
+        var entry = new UserMailboxFolderSourceEntry(provider, User, MailboxPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar + "f1", MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders);
         var entries = await CollectAsync(entry, false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m1"), D(FolderPath, "m2"), D(FolderPath, "m3") }));
@@ -314,7 +363,7 @@ public class Office365DeltaTests
             ["mail:u1:f1:gone"] = MailState("gone"),
         });
 
-        var entry = new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId);
+        var entry = new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders);
         var entries = await CollectAsync(entry, false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m2"), D(FolderPath, "child") }), "Only the changed message and the child folder are listed");
@@ -342,7 +391,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("tok1") });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m2"), D(FolderPath, "m3") }), "A message removed after it was changed is not listed, one changed after it was removed is, in the order first reported");
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "m1", "content.eml")), Is.True, "The removed message is dropped");
@@ -364,7 +413,7 @@ public class Office365DeltaTests
         var messages = CaptureLog(out var scope);
         List<ISourceProviderEntry> entries;
         using (scope)
-            entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+            entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m1"), D(FolderPath, "m2") }));
         Assert.That(messages.Any(x => x.Id == "MailDeltaResync" && x.Level == LogMessageType.Warning), Is.True);
@@ -382,7 +431,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("tok1") });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m2"), D(FolderPath, "m4") }));
         Assert.That(handler.CountRequests("/mail-next"), Is.EqualTo(2), "The throttled page is requested again");
@@ -401,7 +450,7 @@ public class Office365DeltaTests
         var entries = new List<ISourceProviderEntry>();
         Assert.ThrowsAsync<HttpRequestException>(async () =>
         {
-            await foreach (var e in new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId).Enumerate(CancellationToken.None))
+            await foreach (var e in new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders).Enumerate(CancellationToken.None))
                 entries.Add(e);
         });
 
@@ -421,7 +470,7 @@ public class Office365DeltaTests
             .Sequence("/users/u1/messages/m2/$value", () => FakeGraphHandler.GraphError(HttpStatusCode.InternalServerError, "generalException"));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("tok1") });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
         Assert.That(provider.ExportChangeTrackingState()[MailKey], Is.EqualTo(MailState("tok2")), "Before any download fails the new link is exported");
 
         var content = (await CollectAsync(entries[0], false)).First(x => x.Path.EndsWith("content.eml", StringComparison.Ordinal));
@@ -439,7 +488,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("stale") }, o => o["office365-disable-mail-delta"] = "true");
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
         Assert.That(entries.Count, Is.EqualTo(1));
         Assert.That(provider.ExportChangeTrackingState(), Is.Empty);
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "m9", "content.eml")), Is.True);
@@ -456,7 +505,7 @@ public class Office365DeltaTests
 
         var messages = CaptureLog(out var scope);
         using (scope)
-            await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+            await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(messages.Any(x => x.Id == "MailDeltaTokenMissing" && x.Level == LogMessageType.Warning), Is.True);
         Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "The folder is recorded without a token, so its parent still knows it and the next backup lists it in full");
@@ -471,7 +520,7 @@ public class Office365DeltaTests
             .Sequence("/mail-next", () => FakeGraphHandler.GraphError(HttpStatusCode.Forbidden, "accessDenied"));
         var provider = CreateProvider(handler, new Dictionary<string, string>());
 
-        Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false));
+        Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false));
 
         Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "A failed walk without a previous token records the folder, so a later deletion of it is noticed");
     }
@@ -489,7 +538,7 @@ public class Office365DeltaTests
             ["mail:u1:f1:gone"] = "",
         });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(entries, Is.Empty);
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "gone", "m6", "content.eml")), Is.True, "A child folder known without a token that is no longer listed is dropped with its contents");
@@ -508,7 +557,7 @@ public class Office365DeltaTests
             .Sequence("/users/u1/messages/m1/$value", () => FakeGraphHandler.GraphError(HttpStatusCode.InternalServerError, "generalException"));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("tok1") });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
         Assert.That(provider.ExportChangeTrackingState()[MailKey], Is.EqualTo(MailState("tok2")));
 
         var content = (await CollectAsync(entries[0], false)).First(x => x.Path.EndsWith("content.eml", StringComparison.Ordinal));
@@ -529,7 +578,7 @@ public class Office365DeltaTests
             ["failures:" + MailKey] = (ChangeTracker.MAX_CONSECUTIVE_FAILURES - 1).ToString(),
         });
 
-        Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false));
+        Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false));
 
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "m1", "content.eml")), Is.False, "This run still carries the folder forward");
         Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "After repeated failures the token is dropped, so the next backup lists the folder in full instead of carrying stale content forward forever");
@@ -544,7 +593,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string>());
 
-        await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         var stored = provider.ExportChangeTrackingState()[MailKey];
         Assert.That(stored, Is.EqualTo("a+b="), "The stored value is the decoded token alone");
@@ -554,7 +603,7 @@ public class Office365DeltaTests
             .Json("deltatoken=a+b=", Page("", deltaLink: MailLink("tok2")))
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var nextProvider = CreateProvider(next, new Dictionary<string, string> { [MailKey] = stored });
-        await CollectAsync(new UserMailboxFolderSourceEntry(nextProvider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        await CollectAsync(new UserMailboxFolderSourceEntry(nextProvider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
         Assert.That(next.Requests[0], Does.Contain("$deltatoken=a+b="), "The decoded request URL carries the original token");
     }
 
@@ -1030,7 +1079,7 @@ public class Office365DeltaTests
             .Json("/users/u1/mailFolders/f1/childFolders", Page(""));
         var provider = CreateProvider(handler, new Dictionary<string, string> { [MailKey] = MailState("tok1") });
 
-        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId), false);
+        var entries = await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m1"), D(FolderPath, "m2"), D(FolderPath, "m3") }), "Repeated messages are listed once and the pages after them are still read");
         Assert.That(provider.ExportChangeTrackingState()[MailKey], Is.EqualTo(MailState("tok2")), "The walk reached its delta link");

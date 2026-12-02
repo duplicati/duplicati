@@ -10,7 +10,7 @@ internal class CalendarEventContentSourceEntry(SourceProvider provider, string p
         eventItem.CreatedDateTime.FromGraphDateTime(),
         eventItem.LastModifiedDateTime.FromGraphDateTime(),
         -1,
-        ct => provider.CalendarApi.GetCalendarEventStreamAsync(user.Id, calendar.Id, eventItem.Id, ct),
+        ct => provider.CalendarApi.GetCalendarEventStreamAsync(user.Id, calendar.Id, eventItem.Id, string.Equals(eventItem.Type, "seriesMaster", StringComparison.OrdinalIgnoreCase), ct),
         minorMetadataFactory: ct => Task.FromResult(new Dictionary<string, string?>
         {
             { "o365:v", "1" },
