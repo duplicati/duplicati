@@ -1,0 +1,126 @@
+import { expect, Page, test } from "@playwright/test";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+
+const SERVER_URL = process.env.SERVER_URL || "http://localhost:8200";
+const LOGIN_URL = `${SERVER_URL}/login.html`;
+const NGAX_URL = `${SERVER_URL}/ngax/index.html`;
+const WEBSERVICE_PASSWORD = process.env.WEBSERVICE_PASSWORD || "easy1234";
+
+// A build with its own name sets it in the branding service; the texts of the old UI
+// that name the application must show that name (issue #2680)
+const APP_NAME = "Acme Backup";
+
+test.use({ locale: "en-US" });
+
+async function login(page: Page) {
+  // After a successful login the page continues to the new UI, which refreshes the
+  // login token while it loads. Leaving it halfway can leave ngax with a token the
+  // server already replaced, so stop at an empty page instead.
+  const rootUrl = `${SERVER_URL}/`;
+  await page.route(rootUrl, (route) =>
+    route.fulfill({ contentType: "text/html", body: "<html></html>" }),
+  );
+  await page.goto(LOGIN_URL);
+  await page.fill("#login-password", WEBSERVICE_PASSWORD);
+  await page.click("#login-button");
+  await page.waitForURL(rootUrl);
+  await page.unroute(rootUrl);
+}
+
+// Serves the branding service with another application name
+async function useAppName(page: Page) {
+  await page.route(/\/ngax\/scripts\/services\/BrandingService\.js/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("'appName': 'Duplicati'", `'appName': '${APP_NAME}'`);
+    expect(body).toContain(APP_NAME);
+    await route.fulfill({ response, body });
+  });
+}
+
+// Calls the server API through the page's own AppService, which holds the login token
+function callApi(page: Page, method: "get" | "post" | "delete", url: string, body?: unknown) {
+  return page.evaluate(
+    ([method, url, body]) =>
+      new Promise((resolve, reject) => {
+        const appService = (window as any).angular
+          .element(document.body)
+          .injector()
+          .get("AppService");
+        appService[method](url, body).then(
+          (response: any) => resolve(response.data),
+          (error: any) => reject(new Error(`${method} ${url}: ${error.status}`)),
+        );
+      }),
+    [method, url, body] as const,
+  );
+}
+
+test("ngax settings name the application from the branding service", async ({ page }) => {
+  await login(page);
+  await useAppName(page);
+  await page.goto(`${NGAX_URL}#/settings`);
+
+  const hostnames = page.locator(".sublabel", { hasText: "To prevent various DNS based attacks" });
+  await expect(hostnames).toContainText(`attacks, ${APP_NAME} limits the allowed hostnames`);
+  const paused = page.locator(".sublabel", { hasText: "will run when started" });
+  await expect(paused).toHaveText(
+    `${APP_NAME} will run when started, but will remain in a paused state for the duration. ${APP_NAME} will occupy minimal system resources and no backups will be run.`,
+  );
+});
+
+test("ngax local database page names the application from the branding service", async ({ page }) => {
+  await login(page);
+  await useAppName(page);
+  await page.goto(`${NGAX_URL}#/home`);
+  await page.waitForLoadState("networkidle");
+
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), "duplicati-appname-source-"));
+  const target = fs.mkdtempSync(path.join(os.tmpdir(), "duplicati-appname-target-"));
+  const defaults: any = await callApi(page, "get", "/backupdefaults");
+  defaults.Backup.Name = `App name backup ${Date.now()}`;
+  defaults.Backup.Sources = [source + path.sep];
+  defaults.Backup.TargetURL = "file://" + target;
+  defaults.Backup.Settings = [{ Name: "--no-encryption", Value: "true" }];
+  const created: any = await callApi(page, "post", "/backups", {
+    Backup: defaults.Backup,
+    Schedule: null,
+  });
+  const id = String(created.ID);
+
+  try {
+    await page.goto(`${NGAX_URL}#/localdb/${id}`);
+    await expect(page.getByText("If the backup and the remote storage is out of sync")).toHaveText(
+      `If the backup and the remote storage is out of sync, ${APP_NAME} will require that you perform a repair operation to synchronize the database. If the repair is unsuccessful, you can delete the local database and re-generate.`,
+    );
+  } finally {
+    await callApi(page, "delete", `/backup/${id}`);
+    fs.rmSync(source, { recursive: true, force: true });
+    fs.rmSync(target, { recursive: true, force: true });
+  }
+});
+
+test("ngax first run question names the application from the branding service", async ({ page }) => {
+  await login(page);
+  await useAppName(page);
+  // The question is asked when the server generated the passphrase and has not asked yet
+  await page.route(/\/api\/v1\/serversettings$/, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const response = await route.fetch();
+    const settings = await response.json();
+    settings["has-asked-for-password-change"] = "false";
+    settings["autogenerated-passphrase"] = "true";
+    await route.fulfill({ response, json: settings });
+  });
+  // Answering is not part of the test, so the server settings are not changed
+  await page.route(/\/api\/v1\/serversettings$/, (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 200, json: {} }) : route.fallback(),
+  );
+  await page.goto(`${NGAX_URL}#/home`);
+
+  const dialog = page.getByText("needs to be secured with a passphrase");
+  await expect(dialog).toContainText(`${APP_NAME} needs to be secured with a passphrase`);
+  await expect(dialog).toContainText(`If you open ${APP_NAME} from the tray icon`);
+  await expect(dialog).not.toContainText("{{appname}}");
+});

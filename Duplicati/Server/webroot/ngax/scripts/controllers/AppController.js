@@ -209,7 +209,7 @@ backupApp.controller('AppController', function($rootScope, $scope, $cookies, $lo
         if (!has_asked && autogen_passphrase) {
             DialogService.dialog(
                 gettextCatalog.getString('First run setup'),
-                gettextCatalog.getString('Duplicati needs to be secured with a passphrase and a random passphrase has been generated for you.\nIf you open Duplicati from the tray icon, you do not need a passphrase, but if you plan to open it from another location you need to set a passphrase you know.\nDo you want to set a passphrase now?'),                
+                gettextCatalog.getString('{{appname}} needs to be secured with a passphrase and a random passphrase has been generated for you.\nIf you open {{appname}} from the tray icon, you do not need a passphrase, but if you plan to open it from another location you need to set a passphrase you know.\nDo you want to set a passphrase now?', { appname: BrandingService.state.appName }),                
                 [gettextCatalog.getString('Yes'), gettextCatalog.getString('No')],
                 function(btn) {
                     if (btn == 1) {
