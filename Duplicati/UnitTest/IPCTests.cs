@@ -276,4 +276,55 @@ public class IPCTests : BasicSetupHelper
             (controller as IDisposable)?.Dispose();
         }
     }
+
+    /// <summary>
+    /// A server started with --http-proxy passes the proxy on to the controller process,
+    /// whose connections to the destination then go through it (#290)
+    /// </summary>
+    [Test]
+    [Category("IPC")]
+    [NonParallelizable]
+    public async Task TheControllerProcessConnectsThroughTheProxyOfTheServer_Async()
+    {
+        var exePath = typeof(ControllerRpcProxy)
+            .GetMethod("GetControllerExecutablePath", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            ?.Invoke(null, null) as string;
+
+        if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+        {
+            Assert.Ignore($"Controller executable not found at '{exePath}', skipping IPC test.");
+            return;
+        }
+
+        var previousProxy = System.Net.Http.HttpClient.DefaultProxy;
+        using var fake = new FakeProxy(requireBasicAuth: false);
+        HttpProxySettings.Apply(new Dictionary<string, string?> { [HttpProxySettings.HTTP_PROXY_OPTION] = $"http://127.0.0.1:{fake.Port}" });
+        // Only the controller process may reach the proxy, so this one goes back to the proxy of the system
+        System.Net.Http.HttpClient.DefaultProxy = previousProxy;
+        try
+        {
+            var options = new Dictionary<string, string?>(TestOptions)
+            {
+                ["no-local-db"] = "true",
+            };
+
+            IController controller = await ControllerRpcProxy.CreateProxyAsync("webdav://destination.invalid/backups", options, new RecordingMessageSink());
+            try
+            {
+                Assert.CatchAsync(async () => await controller.ListFilesetsAsync());
+            }
+            finally
+            {
+                (controller as IDisposable)?.Dispose();
+            }
+
+            NUnit.Framework.Assert.That(fake.RequestLines, Has.Some.Contains("http://destination.invalid/backups"),
+                "The controller process should reach the destination through the proxy");
+        }
+        finally
+        {
+            System.Net.Http.HttpClient.DefaultProxy = previousProxy;
+            HttpProxySettings.ResetApplied();
+        }
+    }
 }
