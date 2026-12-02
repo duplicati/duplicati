@@ -141,6 +141,19 @@
     <!-- Property from SetPreloadSource pointing to [SourceDir] -->
     <Property Id="PRELOAD_SOURCE" Secure="yes" />
 
+    <!-- Where PreservePreload.js looks for the preload.json of the previous
+         version: the folder it recorded, and the default folder. -->
+    <Property Id="PRELOAD_FOLDER_PROPERTY" Value="$(var.ProgramFilesFolder)" />
+    <Property Id="PRELOAD_FOLDER_NAME" Value="Duplicati 2" />
+    <!-- The content of the preload.json kept by SavePreloadJson. Declared so
+         it can be listed in MsiHiddenProperties; SavePreloadJson clears it
+         first, so a value given on the command line is not written. -->
+    <Property Id="PRELOAD_BACKUP" />
+    <Property Id="PRELOAD_LOCATION_KEY" Value="$(var.SoftwareKey)\DuplicatiTeam\Duplicati\InstallState" />
+<?if $(sys.BUILDARCH) = "x64" ?>
+    <Property Id="PRELOAD_LOCATION_VIEW" Value="64" />
+<?endif?>
+
     <!-- Set to "true" by InstallOptionsDlg when the user opts into installing
          Duplicati as a Windows Service. Currently used only as a UI hint;
          the actual server-side behaviour is driven by the action state of
@@ -166,8 +179,10 @@
              and transferred across the UAC elevation boundary, and
            * SetInitPassword (a deferred CA's property of the same name)
              carries the password to the elevated session as part of its
-             CustomActionData payload. -->
-    <Property Id="MsiHiddenProperties" Value="DUPLICATI_SERVICE_PASSWORD;SetInitPassword" />
+             CustomActionData payload.
+         PRELOAD_BACKUP and RestorePreloadJson carry the content of a
+         preload.json, which can hold secrets. -->
+    <Property Id="MsiHiddenProperties" Value="DUPLICATI_SERVICE_PASSWORD;SetInitPassword;PRELOAD_BACKUP;RestorePreloadJson" />
 
     <!-- NOHOSTEDSERVERARG is set at runtime by SetNoHostedServerArg /
          ClearNoHostedServerArg (just before CreateShortcuts). It is consumed
@@ -196,13 +211,13 @@
 
 <?if $(var.BuildEnv) = "Windows" ?>
           <!-- Copies preload.json from the folder of the MSI when
-               INSTALL_PRELOAD=true, and removes it on uninstall. wixl cannot
-               parse CopyFile, so wixl builds get the same MoveFile and
-               RemoveFile rows from InstallTables.sql instead. -->
+               INSTALL_PRELOAD=true. wixl cannot parse CopyFile, so wixl builds
+               get the same MoveFile row from InstallTables.sql instead. The
+               file is removed on uninstall by DeletePreloadJson, not by a
+               RemoveFile row, so an upgrade does not touch it. -->
           <Component Id="PreloadJsonComponent" Guid="7E7A7711-0177-4436-BCA9-56C95A33759B">
             <CreateFolder />
             <CopyFile Id="CopyPreloadJson" SourceProperty="PRELOAD_SOURCE" SourceName="preload.json" DestinationProperty="INSTALLLOCATION" DestinationName="preload.json" />
-            <RemoveFile Id="RemovePreloadJson" Name="preload.json" On="uninstall" />
           </Component>
 <?endif?>
 
@@ -435,8 +450,26 @@
 
       <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP.
            Chained as: FindRelatedProducts, WriteUpgradeSentinel,
-           RemoveExistingProducts, ClearUpgradeSentinel -->
-      <RemoveExistingProducts After="WriteUpgradeSentinel" />
+           SavePreloadJson, RemoveExistingProducts, ClearUpgradeSentinel -->
+      <Custom Action="SavePreloadJson" After="WriteUpgradeSentinel">NOT Installed AND NOSCRIPT &lt;&gt; "true"</Custom>
+      <RemoveExistingProducts After="SavePreloadJson" />
+
+      <!-- Writes the preload.json kept by SavePreloadJson into the install
+           folder, after the files and an INSTALL_PRELOAD copy (MoveFiles,
+           3800) are in place. Explicit positions, as the ones right after
+           CostFinalize (1000) and InstallFiles (4000) are taken: the property
+           is set after CostFinalize, and the file is written before the
+           signature catalog is registered (4009). -->
+      <Custom Action="SetRestorePreloadJson" Sequence="1010">PRELOAD_BACKUP AND NOT Installed AND NOSCRIPT &lt;&gt; "true"</Custom>
+      <Custom Action="RestorePreloadJson" Sequence="4005">PRELOAD_BACKUP AND NOT Installed AND NOSCRIPT &lt;&gt; "true"</Custom>
+
+      <!-- Deletes preload.json when the product is removed, and not when it
+           is removed by an upgrade (UPGRADINGPRODUCTCODE), so an upgrade
+           leaves the file and its permissions as they are. Runs after
+           RemoveFiles (3500) and before RemoveFolders (3600), so the folder
+           can be removed. -->
+      <Custom Action="SetDeletePreloadJson" Sequence="1011">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOSCRIPT &lt;&gt; "true"</Custom>
+      <Custom Action="DeletePreloadJson" Sequence="3501">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE AND NOSCRIPT &lt;&gt; "true"</Custom>
 
       <!-- Set NOHOSTEDSERVERARG so the shortcut Arguments column expands to
            the no-hosted-server flag when the service feature is installed
@@ -619,6 +652,15 @@
     <Binary Id="SilentRunScript"                 SourceFile="SilentRun.js" />
     <Binary Id="SetInitPasswordScript"           SourceFile="SetInitPassword.js" />
     <Binary Id="ManageCertSentinelScript"        SourceFile="ManageCertSentinel.js" />
+
+    <!-- Keeps a preload.json in the install folder across a major upgrade, as
+         the uninstall of the previous version deletes it. See PreservePreload.js. -->
+    <Binary Id="PreservePreloadScript" SourceFile="PreservePreload.js" />
+    <CustomAction Id="SavePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="SavePreloadJson" Execute="immediate" Return="ignore" />
+    <CustomAction Id="SetRestorePreloadJson" Property="RestorePreloadJson" Value="[INSTALLLOCATION]|[PRELOAD_BACKUP]" Execute="immediate" Return="check" />
+    <CustomAction Id="RestorePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="RestorePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="SetDeletePreloadJson" Property="DeletePreloadJson" Value="[INSTALLLOCATION]" Execute="immediate" Return="check" />
+    <CustomAction Id="DeletePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="DeletePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
 
     <!-- Type-51 SetProperty custom actions used to populate NOHOSTEDSERVERARG
          in the InstallExecuteSequence (just before CreateShortcuts) based on
