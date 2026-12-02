@@ -90,6 +90,13 @@ public interface IQueueRunnerService
     /// <returns>The removed tasks</returns>
     Task<IList<IQueuedTask>> RemoveWaitingTasksAsync();
     /// <summary>
+    /// Removes a task that waits in the queue, so it does not run. It is reported as finished
+    /// and skipped, and its finish callback is called, as with <see cref="RemoveWaitingTasksAsync"/>.
+    /// </summary>
+    /// <param name="taskId">The task to remove</param>
+    /// <returns>True if the task waited in the queue and was removed</returns>
+    Task<bool> RemoveWaitingTaskAsync(long taskId);
+    /// <summary>
     /// Removes a task from the queue
     /// </summary>
     /// <param name="wait">Whether to wait for the task to finish</param>

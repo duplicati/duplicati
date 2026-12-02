@@ -115,6 +115,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// </summary>
     public const string FileVersionsExtension = "v1:backup:file-versions";
     /// <summary>
+    /// The API extension that signals stopping or aborting a task that waits in the queue, with
+    /// "/task/{id}/stop" or "/task/{id}/abort", removes it from the queue
+    /// </summary>
+    public const string RemoveWaitingTaskExtension = "v1:task:remove-waiting";
+
+    /// <summary>
     /// The API extensions that are available
     /// </summary>
     public static readonly string[] SupportedAPIExtensions = [
@@ -155,6 +161,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         BackupRunAfterExtension,
         QueueCompletionActionExtension,
         SkipNextRunExtension,
+        RemoveWaitingTaskExtension,
         CopyToTempDestination.ApiExtension,
         RemoteDestinationDelete.ApiExtension,
         RestoreDownloadExtension,

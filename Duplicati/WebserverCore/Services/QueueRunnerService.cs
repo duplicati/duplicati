@@ -93,13 +93,25 @@ public class QueueRunnerService(
     }
 
     /// <inheritdoc/>
-    public async Task<IList<IQueuedTask>> RemoveWaitingTasksAsync()
+    public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync()
+        => RemoveWaitingAsync(_ => true);
+
+    /// <inheritdoc/>
+    public async Task<bool> RemoveWaitingTaskAsync(long taskId)
+        => (await RemoveWaitingAsync(x => x.TaskID == taskId).ConfigureAwait(false)).Count > 0;
+
+    /// <summary>
+    /// Removes the tasks that wait in the queue and match, and reports each as finished and skipped
+    /// </summary>
+    /// <param name="match">The tasks to remove</param>
+    /// <returns>The removed tasks</returns>
+    private async Task<IList<IQueuedTask>> RemoveWaitingAsync(Predicate<IQueuedTask> match)
     {
         List<IQueuedTask> removed;
         lock (_lock)
         {
-            removed = [.. _tasks];
-            _tasks.Clear();
+            removed = _tasks.FindAll(match);
+            _tasks.RemoveAll(match);
         }
 
         foreach (var task in removed)
