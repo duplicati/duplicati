@@ -50,8 +50,10 @@ namespace Duplicati.Library.Encryption.Strings
         public static string GpgencryptiondecryptionswitchesShort { get { return LC.L(@"Extra GPG commandline options for decryption"); } }
         public static string GpgencryptionencryptionswitchesLong { get { return LC.L(@"Use this switch to specify any extra options to GPG. You cannot specify the --passphrase-fd option here. The --encrypt option is always specified."); } }
         public static string GpgencryptionencryptionswitchesShort { get { return LC.L(@"Extra GPG commandline options for encryption"); } }
-        public static string PinentryHint(string message, string decryptionswitchesoption) { return LC.L(@"{0}
-GPG could not ask for the passphrase of the private key. If that is also the passphrase of the backup, set --{1} to ""--pinentry-mode loopback"", so GPG uses it.", message, decryptionswitchesoption); }
+        public static string PinentryHint(string message, string decryptionpassphraseoption, string decryptionswitchesoption) { return LC.L(@"{0}
+GPG could not ask for the passphrase of the private key. Give it with --{1}. If it is also the passphrase of the backup, setting --{2} to ""--pinentry-mode loopback"" is enough, so GPG uses that.", message, decryptionpassphraseoption, decryptionswitchesoption); }
+        public static string GpgdecryptionpassphraseShort { get { return LC.L(@"The passphrase of the private key"); } }
+        public static string GpgdecryptionpassphraseLong(string loopbackoption) { return LC.L(@"Use this option to give GPG the passphrase of the private key that decrypts the files, when the files are encrypted to a public key. It is only used to decrypt, so the passphrase of the backup, which the local database checks, stays the same, and a backup can be repaired or recreated without changing it. The option also passes {0} to GPG, so GPG takes the passphrase instead of asking for it.", loopbackoption); }
         public static string GPGExecuteError(string program, string args, string message) { return LC.L(@"Failed to execute GPG with ""{0} {1}"": {2}", program, args, message); }
         public static string GpgprogrampathLong { get { return LC.L(@"The path to the GNU Privacy Guard program. If not supplied, {AppName} will search for ""gpg2"" and ""gpg"" on the system."); } }
         public static string GpgprogrampathShort { get { return LC.L(@"The path to GnuPG"); } }

@@ -330,6 +330,7 @@ public class GPGEncryptionTests
         var ex = Assert.Catch(() => gpg.Decrypt(new MemoryStream(new byte[1000]), new MemoryStream()));
         Assert.That(ex!.Message, Does.Contain(error));
         Assert.That(ex.Message.Contains("--pinentry-mode loopback"), Is.EqualTo(explained), ex.Message);
+        Assert.That(ex.Message.Contains("--gpg-decryption-passphrase"), Is.EqualTo(explained), ex.Message);
     }
 
     [Test]
