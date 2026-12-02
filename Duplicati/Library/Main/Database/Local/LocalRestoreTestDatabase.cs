@@ -545,7 +545,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 var mp = Util.AppendDirSeparator(maxpath, dirsep);
                 foundfiles = await cmd
-                    .SetParameterValue("@PrefixLength", mp.Length)
+                    .SetParameterValue("@PrefixLength", Util.SqlLength(mp))
                     .SetParameterValue("@Prefix", mp)
                     .ExecuteScalarInt64Async(-1, token)
                     .ConfigureAwait(false);

@@ -1178,7 +1178,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 var mp = Util.AppendDirSeparator(maxpath, dirsep);
                 foundfiles = await cmd
-                    .SetParameterValue("@PrefixLength", mp.Length)
+                    .SetParameterValue("@PrefixLength", Util.SqlLength(mp))
                     .SetParameterValue("@Prefix", mp)
                     .ExecuteScalarInt64Async(-1, token)
                     .ConfigureAwait(false);
@@ -1245,7 +1245,7 @@ namespace Duplicati.Library.Main.Database.Local
                     LIMIT 1
                 ")
                     .SetParameterValue("@FilesetId", filesetId)
-                    .SetParameterValue("@PrefixLength", folder.Length)
+                    .SetParameterValue("@PrefixLength", Util.SqlLength(folder))
                     .SetParameterValue("@Prefix", folder)
                     .ExecuteScalarInt64Async(-1, token)
                     .ConfigureAwait(false);
@@ -1346,7 +1346,7 @@ namespace Duplicati.Library.Main.Database.Local
             }
             else
             {
-                expression = $@"SUBSTR({path}, {Util.AppendDirSeparator(largest_prefix, dirsep).Length + 1})";
+                expression = $@"SUBSTR({path}, {Util.SqlLength(Util.AppendDirSeparator(largest_prefix, dirsep)) + 1})";
             }
 
             // Cross-os path remapping support
