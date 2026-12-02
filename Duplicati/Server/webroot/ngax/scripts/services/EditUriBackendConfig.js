@@ -20,6 +20,10 @@ backupApp.service('EditUriBackendConfig', function(AppService, AppUtils, SystemI
     // Testers perform additional checks when pressing the Test button
     this.testers = { };
 
+    // Alternates let a form of its own show some urls of another backend: given the decomposed
+    // uri of that backend, they return the key of the form to show, or null for the backend itself
+    this.alternates = { };
+
     this.defaultbackend = 'file';
     this.defaulttemplate = 'templates/backends/generic.html';
     this.defaultbuilder = function(scope) {

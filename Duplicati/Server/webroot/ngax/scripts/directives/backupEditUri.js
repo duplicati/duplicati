@@ -277,6 +277,15 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
                 }
             }
 
+            if (scope.Backend != null && EditUriBackendConfig.alternates[scope.Backend.Key] != null) {
+                var alternate = EditUriBackendConfig.alternates[scope.Backend.Key](parts);
+                for(var a in scope.SystemInfo.GroupedBackendModules)
+                    if (alternate != null && scope.SystemInfo.GroupedBackendModules[a].Key == alternate) {
+                        scope.Backend = scope.SystemInfo.GroupedBackendModules[a];
+                        break;
+                    }
+            }
+
             scope.Username = parts['--auth-username'];
             scope.Password = parts['--auth-password'];
             scope.UseSSL = AppUtils.parseBoolString(parts['--use-ssl']);
