@@ -121,7 +121,9 @@ namespace Duplicati.Library.Backend
 
             ProcessStartInfo psi = new ProcessStartInfo
             {
-                Arguments = $"{arguments} {opt_rclone}",
+                // rclone asks for the password of an encrypted configuration when it is not given, and
+                // waits for an answer that never comes; without asking it reports the missing password
+                Arguments = $"{arguments} --ask-password=false {opt_rclone}",
                 CreateNoWindow = true,
                 FileName = command,
                 RedirectStandardError = true,
@@ -180,6 +182,8 @@ namespace Duplicati.Library.Backend
             // then wait for the process to exit
             // then cancel asynchronously reading the output
             process.Start();
+            // Nothing is typed into rclone, so anything else it asks for ends at once instead of waiting
+            process.StandardInput.Close();
             process.BeginOutputReadLine();
             process.BeginErrorReadLine();
 
