@@ -52,6 +52,11 @@ namespace Duplicati.Server
         private static readonly string[] PARAMETERS_FILE_OPTION_EXTRAS = ["parameterfile"];
         /// <summary>The commandline argument name for ping-pong keepalive.</summary>
         private const string PING_PONG_KEEPALIVE_OPTION = "ping-pong-keepalive";
+
+        /// <summary>
+        /// The option that sets the windows the server pauses in
+        /// </summary>
+        private const string PAUSE_SCHEDULE_OPTION = "pause-schedule";
         /// <summary>The commandline argument name for Windows event log.</summary>
         private const string WINDOWS_EVENTLOG_OPTION = "windows-eventlog";
         /// <summary>The commandline argument name for Windows event log level.</summary>
@@ -808,6 +813,19 @@ namespace Duplicati.Server
                 if (timezone == null)
                     throw new UserInformationException(Strings.Program.InvalidTimezone(commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_TIMEZONE]), "InvalidTimeZone");
                 connection.ApplicationSettings.Timezone = timezone;
+            }
+
+            if (commandlineOptions.TryGetValue(PAUSE_SCHEDULE_OPTION, out var pauseSchedule))
+            {
+                try
+                {
+                    LiveControls.ParsePauseSchedule(pauseSchedule);
+                }
+                catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+                {
+                    throw new UserInformationException(Strings.Program.InvalidPauseSchedule(pauseSchedule, ex.Message), "InvalidPauseSchedule");
+                }
+                connection.ApplicationSettings.PauseSchedule = string.IsNullOrWhiteSpace(pauseSchedule) ? null : pauseSchedule;
             }
 
             // The database has recorded a new version
@@ -1782,6 +1800,7 @@ namespace Duplicati.Server
             new CommandLineArgument(WebServerLoader.OPTION_CONFIGURE_HTTPS_HOSTNAMES, CommandLineArgument.ArgumentType.String, Strings.Program.ConfigureHttpsHostnamesShort, Strings.Program.ConfigureHttpsHostnamesLong),
             new CommandLineArgument(WebServerLoader.OPTION_SUPPRESS_WELCOME_PAGE, CommandLineArgument.ArgumentType.Boolean, Strings.Program.SuppressWelcomePageShort, Strings.Program.SuppressWelcomePageLong),
             new CommandLineArgument(PING_PONG_KEEPALIVE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.PingpongkeepaliveShort, Strings.Program.PingpongkeepaliveLong),
+            new CommandLineArgument(PAUSE_SCHEDULE_OPTION, CommandLineArgument.ArgumentType.String, Strings.Program.PausescheduleShort, Strings.Program.PausescheduleLong),
             new CommandLineArgument(DISABLE_UPDATE_CHECK_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisableupdatecheckShort, Strings.Program.DisableupdatecheckLong),
             new CommandLineArgument(DISABLE_FILE_WATCHER_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisablefilewatcherShort, Strings.Program.DisablefilewatcherLong, "false"),
             new CommandLineArgument(FILE_WATCHER_FLUSH_INTERVAL_OPTION, CommandLineArgument.ArgumentType.Timespan, Strings.Program.FilewatcherflushintervalShort, Strings.Program.FilewatcherflushintervalLong, ChangeTrackingSettings.DEFAULT_FLUSH_INTERVAL),

@@ -63,6 +63,8 @@ Error message: {0}", error); }
         public static string WebserverAllowedhostnamesDescription { get { return LC.L(@"The hostnames that are accepted, separated with semicolons. If any of the hostnames are ""*"", all hostnames are allowed and the hostname checking is disabled."); } }
         public static string PingpongkeepaliveLong { get { return LC.L(@"When running as a server, the service daemon must verify that the process is responding. If this option is enabled, the server reads stdin and writes a reply to each line read."); } }
         public static string PingpongkeepaliveShort { get { return LC.L(@"Enable the ping-pong responder"); } }
+        public static string PausescheduleShort { get { return LC.L(@"Pause the server at set times"); } }
+        public static string PausescheduleLong { get { return LC.L(@"Pause the server in the given time windows, separated with semicolons, such as ""Mon-Fri 08:00-18:00;Sat,Sun 10:00-12:00"". A window is written as [days] HH:mm-HH:mm in the server timezone. Without days a window is every day, and a window that ends before it starts runs past midnight. When a window starts, the server pauses until the window ends, as a pause from the menu that does not pause transfers. Resuming inside a window keeps the server running until the next window starts. The schedule is stored in the server settings, and an empty value removes it."); } }
         public static string DisableupdatecheckShort { get { return LC.L(@"Disable the automatic update check"); } }
         public static string DisableupdatecheckLong { get { return LC.L(@"Use this option to disable the automatic update check. Manual update checks can still be performed."); } }
         public static string LogretentionLong { get { return LC.L(@"Set the time after which log data will be purged from the database."); } }
@@ -131,6 +133,7 @@ Error message: {0}", error); }
         public static string NoEncryptionKeySpecified(string envkey, string disableoptionname) { return LC.L(@"No database encryption key was found. The database will be stored unencrypted. Supply an encryption key via the environment variable {0} or disable database encryption with the option --{1}", envkey, disableoptionname); }
         public static string EncryptionKeyMissing(string envkey) { return LC.L(@"The database appears to be encrypted, but no key was specified. Opening the database will likely fail. Use the environment variable {0} to specify the key.", envkey); }
         public static string InvalidTimezone(string timezone) { return LC.L(@"The timezone {0} is not valid", timezone); }
+        public static string InvalidPauseSchedule(string schedule, string reason) { return LC.L(@"The pause schedule ""{0}"" is not valid: {1}", schedule, reason); }
         public static string InvalidUpdateCheckInterval(string interval) { return LC.L(@"The update check interval {0} is not valid", interval); }
         public static string SettingsencryptionkeyShort { get { return LC.L(@"Set the encryption key for the settings database"); } }
         public static string SettingsencryptionkeyLong(string envname) { return LC.L(@"Use this option to set the encryption key for the settings database. This option can also be set with the environment variable {0}.", envname); }
