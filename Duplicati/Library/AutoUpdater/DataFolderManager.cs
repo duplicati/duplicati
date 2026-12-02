@@ -384,6 +384,14 @@ public static class DataFolderManager
     }
 
     /// <summary>
+    /// Gets the name of the environment variable an option can also be given as
+    /// </summary>
+    /// <param name="option">The option, without the leading dashes</param>
+    /// <returns>The name of the environment variable</returns>
+    internal static string GetOptionVariableName(string option)
+        => $"{AutoUpdateSettings.AppName}__{option.Replace('-', '_')}".ToUpperInvariant();
+
+    /// <summary>
     /// Replication of the argument parsing from the main Duplicati codebase
     /// </summary>
     /// <param name="option">The option to extract</param>
@@ -401,7 +409,7 @@ public static class DataFolderManager
 
         // Not found, try the environment variable
         if (string.IsNullOrWhiteSpace(match?.token))
-            return Environment.GetEnvironmentVariable($"{AutoUpdateSettings.AppName}__{option.Replace('-', '_')}".ToUpperInvariant());
+            return Environment.GetEnvironmentVariable(GetOptionVariableName(option));
 
         // Found in the form --option=value
         if (match.token.StartsWith(opt + "=", StringComparison.OrdinalIgnoreCase))
