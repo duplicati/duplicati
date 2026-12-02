@@ -26,6 +26,7 @@
     <ProjectReference Include="..\CommandLine\ServerUtil\Duplicati.CommandLine.ServerUtil.csproj" />
     <ProjectReference Include="..\CommandLine\BackendTester\Duplicati.CommandLine.BackendTester.csproj" />
     <ProjectReference Include="..\CommandLine\CLI\Duplicati.CommandLine.csproj" />
+    <ProjectReference Include="..\CommandLine\ConfigureTool\Duplicati.CommandLine.ConfigureTool.csproj" />
     <ProjectReference Include="..\Library\Backend\OAuthHelper\Duplicati.Library.OAuthHelper.csproj" />
     <ProjectReference Include="..\Library\Compression\Duplicati.Library.Compression.csproj" />
     <ProjectReference Include="..\Library\DynamicLoader\Duplicati.Library.DynamicLoader.csproj" />
