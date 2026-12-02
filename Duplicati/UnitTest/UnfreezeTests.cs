@@ -43,10 +43,28 @@ public class UnfreezeTests : BasicSetupHelper
     /// <summary>
     /// A local folder that pretends some of its files are in archive storage
     /// </summary>
-    public sealed class ArchiveFolderBackend : Library.Backend.File, IArchiveRestoreEnabledBackend
+    public sealed class ArchiveFolderBackend : Library.Backend.File, IArchiveRestoreEnabledBackend, IBackend, IStreamingBackend
     {
         public static readonly ConcurrentDictionary<string, ArchiveRestoreState> States = new();
         public static readonly ConcurrentQueue<string> Requests = new();
+        /// <summary>
+        /// How many times a volume that is being brought back is checked before it is back; -1 for never
+        /// </summary>
+        public static int ChecksBeforeAvailable = -1;
+        /// <summary>
+        /// Called before the state of a volume is read
+        /// </summary>
+        public static Action<string>? BeforeStateCheck;
+        private static readonly ConcurrentDictionary<string, int> Checks = new();
+
+        public static void Reset()
+        {
+            States.Clear();
+            Requests.Clear();
+            Checks.Clear();
+            ChecksBeforeAvailable = -1;
+            BeforeStateCheck = null;
+        }
 
         public ArchiveFolderBackend()
         {
@@ -60,7 +78,35 @@ public class UnfreezeTests : BasicSetupHelper
         public override string ProtocolKey => "archivefolder";
 
         public Task<ArchiveRestoreState> GetArchiveRestoreStateAsync(string remotename, CancellationToken cancellationToken)
-            => Task.FromResult(States.GetValueOrDefault(remotename, ArchiveRestoreState.Available));
+        {
+            BeforeStateCheck?.Invoke(remotename);
+            var state = States.GetValueOrDefault(remotename, ArchiveRestoreState.Available);
+            if (state == ArchiveRestoreState.RestoreInProgress && ChecksBeforeAvailable >= 0
+                && Checks.AddOrUpdate(remotename, 1, (_, n) => n + 1) > ChecksBeforeAvailable)
+            {
+                States[remotename] = state = ArchiveRestoreState.Available;
+            }
+            return Task.FromResult(state);
+        }
+
+        // A file in archive storage cannot be read, as with S3 Glacier
+        private static void ThrowIfArchived(string remotename)
+        {
+            if (States.GetValueOrDefault(remotename, ArchiveRestoreState.Available) != ArchiveRestoreState.Available)
+                throw new InvalidOperationException($"{remotename} is in archive storage and cannot be read");
+        }
+
+        public new Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            ThrowIfArchived(remotename);
+            return base.GetAsync(remotename, stream, cancelToken);
+        }
+
+        public new Task GetAsync(string remotename, string filename, CancellationToken cancelToken)
+        {
+            ThrowIfArchived(remotename);
+            return base.GetAsync(remotename, filename, cancelToken);
+        }
 
         public Task RequestArchiveRestoreAsync(string remotename, CancellationToken cancellationToken)
         {
@@ -85,8 +131,7 @@ public class UnfreezeTests : BasicSetupHelper
     public void RegisterBackend()
     {
         Library.DynamicLoader.BackendLoader.AddBackend(new ArchiveFolderBackend());
-        ArchiveFolderBackend.States.Clear();
-        ArchiveFolderBackend.Requests.Clear();
+        ArchiveFolderBackend.Reset();
     }
 
     private void CreateSourceData(string folder, int seed)
@@ -205,5 +250,145 @@ public class UnfreezeTests : BasicSetupHelper
         using var c = new Controller("file://" + TARGETFOLDER, Options, null);
         var ex = Assert.ThrowsAsync<UserInformationException>(() => c.UnfreezeAsync([FirstFolder]));
         Assert.That(ex!.HelpID, Is.EqualTo("ArchiveRestoreNotSupported"));
+    }
+
+    private Dictionary<string, string> RestoreOptions(bool unfreeze) => new(Options)
+    {
+        ["restore-path"] = RESTOREFOLDER,
+        ["unfreeze"] = unfreeze ? "true" : "false",
+        ["unfreeze-check-interval"] = "1s",
+    };
+
+    private void AssertFirstFolderRestored()
+    {
+        foreach (var source in Directory.EnumerateFiles(Path.Combine(DATAFOLDER, "first")))
+        {
+            var restored = Directory.EnumerateFiles(RESTOREFOLDER, Path.GetFileName(source), SearchOption.AllDirectories).Single();
+            Assert.That(File.ReadAllBytes(restored), Is.EqualTo(File.ReadAllBytes(source)), restored);
+        }
+    }
+
+    /// <summary>
+    /// The archived volumes cannot be read, so a restore without --unfreeze fails
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task ARestoreOfArchivedVolumesFailsWithoutUnfreezeAsync()
+    {
+        await BackupAndArchiveEverythingAsync();
+
+        using var c = new Controller(ArchiveTarget, new Dictionary<string, string>(RestoreOptions(false)) { ["number-of-retries"] = "0" }, null);
+        try
+        {
+            var res = await c.RestoreAsync([FirstFolder]);
+            Assert.That(res.Errors.Concat(res.Warnings), Is.Not.Empty);
+        }
+        catch (Exception ex) when (ex is not AssertionException)
+        {
+            // Failing with an exception is also failing
+        }
+        Assert.That(ArchiveFolderBackend.Requests, Is.Empty);
+        // The files may be created, but their contents cannot be read from the destination
+        Assert.That(Directory.EnumerateFiles(Path.Combine(DATAFOLDER, "first")).All(source =>
+        {
+            var restored = Path.Combine(RESTOREFOLDER, Path.GetFileName(source));
+            return !File.Exists(restored) || !File.ReadAllBytes(restored).SequenceEqual(File.ReadAllBytes(source));
+        }), Is.True);
+    }
+
+    /// <summary>
+    /// With --unfreeze, the restore asks for the volumes it reads, waits until they are back, then restores
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task ARestoreWithUnfreezeWaitsForTheVolumesAsync()
+    {
+        var needed = await BackupAndArchiveEverythingAsync();
+        ArchiveFolderBackend.ChecksBeforeAvailable = 2;
+
+        using (var c = new Controller(ArchiveTarget, RestoreOptions(true), null))
+            TestUtils.AssertResults(await c.RestoreAsync([FirstFolder]));
+
+        Assert.That(ArchiveFolderBackend.Requests, Is.EquivalentTo(needed), "Exactly the volumes the restore reads are asked for, once");
+        Assert.That(needed.All(x => ArchiveFolderBackend.States[x] == ArchiveRestoreState.Available), Is.True);
+        AssertFirstFolderRestored();
+    }
+
+    /// <summary>
+    /// A volume that is in archive storage again while the restore waits is asked for again
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task AVolumeArchivedAgainIsAskedForAgainAsync()
+    {
+        var needed = await BackupAndArchiveEverythingAsync();
+        ArchiveFolderBackend.ChecksBeforeAvailable = 1;
+        var again = needed[0];
+        var archivedAgain = false;
+        ArchiveFolderBackend.BeforeStateCheck = name =>
+        {
+            // The first check after all the requests finds the copy gone
+            if (name == again && !archivedAgain && ArchiveFolderBackend.Requests.Count == needed.Count)
+            {
+                archivedAgain = true;
+                ArchiveFolderBackend.States[name] = ArchiveRestoreState.Archived;
+            }
+        };
+
+        using (var c = new Controller(ArchiveTarget, RestoreOptions(true), null))
+            TestUtils.AssertResults(await c.RestoreAsync([FirstFolder]));
+
+        Assert.That(archivedAgain, Is.True);
+        Assert.That(ArchiveFolderBackend.Requests.Count(x => x == again), Is.EqualTo(2));
+        AssertFirstFolderRestored();
+    }
+
+    /// <summary>
+    /// Stopping the restore while it waits ends it without restoring anything
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task StoppingTheWaitRestoresNothingAsync()
+    {
+        var needed = await BackupAndArchiveEverythingAsync();
+
+        using var c = new Controller(ArchiveTarget, RestoreOptions(true), null);
+        var restore = c.RestoreAsync([FirstFolder]);
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (ArchiveFolderBackend.Requests.Count < needed.Count && DateTime.UtcNow < deadline)
+            await Task.Delay(50);
+        Assert.That(ArchiveFolderBackend.Requests.Count, Is.EqualTo(needed.Count));
+        await c.StopAsync();
+
+        var res = await restore.WaitAsync(TimeSpan.FromMinutes(1));
+        Assert.That(res.Errors, Is.Empty);
+        Assert.That(res.Warnings.Any(x => x.Contains("UnfreezeWaitStopped")), Is.True);
+        Assert.That(Directory.Exists(RESTOREFOLDER) ? Directory.EnumerateFiles(RESTOREFOLDER, "*", SearchOption.AllDirectories) : [], Is.Empty);
+    }
+
+    /// <summary>
+    /// A dry run asks for nothing and does not wait
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task ADryRunRestoreWithUnfreezeAsksForNothingAsync()
+    {
+        await BackupAndArchiveEverythingAsync();
+
+        using var c = new Controller(ArchiveTarget, new Dictionary<string, string>(RestoreOptions(true)) { ["dry-run"] = "true" }, null);
+        var restore = c.RestoreAsync([FirstFolder]);
+        try
+        {
+            await restore.WaitAsync(TimeSpan.FromMinutes(1));
+        }
+        catch (TimeoutException)
+        {
+            Assert.Fail("A dry run waited for the volumes");
+        }
+        catch (Exception ex) when (ex is not AssertionException)
+        {
+            // The dry run of the restore itself cannot read the archived volumes
+        }
+        Assert.That(ArchiveFolderBackend.Requests, Is.Empty);
     }
 }
