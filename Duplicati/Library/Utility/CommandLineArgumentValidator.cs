@@ -97,22 +97,12 @@ public static class CommandLineArgumentValidator
         }
         else if (arg.Type == CommandLineArgument.ArgumentType.Flags)
         {
-            var validatedAllFlags = false;
-            var flags = (value ?? string.Empty).ToLowerInvariant().Split(new[] { "," }, StringSplitOptions.None).Select(flag => flag.Trim()).Distinct();
+            // The options of this type skip empty entries when they read the value, and an empty
+            // value means no flags or the default, so only the names that are given are checked
+            var flags = (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             var validFlags = arg.ValidValues ?? [];
 
-            foreach (var flag in flags)
-            {
-                if (!validFlags.Any(validFlag => string.Equals(validFlag, flag, StringComparison.OrdinalIgnoreCase)))
-                {
-                    validatedAllFlags = false;
-                    break;
-                }
-
-                validatedAllFlags = true;
-            }
-
-            if (!validatedAllFlags)
+            if (!flags.All(flag => validFlags.Any(validFlag => string.Equals(validFlag, flag, StringComparison.OrdinalIgnoreCase))))
                 return Strings.CommandLineArgumentValidator.UnsupportedFlagsValue(optionname, value, validFlags);
         }
         else if (arg.Type == CommandLineArgument.ArgumentType.Boolean)
