@@ -107,6 +107,14 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string ExportGlobalSettingsExtension = "v1:backup:export-global-settings";
 
     /// <summary>
+    /// The API extension that signals "GET /backup/{id}/files?all-versions=true" lists the sizes of a file in
+    /// the order of the listed versions: "Sizes[i]" is the size in the version "Filesets[i]", and a version
+    /// without the file has a size of -1. Before #8073 the sizes could come in another order. A server that
+    /// gets this extension in a backport must also get the change of #8073, or it reports the extension with
+    /// sizes in the wrong versions.
+    /// </summary>
+    public const string FileVersionsExtension = "v1:backup:file-versions";
+    /// <summary>
     /// The API extensions that are available
     /// </summary>
     public static readonly string[] SupportedAPIExtensions = [
@@ -143,6 +151,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:restore-test",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
+        FileVersionsExtension,
         BackupRunAfterExtension,
         QueueCompletionActionExtension,
         SkipNextRunExtension,
