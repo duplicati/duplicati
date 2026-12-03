@@ -1273,10 +1273,21 @@ namespace Duplicati.Library.Main.Database.Local
                 ? Util.AppendDirSeparator(System.IO.Path.GetPathRoot(Library.Utility.TempFolder.SystemTempPath) ?? "").Replace("\\", "/")
                 : "";
 
-            var expression = GetTargetPathExpression(dirsep, largest_prefix, destination, restoreOnUnix, restoreOnWindows, windowsRoot);
-
             await using var cmd = m_connection.CreateCommand()
                 .SetTransaction(m_rtr);
+
+            // The length is computed by SQLite, as it counts characters where a .NET string counts UTF-16 units.
+            // It is computed here and not in the expression, as the prefix would have to be a literal there,
+            // and a path can hold characters that are not accepted in the command text, such as '?'
+            var prefixLength = string.IsNullOrEmpty(largest_prefix)
+                ? 0
+                : await cmd.SetCommandAndParameters(@"SELECT LENGTH(@Prefix)")
+                    .SetParameterValue("@Prefix", Util.AppendDirSeparator(largest_prefix, dirsep))
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false);
+
+            var expression = GetTargetPathExpression(dirsep, prefixLength, destination, restoreOnUnix, restoreOnWindows, windowsRoot);
+
             await cmd.ExecuteNonQueryAsync($@"
                 ALTER TABLE ""{m_tempfiletable}""
                 ADD COLUMN ""TargetPath"" TEXT
@@ -1291,13 +1302,13 @@ namespace Duplicati.Library.Main.Database.Local
         /// Gets the SQL expression that computes the target path of a file from its <c>"Path"</c>.
         /// </summary>
         /// <param name="dirsep">The directory separator of the backed up paths.</param>
-        /// <param name="largest_prefix">The prefix to remove from the paths, or empty to keep the full paths.</param>
+        /// <param name="prefixLength">The length of the prefix to remove from the paths, including its trailing directory separator and in characters as SQLite counts them, or zero to keep the full paths.</param>
         /// <param name="destination">The folder to restore to, or empty to restore to the original location.</param>
         /// <param name="restoreOnUnix">Whether the restore runs on Linux or macOS.</param>
         /// <param name="restoreOnWindows">Whether the restore runs on Windows.</param>
         /// <param name="windowsRoot">The root to restore Linux paths to on Windows, when there is no destination.</param>
         /// <returns>The SQL expression.</returns>
-        internal static string GetTargetPathExpression(string dirsep, string largest_prefix, string destination, bool restoreOnUnix, bool restoreOnWindows, string windowsRoot)
+        internal static string GetTargetPathExpression(string dirsep, long prefixLength, string destination, bool restoreOnUnix, bool restoreOnWindows, string windowsRoot)
         {
             const string path = @"""Path""";
             string expression;
@@ -1325,7 +1336,7 @@ namespace Duplicati.Library.Main.Database.Local
                     expression = path;
                 }
             }
-            else if (string.IsNullOrEmpty(largest_prefix))
+            else if (prefixLength <= 0)
             {
                 //Special case, restoring to new folder, but files are from different drives (no shared root on Windows)
 
@@ -1338,8 +1349,7 @@ namespace Duplicati.Library.Main.Database.Local
             }
             else
             {
-                // The length is computed by SQLite, as it counts characters where a .NET string counts UTF-16 units
-                expression = $@"SUBSTR({path}, LENGTH({SqlStringLiteral(Util.AppendDirSeparator(largest_prefix, dirsep))}) + 1)";
+                expression = $@"SUBSTR({path}, {Library.Utility.Utility.FormatInvariantValue(prefixLength + 1)})";
             }
 
             // Cross-os path remapping support

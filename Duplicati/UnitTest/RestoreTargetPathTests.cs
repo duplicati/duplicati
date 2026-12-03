@@ -123,6 +123,7 @@ public class RestoreTargetPathTests : BasicSetupHelper
     [TestCase("/", "/home", "D:\\r\\", false, true, "", "/home/x/a\\b.txt", "D:\\r\\x\\a_b.txt", TestName = "New folder, Linux paths on Windows")]
     [TestCase("/", "/home", "/tmp/it's/", true, false, "", "/home/x/a.txt", "/tmp/it's/x/a.txt", TestName = "New folder with a quote in its name")]
     // SQLite counts characters where a .NET string counts UTF-16 units, so the prefix is measured by SQLite
+    [TestCase("/", "/home/a?b", "/r/", true, false, "", "/home/a?b/x/a.txt", "/r/x/a.txt", TestName = "New folder, common prefix with a question mark")]
     [TestCase("/", "/home/📁", "/r/", true, false, "", "/home/📁/x/a.txt", "/r/x/a.txt", TestName = "New folder, common prefix with an emoji, Linux paths")]
     [TestCase("\\", "C:\\📁\\", "D:\\r\\", false, true, "", "C:\\📁\\x\\a.txt", "D:\\r\\x\\a.txt", TestName = "New folder, common prefix with an emoji, Windows paths")]
     public void TheComputedTargetPathMatchesTheRestoreRules(string dirsep, string prefix, string destination, bool onUnix, bool onWindows, string windowsRoot, string path, string expected)
@@ -131,11 +132,22 @@ public class RestoreTargetPathTests : BasicSetupHelper
         if (!string.IsNullOrEmpty(destination) && (onUnix && OperatingSystem.IsWindows() || onWindows && !OperatingSystem.IsWindows()))
             Assert.Ignore("The destination is given the directory separator of the OS that runs the test");
 
-        var expression = LocalRestoreDatabase.GetTargetPathExpression(dirsep, prefix, destination, onUnix, onWindows, windowsRoot);
-
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         using var cmd = connection.CreateCommand();
+
+        // The prefix is measured by SQLite, as the restore does
+        var prefixLength = 0L;
+        if (!string.IsNullOrEmpty(prefix))
+        {
+            cmd.CommandText = @"SELECT LENGTH(@Prefix)";
+            cmd.Parameters.AddWithValue("@Prefix", Library.Common.IO.Util.AppendDirSeparator(prefix, dirsep));
+            prefixLength = Convert.ToInt64(cmd.ExecuteScalar());
+            cmd.Parameters.Clear();
+        }
+
+        var expression = LocalRestoreDatabase.GetTargetPathExpression(dirsep, prefixLength, destination, onUnix, onWindows, windowsRoot);
+
         cmd.CommandText = @"CREATE TABLE ""f"" (""Path"" TEXT NOT NULL)";
         cmd.ExecuteNonQuery();
         cmd.CommandText = @"INSERT INTO ""f"" (""Path"") VALUES (@Path)";
