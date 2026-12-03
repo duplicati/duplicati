@@ -1,5 +1,5 @@
-<i class="{{ResultIcon(item.Result ? item.Result.ParsedResult : 'None')}}"></i>
-{{item.Timestamp | parsetimestamp}} - {{"Operation" | translate}}: {{item.Result ? item.Result.MainOperation : item.Type | translate}}
+<i class="{{ResultIcon(item.Result ? item.Result.ParsedResult : (item.Source == 'Server' ? 'Error' : 'None'))}}"></i>
+{{item.Timestamp | parsetimestamp}} - <span ng-if="item.Source == 'Server'"><b translate>Server log</b>: {{item.Message}}</span><span ng-if="item.Source != 'Server'">{{"Operation" | translate}}: {{item.Result ? item.Result.MainOperation : item.Type | translate}}</span>
 <!-- Different description based on result -->
 <span ng-if="item.Result && item.Result.ParsedResult == 'Fatal'" translate>failed</span>
 <span ng-if="item.Result && item.Result.ParsedResult == 'Error'" translate
