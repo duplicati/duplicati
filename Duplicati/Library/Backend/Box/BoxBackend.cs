@@ -499,16 +499,19 @@ namespace Duplicati.Library.Backend.Box
 
         private async IAsyncEnumerable<FileEntity> PagedFileListResponse(string parentid, bool onlyfolders, [EnumeratorCancellation] CancellationToken cancelToken)
         {
-            var offset = 0;
+            // Box does not accept an offset above 9999, so offset paging cannot
+            // list a folder with more items than that. Marker paging has no such limit.
+            string? marker = null;
 
             while (true)
             {
-                var resp = await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, ct => _oAuthHelper.GetJsonDataAsync<ShortListResponse>($"{BOX_API_URL}/folders/{parentid}/items?limit={PAGE_SIZE}&offset={offset}&fields=name,size,modified_at", ct)).ConfigureAwait(false);
+                var url = $"{BOX_API_URL}/folders/{parentid}/items?limit={PAGE_SIZE}&usemarker=true&fields=name,size,modified_at";
+                if (!string.IsNullOrEmpty(marker))
+                    url += $"&marker={Uri.EscapeDataString(marker)}";
 
-                if (resp.Entries == null || resp.Entries.Length == 0)
-                    break;
+                var resp = await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, ct => _oAuthHelper.GetJsonDataAsync<ShortListResponse>(url, ct)).ConfigureAwait(false);
 
-                foreach (var f in resp.Entries)
+                foreach (var f in resp.Entries ?? [])
                 {
                     if (string.IsNullOrWhiteSpace(f.Name) || string.IsNullOrWhiteSpace(f.ID))
                         continue;
@@ -521,12 +524,15 @@ namespace Duplicati.Library.Backend.Box
                     yield return f;
                 }
 
-                // Fewer entries than requested may be returned while more remain,
-                // so continue after the entries that were actually received
-                offset += resp.Entries.Length;
-
-                if (offset >= resp.TotalCount)
+                // The last page has no next marker. A page can hold fewer entries
+                // than requested while more remain, so only the marker is used.
+                if (string.IsNullOrEmpty(resp.NextMarker))
                     break;
+
+                if (resp.NextMarker == marker)
+                    throw new InvalidOperationException($"Box returned the same next marker twice while listing folder {parentid}");
+
+                marker = resp.NextMarker;
             }
         }
 
