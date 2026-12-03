@@ -17,7 +17,9 @@ namespace Duplicati.Proprietary.Office365.SourceItems;
 /// <param name="parentFolderId">The id of the parent folder as the parent knows itself, so the
 /// folder's state key matches the prefix the parent searches when it looks for folders that are
 /// no longer listed; <c>null</c> for the root folder, which has no parent doing that search</param>
-internal class UserMailboxFolderSourceEntry(SourceProvider provider, GraphUser user, string path, GraphMailFolder folder, string? parentFolderId)
+/// <param name="wellKnownFolderNames">The well-known names of the standard mail folders of the
+/// mailbox, by folder id</param>
+internal class UserMailboxFolderSourceEntry(SourceProvider provider, GraphUser user, string path, GraphMailFolder folder, string? parentFolderId, IReadOnlyDictionary<string, string> wellKnownFolderNames)
     : MetaEntryBase(Util.AppendDirSeparator(path), null, null)
 {
     private static readonly string LOGTAG = Log.LogTagFromType<UserMailboxFolderSourceEntry>();
@@ -159,7 +161,7 @@ internal class UserMailboxFolderSourceEntry(SourceProvider provider, GraphUser u
                 if (stored != null)
                     tracker.MarkExamined(Util.AppendDirSeparator(childPath));
 
-                yield return new UserMailboxFolderSourceEntry(provider, user, childPath, childFolder, folder.Id);
+                yield return new UserMailboxFolderSourceEntry(provider, user, childPath, childFolder, folder.Id, wellKnownFolderNames);
             }
 
             // A child folder the previous backup knew but that is no longer listed was deleted,
@@ -213,6 +215,7 @@ internal class UserMailboxFolderSourceEntry(SourceProvider provider, GraphUser u
                 { "o365:DisplayName", folder.DisplayName ?? "" },
                 { "o365:ParentFolderId", folder.ParentFolderId ?? "" },
                 { "o365:IsHidden", folder.IsHidden?.ToString() ?? "" },
+                { "o365:WellKnownName", wellKnownFolderNames.GetValueOrDefault(folder.Id) ?? "" },
             }
             .Where(kvp => !string.IsNullOrEmpty(kvp.Value))
             .ToDictionary(kvp => kvp.Key, kvp => kvp.Value));

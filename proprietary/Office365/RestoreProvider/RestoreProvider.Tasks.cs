@@ -35,7 +35,9 @@ public partial class RestoreProvider
             // Ensure ID is null to avoid errors
             task.Id = "";
 
-            var content = new StringContent(JsonSerializer.Serialize(task), Encoding.UTF8, "application/json");
+            // Null values are omitted, as Graph rejects an explicit null for the properties that
+            // cannot be null, such as the categories and the reminder switch
+            var content = new StringContent(JsonSerializer.Serialize(task, APIHelper.IgnoreNullJsonOptions), Encoding.UTF8, "application/json");
             return provider.PostGraphItemAsync<GraphTodoTask>(url, content, ct);
         }
 

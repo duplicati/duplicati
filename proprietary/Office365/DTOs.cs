@@ -236,6 +236,37 @@ internal sealed class GraphCreateMessageRequest
 
     [JsonPropertyName("bccRecipients")]
     public List<GraphRecipient>? BccRecipients { get; set; }
+
+    [JsonPropertyName("replyTo")]
+    public List<GraphRecipient>? ReplyTo { get; set; }
+
+    [JsonPropertyName("internetMessageId")]
+    public string? InternetMessageId { get; set; }
+
+    /// <summary>
+    /// MAPI properties that have no Graph property of their own. The message flags are among
+    /// them, and Graph only accepts those when the message is created.
+    /// </summary>
+    [JsonPropertyName("singleValueExtendedProperties")]
+    public List<GraphSingleValueExtendedProperty>? SingleValueExtendedProperties { get; set; }
+
+    /// <summary>
+    /// The attachments, when they are small enough to be sent with the message
+    /// </summary>
+    [JsonPropertyName("attachments")]
+    public List<GraphCreateAttachmentRequest>? Attachments { get; set; }
+}
+
+/// <summary>
+/// A MAPI property set through Graph, such as "Integer 0x0E07" for the message flags.
+/// </summary>
+internal sealed class GraphSingleValueExtendedProperty
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = "";
+
+    [JsonPropertyName("value")]
+    public string Value { get; set; } = "";
 }
 
 /// <summary>
@@ -372,6 +403,102 @@ internal sealed class GraphContact
 
     [JsonPropertyName("parentFolderId")]
     public string? ParentFolderId { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("middleName")]
+    public string? MiddleName { get; set; }
+
+    [JsonPropertyName("generation")]
+    public string? Generation { get; set; }
+
+    [JsonPropertyName("nickName")]
+    public string? NickName { get; set; }
+
+    [JsonPropertyName("initials")]
+    public string? Initials { get; set; }
+
+    [JsonPropertyName("fileAs")]
+    public string? FileAs { get; set; }
+
+    [JsonPropertyName("department")]
+    public string? Department { get; set; }
+
+    [JsonPropertyName("officeLocation")]
+    public string? OfficeLocation { get; set; }
+
+    [JsonPropertyName("profession")]
+    public string? Profession { get; set; }
+
+    [JsonPropertyName("manager")]
+    public string? Manager { get; set; }
+
+    [JsonPropertyName("assistantName")]
+    public string? AssistantName { get; set; }
+
+    [JsonPropertyName("spouseName")]
+    public string? SpouseName { get; set; }
+
+    [JsonPropertyName("children")]
+    public List<string>? Children { get; set; }
+
+    [JsonPropertyName("homePhones")]
+    public List<string>? HomePhones { get; set; }
+
+    [JsonPropertyName("imAddresses")]
+    public List<string>? ImAddresses { get; set; }
+
+    [JsonPropertyName("businessHomePage")]
+    public string? BusinessHomePage { get; set; }
+
+    [JsonPropertyName("businessAddress")]
+    public GraphPhysicalAddress? BusinessAddress { get; set; }
+
+    [JsonPropertyName("homeAddress")]
+    public GraphPhysicalAddress? HomeAddress { get; set; }
+
+    [JsonPropertyName("otherAddress")]
+    public GraphPhysicalAddress? OtherAddress { get; set; }
+
+    [JsonPropertyName("birthday")]
+    public DateTimeOffset? Birthday { get; set; }
+
+    [JsonPropertyName("personalNotes")]
+    public string? PersonalNotes { get; set; }
+
+    [JsonPropertyName("categories")]
+    public List<string>? Categories { get; set; }
+
+    [JsonPropertyName("yomiGivenName")]
+    public string? YomiGivenName { get; set; }
+
+    [JsonPropertyName("yomiSurname")]
+    public string? YomiSurname { get; set; }
+
+    [JsonPropertyName("yomiCompanyName")]
+    public string? YomiCompanyName { get; set; }
+}
+
+/// <summary>
+/// A postal address of a contact
+/// </summary>
+internal sealed class GraphPhysicalAddress
+{
+    [JsonPropertyName("street")]
+    public string? Street { get; set; }
+
+    [JsonPropertyName("city")]
+    public string? City { get; set; }
+
+    [JsonPropertyName("state")]
+    public string? State { get; set; }
+
+    [JsonPropertyName("countryOrRegion")]
+    public string? CountryOrRegion { get; set; }
+
+    [JsonPropertyName("postalCode")]
+    public string? PostalCode { get; set; }
 }
 
 internal sealed class GraphContactEmail
@@ -530,6 +657,21 @@ internal sealed class GraphTodoTask
 
     [JsonPropertyName("body")]
     public object? Body { get; set; }
+
+    [JsonPropertyName("startDateTime")]
+    public object? StartDateTime { get; set; }
+
+    [JsonPropertyName("isReminderOn")]
+    public bool? IsReminderOn { get; set; }
+
+    [JsonPropertyName("reminderDateTime")]
+    public object? ReminderDateTime { get; set; }
+
+    [JsonPropertyName("categories")]
+    public List<string>? Categories { get; set; }
+
+    [JsonPropertyName("recurrence")]
+    public object? Recurrence { get; set; }
 }
 
 internal sealed class GraphTodoChecklistItem
@@ -1305,6 +1447,27 @@ internal sealed class GraphEmailMessageMetadata
     // Only fields we want to round-trip for restore
     [JsonPropertyName("isRead")]
     public bool? IsRead { get; set; }
+
+    /// <summary>
+    /// Whether the message is a draft. Backups made before the flag was read do not have it.
+    /// </summary>
+    [JsonPropertyName("isDraft")]
+    public bool? IsDraft { get; set; }
+
+    [JsonPropertyName("internetMessageId")]
+    public string? InternetMessageId { get; set; }
+
+    [JsonPropertyName("receivedDateTime")]
+    public DateTimeOffset? ReceivedDateTime { get; set; }
+
+    [JsonPropertyName("sentDateTime")]
+    public DateTimeOffset? SentDateTime { get; set; }
+
+    [JsonPropertyName("from")]
+    public GraphRecipient? From { get; set; }
+
+    [JsonPropertyName("sender")]
+    public GraphRecipient? Sender { get; set; }
 
     [JsonPropertyName("importance")]
     public string? Importance { get; set; } // "low" | "normal" | "high"

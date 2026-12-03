@@ -144,7 +144,8 @@ internal class UserTypeSourceEntry(SourceProvider provider, string path, GraphUs
             yield break;
 
         // Don't introduce another level for the root folder, just enumerate its contents here
-        var p = new UserMailboxFolderSourceEntry(provider, user, this.Path, rootFolder, null);
+        var wellKnownFolderNames = await provider.UserEmailApi.GetWellKnownMailFolderNamesAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        var p = new UserMailboxFolderSourceEntry(provider, user, this.Path, rootFolder, null, wellKnownFolderNames);
         await foreach (var entry in p.Enumerate(cancellationToken).ConfigureAwait(false))
         {
             if (cancellationToken.IsCancellationRequested)

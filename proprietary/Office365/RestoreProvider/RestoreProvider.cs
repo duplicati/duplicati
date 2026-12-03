@@ -1546,6 +1546,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
             eventItem.Id = null!;
             eventItem.CreatedDateTime = null;
             eventItem.LastModifiedDateTime = null;
+            eventItem.OriginalStart = null;
 
             var created = await CalendarApi.CreateCalendarEventAsync(userId, calendarId, eventItem, cancel);
             await RestoreCalendarEventAttachments(userId, calendarId, created.Id, path, attachments, cancel);
@@ -1577,6 +1578,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
             eventItem.Id = null!;
             eventItem.CreatedDateTime = null;
             eventItem.LastModifiedDateTime = null;
+            eventItem.OriginalStart = null;
 
             var created = await CalendarApi.CreateCalendarEventAsync(userId, calendarId, eventItem, cancel);
             await RestoreCalendarEventAttachments(userId, calendarId, created.Id, path, attachments, cancel);

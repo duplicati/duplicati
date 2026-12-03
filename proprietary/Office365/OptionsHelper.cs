@@ -7,6 +7,7 @@ namespace Duplicati.Proprietary.Office365;
 internal static class OptionsHelper
 {
     internal const string ModuleKey = "office365";
+    internal const string PstModuleKey = "office365-pst";
     internal const string OFFICE_TENANT_OPTION = "office365-tenant-id";
     internal const string OFFICE_CLIENT_OPTION = "office365-client-id";
     internal const string OFFICE_SECRET_OPTION = "office365-client-secret";

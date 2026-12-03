@@ -92,6 +92,42 @@ partial class SourceProvider
         }
 
         /// <summary>
+        /// The well-known names of the mail folders that have a role in a mailbox. The folder
+        /// resource does not carry its well-known name in v1.0, so each is looked up by name.
+        /// </summary>
+        private static readonly string[] WELL_KNOWN_MAIL_FOLDERS = ["inbox", "drafts", "sentitems", "deleteditems", "outbox", "junkemail", "archive"];
+
+        /// <summary>
+        /// Finds the standard mail folders of a mailbox, which have a display name that follows
+        /// the language of the mailbox and so cannot be recognised by name
+        /// </summary>
+        /// <param name="userIdOrUpn">The user owning the mailbox</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The well-known name of each standard folder, by folder id</returns>
+        internal async Task<Dictionary<string, string>> GetWellKnownMailFolderNamesAsync(string userIdOrUpn, CancellationToken ct)
+        {
+            var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
+            var user = Uri.EscapeDataString(userIdOrUpn);
+            var result = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            foreach (var name in WELL_KNOWN_MAIL_FOLDERS)
+            {
+                try
+                {
+                    var folder = await provider.GetGraphItemAsync<GraphMailFolder>($"{baseUrl}/v1.0/users/{user}/mailFolders/{name}?$select=id", ct).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(folder.Id))
+                        result.TryAdd(folder.Id, name);
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.BadRequest)
+                {
+                    // The mailbox does not have this folder, such as an archive folder that was never made
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// Enumerates mail folders under a given folder. Use folderId = "msgfolderroot" to list top-level folders.
         /// For a full tree, call this recursively for each returned folder.
         /// </summary>
@@ -130,7 +166,7 @@ partial class SourceProvider
 
             // Mailbox-specific state that is NOT preserved in RFC822
             var select =
-                "id,parentFolderId,isRead,importance,categories,flag," +
+                "id,parentFolderId,isRead,isDraft,importance,categories,flag," +
                 "conversationId,conversationIndex,internetMessageId," +
                 "receivedDateTime,sentDateTime,createdDateTime,lastModifiedDateTime," +
                 "from,toRecipients,ccRecipients,bccRecipients,replyTo,sender,subject,hasAttachments";
@@ -902,27 +938,57 @@ partial class SourceProvider
             return provider.GetAllGraphItemsAsync<GraphEvent>(url, ct);
         }
 
-        internal Task<Stream> GetCalendarEventStreamAsync(
+        /// <summary>
+        /// The fields stored for an event
+        /// </summary>
+        private const string EVENT_CONTENT_SELECT =
+            "id,subject,createdDateTime,lastModifiedDateTime,start,end,isAllDay,isCancelled," +
+            "location,organizer,attendees,recurrence,seriesMasterId,type,iCalUId," +
+            "body,bodyPreview,importance,sensitivity,categories,showAs,responseStatus,onlineMeeting,webLink," +
+            "originalStart,originalStartTimeZone,originalEndTimeZone,isReminderOn,reminderMinutesBeforeStart," +
+            "isOrganizer,responseRequested";
+
+        /// <summary>
+        /// Reads an event as it is stored in the backup. The changed and the deleted occurrences
+        /// of a series are not events of the calendar, so for a series they are read with it:
+        /// the changed occurrences as <c>exceptionOccurrences</c> and the deleted ones as
+        /// <c>cancelledOccurrences</c>.
+        /// </summary>
+        /// <param name="userIdOrUpn">The user owning the calendar</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="eventId">The event</param>
+        /// <param name="isSeriesMaster">Whether the event is a recurring series</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The event</returns>
+        internal async Task<Stream> GetCalendarEventStreamAsync(
             string userIdOrUpn,
             string calendarId,
             string eventId,
+            bool isSeriesMaster,
             CancellationToken ct)
         {
             var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
             var user = Uri.EscapeDataString(userIdOrUpn);
             var cal = Uri.EscapeDataString(calendarId);
             var ev = Uri.EscapeDataString(eventId);
+            var url = $"{baseUrl}/v1.0/users/{user}/calendars/{cal}/events/{ev}";
 
-            var select =
-                "id,subject,createdDateTime,lastModifiedDateTime,start,end,isAllDay,isCancelled," +
-                "location,organizer,attendees,recurrence,seriesMasterId,type,iCalUId," +
-                "body,bodyPreview,importance,sensitivity,categories,showAs,responseStatus,onlineMeeting,webLink";
+            if (isSeriesMaster)
+            {
+                try
+                {
+                    return await provider.GetGraphItemAsStreamAsync(
+                        $"{url}?$select={Uri.EscapeDataString(EVENT_CONTENT_SELECT + ",cancelledOccurrences")}&$expand=exceptionOccurrences",
+                        "application/json", ct).ConfigureAwait(false);
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.BadRequest)
+                {
+                    // The service does not offer the occurrences of a series, so the series is stored without them
+                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "EventOccurrencesNotAvailable", ex, "The changed and deleted occurrences of the recurring event {0} of user {1} could not be read, so the series is stored without them", eventId, userIdOrUpn);
+                }
+            }
 
-            var url =
-                $"{baseUrl}/v1.0/users/{user}/calendars/{cal}/events/{ev}" +
-                $"?$select={Uri.EscapeDataString(select)}";
-
-            return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
+            return await provider.GetGraphItemAsStreamAsync($"{url}?$select={Uri.EscapeDataString(EVENT_CONTENT_SELECT)}", "application/json", ct).ConfigureAwait(false);
         }
 
         internal IAsyncEnumerable<GraphAttachment> ListCalendarEventAttachmentsAsync(

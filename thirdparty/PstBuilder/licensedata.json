@@ -1,0 +1,7 @@
+{
+    "name": "PST Builder",
+    "description": "A write-once exporter that builds Outlook data files (.pst) from mailbox backups. Duplicati uses its own fork of the original project at https://github.com/ml-ls/PST-Builder.",
+    "link": "https://github.com/duplicati/PST-Builder",
+    "license": "MIT",
+    "notes": ""
+}
