@@ -26,6 +26,8 @@ using Duplicati.Library.Utility.Options;
 using System.Runtime.CompilerServices;
 using Duplicati.StreamUtil;
 
+[assembly: InternalsVisibleTo("Duplicati.UnitTest")]
+
 namespace Duplicati.Library.Backend
 {
     // ReSharper disable once UnusedMember.Global
@@ -112,7 +114,7 @@ namespace Duplicati.Library.Backend
         /// <summary>
         /// The system IO abstraction used for file operations
         /// </summary>
-        private static readonly ISystemIO systemIO = SystemIO.IO_OS;
+        private readonly ISystemIO systemIO = SystemIO.IO_OS;
 
         /// <summary>
         /// Unused constructor for dynamic loading purposes
@@ -129,7 +131,19 @@ namespace Duplicati.Library.Backend
         /// <param name="url">The url to the remote file storage</param>
         /// <param name="options">The options for the file backend</param>
         public File(string url, Dictionary<string, string?> options)
+            : this(url, options, SystemIO.IO_OS)
         {
+        }
+
+        /// <summary>
+        /// Constructs a file backend that uses the given file system, so tests can stand in for a share that stops answering.
+        /// </summary>
+        /// <param name="url">The url to the remote file storage</param>
+        /// <param name="options">The options for the file backend</param>
+        /// <param name="systemIO">The file system to use</param>
+        internal File(string url, Dictionary<string, string?> options, ISystemIO systemIO)
+        {
+            this.systemIO = systemIO;
             var uri = new Utility.RelaxedUri(url);
             var path = uri.HostAndPath;
             var auth = AuthOptionsHelper.Parse(options, uri.Username, uri.Password);
@@ -270,17 +284,28 @@ namespace Duplicati.Library.Backend
         {
             PreAuthenticate();
 
-            if (!systemIO.DirectoryExists(m_path))
-                throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
-
             var res = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, _ =>
-                systemIO.EnumerateFileEntries(m_path)
-                    .Select(entry => new FileEntry(SanitizeFilename(entry.Name), entry.Size, entry.LastAccess, entry.LastModification, entry.IsFolder, entry.IsArchived))
-            ).ConfigureAwait(false);
+            {
+                if (!systemIO.DirectoryExists(m_path))
+                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
+
+                return ReadFolder(m_path);
+            }).ConfigureAwait(false);
 
             foreach (var entry in res)
                 yield return entry;
         }
+
+        /// <summary>
+        /// Reads all entries of a folder. The entries are read here rather than when they are returned,
+        /// so a share that stops answering is caught by the timeout around the call.
+        /// </summary>
+        /// <param name="folder">The folder to read</param>
+        /// <returns>The entries of the folder</returns>
+        private List<IFileEntry> ReadFolder(string folder)
+            => systemIO.EnumerateFileEntries(folder)
+                .Select(entry => (IFileEntry)new FileEntry(SanitizeFilename(entry.Name), entry.Size, entry.LastAccess, entry.LastModification, entry.IsFolder, entry.IsArchived))
+                .ToList();
 
         /// <summary>
         /// Resolves a relative sub-path (using '/' or the OS separator) against the
@@ -334,9 +359,6 @@ namespace Duplicati.Library.Backend
         {
             PreAuthenticate();
 
-            if (!systemIO.DirectoryExists(m_path))
-                throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
-
             // Resolve the folder to list: the backend root when path is null/empty,
             // otherwise the subfolder joined onto the backend root. ResolveContainedPath
             // constrains the result to remain within the backend root (rejecting ".."
@@ -344,13 +366,15 @@ namespace Duplicati.Library.Backend
             // list outside the configured destination.
             var listPath = ResolveContainedPath(path);
 
-            if (!systemIO.DirectoryExists(listPath))
-                throw new FolderMissingException(Strings.FileBackend.FolderMissingError(listPath));
-
             var res = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, _ =>
-                systemIO.EnumerateFileEntries(listPath)
-                    .Select(entry => new FileEntry(SanitizeFilename(entry.Name), entry.Size, entry.LastAccess, entry.LastModification, entry.IsFolder, entry.IsArchived))
-            ).ConfigureAwait(false);
+            {
+                if (!systemIO.DirectoryExists(m_path))
+                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
+                if (!systemIO.DirectoryExists(listPath))
+                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(listPath));
+
+                return ReadFolder(listPath);
+            }).ConfigureAwait(false);
 
             foreach (var entry in res)
                 yield return entry;
@@ -442,13 +466,35 @@ namespace Duplicati.Library.Backend
             }
         }
 
+        /// <summary>
+        /// Opens a remote file for reading within the read-write timeout. A share can stop answering
+        /// while the file is opened, which on a WebDAV drive is also when the file is downloaded.
+        /// </summary>
+        /// <param name="remotename">The remote filename</param>
+        /// <param name="cancelToken">The cancellation token</param>
+        /// <returns>The opened file</returns>
+        private async Task<Stream> OpenReadWithTimeoutAsync(string remotename, CancellationToken cancelToken)
+        {
+            var open = Task.Run(() => (Stream)systemIO.FileOpenRead(GetRemoteName(remotename)));
+            try
+            {
+                return await Utility.Utility.WithTimeout(m_timeouts.ReadWriteTimeout, cancelToken, _ => open).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+            {
+                // The open is left to finish on its own; close the file if it does
+                _ = open.ContinueWith(t => t.Result.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
+                throw;
+            }
+        }
+
         /// <inheritdoc />
         public async Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
         {
             try
             {
                 // FileOpenRead has flags System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read
-                using (var readstream = systemIO.FileOpenRead(GetRemoteName(remotename)))
+                using (var readstream = await OpenReadWithTimeoutAsync(remotename, cancelToken).ConfigureAwait(false))
                 using (var timeoutStream = readstream.ObserveReadTimeout(m_timeouts.ReadWriteTimeout, false, TimeoutMode.Call))
                     await Utility.Utility.CopyStreamAsync(timeoutStream, stream, true, cancelToken).ConfigureAwait(false);
             }
@@ -518,7 +564,7 @@ namespace Duplicati.Library.Backend
         /// <param name="source">The stored file</param>
         /// <param name="target">The file to replace with the link</param>
         /// <returns>True if the link was created; false if the caller should copy instead</returns>
-        private static bool TryCreateHardLink(string source, string target)
+        private bool TryCreateHardLink(string source, string target)
         {
             try
             {
