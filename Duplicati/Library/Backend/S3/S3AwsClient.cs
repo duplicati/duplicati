@@ -285,6 +285,10 @@ namespace Duplicati.Library.Backend
                 // critical for our usages.
                 // See: https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html
                 UseArnRegion = false,
+
+                // Do not add a checksum (CRC32) to requests that do not require one, as uploads already
+                // send Content-MD5, and Cloudflare R2 rejects a request with both
+                RequestChecksumCalculation = Amazon.Runtime.RequestChecksumCalculation.WHEN_REQUIRED,
             };
         }
 
@@ -392,9 +396,10 @@ namespace Duplicati.Library.Backend
                 BucketName = bucketName,
                 Key = keyName,
                 UseChunkEncoding = m_useChunkEncoding,
+                // Only Content-MD5: Cloudflare R2 rejects a request with Content-MD5 and an x-amz-checksum-*
+                // header ("You can only specify one non-default checksum at a time"), and Content-MD5 is the
+                // one that S3 compatible services check
                 MD5Digest = md5,
-                ChecksumAlgorithm = ChecksumAlgorithm.SHA256,
-                ChecksumSHA256 = sha256,
                 DisablePayloadSigning = m_disablePayloadSigning
             };
             objectAddRequest.Headers["Content-Length"] = contentLength.ToString();
