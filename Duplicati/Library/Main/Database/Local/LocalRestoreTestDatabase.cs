@@ -538,14 +538,13 @@ namespace Duplicati.Library.Main.Database.Local
                 SELECT COUNT(*)
                 FROM ""{table}"" ""T""
                 JOIN ""File"" ON ""File"".""ID"" = ""T"".""FileID""
-                WHERE SUBSTR(""File"".""Path"", 1, @PrefixLength) = @Prefix
+                WHERE SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
             ");
 
             while (filecount != foundfiles && maxpath.Length > 0)
             {
                 var mp = Util.AppendDirSeparator(maxpath, dirsep);
                 foundfiles = await cmd
-                    .SetParameterValue("@PrefixLength", Util.SqlLength(mp))
                     .SetParameterValue("@Prefix", mp)
                     .ExecuteScalarInt64Async(-1, token)
                     .ConfigureAwait(false);

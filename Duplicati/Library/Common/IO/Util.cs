@@ -150,24 +150,6 @@ namespace Duplicati.Library.Common.IO
         public static readonly string AltDirectorySeparatorString = Path.AltDirectorySeparatorChar.ToString();
 
         /// <summary>
-        /// Gets the length of a string in Unicode code points, which is what SQLite's
-        /// <c>SUBSTR</c> counts, rather than the UTF-16 units of <see cref="string.Length"/>.
-        /// </summary>
-        /// <param name="value">The string to measure</param>
-        /// <returns>The number of code points</returns>
-        public static int SqlLength(string value)
-        {
-            var count = 0;
-            for (var i = 0; i < value.Length; i++)
-            {
-                if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
-                    i++;
-                count++;
-            }
-            return count;
-        }
-
-        /// <summary>
         /// Appends the appropriate directory separator to paths, depending on OS.
         /// Does not append the separator if the path already ends with it.
         /// </summary>
