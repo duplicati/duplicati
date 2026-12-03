@@ -725,6 +725,32 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Writes an error about a schedule to the server log, once for each backup the schedule runs,
+        /// as the log records the ID of a backup, and the ID of a schedule is not one
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="message">The message</param>
+        /// <param name="ex">The exception</param>
+        private void LogScheduleError(ISchedule schedule, string message, Exception ex)
+        {
+            long[] backupIds;
+            try
+            {
+                backupIds = m_dataConnection.GetBackupIDsForTags(schedule.Tags);
+            }
+            catch
+            {
+                backupIds = [];
+            }
+
+            if (backupIds.Length == 0)
+                m_dataConnection.LogError(null, message, ex);
+
+            foreach (var id in backupIds)
+                m_dataConnection.LogError(id.ToString(), message, ex);
+        }
+
+        /// <summary>
         /// The actual scheduling procedure
         /// </summary>
         private void Runner()
@@ -784,8 +810,7 @@ namespace Duplicati.Server
                         }
                         catch (Exception ex)
                         {
-                            m_dataConnection.LogError(sc.ID.ToString(), "Scheduler failed to find next date",
-                                ex);
+                            LogScheduleError(sc, "Scheduler failed to find next date", ex);
                         }
 
                         //If time is exceeded, run it now
@@ -834,8 +859,7 @@ namespace Duplicati.Server
                             }
                             catch (Exception ex)
                             {
-                                m_dataConnection.LogError(sc.ID.ToString(),
-                                    "Scheduler failed to find next date", ex);
+                                LogScheduleError(sc, "Scheduler failed to find next date", ex);
                                 continue;
                             }
 
