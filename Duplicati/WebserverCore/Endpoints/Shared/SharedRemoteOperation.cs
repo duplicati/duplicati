@@ -179,21 +179,37 @@ public class SharedRemoteOperation
     private static string UnmaskUrl(Connection connection, string maskedurl, string? backupId, long connectionStringId, string? prefix)
     {
         var backup = !string.IsNullOrWhiteSpace(backupId) ? connection.GetBackup(backupId) : null;
-        var previousUrl = backup?.TargetURL;
 
-        if (string.IsNullOrWhiteSpace(previousUrl) && connectionStringId > 0)
-            previousUrl = connection.GetConnectionString(connectionStringId)?.BaseUrl;
-
+        // The stored URLs that the masked values may come from, as a priority list.
+        // The masked URL can be any of the destinations of the backup, and the values are only
+        // copied from a stored URL with the same destination as the masked URL.
+        var previousUrls = new List<string>();
         if (!string.IsNullOrWhiteSpace(prefix) && backup?.Sources != null)
         {
-            previousUrl = backup.Sources?.FirstOrDefault(s => s.StartsWith(prefix + '|', StringComparison.Ordinal));
-            if (!string.IsNullOrWhiteSpace(previousUrl))
-                previousUrl = previousUrl.Split('|', 2).LastOrDefault();
+            // A remote source only gets its values from the source with the same prefix
+            var source = backup.Sources.FirstOrDefault(s => s.StartsWith(prefix + '|', StringComparison.Ordinal));
+            var sourceUrl = source?.Split('|', 2).LastOrDefault();
+            if (!string.IsNullOrWhiteSpace(sourceUrl))
+                previousUrls.Add(sourceUrl);
+        }
+        else
+        {
+            // The connection string is first, as the request names it as the place the URL comes from
+            var connectionStringUrl = connectionStringId > 0 ? connection.GetConnectionString(connectionStringId)?.BaseUrl : null;
+            if (!string.IsNullOrWhiteSpace(connectionStringUrl))
+                previousUrls.Add(connectionStringUrl);
+
+            if (!string.IsNullOrWhiteSpace(backup?.TargetURL))
+                previousUrls.Add(backup.TargetURL);
+
+            foreach (var target in backup?.AdditionalTargetURLs ?? [])
+                if (!string.IsNullOrWhiteSpace(target?.TargetUrl))
+                    previousUrls.Add(target.TargetUrl);
         }
 
-        var unmasked = string.IsNullOrWhiteSpace(previousUrl)
+        var unmasked = previousUrls.Count == 0
             ? maskedurl
-            : QuerystringMasking.Unmask(maskedurl, previousUrl);
+            : QuerystringMasking.Unmask(maskedurl, previousUrls);
 
         if (Connection.UrlContainsPasswordPlaceholder(unmasked))
             throw new ArgumentException("Unmasked URL contains password placeholder");

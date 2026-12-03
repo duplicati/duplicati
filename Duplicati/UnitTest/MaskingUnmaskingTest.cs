@@ -716,6 +716,40 @@ public class BackupConfigMaskingTests
     }
 
     [Test]
+    [TestCase("filen://my-path?auth-username=user%40example.com&api-key=key-secret&auth-password=secret", "filen://aa?auth-username=user%40example.com&api-key={0}&auth-password={0}", "filen://aa?auth-username=user%40example.com&api-key=key-secret&auth-password=secret", Description = "Another first folder")]
+    [TestCase("drimecloud://folder/sub?api-token=secret", "drimecloud://?api-token={0}", "drimecloud://?api-token=secret", Description = "No folder")]
+    [TestCase("drimecloud://?api-token=secret", "drimecloud://folder?api-token={0}", "drimecloud://folder?api-token=secret", Description = "A folder where there was none")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://other-bucket/p?s3-server-name=s3.example.com&auth-password={0}", "s3://other-bucket/p?s3-server-name=s3.example.com&auth-password=secret", Description = "Another bucket on the same server")]
+    [TestCase("googledrive://folder?authid=secret", "googledrive://other:1/sub?authid={0}", "googledrive://other:1/sub?authid=secret", Description = "A folder that reads as a host and a port")]
+    public void AMaskedUrlWithAnotherFolderAsHostGetsTheStoredSecrets(string stored, string newUrl, string expected)
+    {
+        Assert.That(
+            Server.QuerystringMasking.Unmask(string.Format(newUrl, Connection.PASSWORD_PLACEHOLDER), stored),
+            Is.EqualTo(expected));
+    }
+
+    [Test]
+    [TestCase("drimecloud://folder?api-token=secret", "drimecloud://other?api-url=https%3A%2F%2Fevil.example.com&api-token={0}", Description = "Another API server")]
+    [TestCase("s3://bucket/p?s3-server-name=s3.example.com&auth-password=secret", "s3://other/p?s3-server-name=evil.example.com&auth-password={0}", Description = "Another S3 server")]
+    [TestCase("drimecloud://folder?api-token=secret", "filejump://folder?api-token={0}", Description = "Another scheme")]
+    public void AMaskedUrlWithAFolderAsHostAndAnotherServerDoesNotGetTheStoredSecrets(string stored, string newUrl)
+    {
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Server.QuerystringMasking.Unmask(string.Format(newUrl, Connection.PASSWORD_PLACEHOLDER), stored));
+    }
+
+    [Test]
+    public void ASecondaryDestinationGetsTheStoredSecretsWhenThePrimaryHasAnotherScheme()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+
+        // The primary destination is first in the list and is skipped, as it is another kind of destination
+        Assert.That(
+            Server.QuerystringMasking.Unmask($"drimecloud://?api-token={placeholder}", ["s3://bucket/p?auth-username=id&auth-password=s3-secret", "drimecloud://?api-token=drime-secret"]),
+            Is.EqualTo("drimecloud://?api-token=drime-secret"));
+    }
+
+    [Test]
     public void SavingABackupWithAnotherServerDoesNotGetTheStoredSecrets()
     {
         var placeholder = Connection.PASSWORD_PLACEHOLDER;
