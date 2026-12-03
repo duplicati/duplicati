@@ -31,4 +31,21 @@ internal class OpenStackWebHelper(OpenStackStorage parent, HttpClient httpClient
         request.Headers.Add("X-Auth-Token", parent.GetAccessToken(CancellationToken.None).Await());
         return request;
     }
+
+    /// <summary>
+    /// Reads one page of a container listing. The Object Storage API answers
+    /// 204 No Content with an empty body when there are no more objects,
+    /// for example after the last page when paging with a marker.
+    /// </summary>
+    /// <param name="req">The listing request</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The entries of the page, empty when the listing is done</returns>
+    public async Task<OpenStackStorageItem[]> ReadListingPageAsync(HttpRequestMessage req, CancellationToken cancellationToken)
+    {
+        using var resp = await GetResponseAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        if (resp.StatusCode == System.Net.HttpStatusCode.NoContent)
+            return [];
+
+        return await ReadJsonResponseAsync<OpenStackStorageItem[]>(resp, cancellationToken).ConfigureAwait(false);
+    }
 }
