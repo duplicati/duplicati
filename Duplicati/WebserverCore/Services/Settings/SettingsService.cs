@@ -124,6 +124,10 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
         if (values.TryGetValue(Server.Database.ServerSettings.CONST.REDUCED_REPORTING, out var reducedReportingValue))
             EnsureReducedReportingCanBeSet(reducedReportingValue?.ToString());
 
+        var pauseScheduleKey = values.Keys.FirstOrDefault(x => string.Equals(x, Server.Database.ServerSettings.CONST.PAUSE_SCHEDULE, StringComparison.OrdinalIgnoreCase));
+        if (pauseScheduleKey != null)
+            EnsurePauseScheduleIsValid(values[pauseScheduleKey]?.ToString());
+
         // Split into server settings and global settings
         var serversettings = values.Where(x => !string.IsNullOrWhiteSpace(x.Key) && !x.Key.StartsWith("--", StringComparison.Ordinal))
             .ToDictionary(x => x.Key, x => x.Value?.ToString());
@@ -186,6 +190,9 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
         if (string.Equals(key, Server.Database.ServerSettings.CONST.REDUCED_REPORTING, StringComparison.OrdinalIgnoreCase))
             EnsureReducedReportingCanBeSet(value);
 
+        if (string.Equals(key, Server.Database.ServerSettings.CONST.PAUSE_SCHEDULE, StringComparison.OrdinalIgnoreCase))
+            EnsurePauseScheduleIsValid(value);
+
         if (key.StartsWith("--", StringComparison.Ordinal))
         {
             var settings = connection.Settings.ToList();
@@ -205,6 +212,22 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
                 { key,  value }
             };
             connection.ApplicationSettings.UpdateSettings(dict, false);
+        }
+    }
+
+    /// <summary>
+    /// Rejects a pause schedule that cannot be read, so that it is not stored and then ignored
+    /// </summary>
+    /// <param name="value">The schedule</param>
+    private static void EnsurePauseScheduleIsValid(string? value)
+    {
+        try
+        {
+            Server.LiveControls.ParsePauseSchedule(value);
+        }
+        catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+        {
+            throw new BadRequestException($"The pause schedule is not valid: {ex.Message}");
         }
     }
 

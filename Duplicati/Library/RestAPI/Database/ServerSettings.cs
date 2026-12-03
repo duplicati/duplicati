@@ -55,6 +55,7 @@ namespace Duplicati.Server.Database
         public static class CONST
         {
             public const string STARTUP_DELAY = "startup-delay";
+            public const string PAUSE_SCHEDULE = "pause-schedule";
             public const string DOWNLOAD_SPEED_LIMIT = "max-download-speed";
             public const string UPLOAD_SPEED_LIMIT = "max-upload-speed";
             [GuardedInput]
@@ -246,6 +247,16 @@ namespace Duplicati.Server.Database
                 return settings[CONST.STARTUP_DELAY];
             }
             set => SetAndSaveSetting(CONST.STARTUP_DELAY, value);
+        }
+
+        /// <summary>
+        /// The windows the server pauses in, separated with semicolons, such as
+        /// <c>Mon-Fri 08:00-18:00;Sat,Sun 10:00-12:00</c>, or null for none
+        /// </summary>
+        public string? PauseSchedule
+        {
+            get => settings[CONST.PAUSE_SCHEDULE];
+            set => SetAndSaveSetting(CONST.PAUSE_SCHEDULE, value);
         }
 
         public DateTime? PausedUntil

@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.Main
 {
@@ -43,16 +44,9 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// One window of a schedule
         /// </summary>
-        /// <param name="Days">The days the window starts on, or null for every day</param>
-        /// <param name="Start">The time of day the window starts</param>
-        /// <param name="End">The time of day the window ends, before the start if it runs past midnight</param>
+        /// <param name="When">The days and times of the window</param>
         /// <param name="Limit">The limit in bytes per second, or 0 for none</param>
-        private sealed record Window(IReadOnlySet<DayOfWeek>? Days, TimeSpan Start, TimeSpan End, long Limit);
-
-        /// <summary>
-        /// The names of the days, as they are written in a schedule
-        /// </summary>
-        private static readonly string[] DayNames = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+        private sealed record Window(TimeWindow When, long Limit);
 
         /// <summary>
         /// The windows of the schedule
@@ -105,87 +99,7 @@ namespace Duplicati.Library.Main
             if (limit < 0)
                 throw new FormatException("The size cannot be negative");
 
-            var when = text[..eq].Trim();
-            IReadOnlySet<DayOfWeek>? days = null;
-            var space = when.LastIndexOf(' ');
-            if (space > 0)
-            {
-                days = ParseDays(when[..space].Trim());
-                when = when[(space + 1)..];
-            }
-
-            var times = when.Split('-');
-            if (times.Length != 2)
-                throw new FormatException("The times are written as \"HH:mm-HH:mm\"");
-
-            var start = ParseTime(times[0]);
-            var end = ParseTime(times[1]);
-            if (start == end)
-                throw new FormatException("A window cannot start and end at the same time");
-
-            return new Window(days, start, end, limit);
-        }
-
-        /// <summary>
-        /// Reads a time of day, such as <c>08:00</c>
-        /// </summary>
-        /// <param name="text">The time</param>
-        /// <returns>The time of day</returns>
-        private static TimeSpan ParseTime(string text)
-        {
-            var t = TimeSpan.ParseExact(text.Trim(), ["h\\:mm", "hh\\:mm"], CultureInfo.InvariantCulture);
-            if (t < TimeSpan.Zero || t >= TimeSpan.FromDays(1))
-                throw new FormatException($"\"{text}\" is not a time of day");
-            return t;
-        }
-
-        /// <summary>
-        /// Reads the days, such as <c>Mon-Fri</c> or <c>Sat,Sun</c>
-        /// </summary>
-        /// <param name="text">The days</param>
-        /// <returns>The days</returns>
-        private static IReadOnlySet<DayOfWeek> ParseDays(string text)
-        {
-            var days = new HashSet<DayOfWeek>();
-            foreach (var item in text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                var range = item.Split('-');
-                if (range.Length == 1)
-                {
-                    days.Add(ParseDay(range[0]));
-                }
-                else if (range.Length == 2)
-                {
-                    // A range can wrap around the end of the week, such as Fri-Mon
-                    var first = (int)ParseDay(range[0]);
-                    var last = (int)ParseDay(range[1]);
-                    for (var d = first; ; d = (d + 1) % 7)
-                    {
-                        days.Add((DayOfWeek)d);
-                        if (d == last)
-                            break;
-                    }
-                }
-                else
-                {
-                    throw new FormatException($"\"{item}\" is not a day or a range of days");
-                }
-            }
-            return days;
-        }
-
-        /// <summary>
-        /// Reads the name of a day, such as <c>Mon</c>
-        /// </summary>
-        /// <param name="text">The name</param>
-        /// <returns>The day</returns>
-        private static DayOfWeek ParseDay(string text)
-        {
-            var name = text.Trim().ToLowerInvariant();
-            var index = Array.FindIndex(DayNames, x => name.Length >= 3 && x == name[..3]);
-            if (index < 0)
-                throw new FormatException($"\"{text}\" is not a day; use Mon, Tue, Wed, Thu, Fri, Sat or Sun");
-            return (DayOfWeek)index;
+            return new Window(TimeWindow.Parse(text[..eq]), limit);
         }
 
         /// <summary>
@@ -195,29 +109,12 @@ namespace Duplicati.Library.Main
         /// <returns>The lowest limit of the windows that hold the time, or 0 if none limits it</returns>
         public long LimitAt(DateTime localTime)
         {
-            var time = localTime.TimeOfDay;
             var limit = 0L;
             foreach (var w in m_windows)
-            {
-                bool holds;
-                if (w.Start < w.End)
-                    holds = time >= w.Start && time < w.End && StartsOn(w, localTime.DayOfWeek);
-                else
-                    // Past midnight, the window started the day before
-                    holds = (time >= w.Start && StartsOn(w, localTime.DayOfWeek))
-                        || (time < w.End && StartsOn(w, localTime.AddDays(-1).DayOfWeek));
-
-                if (holds)
+                if (w.When.Holds(localTime))
                     limit = Combine(limit, w.Limit);
-            }
             return limit;
         }
-
-        /// <summary>
-        /// Tells whether a window starts on a day
-        /// </summary>
-        private static bool StartsOn(Window w, DayOfWeek day)
-            => w.Days == null || w.Days.Contains(day);
 
         /// <summary>
         /// Combines two limits, where 0 is no limit, into the lower one

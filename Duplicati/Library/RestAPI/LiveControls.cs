@@ -20,9 +20,12 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Duplicati.Library.Interface;
 using Duplicati.Library.IO;
 using Duplicati.Library.Snapshots;
+using Duplicati.Library.Utility;
 using Duplicati.Server.Database;
 
 namespace Duplicati.Server
@@ -156,6 +159,27 @@ namespace Duplicati.Server
         private PowerModeProvider m_currentPowerModeProvider = PowerModeProvider.None;
 
         /// <summary>
+        /// How often the pause schedule is checked
+        /// </summary>
+        private static readonly TimeSpan PauseScheduleInterval = TimeSpan.FromSeconds(30);
+
+        /// <summary>
+        /// The timer that checks the pause schedule
+        /// </summary>
+        private System.Threading.Timer m_pauseScheduleTimer;
+
+        /// <summary>
+        /// The end of the pause schedule window that paused the server, or null when no window has
+        /// started since the last one ended
+        /// </summary>
+        private DateTime? m_pauseScheduleEnd;
+
+        /// <summary>
+        /// The pause schedule that was last reported as not valid, so that it is reported once
+        /// </summary>
+        private string m_reportedPauseSchedule;
+
+        /// <summary>
         /// Constructs a new instance of the LiveControl
         /// </summary>
         /// <param name="connection">The connection to use</param>
@@ -224,6 +248,92 @@ namespace Duplicati.Server
             }
 
             UpdatePowerModeProvider();
+            m_pauseScheduleTimer = new System.Threading.Timer(_ => CheckPauseSchedule(), null, TimeSpan.FromSeconds(1), PauseScheduleInterval);
+        }
+
+        /// <summary>
+        /// Reads a pause schedule, windows separated with semicolons, such as
+        /// <c>Mon-Fri 08:00-18:00;Sat,Sun 10:00-12:00</c>
+        /// </summary>
+        /// <param name="text">The schedule, or null or empty for none</param>
+        /// <returns>The windows</returns>
+        /// <exception cref="FormatException">The text is not a schedule</exception>
+        public static IReadOnlyList<TimeWindow> ParsePauseSchedule(string text)
+            => (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(TimeWindow.Parse)
+                .ToList();
+
+        /// <summary>
+        /// Checks the pause schedule from the timer
+        /// </summary>
+        private void CheckPauseSchedule()
+        {
+            try
+            {
+                ApplyPauseSchedule(DateTime.UtcNow);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "PauseScheduleError", ex, "Failed to check the pause schedule: {0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Pauses the server when a window of the pause schedule starts, until the window ends.
+        /// A resume inside the window lasts until the next window starts, and a pause that lasts
+        /// longer than the window is kept.
+        /// </summary>
+        /// <param name="utcNow">The time now</param>
+        /// <returns>True if the server was paused</returns>
+        public bool ApplyPauseSchedule(DateTime utcNow)
+        {
+            var settings = m_connection.ApplicationSettings;
+            var text = settings.PauseSchedule;
+            IReadOnlyList<TimeWindow> windows;
+            try
+            {
+                windows = ParsePauseSchedule(text);
+            }
+            catch (Exception ex) when (ex is FormatException || ex is OverflowException)
+            {
+                if (m_reportedPauseSchedule != text)
+                {
+                    m_reportedPauseSchedule = text;
+                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "InvalidPauseSchedule", ex, "The pause schedule \"{0}\" is not valid and is not used: {1}", text, ex.Message);
+                }
+                return false;
+            }
+
+            lock (m_lock)
+            {
+                // The window that started last is still on, whether or not the server was resumed in it
+                if (m_pauseScheduleEnd != null && utcNow < m_pauseScheduleEnd.Value)
+                    return false;
+                m_pauseScheduleEnd = null;
+                if (windows.Count == 0)
+                    return false;
+
+                var timezone = settings.Timezone;
+                var localNow = DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utcNow, DateTimeKind.Utc), timezone), DateTimeKind.Unspecified);
+                var localEnd = TimeWindow.EndOfWindows(windows, localNow);
+                if (localEnd == null)
+                    return false;
+
+                // The end can fall in the hour that is skipped when the clocks go forward
+                var end = localEnd.Value;
+                if (timezone.IsInvalidTime(end))
+                    end = end.AddHours(1);
+                var endUtc = TimeZoneInfo.ConvertTimeToUtc(end, timezone);
+                m_pauseScheduleEnd = endUtc;
+
+                // A pause that lasts longer is kept; the times left are compared, as the time now is given
+                if (m_state == LiveControlState.Paused && (m_pausedForSuspend || m_waitTimeExpiration.Ticks == 0 || m_waitTimeExpiration - DateTime.UtcNow >= endUtc - utcNow))
+                    return false;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG, "PauseScheduleStarted", "Pausing until {0} by the pause schedule", end);
+                Pause(endUtc - utcNow, m_state == LiveControlState.Paused && m_transfersPaused);
+                return true;
+            }
         }
 
         /// <summary>
@@ -263,7 +373,14 @@ namespace Duplicati.Server
         private void m_waitTimer_Tick(object sender)
         {
             lock (m_lock)
-                Resume();
+            {
+                // The timer waits at most a day, so a longer pause sets it again
+                var left = m_waitTimeExpiration - DateTime.UtcNow;
+                if (m_state == LiveControlState.Paused && m_waitTimeExpiration.Ticks != 0 && left > TimeSpan.FromSeconds(1))
+                    m_waitTimer.Change(ClampMilliseconds(left), System.Threading.Timeout.Infinite);
+                else
+                    Resume();
+            }
         }
 
         /// <summary>
