@@ -222,12 +222,46 @@ public static class QuerystringMasking
     };
 
     /// <summary>
+    /// The schemes of the backends that connect to a fixed service, or to a server selected by one of the
+    /// <see cref="DestinationOptions"/>, and read the host of the URL as the first folder, the bucket or the container.
+    /// For these schemes the host and the port can change without the credentials being sent to another server.
+    /// A scheme that is not listed here has its host and port compared, so only add a backend
+    /// after checking that it never connects to the host of its URL.
+    /// </summary>
+    private static readonly IReadOnlySet<string> SchemesWithHostAsPath = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        // The host is the first folder of the path
+        "aliyunoss",
+        "box",
+        "cos",
+        "drimecloud",
+        "dropbox",
+        "filejump",
+        "filen",
+        "googledrive",
+        "internxt",
+        "jottacloud",
+        "mega",
+        "msgroup",
+        "onedrivev2",
+        "sharepoint",
+        // The host is the bucket or the container
+        "azure",
+        "b2",
+        "e2",
+        "gcs",
+        "openstack",
+        "s3",
+    };
+
+    /// <summary>
     /// Checks if two URLs have the same destination, meaning that credentials used with one URL
     /// are sent to the same place when they are used with the other URL.
     /// </summary>
     /// <param name="url">The first URL.</param>
     /// <param name="otherUrl">The second URL.</param>
-    /// <returns><c>true</c> if the scheme, the host, the port and the options that select a server are the same; <c>false</c> otherwise.</returns>
+    /// <returns><c>true</c> if the scheme, the host, the port and the options that select a server are the same; <c>false</c> otherwise.
+    /// The host and the port are not compared for the <see cref="SchemesWithHostAsPath"/>.</returns>
     public static bool IsSameDestination(string url, string otherUrl)
     {
         var uri = new Library.Utility.RelaxedUri(url);
@@ -235,10 +269,13 @@ public static class QuerystringMasking
 
         if (!string.Equals(uri.Scheme, otherUri.Scheme, StringComparison.OrdinalIgnoreCase))
             return false;
-        if (!string.Equals(uri.Host ?? "", otherUri.Host ?? "", StringComparison.OrdinalIgnoreCase))
-            return false;
-        if (uri.Port != otherUri.Port)
-            return false;
+        if (!SchemesWithHostAsPath.Contains(uri.Scheme ?? ""))
+        {
+            if (!string.Equals(uri.Host ?? "", otherUri.Host ?? "", StringComparison.OrdinalIgnoreCase))
+                return false;
+            if (uri.Port != otherUri.Port)
+                return false;
+        }
 
         return GetDestinationOptions(url).SequenceEqual(GetDestinationOptions(otherUrl), StringComparer.Ordinal);
     }
