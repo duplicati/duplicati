@@ -59,8 +59,7 @@ public abstract class FileArchiveTarBased : ICompression
     private readonly ArchiveMode m_mode;
     private readonly Stream? m_inputStream;
     private readonly Stream? m_outputStream;
-    private readonly string? m_tempFilePath;
-    private FileStream? m_tempFileStream;
+    private Stream? m_tempFileStream;
     private readonly int m_compressionLevel;
     private readonly Dictionary<string, FileEntry> m_entries;
 
@@ -150,8 +149,9 @@ public abstract class FileArchiveTarBased : ICompression
             if (!m_inputStream.CanRead)
                 throw new ArgumentException("Stream must be readable", nameof(stream));
 
-            m_tempFilePath = Path.GetTempFileName();
-            m_tempFileStream = new FileStream(m_tempFilePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, 64 * 1024, FileOptions.DeleteOnClose);
+            // A temporary file as the others: in the temporary folder of Duplicati, only readable by the
+            // current user, and deleted when the archive is disposed
+            m_tempFileStream = Utility.TempFileStream.Create();
 
             DecompressToTempFile();
 
@@ -343,11 +343,6 @@ public abstract class FileArchiveTarBased : ICompression
         finally
         {
             m_tempFileStream?.Dispose();
-
-            if (m_tempFilePath != null && File.Exists(m_tempFilePath))
-            {
-                try { File.Delete(m_tempFilePath); } catch { }
-            }
 
             m_disposed = true;
         }
