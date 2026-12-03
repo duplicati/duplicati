@@ -247,6 +247,7 @@ public class RemoteControlRestoreTestCommandTests
         public IList<Tuple<long, string?>> GetQueueWithIds() => Tasks.Select(x => new Tuple<long, string?>(x.TaskID, x.BackupID)).ToList();
         public void CancelCurrentTaskLockWait(long taskID) { }
         public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync() => Task.FromResult<IList<IQueuedTask>>([]);
+        public Task<bool> RemoveWaitingTaskAsync(long taskId) => Task.FromResult(false);
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => throw new NotSupportedException();
     }
 }

@@ -89,4 +89,52 @@ public partial class ServerApiIntegrationTests
             }
         }).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// Stopping a task that waits in the queue removes only that task: it is reported as finished
+    /// at once and never runs, and the other waiting task runs when the queue goes on (issue #3710)
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task StoppingAWaitingTaskRemovesItFromTheQueue_Async()
+    {
+        File.WriteAllText(Path.Combine(this.DATAFOLDER, "sample.txt"), "Stop one sample");
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(Duplicati.WebserverCore.Services.SystemInfoProvider.RemoveWaitingTaskExtension),
+                "A client should be able to tell that the server removes a waiting task that is stopped");
+
+            var first = await CreateBackupAsync(httpClient, "integration-passphrase", $"Stop one first {Guid.NewGuid():N}", Path.Combine(this.TARGETFOLDER, "one")).ConfigureAwait(false);
+            var second = await CreateBackupAsync(httpClient, "integration-passphrase", $"Stop one second {Guid.NewGuid():N}", Path.Combine(this.TARGETFOLDER, "two")).ConfigureAwait(false);
+
+            // A paused server keeps the runs in the queue
+            (await httpClient.PostAsync("/api/v1/serverstate/pause", null).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            var taskIds = new List<long>();
+            foreach (var id in new[] { first, second })
+            {
+                var response = await httpClient.PostAsync($"/api/v1/backup/{id}/run", null).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                taskIds.Add((await response.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false))!.ID);
+            }
+
+            var stop = await httpClient.PostAsync($"/api/v1/task/{taskIds[0]}/stop", null).ConfigureAwait(false);
+            Assert.That(stop.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var left = await httpClient.GetFromJsonAsync<List<GetTaskStateDto>>("/api/v1/tasks", JsonOptions).ConfigureAwait(false);
+            Assert.That(left!.Select(x => x.ID), Is.EqualTo(new[] { taskIds[1] }), "Only the stopped task should leave the queue");
+            var state = await GetTaskStateAsync(httpClient, taskIds[0]).ConfigureAwait(false);
+            Assert.That(state.Status, Is.EqualTo("Completed"), "A removed task should be reported as finished, so a client waiting for it goes on");
+            Assert.That(state.TaskStarted, Is.Null, "A removed task never started");
+            Assert.That(state.TaskFinished, Is.Not.Null);
+
+            // When the queue goes on, only the other task runs
+            (await httpClient.PostAsync("/api/v1/serverstate/resume", null).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            await WaitForTaskCompletionAsync(httpClient, taskIds[1]).ConfigureAwait(false);
+            var firstLog = await httpClient.GetFromJsonAsync<List<Dictionary<string, JsonElement>>>($"/api/v1/backup/{first}/log", JsonOptions).ConfigureAwait(false);
+            Assert.That(firstLog, Is.Empty, "The stopped backup should not have run");
+            var secondLog = await httpClient.GetFromJsonAsync<List<Dictionary<string, JsonElement>>>($"/api/v1/backup/{second}/log", JsonOptions).ConfigureAwait(false);
+            Assert.That(secondLog, Is.Not.Empty, "The other backup should have run");
+        }).ConfigureAwait(false);
+    }
 }
