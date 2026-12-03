@@ -62,11 +62,11 @@ namespace Duplicati.Server
         /// <summary>The commandline argument name for Windows event log level.</summary>
         private const string WINDOWS_EVENTLOG_LEVEL_OPTION = "windows-eventlog-level";
         /// <summary>The commandline argument name for the syslog target.</summary>
-        internal const string SYSLOG_OPTION = "log-syslog";
+        public const string SYSLOG_OPTION = "log-syslog";
         /// <summary>The commandline argument name for the syslog log level.</summary>
-        internal const string SYSLOG_LEVEL_OPTION = "log-syslog-level";
+        public const string SYSLOG_LEVEL_OPTION = "log-syslog-level";
         /// <summary>The commandline argument name for the syslog facility.</summary>
-        internal const string SYSLOG_FACILITY_OPTION = "log-syslog-facility";
+        public const string SYSLOG_FACILITY_OPTION = "log-syslog-facility";
         /// <summary>The commandline argument name for disabling database encryption.</summary>
         private const string DISABLE_DB_ENCRYPTION_OPTION = "disable-db-encryption";
         /// <summary>The commandline argument name for disabling the default secret provider.</summary>
