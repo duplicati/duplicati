@@ -157,6 +157,12 @@ public class DuplicatiWebserver
             CommandLineArgument.ArgumentType.Boolean,
             Server.Strings.Program.RunWhenDestinationConnectedShort,
             Server.Strings.Program.RunWhenDestinationConnectedLong,
+            "false"),
+        new CommandLineArgument(
+            Server.Scheduler.POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION,
+            CommandLineArgument.ArgumentType.Boolean,
+            Server.Strings.Program.PostponeUntilDestinationConnectedShort,
+            Server.Strings.Program.PostponeUntilDestinationConnectedLong,
             "false")
     ];
 

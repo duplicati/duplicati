@@ -72,6 +72,12 @@ namespace Duplicati.Server
         public const string RUN_WHEN_DESTINATION_CONNECTED_OPTION = "run-when-destination-connected";
 
         /// <summary>
+        /// The server-only option that postpones a scheduled run while the local folder the backup writes to
+        /// is not available, instead of letting the run fail, and runs it once the folder is available
+        /// </summary>
+        public const string POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION = "postpone-until-destination-connected";
+
+        /// <summary>
         /// How often the destinations of the backups that run when they are connected are checked
         /// </summary>
         internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
@@ -87,6 +93,7 @@ namespace Duplicati.Server
             options.Remove(RUN_SKIPPED_ON_AC_POWER_OPTION);
             options.Remove(SKIP_MISSED_SCHEDULED_BACKUPS_OPTION);
             options.Remove(RUN_WHEN_DESTINATION_CONNECTED_OPTION);
+            options.Remove(POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION);
         }
 
         /// <summary>
@@ -158,6 +165,12 @@ namespace Duplicati.Server
         /// Only used by the scheduler thread.
         /// </summary>
         private readonly Dictionary<string, bool> m_destinationAvailable = new Dictionary<string, bool>();
+
+        /// <summary>
+        /// The IDs of the backups whose scheduled run was postponed because their destination was not
+        /// available, and that run once it is. Only used by the scheduler thread.
+        /// </summary>
+        private readonly HashSet<string> m_postponedUntilConnected = new HashSet<string>();
 
         /// <summary>
         /// When the destinations are checked next. Only used by the scheduler thread.
@@ -472,12 +485,12 @@ namespace Duplicati.Server
         /// <summary>
         /// Creates the task that runs a backup, unless the backup must not be queued now:
         /// it is already queued or running, it is disabled, it does not run on battery power, or,
-        /// for a scheduled run, it was missed or its last run finished too recently
+        /// for a scheduled run, it was missed, its last run finished too recently, or its destination is not connected
         /// </summary>
         /// <param name="entry">The backup to run</param>
         /// <param name="taskOptions">The extra options for the run, or <c>null</c> if there are none</param>
         /// <param name="scheduledRun">If the run comes from the schedule of the backup, so --min-time-between-scheduled-runs applies
-        /// and a run skipped on battery power is recorded for --run-skipped-on-ac-power</param>
+        /// and a run skipped on battery power is recorded for --run-skipped-on-ac-power, and a run postponed for --postpone-until-destination-connected</param>
         /// <param name="dueTime">The time the scheduled run was due, so --skip-missed-scheduled-backups applies, or <c>null</c> if it is not a scheduled run</param>
         /// <returns>The task to queue, or <c>null</c> if the backup must not be queued</returns>
         private Runner.IRunnerData? TryCreateBackupTask(IBackup entry, Dictionary<string, string?>? taskOptions, bool scheduledRun = false, DateTime? dueTime = null)
@@ -530,9 +543,23 @@ namespace Duplicati.Server
                 return null;
             }
 
-            // This run replaces a run that was skipped on battery power
+            // Only a local folder can be found missing before the run; the run fails as before without the option
+            if (scheduledRun && Utility.ParseBoolOption(options, POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION)
+                && DestinationAvailability.IsLocalFolder(entry.TargetURL) && !IsDestinationAvailable(entry, options))
+            {
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "BackupPostponedUntilDestinationConnected",
+                    "Postponing scheduled run of backup {0} until its destination is connected.", entry.Name);
+                m_postponedUntilConnected.Add(entry.ID);
+                return null;
+            }
+
+            // This run replaces a run that was skipped on battery power or postponed until the destination is connected
             if (scheduledRun)
+            {
                 m_skippedOnBattery.Remove(entry.ID);
+                m_postponedUntilConnected.Remove(entry.ID);
+            }
 
             return Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, taskOptions);
         }
@@ -662,6 +689,78 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Tells whether the local folder of a backup can be reached, treating a failed check as not available
+        /// </summary>
+        /// <param name="entry">The backup</param>
+        /// <param name="options">The options of the backup</param>
+        /// <returns>True if the folder can be reached</returns>
+        private bool IsDestinationAvailable(IBackup entry, IReadOnlyDictionary<string, string?> options)
+        {
+            try
+            {
+                return m_isDestinationAvailable(entry.TargetURL, options);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteVerboseMessage(LOGTAG, "DestinationCheckFailed", ex, "Failed to check the destination of backup {0}", entry.Name);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Queues the backups whose scheduled run was postponed until their destination is connected,
+        /// once the local folder they write to is available
+        /// </summary>
+        internal void QueueRunsPostponedUntilConnected()
+        {
+            if (m_postponedUntilConnected.Count == 0)
+                return;
+
+            var queued = GetQueuedBackupIDs().ToHashSet();
+            foreach (var id in m_postponedUntilConnected.ToArray())
+            {
+                // The backup is read again, so the run uses the current settings,
+                // and is dropped if it was disabled, deleted or unscheduled meanwhile
+                var entry = m_dataConnection.GetBackup(id);
+                if (entry == null || !entry.Enabled || !IsScheduled(id))
+                {
+                    m_postponedUntilConnected.Remove(id);
+                    continue;
+                }
+
+                var options = Server.Runner.GetCommonOptions(m_dataConnection);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                if (!Utility.ParseBoolOption(options, POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION) || !DestinationAvailability.IsLocalFolder(entry.TargetURL))
+                {
+                    m_postponedUntilConnected.Remove(id);
+                    continue;
+                }
+
+                if (!IsDestinationAvailable(entry, options))
+                    continue;
+
+                m_postponedUntilConnected.Remove(id);
+
+                // The connection is now seen, so --run-when-destination-connected does not run the backup again for it
+                if (m_destinationAvailable.ContainsKey(id))
+                    m_destinationAvailable[id] = true;
+
+                // Only one instance of a backup is kept in the queue
+                if (queued.Contains(id))
+                    continue;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "RunningBackupPostponedUntilDestinationConnected",
+                    "Running scheduled backup {0} that was postponed until its destination was connected.", entry.Name);
+
+                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
+                job.OnStarting = () => OnStartingWorkAsync(job);
+                m_queueRunnerService.AddTask(job);
+                queued.Add(id);
+            }
+        }
+
+        /// <summary>
         /// Queues the backups that run when their destination is connected, when the local folder they
         /// write to has become available since it was last checked. A destination that is available
         /// when it is first checked, such as when the server starts, does not start a backup.
@@ -715,6 +814,9 @@ namespace Duplicati.Server
 
                 m_queueRunnerService.AddTask(job);
                 queued.Add(entry.ID);
+
+                // This run replaces a scheduled run that was postponed until the destination is connected
+                m_postponedUntilConnected.Remove(entry.ID);
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again
@@ -869,6 +971,7 @@ namespace Duplicati.Server
                 }
 
                 QueueRunsSkippedOnBattery();
+                QueueRunsPostponedUntilConnected();
 
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
@@ -905,6 +1008,10 @@ namespace Duplicati.Server
                 // Check the power source at least once a minute while a skipped run is waiting for it
                 if (m_skippedOnBattery.Count > 0)
                     waittime = Math.Min(waittime, 60 * 1000);
+
+                // Check the destinations of the postponed runs as often as the ones of the backups that run when connected
+                if (m_postponedUntilConnected.Count > 0)
+                    waittime = Math.Min(waittime, (int)DestinationCheckInterval.TotalMilliseconds);
 
                 // Check the destinations of the backups that run when they are connected, and make the check
                 // this pass skipped when it is due, as a backup saved meanwhile may wait for its destination
