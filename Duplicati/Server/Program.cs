@@ -61,6 +61,12 @@ namespace Duplicati.Server
         private const string WINDOWS_EVENTLOG_OPTION = "windows-eventlog";
         /// <summary>The commandline argument name for Windows event log level.</summary>
         private const string WINDOWS_EVENTLOG_LEVEL_OPTION = "windows-eventlog-level";
+        /// <summary>The commandline argument name for the syslog target.</summary>
+        internal const string SYSLOG_OPTION = "log-syslog";
+        /// <summary>The commandline argument name for the syslog log level.</summary>
+        internal const string SYSLOG_LEVEL_OPTION = "log-syslog-level";
+        /// <summary>The commandline argument name for the syslog facility.</summary>
+        internal const string SYSLOG_FACILITY_OPTION = "log-syslog-facility";
         /// <summary>The commandline argument name for disabling database encryption.</summary>
         private const string DISABLE_DB_ENCRYPTION_OPTION = "disable-db-encryption";
         /// <summary>The commandline argument name for disabling the default secret provider.</summary>
@@ -1218,6 +1224,31 @@ namespace Duplicati.Server
         /// <param name="logWriteHandler">The log write handler</param>
         /// <param name="commandlineOptions">The commandline options</param>
         /// <returns>A disposable log scope</returns>
+        /// <summary>
+        /// Creates the syslog destination that the options ask for
+        /// </summary>
+        /// <param name="commandlineOptions">The commandline options</param>
+        /// <returns>The destination and its log level, or null if syslog is not used or cannot be set up</returns>
+        internal static (SyslogLogDestination Destination, LogMessageType Level)? CreateSyslogDestination(Dictionary<string, string> commandlineOptions)
+        {
+            if (!commandlineOptions.TryGetValue(SYSLOG_OPTION, out var target) || string.IsNullOrWhiteSpace(target))
+                return null;
+
+            try
+            {
+                var destination = SyslogLogDestination.Create(target, commandlineOptions.GetValueOrDefault(SYSLOG_FACILITY_OPTION));
+                var loglevel = LogMessageType.Information;
+                if (commandlineOptions.TryGetValue(SYSLOG_LEVEL_OPTION, out var level))
+                    Enum.TryParse(level, true, out loglevel);
+                return (destination, loglevel);
+            }
+            catch (ArgumentException ex)
+            {
+                Log.WriteWarningMessage(LOGTAG, "SyslogSetupFailed", null, Strings.Program.SyslogSetupFailed(ex.Message));
+                return null;
+            }
+        }
+
         private static IDisposable ConfigureLogging(ILogWriteHandler logWriteHandler, Dictionary<string, string> commandlineOptions)
         {
             IDisposable logScope;
@@ -1282,6 +1313,10 @@ namespace Duplicati.Server
                     }
                 }
             }
+
+            var syslog = CreateSyslogDestination(commandlineOptions);
+            if (syslog != null)
+                logWriteHandler.AppendLogDestination(syslog.Value.Destination, syslog.Value.Level);
 
             CrashlogHelper.OnUnobservedTaskException += (ex) => logWriteHandler.WriteMessage(new LogEntry(ex.Message, null, Library.Logging.LogMessageType.Error, LOGTAG, "UnobservedTaskException", ex));
             return logScope;
@@ -1775,6 +1810,9 @@ namespace Duplicati.Server
             new CommandLineArgument(LOG_FILE_OPTION, CommandLineArgument.ArgumentType.Path, Strings.Program.LogfileCommandDescription, Strings.Program.LogfileCommandDescription),
             new CommandLineArgument(LOG_LEVEL_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.Program.LoglevelCommandDescription, Strings.Program.LoglevelCommandDescription, Library.Logging.LogMessageType.Warning.ToString(), null, Enum.GetNames(typeof(Duplicati.Library.Logging.LogMessageType))),
             new CommandLineArgument(LOG_CONSOLE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.LogConsoleDescription, Strings.Program.LogConsoleDescription, false.ToString()),
+            new CommandLineArgument(SYSLOG_OPTION, CommandLineArgument.ArgumentType.String, Strings.Program.LogsyslogShort, Strings.Program.LogsyslogLong),
+            new CommandLineArgument(SYSLOG_LEVEL_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.Program.LogsyslogLevelShort, Strings.Program.LogsyslogLevelLong, LogMessageType.Information.ToString(), null, Enum.GetNames(typeof(LogMessageType))),
+            new CommandLineArgument(SYSLOG_FACILITY_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.Program.LogsyslogFacilityShort, Strings.Program.LogsyslogFacilityLong, "daemon", null, SyslogLogDestination.FacilityNames.Where(x => x.Length > 0).ToArray()),
             new CommandLineArgument(WebServerLoader.OPTION_WEBROOT, CommandLineArgument.ArgumentType.Path, Strings.Program.WebserverWebrootDescription, Strings.Program.WebserverWebrootDescription, WebServerLoader.DEFAULT_OPTION_WEBROOT),
             new CommandLineArgument(WebServerLoader.OPTION_PORT, CommandLineArgument.ArgumentType.String, Strings.Program.WebserverPortDescription, Strings.Program.WebserverPortDescription, WebServerLoader.DEFAULT_OPTION_PORT.ToString()),
             new CommandLineArgument(WebServerLoader.OPTION_WEBSERVICE_DISABLEHTTPS, CommandLineArgument.ArgumentType.String, Strings.Program.WebserverDisableHTTPSDescription, Strings.Program.WebserverDisableHTTPSDescription),

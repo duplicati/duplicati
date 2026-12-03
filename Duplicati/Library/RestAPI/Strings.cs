@@ -121,6 +121,16 @@ Error message: {0}", error); }
         public static string WindowsEventLogSourceNotFound(string source) { return LC.L(@"The Windows event log source {0} was not found. Attempting to create.", source); }
         public static string WindowsEventLogSourceNotCreated(string source) { return LC.L(@"The Windows Event Log was not created for: {0}, not logging to eventlog.", source); }
         public static string WindowsEventLogNotSupported { get { return LC.L(@"The Windows event log is not supported on this platform"); } }
+        public static string LogsyslogShort { get { return LC.L(@"Send the log to syslog"); } }
+        public static string LogsyslogLong { get { return LC.L(@"Use this option to send the server log to syslog. Give a syslog server as udp://host:port or tcp://host:port (the port is 514 if left out), which gets messages in the RFC 5424 format, or local for the syslog of this machine (/dev/log, or /var/run/syslog on macOS)."); } }
+        public static string LogsyslogLevelShort { get { return LC.L(@"The log level for syslog"); } }
+        public static string LogsyslogLevelLong { get { return LC.L(@"Use this option to set the log level of the messages sent to syslog."); } }
+        public static string LogsyslogFacilityShort { get { return LC.L(@"The syslog facility"); } }
+        public static string LogsyslogFacilityLong { get { return LC.L(@"Use this option to set the facility that the messages are sent to syslog with."); } }
+        public static string SyslogLocalNotSupported { get { return LC.L(@"There is no local syslog on Windows; give a syslog server as udp://host:port or tcp://host:port"); } }
+        public static string SyslogInvalidTarget(string target) { return LC.L(@"The syslog target ""{0}"" is not supported; use udp://host:port, tcp://host:port or local", target); }
+        public static string SyslogInvalidFacility(string facility) { return LC.L(@"The syslog facility ""{0}"" is not known", facility); }
+        public static string SyslogSetupFailed(string message) { return LC.L(@"The log is not sent to syslog: {0}", message); }
         public static string ServerStarted(string @interface, int port) { return LC.L(@"Server has started and is listening on {0}, port {1}", @interface, port); }
         public static string ServerStartedSignin(string url) { return LC.L(@"Use the following link to sign in: {0}", url); }
         public static string ServerCrashed(string message) { return LC.L(@"The server crashed: {0}", message); }
