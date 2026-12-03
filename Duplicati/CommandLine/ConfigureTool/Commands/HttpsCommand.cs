@@ -26,6 +26,8 @@ using Duplicati.Library.Certificates;
 using Duplicati.Library.Certificates.Platform;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
+using Duplicati.Library.Main;
+using Duplicati.Library.Utility;
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using ServerSettings = Duplicati.Server.Database.ServerSettings;
@@ -80,17 +82,67 @@ public static class HttpsCommand
     }
 
     /// <summary>
+    /// The options that locate and open the server database.
+    /// </summary>
+    /// <param name="Datafolder">The data folder option</param>
+    /// <param name="SettingsEncryptionKey">The settings encryption key option</param>
+    /// <param name="SecretProvider">The secret provider option</param>
+    /// <param name="SecretProviderPattern">The secret provider pattern option</param>
+    private sealed record DatabaseOptions(Option<string> Datafolder, Option<string> SettingsEncryptionKey, Option<string> SecretProvider, Option<string> SecretProviderPattern)
+    {
+        /// <summary>
+        /// Gets the settings encryption key, with a secret name replaced by the secret
+        /// </summary>
+        /// <param name="parseResult">The parsed command line</param>
+        /// <returns>The settings encryption key</returns>
+        public string? GetSettingsEncryptionKey(ParseResult parseResult)
+            => ResolveSettingsEncryptionKey(
+                parseResult.GetValue(SettingsEncryptionKey),
+                parseResult.GetValue(SecretProvider),
+                parseResult.GetValue(SecretProviderPattern));
+    }
+
+    /// <summary>
     /// Adds common database options to the command.
     /// </summary>
     /// <param name="cmd">The command to add options to.</param>
-    /// <returns>The datafolder and settings-encryption-key options.</returns>
-    private static (Option<string> DatafolderOption, Option<string> SettingsEncryptionKeyOption) AddDatabaseOptions(Command cmd)
+    /// <returns>The options that locate and open the database.</returns>
+    private static DatabaseOptions AddDatabaseOptions(Command cmd)
     {
         var datafolderOption = new Option<string>("--datafolder") { Description = "Path to the Duplicati data folder (defaults to standard location)" };
-        var settingsEncryptionKeyOption = new Option<string>("--settings-encryption-key") { Description = "Settings encryption key for the database (if settings are encrypted)" };
+        var settingsEncryptionKeyOption = new Option<string>("--settings-encryption-key") { Description = "Settings encryption key for the database (if settings are encrypted). With --secret-provider, this can be the name of a secret, as for the server" };
+        var secretProviderOption = new Option<string>("--secret-provider") { Description = "The secret provider to read secret names in the options from, as given to the server" };
+        var secretProviderPatternOption = new Option<string>("--secret-provider-pattern") { Description = "The prefix that marks a value as the name of a secret, as given to the server" };
         cmd.Add(datafolderOption);
         cmd.Add(settingsEncryptionKeyOption);
-        return (datafolderOption, settingsEncryptionKeyOption);
+        cmd.Add(secretProviderOption);
+        cmd.Add(secretProviderPatternOption);
+        return new DatabaseOptions(datafolderOption, settingsEncryptionKeyOption, secretProviderOption, secretProviderPatternOption);
+    }
+
+    /// <summary>
+    /// Replaces a settings encryption key that names a secret with the secret, as the server
+    /// does with its options when it is started with a secret provider.
+    /// </summary>
+    /// <param name="settingsEncryptionKey">The key, or the name of a secret</param>
+    /// <param name="secretProvider">The secret provider, or null if there is none</param>
+    /// <param name="secretProviderPattern">The prefix that marks a secret name, or null for the default</param>
+    /// <returns>The key to open the database with</returns>
+    public static string? ResolveSettingsEncryptionKey(string? settingsEncryptionKey, string? secretProvider, string? secretProviderPattern)
+    {
+        if (string.IsNullOrWhiteSpace(settingsEncryptionKey) || string.IsNullOrWhiteSpace(secretProvider))
+            return settingsEncryptionKey;
+
+        var options = new Dictionary<string, string?>
+        {
+            ["settings-encryption-key"] = settingsEncryptionKey,
+            ["secret-provider"] = secretProvider,
+        };
+        if (!string.IsNullOrWhiteSpace(secretProviderPattern))
+            options["secret-provider-pattern"] = secretProviderPattern;
+
+        SecretProviderHelper.ApplySecretProviderAsync([], [], options, TempFolder.SystemTempPath, null, CancellationToken.None).Await();
+        return options["settings-encryption-key"];
     }
 
     /// <summary>
@@ -109,13 +161,13 @@ public static class HttpsCommand
             autoCreateDatabaseOption,
         };
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         var platformOption = AddPlatformSpecificCAOptions(cmd);
         cmd.SetAction(parseResult => HandleGenerate(
             parseResult.GetValue(hostnamesOption),
             parseResult.GetValue(noTrustOption),
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption),
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult),
             parseResult.GetValue(autoCreateDatabaseOption),
             OperatingSystem.IsWindows() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsLinux() ? parseResult.GetValue(platformOption!) : null,
@@ -130,10 +182,10 @@ public static class HttpsCommand
     {
         var cmd = new Command("renew", "Renew the server certificate using the existing CA");
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         cmd.SetAction(parseResult => HandleRenew(
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption)));
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult)));
         return cmd;
     }
 
@@ -151,13 +203,13 @@ public static class HttpsCommand
             noTrustOption,
         };
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         var platformOption = AddPlatformSpecificCAOptions(cmd);
         cmd.SetAction(parseResult => HandleRegenerateCa(
             parseResult.GetValue(hostnamesOption),
             parseResult.GetValue(noTrustOption),
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption),
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult),
             OperatingSystem.IsWindows() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsLinux() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsMacOS() ? parseResult.GetValue(platformOption!) : null));
@@ -171,11 +223,11 @@ public static class HttpsCommand
     {
         var cmd = new Command("remove", "Remove the CA from trust store and delete certificates from database");
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         var platformOption = AddPlatformSpecificCAOptions(cmd);
         cmd.SetAction(parseResult => HandleRemove(
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption),
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult),
             OperatingSystem.IsWindows() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsLinux() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsMacOS() ? parseResult.GetValue(platformOption!) : null));
@@ -189,11 +241,11 @@ public static class HttpsCommand
     {
         var cmd = new Command("show", "Display current certificate status");
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         var platformOption = AddPlatformSpecificCAOptions(cmd);
         cmd.SetAction(parseResult => HandleShow(
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption),
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult),
             OperatingSystem.IsWindows() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsLinux() ? parseResult.GetValue(platformOption!) : null,
             OperatingSystem.IsMacOS() ? parseResult.GetValue(platformOption!) : null));
@@ -212,11 +264,11 @@ public static class HttpsCommand
             fileOption,
         };
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         cmd.SetAction(parseResult => HandleExport(
             parseResult.GetValue(fileOption),
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption)));
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult)));
         return cmd;
     }
 
@@ -232,11 +284,11 @@ public static class HttpsCommand
             fileOption,
         };
 
-        var (datafolderOption, settingsEncryptionKeyOption) = AddDatabaseOptions(cmd);
+        var databaseOptions = AddDatabaseOptions(cmd);
         cmd.SetAction(parseResult => HandleExportCa(
             parseResult.GetValue(fileOption),
-            parseResult.GetValue(datafolderOption),
-            parseResult.GetValue(settingsEncryptionKeyOption)));
+            parseResult.GetValue(databaseOptions.Datafolder),
+            databaseOptions.GetSettingsEncryptionKey(parseResult)));
         return cmd;
     }
 

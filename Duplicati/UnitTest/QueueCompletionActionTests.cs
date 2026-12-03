@@ -126,6 +126,7 @@ public class QueueCompletionActionTests
         public IList<Tuple<long, string?>> GetQueueWithIds() => new List<Tuple<long, string?>>();
         public void CancelCurrentTaskLockWait(long taskID) { }
         public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync() => Task.FromResult<IList<IQueuedTask>>([]);
+        public Task<bool> RemoveWaitingTaskAsync(long taskId) => Task.FromResult(false);
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
     }
 

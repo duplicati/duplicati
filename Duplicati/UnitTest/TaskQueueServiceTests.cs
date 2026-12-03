@@ -52,7 +52,8 @@ public class TaskQueueServiceTests
         public List<string> Calls { get; } = new();
 
         public IQueuedTask? GetCurrentTask() => CurrentTask;
-        public List<IQueuedTask> GetCurrentTasks() => QueuedTasks;
+        // A copy, as the runner gives
+        public List<IQueuedTask> GetCurrentTasks() => [.. QueuedTasks];
         public bool GetIsActive() => CurrentTask != null;
         public CachedTaskResult? GetCachedTaskResults(long taskID) => Results.TryGetValue(taskID, out var r) ? r : null;
         public long AddTask(IQueuedTask task) => 0;
@@ -68,6 +69,11 @@ public class TaskQueueServiceTests
             IList<IQueuedTask> removed = [.. QueuedTasks];
             QueuedTasks.Clear();
             return Task.FromResult(removed);
+        }
+        public Task<bool> RemoveWaitingTaskAsync(long taskId)
+        {
+            Calls.Add($"remove waiting {taskId}");
+            return Task.FromResult(QueuedTasks.RemoveAll(x => x.TaskID == taskId) > 0);
         }
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
     }
@@ -288,5 +294,56 @@ public class TaskQueueServiceTests
 
         Assert.That(runner.Calls, Is.EqualTo(new[] { "remove waiting" }));
         Assert.That(runner.QueuedTasks, Is.Empty);
+    }
+
+    /// <summary>
+    /// Stopping or aborting a task that waits in the queue takes it out of the queue, and leaves
+    /// the running task and the other waiting tasks alone (issue #3710)
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task StopTask_WaitingTask_RemovesItFromTheQueue(bool abort)
+    {
+        var runner = new MockQueueRunnerService();
+        runner.CurrentTask = new MockQueuedTask { TaskID = 7, BackupID = "1", TaskStarted = Started, Calls = runner.Calls };
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 8, BackupID = "2", Calls = runner.Calls });
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 9, BackupID = "3", Calls = runner.Calls });
+        var service = new TaskQueueService(runner);
+
+        if (abort)
+            await service.AbortTaskAsync(8);
+        else
+            await service.StopTaskAsync(8);
+
+        Assert.That(runner.Calls, Is.EqualTo(new[] { "remove waiting 8" }));
+        Assert.That(runner.QueuedTasks.Select(x => x.TaskID), Is.EqualTo(new long[] { 9 }));
+    }
+
+    /// <summary>
+    /// The running task is stopped as before, and is not looked for in the queue
+    /// </summary>
+    [TestCase(false, "stop 7")]
+    [TestCase(true, "abort 7")]
+    public async Task StopTask_RunningTask_StopsIt(bool abort, string expected)
+    {
+        var runner = new MockQueueRunnerService();
+        runner.CurrentTask = new MockQueuedTask { TaskID = 7, BackupID = "1", TaskStarted = Started, Calls = runner.Calls };
+        runner.QueuedTasks.Add(new MockQueuedTask { TaskID = 8, BackupID = "2", Calls = runner.Calls });
+        var service = new TaskQueueService(runner);
+
+        if (abort)
+            await service.AbortTaskAsync(7);
+        else
+            await service.StopTaskAsync(7);
+
+        Assert.That(runner.Calls, Is.EqualTo(new[] { expected }));
+        Assert.That(runner.QueuedTasks, Has.Count.EqualTo(1));
+    }
+
+    [Test]
+    public void StopTask_UnknownTask_IsNotFound()
+    {
+        var runner = new MockQueueRunnerService();
+        Assert.ThrowsAsync<Duplicati.WebserverCore.Exceptions.NotFoundException>(() => new TaskQueueService(runner).StopTaskAsync(42));
     }
 }
