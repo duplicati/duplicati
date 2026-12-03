@@ -133,7 +133,9 @@ public class BackupListing : IEndpointV2
                     IsDirectory = x.IsDirectory,
                     Size = x.Size,
                     LastModified = x.LastModified,
-                    IsSymlink = x.IsSymlink
+                    IsSymlink = x.IsSymlink,
+                    Hash = x.Hash,
+                    MetadataHash = x.MetadataHash
                 }),
                 r.FileVersions.Page,
                 r.FileVersions.PageSize,

@@ -797,7 +797,9 @@ public class ListFileVersionsResultsDto : BasicResultsDto
                     Size = i.Size,
                     IsDirectory = i.IsDirectory,
                     IsSymlink = i.IsSymlink,
-                    LastModified = i.LastModified
+                    LastModified = i.LastModified,
+                    Hash = i.Hash,
+                    MetadataHash = i.MetadataHash
                 }).ToList() ?? new List<ListFileVersionDto>()
             };
         }
@@ -830,6 +832,8 @@ public class ListFileVersionDto
     public bool IsDirectory { get; set; }
     public bool IsSymlink { get; set; }
     public DateTime LastModified { get; set; }
+    public string Hash { get; set; }
+    public string MetadataHash { get; set; }
 
     public static ListFileVersionDto FromResult(IListFileVersion result)
     {
@@ -842,7 +846,9 @@ public class ListFileVersionDto
             Size = result.Size,
             IsDirectory = result.IsDirectory,
             IsSymlink = result.IsSymlink,
-            LastModified = result.LastModified
+            LastModified = result.LastModified,
+            Hash = result.Hash,
+            MetadataHash = result.MetadataHash
         };
     }
 }
@@ -903,6 +909,8 @@ public class SearchFileVersionDto : ListFileVersionDto
             IsDirectory = result.IsDirectory,
             IsSymlink = result.IsSymlink,
             LastModified = result.LastModified,
+            Hash = result.Hash,
+            MetadataHash = result.MetadataHash,
             MatchedPathRange = RangeDto.FromRange(result.MatchedPathRange),
             Metadata = result.Metadata
         };

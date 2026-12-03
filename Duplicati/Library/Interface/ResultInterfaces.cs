@@ -300,6 +300,15 @@ namespace Duplicati.Library.Interface
         /// The last modified time of the file version
         /// </summary>
         DateTime LastModified { get; }
+        /// <summary>
+        /// The hash of the file contents, or null if not reported, as for a folder or a symlink.
+        /// Two versions with the same hash and size have the same contents
+        /// </summary>
+        string Hash { get; }
+        /// <summary>
+        /// The hash of the entry metadata, or null if not reported
+        /// </summary>
+        string MetadataHash { get; }
     }
 
     /// <summary>

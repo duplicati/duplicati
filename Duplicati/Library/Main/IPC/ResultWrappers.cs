@@ -457,6 +457,8 @@ public class ListFileVersionWrapper : IListFileVersion
     public bool IsDirectory => _dto.IsDirectory;
     public bool IsSymlink => _dto.IsSymlink;
     public DateTime LastModified => _dto.LastModified;
+    public string Hash => _dto.Hash;
+    public string MetadataHash => _dto.MetadataHash;
 }
 
 /// <summary>
@@ -493,6 +495,8 @@ public class SearchFileVersionWrapper : ISearchFileVersion
     public bool IsDirectory => _dto.IsDirectory;
     public bool IsSymlink => _dto.IsSymlink;
     public DateTime LastModified => _dto.LastModified;
+    public string Hash => _dto.Hash;
+    public string MetadataHash => _dto.MetadataHash;
     public Range MatchedPathRange => _dto.MatchedPathRange?.ToRange() ?? default;
     public Dictionary<string, string> Metadata => _dto.Metadata;
 }
