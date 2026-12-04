@@ -37,6 +37,15 @@ backupApp.service('SystemInfo', function($rootScope, $timeout, $cookies, AppServ
 
             if (!used)
                 push_with_type(m, 3);
+
+            // Nextcloud and ownCloud are WebDAV servers with a path of their own, so they get a
+            // form that builds that path, but the url is still a WebDAV url
+            if (m.Key == 'webdav') {
+                var nextcloud = angular.copy(m);
+                nextcloud.Key = 'nextcloud';
+                nextcloud.Description = gettextCatalog.getString('Store backups in Nextcloud or ownCloud, through WebDAV.');
+                push_with_type(nextcloud, 2, gettextCatalog.getString('Nextcloud / ownCloud'));
+            }
         }
     };
 

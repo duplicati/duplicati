@@ -1,0 +1,28 @@
+<div ng-show="SupportsSSL" class="input checkbox">
+    <label for="nextcloud_ssl" translate>Use SSL</label>
+    <input type="checkbox" style="width: 15px; margin-right: 65%;" name="nextcloud_ssl" id="nextcloud_ssl" ng-model="$parent.UseSSL" />
+</div >
+
+<div class="input text">
+    <label for="nextcloud_server" translate>Server and port</label>
+    <input type="text" name="nextcloud_server" id="nextcloud_server" ng-model="$parent.Server" placeholder="{{'Server hostname or IP' | translate}}" />
+    <input type="text" name="nextcloud_port" id="nextcloud_port" ng-model="$parent.Port" placeholder="{{'Port' | translate}}" />
+</div>
+
+<div class="input text">
+    <label for="nextcloud_username" translate>Username</label>
+    <input type="text" name="nextcloud_username" id="nextcloud_username" ng-model="$parent.Username" placeholder="{{'Authentication username' | translate}}" />
+</div>
+<div class="input password">
+    <label for="nextcloud_password" translate>Password</label>
+    <input autocomplete="new-password" type="password" name="nextcloud_password" id="nextcloud_password" ng-model="$parent.Password" placeholder="{{'App password' | translate}}" />
+</div>
+
+<div class="input text">
+    <label for="nextcloud_path" translate>Folder path</label>
+    <input type="text" name="nextcloud_path" id="nextcloud_path" ng-model="$parent.Path" placeholder="{{'Folder in your files' | translate}}" />
+</div>
+
+<div class="input text">
+    <p translate>The files are stored through WebDAV under remote.php/dav/files/&lt;username&gt;. With two-factor authentication, create an app password in the security settings of your account and use it here.</p>
+</div>

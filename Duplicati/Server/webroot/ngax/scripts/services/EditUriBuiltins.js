@@ -38,6 +38,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['cifs']        = 'templates/backends/smb.html';
     EditUriBackendConfig.templates['filen']       = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['filejump']    = 'templates/backends/filejump.html';
+    EditUriBackendConfig.templates['nextcloud']   = 'templates/backends/nextcloud.html';
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
@@ -1422,5 +1423,56 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
 
         if (res)
             continuation();
+    };
+
+    // Nextcloud and ownCloud keep the files of a user under this WebDAV path
+    var NEXTCLOUD_FILES_PATH = /^remote\.php\/dav\/files\/([^/]+)\/?(.*)$/;
+
+    // A WebDAV url to the files of the user it signs in as opens in the Nextcloud form
+    EditUriBackendConfig.alternates['webdav'] = function (parts) {
+        var match = NEXTCLOUD_FILES_PATH.exec(parts['server-path'] || '');
+        if (match == null || parts['--auth-username'] == null)
+            return null;
+
+        var user;
+        try {
+            user = decodeURIComponent(match[1]);
+        } catch (e) {
+            return null;
+        }
+
+        return user == parts['--auth-username'] ? 'nextcloud' : null;
+    };
+
+    EditUriBackendConfig.loaders['nextcloud'] = function (scope) {
+        // A destination that was not a WebDAV one before uses SSL, as Nextcloud and ownCloud
+        // servers on the internet do; a stored WebDAV url keeps its own setting
+        if (!/^webdavs?:\/\//i.test(scope.uri || ''))
+            scope.UseSSL = true;
+    };
+
+    EditUriBackendConfig.parsers['nextcloud'] = function (scope, module, server, path, port, options) {
+        var match = NEXTCLOUD_FILES_PATH.exec(options['server-path'] || '');
+        scope.Path = match == null ? '' : match[2];
+    };
+
+    EditUriBackendConfig.builders['nextcloud'] = function (scope) {
+        var opts = {};
+        EditUriBackendConfig.merge_in_advanced_options(scope, opts, true);
+
+        var folder = (scope.Path || '').replace(/^[/\\]+/, '');
+
+        return AppUtils.format('webdav://{0}{1}/remote.php/dav/files/{2}/{3}{4}',
+            scope.Server || '',
+            (scope.Port || '') == '' ? '' : ':' + scope.Port,
+            encodeURIComponent(scope.Username || ''),
+            folder,
+            AppUtils.encodeDictAsUrl(opts)
+        );
+    };
+
+    EditUriBackendConfig.validaters['nextcloud'] = function (scope, continuation) {
+        if (EditUriBackendConfig.require_server(scope) && EditUriBackendConfig.require_username_and_password(scope))
+            EditUriBackendConfig.recommend_path(scope, continuation);
     };
 });
