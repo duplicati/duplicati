@@ -14,7 +14,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 11:31+0100\n"
+"POT-Creation-Date: 2026-12-04 13:01+0100\n"
 "PO-Revision-Date: 2016-10-04 18:53+0000\n"
 "Last-Translator: Leonte Cristian <leontecristian86@gmail.com>, 2024\n"
 "Language-Team: Romanian (https://app.transifex.com/duplicati/teams/67655/ro/)\n"
@@ -66,11 +66,11 @@ msgstr ""
 msgid "Extra GPG commandline options for encryption"
 msgstr "Opțiuni suplimentare de linie de comandă GPG pentru criptare"
 
-#: Library/Encryption/Strings.cs:57
+#: Library/Encryption/Strings.cs:59
 msgid "The path to GnuPG"
 msgstr "Calea către GnuPG"
 
-#: Library/Encryption/Strings.cs:58
+#: Library/Encryption/Strings.cs:60
 msgid ""
 "Use this option to supply the --armor option to GPG. The files will be "
 "larger but can be sent as pure text files."
@@ -78,28 +78,28 @@ msgstr ""
 "Utilizați această opțiune pentru a furniza opțiunea --armor la GPG. "
 "Fișierele vor fi mai mari, dar pot fi trimise ca fișiere text pure."
 
-#: Library/Encryption/Strings.cs:59
+#: Library/Encryption/Strings.cs:61
 msgid "Use GPG Armor"
 msgstr "Utilizați armura GPG"
 
-#: Library/Encryption/Strings.cs:61
+#: Library/Encryption/Strings.cs:63
 msgid "The GPG decryption command"
 msgstr "Comanda de decriptare GPG"
 
-#: Library/Encryption/Strings.cs:63
+#: Library/Encryption/Strings.cs:65
 msgid "The GPG encryption command"
 msgstr "Comanda de criptare GPG"
 
-#: Library/Encryption/Strings.cs:71
+#: Library/Encryption/Strings.cs:73
 #, csharp-format
 msgid "Decryption failed: {0}"
 msgstr "Decriptarea a eșuat: {0}"
 
-#: Library/Encryption/Strings.cs:72
+#: Library/Encryption/Strings.cs:74
 msgid "Failure while invoking GnuPG, program won't flush output"
 msgstr "Defectul în timp ce invocați GnuPG, programul nu va elimina ieșirea"
 
-#: Library/Encryption/Strings.cs:73
+#: Library/Encryption/Strings.cs:75
 msgid "Failure while invoking GnuPG, program won't terminate"
 msgstr "Eșecul în timp ce invocați GnuPG, programul nu se va termina"
 
@@ -253,7 +253,7 @@ msgid "Missing required option: {0}"
 msgstr "Opțiunea lipsă: {0}"
 
 #: Library/Backend/OpenStack/Strings.cs:34 Library/Backend/S3/Strings.cs:34
-#: Library/Backend/Mega/Strings.cs:28 Library/Utility/Strings.cs:107
+#: Library/Backend/Mega/Strings.cs:28 Library/Utility/Strings.cs:124
 msgid ""
 "The username used to connect to the server. This may also be supplied as the"
 " environment variable \"AUTH_USERNAME\"."
@@ -385,7 +385,7 @@ msgid "File not found: {0}"
 msgstr "Fișierul nu a fost găsit: {0}"
 
 #: Library/Backend/S3/Strings.cs:32 Library/Backend/Mega/Strings.cs:26
-#: Library/Utility/Strings.cs:105
+#: Library/Utility/Strings.cs:122
 msgid ""
 "The password used to connect to the server. This may also be supplied as the"
 " environment variable \"AUTH_PASSWORD\"."
@@ -730,13 +730,13 @@ msgid "Dropbox"
 msgstr "dropbox"
 
 #: Library/Backend/Dropbox/Strings.cs:29
-#: Library/Backend/OAuthHelper/Strings.cs:29 Library/Utility/Strings.cs:114
+#: Library/Backend/OAuthHelper/Strings.cs:29 Library/Utility/Strings.cs:131
 #, csharp-format
 msgid "The authorization token retrieved from {0}"
 msgstr "Jetonul de autorizare extras din {0}"
 
 #: Library/Backend/Dropbox/Strings.cs:30
-#: Library/Backend/OAuthHelper/Strings.cs:30 Library/Utility/Strings.cs:115
+#: Library/Backend/OAuthHelper/Strings.cs:30 Library/Utility/Strings.cs:132
 msgid "The authorization code"
 msgstr "Codul de autorizare"
 
@@ -858,19 +858,14 @@ msgstr ""
 msgid "Unable to read the parameters file \"{0}\", reason: {1}"
 msgstr "Imposibil de citit fișierul cu parametrii \"{0}\", motiv: {1}"
 
-#: Library/RestAPI/Strings.cs:47
-#, csharp-format
-msgid "A serious error occurred in Duplicati: {0}"
-msgstr "O eroare gravă a apărut în Duplicati: {0}"
-
-#: Library/RestAPI/Strings.cs:52
+#: Library/RestAPI/Strings.cs:53
 #, csharp-format
 msgid "Unsupported version of SQLite detected ({0}), must be {1} or higher"
 msgstr ""
 "Versiune neacceptată de SQLite detectată ({0}) trebuie să fie {1} sau mai "
 "mare"
 
-#: Library/RestAPI/Strings.cs:54
+#: Library/RestAPI/Strings.cs:55
 msgid ""
 "The port the webserver listens on. Multiple values may be supplied with a "
 "comma in between."
@@ -878,7 +873,7 @@ msgstr ""
 "Portul pe care serverul web îl ascultă. Mai multe valori pot fi adăugate cu "
 "o virgulă între ele."
 
-#: Library/RestAPI/Strings.cs:59
+#: Library/RestAPI/Strings.cs:60
 msgid ""
 "The interface the webserver listens on. The special values \"*\" and \"any\""
 " means any interface. The special value \"loopback\" means the loopback "
@@ -888,20 +883,20 @@ msgstr ""
 "\"orice\" înseamnă orice interfață. Valoarea specială \"loopback\" înseamnă "
 "adaptorul loopback."
 
-#: Library/RestAPI/Strings.cs:67 Library/Main/Strings.cs:332
+#: Library/RestAPI/Strings.cs:70 Library/Main/Strings.cs:342
 msgid "Set the time after which log data will be purged from the database."
 msgstr ""
 "Setați perioada după care datele din jurnal vor fi epurate din baza de date."
 
-#: Library/RestAPI/Strings.cs:68 Library/Main/Strings.cs:333
+#: Library/RestAPI/Strings.cs:71 Library/Main/Strings.cs:343
 msgid "Clean up old log data"
 msgstr "Curăță datele vechi ale jurnalului"
 
-#: Library/RestAPI/Strings.cs:76 Library/Main/Strings.cs:132
+#: Library/RestAPI/Strings.cs:79 Library/Main/Strings.cs:140
 msgid "Temporary storage folder"
 msgstr "Dosarul de stocare temporară"
 
-#: Library/RestAPI/Strings.cs:78 Library/Main/Strings.cs:341
+#: Library/RestAPI/Strings.cs:81 Library/Main/Strings.cs:351
 msgid "Force the locale setting"
 msgstr "Activați setarea locale"
 
@@ -960,14 +955,14 @@ msgstr ""
 "Eroare: {1}\n"
 "Baza de date nu este modernizată."
 
-#: Library/Main/Strings.cs:31
+#: Library/Main/Strings.cs:33
 #, csharp-format
 msgid "Hash mismatch on file \"{0}\", recorded hash: {1}, actual hash {2}"
 msgstr ""
 "Neconcordanța rușinii în fișierul \"{0}\", hash înregistrat: {1}, hash "
 "actual {2}"
 
-#: Library/Main/Strings.cs:32
+#: Library/Main/Strings.cs:34
 #, csharp-format
 msgid ""
 "The file {0} was downloaded and had size {1} but the size was expected to be"
@@ -976,11 +971,11 @@ msgstr ""
 "Fișierul {0} a fost descărcat și a avut dimensiunea {1}, dar dimensiunea era"
 " de așteptat să fie {2}"
 
-#: Library/Main/Strings.cs:39
+#: Library/Main/Strings.cs:41
 msgid "No source folders specified for backup"
 msgstr "Nu sunt specificate dosarele sursă pentru copiere de rezervă"
 
-#: Library/Main/Strings.cs:45
+#: Library/Main/Strings.cs:47
 #, csharp-format
 msgid ""
 "The option --{0} is not supported because the module {1} is not currently "
@@ -989,27 +984,27 @@ msgstr ""
 "Opțiunea - {0} nu este acceptată deoarece modulul {1} ​​nu este încărcat în "
 "prezent"
 
-#: Library/Main/Strings.cs:46
+#: Library/Main/Strings.cs:48
 #, csharp-format
 msgid "The supplied option --{0} is not supported and will be ignored"
 msgstr "Opțiunea furnizată - {0} nu este acceptată și va fi ignorată"
 
-#: Library/Main/Strings.cs:49
+#: Library/Main/Strings.cs:51
 #, csharp-format
 msgid "The operation {0} has started"
 msgstr "Operația {0} a început"
 
-#: Library/Main/Strings.cs:50
+#: Library/Main/Strings.cs:52
 #, csharp-format
 msgid "The operation {0} has completed"
 msgstr "Operația {0} a fost finalizată"
 
-#: Library/Main/Strings.cs:52
+#: Library/Main/Strings.cs:54
 #, csharp-format
 msgid "Invalid path: \"{0}\" ({1})"
 msgstr "Cale nevalidă: \"{0}\" ({1})"
 
-#: Library/Main/Strings.cs:54
+#: Library/Main/Strings.cs:56
 #, csharp-format
 msgid ""
 "Failed to apply 'force-locale' setting. Please try to update .NET-Framework."
@@ -1018,21 +1013,21 @@ msgstr ""
 "Nu s-a aplicat setarea \"force-locale\". Încercați să actualizați .NET-"
 "Framework. Excepția a fost: \"{0}\""
 
-#: Library/Main/Strings.cs:55
+#: Library/Main/Strings.cs:57
 #, csharp-format
 msgid "The source {0} uses an invalid volume name, aborting backup"
 msgstr ""
 "Sursa {0} utilizează un nume de volum nevalid, care întrerupe copierea de "
 "rezervă"
 
-#: Library/Main/Strings.cs:56
+#: Library/Main/Strings.cs:58
 #, csharp-format
 msgid ""
 "The source {0} is on volume {1}, which could not be found, aborting backup"
 msgstr ""
 "Sursa {0} este pe volumul {1}, care nu a putut fi găsit, avortând backup"
 
-#: Library/Main/Strings.cs:65
+#: Library/Main/Strings.cs:67
 msgid ""
 "A string used to prefix the filenames of the remote volumes, can be used to "
 "store multiple backups in the same remote folder. The prefix cannot contain "
@@ -1045,49 +1040,27 @@ msgstr ""
 "poate conține toate celelalte caractere permise de spațiul de stocare de la "
 "distanță."
 
-#: Library/Main/Strings.cs:66
+#: Library/Main/Strings.cs:68
 msgid "Remote filename prefix"
 msgstr "Nume prefix de la distanță"
 
-#: Library/Main/Strings.cs:70
+#: Library/Main/Strings.cs:72
 msgid "Disable checks based on file time"
 msgstr "Dezactivați verificările în funcție de timpul fișierelor"
 
-#: Library/Main/Strings.cs:74
+#: Library/Main/Strings.cs:76
 msgid "Restore to another folder"
 msgstr "Reveniți la alt dosar"
 
-#: Library/Main/Strings.cs:77
-msgid ""
-"By setting this value you can limit how much bandwidth Duplicati consumes "
-"for downloads. Setting this limit can make the backups take longer, but will"
-" make Duplicati less intrusive."
-msgstr ""
-"Prin setarea acestei valori puteți să limitați cât de mult consumă lățimea "
-"de bandă pentru descărcări. Setarea acestei limite poate face ca backup-"
-"urile să dureze mai mult, dar vor face ca Duplicați să fie mai puțin "
-"invazive."
-
-#: Library/Main/Strings.cs:78
+#: Library/Main/Strings.cs:80
 msgid "Max number of kilobytes to download pr. second"
 msgstr "Număr maxim de kilobytes pentru a descărca pr. al doilea"
 
-#: Library/Main/Strings.cs:85
-msgid ""
-"By setting this value you can limit how much bandwidth Duplicati consumes "
-"for uploads. Setting this limit can make the backups take longer, but will "
-"make Duplicati less intrusive."
-msgstr ""
-"Prin setarea acestei valori puteți să limitați numărul de lățime de bandă "
-"consumată de Duplicați pentru încărcări. Setarea acestei limite poate face "
-"ca backup-urile să dureze mai mult, dar vor face ca Duplicați să fie mai "
-"puțin invazive."
-
-#: Library/Main/Strings.cs:86
+#: Library/Main/Strings.cs:92
 msgid "Max number of kilobytes to upload pr. second"
 msgstr "Numărul maxim de kilobyte pentru încărcarea pr. al doilea"
 
-#: Library/Main/Strings.cs:91
+#: Library/Main/Strings.cs:97
 msgid ""
 "If you store the backups on a local disk, and prefer that they are kept "
 "unencrypted, you can turn of encryption completely by using this switch."
@@ -1096,47 +1069,27 @@ msgstr ""
 "păstrate necriptate, puteți utiliza această opțiune pentru criptare "
 "completă."
 
-#: Library/Main/Strings.cs:92
+#: Library/Main/Strings.cs:98
 msgid "Disable encryption"
 msgstr "Dezactivați criptarea"
 
-#: Library/Main/Strings.cs:93
-msgid ""
-"If an upload or download fails, Duplicati will retry a number of times "
-"before failing. Use this to handle unstable network connections better."
-msgstr ""
-"Dacă o încărcare sau descărcare eșuează, Duplicati se va reîncerca de mai "
-"multe ori înainte de a nu reuși. Utilizați această opțiune pentru a gestiona"
-" mai bine conexiunile de rețea instabile."
-
-#: Library/Main/Strings.cs:94
+#: Library/Main/Strings.cs:100
 msgid "Number of times to retry a failed transmission"
 msgstr "Numărul de repetări a unei transmisiuni eșuate"
 
-#: Library/Main/Strings.cs:95
-msgid ""
-"Supply a passphrase that Duplicati will use to encrypt the backup volumes, "
-"making them unreadable without the passphrase. This variable can also be "
-"supplied through the environment variable PASSPHRASE."
-msgstr ""
-"Furnizați o expresie de acces pe care Duplicati o va utiliza pentru a cripta"
-" volumele de rezervă, făcându-le necifrabile fără fraza de acces. Această "
-"variabilă poate fi furnizată și prin intermediul variabilei de mediu "
-"PASSPHRASE."
-
-#: Library/Main/Strings.cs:96
+#: Library/Main/Strings.cs:102
 msgid "Passphrase used to encrypt backups"
 msgstr "Frază de acces folosită pentru criptarea copiilor de rezervă"
 
-#: Library/Main/Strings.cs:98
+#: Library/Main/Strings.cs:104
 msgid "The time to list/restore files"
 msgstr "Timpul de afișare / restaurare a fișierelor"
 
-#: Library/Main/Strings.cs:100
+#: Library/Main/Strings.cs:106
 msgid "The version to list/restore files"
 msgstr "Versiunea pentru a lista / restaura fișiere"
 
-#: Library/Main/Strings.cs:103
+#: Library/Main/Strings.cs:109
 msgid ""
 "When searching for files, only the most recent backup is searched. Use this "
 "option to show all previous versions too."
@@ -1144,11 +1097,11 @@ msgstr ""
 "Când căutați fișiere, se caută numai cea mai recentă copie de rezervă. "
 "Utilizați această opțiune pentru a afișa și toate versiunile anterioare."
 
-#: Library/Main/Strings.cs:104
+#: Library/Main/Strings.cs:110
 msgid "Show all versions"
 msgstr "Afișați toate versiunile"
 
-#: Library/Main/Strings.cs:105
+#: Library/Main/Strings.cs:111
 msgid ""
 "When searching for files, all matching files are returned. Use this option "
 "to return only the largest common prefix path."
@@ -1156,11 +1109,11 @@ msgstr ""
 "Când căutați fișiere, toate fișierele potrivite sunt returnate. Utilizați "
 "această opțiune pentru a returna numai cea mai mare cale de prefix comună."
 
-#: Library/Main/Strings.cs:106
+#: Library/Main/Strings.cs:112
 msgid "Show largest prefix"
 msgstr "Afișați cel mai mare prefix"
 
-#: Library/Main/Strings.cs:113
+#: Library/Main/Strings.cs:119
 msgid ""
 "When searching for files, all matching files are returned. Use this option "
 "to return only the entries found in the folder specified as filter."
@@ -1169,87 +1122,43 @@ msgstr ""
 "această opțiune pentru a returna numai intrările găsite în directorul "
 "specificat ca filtru."
 
-#: Library/Main/Strings.cs:114
+#: Library/Main/Strings.cs:120
 msgid "Show folder contents"
 msgstr "Afișați conținutul folderului"
 
-#: Library/Main/Strings.cs:115
-msgid ""
-"After a failed transmission, Duplicati will wait a short period before "
-"attempting again. This is useful if the network drops out occasionally "
-"during transmissions."
-msgstr ""
-"După o transmisie nereușită, Duplicati va aștepta o scurtă perioadă înainte "
-"de a încerca din nou. Acest lucru este util dacă rețeaua scade ocazional în "
-"timpul transmisiilor."
-
-#: Library/Main/Strings.cs:116
+#: Library/Main/Strings.cs:124
 msgid "Time to wait between retries"
 msgstr "Este timpul să așteptați între încercări"
 
-#: Library/Main/Strings.cs:120
+#: Library/Main/Strings.cs:128
 msgid "Set control files"
 msgstr "Setați fișiere de control"
 
-#: Library/Main/Strings.cs:135
+#: Library/Main/Strings.cs:143
 msgid "Thread priority"
 msgstr "Prioritate de prioritate"
 
-#: Library/Main/Strings.cs:137
+#: Library/Main/Strings.cs:145
 msgid "Limit the size of the volumes"
 msgstr "Limitați dimensiunea volumelor"
 
-#: Library/Main/Strings.cs:144
-msgid ""
-"Duplicati supports pluggable compression modules. Use this option to select "
-"a module to use for compression. This is only applied when creating new "
-"volumes, when reading an existing file, the filename is used to select the "
-"compression module."
-msgstr ""
-"Duplicati acceptă module de compresie pluggable. Utilizați această opțiune "
-"pentru a selecta un modul de utilizat pentru comprimare. Acest lucru se "
-"aplică numai când se creează volume noi, atunci când se citește un fișier "
-"existent, numele fișierului este utilizat pentru a selecta modulul de "
-"comprimare."
-
-#: Library/Main/Strings.cs:145
+#: Library/Main/Strings.cs:153
 msgid "Select what module to use for compression"
 msgstr "Selectați ce modul să utilizați pentru comprimare"
 
-#: Library/Main/Strings.cs:146
-msgid ""
-"Duplicati supports pluggable encryption modules. Use this option to select a"
-" module to use for encryption. This is only applied when creating new "
-"volumes, when reading an existing file, the filename is used to select the "
-"encryption module."
-msgstr ""
-"Duplicati acceptă module de criptare pluggable. Utilizați această opțiune "
-"pentru a selecta un modul de utilizat pentru criptare. Acest lucru se aplică"
-" numai când se creează volume noi, atunci când se citește un fișier "
-"existent, numele fișierului este utilizat pentru a selecta modulul de "
-"criptare."
-
-#: Library/Main/Strings.cs:147
+#: Library/Main/Strings.cs:155
 msgid "Select what module to use for encryption"
 msgstr "Selectați ce modul să utilizați pentru criptare"
 
-#: Library/Main/Strings.cs:161
+#: Library/Main/Strings.cs:169
 msgid "The path where ready volumes are placed until uploaded"
 msgstr "Calea în care sunt plasate volumele pregătite până la încărcare"
 
-#: Library/Main/Strings.cs:169
+#: Library/Main/Strings.cs:177
 msgid "Log information level"
 msgstr "Nivel de informație log"
 
-#: Library/Main/Strings.cs:177
-msgid ""
-"If Duplicati detects that the target folder is missing, it will create it "
-"automatically. Activate this option to prevent automatic folder creation."
-msgstr ""
-"Dacă Duplicati detectează lipsa dosarului țintă, îl va crea automat. "
-"Activați această opțiune pentru a împiedica crearea automată a folderelor."
-
-#: Library/Main/Strings.cs:179
+#: Library/Main/Strings.cs:187
 msgid ""
 "Use this option to exclude faulty writers from a snapshot. This is "
 "equivalent to the -wx flag of the vshadow.exe tool, except that it only "
@@ -1264,48 +1173,38 @@ msgstr ""
 "trebuie să fie separate cu punct și virgulă și majoritatea formelor de GUID-"
 "uri sunt permise, inclusiv cu și fără bretele curbate."
 
-#: Library/Main/Strings.cs:180
+#: Library/Main/Strings.cs:188
 msgid ""
 "A semicolon separated list of guids of VSS writers to exclude (Windows only)"
 msgstr ""
 "Se exclude o listă de guiduri ale scriitorilor VSS separate prin punct și "
 "virgulă (numai pentru Windows)"
 
-#: Library/Main/Strings.cs:192
+#: Library/Main/Strings.cs:200
 msgid "Verify uploads by listing contents"
 msgstr "Verificați încărcările prin afișarea conținutului"
 
-#: Library/Main/Strings.cs:194
+#: Library/Main/Strings.cs:202
 msgid "Upload files synchronously"
 msgstr "Încărcați fișiere sincron"
 
-#: Library/Main/Strings.cs:197
+#: Library/Main/Strings.cs:205
 msgid "Do not re-use connections"
 msgstr "Nu reutilizați conexiunile"
 
-#: Library/Main/Strings.cs:198
-msgid ""
-"When an error occurs, Duplicati will silently retry, and only report the "
-"number of retries. Enable this option to have the error messages displayed "
-"when a retry is performed."
-msgstr ""
-"Când apare o eroare, Duplicați va reîncerca în tăcere și va raporta numai "
-"numărul de încercări. Activați această opțiune pentru a afișa mesajele de "
-"eroare atunci când este efectuată o nouă încercare."
-
-#: Library/Main/Strings.cs:199
+#: Library/Main/Strings.cs:207
 msgid "Show error messages when a retry is performed"
 msgstr "Afișați mesajele de eroare când este efectuată o nouă încercare"
 
-#: Library/Main/Strings.cs:201
+#: Library/Main/Strings.cs:209
 msgid "Upload empty backup files"
 msgstr "Încărcați fișiere de rezervă goale"
 
-#: Library/Main/Strings.cs:209
+#: Library/Main/Strings.cs:217
 msgid "Symlink handling"
 msgstr "Manipularea simbolică"
 
-#: Library/Main/Strings.cs:210
+#: Library/Main/Strings.cs:218
 #, csharp-format
 msgid ""
 "Use this option to handle hardlinks (only works on Linux/OSX). The \"{0}\" "
@@ -1321,15 +1220,15 @@ msgstr ""
 "hardlink ca o cale unică. Opțiunea \"{2}\" va ignora toate hardlink-urile cu"
 " mai mult de un link."
 
-#: Library/Main/Strings.cs:211
+#: Library/Main/Strings.cs:219
 msgid "Hardlink handling"
 msgstr "Manipularea hardlinkurilor"
 
-#: Library/Main/Strings.cs:213
+#: Library/Main/Strings.cs:221
 msgid "Exclude files by attribute"
 msgstr "Excludeți fișierele după atribut"
 
-#: Library/Main/Strings.cs:216
+#: Library/Main/Strings.cs:224
 msgid ""
 "Activate this option to map VSS snapshots to a drive (similar to SUBST, "
 "using Win32 DefineDosDevice). This will create temporary drives that are "
@@ -1342,19 +1241,19 @@ msgstr ""
 "instantaneu. Această soluție poate accelera accesul la fișiere în Windows "
 "XP."
 
-#: Library/Main/Strings.cs:217
+#: Library/Main/Strings.cs:225
 msgid "Map snapshots to a drive (Windows only)"
 msgstr "Împărțiți imaginile unei unități (numai pentru Windows)"
 
-#: Library/Main/Strings.cs:221
+#: Library/Main/Strings.cs:229
 msgid "Name of the backup"
 msgstr "Numele de rezervă"
 
-#: Library/Main/Strings.cs:231
+#: Library/Main/Strings.cs:239
 msgid "Manage non-compressible file extensions"
 msgstr "Gestionați extensiile de fișiere care nu pot fi comprimate"
 
-#: Library/Main/Strings.cs:232
+#: Library/Main/Strings.cs:240
 msgid ""
 "The block size determines how files are fragmented. Choosing a large value "
 "will cause a larger overhead on file changes, choosing a small value will "
@@ -1367,31 +1266,31 @@ msgstr ""
 "cheltuială la stocarea listelor de fișiere. Rețineți că valoarea nu poate fi"
 " modificată după crearea fișierelor la distanță."
 
-#: Library/Main/Strings.cs:233
+#: Library/Main/Strings.cs:241
 msgid "Block size used in hashing"
 msgstr "Dimensiunea blocurilor utilizate în hașcare"
 
-#: Library/Main/Strings.cs:235
+#: Library/Main/Strings.cs:243
 msgid "List of files to examine for changes"
 msgstr "Lista fișierelor de examinat pentru modificări"
 
-#: Library/Main/Strings.cs:239
+#: Library/Main/Strings.cs:247
 msgid "Path to the local state database"
 msgstr "Calea către baza de date locală de stat"
 
-#: Library/Main/Strings.cs:241
+#: Library/Main/Strings.cs:249
 msgid "List of deleted files"
 msgstr "Lista fișierelor șterse"
 
-#: Library/Main/Strings.cs:243
+#: Library/Main/Strings.cs:251
 msgid "Reduce memory footprint by disabling in-memory lookups"
 msgstr "Reduceți amprenta de memorie dezactivând căutările în memorie"
 
-#: Library/Main/Strings.cs:246
+#: Library/Main/Strings.cs:254
 msgid "Do not query backend at startup"
 msgstr "Nu interogați backend la pornire"
 
-#: Library/Main/Strings.cs:249
+#: Library/Main/Strings.cs:257
 msgid ""
 "The index files are used to limit the need for downloading dblock files when"
 " there is no local database present. The more information is recorded in the"
@@ -1406,7 +1305,7 @@ msgstr ""
 "mai mari ocupă un spațiu mai îndepărtat și care nu pot fi folosite "
 "niciodată."
 
-#: Library/Main/Strings.cs:251
+#: Library/Main/Strings.cs:259
 msgid ""
 "As files are changed, some data stored at the remote destination may not be "
 "required. This option controls how much wasted space the destination can "
@@ -1419,19 +1318,19 @@ msgstr ""
 "a fi recuperat. Această valoare reprezintă un procentaj utilizat pentru "
 "fiecare volum și pentru stocarea totală."
 
-#: Library/Main/Strings.cs:252
+#: Library/Main/Strings.cs:260
 msgid "The maximum wasted space in percent"
 msgstr "Spațiul maxim pierdut în procente"
 
-#: Library/Main/Strings.cs:256
+#: Library/Main/Strings.cs:264
 msgid "The hash algorithm used on blocks"
 msgstr "Algoritmul hash utilizat pe blocuri"
 
-#: Library/Main/Strings.cs:258
+#: Library/Main/Strings.cs:266
 msgid "The hash algorithm used on files"
 msgstr "Algoritmul hash utilizat în fișiere"
 
-#: Library/Main/Strings.cs:259
+#: Library/Main/Strings.cs:267
 msgid ""
 "If a large number of small files are detected during a backup, or wasted "
 "space is found after deleting backups, the remote data will be compacted. "
@@ -1444,11 +1343,11 @@ msgstr ""
 "pentru a dezactiva o astfel de compactare automată și numai compactă atunci "
 "când executați comanda compactă."
 
-#: Library/Main/Strings.cs:260
+#: Library/Main/Strings.cs:268
 msgid "Disable automatic compacting"
 msgstr "Dezactivați compactarea automată"
 
-#: Library/Main/Strings.cs:261
+#: Library/Main/Strings.cs:269
 msgid ""
 "When examining the size of a volume in consideration for compacting, a small"
 " tolerance value is used, by default 20 percent of the volume size. This "
@@ -1460,11 +1359,11 @@ msgstr ""
 "dimensiunea volumului. Acest lucru asigură că volume mari care pot avea "
 "câteva octeți pierduți în spațiu nu sunt descărcate și rescrise."
 
-#: Library/Main/Strings.cs:262
+#: Library/Main/Strings.cs:270
 msgid "Volume size threshold"
 msgstr "Volumul pragului de dimensiune"
 
-#: Library/Main/Strings.cs:263
+#: Library/Main/Strings.cs:271
 msgid ""
 "To avoid filling the remote storage with small files, this value can force "
 "grouping small files. The small volumes will always be combined when they "
@@ -1474,11 +1373,11 @@ msgstr ""
 "valoare poate forța gruparea fișierelor mici. Volumele mici vor fi combinate"
 " întotdeauna când pot umple un întreg volum."
 
-#: Library/Main/Strings.cs:264
+#: Library/Main/Strings.cs:272
 msgid "Maximum number of small volumes"
 msgstr "Numărul maxim de volume mici"
 
-#: Library/Main/Strings.cs:265
+#: Library/Main/Strings.cs:273
 msgid ""
 "Enable this option to look into other files on this machine to find existing"
 " blocks. This is a fairly slow operation but can limit the size of "
@@ -1488,37 +1387,37 @@ msgstr ""
 "pentru a găsi blocurile existente. Aceasta este o operație destul de lentă "
 "dar poate limita dimensiunea descărcărilor."
 
-#: Library/Main/Strings.cs:266
+#: Library/Main/Strings.cs:274
 msgid "Use local file data when restoring"
 msgstr "Folosiți datele locale ale fișierelor atunci când restaurați"
 
-#: Library/Main/Strings.cs:271
+#: Library/Main/Strings.cs:279
 msgid "Keep a number of versions"
 msgstr "Păstrați o serie de versiuni"
 
-#: Library/Main/Strings.cs:272
+#: Library/Main/Strings.cs:280
 msgid "Use this option to set the timespan in which backups are kept."
 msgstr ""
 "Utilizați această opțiune pentru a seta intervalul de timp în care sunt "
 "păstrate copii de siguranță."
 
-#: Library/Main/Strings.cs:273
+#: Library/Main/Strings.cs:281
 msgid "Keep all versions within a timespan"
 msgstr "Păstrați toate versiunile într-un interval de timp"
 
-#: Library/Main/Strings.cs:277
+#: Library/Main/Strings.cs:285
 msgid "Reduce number of versions by deleting old intermediate backups"
 msgstr "Reduceți numărul de versiuni ștergând copiile de rezervă vechi"
 
-#: Library/Main/Strings.cs:284
+#: Library/Main/Strings.cs:292
 msgid "Ignore missing source elements"
 msgstr "Ignorați elementele sursă care lipsesc"
 
-#: Library/Main/Strings.cs:292
+#: Library/Main/Strings.cs:300
 msgid "Overwrite files when restoring"
 msgstr "Suprascrieți fișierele atunci când restaurați"
 
-#: Library/Main/Strings.cs:293
+#: Library/Main/Strings.cs:303
 msgid ""
 "Use this option to increase the amount of output generated when running an "
 "option. Generally this option will produce a line for each file processed."
@@ -1527,11 +1426,11 @@ msgstr ""
 "rularea unei opțiuni. În general, această opțiune va produce o linie pentru "
 "fiecare fișier procesat."
 
-#: Library/Main/Strings.cs:294
+#: Library/Main/Strings.cs:304
 msgid "Output more progress information"
 msgstr "Obțineți mai multe informații despre progres"
 
-#: Library/Main/Strings.cs:296
+#: Library/Main/Strings.cs:306
 msgid ""
 "Use this option to increase the amount of output generated as the result of "
 "the operation, including all filenames."
@@ -1539,11 +1438,11 @@ msgstr ""
 "Utilizați această opțiune pentru a crește cantitatea de ieșire generată ca "
 "rezultat al operației, inclusiv toate numele de fișiere."
 
-#: Library/Main/Strings.cs:297
+#: Library/Main/Strings.cs:307
 msgid "Output full results"
 msgstr "Rezultatele rezultate complete"
 
-#: Library/Main/Strings.cs:298
+#: Library/Main/Strings.cs:308
 msgid ""
 "Use this option to upload a verification file after changing the remote "
 "storage. The file is not encrypted and contains the size and SHA256 hashes "
@@ -1555,27 +1454,27 @@ msgstr ""
 "conține mărimea și șahurile SHA256 ale tuturor fișierelor la distanță și "
 "poate fi folosit pentru a verifica integritatea fișierelor."
 
-#: Library/Main/Strings.cs:299
+#: Library/Main/Strings.cs:309
 msgid "Determine if verification files are uploaded"
 msgstr "Determinați dacă fișierele de verificare sunt încărcate"
 
-#: Library/Main/Strings.cs:301
+#: Library/Main/Strings.cs:311
 msgid "The number of samples to test after a backup"
 msgstr "Numărul de mostre pentru a testa după o copie de rezervă"
 
-#: Library/Main/Strings.cs:309
+#: Library/Main/Strings.cs:319
 msgid "Size of the file read buffer"
 msgstr "Dimensiunea fișierului de citire a fișierului"
 
-#: Library/Main/Strings.cs:312
+#: Library/Main/Strings.cs:322
 msgid "Allow the passphrase to change"
 msgstr "Permiteți modificării expresiei de acces"
 
-#: Library/Main/Strings.cs:314
+#: Library/Main/Strings.cs:324
 msgid "List only filesets"
 msgstr "Listează numai fișierele"
 
-#: Library/Main/Strings.cs:316
+#: Library/Main/Strings.cs:326
 msgid ""
 "Use this option to disable the storage of metadata, such as file timestamps."
 " Disabling metadata storage will speed up the backup and restore operations,"
@@ -1586,7 +1485,7 @@ msgstr ""
 "accelera operațiile de backup și restaurare, dar nu va afecta mult "
 "dimensiunea fișierului."
 
-#: Library/Main/Strings.cs:318
+#: Library/Main/Strings.cs:328
 msgid ""
 "By default permissions are not restored as they might prevent you from "
 "accessing your files. Use this option to restore the permissions as well."
@@ -1595,11 +1494,11 @@ msgstr ""
 " împiedica să accesați fișierele. Utilizați această opțiune pentru a "
 "restaura și permisiunile."
 
-#: Library/Main/Strings.cs:319
+#: Library/Main/Strings.cs:329
 msgid "Restore file permissions"
 msgstr "Restaurați permisiunile fișierului"
 
-#: Library/Main/Strings.cs:322
+#: Library/Main/Strings.cs:332
 msgid ""
 "After restoring files, the file hash of all restored files are checked to "
 "verify that the restore was successful. Use this option to disable the check"
@@ -1610,25 +1509,15 @@ msgstr ""
 "Utilizați această opțiune pentru a dezactiva verificarea și pentru a evita "
 "așteptarea verificării."
 
-#: Library/Main/Strings.cs:323
+#: Library/Main/Strings.cs:333
 msgid "Skip restored file check"
 msgstr "Verificați verificarea fișierului restabilit"
 
-#: Library/Main/Strings.cs:324
-msgid ""
-"Duplicati will attempt to use data from source files to minimize the amount "
-"of downloaded data. Use this option to skip this optimization and only use "
-"remote data."
-msgstr ""
-"Duplicati va încerca să utilizeze datele din fișierele sursă pentru a "
-"minimiza cantitatea de date descărcate. Utilizați această opțiune pentru a "
-"sări peste această optimizare și utilizați numai date de la distanță."
-
-#: Library/Main/Strings.cs:325
+#: Library/Main/Strings.cs:335
 msgid "Do not use local data"
 msgstr "Nu utilizați date locale"
 
-#: Library/Main/Strings.cs:330
+#: Library/Main/Strings.cs:340
 msgid ""
 "Use this option to increase verification by checking the hash of blocks read"
 " from a volume before patching restored files with the data."
@@ -1637,11 +1526,11 @@ msgstr ""
 "blocurilor citite dintr-un volum înainte de a patra fișierele restaurate cu "
 "datele."
 
-#: Library/Main/Strings.cs:331
+#: Library/Main/Strings.cs:341
 msgid "Check block hashes"
 msgstr "Verificați hashes-ul blocului"
 
-#: Library/Main/Strings.cs:334
+#: Library/Main/Strings.cs:344
 msgid ""
 "Use this option to build a searchable local database which only contains "
 "path information. This option is usable for quickly building a database to "
@@ -1655,47 +1544,20 @@ msgstr ""
 "Baza de date rezultată poate fi căutată, dar nu poate fi utilizată pentru "
 "restaurarea datelor cu."
 
-#: Library/Main/Strings.cs:335
+#: Library/Main/Strings.cs:345
 msgid "Repair database with paths"
 msgstr "Reparați baza de date cu căi"
 
-#: Library/Main/Strings.cs:345
+#: Library/Main/Strings.cs:355
 msgid "Handle file communication with backend using threaded pipes"
 msgstr ""
 "Manipulați comunicarea fișierelor cu backend-ul folosind țevi filetate"
 
-#: Library/Main/Strings.cs:354
-msgid ""
-"If Duplicati detects that the previous backup did not complete, it will "
-"generate a filelist that is a merge of the last completed backup and the "
-"contents that were uploaded in the incomplete backup session."
-msgstr ""
-"Dacă Duplicati detectează că copia de rezervă anterioară nu a fost "
-"finalizată, va genera o listă de fișiere care este o îmbinare a ultimei "
-"copii de rezervă completate și conținutul încărcat în sesiunea de copiere "
-"incompletă."
-
-#: Library/Main/Strings.cs:361
+#: Library/Main/Strings.cs:371
 msgid "Allow removing all filesets"
 msgstr "Permiteți eliminarea tuturor fileurilor"
 
-#: Library/Main/Strings.cs:362
-msgid ""
-"Some operations that manipulate the local database leave unused entries "
-"behind. These entries are not deleted from a hard drive until a VACUUM "
-"operation is run. This operation saves disk space in the long run but needs "
-"to temporarily create a copy of all valid entries in the database. Setting "
-"this to true will allow Duplicati to perform VACUUM operations at its "
-"discretion."
-msgstr ""
-"Unele operații care manipulează baza de date locală lasă în urma utilizări "
-"nefolosite. Aceste intrări nu sunt șterse de pe un hard disk până când nu se"
-" execută o operație VACUUM. Această operație economisește spațiu pe disc pe "
-"termen lung, dar trebuie să creeze temporar o copie a tuturor intrărilor "
-"valide din baza de date. Setarea acestui lucru la adevărat va permite "
-"companiei Duplicați să efectueze operații VACUUM la discreția sa."
-
-#: Library/Main/Strings.cs:540
+#: Library/Main/Strings.cs:562
 #, csharp-format
 msgid ""
 "The cryptolibrary does not support re-usable transforms for the hash "
@@ -1704,12 +1566,12 @@ msgstr ""
 "Cryptolibrary nu suporta transformări reutilizabile pentru algoritmul hash "
 "{0}"
 
-#: Library/Main/Strings.cs:541
+#: Library/Main/Strings.cs:563
 #, csharp-format
 msgid "The cryptolibrary does not support the hash algorithm {0}"
 msgstr "Cryptolibrary nu suporta algoritmul hash {0}"
 
-#: Library/Main/Strings.cs:542
+#: Library/Main/Strings.cs:564
 msgid "The passphrase cannot be changed for an existing backup"
 msgstr ""
 "Fraza de acces nu poate fi modificată pentru o copie de rezervă existentă"
@@ -1781,15 +1643,15 @@ msgstr "Scriptul \"{0}\" a raportat mesaje de eroare: {1}"
 
 #: Library/Modules/Builtin/Strings.cs:73
 #: Library/Modules/Builtin/Strings.cs:162
-#: Library/Modules/Builtin/Strings.cs:243
-#: Library/Modules/Builtin/Strings.cs:283 Library/Utility/Strings.cs:94
+#: Library/Modules/Builtin/Strings.cs:261
+#: Library/Modules/Builtin/Strings.cs:301 Library/Utility/Strings.cs:111
 msgid "Accept any server certificate"
 msgstr "Acceptați orice certificat de server"
 
 #: Library/Modules/Builtin/Strings.cs:75
 #: Library/Modules/Builtin/Strings.cs:164
-#: Library/Modules/Builtin/Strings.cs:245
-#: Library/Modules/Builtin/Strings.cs:285 Library/Utility/Strings.cs:96
+#: Library/Modules/Builtin/Strings.cs:263
+#: Library/Modules/Builtin/Strings.cs:303 Library/Utility/Strings.cs:113
 msgid "Optionally accept a known SSL certificate"
 msgstr "Opțional acceptați un certificat SSL cunoscut"
 
@@ -1820,7 +1682,7 @@ msgstr "Expeditor de e-mail"
 #: Library/Modules/Builtin/Strings.cs:112
 #: Library/Modules/Builtin/Strings.cs:155
 #: Library/Modules/Builtin/Strings.cs:198
-#: Library/Modules/Builtin/Strings.cs:233
+#: Library/Modules/Builtin/Strings.cs:251
 msgid "The messages to send"
 msgstr "Mesajele pe care trebuie să le trimită"
 
@@ -1879,7 +1741,7 @@ msgstr "E-mail destinatar XMPP"
 
 #: Library/Modules/Builtin/Strings.cs:148
 #: Library/Modules/Builtin/Strings.cs:189
-#: Library/Modules/Builtin/Strings.cs:223
+#: Library/Modules/Builtin/Strings.cs:241
 msgid "The message template"
 msgstr "Șablonul de mesaj"
 
@@ -1893,7 +1755,7 @@ msgstr "Parola XMPP"
 
 #: Library/Modules/Builtin/Strings.cs:157
 #: Library/Modules/Builtin/Strings.cs:200
-#: Library/Modules/Builtin/Strings.cs:235
+#: Library/Modules/Builtin/Strings.cs:253
 msgid "Send messages for all operations"
 msgstr "Trimiteți mesaje pentru toate operațiile"
 
@@ -1901,18 +1763,18 @@ msgstr "Trimiteți mesaje pentru toate operațiile"
 msgid "Timeout occurred while logging in to jabber server"
 msgstr "A expirat timp în timp ce vă conectați la serverul jabber"
 
-#: Library/Modules/Builtin/Strings.cs:207
+#: Library/Modules/Builtin/Strings.cs:225
 msgid ""
 "This module provides support for sending status reports via HTTP messages"
 msgstr ""
 "Acest modul oferă suport pentru trimiterea rapoartelor de stare prin "
 "intermediul mesajelor HTTP"
 
-#: Library/Modules/Builtin/Strings.cs:208
+#: Library/Modules/Builtin/Strings.cs:226
 msgid "HTTP report module"
 msgstr "Modul de raportare HTTP"
 
-#: Library/Modules/Builtin/Strings.cs:225
+#: Library/Modules/Builtin/Strings.cs:243
 msgid "The name of the parameter to send the message as"
 msgstr "Numele parametrului pentru a trimite mesajul ca"
 
@@ -1934,70 +1796,70 @@ msgstr ""
 "Eroare la validarea hash-ului certificatului, mesaj de eroare: {0}, nume de "
 "eroare SSL: {1}"
 
-#: Library/Utility/Strings.cs:39
+#: Library/Utility/Strings.cs:56
 #, csharp-format
 msgid "Temporary folder does not exist: {0}"
 msgstr "Dosarul temporar nu există: {0}"
 
-#: Library/Utility/Strings.cs:43
+#: Library/Utility/Strings.cs:60
 #, csharp-format
 msgid "Failed to parse the segment: {0}, invalid integer"
 msgstr "Parola nu a putut fi analizată: {0}, număr întreg nevalid"
 
-#: Library/Utility/Strings.cs:44
+#: Library/Utility/Strings.cs:61
 #, csharp-format
 msgid "Invalid specifier: {0}"
 msgstr "Specificator nevalid: {0}"
 
-#: Library/Utility/Strings.cs:45
+#: Library/Utility/Strings.cs:62
 #, csharp-format
 msgid "Unparsed data: {0}"
 msgstr "Date nepartiționate: {0}"
 
-#: Library/Utility/Strings.cs:50
+#: Library/Utility/Strings.cs:67
 #, csharp-format
 msgid "The Uri is invalid: {0}"
 msgstr "Uri este nevalid: {0}"
 
-#: Library/Utility/Strings.cs:51
+#: Library/Utility/Strings.cs:68
 #, csharp-format
 msgid "The Uri is missing a hostname: {0}"
 msgstr "Uri lipsește un nume de gazdă: {0}"
 
-#: Library/Utility/Strings.cs:56
+#: Library/Utility/Strings.cs:73
 #, csharp-format
 msgid "{0} bytes"
 msgstr "{0} octeți"
 
-#: Library/Utility/Strings.cs:61
+#: Library/Utility/Strings.cs:78
 #, csharp-format
 msgid "The string \"{0}\" could not be parsed into a date"
 msgstr "Șirul \"{0}\" nu a putut fi analizat într-o dată"
 
-#: Library/Utility/Strings.cs:65
+#: Library/Utility/Strings.cs:82
 msgid "Cannot read and write on the same stream"
 msgstr "Nu pot citi și scrie pe același flux"
 
-#: Library/Utility/Strings.cs:118
+#: Library/Utility/Strings.cs:135
 msgid "Alternate OAuth URL"
 msgstr "Adresa URL alternativă OAuth"
 
-#: Library/Utility/Strings.cs:127
+#: Library/Utility/Strings.cs:145
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid integer"
 msgstr "Valoarea \"{1}\" furnizată la - {0} nu reprezintă un întreg valid"
 
-#: Library/Utility/Strings.cs:128
+#: Library/Utility/Strings.cs:146
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid path"
 msgstr "Valoarea \"{1}\" furnizată la - {0} nu reprezintă o cale validă"
 
-#: Library/Utility/Strings.cs:129
+#: Library/Utility/Strings.cs:147
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid size"
 msgstr "Valoarea \"{1}\" furnizată la - {0} nu reprezintă o dimensiune validă"
 
-#: Library/Utility/Strings.cs:130
+#: Library/Utility/Strings.cs:148
 #, csharp-format
 msgid "The value \"{1}\" supplied to --{0} does not represent a valid time"
 msgstr "Valoarea \"{1}\" furnizată la - {0} nu reprezintă un timp valid"

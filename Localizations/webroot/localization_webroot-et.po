@@ -19,23 +19,23 @@ msgstr "- tee valik -"
 msgid "...loading..."
 msgstr "...laadimine..."
 
-#: scripts/services/EditUriBuiltins.js:1322
+#: scripts/services/EditUriBuiltins.js:1330
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "API võti"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1220 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS ligipääsu ID"
 
-#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1221 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS ligipääsuvõti"
 
-#: scripts/services/EditUriBuiltins.js:157
+#: scripts/services/EditUriBuiltins.js:159
 msgid "AWS IAM Policy"
 msgstr "AWS IAM poliitika"
 
@@ -47,11 +47,11 @@ msgstr "Info"
 msgid "About {{appname}}"
 msgstr "{{appname}} info"
 
-#: scripts/services/EditUriBuiltins.js:1161
+#: scripts/services/EditUriBuiltins.js:1169
 msgid "Access Key"
 msgstr "Ligipääsuvõti"
 
-#: scripts/services/AppUtils.js:76
+#: scripts/services/AppUtils.js:88
 msgid "Access denied"
 msgstr "Ligipääs on keelatud"
 
@@ -63,7 +63,7 @@ msgstr "Ligipääs on antud"
 msgid "Access to user interface"
 msgstr "Ligipääs kasutajaliidesele"
 
-#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1168 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Konto nimi"
@@ -109,7 +109,7 @@ msgstr "Lisavalikud:"
 msgid "Allowed days"
 msgstr "Lubatud päevad"
 
-#: scripts/services/AppUtils.js:212
+#: scripts/services/AppUtils.js:224
 msgid "Applications"
 msgstr "Rakendused"
 
@@ -117,8 +117,8 @@ msgstr "Rakendused"
 msgid "As Command-line"
 msgstr "Käsureana"
 
-#: scripts/services/EditUriBuiltins.js:1118
-#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1126
+#: scripts/services/EditUriBuiltins.js:1136 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -128,7 +128,7 @@ msgstr "Käsureana"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1321 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "Autentimise viis"
 
@@ -139,8 +139,8 @@ msgid "Authentication password"
 msgstr "Autentimise parool"
 
 #: templates/backends/filejump.html:22 templates/backends/filen.html:8
-#: templates/backends/generic.html:19 templates/backends/openstack.html:31
-#: templates/backends/smb.html:39
+#: templates/backends/generic.html:19 templates/backends/nextcloud.html:14
+#: templates/backends/openstack.html:31 templates/backends/smb.html:39
 msgid "Authentication username"
 msgstr "Autentimise kaustajanimi"
 
@@ -152,11 +152,11 @@ msgstr "B2 rakenduse ID"
 msgid "B2 Application Key"
 msgstr "B2 rakenduse võti"
 
-#: templates/restore.html:141 templates/restore.html:68
+#: templates/restore.html:150 templates/restore.html:73
 msgid "Back"
 msgstr "Tagasi"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:52
 msgid "Backup complete!"
 msgstr "Varukoopia on valmis!"
 
@@ -181,7 +181,7 @@ msgstr "Varukoopia:"
 msgid "Beta"
 msgstr "Beeta"
 
-#: templates/backends/file.html:6 templates/restore.html:94
+#: templates/backends/file.html:6 templates/restore.html:99
 msgid "Browse"
 msgstr "Sirvi"
 
@@ -189,7 +189,7 @@ msgstr "Sirvi"
 msgid "Browser default"
 msgstr "Brauseri vaikeväärtus"
 
-#: scripts/services/AppUtils.js:206
+#: scripts/services/AppUtils.js:218
 msgid "Cache Files"
 msgstr "Vahemälu failid"
 
@@ -207,17 +207,16 @@ msgstr "Eksperimentaalne"
 #: scripts/controllers/EditBackupController.js:422
 #: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:126
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
 msgstr "Loobu"
@@ -258,15 +257,15 @@ msgstr "Pakkimise faas"
 msgid "Compact now"
 msgstr "Paki kohe"
 
-#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:48 scripts/services/ServerStatus.js:90
 msgid "Compacting remote data …"
 msgstr "Kaugandmete pakkimine ..."
 
-#: scripts/services/ServerStatus.js:44
+#: scripts/services/ServerStatus.js:45
 msgid "Completing backup …"
 msgstr "Varukoopia tegemise lõpetamine ..."
 
-#: scripts/services/ServerStatus.js:42
+#: scripts/services/ServerStatus.js:43
 msgid "Completing previous backup …"
 msgstr "Eelmise varukoopia tegemise lõpetamine ..."
 
@@ -304,7 +303,7 @@ msgstr "Kinnita krüpteerimise parool"
 msgid "Confirm passphrase"
 msgstr "Kinnita parool"
 
-#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBackendConfig.js:83
 msgid "Confirmation required"
 msgstr "Kinnitus on nõutud"
 
@@ -329,7 +328,7 @@ msgstr "Ühendus kadus"
 msgid "Connection worked!"
 msgstr "Ühendus töötas!"
 
-#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1170 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Konteineri nimi"
@@ -338,7 +337,7 @@ msgstr "Konteineri nimi"
 msgid "Container region"
 msgstr "Konteineri piirkond"
 
-#: templates/restore.html:67
+#: templates/restore.html:72
 msgid "Continue"
 msgstr "Jätka"
 
@@ -358,7 +357,7 @@ msgstr "Kopeeri"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Kopeerimine ebaõnnestus. Palun kopeeri URL käsitsi"
 
-#: scripts/services/AppUtils.js:742
+#: scripts/services/AppUtils.js:754
 msgid "Core options"
 msgstr "Tuuma valikud"
 
@@ -374,19 +373,19 @@ msgstr "Loo vea aruanne ..."
 msgid "Create folder?"
 msgstr "Luua kaust?"
 
-#: scripts/services/EditUriBuiltins.js:140
+#: scripts/services/EditUriBuiltins.js:142
 msgid "Created new limited user"
 msgstr "Uus piiratud õigustega kasutaja on loodud"
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:84
 msgid "Creating bug report …"
 msgstr "Vea aruande loomine ..."
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Creating target folders …"
 msgstr "Sihtkaustade loomine ..."
 
-#: scripts/controllers/RestoreController.js:376
+#: scripts/controllers/RestoreController.js:388
 msgid "Creating temporary backup …"
 msgstr "Ajutise varukoopia loomine ..."
 
@@ -406,7 +405,7 @@ msgstr "Praegune versioon on {{versionname}} ({{versionnumber}})"
 msgid "Custom S3 endpoint"
 msgstr "Kohandatud S3 lõpppunkt"
 
-#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1336 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "Kohandatud satelliit"
 
@@ -426,7 +425,7 @@ msgstr "Kohandatud varukoopia säilitamine"
 msgid "Database …"
 msgstr "Andmebaas ..."
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
+#: scripts/services/AppUtils.js:109 templates/addoredit.html:351
 msgid "Days"
 msgstr "Päeva"
 
@@ -434,7 +433,7 @@ msgstr "Päeva"
 msgid "Default"
 msgstr "Vaikeväärtus"
 
-#: scripts/services/AppUtils.js:193
+#: scripts/services/AppUtils.js:205
 msgid "Default excludes"
 msgstr "Vaikimisi väljajätmised"
 
@@ -478,11 +477,11 @@ msgstr "Kustutatud versioonid"
 msgid "Deleted files"
 msgstr "Kustutatud failid"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:87
 msgid "Deleting remote files …"
 msgstr "Kaugfailide kustutamine ..."
 
-#: scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:47
 msgid "Deleting unwanted files …"
 msgstr "Soovimatute failide kustutamine ..."
 
@@ -494,7 +493,7 @@ msgstr "Kirjeldus (valikuline)"
 msgid "Description:"
 msgstr "Kirjeldus:"
 
-#: scripts/services/AppUtils.js:60
+#: scripts/services/AppUtils.js:72
 msgid "Desktop"
 msgstr "Töölaud"
 
@@ -544,7 +543,7 @@ msgstr "Laadi alla"
 msgid "Downloaded files"
 msgstr "Allalaaditud failid"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Downloading files …"
 msgstr "Failide allalaadimine ..."
 
@@ -628,7 +627,7 @@ msgstr "Sisesta krüpteerimise parool"
 msgid "Enter expression here"
 msgstr "Sisenda avaldis siia"
 
-#: templates/restore.html:93
+#: templates/restore.html:98
 msgid "Enter the destination path"
 msgstr "Sisesta sihtkoht"
 
@@ -643,11 +642,11 @@ msgstr "Sisesta sihtkoht"
 #: scripts/controllers/ImportController.js:49
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
-#: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:339
-#: scripts/controllers/RestoreController.js:398
-#: scripts/controllers/RestoreController.js:431
-#: scripts/controllers/RestoreController.js:439
+#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:347
+#: scripts/controllers/RestoreController.js:410
+#: scripts/controllers/RestoreController.js:443
+#: scripts/controllers/RestoreController.js:451
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -657,13 +656,13 @@ msgstr "Sisesta sihtkoht"
 #: scripts/directives/notificationArea.js:38
 #: scripts/directives/notificationArea.js:40
 #: scripts/directives/notificationArea.js:65
-#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
-#: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
-#: scripts/services/AppUtils.js:402
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:355
+#: scripts/services/AppUtils.js:360 scripts/services/AppUtils.js:406
+#: scripts/services/AppUtils.js:414
 msgid "Error"
 msgstr "Tõrge"
 
-#: scripts/services/ServerStatus.js:74
+#: scripts/services/ServerStatus.js:92
 msgid "Error!"
 msgstr "Tõrge!"
 
@@ -679,23 +678,23 @@ msgstr "Uuritud"
 msgid "Exclude"
 msgstr "Jäta välja"
 
-#: scripts/services/AppUtils.js:187
+#: scripts/services/AppUtils.js:199
 msgid "Exclude expression"
 msgstr "Väljajätmise avaldis"
 
-#: scripts/services/AppUtils.js:150
+#: scripts/services/AppUtils.js:162
 msgid "Exclude file"
 msgstr "Jäta fail välja"
 
-#: scripts/services/AppUtils.js:157
+#: scripts/services/AppUtils.js:169
 msgid "Exclude file extension"
 msgstr "Jäta faililaiend välja"
 
-#: scripts/services/AppUtils.js:137
+#: scripts/services/AppUtils.js:149
 msgid "Exclude files whose names contain"
 msgstr "Jäta välja failid, mille nimes on"
 
-#: scripts/services/AppUtils.js:143
+#: scripts/services/AppUtils.js:155
 msgid "Exclude folder"
 msgstr "Jäta kaust välja"
 
@@ -731,7 +730,7 @@ msgstr "Eksportimine ..."
 msgid "External link"
 msgstr "Väline link"
 
-#: scripts/services/SystemInfo.js:52
+#: scripts/services/SystemInfo.js:61
 msgid "FTP (Alternative)"
 msgstr "FTP (alternatiiv)"
 
@@ -745,9 +744,9 @@ msgstr "Ühendumine ebaõnnestus:"
 #: scripts/controllers/CommandlineController.js:80
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
-#: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:339
-#: scripts/controllers/RestoreController.js:439
+#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:347
+#: scripts/controllers/RestoreController.js:451
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -763,7 +762,7 @@ msgstr "Kustutamine ebaõnnestus:"
 msgid "Failed to find backup:"
 msgstr "Varukoopiat ei leitud:"
 
-#: scripts/controllers/EditBackupController.js:740
+#: scripts/controllers/EditBackupController.js:745
 msgid "Failed to read backup defaults:"
 msgstr "Varukoopia vaikeväärtuste lugemine ebaõnnestus:"
 
@@ -776,7 +775,7 @@ msgstr "Salvestamine ebaõnnestus:"
 msgid "Fetching path information …"
 msgstr "Asukoha info hankimine ..."
 
-#: scripts/services/AppUtils.js:80
+#: scripts/services/AppUtils.js:92
 msgid "File"
 msgstr "Fail"
 
@@ -796,7 +795,7 @@ msgstr "Lõpetatud!"
 msgid "First run setup"
 msgstr "Esimese käivitamise seadistamine"
 
-#: scripts/services/AppUtils.js:51
+#: scripts/services/AppUtils.js:63
 msgid "Folder"
 msgstr "Kaust"
 
@@ -804,20 +803,21 @@ msgstr "Kaust"
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
 #: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
-#: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:108 templates/restore.html:92
+#: templates/backends/nextcloud.html:22 templates/backends/s3.html:60
+#: templates/backends/storj.html:41 templates/restore.html:113
+#: templates/restore.html:97
 msgid "Folder path"
 msgstr "Kaustatee"
 
-#: scripts/services/AppUtils.js:114
+#: scripts/services/AppUtils.js:126
 msgid "Fri"
 msgstr "R"
 
-#: scripts/services/AppUtils.js:90
+#: scripts/services/AppUtils.js:102
 msgid "GByte"
 msgstr "GBait"
 
-#: scripts/services/AppUtils.js:123
+#: scripts/services/AppUtils.js:135
 msgid "GByte/s"
 msgstr "GBaiti/s"
 
@@ -846,7 +846,7 @@ msgstr "Genereeri"
 msgid "Getting file versions …"
 msgstr "Failiversioonide hankimine ..."
 
-#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1159 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "Grupi e-post"
 
@@ -858,7 +858,7 @@ msgstr "Peidetud failid"
 msgid "Hide"
 msgstr "Peida"
 
-#: index.html:199 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:74
 msgid "Home"
 msgstr "Avaleht"
 
@@ -866,20 +866,20 @@ msgstr "Avaleht"
 msgid "Hostnames"
 msgstr "Hostinimed"
 
-#: scripts/services/AppUtils.js:106 scripts/services/AppUtils.js:96
+#: scripts/services/AppUtils.js:108 scripts/services/AppUtils.js:118
 #: templates/settings.html:91
 msgid "Hours"
 msgstr "Tunnid"
 
-#: templates/restore.html:114
+#: templates/restore.html:119
 msgid "How do you want to handle existing files?"
 msgstr "Kuidas sa soovid käsitleda olemasolevaid faile?"
 
-#: scripts/services/AppUtils.js:70
+#: scripts/services/AppUtils.js:82
 msgid "Hyper-V Machine"
 msgstr "Hyper-V masin"
 
-#: scripts/services/AppUtils.js:72
+#: scripts/services/AppUtils.js:84
 msgid "Hyper-V Machines"
 msgstr "Hyper-V masinad"
 
@@ -924,7 +924,7 @@ msgstr "Importimine ..."
 msgid "Include a file?"
 msgstr "Kaasata fail?"
 
-#: scripts/services/AppUtils.js:183
+#: scripts/services/AppUtils.js:195
 msgid "Include expression"
 msgstr "Kaasamise avaldis"
 
@@ -932,11 +932,11 @@ msgstr "Kaasamise avaldis"
 msgid "Information"
 msgstr "Info"
 
-#: scripts/services/AppUtils.js:88
+#: scripts/services/AppUtils.js:100
 msgid "KByte"
 msgstr "KBait"
 
-#: scripts/services/AppUtils.js:121
+#: scripts/services/AppUtils.js:133
 msgid "KByte/s"
 msgstr "KBaiti/s"
 
@@ -972,11 +972,11 @@ msgstr "Teegid"
 msgid "Listing backup dates …"
 msgstr "Varukoopia kuupäevade loetlemine ..."
 
-#: scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:88
 msgid "Listing remote files for purge …"
 msgstr "Kaugfailide loetlemine kustutamiseks ..."
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:86
 msgid "Listing remote files …"
 msgstr "Kaugfailide loetlemine ..."
 
@@ -989,7 +989,7 @@ msgstr "Laadi vanemad andmed"
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
-#: templates/updatechangelog.html:7
+#: templates/restorefilepicker.html:12 templates/updatechangelog.html:7
 msgid "Loading …"
 msgstr "Laadimine ..."
 
@@ -1001,7 +1001,7 @@ msgstr "Kohaliku andmebaasi hoidmise koht:"
 msgid "Local repository"
 msgstr "Kohalik hoidla"
 
-#: scripts/services/SystemInfo.js:86
+#: scripts/services/SystemInfo.js:96
 msgid "Local storage"
 msgstr "Kohalik salvestusruum"
 
@@ -1013,11 +1013,11 @@ msgstr "Asukoht"
 msgid "Log out"
 msgstr "Logi välja"
 
-#: scripts/services/AppUtils.js:89
+#: scripts/services/AppUtils.js:101
 msgid "MByte"
 msgstr "MBait"
 
-#: scripts/services/AppUtils.js:122
+#: scripts/services/AppUtils.js:134
 msgid "MByte/s"
 msgstr "MBaiti/s"
 
@@ -1025,7 +1025,7 @@ msgstr "MBaiti/s"
 msgid "Maintenance"
 msgstr "Hooldus"
 
-#: templates/backends/file.html:17 templates/restore.html:105
+#: templates/backends/file.html:17 templates/restore.html:110
 msgid "Manually type path"
 msgstr "Sisesta asukoht käsitsi"
 
@@ -1043,7 +1043,7 @@ msgstr "Maks. üleslaadimise kiirus"
 msgid "Menu"
 msgstr "Menüü"
 
-#: scripts/services/AppUtils.js:105 scripts/services/AppUtils.js:95
+#: scripts/services/AppUtils.js:107 scripts/services/AppUtils.js:117
 #: templates/settings.html:90
 msgid "Minutes"
 msgstr "MInutit"
@@ -1064,11 +1064,11 @@ msgstr "Puuduvad allikad"
 msgid "Modified"
 msgstr "Muudetud"
 
-#: scripts/services/AppUtils.js:110
+#: scripts/services/AppUtils.js:122
 msgid "Mon"
 msgstr "E"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:111 templates/addoredit.html:353
 msgid "Months"
 msgstr "Kuud"
 
@@ -1080,11 +1080,11 @@ msgstr "Liiguta olemasoleva andmebaas"
 msgid "Move failed:"
 msgstr "Liigutamine ebaõnnestus"
 
-#: scripts/services/AppUtils.js:54
+#: scripts/services/AppUtils.js:66
 msgid "My Documents"
 msgstr "Minu dokumendid"
 
-#: scripts/services/AppUtils.js:56
+#: scripts/services/AppUtils.js:68
 msgid "My Music"
 msgstr "Minu muusika"
 
@@ -1092,7 +1092,7 @@ msgstr "Minu muusika"
 msgid "My Photos"
 msgstr "Minu fotod"
 
-#: scripts/services/AppUtils.js:58
+#: scripts/services/AppUtils.js:70
 msgid "My Pictures"
 msgstr "Minu pildid"
 
@@ -1131,7 +1131,7 @@ msgstr "Järgmine aeg"
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
@@ -1139,10 +1139,10 @@ msgstr "Järgmine aeg"
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:79
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBackendConfig.js:83
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63
 msgid "No"
 msgstr "Ei"
 
@@ -1150,7 +1150,7 @@ msgstr "Ei"
 msgid "No encryption"
 msgstr "Krüpteerimist pole"
 
-#: scripts/controllers/RestoreController.js:194
+#: scripts/controllers/RestoreController.js:200
 msgid "No items selected"
 msgstr "Ühtegi kirjet pole valitud"
 
@@ -1179,7 +1179,7 @@ msgstr "Ei kasuta krüpteerimist"
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
+#: scripts/services/EditUriBuiltins.js:142 templates/restore.html:160
 #: templates/settings.html:206
 msgid "OK"
 msgstr "OK"
@@ -1192,7 +1192,7 @@ msgstr "OpenStack AuthURI"
 msgid "Opened"
 msgstr "Avatud"
 
-#: scripts/services/AppUtils.js:203
+#: scripts/services/AppUtils.js:215
 msgid "Operating System"
 msgstr "Operatsioonisüsteem"
 
@@ -1209,20 +1209,20 @@ msgstr "Tegevused:"
 msgid "Options"
 msgstr "Valikud"
 
-#: templates/restore.html:79
+#: templates/restore.html:84
 msgid "Original location"
 msgstr "Algne asukoht"
 
-#: scripts/services/SystemInfo.js:89
+#: scripts/services/SystemInfo.js:99
 msgid "Others"
 msgstr "Muud"
 
-#: templates/restore.html:117
+#: templates/restore.html:122
 msgid "Overwrite"
 msgstr "Kirjuta üle"
 
 #: templates/addoredit.html:56 templates/export.html:25
-#: templates/restore.html:133 templates/restoredirect.html:60
+#: templates/restore.html:142 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "Parool"
 
@@ -1242,17 +1242,17 @@ msgstr "Paroolid ei kattu"
 msgid "Passphrases do not match"
 msgstr "Paroolid ei kattu"
 
-#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
+#: scripts/services/EditUriBuiltins.js:1311 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
-#: templates/backends/mega.html:12 templates/backends/openstack.html:34
-#: templates/backends/smb.html:42
+#: templates/backends/mega.html:12 templates/backends/nextcloud.html:17
+#: templates/backends/openstack.html:34 templates/backends/smb.html:42
 msgid "Password"
 msgstr "Parool"
 
-#: scripts/services/EditUriBuiltins.js:1287
-#: scripts/services/EditUriBuiltins.js:1408
+#: scripts/services/EditUriBuiltins.js:1295
+#: scripts/services/EditUriBuiltins.js:1416
 msgid "Path"
 msgstr "Kaustatee"
 
@@ -1275,15 +1275,15 @@ msgstr "Peata"
 msgid "Pause options"
 msgstr "Peatamise valikud"
 
-#: templates/restore.html:126
+#: templates/restore.html:135
 msgid "Permissions"
 msgstr "Õigused"
 
-#: templates/restore.html:83
+#: templates/restore.html:88
 msgid "Pick location"
 msgstr "Vali asukoht"
 
-#: templates/backends/generic.html:9
+#: templates/backends/generic.html:9 templates/backends/nextcloud.html:9
 msgid "Port"
 msgstr "Port"
 
@@ -1297,7 +1297,7 @@ msgstr "Eelmine"
 msgid "Progress:"
 msgstr "Edenemine:"
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:80
 msgid "Recreating database …"
 msgstr "Andmebaasi taasloomine ..."
 
@@ -1325,11 +1325,11 @@ msgstr "Parandamise faas"
 msgid "Reset"
 msgstr "Nulli"
 
-#: index.html:205 templates/restore.html:140
+#: index.html:205 templates/restore.html:149
 msgid "Restore"
 msgstr "Taasta"
 
-#: scripts/services/ServerStatus.js:62
+#: scripts/services/ServerStatus.js:66
 msgid "Restore complete!"
 msgstr "Taastamine on lõpetatud!"
 
@@ -1342,7 +1342,7 @@ msgid "Restore files …"
 msgstr "Taasta failid ..."
 
 #: templates/restore.html:22 templates/restore.html:37
-#: templates/restore.html:74 templates/restoredirect.html:24
+#: templates/restore.html:79 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "Taastamise valikud"
 
@@ -1362,7 +1362,7 @@ msgstr "Jätka"
 msgid "Run now"
 msgstr "Käivita kohe"
 
-#: scripts/services/AppUtils.js:115
+#: scripts/services/AppUtils.js:127
 msgid "Sat"
 msgstr "L"
 
@@ -1394,7 +1394,7 @@ msgstr "Otsi"
 msgid "Search for files"
 msgstr "Otsi faile"
 
-#: scripts/services/AppUtils.js:104 templates/settings.html:89
+#: scripts/services/AppUtils.js:116 templates/settings.html:89
 msgid "Seconds"
 msgstr "Sekundit"
 
@@ -1408,11 +1408,12 @@ msgstr "Valitud failid"
 msgid "Server"
 msgstr "Server"
 
-#: templates/backends/generic.html:7
+#: templates/backends/generic.html:7 templates/backends/nextcloud.html:7
 msgid "Server and port"
 msgstr "Server ja port"
 
-#: templates/backends/generic.html:8 templates/backends/smb.html:18
+#: templates/backends/generic.html:8 templates/backends/nextcloud.html:8
+#: templates/backends/smb.html:18
 msgid "Server hostname or IP"
 msgstr "Serveri hostinimi või IP"
 
@@ -1441,11 +1442,11 @@ msgstr "Näita puuvaadet"
 msgid "Source:"
 msgstr "Allikas:"
 
-#: scripts/services/ServerStatus.js:38
+#: scripts/services/ServerStatus.js:39
 msgid "Starting backup …"
 msgstr "Varundamise alustamine ..."
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Starting restore …"
 msgstr "Taastamise alustamine ..."
 
@@ -1458,15 +1459,15 @@ msgstr "Tugev"
 msgid "Success"
 msgstr "Korras"
 
-#: scripts/services/AppUtils.js:116
+#: scripts/services/AppUtils.js:128
 msgid "Sun"
 msgstr "P"
 
-#: scripts/services/AppUtils.js:78
+#: scripts/services/AppUtils.js:90
 msgid "Symbolic link"
 msgstr "Sümboolne link"
 
-#: scripts/services/AppUtils.js:200
+#: scripts/services/AppUtils.js:212
 msgid "System Files"
 msgstr "Süsteemifailid"
 
@@ -1482,15 +1483,15 @@ msgstr "Süsteemi info"
 msgid "System properties"
 msgstr "Süsteemi omadused"
 
-#: scripts/services/AppUtils.js:91
+#: scripts/services/AppUtils.js:103
 msgid "TByte"
 msgstr "TBait"
 
-#: scripts/services/AppUtils.js:124
+#: scripts/services/AppUtils.js:136
 msgid "TByte/s"
 msgstr "TBaiti/s"
 
-#: scripts/services/AppUtils.js:209
+#: scripts/services/AppUtils.js:221
 msgid "Temporary Files"
 msgstr "Ajutised failid"
 
@@ -1498,7 +1499,7 @@ msgstr "Ajutised failid"
 msgid "Temporary files"
 msgstr "Ajutised failid"
 
-#: scripts/services/EditUriBuiltins.js:52
+#: scripts/services/EditUriBuiltins.js:54
 msgid "Testing permissions …"
 msgstr "Õiguste testimine ..."
 
@@ -1522,7 +1523,7 @@ msgstr "Vaikimisi sinine ja valge teem (autor on Alex)"
 msgid "This week"
 msgstr "See nädal"
 
-#: scripts/services/AppUtils.js:113
+#: scripts/services/AppUtils.js:125
 msgid "Thu"
 msgstr "N"
 
@@ -1539,7 +1540,7 @@ msgstr "Faili"
 msgid "Today"
 msgstr "Täna"
 
-#: scripts/services/AppUtils.js:111
+#: scripts/services/AppUtils.js:123
 msgid "Tue"
 msgstr "T"
 
@@ -1563,11 +1564,12 @@ msgstr "Failide üleslaadimine"
 msgid "Usage statistics"
 msgstr "Kasutamise statistika"
 
-#: templates/backends/generic.html:2 templates/backends/s3.html:2
+#: templates/backends/generic.html:2 templates/backends/nextcloud.html:2
+#: templates/backends/s3.html:2
 msgid "Use SSL"
 msgstr "Kasuta SSL-i"
 
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 msgid "Use existing database?"
 msgstr "Kasutada olemasolevat andmebaasi?"
 
@@ -1587,14 +1589,14 @@ msgstr "Kasutaja domeeninimi"
 msgid "User interface settings"
 msgstr "Kasutajaliidese seaded"
 
-#: scripts/services/EditUriBuiltins.js:1082
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
+#: scripts/services/EditUriBuiltins.js:1090
+#: scripts/services/EditUriBuiltins.js:1178
+#: scripts/services/EditUriBuiltins.js:1310 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
-#: templates/backends/mega.html:8 templates/backends/openstack.html:30
-#: templates/backends/smb.html:38
+#: templates/backends/mega.html:8 templates/backends/nextcloud.html:13
+#: templates/backends/openstack.html:30 templates/backends/smb.html:38
 msgid "Username"
 msgstr "Kasutajanimi"
 
@@ -1619,11 +1621,11 @@ msgstr "Väga närk"
 msgid "Weak"
 msgstr "Nõrk"
 
-#: scripts/services/AppUtils.js:112
+#: scripts/services/AppUtils.js:124
 msgid "Wed"
 msgstr "K"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
+#: scripts/services/AppUtils.js:110 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "Nädalat"
 
@@ -1631,11 +1633,11 @@ msgstr "Nädalat"
 msgid "Where do you want to restore from?"
 msgstr "Kust sa soovid taastada?"
 
-#: templates/restore.html:76
+#: templates/restore.html:81
 msgid "Where do you want to restore the files to?"
 msgstr "Kuhu sa soovid taastatud failid panna?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:112 templates/addoredit.html:354
 msgid "Years"
 msgstr "Aastat"
 
@@ -1643,7 +1645,7 @@ msgstr "Aastat"
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
@@ -1651,10 +1653,10 @@ msgstr "Aastat"
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:79
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBackendConfig.js:83
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63
 msgid "Yes"
 msgstr "Jah"
 

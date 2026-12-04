@@ -19,17 +19,17 @@ msgstr "- escolla unha opción -"
 msgid "...loading..."
 msgstr "...cargando..."
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1220 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "ID de acceso do AWS"
 
-#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1221 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "Chave de acceso do AWS"
 
-#: scripts/services/EditUriBuiltins.js:157
+#: scripts/services/EditUriBuiltins.js:159
 msgid "AWS IAM Policy"
 msgstr "Política de IAM do AWS"
 
@@ -41,11 +41,11 @@ msgstr "Sobre"
 msgid "About {{appname}}"
 msgstr "Sobre {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1161
+#: scripts/services/EditUriBuiltins.js:1169
 msgid "Access Key"
 msgstr "Chave de acceso"
 
-#: scripts/services/AppUtils.js:76
+#: scripts/services/AppUtils.js:88
 msgid "Access denied"
 msgstr "Acceso denegado"
 
@@ -53,7 +53,7 @@ msgstr "Acceso denegado"
 msgid "Access to user interface"
 msgstr "Acceso á interface do usuario"
 
-#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1168 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "Nome da conta"
@@ -86,8 +86,8 @@ msgstr "Engadir unha ruta"
 msgid "Added"
 msgstr "Engadido"
 
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
 msgid "Adjust bucket name?"
 msgstr "Axustar o nome do contedor?"
 
@@ -143,7 +143,7 @@ msgstr ""
 "Atopouse un ficheiro existente na nova localización\n"
 "Confirma que quere que a base de datos apunte a un ficheiro existente?"
 
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -159,7 +159,7 @@ msgstr ""
 msgid "Anonymous usage reports"
 msgstr "Informes de uso anónimos"
 
-#: scripts/services/AppUtils.js:212
+#: scripts/services/AppUtils.js:224
 msgid "Applications"
 msgstr "Aplicativos"
 
@@ -167,8 +167,8 @@ msgstr "Aplicativos"
 msgid "As Command-line"
 msgstr "Como liña de ordes"
 
-#: scripts/services/EditUriBuiltins.js:1118
-#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1126
+#: scripts/services/EditUriBuiltins.js:1136 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -185,8 +185,8 @@ msgid "Authentication password"
 msgstr "Contrasinal de autenticación"
 
 #: templates/backends/filejump.html:22 templates/backends/filen.html:8
-#: templates/backends/generic.html:19 templates/backends/openstack.html:31
-#: templates/backends/smb.html:39
+#: templates/backends/generic.html:19 templates/backends/nextcloud.html:14
+#: templates/backends/openstack.html:31 templates/backends/smb.html:39
 msgid "Authentication username"
 msgstr "Nome de usuario de autenticación"
 
@@ -198,15 +198,15 @@ msgstr "Frase de paso xerada automaticamente"
 msgid "B2 Application Key"
 msgstr "Chave do aplicativo de B2"
 
-#: scripts/services/EditUriBuiltins.js:1258
+#: scripts/services/EditUriBuiltins.js:1266
 msgid "B2 Cloud Storage Account ID"
 msgstr "ID da conta de B2 Cloud Storage"
 
-#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1267 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "Chave do aplicativo de B2 Cloud Storage"
 
-#: templates/restore.html:141 templates/restore.html:68
+#: templates/restore.html:150 templates/restore.html:73
 msgid "Back"
 msgstr "Volver"
 
@@ -214,7 +214,7 @@ msgstr "Volver"
 msgid "Backend modules:"
 msgstr "Módulos da infraestrutura:"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:52
 msgid "Backup complete!"
 msgstr "Completouse a copia de seguranza!"
 
@@ -239,11 +239,11 @@ msgstr "Copia de seguranza:"
 msgid "Beta"
 msgstr "Beta"
 
-#: scripts/services/AppUtils.js:74
+#: scripts/services/AppUtils.js:86
 msgid "Broken access"
 msgstr "Acceso crebado"
 
-#: templates/backends/file.html:6 templates/restore.html:94
+#: templates/backends/file.html:6 templates/restore.html:99
 msgid "Browse"
 msgstr "Navegar"
 
@@ -255,14 +255,14 @@ msgstr "Navegador predeterminado"
 msgid "Bucket create location"
 msgstr "Localización de creación do contedor"
 
-#: scripts/services/EditUriBuiltins.js:1171
-#: scripts/services/EditUriBuiltins.js:1211
-#: scripts/services/EditUriBuiltins.js:1257
-#: scripts/services/EditUriBuiltins.js:1271
-#: scripts/services/EditUriBuiltins.js:1318
-#: scripts/services/EditUriBuiltins.js:1324
-#: scripts/services/EditUriBuiltins.js:1380
-#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1179
+#: scripts/services/EditUriBuiltins.js:1219
+#: scripts/services/EditUriBuiltins.js:1265
+#: scripts/services/EditUriBuiltins.js:1279
+#: scripts/services/EditUriBuiltins.js:1326
+#: scripts/services/EditUriBuiltins.js:1332
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1400 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -285,7 +285,7 @@ msgstr ""
 "máquina na súa rede. Se activa esta opción, asegúrese de que sempre está a "
 "empregar a computadora nunha rede protexida por unha devasa segura."
 
-#: scripts/services/AppUtils.js:206
+#: scripts/services/AppUtils.js:218
 msgid "Cache Files"
 msgstr "Ficheiros da memoria caché"
 
@@ -303,17 +303,16 @@ msgstr "Experimental e inestábel (Canary)"
 #: scripts/controllers/EditBackupController.js:422
 #: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:126
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
 msgstr "Cancelar"
@@ -386,7 +385,7 @@ msgstr "Configurar unha nova copia de seguranza"
 msgid "Confirm delete"
 msgstr "Confirmar a eliminación"
 
-#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBackendConfig.js:83
 msgid "Confirmation required"
 msgstr "Requirese a confirmación"
 
@@ -407,7 +406,7 @@ msgstr "Perdeuse a conexión"
 msgid "Connection worked!"
 msgstr "Funcionou a conexión!"
 
-#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1170 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "Nome do contedor"
@@ -416,7 +415,7 @@ msgstr "Nome do contedor"
 msgid "Container region"
 msgstr "Rexión do contedor"
 
-#: templates/restore.html:67
+#: templates/restore.html:72
 msgid "Continue"
 msgstr "Continuar"
 
@@ -440,7 +439,7 @@ msgstr "Copiar o URL de destino no portapapeis"
 msgid "Copy failed. Please manually copy the URL"
 msgstr "Produciuse un fallo ao copiar. Copie o URL manualmente"
 
-#: scripts/services/AppUtils.js:742
+#: scripts/services/AppUtils.js:754
 msgid "Core options"
 msgstr "Opcións principais "
 
@@ -456,7 +455,7 @@ msgstr "Só as crebas"
 msgid "Create folder?"
 msgstr "Crear un cartafol?"
 
-#: scripts/services/EditUriBuiltins.js:140
+#: scripts/services/EditUriBuiltins.js:142
 msgid "Created new limited user"
 msgstr "Creouse un novo usuario limitado"
 
@@ -488,7 +487,7 @@ msgstr "Preservación personalizada de copias de seguranza"
 msgid "Custom region for creating buckets"
 msgstr "Región personalizada de creación de contedores"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
+#: scripts/services/AppUtils.js:109 templates/addoredit.html:351
 msgid "Days"
 msgstr "Días"
 
@@ -500,7 +499,7 @@ msgstr "Predeterminado"
 msgid "Default ({{channelname}})"
 msgstr "Predeterminado ({{channelname}})"
 
-#: scripts/services/AppUtils.js:193
+#: scripts/services/AppUtils.js:205
 msgid "Default excludes"
 msgstr "Exclusións predeterminadas"
 
@@ -561,7 +560,7 @@ msgstr "Descrición (opcional)"
 msgid "Description:"
 msgstr "Descrición:"
 
-#: scripts/services/AppUtils.js:60
+#: scripts/services/AppUtils.js:72
 msgid "Desktop"
 msgstr "Escritorio"
 
