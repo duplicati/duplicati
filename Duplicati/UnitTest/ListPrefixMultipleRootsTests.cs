@@ -132,5 +132,60 @@ namespace Duplicati.UnitTest
             // Each root used to wait for the database command timeout (30 seconds)
             Assert.Less(sw.Elapsed, TimeSpan.FromSeconds(15), "Listing the roots took {0}", sw.Elapsed);
         }
+
+        /// <summary>
+        /// SQLite counts characters where a .NET string counts UTF-16 units, so the two disagree
+        /// on the length of a prefix with a character outside the basic multilingual plane.
+        /// </summary>
+        [Test]
+        public async Task ThePrefixIsFoundBelowAnEmojiFolder()
+        {
+            var source = Path.Combine(DATAFOLDER, "📁") + Path.DirectorySeparatorChar;
+            Directory.CreateDirectory(Path.Combine(source, "sub"));
+            File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+            File.WriteAllText(Path.Combine(source, "sub", "s.txt"), "s");
+
+            var options = new Dictionary<string, string>(TestOptions);
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([source]));
+
+            options["list-prefix-only"] = "true";
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                CollectionAssert.AreEquivalent(
+                    new[] { source },
+                    (await c.ListAsync()).Files.Select(x => x.Path).ToArray(),
+                    "The emoji folder is the largest prefix");
+        }
+
+        [Test]
+        public async Task ARootWithAnEmojiIsListed()
+        {
+            var sources = new[] { "srcA", "srcB" }
+                .Select(x => Path.Combine(DATAFOLDER, x) + Path.DirectorySeparatorChar)
+                .ToArray();
+
+            foreach (var source in sources)
+            {
+                Directory.CreateDirectory(source);
+                File.WriteAllText(Path.Combine(source, "f.txt"), "f");
+            }
+
+            var options = new Dictionary<string, string>(TestOptions);
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync(sources));
+
+            await MoveSourcesToWindowsRootsAsync(new Dictionary<string, string>
+            {
+                [sources[0]] = @"Q:\srcA\",
+                [sources[1]] = @"\\srv📁\share\srcB\",
+            });
+
+            options["list-prefix-only"] = "true";
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                CollectionAssert.AreEquivalent(
+                    new[] { @"Q:\srcA\", @"\\srv📁\share\srcB\" },
+                    (await c.ListAsync()).Files.Select(x => x.Path).ToArray(),
+                    "The drive and the share should each be one root");
+        }
     }
 }
