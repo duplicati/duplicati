@@ -198,6 +198,54 @@ namespace Duplicati.Library.Main
         private const double MAX_RESTORE_TEST_SAMPLE_PERCENT = 100;
 
         /// <summary>
+        /// The smallest value of the number of versions to keep; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_KEEP_VERSIONS = 0;
+
+        /// <summary>
+        /// The smallest value of the number of versions the retention policy keeps; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_RETENTION_POLICY_MINIMUM_VERSIONS = 0;
+
+        /// <summary>
+        /// The smallest value of the number of retries; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_NUMBER_OF_RETRIES = 0;
+
+        /// <summary>
+        /// The smallest value of the number of backup test samples; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_BACKUP_TEST_SAMPLES = 0;
+
+        /// <summary>
+        /// The smallest value of the number of block hashers; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_CONCURRENCY_BLOCK_HASHERS = 1;
+
+        /// <summary>
+        /// The smallest value of the number of compressors; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_CONCURRENCY_COMPRESSORS = 1;
+
+        /// <summary>
+        /// The smallest value of the number of file processors; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_CONCURRENCY_FILEPROCESSORS = 1;
+
+        /// <summary>
+        /// The smallest value of the number of sync snapshots to keep; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_SYNC_KEEP_SNAPSHOTS = 0;
+
+        /// <summary>
+        /// The range of an option that has a smallest value but no largest one
+        /// </summary>
+        /// <param name="minimum">The smallest value accepted</param>
+        /// <returns>The range</returns>
+        private static CommandLineArgumentRange AtLeast(int minimum)
+            => new(minimum.ToString(CultureInfo.InvariantCulture), null);
+
+        /// <summary>
         /// The default snapshot policy
         /// </summary>
         private static readonly OptimizationStrategy DEFAULT_SNAPSHOT_POLICY = PermissionHelper.HasSeBackupPrivilege()
@@ -582,7 +630,10 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("new-passphrase", CommandLineArgument.ArgumentType.Password, Strings.Options.PassphraseShort, Strings.Options.PassphraseLong),
             new CommandLineArgument("no-encryption", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NoencryptionShort, Strings.Options.NoencryptionLong, "false"),
 
-            new CommandLineArgument("number-of-retries", CommandLineArgument.ArgumentType.Integer, Strings.Options.NumberofretriesShort, Strings.Options.NumberofretriesLong, DEFAULT_NUMBER_OF_RETRIES.ToString()),
+            new CommandLineArgument("number-of-retries", CommandLineArgument.ArgumentType.Integer, Strings.Options.NumberofretriesShort, Strings.Options.NumberofretriesLong, DEFAULT_NUMBER_OF_RETRIES.ToString())
+            {
+                ValueRange = AtLeast(MIN_NUMBER_OF_RETRIES)
+            },
             new CommandLineArgument("retry-delay", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RetrydelayShort, Strings.Options.RetrydelayLong, DEFAULT_RETRY_DELAY),
             new CommandLineArgument("retry-with-exponential-backoff", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RetrywithexponentialbackoffShort, Strings.Options.RetrywithexponentialbackoffLong, "false"),
 
@@ -680,7 +731,10 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("index-file-policy", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.IndexfilepolicyShort, Strings.Options.IndexfilepolicyLong, IndexFileStrategy.Full.ToString(), null, Enum.GetNames(typeof(IndexFileStrategy))),
             new CommandLineArgument("no-backend-verification", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NobackendverificationShort, Strings.Options.NobackendverificationLong, "false"),
             new CommandLineArgument("case-insensitive-remote", CommandLineArgument.ArgumentType.Boolean, Strings.Options.CaseinsensitiveremoteShort, Strings.Options.CaseinsensitiveremoteLong, "false"),
-            new CommandLineArgument("backup-test-samples", CommandLineArgument.ArgumentType.Integer, Strings.Options.BackendtestsamplesShort, Strings.Options.BackendtestsamplesLong("no-backend-verification"), DEFAULT_BACKUP_TEST_SAMPLES.ToString()),
+            new CommandLineArgument("backup-test-samples", CommandLineArgument.ArgumentType.Integer, Strings.Options.BackendtestsamplesShort, Strings.Options.BackendtestsamplesLong("no-backend-verification"), DEFAULT_BACKUP_TEST_SAMPLES.ToString())
+            {
+                ValueRange = AtLeast(MIN_BACKUP_TEST_SAMPLES)
+            },
             new CommandLineArgument("backup-test-percentage", CommandLineArgument.ArgumentType.Decimal, Strings.Options.BackendtestpercentageShort, Strings.Options.BackendtestpercentageLong, "0.1")
             {
                 ValueRange = new CommandLineArgumentRange(
@@ -704,11 +758,17 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("dont-compress-restore-paths", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DontcompressrestorepathsShort, Strings.Options.DontcompressrestorepathsLong, "false"),
             new CommandLineArgument("allow-restore-outside-target-directory", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowRestoreOutsideTargetDirectoryShort, Strings.Options.AllowRestoreOutsideTargetDirectoryLong, "false"),
 
-            new CommandLineArgument("keep-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.KeepversionsShort, Strings.Options.KeepversionsLong, DEFAULT_KEEP_VERSIONS.ToString()),
+            new CommandLineArgument("keep-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.KeepversionsShort, Strings.Options.KeepversionsLong, DEFAULT_KEEP_VERSIONS.ToString())
+            {
+                ValueRange = AtLeast(MIN_KEEP_VERSIONS)
+            },
             new CommandLineArgument("keep-time", CommandLineArgument.ArgumentType.Timespan, Strings.Options.KeeptimeShort, Strings.Options.KeeptimeLong),
             new CommandLineArgument("remote-file-lock-duration", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RemotefilelockdurationShort, Strings.Options.RemotefilelockdurationLong),
             new CommandLineArgument("retention-policy", CommandLineArgument.ArgumentType.String, Strings.Options.RetentionPolicyShort, Strings.Options.RetentionPolicyLong),
-            new CommandLineArgument("retention-policy-minimum-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.RetentionPolicyMinimumVersionsShort, Strings.Options.RetentionPolicyMinimumVersionsLong, "0"),
+            new CommandLineArgument("retention-policy-minimum-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.RetentionPolicyMinimumVersionsShort, Strings.Options.RetentionPolicyMinimumVersionsLong, "0")
+            {
+                ValueRange = AtLeast(MIN_RETENTION_POLICY_MINIMUM_VERSIONS)
+            },
             new CommandLineArgument("retention-policy-delete-partials", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RetentionPolicyDeletePartialsShort, Strings.Options.RetentionPolicyDeletePartialsLong, "false"),
             new CommandLineArgument("upload-verification-file", CommandLineArgument.ArgumentType.Boolean, Strings.Options.UploadverificationfileShort, Strings.Options.UploadverificationfileLong, "false"),
             new CommandLineArgument("allow-passphrase-change", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowpassphrasechangeShort, Strings.Options.AllowpassphrasechangeLong, "false"),
@@ -726,9 +786,18 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("force-actual-date", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ForceActualDateShort, Strings.Options.ForceActualDateLong, "false"),
 
             new CommandLineArgument("concurrency-max-threads", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencymaxthreadsShort, Strings.Options.ConcurrencymaxthreadsLong, "0"),
-            new CommandLineArgument("concurrency-block-hashers", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencyblockhashersShort, Strings.Options.ConcurrencyblockhashersLong, DEFAULT_BLOCK_HASHERS.ToString()),
-            new CommandLineArgument("concurrency-compressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencycompressorsShort, Strings.Options.ConcurrencycompressorsLong, DEFAULT_COMPRESSORS.ToString()),
-            new CommandLineArgument("concurrency-fileprocessors", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencyfileprocessorsShort, Strings.Options.ConcurrencyfileprocessorsLong, DEFAULT_FILE_PROCESSORS.ToString()),
+            new CommandLineArgument("concurrency-block-hashers", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencyblockhashersShort, Strings.Options.ConcurrencyblockhashersLong, DEFAULT_BLOCK_HASHERS.ToString())
+            {
+                ValueRange = AtLeast(MIN_CONCURRENCY_BLOCK_HASHERS)
+            },
+            new CommandLineArgument("concurrency-compressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencycompressorsShort, Strings.Options.ConcurrencycompressorsLong, DEFAULT_COMPRESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_CONCURRENCY_COMPRESSORS)
+            },
+            new CommandLineArgument("concurrency-fileprocessors", CommandLineArgument.ArgumentType.Integer, Strings.Options.ConcurrencyfileprocessorsShort, Strings.Options.ConcurrencyfileprocessorsLong, DEFAULT_FILE_PROCESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_CONCURRENCY_FILEPROCESSORS)
+            },
 
             new CommandLineArgument("auto-vacuum", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AutoVacuumShort, Strings.Options.AutoVacuumLong, "false"),
             new CommandLineArgument("disable-file-scanner", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablefilescannerShort, Strings.Options.DisablefilescannerLong, "false"),
@@ -800,7 +869,10 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("sync-remote-state", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.SyncRemoteStateShort, Strings.Options.SyncRemoteStateLong, Enum.GetName(typeof(SyncRemoteState), SyncRemoteState.UseRemoteState), null, Enum.GetNames(typeof(SyncRemoteState))),
             new CommandLineArgument(SYNC_SNAPSHOT_FOLDERS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Options.SyncSnapshotFoldersShort, Strings.Options.SyncSnapshotFoldersLong(SYNC_THEN_DELETE_OPTION, SYNC_KEEP_SNAPSHOTS_OPTION, SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION), "false"),
             new CommandLineArgument(SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Options.SyncSnapshotDisableHardlinksShort, Strings.Options.SyncSnapshotDisableHardlinksLong(SYNC_SNAPSHOT_FOLDERS_OPTION), "false"),
-            new CommandLineArgument(SYNC_KEEP_SNAPSHOTS_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.Options.SyncKeepSnapshotsShort, Strings.Options.SyncKeepSnapshotsLong(SYNC_SNAPSHOT_FOLDERS_OPTION), "0"),
+            new CommandLineArgument(SYNC_KEEP_SNAPSHOTS_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.Options.SyncKeepSnapshotsShort, Strings.Options.SyncKeepSnapshotsLong(SYNC_SNAPSHOT_FOLDERS_OPTION), "0")
+            {
+                ValueRange = AtLeast(MIN_SYNC_KEEP_SNAPSHOTS)
+            },
             new CommandLineArgument(SYNC_MAX_DEPTH_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.Options.SyncMaxDepthShort, Strings.Options.SyncMaxDepthLong),
 
             new CommandLineArgument("restore-test-mode", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreTestModeShort, Strings.Options.RestoreTestModeLong("restore-test-sample-count", "restore-test-sample-percent", "restore-test-rolling-window"), Enum.GetName(typeof(RestoreTestMode), RestoreTestMode.RandomFiles), null, Enum.GetNames(typeof(RestoreTestMode))),
@@ -1119,7 +1191,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the number of old backups to keep
         /// </summary>
-        public int KeepVersions => Math.Max(0, GetInt("keep-versions", DEFAULT_KEEP_VERSIONS));
+        public int KeepVersions => Math.Max(MIN_KEEP_VERSIONS, GetInt("keep-versions", DEFAULT_KEEP_VERSIONS));
 
         /// <summary>
         /// Gets the timelimit for removal
@@ -1161,7 +1233,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the minimum number of full versions the retention policy must leave; 0 disables the minimum
         /// </summary>
-        public int RetentionPolicyMinimumVersions => Math.Max(0, GetInt("retention-policy-minimum-versions", 0));
+        public int RetentionPolicyMinimumVersions => Math.Max(MIN_RETENTION_POLICY_MINIMUM_VERSIONS, GetInt("retention-policy-minimum-versions", 0));
 
         /// <summary>
         /// Gets a value indicating if the retention policy deletes the partial backups that have a full backup before and after them
@@ -1303,7 +1375,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the number of time to retry transmission if it fails
         /// </summary>
-        public int NumberOfRetries => Math.Max(0, GetInt("number-of-retries", DEFAULT_NUMBER_OF_RETRIES));
+        public int NumberOfRetries => Math.Max(MIN_NUMBER_OF_RETRIES, GetInt("number-of-retries", DEFAULT_NUMBER_OF_RETRIES));
 
         /// <summary>
         /// A value indicating if system is allowed to enter sleep power states during backup/restore
@@ -2000,7 +2072,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the number of samples to test during a backup operation
         /// </summary>
-        public long BackupTestSampleCount => Math.Max(0, GetLong("backup-test-samples", DEFAULT_BACKUP_TEST_SAMPLES));
+        public long BackupTestSampleCount => Math.Max(MIN_BACKUP_TEST_SAMPLES, GetLong("backup-test-samples", DEFAULT_BACKUP_TEST_SAMPLES));
 
         /// <summary>
         /// Gets a flag indicating if compacting should not be done automatically
@@ -2200,17 +2272,17 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the number of concurrent block hashers
         /// </summary>
-        public int ConcurrencyBlockHashers => Math.Max(1, GetInt("concurrency-block-hashers", DEFAULT_BLOCK_HASHERS));
+        public int ConcurrencyBlockHashers => Math.Max(MIN_CONCURRENCY_BLOCK_HASHERS, GetInt("concurrency-block-hashers", DEFAULT_BLOCK_HASHERS));
 
         /// <summary>
         /// Gets the number of concurrent block hashers
         /// </summary>
-        public int ConcurrencyCompressors => Math.Max(1, GetInt("concurrency-compressors", DEFAULT_COMPRESSORS));
+        public int ConcurrencyCompressors => Math.Max(MIN_CONCURRENCY_COMPRESSORS, GetInt("concurrency-compressors", DEFAULT_COMPRESSORS));
 
         /// <summary>
         /// Gets the number of concurrent file processors
         /// </summary>
-        public int ConcurrencyFileprocessors => Math.Max(1, GetInt("concurrency-fileprocessors", DEFAULT_FILE_PROCESSORS));
+        public int ConcurrencyFileprocessors => Math.Max(MIN_CONCURRENCY_FILEPROCESSORS, GetInt("concurrency-fileprocessors", DEFAULT_FILE_PROCESSORS));
 
         /// <summary>
         /// Gets a lookup table with compression hints, the key is the file extension with the leading period
@@ -2697,7 +2769,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// The number of snapshot folders a snapshot sync keeps; zero keeps all of them.
         /// </summary>
-        public int SyncKeepSnapshots => Math.Max(0, GetInt(SYNC_KEEP_SNAPSHOTS_OPTION, 0));
+        public int SyncKeepSnapshots => Math.Max(MIN_SYNC_KEEP_SNAPSHOTS, GetInt(SYNC_KEEP_SNAPSHOTS_OPTION, 0));
 
         /// <summary>
         /// The number of folder levels below a source that a sync descends: zero syncs

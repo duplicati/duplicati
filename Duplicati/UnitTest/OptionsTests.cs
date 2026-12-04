@@ -325,6 +325,44 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// The options whose accessor moves a value below a smallest one up to it, and how to read each
+        /// </summary>
+        private static readonly Dictionary<string, Func<Options, long>> OptionsWithASmallestValue = new()
+        {
+            ["keep-versions"] = x => x.KeepVersions,
+            ["retention-policy-minimum-versions"] = x => x.RetentionPolicyMinimumVersions,
+            ["number-of-retries"] = x => x.NumberOfRetries,
+            ["backup-test-samples"] = x => x.BackupTestSampleCount,
+            ["concurrency-block-hashers"] = x => x.ConcurrencyBlockHashers,
+            ["concurrency-compressors"] = x => x.ConcurrencyCompressors,
+            ["concurrency-fileprocessors"] = x => x.ConcurrencyFileprocessors,
+            [Options.SYNC_KEEP_SNAPSHOTS_OPTION] = x => x.SyncKeepSnapshots,
+        };
+
+        private static IEnumerable<string> NamesOfOptionsWithASmallestValue => OptionsWithASmallestValue.Keys;
+
+        [Test]
+        [Category("Options")]
+        [TestCaseSource(nameof(NamesOfOptionsWithASmallestValue))]
+        public void TheRangeOfAnOptionWithASmallestValueIsTheOneItsAccessorClampsTo(string name)
+        {
+            // Only the smallest value is published, and a value below it is read as it
+            var range = GetValueRange(name);
+            Assert.That(range.Maximum, Is.Null);
+            var minimum = long.Parse(range.Minimum!, CultureInfo.InvariantCulture);
+
+            Assert.That(Read(minimum), Is.EqualTo(minimum));
+            Assert.That(Read(minimum + 1), Is.EqualTo(minimum + 1));
+            Assert.That(Read(minimum - 1), Is.EqualTo(minimum));
+
+            long Read(long value)
+                => OptionsWithASmallestValue[name](CreateOptions(new Dictionary<string, string?>
+                {
+                    { name, value.ToString(CultureInfo.InvariantCulture) }
+                }));
+        }
+
+        /// <summary>
         /// Returns the range an option publishes, failing the test if it publishes none
         /// </summary>
         private static CommandLineArgumentRange GetValueRange(string name)
