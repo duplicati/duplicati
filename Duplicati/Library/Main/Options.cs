@@ -458,6 +458,20 @@ namespace Duplicati.Library.Main
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
+        /// Options that have no effect unless another option is also set, each with the
+        /// option it needs. Setting one without the other is not an error, but it does
+        /// nothing, so the user is warned (#1521).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> OptionsThatNeedAnother =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["retention-policy-minimum-versions"] = "retention-policy",
+                ["deleted-files"] = "changed-files",
+                [SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION] = SYNC_SNAPSHOT_FOLDERS_OPTION,
+                [SYNC_KEEP_SNAPSHOTS_OPTION] = SYNC_SNAPSHOT_FOLDERS_OPTION,
+            };
+
+        /// <summary>
         /// A default backup name
         /// </summary>
         public static string DefaultBackupName => System.IO.Path.GetFileNameWithoutExtension(Library.Utility.Utility.getEntryAssembly().Location);
