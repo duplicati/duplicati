@@ -21,7 +21,10 @@
 
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Main;
@@ -82,6 +85,32 @@ public class RestoreTargetPathTests : BasicSetupHelper
         Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(renamed));
     }
 
+    /// <summary>
+    /// A selected folder keeps its name below the restore destination only when the backup has entries
+    /// outside the folder. A backup of just the folder has none, also when its name holds an emoji.
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task TheSelectedEmojiFolderIsNotKeptWhenItIsTheWholeBackupAsync()
+    {
+        var source = Path.Combine(DATAFOLDER, "📁") + Path.DirectorySeparatorChar;
+        Directory.CreateDirectory(Path.Combine(source, "sub"));
+        File.WriteAllText(Path.Combine(source, "a.txt"), "a");
+        File.WriteAllText(Path.Combine(source, "sub", "s.txt"), "s");
+
+        using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
+            TestUtils.AssertResults(await c.BackupAsync([source]));
+
+        var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
+        // The folder is selected with the filter the web UI makes for it
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.RestoreAsync([$"[{Regex.Escape(source)}.*]"]));
+
+        var restored = Directory.GetFiles(RESTOREFOLDER, "*", SearchOption.AllDirectories)
+            .Select(x => Path.GetRelativePath(RESTOREFOLDER, x));
+        Assert.That(restored, Is.EquivalentTo(new[] { "a.txt", Path.Combine("sub", "s.txt") }));
+    }
+
     // The same results as the UPDATE statements that set the stored target paths before
     [TestCase("/", "", "", false, false, "", "/home/u/a.txt", "/home/u/a.txt", TestName = "Original location, same OS")]
     [TestCase("\\", "", "", true, false, "", "C:\\data\\a.txt", "//C/data/a.txt", TestName = "Original location, Windows paths on Linux")]
@@ -93,17 +122,32 @@ public class RestoreTargetPathTests : BasicSetupHelper
     [TestCase("\\", "C:\\data\\", "/r/", true, false, "", "C:\\data\\x\\a.txt", "/r/x/a.txt", TestName = "New folder, Windows paths on Linux")]
     [TestCase("/", "/home", "D:\\r\\", false, true, "", "/home/x/a\\b.txt", "D:\\r\\x\\a_b.txt", TestName = "New folder, Linux paths on Windows")]
     [TestCase("/", "/home", "/tmp/it's/", true, false, "", "/home/x/a.txt", "/tmp/it's/x/a.txt", TestName = "New folder with a quote in its name")]
+    // SQLite counts characters where a .NET string counts UTF-16 units, so the prefix is measured by SQLite
+    [TestCase("/", "/home/a?b", "/r/", true, false, "", "/home/a?b/x/a.txt", "/r/x/a.txt", TestName = "New folder, common prefix with a question mark")]
+    [TestCase("/", "/home/📁", "/r/", true, false, "", "/home/📁/x/a.txt", "/r/x/a.txt", TestName = "New folder, common prefix with an emoji, Linux paths")]
+    [TestCase("\\", "C:\\📁\\", "D:\\r\\", false, true, "", "C:\\📁\\x\\a.txt", "D:\\r\\x\\a.txt", TestName = "New folder, common prefix with an emoji, Windows paths")]
     public void TheComputedTargetPathMatchesTheRestoreRules(string dirsep, string prefix, string destination, bool onUnix, bool onWindows, string windowsRoot, string path, string expected)
     {
         // The destination is given the directory separator of the OS that runs the restore
         if (!string.IsNullOrEmpty(destination) && (onUnix && OperatingSystem.IsWindows() || onWindows && !OperatingSystem.IsWindows()))
             Assert.Ignore("The destination is given the directory separator of the OS that runs the test");
 
-        var expression = LocalRestoreDatabase.GetTargetPathExpression(dirsep, prefix, destination, onUnix, onWindows, windowsRoot);
-
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         using var cmd = connection.CreateCommand();
+
+        // The prefix is measured by SQLite, as the restore does
+        var prefixLength = 0L;
+        if (!string.IsNullOrEmpty(prefix))
+        {
+            cmd.CommandText = @"SELECT LENGTH(@Prefix)";
+            cmd.Parameters.AddWithValue("@Prefix", Library.Common.IO.Util.AppendDirSeparator(prefix, dirsep));
+            prefixLength = Convert.ToInt64(cmd.ExecuteScalar());
+            cmd.Parameters.Clear();
+        }
+
+        var expression = LocalRestoreDatabase.GetTargetPathExpression(dirsep, prefixLength, destination, onUnix, onWindows, windowsRoot);
+
         cmd.CommandText = @"CREATE TABLE ""f"" (""Path"" TEXT NOT NULL)";
         cmd.ExecuteNonQuery();
         cmd.CommandText = @"INSERT INTO ""f"" (""Path"") VALUES (@Path)";

@@ -34,6 +34,23 @@ namespace Duplicati.Library.Utility.Strings
         public static string VerifyCertificateException(System.Net.Security.SslPolicyErrors error, string hash) { return LC.L(@"The server certificate had the error {0} and the hash {1}{2}If you trust this certificate, use the commandline option --{3}={1} to accept the server certificate anyway.{2}You can also attempt to import the server certificate into your operating systems trust pool.", error, hash, Environment.NewLine, "accept-specified-ssl-hash"); }
         public static string VerifyCertificateHashError(System.Exception exception, System.Net.Security.SslPolicyErrors error) { return LC.L(@"Failed while validating certificate hash, error message: {0}, SSL error name: {1}", exception, error); }
     }
+    internal static class HttpProxySettings
+    {
+        public static string HttpProxyShort { get { return LC.L(@"Proxy for HTTP connections"); } }
+        public static string HttpProxyLong(string none) { return LC.L(@"The proxy that all HTTP connections of the server use, such as http://proxy.example.com:3128 or socks5://127.0.0.1:1080. The schemes http, https, socks4, socks4a and socks5 are supported. Use ""{0}"" to connect directly without the proxy of the system. Without this option the proxy of the system is used. Destinations that do not use HTTP, such as FTP, SFTP and SMB, do not use the proxy.", none); }
+        public static string HttpProxyBypassShort { get { return LC.L(@"Hosts reached without the proxy"); } }
+        public static string HttpProxyBypassLong(string local) { return LC.L(@"The hosts that are reached without the proxy, separated with semicolons, such as ""*.example.com;10.*"". A * matches any text. Use ""{0}"" to reach local addresses without the proxy.", local); }
+        public static string HttpProxyUsernameShort { get { return LC.L(@"Username for the proxy"); } }
+        public static string HttpProxyUsernameLong { get { return LC.L(@"The username sent to a proxy that asks for one. A Windows account can be written as DOMAIN\user."); } }
+        public static string HttpProxyPasswordShort { get { return LC.L(@"Password for the proxy"); } }
+        public static string HttpProxyPasswordLong { get { return LC.L(@"The password sent to a proxy that asks for one, with the username for the proxy."); } }
+        public static string HttpProxyUseDefaultCredentialsShort { get { return LC.L(@"Sign in to the proxy as the account of the server"); } }
+        public static string HttpProxyUseDefaultCredentialsLong { get { return LC.L(@"Sends the credentials of the account the server runs as to a proxy that asks for them, such as a proxy that uses Windows sign-in (NTLM or Kerberos)."); } }
+        public static string ProxyOptionsWithoutAddress(string option) { return LC.L(@"The proxy options need the address of the proxy in --{0}.", option); }
+        public static string InvalidProxyAddress(string address, string usernameOption, string passwordOption) { return LC.L(@"The proxy address ""{0}"" is not valid. Write it as scheme://host:port, with the scheme http, https, socks4, socks4a or socks5, and give a username and a password with --{1} and --{2}.", address, usernameOption, passwordOption); }
+        public static string BothCredentials(string defaultCredentialsOption, string usernameOption) { return LC.L(@"Use either --{0} or --{1} for the proxy, not both.", defaultCredentialsOption, usernameOption); }
+        public static string PasswordWithoutUsername(string passwordOption, string usernameOption) { return LC.L(@"The proxy password in --{0} needs a username in --{1}.", passwordOption, usernameOption); }
+    }
     internal static class TempFolder
     {
         public static string TempFolderDoesNotExistError(string path) { return LC.L(@"Temporary folder does not exist: {0}", path); }
