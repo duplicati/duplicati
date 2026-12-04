@@ -169,7 +169,7 @@ partial class BackendManager
             }
             catch (Exception ex) when (Context.Options.TruncateBeforeDelete && !IsFileMissingException(ex) && !cancelToken.IsCancellationRequested)
             {
-                Logging.Log.WriteWarningMessage(LOGTAG, "DeleteRemoteFileFailedTruncating", ex, LC.L($"Delete operation failed for {RemoteFilename}, truncating the file and retrying"));
+                Logging.Log.WriteWarningMessage(LOGTAG, "DeleteRemoteFileFailedTruncating", ex, LC.L("Delete operation failed for {0}, truncating the file and retrying", RemoteFilename));
 
                 try
                 {
@@ -178,7 +178,7 @@ partial class BackendManager
                 }
                 catch (Exception tex)
                 {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "TruncateRemoteFileFailed", tex, LC.L($"Failed to truncate file {RemoteFilename}"));
+                    Logging.Log.WriteWarningMessage(LOGTAG, "TruncateRemoteFileFailed", tex, LC.L("Failed to truncate file {0}", RemoteFilename));
                     System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw();
                 }
             }
@@ -216,7 +216,7 @@ partial class BackendManager
 
                 if (IsFileMissingException(ex))
                 {
-                    Logging.Log.WriteInformationMessage(LOGTAG, "DeleteRemoteFileFailed", LC.L($"Delete operation failed for {RemoteFilename} with FileNotFound, listing contents"));
+                    Logging.Log.WriteInformationMessage(LOGTAG, "DeleteRemoteFileFailed", LC.L("Delete operation failed for {0} with FileNotFound, listing contents", RemoteFilename));
 
                     try
                     {
@@ -231,11 +231,11 @@ partial class BackendManager
 
                     if (recovered)
                     {
-                        Logging.Log.WriteInformationMessage(LOGTAG, "DeleteRemoteFileSuccess", LC.L($"Listing indicates file {RemoteFilename} was deleted correctly"));
+                        Logging.Log.WriteInformationMessage(LOGTAG, "DeleteRemoteFileSuccess", LC.L("Listing indicates file {0} was deleted correctly", RemoteFilename));
                         deleteSucceeded = true;
                     }
                     else
-                        Logging.Log.WriteWarningMessage(LOGTAG, "DeleteRemoteFileFailed", ex, LC.L($"Listing confirms file {RemoteFilename} was not deleted"));
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DeleteRemoteFileFailed", ex, LC.L("Listing confirms file {0} was not deleted", RemoteFilename));
                 }
 
                 if (!recovered)

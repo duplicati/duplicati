@@ -350,13 +350,13 @@ namespace Duplicati.Library.Interface
         public readonly string DatabasePath;
 
         public DatabaseLockedException(string databasePath)
-            : base(LC.L($"The backup database is currently in use by another operation and cannot be accessed concurrently. Please wait for the running operation to finish and try again."), "DatabaseLocked")
+            : base(LC.L("The backup database is currently in use by another operation and cannot be accessed concurrently. Please wait for the running operation to finish and try again."), "DatabaseLocked")
         {
             DatabasePath = databasePath;
         }
 
         public DatabaseLockedException(string databasePath, Exception innerException)
-            : base(LC.L($"The backup database is currently in use by another operation and cannot be accessed concurrently. Please wait for the running operation to finish and try again."), "DatabaseLocked", innerException)
+            : base(LC.L("The backup database is currently in use by another operation and cannot be accessed concurrently. Please wait for the running operation to finish and try again."), "DatabaseLocked", innerException)
         {
             DatabasePath = databasePath;
         }
