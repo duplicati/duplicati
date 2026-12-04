@@ -261,6 +261,81 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Options")]
+        public void TheRangeOfTheRestoreCacheEvictIsTheOneItsAccessorChecks()
+        {
+            var range = GetValueRange("restore-cache-evict");
+            var minimum = int.Parse(range.Minimum!, CultureInfo.InvariantCulture);
+            var maximum = int.Parse(range.Maximum!, CultureInfo.InvariantCulture);
+
+            foreach (var value in new[] { minimum, maximum })
+                Assert.That(ReadRestoreCacheEvict(value), Is.EqualTo(value / 100f));
+
+            foreach (var value in new[] { minimum - 1, maximum + 1 })
+                Assert.That(() => ReadRestoreCacheEvict(value), Throws.TypeOf<ArgumentOutOfRangeException>(), $"{value} was accepted");
+
+            static float ReadRestoreCacheEvict(int value)
+                => CreateOptions(new Dictionary<string, string?>
+                {
+                    { "restore-cache-evict", value.ToString(CultureInfo.InvariantCulture) }
+                }).RestoreCacheEvict;
+        }
+
+        [Test]
+        [Category("Options")]
+        public void TheRangeOfTheRestoreTestSamplePercentIsTheOneItsAccessorChecks()
+        {
+            var range = GetValueRange("restore-test-sample-percent");
+            var minimum = double.Parse(range.Minimum!, CultureInfo.InvariantCulture);
+            var maximum = double.Parse(range.Maximum!, CultureInfo.InvariantCulture);
+
+            foreach (var value in new[] { minimum, maximum })
+                Assert.That(ReadRestoreTestSamplePercent(value), Is.EqualTo(value));
+
+            foreach (var value in new[] { minimum - 0.001, maximum + 0.001 })
+                Assert.That(() => ReadRestoreTestSamplePercent(value), Throws.TypeOf<UserInformationException>(), $"{value} was accepted");
+
+            static double ReadRestoreTestSamplePercent(double value)
+                => CreateOptions(new Dictionary<string, string?>
+                {
+                    { "restore-test-sample-percent", value.ToString(CultureInfo.InvariantCulture) }
+                }).RestoreTestSamplePercent;
+        }
+
+        [Test]
+        [Category("Options")]
+        public void TheRangeOfTheCpuIntensityIsTheOneItsAccessorClampsTo()
+        {
+            // A value outside the range is not rejected but read as the nearest bound,
+            // so the range is what the accessor can return
+            var range = GetValueRange("cpu-intensity");
+            var minimum = int.Parse(range.Minimum!, CultureInfo.InvariantCulture);
+            var maximum = int.Parse(range.Maximum!, CultureInfo.InvariantCulture);
+
+            foreach (var value in new[] { minimum, maximum })
+                Assert.That(ReadCpuIntensity(value), Is.EqualTo(value));
+
+            Assert.That(ReadCpuIntensity(minimum - 1), Is.EqualTo(minimum));
+            Assert.That(ReadCpuIntensity(maximum + 1), Is.EqualTo(maximum));
+
+            static int ReadCpuIntensity(int value)
+                => CreateOptions(new Dictionary<string, string?>
+                {
+                    { "cpu-intensity", value.ToString(CultureInfo.InvariantCulture) }
+                }).CPUIntensity;
+        }
+
+        /// <summary>
+        /// Returns the range an option publishes, failing the test if it publishes none
+        /// </summary>
+        private static CommandLineArgumentRange GetValueRange(string name)
+        {
+            var range = CreateOptions().SupportedCommands.Single(x => x.Name == name).ValueRange;
+            Assert.That(range, Is.Not.Null, $"{name} has no ValueRange");
+            return range!;
+        }
+
+        [Test]
+        [Category("Options")]
         public void BackupTestSampleCountIsClampedToZero()
         {
             var options = CreateOptions(new Dictionary<string, string?>

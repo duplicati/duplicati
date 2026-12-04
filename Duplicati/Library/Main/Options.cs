@@ -168,6 +168,36 @@ namespace Duplicati.Library.Main
         private const decimal MAX_BACKUP_TEST_PERCENTAGE = 100;
 
         /// <summary>
+        /// The lowest CPU intensity; a smaller value is read as this one
+        /// </summary>
+        private const int MIN_CPU_INTENSITY = 1;
+
+        /// <summary>
+        /// The highest CPU intensity; a larger value is read as this one
+        /// </summary>
+        private const int MAX_CPU_INTENSITY = 10;
+
+        /// <summary>
+        /// The smallest restore cache eviction percentage that is accepted
+        /// </summary>
+        private const int MIN_RESTORE_CACHE_EVICT = 0;
+
+        /// <summary>
+        /// The largest restore cache eviction percentage that is accepted
+        /// </summary>
+        private const int MAX_RESTORE_CACHE_EVICT = 100;
+
+        /// <summary>
+        /// The smallest restore test sample percentage that is accepted
+        /// </summary>
+        private const double MIN_RESTORE_TEST_SAMPLE_PERCENT = 0;
+
+        /// <summary>
+        /// The largest restore test sample percentage that is accepted
+        /// </summary>
+        private const double MAX_RESTORE_TEST_SAMPLE_PERCENT = 100;
+
+        /// <summary>
         /// The default snapshot policy
         /// </summary>
         private static readonly OptimizationStrategy DEFAULT_SNAPSHOT_POLICY = PermissionHelper.HasSeBackupPrivilege()
@@ -725,12 +755,22 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("secret-provider-pattern", CommandLineArgument.ArgumentType.String, Strings.Options.SecretProviderPatternShort, Strings.Options.SecretProviderPatternLong, SecretProviderHelper.DEFAULT_PATTERN),
             new CommandLineArgument("secret-provider-cache", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.SecretProviderCacheShort, Strings.Options.SecretProviderCacheLong, Enum.GetName(SecretProviderHelper.CachingLevel.None), null, Enum.GetNames(typeof(SecretProviderHelper.CachingLevel))),
             new CommandLineArgument(SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.Options.DisableSecretProviderShort, Strings.Options.DisableSecretProviderLong, Enum.GetName(SecretProviderHelper.DisableSecretProviderMode.None), null, Enum.GetNames(typeof(SecretProviderHelper.DisableSecretProviderMode))),
-            new CommandLineArgument("cpu-intensity", CommandLineArgument.ArgumentType.Integer, Strings.Options.CPUIntensityShort, Strings.Options.CPUIntensityLong, "10", null, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]),
+            new CommandLineArgument("cpu-intensity", CommandLineArgument.ArgumentType.Integer, Strings.Options.CPUIntensityShort, Strings.Options.CPUIntensityLong, "10", null, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"])
+            {
+                ValueRange = new CommandLineArgumentRange(
+                    MIN_CPU_INTENSITY.ToString(CultureInfo.InvariantCulture),
+                    MAX_CPU_INTENSITY.ToString(CultureInfo.InvariantCulture))
+            },
 
             new CommandLineArgument("remote-sync-json-config", CommandLineArgument.ArgumentType.String, Strings.Options.RemoteSyncJsonConfigShort, Strings.Options.RemoteSyncJsonConfigLong),
 
             new CommandLineArgument("restore-cache-max", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreCacheMaxShort, Strings.Options.RestoreCacheMaxLong, DEFAULT_RESTORE_CACHE_MAX),
-            new CommandLineArgument("restore-cache-evict", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreCacheEvictShort, Strings.Options.RestoreCacheEvictLong, DEFAULT_RESTORE_CACHE_EVICT.ToString()),
+            new CommandLineArgument("restore-cache-evict", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreCacheEvictShort, Strings.Options.RestoreCacheEvictLong, DEFAULT_RESTORE_CACHE_EVICT.ToString())
+            {
+                ValueRange = new CommandLineArgumentRange(
+                    MIN_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture),
+                    MAX_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture))
+            },
             new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString()),
             new CommandLineArgument("restore-all-files", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreAllFilesShort, Strings.Options.RestoreAllFilesLong("restore-path"), nameof(RestoreAllFilesMode.False), null, Enum.GetNames(typeof(RestoreAllFilesMode))),
             new CommandLineArgument("restore-legacy", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreLegacyShort, Strings.Options.RestoreLegacyLong, "false"),
@@ -765,7 +805,12 @@ namespace Duplicati.Library.Main
 
             new CommandLineArgument("restore-test-mode", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreTestModeShort, Strings.Options.RestoreTestModeLong("restore-test-sample-count", "restore-test-sample-percent", "restore-test-rolling-window"), Enum.GetName(typeof(RestoreTestMode), RestoreTestMode.RandomFiles), null, Enum.GetNames(typeof(RestoreTestMode))),
             new CommandLineArgument("restore-test-sample-count", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreTestSampleCountShort, Strings.Options.RestoreTestSampleCountLong, DEFAULT_RESTORE_TEST_SAMPLE_COUNT.ToString()),
-            new CommandLineArgument("restore-test-sample-percent", CommandLineArgument.ArgumentType.Decimal, Strings.Options.RestoreTestSamplePercentShort, Strings.Options.RestoreTestSamplePercentLong, DEFAULT_RESTORE_TEST_SAMPLE_PERCENT),
+            new CommandLineArgument("restore-test-sample-percent", CommandLineArgument.ArgumentType.Decimal, Strings.Options.RestoreTestSamplePercentShort, Strings.Options.RestoreTestSamplePercentLong, DEFAULT_RESTORE_TEST_SAMPLE_PERCENT)
+            {
+                ValueRange = new CommandLineArgumentRange(
+                    MIN_RESTORE_TEST_SAMPLE_PERCENT.ToString(CultureInfo.InvariantCulture),
+                    MAX_RESTORE_TEST_SAMPLE_PERCENT.ToString(CultureInfo.InvariantCulture))
+            },
             new CommandLineArgument("restore-test-rolling-window", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RestoreTestRollingWindowShort, Strings.Options.RestoreTestRollingWindowLong, DEFAULT_RESTORE_TEST_ROLLING_WINDOW),
             new CommandLineArgument("restore-test-version", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreTestVersionShort, Strings.Options.RestoreTestVersionLong("version"), "0"),
             new CommandLineArgument("restore-test-recreate-database", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestRecreateDatabaseShort, Strings.Options.RestoreTestRecreateDatabaseLong, "false"),
@@ -2201,7 +2246,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the CPU intensity level indicating target CPU utilization. 1 is the lowest, 10 is the highest. Default is 10.
         /// </summary>
-        public int CPUIntensity => Math.Max(1, Math.Min(10, GetInt("cpu-intensity", 10)));
+        public int CPUIntensity => Math.Max(MIN_CPU_INTENSITY, Math.Min(MAX_CPU_INTENSITY, GetInt("cpu-intensity", 10)));
 
         /// <summary>
         /// Gets a compression hint from a filename
@@ -2342,7 +2387,7 @@ namespace Duplicati.Library.Main
                     throw new ArgumentException("The value provided for the restore-cache-evict option must lie between 0 and 100", ex);
                 }
 
-                if ((percentage < 0) || (percentage > 100))
+                if ((percentage < MIN_RESTORE_CACHE_EVICT) || (percentage > MAX_RESTORE_CACHE_EVICT))
                 {
                     throw new ArgumentOutOfRangeException(nameof(percentage), "The value provided for the restore-cache-evict option must lie between 0 and 100");
                 }
@@ -2390,7 +2435,7 @@ namespace Duplicati.Library.Main
             get
             {
                 var value = GetString("restore-test-sample-percent", DEFAULT_RESTORE_TEST_SAMPLE_PERCENT);
-                if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent) || percent < 0 || percent > 100)
+                if (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var percent) || percent < MIN_RESTORE_TEST_SAMPLE_PERCENT || percent > MAX_RESTORE_TEST_SAMPLE_PERCENT)
                     throw new UserInformationException(Strings.Options.RestoreTestInvalidPercentError(value), "RestoreTestInvalidPercent");
                 return percent;
             }

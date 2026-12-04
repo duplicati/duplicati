@@ -56,13 +56,37 @@ public partial class ServerApiIntegrationTests
             Assert.That(option.GetProperty("Type").GetString(), Is.EqualTo("Decimal"));
             Assert.That(option.GetProperty("DefaultValue").GetString(), Is.EqualTo("0.1"));
 
-            // No other option, of the server or of a module, gets a range
-            var others = AllOptions(systemInfo)
-                .Where(x => x.GetProperty("Name").GetString() != "backup-test-percentage")
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The options whose accessor checks or clamps the value against fixed bounds publish
+    /// those bounds, and no other option of the server or of a module gets a range
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task TheSystemInfoGivesTheRangesOfTheOptionsWithFixedBounds_Async()
+    {
+        var expected = new Dictionary<string, (string Minimum, string Maximum)>
+        {
+            ["backup-test-percentage"] = ("0", "100"),
+            ["cpu-intensity"] = ("1", "10"),
+            ["restore-cache-evict"] = ("0", "100"),
+            ["restore-test-sample-percent"] = ("0", "100"),
+        };
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var systemInfo = await httpClient.GetFromJsonAsync<JsonElement>("/api/v1/systeminfo", JsonOptions).ConfigureAwait(false);
+
+            var ranges = AllOptions(systemInfo)
                 .Where(x => x.TryGetProperty("ValueRange", out _))
-                .Select(x => x.GetProperty("Name").GetString())
-                .ToArray();
-            Assert.That(others, Is.Empty, "Options other than backup-test-percentage got a ValueRange");
+                .GroupBy(x => x.GetProperty("Name").GetString()!)
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Select(o => (o.GetProperty("ValueRange").GetProperty("Minimum").GetString()!, o.GetProperty("ValueRange").GetProperty("Maximum").GetString()!)).Distinct().Single());
+
+            Assert.That(ranges, Is.EquivalentTo(expected));
         }).ConfigureAwait(false);
     }
 
