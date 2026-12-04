@@ -39,6 +39,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['filen']       = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['filejump']    = 'templates/backends/filejump.html';
     EditUriBackendConfig.templates['nextcloud']   = 'templates/backends/nextcloud.html';
+    EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -640,6 +641,8 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         scope.Path = combined;
     };
 
+    EditUriBackendConfig.parsers['internxt'] = EditUriBackendConfig.parsers['filen'];
+
     EditUriBackendConfig.parsers['filejump'] = function (scope, module, server, path, port, options) {
         console.log("filejump parser", scope, module, server, path, port, options);
         var p1 = server ?? '';
@@ -1018,6 +1021,8 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         );
     }
 
+    EditUriBackendConfig.builders['internxt'] = EditUriBackendConfig.builders['filen'];
+
     EditUriBackendConfig.builders['filejump'] = function (scope) {
         var opts = {};
         EditUriBackendConfig.merge_in_advanced_options(scope, opts, true);
@@ -1058,6 +1063,8 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         if (EditUriBackendConfig.require_username_and_password(scope))
             EditUriBackendConfig.recommend_path(scope, continuation);
     };
+
+    EditUriBackendConfig.validaters['internxt'] = EditUriBackendConfig.validaters['filen'];
 
     EditUriBackendConfig.validaters['filejump'] = function (scope, continuation) {
         if (scope.UsernamePasswordAuth)

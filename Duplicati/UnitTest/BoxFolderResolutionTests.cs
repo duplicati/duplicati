@@ -173,7 +173,7 @@ public class BoxFolderResolutionTests
     public async Task FolderIsFoundWhenAPageReturnsFewerEntriesThanRequested()
     {
         // Box may return fewer entries than the requested limit while more
-        // remain, so the next offset must follow the entries actually received
+        // remain, so the listing must follow the next marker, not the page length
         const int firstPageSize = 150;
         const int totalCount = 201;
         const int targetIndex = 175;
@@ -187,9 +187,10 @@ public class BoxFolderResolutionTests
             var url = request.RequestUri!.ToString();
             if (url.StartsWith($"{ItemsUrlPrefix}0/items", StringComparison.Ordinal))
             {
-                var offset = int.Parse(System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["offset"] ?? "0");
-                var page = all.Skip(offset).Take(offset == 0 ? firstPageSize : totalCount).ToArray();
-                return Json(HttpStatusCode.OK, Listing(totalCount, page));
+                var marker = System.Web.HttpUtility.ParseQueryString(request.RequestUri!.Query)["marker"];
+                return string.IsNullOrEmpty(marker)
+                    ? Json(HttpStatusCode.OK, $"{{\"entries\":[{string.Join(",", all.Take(firstPageSize))}],\"next_marker\":\"page-2\"}}")
+                    : Json(HttpStatusCode.OK, $"{{\"entries\":[{string.Join(",", all.Skip(firstPageSize))}],\"next_marker\":null}}");
             }
 
             return Json(HttpStatusCode.OK, Listing(0));

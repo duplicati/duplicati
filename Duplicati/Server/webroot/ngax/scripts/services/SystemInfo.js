@@ -87,7 +87,8 @@ backupApp.service('SystemInfo', function($rootScope, $timeout, $cookies, AppServ
 				'aliyunoss': null,
                 'pcloud': null,
                 'filen': null,
-                'filejump': null
+                'filejump': null,
+                'internxt': null
             }
         };
 
