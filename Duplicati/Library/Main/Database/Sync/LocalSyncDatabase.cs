@@ -276,10 +276,12 @@ public class LocalSyncDatabase : IDisposable, IBackendManagerDatabase
                 SELECT ""RelativePath"", ""Size"", ""LastModified"", ""ContentHash""
                 FROM ""RemoteInventory""
                 WHERE ""RelativePath"" >= @lower AND ""RelativePath"" < @upper
-                  AND instr(substr(""RelativePath"", @prefixlen + 1), '/') = 0;";
+                  AND instr(substr(""RelativePath"", length(@lower) + 1), '/') = 0;";
+            // The prefix is measured by SQLite, which counts characters where C# counts
+            // UTF-16 units: a character outside the BMP is one for substr and two for
+            // string.Length.
             cmd.Parameters.AddWithValue("@lower", lower);
             cmd.Parameters.AddWithValue("@upper", upper);
-            cmd.Parameters.AddWithValue("@prefixlen", lower.Length);
         }
 
         await using var reader = await cmd.ExecuteReaderAsync(writeLog: false, cancellationToken).ConfigureAwait(false);
@@ -395,14 +397,13 @@ public class LocalSyncDatabase : IDisposable, IBackendManagerDatabase
             cmd.CommandText = @"
                 SELECT DISTINCT substr(""Rest"", 1, instr(""Rest"", '/') - 1)
                 FROM (
-                    SELECT substr(""RelativePath"", @prefixlen + 1) AS ""Rest""
+                    SELECT substr(""RelativePath"", length(@lower) + 1) AS ""Rest""
                     FROM ""RemoteInventory""
                     WHERE ""RelativePath"" >= @lower AND ""RelativePath"" < @upper
                 )
                 WHERE instr(""Rest"", '/') > 0;";
             cmd.Parameters.AddWithValue("@lower", lower);
             cmd.Parameters.AddWithValue("@upper", folder + "0");
-            cmd.Parameters.AddWithValue("@prefixlen", lower.Length);
         }
 
         var names = new List<string>();

@@ -2177,6 +2177,32 @@ public class LocalSyncDatabaseTests
     }
 
     /// <summary>
+    /// A folder name with characters outside the BMP is longer in C# (two UTF-16 units
+    /// each) than in SQLite (one character each). The part of a path below the folder
+    /// must start right after the folder's "/" however the name is counted: the direct
+    /// children are the rows with no '/' left in that part, and the sub-folder names are
+    /// the text up to its first '/'.
+    /// </summary>
+    [TestCase("📁")]
+    [TestCase("📁📁")]
+    [TestCase("a/📁b")]
+    public async Task TheInventoryCutsTheFolderOffAfterItsNameWhenItHasCharactersOutsideTheBmpAsync(string folder)
+    {
+        using var db = new Duplicati.Library.Main.Database.Sync.LocalSyncDatabase(m_dbPath);
+        var baseTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        await db.UpsertInventoryAsync($"{folder}/direct.txt", 1, baseTime, null, CancellationToken.None);
+        await db.UpsertInventoryAsync($"{folder}/a/deep.txt", 2, baseTime, null, CancellationToken.None);
+        await db.UpsertInventoryAsync($"{folder}/sub/deep.txt", 3, baseTime, null, CancellationToken.None);
+
+        var children = await db.GetInventoryItemsInFolderAsync(folder, CancellationToken.None).Select(x => x.RelativePath).ToListAsync(CancellationToken.None);
+        CollectionAssert.AreEquivalent(new[] { $"{folder}/direct.txt" }, children);
+
+        var subfolders = await db.GetInventorySubfolderNamesAsync(folder, CancellationToken.None);
+        CollectionAssert.AreEquivalent(new[] { "a", "sub" }, subfolders);
+    }
+
+    /// <summary>
     /// The inventory keeps relative paths with their case, and the folder listing must
     /// too: on a destination that distinguishes case, "Docs" and "docs" are two folders,
     /// and a file that belongs to one must not be reported as a child of the other. The
