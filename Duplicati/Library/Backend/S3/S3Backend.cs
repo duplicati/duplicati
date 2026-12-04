@@ -335,10 +335,6 @@ namespace Duplicati.Library.Backend
             m_pointInTime = PointInTimeOptionsHelper.Parse(options);
             (m_archiveRestoreDays, m_archiveRestoreTier) = ParseArchiveRestoreOptions(options);
 
-            // Auto-disable DNS lookup for non-AWS configurations
-            if (!options.ContainsKey("s3-ext-forcepathstyle") && !hostname.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase))
-                options["s3-ext-forcepathstyle"] = "true";
-
             // Check if hostname is actually an URL
             if (System.Uri.IsWellFormedUriString(hostname, UriKind.Absolute))
             {
@@ -356,6 +352,10 @@ namespace Duplicati.Library.Backend
             hostname = hostname.Trim('/').Trim('\\');
             if (hostname.Contains('/') || hostname.Contains('\\'))
                 throw new UserInformationException(Strings.S3Backend.NoPathAllowedInEndpointError, "S3NoPathInEndpoint");
+
+            // Auto-disable DNS lookup for non-AWS configurations
+            if (!options.ContainsKey("s3-ext-forcepathstyle") && !IsAwsHost(hostname))
+                options["s3-ext-forcepathstyle"] = "true";
 
             // Many S3-compatible providers reject chunked (streaming) uploads, such as
             // Wasabi, Cloudflare R2, Alibaba OSS and Oracle OCI. The upload hash is computed
