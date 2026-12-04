@@ -104,6 +104,10 @@ public class BackupPost : IEndpointV1
             => ExecuteCopyToTemp(GetBackup(connection, id), connection, destination))
             .RequireAuthorization();
 
+        group.MapPost("/backup/{id}/make-primary", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id, [FromQuery(Name = PrimaryDestinationSwap.QueryParameter)] string? destination)
+            => ExecuteMakePrimary(GetBackup(connection, id), connection, queueRunnerService, destination))
+            .RequireAuthorization();
+
         group.MapPost("/backup/{id}/restore-task-config", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id)
             => ExecuteRestoreTaskConfigAsync(connection, queueRunnerService, GetBackup(connection, id)))
             .RequireAuthorization();
@@ -260,6 +264,21 @@ public class BackupPost : IEndpointV1
 
         var assignedId = connection.RegisterTemporaryBackup(ipx, null);
         return new Dto.CreateBackupDto(assignedId, true);
+    }
+
+    private static void ExecuteMakePrimary(IBackup backup, Connection connection, IQueueRunnerService queueRunnerService, string? destination)
+    {
+        if (backup.IsTemporary)
+            throw new BadRequestException("Cannot change the destinations of a temporary backup");
+
+        // A running task has already read the destinations, and would leave them in the state the swap expects them not to be in
+        if (queueRunnerService.GetCurrentTask()?.BackupID == backup.ID)
+            throw new ConflictException("The destinations cannot be changed while the backup is running");
+
+        PrimaryDestinationSwap.Apply(backup, destination);
+
+        var scheduleId = connection.GetScheduleIDsFromTags(["ID=" + backup.ID]).FirstOrDefault(-1);
+        connection.AddOrUpdateBackupAndSchedule(backup, scheduleId < 0 ? null : connection.GetSchedule(scheduleId));
     }
 
     private static async Task<IEnumerable<RestoreTaskConfigElementDto>> ExecuteRestoreTaskConfigAsync(Connection connection, IQueueRunnerService queueRunnerService, IBackup backup)
