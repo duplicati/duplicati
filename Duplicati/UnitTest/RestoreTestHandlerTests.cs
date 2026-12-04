@@ -255,6 +255,35 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("RestoreTest")]
+        public async Task RestoresFilesUnderSharedEmojiPrefixAsync()
+        {
+            var source = Path.Combine(DATAFOLDER, "📁");
+            Directory.CreateDirectory(source);
+            var names = new[] { "report.txt", "notes.txt" };
+            foreach (var name in names)
+                File.WriteAllText(Path.Combine(source, name), name);
+
+            using (var c = new Controller("file://" + TARGETFOLDER, BackupOptions, null))
+                TestUtils.AssertResults(await c.BackupAsync([source]));
+
+            var destination = Path.Combine(SCRATCHFOLDER, "restore");
+            var options = new Dictionary<string, string>(BackupOptions) { ["restore-path"] = destination };
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.RestoreAsync(["*"]));
+
+            var restored = Directory.GetFiles(destination, "*", SearchOption.AllDirectories)
+                .Select(path => Path.GetRelativePath(destination, path));
+            CollectionAssert.AreEquivalent(names, restored);
+            foreach (var name in names)
+                Assert.AreEqual(name, File.ReadAllText(Path.Combine(destination, name)));
+
+            var results = await RunRestoreTestAsync(RestoreTestOptions());
+            Assert.AreEqual(ParsedResultType.Success, results.ParsedResult);
+            Assert.AreEqual(names.Length, results.FilesPassed);
+        }
+
+        [Test]
+        [Category("RestoreTest")]
         public async Task AllModesPassOnHealthyBackupAsync([Values("RandomFiles", "RandomSize", "Full", "Rolling")] string mode, [Values(false, true)] bool dontCompressRestorePaths)
         {
             var files = CreateSourceFiles(12);

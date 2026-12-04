@@ -391,7 +391,7 @@ namespace Duplicati.Library.Main.Database.Local
                 if (!string.IsNullOrWhiteSpace(prefixrule))
                     await cmd.SetCommandAndParameters($@"
                             DELETE FROM ""{tmpnames.Tablename}""
-                            WHERE SUBSTR(""Path"", 1, {Library.Utility.Utility.FormatInvariantValue(prefixrule.Length)}) != @Rule
+                            WHERE SUBSTR(""Path"", 1, LENGTH(@Rule)) != @Rule
                         ")
                         .SetParameterValue("@Rule", prefixrule)
                         .ExecuteNonQueryAsync(true, token)
@@ -424,7 +424,7 @@ namespace Duplicati.Library.Main.Database.Local
                 await cmd.SetCommandAndParameters($@"
                         SELECT COUNT(*)
                         FROM ""{tmpnames.Tablename}""
-                        WHERE SUBSTR(""Path"", 1, @PrefixLength) = @Prefix
+                        WHERE SUBSTR(""Path"", 1, LENGTH(@Prefix)) = @Prefix
                     ")
                     .PrepareAsync(token)
                     .ConfigureAwait(false);
@@ -433,7 +433,6 @@ namespace Duplicati.Library.Main.Database.Local
                 {
                     var mp = Util.AppendDirSeparator(maxpath, dirsep);
                     foundfiles = await cmd
-                        .SetParameterValue("@PrefixLength", mp.Length)
                         .SetParameterValue("@Prefix", mp)
                         .ExecuteScalarInt64Async(0, token)
                         .ConfigureAwait(false);

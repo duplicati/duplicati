@@ -78,6 +78,12 @@ namespace Duplicati.Server
         public const string POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION = "postpone-until-destination-connected";
 
         /// <summary>
+        /// The server-only option that postpones a scheduled run while the connection is metered,
+        /// and runs it once the connection is no longer metered
+        /// </summary>
+        public const string POSTPONE_ON_METERED_CONNECTION_OPTION = "postpone-on-metered-connection";
+
+        /// <summary>
         /// How often the destinations of the backups that run when they are connected are checked
         /// </summary>
         internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
@@ -94,6 +100,7 @@ namespace Duplicati.Server
             options.Remove(SKIP_MISSED_SCHEDULED_BACKUPS_OPTION);
             options.Remove(RUN_WHEN_DESTINATION_CONNECTED_OPTION);
             options.Remove(POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION);
+            options.Remove(POSTPONE_ON_METERED_CONNECTION_OPTION);
         }
 
         /// <summary>
@@ -155,6 +162,17 @@ namespace Duplicati.Server
         private readonly HashSet<string> m_skippedOnBattery = new HashSet<string>();
 
         /// <summary>
+        /// Tells whether the connection is metered, or null if that is not known
+        /// </summary>
+        private readonly Func<bool?> m_isMeteredConnection;
+
+        /// <summary>
+        /// The IDs of the backups whose scheduled run was postponed while the connection was metered,
+        /// and that run once it is no longer metered. Only used by the scheduler thread.
+        /// </summary>
+        private readonly HashSet<string> m_postponedOnMetered = new HashSet<string>();
+
+        /// <summary>
         /// Tells whether the local folder of a backup can be reached, from its destination and options
         /// </summary>
         private readonly Func<string, IReadOnlyDictionary<string, string?>, bool> m_isDestinationAvailable;
@@ -189,8 +207,10 @@ namespace Duplicati.Server
         /// <param name="queueRunnerService">The queue runner service</param>
         /// <param name="getPowerSource">Returns the current power source; defaults to <see cref="Library.Utility.Power.PowerSupply.GetSource"/></param>
         /// <param name="isDestinationAvailable">Tells whether a local destination can be reached; defaults to <see cref="DestinationAvailability.IsAvailable"/></param>
-        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null, Func<string, IReadOnlyDictionary<string, string?>, bool>? isDestinationAvailable = null)
+        /// <param name="isMeteredConnection">Tells whether the connection is metered; defaults to <see cref="MeteredConnection.IsMetered"/></param>
+        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null, Func<string, IReadOnlyDictionary<string, string?>, bool>? isDestinationAvailable = null, Func<bool?>? isMeteredConnection = null)
         {
+            m_isMeteredConnection = isMeteredConnection ?? MeteredConnection.IsMetered;
             m_dataConnection = connection;
             m_queueRunnerService = queueRunnerService;
             m_getPowerSource = getPowerSource ?? Library.Utility.Power.PowerSupply.GetSource;
@@ -523,6 +543,17 @@ namespace Duplicati.Server
                 return null;
             }
 
+            // A local folder does not use the connection, so it is not postponed
+            if (scheduledRun && Utility.ParseBoolOption(options, POSTPONE_ON_METERED_CONNECTION_OPTION)
+                && !DestinationAvailability.IsLocalFolder(entry.TargetURL) && m_isMeteredConnection() == true)
+            {
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "BackupPostponedOnMeteredConnection",
+                    "Postponing scheduled run of backup {0} until the connection is no longer metered.", entry.Name);
+                m_postponedOnMetered.Add(entry.ID);
+                return null;
+            }
+
             if (dueTime is DateTime due && Utility.ParseBoolOption(options, SKIP_MISSED_SCHEDULED_BACKUPS_OPTION) && due < DateTime.UtcNow - MissedRunTolerance)
             {
                 // The schedule still advances, so the backup runs at its next slot
@@ -554,11 +585,13 @@ namespace Duplicati.Server
                 return null;
             }
 
-            // This run replaces a run that was skipped on battery power or postponed until the destination is connected
+            // This run replaces a run that was skipped on battery power, postponed on a metered connection
+            // or postponed until the destination is connected
             if (scheduledRun)
             {
                 m_skippedOnBattery.Remove(entry.ID);
                 m_postponedUntilConnected.Remove(entry.ID);
+                m_postponedOnMetered.Remove(entry.ID);
             }
 
             return Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, taskOptions);
@@ -646,6 +679,45 @@ namespace Duplicati.Server
                 Serialization.DuplicatiOperation.BackupOrSync)
                 tmplst = tmplst.Union(new[] { tastTemp.BackupID });
             return tmplst;
+        }
+
+        /// <summary>
+        /// Queues the backups whose scheduled run was postponed on a metered connection,
+        /// once the connection is no longer metered
+        /// </summary>
+        private void QueueRunsPostponedOnMetered()
+        {
+            if (m_postponedOnMetered.Count == 0 || m_isMeteredConnection() == true)
+                return;
+
+            var queued = GetQueuedBackupIDs().ToHashSet();
+            foreach (var id in m_postponedOnMetered.ToArray())
+            {
+                m_postponedOnMetered.Remove(id);
+
+                // Only one instance of a backup is kept in the queue
+                if (queued.Contains(id))
+                    continue;
+
+                // The backup is read again, so the run uses the current settings,
+                // and is dropped if it was disabled, deleted or unscheduled meanwhile
+                var entry = m_dataConnection.GetBackup(id);
+                if (entry == null || !entry.Enabled || !IsScheduled(id))
+                    continue;
+
+                var options = Server.Runner.GetCommonOptions(m_dataConnection);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                if (!Utility.ParseBoolOption(options, POSTPONE_ON_METERED_CONNECTION_OPTION))
+                    continue;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "RunningBackupPostponedOnMeteredConnection",
+                    "Running scheduled backup {0} that was postponed on a metered connection.", entry.Name);
+
+                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
+                job.OnStarting = () => OnStartingWorkAsync(job);
+                m_queueRunnerService.AddTask(job);
+            }
         }
 
         /// <summary>
@@ -827,6 +899,32 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Writes an error about a schedule to the server log, once for each backup the schedule runs,
+        /// as the log records the ID of a backup, and the ID of a schedule is not one
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="message">The message</param>
+        /// <param name="ex">The exception</param>
+        private void LogScheduleError(ISchedule schedule, string message, Exception ex)
+        {
+            long[] backupIds;
+            try
+            {
+                backupIds = m_dataConnection.GetBackupIDsForTags(schedule.Tags);
+            }
+            catch
+            {
+                backupIds = [];
+            }
+
+            if (backupIds.Length == 0)
+                m_dataConnection.LogError(null, message, ex);
+
+            foreach (var id in backupIds)
+                m_dataConnection.LogError(id.ToString(), message, ex);
+        }
+
+        /// <summary>
         /// The actual scheduling procedure
         /// </summary>
         private void Runner()
@@ -886,8 +984,7 @@ namespace Duplicati.Server
                         }
                         catch (Exception ex)
                         {
-                            m_dataConnection.LogError(sc.ID.ToString(), "Scheduler failed to find next date",
-                                ex);
+                            LogScheduleError(sc, "Scheduler failed to find next date", ex);
                         }
 
                         //If time is exceeded, run it now
@@ -936,8 +1033,7 @@ namespace Duplicati.Server
                             }
                             catch (Exception ex)
                             {
-                                m_dataConnection.LogError(sc.ID.ToString(),
-                                    "Scheduler failed to find next date", ex);
+                                LogScheduleError(sc, "Scheduler failed to find next date", ex);
                                 continue;
                             }
 
@@ -972,6 +1068,7 @@ namespace Duplicati.Server
 
                 QueueRunsSkippedOnBattery();
                 QueueRunsPostponedUntilConnected();
+                QueueRunsPostponedOnMetered();
 
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
@@ -1005,8 +1102,8 @@ namespace Duplicati.Server
                     waittime = 60 * 1000;
                 }
 
-                // Check the power source at least once a minute while a skipped run is waiting for it
-                if (m_skippedOnBattery.Count > 0)
+                // Check the power source and the connection at least once a minute while a run is waiting for them
+                if (m_skippedOnBattery.Count > 0 || m_postponedOnMetered.Count > 0)
                     waittime = Math.Min(waittime, 60 * 1000);
 
                 // Check the destinations of the postponed runs as often as the ones of the backups that run when connected
