@@ -80,6 +80,9 @@ public static class ControllerProcessEntry
                 Debugger.Launch();
             }
 
+            // Connect through the proxy that the server was started with
+            Library.Utility.HttpProxySettings.ApplyFromEnvironment();
+
             // The server hands over the pipe name and the token on stdin; the RPC channel is
             // the pipe, so stdout and stderr are free for ordinary output, which the server
             // forwards to its log
