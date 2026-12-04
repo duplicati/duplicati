@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
@@ -231,6 +232,31 @@ namespace Duplicati.UnitTest
             });
 
             Assert.That(() => _ = options.BackupTestPercentage, Throws.TypeOf<ArgumentOutOfRangeException>());
+        }
+
+        [Test]
+        [Category("Options")]
+        public void TheRangeOfTheBackupTestPercentageIsTheOneItsAccessorChecks()
+        {
+            // The range is published to clients, so it has to say what the accessor accepts:
+            // both bounds are accepted and a value just outside them is not
+            var range = CreateOptions().SupportedCommands.Single(x => x.Name == "backup-test-percentage").ValueRange;
+            Assert.That(range, Is.Not.Null);
+
+            var minimum = decimal.Parse(range!.Minimum!, CultureInfo.InvariantCulture);
+            var maximum = decimal.Parse(range.Maximum!, CultureInfo.InvariantCulture);
+
+            foreach (var value in new[] { minimum, maximum })
+                Assert.That(ReadBackupTestPercentage(value), Is.EqualTo(value));
+
+            foreach (var value in new[] { minimum - 0.001m, maximum + 0.001m })
+                Assert.That(() => ReadBackupTestPercentage(value), Throws.TypeOf<ArgumentOutOfRangeException>(), $"{value} was accepted");
+
+            static decimal ReadBackupTestPercentage(decimal value)
+                => CreateOptions(new Dictionary<string, string?>
+                {
+                    { "backup-test-percentage", value.ToString(CultureInfo.InvariantCulture) }
+                }).BackupTestPercentage;
         }
 
         [Test]

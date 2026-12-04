@@ -158,6 +158,16 @@ namespace Duplicati.Library.Main
         private const long DEFAULT_BACKUP_TEST_SAMPLES = 1;
 
         /// <summary>
+        /// The smallest backup test percentage that is accepted
+        /// </summary>
+        private const decimal MIN_BACKUP_TEST_PERCENTAGE = 0;
+
+        /// <summary>
+        /// The largest backup test percentage that is accepted
+        /// </summary>
+        private const decimal MAX_BACKUP_TEST_PERCENTAGE = 100;
+
+        /// <summary>
         /// The default snapshot policy
         /// </summary>
         private static readonly OptimizationStrategy DEFAULT_SNAPSHOT_POLICY = PermissionHelper.HasSeBackupPrivilege()
@@ -641,7 +651,12 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("no-backend-verification", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NobackendverificationShort, Strings.Options.NobackendverificationLong, "false"),
             new CommandLineArgument("case-insensitive-remote", CommandLineArgument.ArgumentType.Boolean, Strings.Options.CaseinsensitiveremoteShort, Strings.Options.CaseinsensitiveremoteLong, "false"),
             new CommandLineArgument("backup-test-samples", CommandLineArgument.ArgumentType.Integer, Strings.Options.BackendtestsamplesShort, Strings.Options.BackendtestsamplesLong("no-backend-verification"), DEFAULT_BACKUP_TEST_SAMPLES.ToString()),
-            new CommandLineArgument("backup-test-percentage", CommandLineArgument.ArgumentType.Decimal, Strings.Options.BackendtestpercentageShort, Strings.Options.BackendtestpercentageLong, "0.1"),
+            new CommandLineArgument("backup-test-percentage", CommandLineArgument.ArgumentType.Decimal, Strings.Options.BackendtestpercentageShort, Strings.Options.BackendtestpercentageLong, "0.1")
+            {
+                ValueRange = new CommandLineArgumentRange(
+                    MIN_BACKUP_TEST_PERCENTAGE.ToString(CultureInfo.InvariantCulture),
+                    MAX_BACKUP_TEST_PERCENTAGE.ToString(CultureInfo.InvariantCulture))
+            },
             new CommandLineArgument("full-remote-verification", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.FullremoteverificationShort, Strings.Options.FullremoteverificationLong("no-backend-verification"), Enum.GetName(typeof(RemoteTestStrategy), RemoteTestStrategy.False), null, Enum.GetNames(typeof(RemoteTestStrategy))),
             new CommandLineArgument("dont-replace-faulty-index-files", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ReplaceFaultyIndexFilesShort, Strings.Options.ReplaceFaultyIndexFilesLong, "false"),
 
@@ -1928,7 +1943,7 @@ namespace Duplicati.Library.Main
                     throw new ArgumentException("The value provided for the backup-test-percentage option must lie between 0 and 100.", ex);
                 }
 
-                if ((percentage < 0) || (percentage > 100))
+                if ((percentage < MIN_BACKUP_TEST_PERCENTAGE) || (percentage > MAX_BACKUP_TEST_PERCENTAGE))
                 {
                     throw new ArgumentOutOfRangeException(nameof(percentage), "The value provided for the backup-test-percentage option must lie between 0 and 100.");
                 }
