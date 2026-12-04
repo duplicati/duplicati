@@ -77,6 +77,9 @@ public static class Program
     /// <param name="SecretProviderPattern">The secret provider pattern</param>
     /// <param name="AllowInsecureDatafolder">Allow the data folder to be in a shared location without restricted permissions</param>
     /// <param name="ReducedReporting">Switch reduced reporting on or off for this machine; null leaves the stored setting unchanged</param>
+    /// <param name="LogSyslog">Where to send the log with syslog, such as udp://host:514 or local; null or empty does not use syslog</param>
+    /// <param name="LogSyslogLevel">The log level of the messages sent to syslog</param>
+    /// <param name="LogSyslogFacility">The syslog facility; null uses daemon</param>
     internal sealed record CommandLineArguments(
         string AgentRegistrationUrl,
         FileInfo AgentSettingsFile,
@@ -101,7 +104,10 @@ public static class Program
         SecretProviderHelper.CachingLevel SecretProviderCache,
         string SecretProviderPattern,
         bool AllowInsecureDatafolder,
-        bool? ReducedReporting
+        bool? ReducedReporting,
+        string? LogSyslog = null,
+        LogMessageType LogSyslogLevel = LogMessageType.Information,
+        string? LogSyslogFacility = null
     );
 
     private static string GetDefaultRegistrationUrl()
@@ -129,6 +135,9 @@ public static class Program
         var runWebservicePasswordOption = new Option<string?>("--webservice-password") { Description = "The password for the webserver, not set, or set to \"random\", a random value is used.", DefaultValueFactory = _ => null };
         var runSettingsEncryptionKeyOption = new Option<string?>("--settings-encryption-key") { Description = "The encryption key for the database settings", DefaultValueFactory = _ => null };
         var runWindowsEventlogOption = new Option<string>("--windows-eventlog") { Description = "The Windows event log to use as source.", DefaultValueFactory = _ => "" };
+        var runLogSyslogOption = new Option<string?>($"--{Server.Program.SYSLOG_OPTION}") { Description = "Send the log to syslog: udp://host:port or tcp://host:port for a syslog server (port 514 if left out), or local for the syslog of this machine", DefaultValueFactory = _ => null };
+        var runLogSyslogLevelOption = new Option<LogMessageType>($"--{Server.Program.SYSLOG_LEVEL_OPTION}") { Description = "The log level of the messages sent to syslog", DefaultValueFactory = _ => LogMessageType.Information };
+        var runLogSyslogFacilityOption = new Option<string?>($"--{Server.Program.SYSLOG_FACILITY_OPTION}") { Description = "The syslog facility, such as daemon, user or local0", DefaultValueFactory = _ => null };
         var runDisableDbEncryptionOption = new Option<bool>("--disable-db-encryption") { Description = "Disable database encryption", DefaultValueFactory = _ => false };
         var runDisableDefaultSecretProviderOption = new Option<bool>($"--{SecretProviderHelper.DISABLE_DEFAULT_SECRET_PROVIDER_OPTION}") { Description = $"Disable the default secret provider. Deprecated, use --{SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION}={Enum.GetName(SecretProviderHelper.DisableSecretProviderMode.Default)} instead", DefaultValueFactory = _ => false };
         var runDisableSecretProviderOption = new Option<SecretProviderHelper.DisableSecretProviderMode>($"--{SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION}") { Description = "The secret providers to disable: none, all, default (the default secret provider) or regular (the configured secret provider)", DefaultValueFactory = _ => SecretProviderHelper.DisableSecretProviderMode.None };
@@ -158,6 +167,9 @@ public static class Program
             runWebservicePasswordOption,
             runSettingsEncryptionKeyOption,
             runWindowsEventlogOption,
+            runLogSyslogOption,
+            runLogSyslogLevelOption,
+            runLogSyslogFacilityOption,
             runDisableDbEncryptionOption,
             runDisableDefaultSecretProviderOption,
             runDisableSecretProviderOption,
@@ -200,7 +212,10 @@ public static class Program
             SecretProviderCache: parseResult.GetValue(runSecretProviderCacheOption),
             SecretProviderPattern: parseResult.GetValue(runSecretProviderPatternOption)!,
             AllowInsecureDatafolder: parseResult.GetValue(runAllowInsecureDatafolderOption),
-            ReducedReporting: parseResult.GetValue(runReducedReportingOption)
+            ReducedReporting: parseResult.GetValue(runReducedReportingOption),
+            LogSyslog: parseResult.GetValue(runLogSyslogOption),
+            LogSyslogLevel: parseResult.GetValue(runLogSyslogLevelOption),
+            LogSyslogFacility: parseResult.GetValue(runLogSyslogFacilityOption)
         )));
 
         var clearAgentSettingsFileOption = new Option<FileInfo>("--agent-settings-file") { Description = "The file to use for the agent settings", DefaultValueFactory = _ => new FileInfo(Settings.DefaultSettingsFile) };
@@ -398,6 +413,8 @@ public static class Program
                     target.AddTarget(new WindowsEventLogSource(agentConfig.WindowsEventLog), LogMessageType.Information, null);
             }
 
+            AddSyslogTarget(target, agentConfig);
+
             Log.WriteMessage(LogMessageType.Information, LogTag, "AgentStarting", "Starting agent");
 
             var settings = await RegisterAsync(agentConfig.AgentRegistrationUrl, agentConfig.AgentSettingsFile.FullName, agentConfig.AgentSettingsFilePassphrase, cts.Token);
@@ -517,6 +534,27 @@ public static class Program
         settings.Save();
 
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Sends the log to syslog if the options ask for it. The server that the agent runs logs through
+    /// the same target, so it is not given the syslog options as well.
+    /// </summary>
+    /// <param name="target">The log target of the agent</param>
+    /// <param name="agentConfig">The agent options</param>
+    internal static void AddSyslogTarget(ControllerMultiLogTarget target, CommandLineArguments agentConfig)
+    {
+        if (string.IsNullOrWhiteSpace(agentConfig.LogSyslog))
+            return;
+
+        try
+        {
+            target.AddTarget(SyslogLogDestination.Create(agentConfig.LogSyslog, agentConfig.LogSyslogFacility), agentConfig.LogSyslogLevel, null);
+        }
+        catch (ArgumentException ex)
+        {
+            Console.WriteLine($"The log is not sent to syslog: {ex.Message}");
+        }
     }
 
     /// <summary>
