@@ -161,6 +161,11 @@ namespace Duplicati.Library
         }
 
         /// <summary>
+        /// Gets a value indicating whether requests are held back by a Retry-After that has not passed yet
+        /// </summary>
+        public bool IsHoldingBack => GetDelayTime() > TimeSpan.Zero;
+
+        /// <summary>
         /// Gets the delay time until the next request can be made.
         /// </summary>
         /// <returns>The delay time until the next request can be made.</returns>

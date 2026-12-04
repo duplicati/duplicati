@@ -195,6 +195,102 @@ public class JottacloudAllocateUploadTests
         Assert.ThrowsAsync<HttpRequestException>(() => Upload(backend));
     }
 
+    /// <summary>
+    /// Answers the first allocation, and while doing so lets another transfer of the account hit the
+    /// rate limit. Each allocation returns an upload URL of its own.
+    /// </summary>
+    private sealed class RateLimitedAfterAllocationHandler(string username, TimeSpan retryAfter) : HttpMessageHandler
+    {
+        private int m_allocations;
+
+        public List<(string Url, TimeSpan At)> Requests { get; } = new();
+        public System.Diagnostics.Stopwatch Clock { get; } = System.Diagnostics.Stopwatch.StartNew();
+
+        /// <summary>
+        /// Another transfer to the same account, started while the first allocation is answered
+        /// </summary>
+        public Func<Task>? OtherTransfer { get; set; }
+
+        public static string UploadUrlOf(int allocation) => UploadUrl + "-" + allocation;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var url = request.RequestUri!.ToString();
+            if (url.StartsWith(OAuthUrl, StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, "{\"access_token\":\"test-token\",\"expires\":3600}");
+            if (url.Contains("/userinfo", StringComparison.Ordinal))
+                return Json(HttpStatusCode.OK, $"{{\"username\":\"{username}\"}}");
+
+            if (request.Content != null)
+                await request.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+            lock (Requests)
+                Requests.Add((url, Clock.Elapsed));
+
+            if (url == AllocateUrl)
+            {
+                var allocation = Interlocked.Increment(ref m_allocations);
+                if (allocation == 1 && OtherTransfer != null)
+                    Assert.CatchAsync<HttpRequestException>(() => OtherTransfer());
+
+                return Json(HttpStatusCode.OK, new JObject
+                {
+                    ["name"] = RemoteName,
+                    ["state"] = "INCOMPLETE",
+                    ["upload_id"] = "test-upload-id",
+                    ["upload_url"] = UploadUrlOf(allocation),
+                    ["bytes"] = Content.Length,
+                    ["resume_pos"] = 0
+                }.ToString());
+            }
+
+            if (url.StartsWith(UploadUrl, StringComparison.Ordinal))
+                return Json(HttpStatusCode.Created, new JObject
+                {
+                    ["content_id"] = "test-content",
+                    ["bytes"] = Content.Length,
+                    ["md5"] = ContentMd5,
+                    ["modified"] = 0
+                }.ToString());
+
+            // The listing of the other transfer is refused with a rate limit
+            var limited = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("") };
+            limited.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(retryAfter);
+            return limited;
+        }
+
+        private static HttpResponseMessage Json(HttpStatusCode status, string body)
+            => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+    }
+
+    [Test]
+    public async Task AnUploadIsAllocatedAgainWhenARateLimitHeldItBack_Async()
+    {
+        // The rate limit is kept per account for all backend instances, so the test uses an account of its own
+        var retryAfter = TimeSpan.FromSeconds(1);
+        var handler = new RateLimitedAfterAllocationHandler("rate-limit-" + Guid.NewGuid().ToString("N"), retryAfter);
+        var options = new Dictionary<string, string?>
+        {
+            ["authid"] = "test-authid",
+            ["oauth-url"] = OAuthUrl,
+            ["jottacloud-legacy-upload"] = "false",
+            ["jottacloud-threads"] = "1"
+        };
+
+        using var other = new Jottacloud("jottacloud://Backup", new Dictionary<string, string?>(options), new HttpClient(handler));
+        handler.OtherTransfer = async () => { await foreach (var _ in other.ListAsync(CancellationToken.None)) { } };
+
+        using (var backend = new Jottacloud("jottacloud://Backup", options, new HttpClient(handler)))
+            await Upload(backend);
+
+        // The upload goes to the allocation made after the wait, not to the one made before it
+        var urls = handler.Requests.Select(x => x.Url).Where(x => x == AllocateUrl || x.StartsWith(UploadUrl, StringComparison.Ordinal)).ToArray();
+        Assert.That(urls, Is.EqualTo(new[] { AllocateUrl, AllocateUrl, RateLimitedAfterAllocationHandler.UploadUrlOf(2) }));
+
+        var limitedAt = handler.Requests.Single(x => x.Url != AllocateUrl && !x.Url.StartsWith(UploadUrl, StringComparison.Ordinal)).At;
+        var secondAllocationAt = handler.Requests.Where(x => x.Url == AllocateUrl).ElementAt(1).At;
+        Assert.That(secondAllocationAt - limitedAt, Is.GreaterThanOrEqualTo(retryAfter - TimeSpan.FromMilliseconds(100)));
+    }
+
     [Test]
     public async Task TheLegacyUploadSendsASingleRequest_Async()
     {

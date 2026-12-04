@@ -666,19 +666,27 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
         var timestamp = DateTime.UtcNow.ToString("yyyy'-'MM'-'dd'T'HH':'mm':'ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
 
         AllocateFileResponse allocation;
-        using (var req = await CreateRequest(JFS_ALLOCATE_URL, "", HttpMethod.Post, cancelToken).ConfigureAwait(false))
+        while (true)
         {
-            req.Content = new StringContent(JsonConvert.SerializeObject(new AllocateFileRequest
+            using (var req = await CreateRequest(JFS_ALLOCATE_URL, "", HttpMethod.Post, cancelToken).ConfigureAwait(false))
             {
-                Bytes = fileSize,
-                Created = timestamp,
-                Modified = timestamp,
-                Md5 = md5,
-                Path = urls.AllocatePath + remotename
-            }), Encoding.UTF8, "application/json");
+                req.Content = new StringContent(JsonConvert.SerializeObject(new AllocateFileRequest
+                {
+                    Bytes = fileSize,
+                    Created = timestamp,
+                    Modified = timestamp,
+                    Md5 = md5,
+                    Path = urls.AllocatePath + remotename
+                }), Encoding.UTF8, "application/json");
 
-            using var response = await SendAsync(req, HttpCompletionOption.ResponseContentRead, m_timeouts.ShortTimeout, cancelToken).ConfigureAwait(false);
-            allocation = await ReadJsonAsync<AllocateFileResponse>(response, cancelToken).ConfigureAwait(false);
+                using var response = await SendAsync(req, HttpCompletionOption.ResponseContentRead, m_timeouts.ShortTimeout, cancelToken).ConfigureAwait(false);
+                allocation = await ReadJsonAsync<AllocateFileResponse>(response, cancelToken).ConfigureAwait(false);
+            }
+
+            // When another transfer hit the rate limit after this allocation, the upload would wait for it,
+            // which can take hours. Allocate again after the wait instead of sending to an allocation that may have expired.
+            if (allocation.State == "COMPLETED" || !GetRateLimitGate(urls).IsHoldingBack)
+                break;
         }
 
         // The server already has this content at this path, so there is nothing to send
