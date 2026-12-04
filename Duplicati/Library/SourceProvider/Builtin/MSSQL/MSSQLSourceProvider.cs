@@ -290,7 +290,7 @@ namespace Duplicati.Library.SourceProvider.Builtin.MSSQL
 
             if (!options.TryGetValue("snapshot-policy", out var snapshotPolicy) || !"required".Equals(snapshotPolicy, StringComparison.OrdinalIgnoreCase))
             {
-                Logging.Log.WriteWarningMessage(LOGTAG, "MustSetSnapshotPolicy", null, "Snapshot policy have to be set to \"required\" when backuping Microsoft SQL Server databases. Changing to \"required\" to continue");
+                Logging.Log.WriteInformationMessage(LOGTAG, "MustSetSnapshotPolicy", null, "Snapshot policy have to be set to \"required\" when backuping Microsoft SQL Server databases. Changing to \"required\" to continue");
                 options["snapshot-policy"] = "required";
             }
 
