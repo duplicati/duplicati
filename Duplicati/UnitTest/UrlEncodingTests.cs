@@ -136,6 +136,21 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Utility")]
+        public static void CharacterOutsideTheBmpIsEncodedWhole()
+        {
+            // A character outside the BMP is two UTF-16 code units; encoding each
+            // half on its own turns it into two replacement characters
+            Assert.AreEqual("%F0%9F%93%81", Library.Utility.UrlEncoding.UrlEncode("\U0001F4C1"));
+            Assert.AreEqual("%F0%9F%93%81%F0%9F%93%81", Library.Utility.UrlEncoding.UrlPathEncode("\U0001F4C1\U0001F4C1"));
+            Assert.AreEqual(System.Uri.EscapeDataString("\U0001F4C1"), Library.Utility.UrlEncoding.UrlPathEncode("\U0001F4C1"));
+
+            var value = "\U0001F4C1\U0001F4C1/a b/\U0001F600x";
+            Assert.AreEqual(value, Library.Utility.UrlEncoding.UrlDecode(Library.Utility.UrlEncoding.UrlEncode(value)));
+            Assert.AreEqual(value, Library.Utility.UrlEncoding.UrlPathDecode(Library.Utility.UrlEncoding.UrlPathEncode(value)));
+        }
+
+        [Test]
+        [Category("Utility")]
         public static void QueryStringIsParsedCaseInsensitively()
         {
             var parsed = Library.Utility.UrlEncoding.ParseQueryString("?Key=value&other=a+b", true);
