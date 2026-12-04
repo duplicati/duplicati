@@ -116,7 +116,7 @@ public static class BackendExtensions
                 {
                     // A listing can report a file that is already deleted, and this
                     // step only needs the file to be gone
-                    Logging.Log.WriteInformationMessage(LOGTAG, "TestFileAlreadyGone", LC.L($"The listed file {entry.Name} was already gone"));
+                    Logging.Log.WriteInformationMessage(LOGTAG, "TestFileAlreadyGone", LC.L("The listed file {0} was already gone", entry.Name));
                 }
             }
         }
@@ -191,7 +191,7 @@ public static class BackendExtensions
         {
             // A file that was just written is not always addressable right away, and
             // the file being gone is what the cleanup is for
-            Logging.Log.WriteInformationMessage(LOGTAG, "TestFileAlreadyGone", LC.L($"The file {testFileName} was already gone when cleaning up"));
+            Logging.Log.WriteInformationMessage(LOGTAG, "TestFileAlreadyGone", LC.L("The file {0} was already gone when cleaning up", testFileName));
         }
         catch (Exception e)
         {

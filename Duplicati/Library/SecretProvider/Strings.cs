@@ -67,13 +67,13 @@ Each secret is retrieved in the order specified until all requested keys are fou
 Each secret must be a key-value pair type secret.
 ");
     public static string AccessKeyDescriptionShort => LC.L(@"The AWS access key");
-    public static string AccessKeyDescriptionLong(string envname) => LC.L(@$"The access key to use for authentication with AWS. Can also be supplied via the environment variable {envname}");
+    public static string AccessKeyDescriptionLong(string envname) => LC.L(@"The access key to use for authentication with AWS. Can also be supplied via the environment variable {0}", envname);
     public static string SecretKeyDescriptionShort => LC.L(@"The AWS secret key");
-    public static string SecretKeyDescriptionLong(string envname) => LC.L(@$"The secret key to use for authentication with AWS. Can also be supplied via the environment variable {envname}");
+    public static string SecretKeyDescriptionLong(string envname) => LC.L(@"The secret key to use for authentication with AWS. Can also be supplied via the environment variable {0}", envname);
     public static string RegionEndpointDescriptionShort => LC.L(@"The AWS region endpoint");
-    public static string RegionEndpointDescriptionLong(string envname) => LC.L(@$"The region endpoint to use for communication with AWS. Can also be supplied via the environment variable {envname}");
+    public static string RegionEndpointDescriptionLong(string envname) => LC.L(@"The region endpoint to use for communication with AWS. Can also be supplied via the environment variable {0}", envname);
     public static string ServiceURLDescriptionShort => LC.L(@"The AWS service URL");
-    public static string ServiceURLDescriptionLong(string envname) => LC.L(@$"The service URL to use for communication with AWS. Can also be supplied via the environment variable {envname}");
+    public static string ServiceURLDescriptionLong(string envname) => LC.L(@"The service URL to use for communication with AWS. Can also be supplied via the environment variable {0}", envname);
     public static string SecretsDescriptionShort => LC.L(@"The secret names to retrieve");
     public static string SecretsDescriptionLong => LC.L(@"The names of the secrets to retrieve from AWS Secrets Manager, separated by semicolons or commas. Secrets are retrieved in the order specified until all requested keys are found.");
     public static string CaseSensitiveDescriptionShort => LC.L(@"Case sensitivity");
@@ -98,9 +98,9 @@ Each vault secret is retrieved in the order specified until all requested keys a
     public static string SecretsDescriptionShort => LC.L(@"Secret entries");
     public static string SecretsDescriptionLong => LC.L(@"The names of the secrets (aka Vault Apps) to retrieve from the Vault, separated by semicolons or commas. Secrets are retrieved in the order specified until all requested keys are found.");
     public static string ClientIdDescriptionShort => LC.L(@"The client ID");
-    public static string ClientIdDescriptionLong(string envname) => LC.L(@$"The client ID to use for authentication with HashiCorp Vault. Can also be supplied via the environment variable {envname}");
+    public static string ClientIdDescriptionLong(string envname) => LC.L(@"The client ID to use for authentication with HashiCorp Vault. Can also be supplied via the environment variable {0}", envname);
     public static string ClientSecretDescriptionShort => LC.L(@"The client secret");
-    public static string ClientSecretDescriptionLong(string envname) => LC.L(@$"The client secret to use for authentication with HashiCorp Vault. Can also be supplied via the environment variable {envname}");
+    public static string ClientSecretDescriptionLong(string envname) => LC.L(@"The client secret to use for authentication with HashiCorp Vault. Can also be supplied via the environment variable {0}", envname);
     public static string MountPointDescriptionShort => LC.L(@"The mount point");
     public static string MountPointDescriptionLong => LC.L(@"The mount point for the secrets in the Vault");
     public static string CaseSensitiveDescriptionShort => LC.L(@"Case sensitivity");
