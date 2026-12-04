@@ -176,6 +176,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         PauseScheduleExtension,
         RemoveWaitingTaskExtension,
         CopyToTempDestination.ApiExtension,
+        PrimaryDestinationSwap.ApiExtension,
         RemoteDestinationDelete.ApiExtension,
         RestoreDownloadExtension,
         UpdateCheckErrorExtension,
