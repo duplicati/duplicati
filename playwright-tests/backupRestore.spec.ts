@@ -69,7 +69,9 @@ async function completeRestoreFlow(page: Page) {
     .locator("button")
     .filter({ hasText: "Manually type path" })
     .click();
-  await page.fill("[formcontrolname='restoreFromPath']", RESTORE_FOLDER);
+  await page
+    .getByRole("textbox", { name: "Path", exact: true })
+    .fill(RESTORE_FOLDER);
 
   await page
     .locator("sh-radio")
