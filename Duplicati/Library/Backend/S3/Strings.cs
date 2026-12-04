@@ -46,7 +46,7 @@ namespace Duplicati.Library.Backend.Strings
         public static string S3ClientDescriptionShort { get { return LC.L(@"Specify the S3 client library to use"); } }
         public static string DescriptionUseSSLLong { get { return LC.L(@"Use this option to communicate using Secure Socket Layer (SSL) over http (https). Note that bucket names containing a period has problems with SSL connections."); } }
         public static string DescriptionUseSSLShort { get { return LC.L(@"Instruct {AppName} to use an SSL (https) connection"); } }
-        public static string DescriptionDisableChunkEncodingLong { get { return LC.L(@"This disables chunk encoding for the aws client, which is not supported by all S3 providers."); } }
+        public static string DescriptionDisableChunkEncodingLong { get { return LC.L(@"This disables chunk encoding for the aws client, which is not supported by all S3 providers. It is disabled by default for servers other than Amazon S3; set it to false to use chunk encoding with such a server."); } }
         public static string DescriptionDisableChunkEncodingShort { get { return LC.L(@"Disable chunk encoding (aws client only)"); } }
         public static string DescriptionDisablePayloadSigningLong { get { return LC.L(@"This disables payload signing for the aws client, which is not supported by all S3 providers."); } }
         public static string DescriptionDisablePayloadSigningShort { get { return LC.L(@"Disable payload signing (aws client only)"); } }

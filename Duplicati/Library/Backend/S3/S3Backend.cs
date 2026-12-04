@@ -335,10 +335,6 @@ namespace Duplicati.Library.Backend
             m_pointInTime = PointInTimeOptionsHelper.Parse(options);
             (m_archiveRestoreDays, m_archiveRestoreTier) = ParseArchiveRestoreOptions(options);
 
-            // Auto-disable DNS lookup for non-AWS configurations
-            if (!options.ContainsKey("s3-ext-forcepathstyle") && !hostname.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase))
-                options["s3-ext-forcepathstyle"] = "true";
-
             // Check if hostname is actually an URL
             if (System.Uri.IsWellFormedUriString(hostname, UriKind.Absolute))
             {
@@ -356,6 +352,16 @@ namespace Duplicati.Library.Backend
             hostname = hostname.Trim('/').Trim('\\');
             if (hostname.Contains('/') || hostname.Contains('\\'))
                 throw new UserInformationException(Strings.S3Backend.NoPathAllowedInEndpointError, "S3NoPathInEndpoint");
+
+            // Auto-disable DNS lookup for non-AWS configurations
+            if (!options.ContainsKey("s3-ext-forcepathstyle") && !IsAwsHost(hostname))
+                options["s3-ext-forcepathstyle"] = "true";
+
+            // Many S3-compatible providers reject chunked (streaming) uploads, such as
+            // Wasabi, Cloudflare R2, Alibaba OSS and Oracle OCI. The upload hash is computed
+            // before the upload anyway, so a plain signed upload costs nothing extra.
+            if (!options.ContainsKey(S3_DISABLE_CHUNK_ENCODING_OPTION) && !IsAwsHost(hostname))
+                options[S3_DISABLE_CHUNK_ENCODING_OPTION] = "true";
 
 
             var s3ClientOptionValue = options.GetValueOrDefault(S3_CLIENT_OPTION);
@@ -385,6 +391,18 @@ namespace Duplicati.Library.Backend
             {
                 throw new UserInformationException(Strings.S3Backend.UnknownS3ClientError(s3ClientOptionValue), "UnknownS3Client");
             }
+        }
+
+        /// <summary>
+        /// Checks whether a server name is an Amazon S3 endpoint, with or without a port
+        /// </summary>
+        /// <param name="hostname">The server name, without scheme or path</param>
+        /// <returns>True for Amazon S3, including the China regions</returns>
+        internal static bool IsAwsHost(string hostname)
+        {
+            var host = hostname.Split(':')[0].TrimEnd('.');
+            return host.EndsWith(".amazonaws.com", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".amazonaws.com.cn", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
