@@ -284,28 +284,135 @@ namespace Duplicati.Library.Backend
         {
             PreAuthenticate();
 
-            var res = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, _ =>
-            {
-                if (!systemIO.DirectoryExists(m_path))
-                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
-
-                return ReadFolder(m_path);
-            }).ConfigureAwait(false);
-
-            foreach (var entry in res)
+            await foreach (var entry in ReadFolderAsync(m_path, cancelToken).ConfigureAwait(false))
                 yield return entry;
         }
 
         /// <summary>
-        /// Reads all entries of a folder. The entries are read here rather than when they are returned,
-        /// so a share that stops answering is caught by the timeout around the call.
+        /// The largest number of entries read from a folder in one timed call
+        /// </summary>
+        internal const int LIST_CHUNK_SIZE = 1000;
+
+        /// <summary>
+        /// Reads the entries of a folder in chunks, where each chunk is read within the list timeout.
+        /// The folder is read on another thread than the one that waits for it, as a read from a share
+        /// that stops answering cannot be interrupted, and only one chunk is held in memory at a time.
         /// </summary>
         /// <param name="folder">The folder to read</param>
+        /// <param name="cancelToken">The cancellation token</param>
         /// <returns>The entries of the folder</returns>
-        private List<IFileEntry> ReadFolder(string folder)
-            => systemIO.EnumerateFileEntries(folder)
-                .Select(entry => (IFileEntry)new FileEntry(SanitizeFilename(entry.Name), entry.Size, entry.LastAccess, entry.LastModification, entry.IsFolder, entry.IsArchived))
-                .ToList();
+        private async IAsyncEnumerable<IFileEntry> ReadFolderAsync(string folder, [EnumeratorCancellation] CancellationToken cancelToken)
+        {
+            // The folder checks are part of the first chunk, so they are within the timeout as well
+            var reader = new FolderChunkReader(() =>
+            {
+                if (!systemIO.DirectoryExists(m_path))
+                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
+                if (folder != m_path && !systemIO.DirectoryExists(folder))
+                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(folder));
+
+                return systemIO.EnumerateFileEntries(folder).GetEnumerator();
+            });
+
+            // A slow share that still answers gets a short chunk instead of a timeout
+            var chunkTime = m_timeouts.ListTimeout / 2;
+
+            try
+            {
+                while (!reader.Completed)
+                {
+                    var chunk = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, _ => reader.ReadChunk(LIST_CHUNK_SIZE, chunkTime)).ConfigureAwait(false);
+
+                    foreach (var entry in chunk)
+                        yield return new FileEntry(SanitizeFilename(entry.Name), entry.Size, entry.LastAccess, entry.LastModification, entry.IsFolder, entry.IsArchived);
+                }
+            }
+            finally
+            {
+                reader.Close();
+            }
+        }
+
+        /// <summary>
+        /// Reads a folder in chunks. A read that was given up on a timeout keeps running,
+        /// so the reader keeps track of who closes the folder: the read if one is running, otherwise the caller.
+        /// </summary>
+        private sealed class FolderChunkReader
+        {
+            private const int IDLE = 0;
+            private const int READING = 1;
+            private const int CLOSED = 2;
+
+            private readonly Func<IEnumerator<IFileEntry>> m_open;
+            private IEnumerator<IFileEntry>? m_enumerator;
+            private int m_state = IDLE;
+            private volatile bool m_completed;
+
+            /// <summary>
+            /// Creates a reader
+            /// </summary>
+            /// <param name="open">The call that opens the folder; it runs as part of the first chunk</param>
+            public FolderChunkReader(Func<IEnumerator<IFileEntry>> open)
+            {
+                m_open = open;
+            }
+
+            /// <summary>
+            /// True when the last entry of the folder has been read
+            /// </summary>
+            public bool Completed => m_completed;
+
+            /// <summary>
+            /// Reads the next entries of the folder
+            /// </summary>
+            /// <param name="maxCount">The largest number of entries to read</param>
+            /// <param name="maxTime">The time after which the entries read so far are returned</param>
+            /// <returns>The entries; at least one unless the folder has no more</returns>
+            public List<IFileEntry> ReadChunk(int maxCount, TimeSpan maxTime)
+            {
+                var chunk = new List<IFileEntry>();
+
+                // The caller gave up before the read started
+                if (Interlocked.CompareExchange(ref m_state, READING, IDLE) != IDLE)
+                    return chunk;
+
+                try
+                {
+                    var started = System.Diagnostics.Stopwatch.StartNew();
+                    m_enumerator ??= m_open();
+
+                    while (true)
+                    {
+                        if (!m_enumerator.MoveNext())
+                        {
+                            m_completed = true;
+                            break;
+                        }
+
+                        chunk.Add(m_enumerator.Current);
+                        if (chunk.Count >= maxCount || started.Elapsed >= maxTime)
+                            break;
+                    }
+
+                    return chunk;
+                }
+                finally
+                {
+                    // The caller gave up while the folder was read, so nobody else closes it
+                    if (Interlocked.CompareExchange(ref m_state, IDLE, READING) != READING)
+                        m_enumerator?.Dispose();
+                }
+            }
+
+            /// <summary>
+            /// Closes the folder, or leaves it to a read that is still running
+            /// </summary>
+            public void Close()
+            {
+                if (Interlocked.Exchange(ref m_state, CLOSED) == IDLE)
+                    m_enumerator?.Dispose();
+            }
+        }
 
         /// <summary>
         /// Resolves a relative sub-path (using '/' or the OS separator) against the
@@ -366,17 +473,7 @@ namespace Duplicati.Library.Backend
             // list outside the configured destination.
             var listPath = ResolveContainedPath(path);
 
-            var res = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, _ =>
-            {
-                if (!systemIO.DirectoryExists(m_path))
-                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
-                if (!systemIO.DirectoryExists(listPath))
-                    throw new FolderMissingException(Strings.FileBackend.FolderMissingError(listPath));
-
-                return ReadFolder(listPath);
-            }).ConfigureAwait(false);
-
-            foreach (var entry in res)
+            await foreach (var entry in ReadFolderAsync(listPath, cancelToken).ConfigureAwait(false))
                 yield return entry;
         }
 

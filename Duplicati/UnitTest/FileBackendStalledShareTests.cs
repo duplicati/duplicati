@@ -82,6 +82,10 @@ public class FileBackendStalledShareTests
             if (name == nameof(ISystemIO.EnumerateFileEntries) && Stalled.Contains("ReadingTheFolder"))
                 return StallWhileReading((IEnumerable<IFileEntry>)result!);
 
+            // The share answers for the first entries and then stops
+            if (name == nameof(ISystemIO.EnumerateFileEntries) && Stalled.Contains("ReadingTheFolderLater"))
+                return StallAfter((IEnumerable<IFileEntry>)result!, Library.Backend.File.LIST_CHUNK_SIZE + 1);
+
             return result;
         }
 
@@ -90,6 +94,16 @@ public class FileBackendStalledShareTests
             Release.Wait();
             foreach (var entry in entries)
                 yield return entry;
+        }
+
+        private static IEnumerable<IFileEntry> StallAfter(IEnumerable<IFileEntry> entries, int count)
+        {
+            foreach (var entry in entries)
+            {
+                if (count-- == 0)
+                    Release.Wait();
+                yield return entry;
+            }
         }
     }
 
@@ -185,6 +199,44 @@ public class FileBackendStalledShareTests
         Assert.That(root.Select(x => x.Name), Is.EquivalentTo(new[] { "a.zip", "sub" }));
         Assert.That(sub.Select(x => x.Name), Is.EqualTo(new[] { "b.zip" }));
         Assert.That(System.Text.Encoding.UTF8.GetString(target.ToArray()), Is.EqualTo("contents"));
+    }
+
+    private void CreateManyFiles(int count)
+    {
+        for (var i = 0; i < count; i++)
+            System.IO.File.WriteAllText(Path.Combine(m_folder, $"many-{i}.zip"), "");
+    }
+
+    [Test]
+    public async Task AFolderLargerThanAChunkIsListedCompletely()
+    {
+        var count = Library.Backend.File.LIST_CHUNK_SIZE * 2 + 5;
+        CreateManyFiles(count);
+        using var backend = CreateBackend(StalledIO.Create());
+
+        var names = await backend.ListAsync(CancellationToken.None).Select(x => x.Name).ToListAsync().ConfigureAwait(false);
+
+        // The two entries from the setup are listed as well
+        Assert.That(names, Has.Count.EqualTo(count + 2));
+        Assert.That(names, Is.Unique);
+    }
+
+    [Test]
+    public async Task EntriesAreReturnedBeforeTheWholeFolderIsRead()
+    {
+        CreateManyFiles(Library.Backend.File.LIST_CHUNK_SIZE * 2);
+        using var backend = CreateBackend(StalledIO.Create("ReadingTheFolderLater"));
+
+        var received = 0;
+        var ex = await RunAsync(async () =>
+        {
+            await foreach (var _ in backend.ListAsync(CancellationToken.None).ConfigureAwait(false))
+                received++;
+        }).ConfigureAwait(false);
+
+        // The share stops in the second chunk, so the first one has been handed out by then
+        Assert.That(ex, Is.InstanceOf<TimeoutException>());
+        Assert.That(received, Is.EqualTo(Library.Backend.File.LIST_CHUNK_SIZE));
     }
 
     [Test]
