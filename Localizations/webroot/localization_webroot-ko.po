@@ -81,27 +81,27 @@ msgstr ""
 "<span ng-show=\"!$parent.UsernamePasswordAuth\" translate>사용자 이름 및 비밀번호 인증 사용</span>\n"
 "        <span ng-show=\"$parent.UsernamePasswordAuth\" translate>API 토큰 인증 사용(권장)</span>"
 
-#: scripts/services/EditUriBuiltins.js:1069
+#: scripts/services/EditUriBuiltins.js:1077
 msgid "API Token"
 msgstr "API 토큰"
 
-#: scripts/services/EditUriBuiltins.js:1322
+#: scripts/services/EditUriBuiltins.js:1330
 #: templates/backends/openstack.html:44 templates/backends/storj.html:21
 #: templates/backends/storj.html:22
 msgid "API key"
 msgstr "API 키"
 
-#: scripts/services/EditUriBuiltins.js:1212 templates/backends/s3.html:66
+#: scripts/services/EditUriBuiltins.js:1220 templates/backends/s3.html:66
 #: templates/backends/s3.html:68
 msgid "AWS Access ID"
 msgstr "AWS Access ID"
 
-#: scripts/services/EditUriBuiltins.js:1213 templates/backends/s3.html:71
+#: scripts/services/EditUriBuiltins.js:1221 templates/backends/s3.html:71
 #: templates/backends/s3.html:73
 msgid "AWS Access Key"
 msgstr "AWS Access Key"
 
-#: scripts/services/EditUriBuiltins.js:157
+#: scripts/services/EditUriBuiltins.js:159
 msgid "AWS IAM Policy"
 msgstr "AWS IAM Policy"
 
@@ -113,7 +113,7 @@ msgstr "정보"
 msgid "About {{appname}}"
 msgstr "{{appname}} 정보"
 
-#: scripts/services/EditUriBuiltins.js:1161
+#: scripts/services/EditUriBuiltins.js:1169
 msgid "Access Key"
 msgstr "액세스 키"
 
@@ -125,7 +125,7 @@ msgstr "Access Key ID"
 msgid "Access Key Secret"
 msgstr "Access Key Secret"
 
-#: scripts/services/AppUtils.js:76
+#: scripts/services/AppUtils.js:88
 msgid "Access denied"
 msgstr "접근 거부"
 
@@ -141,7 +141,7 @@ msgstr "액세스 키"
 msgid "Access to user interface"
 msgstr "사용자 인터페이스 액세스"
 
-#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1168 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "계정 이름"
@@ -174,8 +174,8 @@ msgstr "경로 추가"
 msgid "Added"
 msgstr "추가됨"
 
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
 msgid "Adjust bucket name?"
 msgstr "버킷 이름을 조정하시겠습니까?"
 
@@ -244,7 +244,7 @@ msgstr ""
 "새 위치에서 기존 파일을 찾았습니다\n"
 "데이터베이스가 기존 파일을 가리키도록 하시겠습니까?"
 
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 msgid ""
 "An existing local database for the storage has been found.\n"
 "Re-using the database will allow the command-line and server instances to work on the same remote storage.\n"
@@ -260,7 +260,7 @@ msgstr ""
 msgid "Anonymous usage reports"
 msgstr "익명 사용 보고서"
 
-#: scripts/services/AppUtils.js:212
+#: scripts/services/AppUtils.js:224
 msgid "Applications"
 msgstr "애플리케이션"
 
@@ -272,8 +272,8 @@ msgstr "원격 제어 등록을 삭제하시겠습니까?"
 msgid "As Command-line"
 msgstr "명령줄로 보기"
 
-#: scripts/services/EditUriBuiltins.js:1118
-#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1126
+#: scripts/services/EditUriBuiltins.js:1136 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -287,7 +287,7 @@ msgstr "AuthID"
 msgid "Authentication Domain"
 msgstr "인증 도메인"
 
-#: scripts/services/EditUriBuiltins.js:1313 templates/backends/storj.html:2
+#: scripts/services/EditUriBuiltins.js:1321 templates/backends/storj.html:2
 msgid "Authentication method"
 msgstr "인증 방법"
 
@@ -302,8 +302,8 @@ msgid "Authentication password"
 msgstr "인증 비밀번호"
 
 #: templates/backends/filejump.html:22 templates/backends/filen.html:8
-#: templates/backends/generic.html:19 templates/backends/openstack.html:31
-#: templates/backends/smb.html:39
+#: templates/backends/generic.html:19 templates/backends/nextcloud.html:14
+#: templates/backends/openstack.html:31 templates/backends/smb.html:39
 msgid "Authentication username"
 msgstr "인증 사용자 이름"
 
@@ -323,7 +323,7 @@ msgstr "B2 Application ID"
 msgid "B2 Application Key"
 msgstr "B2 Application Key"
 
-#: scripts/services/EditUriBuiltins.js:1258
+#: scripts/services/EditUriBuiltins.js:1266
 msgid "B2 Cloud Storage Account ID"
 msgstr "B2 Cloud Storage Account ID"
 
@@ -331,15 +331,15 @@ msgstr "B2 Cloud Storage Account ID"
 msgid "B2 Cloud Storage Application ID"
 msgstr "B2 Cloud Storage Application ID"
 
-#: scripts/services/EditUriBuiltins.js:1259 templates/backends/b2.html:17
+#: scripts/services/EditUriBuiltins.js:1267 templates/backends/b2.html:17
 msgid "B2 Cloud Storage Application Key"
 msgstr "B2 Cloud Storage Application Key"
 
-#: templates/restore.html:141 templates/restore.html:68
+#: templates/restore.html:150 templates/restore.html:73
 msgid "Back"
 msgstr "이전"
 
-#: scripts/services/ServerStatus.js:50
+#: scripts/services/ServerStatus.js:52
 msgid "Backup complete!"
 msgstr "백업 완료!"
 
@@ -347,7 +347,7 @@ msgstr "백업 완료!"
 msgid "Backup destination"
 msgstr "백업 저장소"
 
-#: templates/restore.html:134
+#: templates/restore.html:143
 msgid ""
 "Backup is encrypted but no passphrase is available. Type a passphrase below "
 "to use for restoring your files, or, in case of GPG encryption, leave blank "
@@ -373,11 +373,11 @@ msgstr "백업:"
 msgid "Beta"
 msgstr "Beta"
 
-#: scripts/services/AppUtils.js:74
+#: scripts/services/AppUtils.js:86
 msgid "Broken access"
 msgstr "손상된 액세스"
 
-#: templates/backends/file.html:6 templates/restore.html:94
+#: templates/backends/file.html:6 templates/restore.html:99
 msgid "Browse"
 msgstr "찾아보기"
 
@@ -389,14 +389,14 @@ msgstr "브라우저 기본값"
 msgid "Bucket create location"
 msgstr "버킷 생성 위치"
 
-#: scripts/services/EditUriBuiltins.js:1171
-#: scripts/services/EditUriBuiltins.js:1211
-#: scripts/services/EditUriBuiltins.js:1257
-#: scripts/services/EditUriBuiltins.js:1271
-#: scripts/services/EditUriBuiltins.js:1318
-#: scripts/services/EditUriBuiltins.js:1324
-#: scripts/services/EditUriBuiltins.js:1380
-#: scripts/services/EditUriBuiltins.js:1392 templates/backends/b2.html:2
+#: scripts/services/EditUriBuiltins.js:1179
+#: scripts/services/EditUriBuiltins.js:1219
+#: scripts/services/EditUriBuiltins.js:1265
+#: scripts/services/EditUriBuiltins.js:1279
+#: scripts/services/EditUriBuiltins.js:1326
+#: scripts/services/EditUriBuiltins.js:1332
+#: scripts/services/EditUriBuiltins.js:1388
+#: scripts/services/EditUriBuiltins.js:1400 templates/backends/b2.html:2
 #: templates/backends/b2.html:3 templates/backends/cos.html:25
 #: templates/backends/e2.html:11 templates/backends/e2.html:12
 #: templates/backends/gcs.html:2 templates/backends/openstack.html:2
@@ -405,7 +405,7 @@ msgstr "버킷 생성 위치"
 msgid "Bucket name"
 msgstr "버킷 이름"
 
-#: scripts/services/EditUriBuiltins.js:1336
+#: scripts/services/EditUriBuiltins.js:1344
 msgid ""
 "Bucket name can only be between 3 and 63 characters long and contain only "
 "lower-case characters, numbers, periods and dashes"
@@ -427,11 +427,11 @@ msgstr "버킷 저장소 클래스"
 msgid "Bucket, format: BucketName-APPID"
 msgstr "버킷, 형식: BucketName-APPID"
 
-#: scripts/services/ServerStatus.js:55
+#: scripts/services/ServerStatus.js:58
 msgid "Building list of files to restore …"
 msgstr "복원할 파일 목록 작성 중 …"
 
-#: scripts/controllers/RestoreController.js:381
+#: scripts/controllers/RestoreController.js:393
 msgid "Building partial temporary database …"
 msgstr "부분 임시 데이터베이스 작성 중 …"
 
@@ -476,7 +476,7 @@ msgstr "COS Secret ID"
 msgid "COS Secret Key"
 msgstr "COS Secret Key"
 
-#: scripts/services/AppUtils.js:206
+#: scripts/services/AppUtils.js:218
 msgid "Cache Files"
 msgstr "캐시 파일"
 
@@ -494,17 +494,16 @@ msgstr "Canary"
 #: scripts/controllers/EditBackupController.js:422
 #: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:126
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
 msgstr "취소"
@@ -521,7 +520,7 @@ msgstr "\"{{text}}\"을(를) 포함할 수 없습니다"
 msgid "Cannot move to existing file"
 msgstr "기존 파일로 이동할 수 없습니다"
 
-#: scripts/services/AppUtils.js:348
+#: scripts/services/AppUtils.js:360
 msgid "Cannot specify filter include or excludes in extra options"
 msgstr "추가 옵션에서 포함 또는 제외 필터를 지정할 수 없습니다"
 
@@ -603,7 +602,7 @@ msgstr "정리 단계"
 msgid "Compact now"
 msgstr "지금 정리"
 
-#: scripts/services/ServerStatus.js:47 scripts/services/ServerStatus.js:72
+#: scripts/services/ServerStatus.js:48 scripts/services/ServerStatus.js:90
 msgid "Compacting remote data …"
 msgstr "원격 데이터 정리 중 …"
 
@@ -611,11 +610,11 @@ msgstr "원격 데이터 정리 중 …"
 msgid "Complete log"
 msgstr "전체 로그"
 
-#: scripts/services/ServerStatus.js:44
+#: scripts/services/ServerStatus.js:45
 msgid "Completing backup …"
 msgstr "백업 완료 중 …"
 
-#: scripts/services/ServerStatus.js:42
+#: scripts/services/ServerStatus.js:43
 msgid "Completing previous backup …"
 msgstr "이전 백업 완료 중 …"
 
@@ -653,7 +652,7 @@ msgstr "새 비밀번호 확인"
 msgid "Confirm passphrase"
 msgstr "암호 문구 확인"
 
-#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBackendConfig.js:83
 msgid "Confirmation required"
 msgstr "확인 필요"
 
@@ -686,7 +685,7 @@ msgstr "연결이 끊어짐"
 msgid "Connection worked!"
 msgstr "연결되었습니다!"
 
-#: scripts/services/EditUriBuiltins.js:1162 templates/backends/azure.html:2
+#: scripts/services/EditUriBuiltins.js:1170 templates/backends/azure.html:2
 #: templates/backends/azure.html:3
 msgid "Container name"
 msgstr "컨테이너 이름"
@@ -695,7 +694,7 @@ msgstr "컨테이너 이름"
 msgid "Container region"
 msgstr "컨테이너 리전"
 
-#: templates/restore.html:67
+#: templates/restore.html:72
 msgid "Continue"
 msgstr "계속"
 
@@ -728,7 +727,7 @@ msgstr "복사에 실패했습니다. URL을 수동으로 복사합니다"
 msgid "Copy log"
 msgstr "로그 복사"
 
-#: scripts/services/AppUtils.js:742
+#: scripts/services/AppUtils.js:754
 msgid "Core options"
 msgstr "핵심 옵션"
 
@@ -756,27 +755,27 @@ msgstr "버그 리포트 생성 …"
 msgid "Create folder?"
 msgstr "폴더를 생성하시겠습니까?"
 
-#: scripts/services/EditUriBuiltins.js:140
+#: scripts/services/EditUriBuiltins.js:142
 msgid "Created new limited user"
 msgstr "제한된 새 사용자를 만들었습니다"
 
-#: scripts/services/ServerStatus.js:66
+#: scripts/services/ServerStatus.js:84
 msgid "Creating bug report …"
 msgstr "버그 리포트 생성 중 …"
 
-#: scripts/services/EditUriBuiltins.js:126
+#: scripts/services/EditUriBuiltins.js:128
 msgid "Creating new user with limited access …"
 msgstr "제한된 접근 권한을 가진 새 사용자 생성 중 …"
 
-#: scripts/services/ServerStatus.js:56
+#: scripts/services/ServerStatus.js:59
 msgid "Creating target folders …"
 msgstr "폴더 생성 중 …"
 
-#: scripts/controllers/RestoreController.js:376
+#: scripts/controllers/RestoreController.js:388
 msgid "Creating temporary backup …"
 msgstr "임시 백업 생성 중 …"
 
-#: scripts/services/EditUriBuiltins.js:126
+#: scripts/services/EditUriBuiltins.js:128
 msgid "Creating user …"
 msgstr "사용자 생성 중 …"
 
@@ -796,7 +795,7 @@ msgstr "현재 버전은 {{versionname}}({{versionnumber}})입니다"
 msgid "Custom S3 endpoint"
 msgstr "사용자 지정 S3 endpoint"
 
-#: scripts/services/EditUriBuiltins.js:1328 templates/backends/storj.html:18
+#: scripts/services/EditUriBuiltins.js:1336 templates/backends/storj.html:18
 msgid "Custom Satellite"
 msgstr "사용자 지정 Satellite"
 
@@ -844,7 +843,7 @@ msgstr "사용 중단됨: {{getDeprecationMessage(item)}}"
 msgid "Database …"
 msgstr "데이터베이스 …"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
+#: scripts/services/AppUtils.js:109 templates/addoredit.html:351
 msgid "Days"
 msgstr "일"
 
@@ -856,7 +855,7 @@ msgstr "기본값"
 msgid "Default ({{channelname}})"
 msgstr "기본값({{channelname}})"
 
-#: scripts/services/AppUtils.js:193
+#: scripts/services/AppUtils.js:205
 msgid "Default excludes"
 msgstr "기본 제외 항목"
 
@@ -920,11 +919,11 @@ msgstr "삭제된 버전"
 msgid "Deleted files"
 msgstr "삭제된 파일"
 
-#: scripts/services/ServerStatus.js:69
+#: scripts/services/ServerStatus.js:87
 msgid "Deleting remote files …"
 msgstr "원격 파일 삭제 중 …"
 
-#: scripts/services/ServerStatus.js:46
+#: scripts/services/ServerStatus.js:47
 msgid "Deleting unwanted files …"
 msgstr "원치 않는 파일 삭제 중 …"
 
@@ -936,7 +935,7 @@ msgstr "설명(선택 사항)"
 msgid "Description:"
 msgstr "설명:"
 
-#: scripts/services/AppUtils.js:60
+#: scripts/services/AppUtils.js:72
 msgid "Desktop"
 msgstr "바탕 화면"
 
@@ -1030,7 +1029,7 @@ msgstr "다운로드"
 msgid "Downloaded files"
 msgstr "다운로드된 파일"
 
-#: scripts/services/ServerStatus.js:60
+#: scripts/services/ServerStatus.js:63
 msgid "Downloading files …"
 msgstr "파일 다운로드 중 …"
 
@@ -1038,7 +1037,7 @@ msgstr "파일 다운로드 중 …"
 msgid "Downloading update…"
 msgstr "업데이트 다운로드 중…"
 
-#: scripts/services/AppUtils.js:343
+#: scripts/services/AppUtils.js:355
 msgid "Duplicate option {{opt}}"
 msgstr "중복 옵션 {{opt}}"
 
@@ -1049,25 +1048,6 @@ msgstr "Duplicati 웹사이트"
 #: index.html:239
 msgid "Duplicati forum"
 msgstr "Duplicati 포럼"
-
-#: scripts/controllers/AppController.js:212
-msgid ""
-"Duplicati needs to be secured with a passphrase and a random passphrase has been generated for you.\n"
-"If you open Duplicati from the tray icon, you do not need a passphrase, but if you plan to open it from another location you need to set a passphrase you know.\n"
-"Do you want to set a passphrase now?"
-msgstr ""
-"Duplicati는 암호 문구로 보호되어야 하며 임의의 암호 문구가 생성되었습니다.\n"
-"트레이 아이콘에서 Duplicati를 열면 암호 문구가 필요하지 않지만, 다른 위치에서 열 계획이라면 알고 있는 암호 문구를 설정해야 합니다.\n"
-"지금 암호 문구를 설정하시겠습니까?"
-
-#: templates/settings.html:93
-msgid ""
-"Duplicati will run when started, but will remain in a paused state for the "
-"duration. Duplicati will occupy minimal system resources and no backups will"
-" be run."
-msgstr ""
-"Duplicati는 시작할 때 실행되지만 지정된 시간 동안 일시 중지된 상태로 유지됩니다. Duplicati는 최소한의 시스템 리소스를 "
-"차지하며 백업이 실행되지 않습니다."
 
 #: templates/backup-result/phases/compact.html:16
 #: templates/backup-result/phases/delete.html:16
@@ -1138,7 +1118,7 @@ msgstr "암호화"
 msgid "Encryption changed"
 msgstr "암호화가 변경됨"
 
-#: scripts/services/EditUriBuiltins.js:1323 templates/backends/storj.html:25
+#: scripts/services/EditUriBuiltins.js:1331 templates/backends/storj.html:25
 #: templates/backends/storj.html:26
 msgid "Encryption passphrase"
 msgstr "암호화 암호 문구"
@@ -1208,11 +1188,11 @@ msgid ""
 "Enter one option per line in command-line format, e.g. --dblock-size=100MB"
 msgstr "한 줄에 옵션 하나씩 명령줄 형식으로 입력합니다. 예: --dblock-size=100MB"
 
-#: scripts/services/AppUtils.js:128
+#: scripts/services/AppUtils.js:140
 msgid "Enter one option per line in command-line format, e.g. {0}"
 msgstr "한 줄에 옵션 하나씩 명령줄 형식으로 입력합니다. 예: {0}"
 
-#: templates/restore.html:93
+#: templates/restore.html:98
 msgid "Enter the destination path"
 msgstr "저장소 경로 입력"
 
@@ -1227,11 +1207,11 @@ msgstr "저장소 경로 입력"
 #: scripts/controllers/ImportController.js:49
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
-#: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:339
-#: scripts/controllers/RestoreController.js:398
-#: scripts/controllers/RestoreController.js:431
-#: scripts/controllers/RestoreController.js:439
+#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:347
+#: scripts/controllers/RestoreController.js:410
+#: scripts/controllers/RestoreController.js:443
+#: scripts/controllers/RestoreController.js:451
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1241,13 +1221,13 @@ msgstr "저장소 경로 입력"
 #: scripts/directives/notificationArea.js:38
 #: scripts/directives/notificationArea.js:40
 #: scripts/directives/notificationArea.js:65
-#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
-#: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
-#: scripts/services/AppUtils.js:402
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:355
+#: scripts/services/AppUtils.js:360 scripts/services/AppUtils.js:406
+#: scripts/services/AppUtils.js:414
 msgid "Error"
 msgstr "오류"
 
-#: scripts/services/ServerStatus.js:74
+#: scripts/services/ServerStatus.js:92
 msgid "Error!"
 msgstr "오류!"
 
@@ -1263,35 +1243,35 @@ msgstr "검사됨"
 msgid "Exclude"
 msgstr "제외"
 
-#: scripts/services/AppUtils.js:131
+#: scripts/services/AppUtils.js:143
 msgid "Exclude directories whose names contain"
 msgstr "이름에 다음이 포함된 디렉터리 제외"
 
-#: scripts/services/AppUtils.js:187
+#: scripts/services/AppUtils.js:199
 msgid "Exclude expression"
 msgstr "제외 식"
 
-#: scripts/services/AppUtils.js:150
+#: scripts/services/AppUtils.js:162
 msgid "Exclude file"
 msgstr "파일 제외"
 
-#: scripts/services/AppUtils.js:157
+#: scripts/services/AppUtils.js:169
 msgid "Exclude file extension"
 msgstr "파일 확장자 제외"
 
-#: scripts/services/AppUtils.js:137
+#: scripts/services/AppUtils.js:149
 msgid "Exclude files whose names contain"
 msgstr "이름에 다음이 포함된 파일 제외"
 
-#: scripts/services/AppUtils.js:172
+#: scripts/services/AppUtils.js:184
 msgid "Exclude filter group"
 msgstr "필터 그룹 제외"
 
-#: scripts/services/AppUtils.js:143
+#: scripts/services/AppUtils.js:155
 msgid "Exclude folder"
 msgstr "폴더 제외"
 
-#: scripts/services/AppUtils.js:162
+#: scripts/services/AppUtils.js:174
 msgid "Exclude regular expression"
 msgstr "정규식 제외"
 
@@ -1331,11 +1311,11 @@ msgstr "내보내는 중 …"
 msgid "External link"
 msgstr "외부 링크"
 
-#: scripts/services/SystemInfo.js:52
+#: scripts/services/SystemInfo.js:61
 msgid "FTP (Alternative)"
 msgstr "FTP(대체)"
 
-#: scripts/controllers/RestoreController.js:398
+#: scripts/controllers/RestoreController.js:410
 msgid "Failed to build temporary database: {{message}}"
 msgstr "임시 데이터베이스 작성 실패: {{message}}"
 
@@ -1349,9 +1329,9 @@ msgstr "연결 실패:"
 #: scripts/controllers/CommandlineController.js:80
 #: scripts/controllers/ExportController.js:40
 #: scripts/controllers/ExportController.js:57
-#: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:339
-#: scripts/controllers/RestoreController.js:439
+#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:347
+#: scripts/controllers/RestoreController.js:451
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -1381,7 +1361,7 @@ msgstr "버그 보고서 URL 가져오기 실패: {{message}}"
 msgid "Failed to import: {{message}}"
 msgstr "가져오기 실패: {{message}}"
 
-#: scripts/controllers/EditBackupController.js:740
+#: scripts/controllers/EditBackupController.js:745
 msgid "Failed to read backup defaults:"
 msgstr "백업 기본값 읽기 실패:"
 
@@ -1389,7 +1369,7 @@ msgstr "백업 기본값 읽기 실패:"
 msgid "Failed to read file: {{message}}"
 msgstr "파일 읽기 실패: {{message}}"
 
-#: scripts/controllers/RestoreController.js:431
+#: scripts/controllers/RestoreController.js:443
 msgid "Failed to restore files: {{message}}"
 msgstr "파일 복원 실패: {{message}}"
 
@@ -1406,7 +1386,7 @@ msgstr "치명적 오류, 통계가 수집되지 않음"
 msgid "Fetching path information …"
 msgstr "경로 정보를 가져오는 중 …"
 
-#: scripts/services/AppUtils.js:80
+#: scripts/services/AppUtils.js:92
 msgid "File"
 msgstr "파일"
 
@@ -1430,7 +1410,7 @@ msgstr "완료됨!"
 msgid "First run setup"
 msgstr "최초 실행 설정"
 
-#: scripts/services/AppUtils.js:51
+#: scripts/services/AppUtils.js:63
 msgid "Folder"
 msgstr "폴더"
 
@@ -1442,8 +1422,9 @@ msgstr "버킷의 폴더"
 #: templates/backends/cos.html:30 templates/backends/e2.html:16
 #: templates/backends/file.html:20 templates/backends/file.html:4
 #: templates/backends/jottacloud.html:2 templates/backends/mega.html:2
-#: templates/backends/s3.html:60 templates/backends/storj.html:41
-#: templates/restore.html:108 templates/restore.html:92
+#: templates/backends/nextcloud.html:22 templates/backends/s3.html:60
+#: templates/backends/storj.html:41 templates/restore.html:113
+#: templates/restore.html:97
 msgid "Folder path"
 msgstr "폴더 경로"
 
@@ -1451,7 +1432,7 @@ msgstr "폴더 경로"
 msgid "Folder path name"
 msgstr "폴더 경로 이름"
 
-#: scripts/services/AppUtils.js:114
+#: scripts/services/AppUtils.js:126
 msgid "Fri"
 msgstr "금요일"
 
@@ -1459,11 +1440,11 @@ msgstr "금요일"
 msgid "Full destination path, including the server name, but without https"
 msgstr "서버 이름을 포함하되 https는 제외한 전체 백업 저장소 경로"
 
-#: scripts/services/AppUtils.js:90
+#: scripts/services/AppUtils.js:102
 msgid "GByte"
 msgstr "GByte"
 
-#: scripts/services/AppUtils.js:123
+#: scripts/services/AppUtils.js:135
 msgid "GByte/s"
 msgstr "GByte/s"
 
@@ -1496,7 +1477,7 @@ msgstr "IAM 접근 정책 생성"
 msgid "Getting file versions …"
 msgstr "파일 버전 가져오는 중 …"
 
-#: scripts/services/EditUriBuiltins.js:1151 templates/backends/msgroup.html:2
+#: scripts/services/EditUriBuiltins.js:1159 templates/backends/msgroup.html:2
 msgid "Group email"
 msgstr "그룹 이메일"
 
@@ -1520,11 +1501,11 @@ msgstr "숨김 파일"
 msgid "Hide"
 msgstr "숨기기"
 
-#: templates/backends/file.html:13 templates/restore.html:101
+#: templates/backends/file.html:13 templates/restore.html:106
 msgid "Hide hidden items"
 msgstr "숨김 항목 숨기기"
 
-#: index.html:199 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:74
 msgid "Home"
 msgstr "홈"
 
@@ -1532,16 +1513,16 @@ msgstr "홈"
 msgid "Hostnames"
 msgstr "호스트 이름"
 
-#: scripts/services/AppUtils.js:106 scripts/services/AppUtils.js:96
+#: scripts/services/AppUtils.js:108 scripts/services/AppUtils.js:118
 #: templates/settings.html:91
 msgid "Hours"
 msgstr "시간"
 
-#: templates/restore.html:114
+#: templates/restore.html:119
 msgid "How do you want to handle existing files?"
 msgstr "기존 파일을 어떻게 처리하시겠습니까?"
 
-#: scripts/services/AppUtils.js:70
+#: scripts/services/AppUtils.js:82
 msgid "Hyper-V Machine"
 msgstr "Hyper-V Machine"
 
@@ -1549,7 +1530,7 @@ msgstr "Hyper-V Machine"
 msgid "Hyper-V Machine: {{name}}"
 msgstr "Hyper-V Machine: {{name}}"
 
-#: scripts/services/AppUtils.js:72
+#: scripts/services/AppUtils.js:84
 msgid "Hyper-V Machines"
 msgstr "Hyper-V Machines"
 
@@ -1562,11 +1543,11 @@ msgstr "ID:"
 msgid "IDrive Sync directory path"
 msgstr "IDrive Sync 디렉터리 경로"
 
-#: scripts/services/EditUriBuiltins.js:1378 templates/backends/e2.html:3
+#: scripts/services/EditUriBuiltins.js:1386 templates/backends/e2.html:3
 msgid "IDrive e2 Access Key ID"
 msgstr "IDrive e2 Access Key ID"
 
-#: scripts/services/EditUriBuiltins.js:1379 templates/backends/e2.html:7
+#: scripts/services/EditUriBuiltins.js:1387 templates/backends/e2.html:7
 msgid "IDrive e2 Access Key Secret"
 msgstr "IDrive e2 Access Key Secret"
 
@@ -1579,15 +1560,6 @@ msgid ""
 "If at least one newer backup is found, all backups older than this date are "
 "deleted."
 msgstr "새 백업이 발견되면 이 날짜보다 오래된 모든 백업이 삭제됩니다."
-
-#: templates/localdatabase.html:10
-msgid ""
-"If the backup and the remote storage is out of sync, Duplicati will require "
-"that you perform a repair operation to synchronize the database. If the "
-"repair is unsuccessful, you can delete the local database and re-generate."
-msgstr ""
-"백업과 원격 저장소가 동기화되지 않은 경우 Duplicati는 데이터베이스 동기화를 위해 복구 작업을 요구합니다. 복구에 실패하면 로컬 "
-"데이터베이스를 삭제하고 다시 생성할 수 있습니다."
 
 #: templates/export.html:49
 msgid ""
@@ -1607,7 +1579,7 @@ msgstr ""
 "백업 파일이 자동으로 다운로드되지 않았다면 <a href=\"{{item.DownloadLink}}\" "
 "target=\"_blank\">마우스 오른쪽 버튼을 클릭하고 &quot;다른 이름으로 저장 …&quot;을 선택합니다</a>."
 
-#: scripts/services/EditUriBackendConfig.js:119
+#: scripts/services/EditUriBackendConfig.js:123
 msgid ""
 "If you do not enter a path, all files will be stored in the login folder.\n"
 "Are you sure this is what you want?"
@@ -1663,11 +1635,11 @@ msgstr "가져오는 중 …"
 msgid "Include a file?"
 msgstr "파일을 포함하시겠습니까?"
 
-#: scripts/services/AppUtils.js:183
+#: scripts/services/AppUtils.js:195
 msgid "Include expression"
 msgstr "포함 식"
 
-#: scripts/services/AppUtils.js:167
+#: scripts/services/AppUtils.js:179
 msgid "Include regular expression"
 msgstr "정규식 포함"
 
@@ -1690,7 +1662,7 @@ msgstr "중단됨, 통계가 수집되지 않음"
 msgid "Invalid retention time"
 msgstr "잘못된 보존 기간"
 
-#: scripts/services/EditUriBuiltins.js:1087
+#: scripts/services/EditUriBuiltins.js:1095
 msgid ""
 "It is possible to connect to some FTP without a password.\n"
 "Are you sure your FTP server supports password-less logins?"
@@ -1698,11 +1670,11 @@ msgstr ""
 "일부 FTP에는 비밀번호 없이 연결할 수 있습니다.\n"
 "FTP 서버가 비밀번호 없는 로그인을 지원하는 것이 확실합니까?"
 
-#: scripts/services/AppUtils.js:88
+#: scripts/services/AppUtils.js:100
 msgid "KByte"
 msgstr "KByte"
 
-#: scripts/services/AppUtils.js:121
+#: scripts/services/AppUtils.js:133
 msgid "KByte/s"
 msgstr "KByte/s"
 
@@ -1754,11 +1726,11 @@ msgstr "라이브러리"
 msgid "Listing backup dates …"
 msgstr "백업 날짜 나열 중 …"
 
-#: scripts/services/ServerStatus.js:70
+#: scripts/services/ServerStatus.js:88
 msgid "Listing remote files for purge …"
 msgstr "완전 삭제할 원격 파일 나열 중 …"
 
-#: scripts/services/ServerStatus.js:68
+#: scripts/services/ServerStatus.js:86
 msgid "Listing remote files …"
 msgstr "원격 파일 나열 중 …"
 
@@ -1787,7 +1759,7 @@ msgstr "원격 저장소 사용량 불러오는 중 …"
 #: templates/backuplog.html:12 templates/backuplog.html:22
 #: templates/backuplog.html:29 templates/backuplog.html:40
 #: templates/log.html:12 templates/log.html:23
-#: templates/updatechangelog.html:7
+#: templates/restorefilepicker.html:12 templates/updatechangelog.html:7
 msgid "Loading …"
 msgstr "불러오는 중 …"
 
@@ -1808,7 +1780,7 @@ msgstr "로컬 데이터베이스 경로:"
 msgid "Local repository"
 msgstr "로컬 리포지토리"
 
-#: scripts/services/SystemInfo.js:86
+#: scripts/services/SystemInfo.js:96
 msgid "Local storage"
 msgstr "로컬 저장소"
 
@@ -1836,11 +1808,11 @@ msgstr "로그인"
 msgid "Log out"
 msgstr "로그아웃"
 
-#: scripts/services/AppUtils.js:89
+#: scripts/services/AppUtils.js:101
 msgid "MByte"
 msgstr "MByte"
 
-#: scripts/services/AppUtils.js:122
+#: scripts/services/AppUtils.js:134
 msgid "MByte/s"
 msgstr "MByte/s"
 
@@ -1866,7 +1838,7 @@ msgstr "수동"
 msgid "Manual update found:"
 msgstr "수동 업데이트 발견:"
 
-#: templates/backends/file.html:17 templates/restore.html:105
+#: templates/backends/file.html:17 templates/restore.html:110
 msgid "Manually type path"
 msgstr "수동 경로 입력"
 
@@ -1892,7 +1864,7 @@ msgstr "Microsoft SQL Database: {{name}}"
 msgid "Microsoft SQL Server: {{name}}"
 msgstr "Microsoft SQL Server: {{name}}"
 
-#: scripts/services/AppUtils.js:105 scripts/services/AppUtils.js:95
+#: scripts/services/AppUtils.js:107 scripts/services/AppUtils.js:117
 #: templates/settings.html:90
 msgid "Minutes"
 msgstr "분"
@@ -1913,15 +1885,15 @@ msgstr "백업할 데이터 누락"
 msgid "Modified"
 msgstr "수정됨"
 
-#: scripts/services/AppUtils.js:110
+#: scripts/services/AppUtils.js:122
 msgid "Mon"
 msgstr "월요일"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:111 templates/addoredit.html:353
 msgid "Months"
 msgstr "개월"
 
-#: scripts/services/EditUriBackendConfig.js:142
+#: scripts/services/EditUriBackendConfig.js:146
 msgid ""
 "Most servers require a username, so you will likely need to enter one.\n"
 "Are you sure want to continue without a username?"
@@ -1937,19 +1909,19 @@ msgstr "기존 데이터베이스 이동"
 msgid "Move failed:"
 msgstr "이동 실패:"
 
-#: scripts/services/AppUtils.js:54
+#: scripts/services/AppUtils.js:66
 msgid "My Documents"
 msgstr "문서"
 
-#: scripts/services/AppUtils.js:66
+#: scripts/services/AppUtils.js:78
 msgid "My Downloads"
 msgstr "내 다운로드"
 
-#: scripts/services/AppUtils.js:64
+#: scripts/services/AppUtils.js:76
 msgid "My Movies"
 msgstr "내 영화"
 
-#: scripts/services/AppUtils.js:56
+#: scripts/services/AppUtils.js:68
 msgid "My Music"
 msgstr "음악"
 
@@ -1957,7 +1929,7 @@ msgstr "음악"
 msgid "My Photos"
 msgstr "내 사진"
 
-#: scripts/services/AppUtils.js:58
+#: scripts/services/AppUtils.js:70
 msgid "My Pictures"
 msgstr "사진"
 
@@ -1985,7 +1957,7 @@ msgstr "새 비밀번호"
 msgid "New update found: <a href=\"{{state.updateDownloadLink}}\">{{message}}</a>"
 msgstr "새 업데이트 발견: <a href=\"{{state.updateDownloadLink}}\">{{message}}</a>"
 
-#: scripts/services/EditUriBuiltins.js:140
+#: scripts/services/EditUriBuiltins.js:142
 msgid ""
 "New user name is {{user}}.\n"
 "Updated credentials to use the new limited user"
@@ -2028,7 +2000,7 @@ msgstr "다음 시간"
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
@@ -2036,10 +2008,10 @@ msgstr "다음 시간"
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:79
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBackendConfig.js:83
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63
 msgid "No"
 msgstr "아니오"
 
@@ -2061,11 +2033,11 @@ msgstr "&quot;{{backend}}&quot; 저장소 유형에 대한 편집기를 찾을 �
 msgid "No encryption"
 msgstr "암호화 없음"
 
-#: scripts/controllers/RestoreController.js:194
+#: scripts/controllers/RestoreController.js:200
 msgid "No items selected"
 msgstr "선택된 항목 없음"
 
-#: scripts/controllers/RestoreController.js:194
+#: scripts/controllers/RestoreController.js:200
 msgid "No items to restore, please select one or more items"
 msgstr "복원할 항목이 없습니다. 하나 이상의 항목을 선택해야 합니다."
 
@@ -2111,7 +2083,7 @@ msgstr "아무 것도 삭제되지 않습니다. 백업 크기는 변경될 때�
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
+#: scripts/services/EditUriBuiltins.js:142 templates/restore.html:160
 #: templates/settings.html:206
 msgid "OK"
 msgstr "확인"
@@ -2158,7 +2130,7 @@ msgstr "지정된 수보다 많은 백업이 있으면 가장 오래된 백업�
 msgid "OpenStack AuthURI"
 msgstr "OpenStack AuthURI"
 
-#: scripts/services/SystemInfo.js:50
+#: scripts/services/SystemInfo.js:59
 msgid "OpenStack Object Storage / Swift"
 msgstr "OpenStack Object Storage / Swift"
 
@@ -2166,11 +2138,11 @@ msgstr "OpenStack Object Storage / Swift"
 msgid "Opened"
 msgstr "열림"
 
-#: scripts/services/EditUriBuiltins.js:1187
+#: scripts/services/EditUriBuiltins.js:1195
 msgid "Openstack API key are not supported in v3 keystone API"
 msgstr "OpenStack API key는 v3 Keystone API에서 지원되지 않습니다"
 
-#: scripts/services/AppUtils.js:203
+#: scripts/services/AppUtils.js:215
 msgid "Operating System"
 msgstr "운영 체제"
 
@@ -2217,11 +2189,11 @@ msgstr "여기에 추가한 옵션은 모든 백업에 적용되지만 각 개�
 msgid "Order by"
 msgstr "정렬 기준"
 
-#: templates/restore.html:79
+#: templates/restore.html:84
 msgid "Original location"
 msgstr "원래 위치"
 
-#: scripts/services/SystemInfo.js:89
+#: scripts/services/SystemInfo.js:99
 msgid "Others"
 msgstr "기타"
 
@@ -2234,12 +2206,12 @@ msgstr ""
 "시간이 지남에 따라 백업이 자동으로 삭제됩니다. 지난 7일, 지난 4주, 지난 12개월 각각에 대해 하나의 백업이 유지됩니다. 항상 하나"
 " 이상의 남은 백업이 있습니다."
 
-#: templates/restore.html:117
+#: templates/restore.html:122
 msgid "Overwrite"
 msgstr "덮어쓰기"
 
 #: templates/addoredit.html:56 templates/export.html:25
-#: templates/restore.html:133 templates/restoredirect.html:60
+#: templates/restore.html:142 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "암호 문구"
 
@@ -2259,21 +2231,21 @@ msgstr "암호 문구가 일치하지 않습니다"
 msgid "Passphrases do not match"
 msgstr "암호 문구가 일치하지 않습니다"
 
-#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
+#: scripts/services/EditUriBuiltins.js:1311 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
-#: templates/backends/mega.html:12 templates/backends/openstack.html:34
-#: templates/backends/smb.html:42
+#: templates/backends/mega.html:12 templates/backends/nextcloud.html:17
+#: templates/backends/openstack.html:34 templates/backends/smb.html:42
 msgid "Password"
 msgstr "비밀번호"
 
-#: scripts/services/ServerStatus.js:59
+#: scripts/services/ServerStatus.js:62
 msgid "Patching files with local blocks …"
 msgstr "로컬 블록으로 파일 패치 중 …"
 
-#: scripts/services/EditUriBuiltins.js:1287
-#: scripts/services/EditUriBuiltins.js:1408
+#: scripts/services/EditUriBuiltins.js:1295
+#: scripts/services/EditUriBuiltins.js:1416
 msgid "Path"
 msgstr "경로"
 
@@ -2305,11 +2277,11 @@ msgstr "부팅 또는 최대 절전 모드 후 일시 중지"
 msgid "Pause options"
 msgstr "일시 중지 옵션"
 
-#: templates/restore.html:126
+#: templates/restore.html:135
 msgid "Permissions"
 msgstr "권한"
 
-#: templates/restore.html:83
+#: templates/restore.html:88
 msgid "Pick location"
 msgstr "위치 선택"
 
@@ -2321,7 +2293,7 @@ msgstr "가져올 파일을 선택해야 합니다"
 msgid "Point to your backup files and restore from there"
 msgstr "백업 파일을 지정하고 해당 위치에서 복원"
 
-#: templates/backends/generic.html:9
+#: templates/backends/generic.html:9 templates/backends/nextcloud.html:9
 msgid "Port"
 msgstr "포트"
 
@@ -2335,7 +2307,7 @@ msgstr "트레이 아이콘 자동 로그인 방지"
 msgid "Previous"
 msgstr "이전"
 
-#: scripts/services/ServerStatus.js:43
+#: scripts/services/ServerStatus.js:44
 msgid "Processing files to backup …"
 msgstr "백업할 파일 처리 중 …"
 
@@ -2347,11 +2319,11 @@ msgstr "진행률:"
 msgid "ProjectID is optional if the bucket exist"
 msgstr "버킷이 있으면 ProjectID는 선택 사항입니다"
 
-#: scripts/services/SystemInfo.js:88
+#: scripts/services/SystemInfo.js:98
 msgid "Proprietary"
 msgstr "독점"
 
-#: scripts/services/AppUtils.js:68
+#: scripts/services/AppUtils.js:80
 msgid "Public"
 msgstr "공개"
 
@@ -2359,15 +2331,15 @@ msgstr "공개"
 msgid "Purge Phase"
 msgstr "완전 삭제 단계"
 
-#: scripts/services/ServerStatus.js:73
+#: scripts/services/ServerStatus.js:91
 msgid "Purging files complete!"
 msgstr "파일 완전 삭제 완료!"
 
-#: scripts/services/ServerStatus.js:71
+#: scripts/services/ServerStatus.js:89
 msgid "Purging files …"
 msgstr "파일 완전 삭제 중 …"
 
-#: scripts/services/ServerStatus.js:53
+#: scripts/services/ServerStatus.js:56
 msgid "Rebuilding local database …"
 msgstr "로컬 데이터베이스 다시 작성 중 …"
 
@@ -2379,7 +2351,7 @@ msgstr "재생성(삭제 후 복구)"
 msgid "Recreate Database Phase"
 msgstr "데이터베이스 재생성 단계"
 
-#: scripts/services/ServerStatus.js:63
+#: scripts/services/ServerStatus.js:80
 msgid "Recreating database …"
 msgstr "데이터베이스 재생성 중 …"
 
@@ -2423,11 +2395,11 @@ msgstr "다시 로드"
 msgid "Remote"
 msgstr "원격"
 
-#: scripts/services/EditUriBuiltins.js:1346
+#: scripts/services/EditUriBuiltins.js:1354
 msgid "Remote Path"
 msgstr "원격 경로"
 
-#: scripts/services/EditUriBuiltins.js:1345
+#: scripts/services/EditUriBuiltins.js:1353
 msgid "Remote Repository"
 msgstr "원격 저장소"
 
@@ -2495,11 +2467,11 @@ msgstr "리포트:"
 msgid "Reset"
 msgstr "초기화"
 
-#: index.html:205 templates/restore.html:140
+#: index.html:205 templates/restore.html:149
 msgid "Restore"
 msgstr "복원"
 
-#: scripts/services/ServerStatus.js:62
+#: scripts/services/ServerStatus.js:66
 msgid "Restore complete!"
 msgstr "복원 완료!"
 
@@ -2528,11 +2500,11 @@ msgid "Restore from configuration …"
 msgstr "설정에서 복원 …"
 
 #: templates/restore.html:22 templates/restore.html:37
-#: templates/restore.html:74 templates/restoredirect.html:24
+#: templates/restore.html:79 templates/restoredirect.html:24
 msgid "Restore options"
 msgstr "복원 옵션"
 
-#: templates/restore.html:129
+#: templates/restore.html:138
 msgid "Restore read/write permissions"
 msgstr "읽기/쓰기 권한 복원"
 
@@ -2548,8 +2520,8 @@ msgstr "복원된 폴더"
 msgid "Restored Symlinks"
 msgstr "복원된 심볼릭 링크"
 
-#: scripts/controllers/RestoreController.js:391
-#: scripts/controllers/RestoreController.js:413
+#: scripts/controllers/RestoreController.js:403
+#: scripts/controllers/RestoreController.js:425
 msgid "Restoring files …"
 msgstr "파일 복원 중 …"
 
@@ -2585,11 +2557,11 @@ msgstr "실행 중 …"
 msgid "Running … <a href ng-click=\"Abort()\" ng-hide=\"RawFinished\">stop now</a>"
 msgstr "실행 중 … <a href ng-click=\"Abort()\" ng-hide=\"RawFinished\">지금 중지</a>"
 
-#: scripts/services/SystemInfo.js:51
+#: scripts/services/SystemInfo.js:60
 msgid "S3 Compatible"
 msgstr "S3 Compatible"
 
-#: scripts/services/SystemInfo.js:53
+#: scripts/services/SystemInfo.js:62
 msgid "SMB / CIFS"
 msgstr "SMB / CIFS"
 
@@ -2597,7 +2569,7 @@ msgstr "SMB / CIFS"
 msgid "Same as the base install version: {{channelname}}"
 msgstr "기본 설치 버전과 동일: {{channelname}}"
 
-#: scripts/services/AppUtils.js:115
+#: scripts/services/AppUtils.js:127
 msgid "Sat"
 msgstr "토요일"
 
@@ -2613,7 +2585,7 @@ msgstr "저장"
 msgid "Save and repair"
 msgstr "저장 후 복구"
 
-#: templates/restore.html:121
+#: templates/restore.html:126
 msgid "Save different versions with timestamp in file name"
 msgstr "파일명에 타임스탬프 추가"
 
@@ -2621,11 +2593,11 @@ msgstr "파일명에 타임스탬프 추가"
 msgid "Save immediately"
 msgstr "즉시 저장"
 
-#: scripts/services/ServerStatus.js:57
+#: scripts/services/ServerStatus.js:60
 msgid "Scanning existing files …"
 msgstr "기존 파일 검사 중 …"
 
-#: scripts/services/ServerStatus.js:58
+#: scripts/services/ServerStatus.js:61
 msgid "Scanning for local blocks …"
 msgstr "로컬 블록 검사 중 …"
 
@@ -2641,7 +2613,7 @@ msgstr "검색"
 msgid "Search for files"
 msgstr "파일 검색"
 
-#: scripts/services/AppUtils.js:104 templates/settings.html:89
+#: scripts/services/AppUtils.js:116 templates/settings.html:89
 msgid "Seconds"
 msgstr "초"
 
@@ -2659,11 +2631,12 @@ msgstr "파일 선택"
 msgid "Server"
 msgstr "서버"
 
-#: templates/backends/generic.html:7
+#: templates/backends/generic.html:7 templates/backends/nextcloud.html:7
 msgid "Server and port"
 msgstr "서버 및 포트"
 
-#: templates/backends/generic.html:8 templates/backends/smb.html:18
+#: templates/backends/generic.html:8 templates/backends/nextcloud.html:8
+#: templates/backends/smb.html:18
 msgid "Server hostname or IP"
 msgstr "서버 호스트 이름 또는 IP"
 
@@ -2703,7 +2676,7 @@ msgstr "설정"
 msgid "Share Name"
 msgstr "공유 이름"
 
-#: scripts/services/EditUriBuiltins.js:1050 templates/backends/smb.html:24
+#: scripts/services/EditUriBuiltins.js:1056 templates/backends/smb.html:24
 msgid "Share name"
 msgstr "공유 이름"
 
@@ -2721,7 +2694,7 @@ msgid "Show help"
 msgstr "도움말 표시"
 
 #: templates/addoredit.html:141 templates/backends/file.html:14
-#: templates/restore.html:102
+#: templates/restore.html:107
 msgid "Show hidden items"
 msgstr "숨김 항목 표시"
 
@@ -2788,7 +2761,7 @@ msgstr "개발자 전용 특정 빌드입니다. 중요한 데이터와 함께 �
 msgid "Stable"
 msgstr "안정"
 
-#: scripts/services/SystemInfo.js:87
+#: scripts/services/SystemInfo.js:97
 msgid "Standard protocols"
 msgstr "표준 프로토콜"
 
@@ -2802,16 +2775,16 @@ msgstr "표준 프로토콜"
 msgid "Start"
 msgstr "시작"
 
-#: scripts/services/ServerStatus.js:38
+#: scripts/services/ServerStatus.js:39
 msgid "Starting backup …"
 msgstr "백업 시작 중 …"
 
-#: scripts/services/ServerStatus.js:52
+#: scripts/services/ServerStatus.js:55
 msgid "Starting restore …"
 msgstr "복원 시작 중 …"
 
-#: scripts/controllers/RestoreController.js:387
-#: scripts/controllers/RestoreController.js:411
+#: scripts/controllers/RestoreController.js:399
+#: scripts/controllers/RestoreController.js:423
 msgid "Starting the restore process …"
 msgstr "복원 프로세스 시작 중 …"
 
@@ -2819,16 +2792,15 @@ msgstr "복원 프로세스 시작 중 …"
 msgid "Status: {{getRemoteControlStatusText()}}"
 msgstr "상태: {{getRemoteControlStatusText()}}"
 
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:123
 msgid "Stop after the current file"
 msgstr "현재 파일까지 진행 후 중지"
 
-#: scripts/controllers/StateController.js:119
+#: scripts/controllers/StateController.js:135
 msgid "Stop running backup"
 msgstr "백업 실행 중지"
 
-#: scripts/controllers/StateController.js:128
+#: scripts/controllers/StateController.js:144
 msgid "Stop running task"
 msgstr "실행 중인 작업 중지"
 
@@ -2865,11 +2837,11 @@ msgstr "강한"
 msgid "Success"
 msgstr "성공"
 
-#: scripts/services/AppUtils.js:116
+#: scripts/services/AppUtils.js:128
 msgid "Sun"
 msgstr "일요일"
 
-#: scripts/services/AppUtils.js:78
+#: scripts/services/AppUtils.js:90
 msgid "Symbolic link"
 msgstr "심볼릭 링크"
 
@@ -2879,11 +2851,11 @@ msgid ""
 "go{{speed_txt}}"
 msgstr "원격 백업 저장소 동기화 중: {{files}}개 파일({{size}}) 남음{{speed_txt}}"
 
-#: scripts/services/ServerStatus.js:51
+#: scripts/services/ServerStatus.js:53
 msgid "Synchronizing secondary destination …"
 msgstr "보조 백업 저장소 동기화 중 …"
 
-#: scripts/services/AppUtils.js:200
+#: scripts/services/AppUtils.js:212
 msgid "System Files"
 msgstr "시스템 파일"
 
@@ -2903,11 +2875,11 @@ msgstr "시스템 정보"
 msgid "System properties"
 msgstr "시스템 속성"
 
-#: scripts/services/AppUtils.js:91
+#: scripts/services/AppUtils.js:103
 msgid "TByte"
 msgstr "TByte"
 
-#: scripts/services/AppUtils.js:124
+#: scripts/services/AppUtils.js:136
 msgid "TByte/s"
 msgstr "TByte/s"
 
@@ -2919,7 +2891,7 @@ msgstr "Target URL &gt;"
 msgid "Task is running"
 msgstr "작업이 실행 중입니다"
 
-#: scripts/services/AppUtils.js:209
+#: scripts/services/AppUtils.js:221
 msgid "Temporary Files"
 msgstr "임시 파일"
 
@@ -2939,8 +2911,7 @@ msgstr "Tencent Cloud Account APPID"
 msgid "Tencent Cloud COS documents and resources"
 msgstr "Tencent Cloud COS 문서 및 리소스"
 
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:123
 msgid "Terminate"
 msgstr "종료"
 
@@ -2956,7 +2927,7 @@ msgstr "연결 테스트"
 msgid "Testing connection …"
 msgstr "연결 검사 중 …"
 
-#: scripts/services/EditUriBuiltins.js:52
+#: scripts/services/EditUriBuiltins.js:54
 msgid "Testing permissions …"
 msgstr "권한 검사 중 …"
 
@@ -2964,10 +2935,10 @@ msgstr "권한 검사 중 …"
 msgid "Testing …"
 msgstr "검사 중 …"
 
-#: scripts/services/EditUriBuiltins.js:1267
-#: scripts/services/EditUriBuiltins.js:1283
-#: scripts/services/EditUriBuiltins.js:1388
-#: scripts/services/EditUriBuiltins.js:1404
+#: scripts/services/EditUriBuiltins.js:1275
+#: scripts/services/EditUriBuiltins.js:1291
+#: scripts/services/EditUriBuiltins.js:1396
+#: scripts/services/EditUriBuiltins.js:1412
 msgid ""
 "The '{{fieldname}}' field contains an invalid character: {{character}} "
 "(value: {{value}}, index: {{pos}})"
@@ -2983,7 +2954,7 @@ msgid ""
 "The backup was temporary and does not exist anymore, so the log data is lost"
 msgstr "백업이 임시 백업이었고 더 이상 존재하지 않아 로그 데이터가 손실되었습니다"
 
-#: scripts/services/EditUriBuiltins.js:1239
+#: scripts/services/EditUriBuiltins.js:1247
 msgid "The bucket name should be all lower-case, convert automatically?"
 msgstr "버킷 이름은 모두 소문자여야 합니다. 자동으로 변환하시겠습니까?"
 
@@ -3011,7 +2982,7 @@ msgstr "어두운 테마 (by Michal)"
 msgid "The default blue on white theme (by Alex)"
 msgstr "파란색의 밝은 테마 (by Alex)"
 
-#: scripts/services/EditUriBuiltins.js:1332
+#: scripts/services/EditUriBuiltins.js:1340
 msgid "The encryption passphrases do not match"
 msgstr "암호화 암호 문구가 일치하지 않습니다"
 
@@ -3089,13 +3060,13 @@ msgid ""
 "The target folder contains encrypted files, please supply the passphrase"
 msgstr "폴더에 암호화된 파일이 있습니다. 암호 문구를 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBuiltins.js:63
 msgid ""
 "The user has too many permissions. Do you want to create a new limited user,"
 " with only permissions to the selected path?"
 msgstr "사용자에게 권한이 너무 많습니다. 선택한 경로에 대한 권한만 가진 제한된 새 사용자를 만드시겠습니까?"
 
-#: scripts/controllers/RestoreController.js:315
+#: scripts/controllers/RestoreController.js:323
 msgid ""
 "This backup was created on another operating system. Restoring files without"
 " specifying a destination folder can cause files to be restored in "
@@ -3117,7 +3088,7 @@ msgstr "이번 주"
 msgid "Throttle settings"
 msgstr "속도 제한 설정"
 
-#: scripts/services/AppUtils.js:113
+#: scripts/services/AppUtils.js:125
 msgid "Thu"
 msgstr "목요일"
 
@@ -3148,25 +3119,11 @@ msgstr ""
 msgid "To export without a passphrase, uncheck the \"Encrypt file\" box"
 msgstr "암호 문구 없이 내보내려면 \"Encrypt file\" 상자를 선택 해제합니다"
 
-#: scripts/services/EditUriBuiltins.js:1223
+#: scripts/services/EditUriBuiltins.js:1231
 msgid ""
 "To prevent bucket naming conflicts, it is recommended to prepend your "
 "account ID to the bucket name. Prepend automatically?"
 msgstr "버킷 이름 충돌을 방지하기 위해 버킷 이름 앞에 계정 ID를 붙이는 것이 좋습니다. 자동으로 붙이시겠습니까?"
-
-#: templates/settings.html:26
-msgid ""
-"To prevent various DNS based attacks, Duplicati limits the allowed hostnames"
-" to the ones listed here. Direct IP access and localhost is always allowed. "
-"Multiple hostnames can be supplied with a semicolon separator. If any of the"
-" allowed hostnames is an asterisk (*), all hostnames are allowed and this "
-"feature is disabled. If the field is empty, only IP address and localhost "
-"access is allowed."
-msgstr ""
-"다양한 DNS 기반 공격을 방지하기 위해 Duplicati는 여기에 나열된 호스트 이름으로 허용 범위를 제한합니다. 직접 IP 접근 및 "
-"localhost는 항상 허용됩니다. 여러 호스트 이름은 세미콜론 구분자로 제공할 수 있습니다. 허용된 호스트 이름 중 하나가 "
-"별표(*)이면 모든 호스트 이름이 허용되고 이 기능은 비활성화됩니다. 필드가 비어 있으면 IP 주소 및 localhost 접근만 "
-"허용됩니다."
 
 #: scripts/controllers/RestoreController.js:36
 msgid "Today"
@@ -3190,11 +3147,11 @@ msgid ""
 "before using this in production environments."
 msgstr "작업 중인 새 기능을 사용해 봅니다. 프로덕션 환경에서 사용하기 전에 Backup &amp; Restore를 검사합니다."
 
-#: scripts/services/AppUtils.js:111
+#: scripts/services/AppUtils.js:123
 msgid "Tue"
 msgstr "화요일"
 
-#: templates/restore.html:136
+#: templates/restore.html:145
 msgid "Type passphrase here."
 msgstr "여기에 암호 문구 입력"
 
@@ -3236,7 +3193,7 @@ msgstr "기존 데이터베이스로 업데이트 중"
 msgid "Uploaded files"
 msgstr "업로드된 파일"
 
-#: scripts/services/ServerStatus.js:48
+#: scripts/services/ServerStatus.js:50
 msgid "Uploading verification file …"
 msgstr "검증 파일 업로드 중 …"
 
@@ -3262,11 +3219,12 @@ msgstr "사용 통계, 경고, 오류 및 충돌"
 msgid "Use API token authentication (recommended)"
 msgstr "API 토큰 인증 사용(권장)"
 
-#: templates/backends/generic.html:2 templates/backends/s3.html:2
+#: templates/backends/generic.html:2 templates/backends/nextcloud.html:2
+#: templates/backends/s3.html:2
 msgid "Use SSL"
 msgstr "SSL 사용"
 
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 msgid "Use existing database?"
 msgstr "기존 데이터베이스를 사용하시겠습니까?"
 
@@ -3294,7 +3252,7 @@ msgstr "사용자 데이터"
 msgid "User domain name"
 msgstr "사용자 도메인 이름"
 
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBuiltins.js:63
 msgid "User has too many permissions"
 msgstr "사용자에게 권한이 너무 많습니다"
 
@@ -3302,14 +3260,14 @@ msgstr "사용자에게 권한이 너무 많습니다"
 msgid "User interface settings"
 msgstr "인터페이스 설정"
 
-#: scripts/services/EditUriBuiltins.js:1082
-#: scripts/services/EditUriBuiltins.js:1170
-#: scripts/services/EditUriBuiltins.js:1302 templates/backends/file.html:27
+#: scripts/services/EditUriBuiltins.js:1090
+#: scripts/services/EditUriBuiltins.js:1178
+#: scripts/services/EditUriBuiltins.js:1310 templates/backends/file.html:27
 #: templates/backends/filejump.html:21 templates/backends/filen.html:7
 #: templates/backends/generic.html:18 templates/backends/idrive.html:7
 #: templates/backends/idrive.html:8 templates/backends/mega.html:7
-#: templates/backends/mega.html:8 templates/backends/openstack.html:30
-#: templates/backends/smb.html:38
+#: templates/backends/mega.html:8 templates/backends/nextcloud.html:13
+#: templates/backends/openstack.html:30 templates/backends/smb.html:38
 msgid "Username"
 msgstr "사용자 이름"
 
@@ -3321,7 +3279,7 @@ msgstr ""
 "사용자 이름 및 비밀번호 인증은 권장되지 않으며 MFA/2FA가 활성화된 계정에서는 작동하지 않습니다.\n"
 "        가능하면 API 토큰을 사용합니다."
 
-#: scripts/services/ServerStatus.js:64
+#: scripts/services/ServerStatus.js:82
 msgid "Vacuuming database …"
 msgstr "데이터베이스 vacuum 중 …"
 
@@ -3342,19 +3300,19 @@ msgstr "암호화 암호 문구 검증"
 msgid "Verify files"
 msgstr "파일 검증"
 
-#: scripts/services/ServerStatus.js:40 scripts/services/ServerStatus.js:49
+#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:51
 msgid "Verifying backend data …"
 msgstr "백엔드 데이터 검증 중 …"
 
-#: scripts/services/ServerStatus.js:65
+#: scripts/services/ServerStatus.js:83
 msgid "Verifying files …"
 msgstr "파일 검증 중 …"
 
-#: scripts/services/ServerStatus.js:41 scripts/services/ServerStatus.js:54
+#: scripts/services/ServerStatus.js:42 scripts/services/ServerStatus.js:57
 msgid "Verifying remote data …"
 msgstr "원격 데이터 검증 중 …"
 
-#: scripts/services/ServerStatus.js:61
+#: scripts/services/ServerStatus.js:64 scripts/services/ServerStatus.js:71
 msgid "Verifying restored files …"
 msgstr "복원된 파일 검증 중 …"
 
@@ -3392,7 +3350,7 @@ msgstr "작업 시작 대기 중"
 msgid "Waiting for task to start …"
 msgstr "작업 시작 대기 중 …"
 
-#: scripts/services/ServerStatus.js:45
+#: scripts/services/ServerStatus.js:46 scripts/services/ServerStatus.js:78
 msgid "Waiting for upload to finish …"
 msgstr "업로드가 완료되기를 기다리는 중 …"
 
@@ -3412,11 +3370,11 @@ msgstr "약한"
 msgid "Weak passphrase"
 msgstr "약한 암호 문구"
 
-#: scripts/services/AppUtils.js:112
+#: scripts/services/AppUtils.js:124
 msgid "Wed"
 msgstr "수요일"
 
-#: scripts/services/AppUtils.js:98 templates/addoredit.html:352
+#: scripts/services/AppUtils.js:110 templates/addoredit.html:352
 msgid "Weeks"
 msgstr "주"
 
@@ -3424,11 +3382,11 @@ msgstr "주"
 msgid "Where do you want to restore from?"
 msgstr "어디에서 복원하시겠습니까?"
 
-#: templates/restore.html:76
+#: templates/restore.html:81
 msgid "Where do you want to restore the files to?"
 msgstr "파일을 어디에 복원하시겠습니까?"
 
-#: scripts/services/AppUtils.js:100 templates/addoredit.html:354
+#: scripts/services/AppUtils.js:112 templates/addoredit.html:354
 msgid "Years"
 msgstr "년"
 
@@ -3436,7 +3394,7 @@ msgstr "년"
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
@@ -3444,10 +3402,10 @@ msgstr "년"
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:79
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBackendConfig.js:83
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63
 msgid "Yes"
 msgstr "예"
 
@@ -3483,7 +3441,7 @@ msgstr ""
 msgid "You are currently running {{appname}} {{version}}"
 msgstr "현재 사용 중: {{appname}} {{version}}"
 
-#: scripts/controllers/StateController.js:120
+#: scripts/controllers/StateController.js:136
 msgid ""
 "You can stop the backup after any file uploads currently in progress have "
 "finished. If you terminate the backup, the next run will need to recover "
@@ -3491,7 +3449,7 @@ msgid ""
 msgstr ""
 "현재 진행 중인 파일 업로드가 완료된 후 백업을 중지할 수 있습니다. 백업을 종료하면 다음 실행 시 실패한 백업에서 복구해야 합니다."
 
-#: scripts/controllers/StateController.js:129
+#: scripts/controllers/StateController.js:145
 msgid ""
 "You can stop the task immediately, or allow the process to continue its "
 "current file and then stop. If you terminate the task, the backup could be "
@@ -3518,7 +3476,7 @@ msgid ""
 " data stored on a remote server."
 msgstr "백업을 암호화하지 않도록 선택했습니다. 원격 서버에 저장되는 모든 데이터에는 암호화를 권장합니다."
 
-#: scripts/controllers/RestoreController.js:309
+#: scripts/controllers/RestoreController.js:317
 msgid "You have chosen to restore to a new location, but not entered one"
 msgstr "새 위치로 복원하도록 선택했지만 위치를 입력하지 않았습니다"
 
@@ -3533,7 +3491,7 @@ msgstr "강력한 암호 문구를 생성했습니다. 암호 문구를 잃어�
 msgid "You must choose at least one source folder"
 msgstr "하나 이상의 백업할 폴더를 선택해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1181
+#: scripts/services/EditUriBuiltins.js:1189
 msgid "You must enter a domain name to use v3 API"
 msgstr "v3 API를 사용하려면 도메인 이름을 입력해야 합니다"
 
@@ -3545,7 +3503,7 @@ msgstr "백업 이름을 입력해야 합니다"
 msgid "You must enter a passphrase or disable encryption"
 msgstr "암호 문구를 입력하거나 암호화를 비활성화해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1178
+#: scripts/services/EditUriBuiltins.js:1186
 msgid "You must enter a password to use v3 API"
 msgstr "v3 API를 사용하려면 비밀번호를 입력해야 합니다"
 
@@ -3553,11 +3511,11 @@ msgstr "v3 API를 사용하려면 비밀번호를 입력해야 합니다"
 msgid "You must enter a positive number of backups to keep"
 msgstr "보존할 백업 수는 양수로 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1184
+#: scripts/services/EditUriBuiltins.js:1192
 msgid "You must enter a tenant (aka project) name to use v3 API"
 msgstr "v3 API를 사용하려면 tenant(프로젝트라고도 함) 이름을 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1198
+#: scripts/services/EditUriBuiltins.js:1206
 msgid "You must enter a tenant name if you do not provide an API key"
 msgstr "API 키를 제공하지 않는 경우 tenant 이름을 입력해야 합니다"
 
@@ -3569,48 +3527,48 @@ msgstr "백업 보존 기간에 유효한 기간을 입력해야 합니다"
 msgid "You must enter a valid retention policy string"
 msgstr "유효한 보존 정책 문자열을 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1195
+#: scripts/services/EditUriBuiltins.js:1203
 msgid "You must enter either a password or an API key"
 msgstr "비밀번호 또는 API 키 중 하나를 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1202
+#: scripts/services/EditUriBuiltins.js:1210
 msgid "You must enter either a password or an API key, not both"
 msgstr "비밀번호 또는 API 키 중 하나만 입력해야 하며 둘 다 입력할 수 없습니다"
 
-#: scripts/services/EditUriBackendConfig.js:128
+#: scripts/services/EditUriBackendConfig.js:132
 msgid "You must fill in the password"
 msgstr "비밀번호를 입력해야 합니다"
 
-#: scripts/services/EditUriBackendConfig.js:105
+#: scripts/services/EditUriBackendConfig.js:109
 msgid "You must fill in the server name or address"
 msgstr "서버 이름 또는 주소를 입력해야 합니다."
 
-#: scripts/services/EditUriBackendConfig.js:126
-#: scripts/services/EditUriBackendConfig.js:135
+#: scripts/services/EditUriBackendConfig.js:130
+#: scripts/services/EditUriBackendConfig.js:139
 msgid "You must fill in the username"
 msgstr "사용자 이름을 입력해야 합니다."
 
-#: scripts/services/EditUriBackendConfig.js:91
+#: scripts/services/EditUriBackendConfig.js:95
 msgid "You must fill in {{field}}"
 msgstr "{{field}}을(를) 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1174
+#: scripts/services/EditUriBuiltins.js:1182
 msgid "You must select or fill in the AuthURI"
 msgstr "AuthURI를 선택하거나 입력해야 합니다"
 
-#: scripts/services/EditUriBuiltins.js:1216
+#: scripts/services/EditUriBuiltins.js:1224
 msgid "You must select or fill in the server"
 msgstr "서버를 선택하거나 입력해야 합니다"
 
-#: scripts/services/EditUriBackendConfig.js:112
+#: scripts/services/EditUriBackendConfig.js:116
 msgid "You must specify a path"
 msgstr "경로를 지정해야 합니다."
 
-#: scripts/services/EditUriBackendConfig.js:98
+#: scripts/services/EditUriBackendConfig.js:102
 msgid "You should fill in {{field}} {{reason}}"
 msgstr "{{field}} {{reason}} 입력을 권장합니다"
 
-#: templates/restore.html:147
+#: templates/restore.html:156
 msgid "Your files and folders have been restored successfully."
 msgstr "파일 및 폴더가 성공적으로 복원되었습니다."
 
@@ -3622,31 +3580,31 @@ msgstr "암호 문구가 추측하기 쉽습니다. 암호 문구 변경을 고�
 msgid "bucket/folder/subfolder"
 msgstr "bucket/folder/subfolder"
 
-#: scripts/services/AppUtils.js:87
+#: scripts/services/AppUtils.js:99
 msgid "byte"
 msgstr "byte"
 
-#: scripts/services/AppUtils.js:120
+#: scripts/services/AppUtils.js:132
 msgid "byte/s"
 msgstr "byte/s"
 
-#: scripts/services/EditUriBuiltins.js:1354
+#: scripts/services/EditUriBuiltins.js:1362
 msgid "cos_app_id"
 msgstr "cos_app_id"
 
-#: scripts/services/EditUriBuiltins.js:1358
+#: scripts/services/EditUriBuiltins.js:1366
 msgid "cos_bucket"
 msgstr "cos_bucket"
 
-#: scripts/services/EditUriBuiltins.js:1357
+#: scripts/services/EditUriBuiltins.js:1365
 msgid "cos_region"
 msgstr "cos_region"
 
-#: scripts/services/EditUriBuiltins.js:1355
+#: scripts/services/EditUriBuiltins.js:1363
 msgid "cos_secret_id"
 msgstr "cos_secret_id"
 
-#: scripts/services/EditUriBuiltins.js:1356
+#: scripts/services/EditUriBuiltins.js:1364
 msgid "cos_secret_key"
 msgstr "cos_secret_key"
 
@@ -3664,23 +3622,23 @@ msgstr "실패함"
 msgid "local repository, leave empty for local"
 msgstr "로컬 저장소, 로컬이면 비워 둡니다"
 
-#: scripts/services/EditUriBuiltins.js:1367
+#: scripts/services/EditUriBuiltins.js:1375
 msgid "oss_access_key_id"
 msgstr "oss_access_key_id"
 
-#: scripts/services/EditUriBuiltins.js:1368
+#: scripts/services/EditUriBuiltins.js:1376
 msgid "oss_access_key_secret"
 msgstr "oss_access_key_secret"
 
-#: scripts/services/EditUriBuiltins.js:1370
+#: scripts/services/EditUriBuiltins.js:1378
 msgid "oss_bucket_name"
 msgstr "oss_bucket_name"
 
-#: scripts/services/EditUriBuiltins.js:1366
+#: scripts/services/EditUriBuiltins.js:1374
 msgid "oss_endpoint"
 msgstr "oss_endpoint"
 
-#: scripts/services/EditUriBuiltins.js:1369
+#: scripts/services/EditUriBuiltins.js:1377
 msgid "oss_region"
 msgstr "oss_region"
 
@@ -3704,11 +3662,11 @@ msgstr "원격 저장소, 예: remote"
 msgid "resume now"
 msgstr "지금 다시 시작"
 
-#: scripts/services/EditUriBuiltins.js:1317
+#: scripts/services/EditUriBuiltins.js:1325
 msgid "storj_shared_access"
 msgstr "storj_shared_access"
 
-#: scripts/services/EditUriBuiltins.js:1151
+#: scripts/services/EditUriBuiltins.js:1159
 msgid "unless you are explicitly specifying --group-id"
 msgstr "--group-id를 명시적으로 지정하지 않은 경우"
 

@@ -27,11 +27,11 @@ msgstr "เกี่ยวกับ"
 msgid "About {{appname}}"
 msgstr "เกี่ยวกับ {{appname}}"
 
-#: scripts/services/EditUriBuiltins.js:1161
+#: scripts/services/EditUriBuiltins.js:1169
 msgid "Access Key"
 msgstr "กุญแจเข้าถึง"
 
-#: scripts/services/AppUtils.js:76
+#: scripts/services/AppUtils.js:88
 msgid "Access denied"
 msgstr "การเข้าถึงถูกปฏิเสธ"
 
@@ -39,7 +39,7 @@ msgstr "การเข้าถึงถูกปฏิเสธ"
 msgid "Access to user interface"
 msgstr "การเข้าถึงส่วนติดต่อผู้ใช้"
 
-#: scripts/services/EditUriBuiltins.js:1160 templates/backends/azure.html:7
+#: scripts/services/EditUriBuiltins.js:1168 templates/backends/azure.html:7
 #: templates/backends/azure.html:8
 msgid "Account name"
 msgstr "ชื่อบัญชี"
@@ -68,8 +68,8 @@ msgstr "เพิ่ม path"
 msgid "Added"
 msgstr "เพิ่มแล้ว"
 
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
 msgid "Adjust bucket name?"
 msgstr "ปรับแก้ชื่อถัง?"
 
@@ -98,8 +98,8 @@ msgstr "อนุญาตการเข้าถึงจากทางไก
 msgid "Allowed days"
 msgstr "วันที่อนุญาต"
 
-#: scripts/services/EditUriBuiltins.js:1118
-#: scripts/services/EditUriBuiltins.js:1128 templates/backends/gcs.html:8
+#: scripts/services/EditUriBuiltins.js:1126
+#: scripts/services/EditUriBuiltins.js:1136 templates/backends/gcs.html:8
 #: templates/backends/gcs.html:9 templates/backends/jottacloud.html:8
 #: templates/backends/jottacloud.html:9 templates/backends/msgroup.html:13
 #: templates/backends/msgroup.html:14 templates/backends/oauth.html:8
@@ -109,7 +109,7 @@ msgstr "วันที่อนุญาต"
 msgid "AuthID"
 msgstr "AuthID"
 
-#: templates/restore.html:141 templates/restore.html:68
+#: templates/restore.html:150 templates/restore.html:73
 msgid "Back"
 msgstr "กลับ"
 
@@ -134,11 +134,11 @@ msgstr "ข้อมูลสำรอง:"
 msgid "Beta"
 msgstr "เบต้า"
 
-#: scripts/services/AppUtils.js:74
+#: scripts/services/AppUtils.js:86
 msgid "Broken access"
 msgstr "การเข้าถึงเสียหาย"
 
-#: templates/backends/file.html:6 templates/restore.html:94
+#: templates/backends/file.html:6 templates/restore.html:99
 msgid "Browse"
 msgstr "ดู"
 
@@ -156,17 +156,16 @@ msgstr "ค่ามาตรฐานของเบราว์เซอร์
 #: scripts/controllers/EditBackupController.js:422
 #: scripts/controllers/EditBackupController.js:431
 #: scripts/controllers/EditBackupController.js:458
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/ExportController.js:13
 #: scripts/controllers/LocalDatabaseController.js:72
 #: scripts/controllers/LocalDatabaseController.js:88
 #: scripts/controllers/RestoreDirectController.js:24
-#: scripts/controllers/StateController.js:121
-#: scripts/controllers/StateController.js:130
+#: scripts/controllers/StateController.js:126
 #: scripts/services/DialogService.js:50
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61 templates/delete.html:54
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63 templates/delete.html:54
 #: templates/export.html:34 templates/settings.html:205
 msgid "Cancel"
 msgstr "ยกเลิก"
@@ -201,7 +200,7 @@ msgstr "ตั้งค่าข้อมูลสำรองอันใหม
 msgid "Confirm delete"
 msgstr "ยืนยันการลบ"
 
-#: scripts/services/EditUriBackendConfig.js:79
+#: scripts/services/EditUriBackendConfig.js:83
 msgid "Confirmation required"
 msgstr "จำเป็นต้องได้รับการยืนยัน"
 
@@ -213,7 +212,7 @@ msgstr "เชื่อมต่อ"
 msgid "Connect now"
 msgstr "เชื่อมต่อเดี๋ยวนี้"
 
-#: templates/restore.html:67
+#: templates/restore.html:72
 msgid "Continue"
 msgstr "ทำต่อ"
 
@@ -229,11 +228,11 @@ msgstr "คัดลอก URL ปลายทางไปยังคลิป�
 msgid "Create folder?"
 msgstr "สร้างโฟลเดอร์?"
 
-#: scripts/services/EditUriBuiltins.js:140
+#: scripts/services/EditUriBuiltins.js:142
 msgid "Created new limited user"
 msgstr "สร้างผู้ใช้จำกัดสิทธิ์คนใหม่"
 
-#: scripts/services/AppUtils.js:97 templates/addoredit.html:351
+#: scripts/services/AppUtils.js:109 templates/addoredit.html:351
 msgid "Days"
 msgstr "วัน"
 
@@ -269,7 +268,7 @@ msgstr "ลบฐานข้อมูลในเครื่อง"
 msgid "Delete {{filecount}} files ({{filesize}}) from the remote storage?"
 msgstr "ลบ {{filecount}} แฟ้ม ({{filesize}}) จากที่เก็บข้อมูลทางไกล?"
 
-#: scripts/services/AppUtils.js:60
+#: scripts/services/AppUtils.js:72
 msgid "Desktop"
 msgstr "เดสก์ทอป"
 
@@ -336,11 +335,11 @@ msgstr "ใส่วลีรหัสผ่านเข้ารหัสลั
 #: scripts/controllers/ImportController.js:49
 #: scripts/controllers/RestoreController.js:116
 #: scripts/controllers/RestoreController.js:146
-#: scripts/controllers/RestoreController.js:296
-#: scripts/controllers/RestoreController.js:339
-#: scripts/controllers/RestoreController.js:398
-#: scripts/controllers/RestoreController.js:431
-#: scripts/controllers/RestoreController.js:439
+#: scripts/controllers/RestoreController.js:304
+#: scripts/controllers/RestoreController.js:347
+#: scripts/controllers/RestoreController.js:410
+#: scripts/controllers/RestoreController.js:443
+#: scripts/controllers/RestoreController.js:451
 #: scripts/controllers/RestoreController.js:92
 #: scripts/controllers/RestoreDirectController.js:112
 #: scripts/controllers/RestoreDirectController.js:78
@@ -350,13 +349,13 @@ msgstr "ใส่วลีรหัสผ่านเข้ารหัสลั
 #: scripts/directives/notificationArea.js:38
 #: scripts/directives/notificationArea.js:40
 #: scripts/directives/notificationArea.js:65
-#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:343
-#: scripts/services/AppUtils.js:348 scripts/services/AppUtils.js:394
-#: scripts/services/AppUtils.js:402
+#: scripts/directives/notificationArea.js:77 scripts/services/AppUtils.js:355
+#: scripts/services/AppUtils.js:360 scripts/services/AppUtils.js:406
+#: scripts/services/AppUtils.js:414
 msgid "Error"
 msgstr "ผิดพลาด"
 
-#: scripts/services/ServerStatus.js:74
+#: scripts/services/ServerStatus.js:92
 msgid "Error!"
 msgstr "ผิดพลาด!"
 
@@ -368,27 +367,27 @@ msgstr "ผิดพลาดและพัง"
 msgid "Exclude"
 msgstr "ไม่นับรวม"
 
-#: scripts/services/AppUtils.js:131
+#: scripts/services/AppUtils.js:143
 msgid "Exclude directories whose names contain"
 msgstr "ไม่นับรวมไดเกทอรีที่ในชื่อมี"
 
-#: scripts/services/AppUtils.js:150
+#: scripts/services/AppUtils.js:162
 msgid "Exclude file"
 msgstr "ไม่นับรวมแฟ้ม"
 
-#: scripts/services/AppUtils.js:157
+#: scripts/services/AppUtils.js:169
 msgid "Exclude file extension"
 msgstr "ไม่นับรวมสกุลแฟ้ม"
 
-#: scripts/services/AppUtils.js:137
+#: scripts/services/AppUtils.js:149
 msgid "Exclude files whose names contain"
 msgstr "ไม่นับรวมแฟ้มที่ในชื่อมี"
 
-#: scripts/services/AppUtils.js:143
+#: scripts/services/AppUtils.js:155
 msgid "Exclude folder"
 msgstr "ไม่นับรวมโฟลเดอร์"
 
-#: scripts/services/AppUtils.js:162
+#: scripts/services/AppUtils.js:174
 msgid "Exclude regular expression"
 msgstr "ไม่นับรวมตาม regular expression"
 
@@ -400,7 +399,7 @@ msgstr "ส่งออก"
 msgid "Export configuration"
 msgstr "ส่งออกการตั้งค่า"
 
-#: scripts/services/SystemInfo.js:52
+#: scripts/services/SystemInfo.js:61
 msgid "FTP (Alternative)"
 msgstr "FTP (ทางเลือก)"
 
@@ -408,7 +407,7 @@ msgstr "FTP (ทางเลือก)"
 msgid "Failed to delete:"
 msgstr "การลบล้มเหลว:"
 
-#: scripts/services/AppUtils.js:80
+#: scripts/services/AppUtils.js:92
 msgid "File"
 msgstr "แฟ้ม"
 
@@ -424,19 +423,19 @@ msgstr "ตัวกรอง"
 msgid "Finished!"
 msgstr "เสร็จสิ้น!"
 
-#: scripts/services/AppUtils.js:51
+#: scripts/services/AppUtils.js:63
 msgid "Folder"
 msgstr "โฟลเดอร์"
 
-#: scripts/services/AppUtils.js:114
+#: scripts/services/AppUtils.js:126
 msgid "Fri"
 msgstr "ศุกร์"
 
-#: scripts/services/AppUtils.js:90
+#: scripts/services/AppUtils.js:102
 msgid "GByte"
 msgstr "กิกะไบต์"
 
-#: scripts/services/AppUtils.js:123
+#: scripts/services/AppUtils.js:135
 msgid "GByte/s"
 msgstr "กิกะไบต์/วิ"
 
@@ -465,11 +464,11 @@ msgstr "แฟ้มที่ซ่อนอยู่"
 msgid "Hide"
 msgstr "ซ่อน"
 
-#: index.html:199 scripts/services/AppUtils.js:62
+#: index.html:199 scripts/services/AppUtils.js:74
 msgid "Home"
 msgstr "เหย้า"
 
-#: scripts/services/AppUtils.js:106 scripts/services/AppUtils.js:96
+#: scripts/services/AppUtils.js:108 scripts/services/AppUtils.js:118
 #: templates/settings.html:91
 msgid "Hours"
 msgstr "ชั่วโมง"
@@ -499,11 +498,11 @@ msgstr "นำเข้าจากแฟ้ม"
 msgid "Include a file?"
 msgstr "นับรวมแฟ้ม?"
 
-#: scripts/services/AppUtils.js:88
+#: scripts/services/AppUtils.js:100
 msgid "KByte"
 msgstr "กิโลไบต์"
 
-#: scripts/services/AppUtils.js:121
+#: scripts/services/AppUtils.js:133
 msgid "KByte/s"
 msgstr "กิโลไบต์/วิ"
 
@@ -528,7 +527,7 @@ msgstr "สด"
 msgid "Load older data"
 msgstr "เรียกข้อมูลที่เก่ากว่า"
 
-#: scripts/services/SystemInfo.js:86
+#: scripts/services/SystemInfo.js:96
 msgid "Local storage"
 msgstr "ที่เก็บข้อมูลในท้องถิ่น"
 
@@ -540,11 +539,11 @@ msgstr "ที่ตั้ง"
 msgid "Log out"
 msgstr "ลงชื่อออก"
 
-#: scripts/services/AppUtils.js:89
+#: scripts/services/AppUtils.js:101
 msgid "MByte"
 msgstr "เมกะไบต์"
 
-#: scripts/services/AppUtils.js:122
+#: scripts/services/AppUtils.js:134
 msgid "MByte/s"
 msgstr "เมกะไบต์/วิ"
 
@@ -558,16 +557,16 @@ msgstr "การบำรุงรักษา"
 msgid "Menu"
 msgstr "เมนู"
 
-#: scripts/services/AppUtils.js:105 scripts/services/AppUtils.js:95
+#: scripts/services/AppUtils.js:107 scripts/services/AppUtils.js:117
 #: templates/settings.html:90
 msgid "Minutes"
 msgstr "นาที"
 
-#: scripts/services/AppUtils.js:110
+#: scripts/services/AppUtils.js:122
 msgid "Mon"
 msgstr "จ"
 
-#: scripts/services/AppUtils.js:99 templates/addoredit.html:353
+#: scripts/services/AppUtils.js:111 templates/addoredit.html:353
 msgid "Months"
 msgstr "เดือน"
 
@@ -582,7 +581,7 @@ msgstr "ถัดไป"
 #: scripts/controllers/DeleteController.js:99
 #: scripts/controllers/EditBackupController.js:161
 #: scripts/controllers/EditBackupController.js:171
-#: scripts/controllers/EditBackupController.js:479
+#: scripts/controllers/EditBackupController.js:482
 #: scripts/controllers/HomeController.js:37
 #: scripts/controllers/LocalDatabaseController.js:28
 #: scripts/controllers/LocalDatabaseController.js:72
@@ -590,10 +589,10 @@ msgstr "ถัดไป"
 #: scripts/directives/backupEditUri.js:132
 #: scripts/directives/backupEditUri.js:174
 #: scripts/directives/backupEditUri.js:88
-#: scripts/services/EditUriBackendConfig.js:79
-#: scripts/services/EditUriBuiltins.js:1223
-#: scripts/services/EditUriBuiltins.js:1239
-#: scripts/services/EditUriBuiltins.js:61
+#: scripts/services/EditUriBackendConfig.js:83
+#: scripts/services/EditUriBuiltins.js:1231
+#: scripts/services/EditUriBuiltins.js:1247
+#: scripts/services/EditUriBuiltins.js:63
 msgid "No"
 msgstr "ไม่"
 
@@ -610,7 +609,7 @@ msgstr "ไม่เข้ารหัสลับ"
 #: scripts/controllers/RestoreDirectController.js:33
 #: scripts/services/DialogService.js:28 scripts/services/DialogService.js:50
 #: scripts/services/DialogService.js:58
-#: scripts/services/EditUriBuiltins.js:140 templates/restore.html:151
+#: scripts/services/EditUriBuiltins.js:142 templates/restore.html:160
 #: templates/settings.html:206
 msgid "OK"
 msgstr "ตกลง"
@@ -624,20 +623,20 @@ msgstr "เปิดแล้ว"
 msgid "Options"
 msgstr "ตัวเลือก"
 
-#: templates/restore.html:79
+#: templates/restore.html:84
 msgid "Original location"
 msgstr "ตำแหน่งที่ตั้งตั้งต้น"
 
-#: scripts/services/SystemInfo.js:89
+#: scripts/services/SystemInfo.js:99
 msgid "Others"
 msgstr "อื่นๆ"
 
-#: templates/restore.html:117
+#: templates/restore.html:122
 msgid "Overwrite"
 msgstr "เขียนทับ"
 
 #: templates/addoredit.html:56 templates/export.html:25
-#: templates/restore.html:133 templates/restoredirect.html:60
+#: templates/restore.html:142 templates/restoredirect.html:60
 msgid "Passphrase"
 msgstr "วลีรหัสผ่าน"
 
@@ -657,12 +656,12 @@ msgstr "วลีรหัสผ่านไม่ตรงกัน"
 msgid "Passphrases do not match"
 msgstr "วลีรหัสผ่านไม่ตรง"
 
-#: scripts/services/EditUriBuiltins.js:1303 templates/backends/file.html:31
+#: scripts/services/EditUriBuiltins.js:1311 templates/backends/file.html:31
 #: templates/backends/filejump.html:25 templates/backends/filen.html:11
 #: templates/backends/generic.html:22 templates/backends/idrive.html:11
 #: templates/backends/idrive.html:12 templates/backends/mega.html:11
-#: templates/backends/mega.html:12 templates/backends/openstack.html:34
-#: templates/backends/smb.html:42
+#: templates/backends/mega.html:12 templates/backends/nextcloud.html:17
+#: templates/backends/openstack.html:34 templates/backends/smb.html:42
 msgid "Password"
 msgstr "รหัสผ่าน"
 
@@ -696,7 +695,7 @@ msgstr "เดือนนี้"
 msgid "This week"
 msgstr "สัปดาห์นี้"
 
-#: scripts/services/AppUtils.js:113
+#: scripts/services/AppUtils.js:125
 msgid "Thu"
 msgstr "พฤ"
 
