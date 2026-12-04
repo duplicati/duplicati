@@ -414,7 +414,7 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
             using var req = m_helper.CreateRequest(url);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-            var items = await HandleListExceptions(async () => await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, ct => m_helper.ReadJsonResponseAsync<OpenStackStorageItem[]>(req, ct))).ConfigureAwait(false);
+            var items = await HandleListExceptions(async () => await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, ct => m_helper.ReadListingPageAsync(req, ct))).ConfigureAwait(false);
             foreach (var n in items)
             {
                 var name = n.name;
@@ -435,8 +435,14 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
             if (items.Length != PAGE_LIMIT)
                 yield break;
 
-            // Prepare next listing entry
-            url = plainurl + $"&marker={UrlEncoding.UrlEncode(items.Last().name ?? "")}";
+            // Prepare next listing entry. With the delimiter a row can be a folder,
+            // which has no name, only a subdir, and the listing continues after it.
+            var last = items.Last();
+            var marker = last.name ?? last.subdir;
+            if (string.IsNullOrEmpty(marker))
+                throw new InvalidOperationException("The container listing ended with an entry that has neither a name nor a subdir");
+
+            url = plainurl + $"&marker={UrlEncoding.UrlEncode(marker)}";
         }
     }
 
