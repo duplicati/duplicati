@@ -119,6 +119,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// sizes in the wrong versions.
     /// </summary>
     public const string FileVersionsExtension = "v1:backup:file-versions";
+
+    /// <summary>
+    /// The API extension that signals "GET /backup/{id}/combined-log": the log of a backup together with
+    /// the entries of the server log for that backup, the newest first, each with its source (#1152)
+    /// </summary>
+    public const string CombinedLogExtension = "v1:backup:combined-log";
     /// <summary>
     /// The API extension that signals stopping or aborting a task that waits in the queue, with
     /// "/task/{id}/stop" or "/task/{id}/abort", removes it from the queue
@@ -163,6 +169,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
         FileVersionsExtension,
+        CombinedLogExtension,
         BackupRunAfterExtension,
         QueueCompletionActionExtension,
         SkipNextRunExtension,

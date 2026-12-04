@@ -26,7 +26,9 @@ using Duplicati.Server.Database;
 using Duplicati.Server.Serialization;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Exceptions;
+using Duplicati.WebserverCore.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Duplicati.WebserverCore.Endpoints.V1.Backup;
@@ -49,7 +51,11 @@ public class BackupGet : IEndpointV1
             => ExecuteGetLog(connection, databaseLockTracker, GetBackup(connection, id), offset, pagesize ?? 100))
             .RequireAuthorization();
 
-        group.MapGet("/backup/{id}/remotelog", ([FromServices] Connection connection, [FromServices] IDatabaseLockTracker databaseLockTracker, [FromRoute] string id, [FromQuery] long? offset, [FromQuery] long? pagesize)
+        group.MapGet("/backup/{id}/combined-log", ([FromServices] Connection connection, [FromServices] IDatabaseLockTracker databaseLockTracker, [FromRoute] string id, [FromQuery] long? offset, [FromQuery] long? pagesize)
+            => ExecuteGetCombinedLog(connection, databaseLockTracker, GetBackup(connection, id), offset, pagesize ?? 100))
+            .RequireAuthorization();
+
+        group.MapGet("/backup/{id}/remotelog",([FromServices] Connection connection, [FromServices] IDatabaseLockTracker databaseLockTracker, [FromRoute] string id, [FromQuery] long? offset, [FromQuery] long? pagesize)
             => ExecuteGetRemotelog(connection, databaseLockTracker, GetBackup(connection, id), offset, pagesize ?? 100))
             .RequireAuthorization();
 
@@ -211,6 +217,61 @@ public class BackupGet : IEndpointV1
                     return new List<Dictionary<string, object>>();
 
                 return LogData.DumpTable(cmd, "LogData", "ID", offset, pagesize);
+            }
+        }
+        finally
+        {
+            await dbLock.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// Reads a page of the log of a backup together with the entries of the server log for that backup.
+    /// When the database of the backup does not exist yet, or is in use by a running task, only the
+    /// entries of the server log are returned, and the result says why.
+    /// </summary>
+    private static async Task<CombinedLogOutputDto> ExecuteGetCombinedLog(Connection connection, IDatabaseLockTracker databaseLockTracker, IBackup bk, long? offset, long pagesize)
+    {
+        var size = (int)Math.Max(10, Math.Min(500, pagesize));
+        var backupId = long.Parse(bk.ID);
+
+        // The server database is shared, so each read takes the lock of the connection
+        List<CombinedLogEntryDto> ReadServer(long? before, long? at, int? limit)
+        {
+            List<CombinedLogEntryDto> result = [];
+            connection.ExecuteWithCommand(cmd => result = CombinedLog.ReadServerLog(cmd, backupId, before, at, limit));
+            return result;
+        }
+        var server = new CombinedLog.Source((before, limit) => ReadServer(before, null, limit), at => ReadServer(null, at, null));
+
+        CombinedLogOutputDto ServerOnly(string reason)
+        {
+            var (entries, next) = CombinedLog.ReadPage([server], offset, size);
+            return new CombinedLogOutputDto(entries, false, reason, next);
+        }
+
+        var dbpath = Runner.GetEffectiveDBPath(bk);
+        if (!File.Exists(dbpath))
+            return ServerOnly("missing");
+
+        var dbLock = databaseLockTracker.TryAcquire(dbpath);
+        if (dbLock == null)
+            return ServerOnly("locked");
+
+        try
+        {
+            using (var con = Library.SQLiteHelper.SQLiteLoader.LoadConnection(dbpath))
+            using (var cmd = con.CreateCommand())
+            {
+                var sources = new List<CombinedLog.Source> { server };
+                // A database that was only partially created has no log yet
+                if (LogData.TableExists(cmd, "LogData"))
+                    sources.Add(new CombinedLog.Source(
+                        (before, limit) => CombinedLog.ReadBackupLog(cmd, before, null, limit),
+                        at => CombinedLog.ReadBackupLog(cmd, null, at, null)));
+
+                var (entries, next) = CombinedLog.ReadPage(sources, offset, size);
+                return new CombinedLogOutputDto(entries, true, null, next);
             }
         }
         finally
