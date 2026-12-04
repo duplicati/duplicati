@@ -411,7 +411,9 @@ namespace Duplicati.Library.Backend
                         && ((entry.Parent_Id.HasValue && entry.Parent_Id.Value == currentParentId) || (entry.Parent_Id == null && currentParentId == null)))
                         return entry.Id;
 
-                if (entries.Data.Count < entries.Per_Page || entries.Next_Page == null)
+                // The server can send fewer entries than asked for while more remain,
+                // so only the next page decides whether the listing is done
+                if (entries.Next_Page == null)
                     break;
 
                 page++;
@@ -483,7 +485,9 @@ namespace Duplicati.Library.Backend
                     }
                 }
 
-                if (entries.Data.Count < entries.Per_Page || entries.Next_Page == null)
+                // The server can send fewer entries than asked for while more remain,
+                // so only the next page decides whether the listing is done
+                if (entries.Next_Page == null)
                     break;
 
                 page++;
