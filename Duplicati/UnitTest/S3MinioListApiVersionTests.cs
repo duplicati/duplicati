@@ -38,6 +38,10 @@ namespace Duplicati.UnitTest;
 /// <summary>
 /// Checks that --s3-list-api-version selects the list request the Minio client sends
 /// </summary>
+/// <summary>
+/// The Minio client was removed, so a saved --s3-client=minio uses the AWS client. The Minio client
+/// listed with the v2 API unless told otherwise, and the AWS client keeps that for such a backup.
+/// </summary>
 [TestFixture]
 public class S3MinioListApiVersionTests
 {

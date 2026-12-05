@@ -171,7 +171,6 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task WithoutTheOptionNoEncryptionIsRequestedAsync(string client)
     {
         var (upload, copy, all) = await UploadAndRenameAsync(client, new()).ConfigureAwait(false);
@@ -183,7 +182,6 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task S3ManagedKeysAreRequestedForUploadsAndCopiesAsync(string client)
     {
         var (upload, copy, all) = await UploadAndRenameAsync(client, new() { ["s3-server-side-encryption"] = "AES256" }).ConfigureAwait(false);
@@ -198,7 +196,6 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task AKmsKeyIsRequestedForUploadsAndCopiesAsync(string client)
     {
         var (upload, copy, all) = await UploadAndRenameAsync(client, new()
@@ -217,10 +214,8 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task TheStorageClassIsSentWithUploadsAsync(string client)
     {
-        // #4803: the Minio client took --s3-storage-class but did not send it
         var (upload, _, all) = await UploadAndRenameAsync(client, new() { ["s3-storage-class"] = "ONEZONE_IA" }).ConfigureAwait(false);
 
         Assert.That(upload.Headers.GetValueOrDefault(StorageClassHeader), Is.EqualTo("ONEZONE_IA"), all);
@@ -228,26 +223,7 @@ public class S3ServerSideEncryptionTests
 
     [Test]
     [Category("Backend")]
-    public async Task TheStorageClassStartsAMultipartUploadWithMinioAsync()
-    {
-        // Minio uploads 5 MiB and more in parts; the storage class goes with the request that
-        // starts the upload
-        using var server = new FakeS3();
-        using (var backend = new S3("s3://test-bucket/pfx", Options(server.Port, "minio", new() { ["s3-storage-class"] = "ONEZONE_IA" })))
-        using (var data = new MemoryStream(new byte[6 * 1024 * 1024]))
-            await backend.PutAsync("a.txt", data, CancellationToken.None).ConfigureAwait(false);
-
-        var requests = server.Requests.ToList();
-        var all = string.Join(Environment.NewLine, requests);
-        var start = requests.SingleOrDefault(x => x.Method == "POST" && x.Query.Contains("uploads"));
-        Assert.That(start, Is.Not.Null, "No multipart upload was started: " + all);
-        Assert.That(start!.Headers.GetValueOrDefault(StorageClassHeader), Is.EqualTo("ONEZONE_IA"), all);
-    }
-
-    [Test]
-    [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task WithoutAStorageClassNoneIsSentAsync(string client)
     {
         var (upload, _, all) = await UploadAndRenameAsync(client, new()).ConfigureAwait(false);
@@ -259,7 +235,6 @@ public class S3ServerSideEncryptionTests
     [Category("Backend")]
     [TestCase("aws", "AES256")]
     [TestCase("aws", "")]
-    [TestCase("minio", "AES256")]
     public void AKmsKeyWithoutKmsEncryptionIsRefused(string client, string encryption)
     {
         var error = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", Options(1, client, new()
@@ -273,7 +248,6 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public void AnUnknownEncryptionIsRefused(string client)
     {
         var error = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", Options(1, client, new()

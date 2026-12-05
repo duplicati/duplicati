@@ -233,15 +233,4 @@ public class S3AssumeRoleTests
             Assert.That(securityToken, Is.Null);
         }
     }
-
-    [Test]
-    [Category("Backend")]
-    public void TheMinioClientRefusesARole()
-    {
-        using var server = new FakeAws();
-        var options = CreateOptions(server, new() { ["s3-assume-role-arn"] = RoleArn, ["s3-client"] = "minio" });
-
-        var ex = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", options).Dispose());
-        Assert.That(ex!.HelpID, Is.EqualTo("S3AssumeRoleNotSupportedByMinio"));
-    }
 }
