@@ -38,21 +38,11 @@ public sealed class S3Tests : BaseTest
     }
 
     /// <summary>
-    /// Perform tests using Minio Client
-    /// </summary>
-    /// <returns></returns>
-    [TestMethod]
-    public Task TestS3WithMinioClient()
-    {
-        return TestS3WithClient("minio");
-    }
-
-    /// <summary>
     /// Performs tests with selected client.
     /// Optionally set TESTCREDENTIAL_S3_SERVER_NAME to include s3-server-name in the tested URI,
     /// e.g. "server.host:9000" or "https://server.host:9000".
     /// </summary>
-    /// <param name="client">client to be used, either aws or minio</param>
+    /// <param name="client">client to be used</param>
     /// <returns></returns>
     private Task TestS3WithClient(string client)
     {

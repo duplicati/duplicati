@@ -42,7 +42,8 @@ namespace Duplicati.Library.Backend.Strings
         public static string S3ServerNameDescriptionLong(string providers) { return LC.L(@"Companies other than Amazon are now supporting the S3 API, meaning that this backend can read and write data to those providers as well. Use this option to set the hostname. Currently known providers are:
 {0}", providers); }
         public static string S3ServerNameDescriptionShort { get { return LC.L(@"Specify an alternate S3 server name"); } }
-        public static string S3ClientDescriptionLong { get { return LC.L(@"Set either to aws or minio. Then either the AWS SDK or Minio SDK will be used to communicate with S3 services."); } }
+        public static string S3ClientDescriptionLong { get { return LC.L(@"The AWS SDK is used to communicate with S3 services. The value minio is still accepted, and uses the AWS SDK as well."); } }
+        public static string MinioClientRemovedWarning(string clientoption) { return LC.L(@"The Minio client was removed, so --{0}=minio uses the AWS client. Remove the option to stop this warning.", clientoption); }
         public static string S3ClientDescriptionShort { get { return LC.L(@"Specify the S3 client library to use"); } }
         public static string DescriptionUseSSLLong { get { return LC.L(@"Use this option to communicate using Secure Socket Layer (SSL) over http (https). Note that bucket names containing a period has problems with SSL connections."); } }
         public static string DescriptionUseSSLShort { get { return LC.L(@"Instruct {AppName} to use an SSL (https) connection"); } }
@@ -54,19 +55,18 @@ namespace Duplicati.Library.Backend.Strings
         public static string S3StorageclassDescriptionShort { get { return LC.L(@"Specify storage class"); } }
         public static string S3ArchiveClassesDescriptionShort { get { return LC.L(@"Specify archive storage class"); } }
         public static string S3ArchiveClassesDescriptionLong { get { return LC.L(@"Use this option to specify what storage classes are considered archive storage classes. With this option it is possible to allow lifecycle policies to move data to cheaper storage classes and prevent {AppName} from accessing archived data. This option is only supported for the AWS client."); } }
-        public static string ArchiveRestoreRequiresAwsClient { get { return LC.L(@"Bringing files back from archive storage is only supported by the AWS client. Use --s3-client=aws, or bring the files back with the tools of the storage provider."); } }
+        public static string ArchiveRestoreNotSupported { get { return LC.L(@"Bringing files back from archive storage is not supported by this S3 client. Bring the files back with the tools of the storage provider."); } }
         public static string S3ArchiveRestoreDaysShort { get { return LC.L(@"Days to keep files brought back from archive storage"); } }
         public static string S3ArchiveRestoreDaysLong { get { return LC.L(@"When the unfreeze command asks for files to be brought back from archive storage, such as S3 Glacier Flexible Retrieval or Deep Archive, a temporary copy is made that can be read for this number of days. The restore has to run within that time."); } }
         public static string S3ArchiveRestoreTierShort { get { return LC.L(@"Retrieval tier for files in archive storage"); } }
         public static string S3ArchiveRestoreTierLong { get { return LC.L(@"The retrieval tier the unfreeze command asks for when it brings files back from archive storage. Expedited is the fastest and most expensive, Bulk the slowest and cheapest. Deep Archive does not support Expedited."); } }
         public static string DescriptionListApiVersionShort { get { return LC.L(@"Specify the S3 list API version to use"); } }
-        public static string DescriptionListApiVersionLong { get { return LC.L(@"Use this option to specify the S3 list API version to use. This can be used to work around issues with some S3 providers. If this option is not set, the Minio client uses v2."); } }
+        public static string DescriptionListApiVersionLong { get { return LC.L(@"Use this option to specify the S3 list API version to use. This can be used to work around issues with some S3 providers."); } }
         public static string ListApiVersionDeprecated(string legacyOption, string option) { return LC.L(@"The option {0} is deprecated, use {1} instead.", legacyOption, option); }
         public static string DescriptionRecursiveListShort { get { return LC.L(@"Use this option to list all files in the bucket"); } }
         public static string DescriptionRecursiveListLong { get { return LC.L(@"To reduce the number of objects listed, the default is to only list the first level of objects. Use this option to list all objects in the bucket."); } }
         public static string DescriptionLockModeShort { get { return LC.L(@"Specify the S3 object lock mode"); } }
         public static string DescriptionLockModeLong { get { return LC.L(@"Use this option to specify the S3 object lock mode. Governance mode allows users with special permissions to bypass the lock, while Compliance mode enforces strict immutability."); } }
-        public static string PointInTimeRequiresAwsClientError(string option) { return LC.L(@"Reading the destination at a point in time with --{0} requires the AWS client; set --s3-client=aws", option); }
         public static string S3AuthenticationRegionDescriptionShort { get { return LC.L(@"Specify the authentication region"); } }
         public static string S3AuthenticationRegionDescriptionLong { get { return LC.L(@"Use this option to specify the region used when signing requests. Authentication will use this value or fall back to the location constraint region if not supplied."); } }
         public static string S3ServerSideEncryptionDescriptionShort { get { return LC.L(@"Request server-side encryption"); } }
@@ -84,7 +84,6 @@ namespace Duplicati.Library.Backend.Strings
         public static string AssumeRoleExternalIdDescriptionLong(string roleoption) { return LC.L(@"Use this option to give the external id that the trust policy of the role given with --{0} requires.", roleoption); }
         public static string StsEndpointDescriptionShort { get { return LC.L(@"The STS endpoint"); } }
         public static string StsEndpointDescriptionLong(string roleoption) { return LC.L(@"Use this option to assume the role given with --{0} through another STS endpoint than the one of AWS, such as the one of a MinIO server, given as a URL. Without it, the global endpoint of AWS is used, or the one of the authentication region.", roleoption); }
-        public static string AssumeRoleNotSupportedByMinioError(string roleoption, string clientoption) { return LC.L(@"The option --{0} is only supported by the aws client. Set --{1}=aws to assume a role.", roleoption, clientoption); }
         public static string NoPathAllowedInEndpointError { get { return LC.L(@"No path allowed in endpoint"); } }
     }
 

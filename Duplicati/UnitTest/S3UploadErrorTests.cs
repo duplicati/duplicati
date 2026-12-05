@@ -114,7 +114,6 @@ public class S3UploadErrorTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    [TestCase("minio")]
     public void ARefusedUploadFails(string client)
     {
         using var server = new RefusingFakeS3();

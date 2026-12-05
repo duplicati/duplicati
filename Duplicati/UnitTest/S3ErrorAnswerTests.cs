@@ -35,9 +35,8 @@ using NUnit.Framework;
 namespace Duplicati.UnitTest;
 
 /// <summary>
-/// The Minio client failed with "Object reference not set to an instance of an object." when the
-/// server answered an upload with an error that is not an S3 error document, such as the HTML page
-/// nginx answers with when an upload is too large (#3471)
+/// An upload that the server answers with an error that is not an S3 error document, such as the
+/// HTML page nginx answers with when an upload is too large, must fail with a message that says why (#3471)
 /// </summary>
 [TestFixture]
 [Category("Backend")]
@@ -120,7 +119,6 @@ public class S3ErrorAnswerTests
 
     [Test]
     [TestCase("aws")]
-    [TestCase("minio")]
     public void AnUploadThatIsTooLargeForAProxyTellsWhy(string client)
     {
         using var server = new FailingS3(HttpStatusCode.RequestEntityTooLarge, "text/html", NginxTooLarge);
@@ -132,19 +130,7 @@ public class S3ErrorAnswerTests
     }
 
     [Test]
-    public void TheMinioErrorHoldsTheStartOfTheAnswer()
-    {
-        using var server = new FailingS3(HttpStatusCode.RequestEntityTooLarge, "text/html", NginxTooLarge);
-
-        var ex = Upload("minio", server);
-
-        Assert.That(ex!.Message, Does.Contain("413 Request Entity Too Large").And.Contain("nginx"), ex.ToString());
-        Assert.That(ex.Message, Does.Not.Contain("<"), "The markup should be left out");
-    }
-
-    [Test]
     [TestCase("aws")]
-    [TestCase("minio")]
     public void AnS3ErrorDocumentIsReadAsBefore(string client)
     {
         using var server = new FailingS3(HttpStatusCode.Forbidden, "application/xml",

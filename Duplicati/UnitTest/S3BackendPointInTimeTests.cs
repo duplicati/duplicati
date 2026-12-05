@@ -266,19 +266,4 @@ public class S3BackendPointInTimeTests
         Assert.IsEmpty(client.VersionListings);
         Assert.IsEmpty(client.VersionReads);
     }
-
-    [Test]
-    [Category("Backend")]
-    public void TheMinioClientIsRefusedWhenTheBackendIsCreated()
-    {
-        var options = Options(pointInTime: true);
-        options["s3-client"] = "minio";
-        options["aws-access-key-id"] = "id";
-        options["aws-secret-access-key"] = "secret";
-        options["s3-server-name"] = "s3.example.com";
-
-        var ex = Assert.Throws<UserInformationException>(() => new S3("s3://bucket/backup", options));
-
-        Assert.AreEqual("S3PointInTimeRequiresAwsClient", ex!.HelpID);
-    }
 }

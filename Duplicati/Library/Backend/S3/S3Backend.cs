@@ -369,28 +369,22 @@ namespace Duplicati.Library.Backend
             (var awsID, var awsKey) = auth.GetCredentials();
             var lockMode = options.GetValueOrDefault(S3_LOCK_MODE_OPTION, "governance") ?? "governance";
 
-            if (string.IsNullOrWhiteSpace(s3ClientOptionValue) || string.Equals(s3ClientOptionValue, "aws", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(s3ClientOptionValue, "minio", StringComparison.OrdinalIgnoreCase))
             {
-                var disableChunkEncoding = Utility.Utility.ParseBoolOption(options, S3_DISABLE_CHUNK_ENCODING_OPTION);
-                var disablePayloadSigning = Utility.Utility.ParseBoolOption(options, S3_DISABLE_PAYLOAD_SIGNING_OPTION);
-                m_s3Client = new S3AwsClient(awsID, awsKey, locationConstraint, hostname, storageClass, useSSL, disableChunkEncoding, disablePayloadSigning, timeout, options, lockMode, authenticationRegion);
+                // The Minio client was removed, so a saved --s3-client=minio uses the AWS client.
+                // The Minio client listed with the v2 API unless told otherwise, so keep that.
+                Logging.Log.WriteWarningMessage(LOGTAG, "S3MinioClientRemoved", null, Strings.S3Backend.MinioClientRemovedWarning(S3_CLIENT_OPTION));
+                if (!options.ContainsKey(S3AwsClient.S3_LIST_API_VERSION_OPTION) && !options.ContainsKey(S3AwsClient.S3_LEGACY_LIST_API_VERSION_OPTION))
+                    options[S3AwsClient.S3_LIST_API_VERSION_OPTION] = "v2";
             }
-            else if (string.Equals(s3ClientOptionValue, "minio", StringComparison.OrdinalIgnoreCase))
-            {
-                // Refuse here rather than on the first read, so the mismatch is reported when the backend is created
-                if (m_pointInTime.HasValue)
-                    throw S3MinioClient.CreatePointInTimeNotSupportedException();
-
-                // The Minio client signs with the access key, so it would reach the bucket without the role
-                if (!string.IsNullOrWhiteSpace(options.GetValueOrDefault(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION)))
-                    throw new UserInformationException(Strings.S3Backend.AssumeRoleNotSupportedByMinioError(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION, S3_CLIENT_OPTION), "S3AssumeRoleNotSupportedByMinio");
-
-                m_s3Client = new S3MinioClient(awsID, awsKey, locationConstraint, hostname, storageClass, useSSL, timeout, options, lockMode, authenticationRegion);
-            }
-            else
+            else if (!string.IsNullOrWhiteSpace(s3ClientOptionValue) && !string.Equals(s3ClientOptionValue, "aws", StringComparison.OrdinalIgnoreCase))
             {
                 throw new UserInformationException(Strings.S3Backend.UnknownS3ClientError(s3ClientOptionValue), "UnknownS3Client");
             }
+
+            var disableChunkEncoding = Utility.Utility.ParseBoolOption(options, S3_DISABLE_CHUNK_ENCODING_OPTION);
+            var disablePayloadSigning = Utility.Utility.ParseBoolOption(options, S3_DISABLE_PAYLOAD_SIGNING_OPTION);
+            m_s3Client = new S3AwsClient(awsID, awsKey, locationConstraint, hostname, storageClass, useSSL, disableChunkEncoding, disablePayloadSigning, timeout, options, lockMode, authenticationRegion);
         }
 
         /// <summary>

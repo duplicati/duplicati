@@ -144,7 +144,7 @@ namespace Duplicati.Library.Backend
         /// <param name="cancelToken">The cancellation token.</param>
         /// <returns>The state of the object</returns>
         Task<ArchiveRestoreState> GetArchiveRestoreStateAsync(string bucketName, string keyName, CancellationToken cancelToken)
-            => throw new UserInformationException(Strings.S3Backend.ArchiveRestoreRequiresAwsClient, "S3ArchiveRestoreNotSupported");
+            => throw new UserInformationException(Strings.S3Backend.ArchiveRestoreNotSupported, "S3ArchiveRestoreNotSupported");
 
         /// <summary>
         /// Asks for an object to be brought back from archive storage
@@ -155,6 +155,6 @@ namespace Duplicati.Library.Backend
         /// <param name="tier">The retrieval tier, such as Standard, Bulk or Expedited</param>
         /// <param name="cancelToken">The cancellation token.</param>
         Task RequestArchiveRestoreAsync(string bucketName, string keyName, int days, string tier, CancellationToken cancelToken)
-            => throw new UserInformationException(Strings.S3Backend.ArchiveRestoreRequiresAwsClient, "S3ArchiveRestoreNotSupported");
+            => throw new UserInformationException(Strings.S3Backend.ArchiveRestoreNotSupported, "S3ArchiveRestoreNotSupported");
     }
 }

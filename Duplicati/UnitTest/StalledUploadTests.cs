@@ -222,7 +222,6 @@ public class StalledUploadTests
 
     [Test]
     [TestCase("aws")]
-    [TestCase("minio")]
     public async Task AnS3UploadThatStallsTimesOut(string client)
     {
         using var server = new StallingS3();
@@ -236,7 +235,7 @@ public class StalledUploadTests
             ["read-write-timeout"] = "2s"
         });
 
-        // More than the socket buffers hold, and for Minio, which reads a whole part into memory, more than one part
+        // More than the socket buffers hold
         using var data = new MemoryStream(new byte[64 * 1024 * 1024]);
         var upload = backend.PutAsync("a.txt", data, CancellationToken.None);
         var ex = await WaitGuardedAsync(upload);

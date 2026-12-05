@@ -203,12 +203,13 @@ public class S3ArchiveRestoreTests
     }
 
     [Test]
-    public void TheMinioClientSaysItCannotBringFilesBack()
+    public async Task ASavedMinioClientBringsFilesBackWithTheAwsClient()
     {
+        // The Minio client was removed, so --s3-client=minio now uses the AWS client
         using var server = new FakeS3();
         using var backend = CreateBackend(server.Port, new() { ["s3-client"] = "minio" });
 
-        var ex = Assert.ThrowsAsync<UserInformationException>(() => backend.RequestArchiveRestoreAsync("glacier.zip", CancellationToken.None));
-        Assert.That(ex!.HelpID, Is.EqualTo("S3ArchiveRestoreNotSupported"));
+        await backend.RequestArchiveRestoreAsync("glacier.zip", CancellationToken.None);
+        Assert.That(server.Restores, Has.Count.EqualTo(1));
     }
 }
