@@ -57,8 +57,6 @@ public class WindowsSnapshotFailureTests : BasicSetupHelper
         => new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
 
     [TestCase("Native")]
-    [TestCase("Vanara")]
-    [TestCase("AlphaVSS")]
     [SupportedOSPlatform("windows")]
     public void ASnapshotAfterAFailedSnapshotWorks(string provider)
     {

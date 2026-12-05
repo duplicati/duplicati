@@ -192,10 +192,6 @@ public static class WindowsShimLoader
     public static ISnapshotProvider GetSnapshotProvider(WindowsSnapshotProvider provider, TimeSpan vssTimeout, Guid providerId)
         => provider switch
         {
-            // To simplify things, we have AlphaVSS in the shim loader,
-            // even though it is not loaded by reflection
-            WindowsSnapshotProvider.AlphaVSS => new AlphaVssBackup(providerId),
-            WindowsSnapshotProvider.Vanara => LoadWithReflection<ISnapshotProvider>("VanaraVssBackup", vssTimeout, providerId),
             WindowsSnapshotProvider.Wmi => LoadWithReflection<ISnapshotProvider>("WmiVssBackup"),
             WindowsSnapshotProvider.Native => LoadWithReflection<ISnapshotProvider>("NativeVssBackup", vssTimeout, providerId),
             _ => throw new ArgumentException($"Invalid provider: {provider}")
