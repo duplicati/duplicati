@@ -264,7 +264,9 @@ namespace Duplicati.Library.Utility
                     // Modified from original version to match zero or more characters
                     //if (inputPos == input.Length && patternPos == pattern.Length)
 
-                    if (inputPos == input.Length && (patternPos == pattern.Length || (patternPos == pattern.Length - 1 && pattern[patternPos] == MULTIPLE_WILDCARD)))
+                    // The rest of the pattern may also be a run of multiple wildcards, as in "folder/**",
+                    // and these match the empty rest of the input
+                    if (inputPos == input.Length && pattern.AsSpan(patternPos).TrimStart(MULTIPLE_WILDCARD).IsEmpty)
                         matched = true;     // Reached end of both pattern and input string, hence matching is successful
                     else
                     {
