@@ -76,5 +76,16 @@ namespace Duplicati.Library.Interface
         /// A message describing the deprecation reason and possible change suggestions
         /// </summary>
         string DeprecationMessage { get; set; }
+
+#nullable enable
+        /// <summary>
+        /// The range of values the option accepts, or null if no range is published for it.
+        /// It is left out of the serialized form when null, so a client that finds no range
+        /// cannot tell an option without one from a server that does not publish ranges, and
+        /// does not need to: the option is still checked where it was before.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+        CommandLineArgumentRange? ValueRange { get; }
+#nullable restore
     }
 }

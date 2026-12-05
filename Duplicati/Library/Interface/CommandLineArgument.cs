@@ -174,6 +174,13 @@ namespace Duplicati.Library.Interface
             set { m_deprecationMessage = value; }
         }
 
+#nullable enable
+        /// <summary>
+        /// The range of values the option accepts, or null if no range is published for it
+        /// </summary>
+        public CommandLineArgumentRange? ValueRange { get; init; }
+#nullable restore
+
         /// <summary>
         /// Creates a new CommandLineArgument instance
         /// </summary>
