@@ -149,14 +149,19 @@ namespace Duplicati.Library
             TimeSpan delay = this.GetDelayTime();
 
             if (delay > TimeSpan.Zero)
-            {
                 Log.WriteInformationMessage(
                     LOGTAG,
                     "RetryAfterWait",
                     "Waiting for {0} to respect Retry-After header",
                     delay);
 
-                await Task.Delay(delay, cancelToken).ConfigureAwait(false);
+            // The delay counts whole milliseconds on a clock of its own, so it can end a little
+            // before the time it waited for. Wait again until that time has passed, so that
+            // IsHoldingBack is false once the wait is over.
+            while (delay > TimeSpan.Zero)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Ceiling(delay.TotalMilliseconds)), cancelToken).ConfigureAwait(false);
+                delay = this.GetDelayTime();
             }
         }
 
