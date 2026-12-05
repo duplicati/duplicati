@@ -55,6 +55,23 @@
     <!-- Property from SetPreloadSource pointing to [SourceDir] -->
     <Property Id="PRELOAD_SOURCE" Secure="yes" />
 
+    <!-- Where PreservePreload.js looks for the preload.json of the previous
+         version: the folder it recorded, and the default folder. -->
+    <Property Id="PRELOAD_FOLDER_PROPERTY" Value="$(var.ProgramFilesFolder)" />
+    <Property Id="PRELOAD_FOLDER_NAME" Value="Duplicati Agent" />
+    <!-- The content of the preload.json kept by SavePreloadJson. Declared so
+         it can be listed in MsiHiddenProperties; SavePreloadJson clears it
+         first, so a value given on the command line is not written. -->
+    <Property Id="PRELOAD_BACKUP" />
+    <Property Id="PRELOAD_LOCATION_KEY" Value="$(var.SoftwareKey)\DuplicatiTeam\DuplicatiAgent\InstallState" />
+<?if $(sys.BUILDARCH) = "x64" ?>
+    <Property Id="PRELOAD_LOCATION_VIEW" Value="64" />
+<?endif?>
+
+    <!-- PRELOAD_BACKUP and RestorePreloadJson carry the content of a
+         preload.json, which can hold secrets, so they are not logged. -->
+    <Property Id="MsiHiddenProperties" Value="PRELOAD_BACKUP;RestorePreloadJson" />
+
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramMenuFolder" Name="Programs"/>
       <Directory Id="DesktopFolder" Name="Desktop"/>
@@ -74,13 +91,13 @@
 
 <?if $(var.BuildEnv) = "Windows" ?>
           <!-- Copies preload.json from the folder of the MSI when
-               INSTALL_PRELOAD=true, and removes it on uninstall. wixl cannot
-               parse CopyFile, so wixl builds get the same MoveFile and
-               RemoveFile rows from InstallTables.sql instead. -->
+               INSTALL_PRELOAD=true. wixl cannot parse CopyFile, so wixl builds
+               get the same MoveFile row from InstallTables.sql instead. The
+               file is removed on uninstall by DeletePreloadJson, not by a
+               RemoveFile row, so an upgrade does not touch it. -->
           <Component Id="PreloadJsonComponent" Guid="9D27D523-26AA-4050-B1CA-A82243A58A1E">
             <CreateFolder />
             <CopyFile Id="CopyPreloadJson" SourceProperty="PRELOAD_SOURCE" SourceName="preload.json" DestinationProperty="INSTALLLOCATION" DestinationName="preload.json" />
-            <RemoveFile Id="RemovePreloadJson" Name="preload.json" On="uninstall" />
           </Component>
 <?endif?>
 
@@ -148,8 +165,27 @@
 
     <!-- Remove old versions -->
     <InstallExecuteSequence>
-      <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP -->
-      <RemoveExistingProducts After="FindRelatedProducts" />
+      <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP.
+           Chained as: FindRelatedProducts, SavePreloadJson, RemoveExistingProducts -->
+      <Custom Action="SavePreloadJson" After="FindRelatedProducts">NOT Installed</Custom>
+      <RemoveExistingProducts After="SavePreloadJson" />
+
+      <!-- Writes the preload.json kept by SavePreloadJson into the install
+           folder, after the files and an INSTALL_PRELOAD copy (MoveFiles,
+           3800) are in place. Explicit positions, as the ones right after
+           CostFinalize (1000) and InstallFiles (4000) are taken: the property
+           is set after CostFinalize, and the file is written before the
+           signature catalog is registered (4009). -->
+      <Custom Action="SetRestorePreloadJson" Sequence="1010">PRELOAD_BACKUP AND NOT Installed</Custom>
+      <Custom Action="RestorePreloadJson" Sequence="4005">PRELOAD_BACKUP AND NOT Installed</Custom>
+
+      <!-- Deletes preload.json when the product is removed, and not when it
+           is removed by an upgrade (UPGRADINGPRODUCTCODE), so an upgrade
+           leaves the file and its permissions as they are. Runs after
+           RemoveFiles (3500) and before RemoveFolders (3600), so the folder
+           can be removed. -->
+      <Custom Action="SetDeletePreloadJson" Sequence="1011">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="DeletePreloadJson" Sequence="3501">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
 
       <!-- Keep the install directory of the previous version, unless one
            was given on the command line. -->
@@ -240,6 +276,15 @@
          rollback action reads its command from the property with its own
          name, set by the immediate action before it. -->
     <Binary Id="SilentRunScript" SourceFile="SilentRun.js" />
+
+    <!-- Keeps a preload.json in the install folder across a major upgrade, as
+         the uninstall of the previous version deletes it. See PreservePreload.js. -->
+    <Binary Id="PreservePreloadScript" SourceFile="PreservePreload.js" />
+    <CustomAction Id="SavePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="SavePreloadJson" Execute="immediate" Return="ignore" />
+    <CustomAction Id="SetRestorePreloadJson" Property="RestorePreloadJson" Value="[INSTALLLOCATION]|[PRELOAD_BACKUP]" Execute="immediate" Return="check" />
+    <CustomAction Id="RestorePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="RestorePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
+    <CustomAction Id="SetDeletePreloadJson" Property="DeletePreloadJson" Value="[INSTALLLOCATION]" Execute="immediate" Return="check" />
+    <CustomAction Id="DeletePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="DeletePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
 
     <CustomAction Id="SetRegisterSignatureCatalog"
               Property="RegisterSignatureCatalog"
