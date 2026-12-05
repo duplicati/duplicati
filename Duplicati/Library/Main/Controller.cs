@@ -1829,6 +1829,11 @@ namespace Duplicati.Library.Main
                 if (IsOptionInEffect(supportedOptions, ropts, option) && !IsOptionInEffect(supportedOptions, ropts, needed))
                     Logging.Log.WriteWarningMessage(LOGTAG, "OptionNeedsAnother", null, Strings.Controller.OptionNeedsAnotherWarning(option, needed));
 
+            // And some do nothing when another option overrides them
+            foreach (var (option, overriding) in Options.OptionsOverriddenByAnother)
+                if (IsOptionInEffect(supportedOptions, ropts, option) && IsOptionInEffect(supportedOptions, ropts, overriding))
+                    Logging.Log.WriteWarningMessage(LOGTAG, "OptionOverriddenByAnother", null, Strings.Controller.OptionOverriddenByAnotherWarning(option, overriding));
+
             var scheme = Library.Utility.Utility.GuessScheme(m_backendUrl);
             if (backendCommands == null && !string.Equals(m_backendUrl, "dummy://", StringComparison.OrdinalIgnoreCase))
             {
