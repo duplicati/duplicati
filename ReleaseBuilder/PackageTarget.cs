@@ -155,6 +155,13 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
         };
 
     /// <summary>
+    /// Returns the OS component used in updater package IDs.
+    /// Unlike <see cref="OSToString"/>, this uses the current macOS spelling.
+    /// </summary>
+    private static string PackageOSToString(OSType os)
+        => os == OSType.MacOS ? "macos" : OSToString(os);
+
+    /// <summary>
     /// Returns a string representation of the CPU architecture
     /// </summary>
     /// <param name="arch">The architecture</param>
@@ -212,6 +219,11 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     public string OSString => OSToString(OS);
 
     /// <summary>
+    /// Gets the OS string emitted in package type IDs.
+    /// </summary>
+    public string PackageOSString => PackageOSToString(OS);
+
+    /// <summary>
     /// Gets the RID string for the CPU architecture
     /// </summary>
     public string ArchString => ArchToString(Arch);
@@ -229,7 +241,14 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     /// <summary>
     /// String map of operating system RIDs
     /// </summary>
-    private static Dictionary<string, OSType> OSTypeParse = Enum.GetValues<OSType>().ToDictionary(OSToString, x => x, StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, OSType> OSTypeParse = CreateOSParseMap();
+
+    private static Dictionary<string, OSType> CreateOSParseMap()
+    {
+        var map = Enum.GetValues<OSType>().ToDictionary(OSToString, x => x, StringComparer.OrdinalIgnoreCase);
+        map["macos"] = OSType.MacOS;
+        return map;
+    }
     /// <summary>
     /// String map of architecture RIDs
     /// </summary>
@@ -256,7 +275,7 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     /// <summary>
     /// The package string for the updater
     /// </summary>
-    public string PackageTargetString => $"{BuildTargetString}.{PackageString}";
+    public string PackageTargetString => $"{PackageOSString}-{ArchString}-{InterfaceString}.{PackageString}";
 
     /// <summary>
     /// Parses a string representation of a package target
