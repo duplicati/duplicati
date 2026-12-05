@@ -37,9 +37,11 @@ namespace Duplicati.Library.Utility
     public static class UrlEncoding
     {
         /// <summary>
-        /// The regular expression that matches %20 type values in a querystring
+        /// The regular expression that matches %20 type values in a querystring.
+        /// A surrogate pair is matched as one, so a character outside the BMP is
+        /// encoded whole instead of as two halves the encoder cannot represent.
         /// </summary>
-        private static readonly System.Text.RegularExpressions.Regex RE_ESCAPECHAR = new System.Text.RegularExpressions.Regex(@"[^0-9a-zA-Z\-_.]", System.Text.RegularExpressions.RegexOptions.Compiled);
+        private static readonly System.Text.RegularExpressions.Regex RE_ESCAPECHAR = new System.Text.RegularExpressions.Regex(@"[\uD800-\uDBFF][\uDC00-\uDFFF]|[^0-9a-zA-Z\-_.]", System.Text.RegularExpressions.RegexOptions.Compiled);
 
         /// <summary>
         /// Encodes a URL, like System.Web.HttpUtility.UrlEncode
@@ -68,21 +70,14 @@ namespace Duplicati.Library.Utility
 
             encoding = encoding ?? System.Text.Encoding.UTF8;
 
-            var encoder = encoding.GetEncoder();
-            var inbuf = new char[1];
-            var outbuf = new byte[4];
-
             return RE_ESCAPECHAR.Replace(value, (m) =>
             {
                 if (m.Value == " ")
                     return spacevalue;
 
-                inbuf[0] = m.Value[0];
-
                 try
                 {
-                    var len = encoder.GetBytes(inbuf, 0, 1, outbuf, 0, true);
-                    return "%" + BitConverter.ToString(outbuf, 0, len).Replace("-", "%");
+                    return "%" + BitConverter.ToString(encoding.GetBytes(m.Value)).Replace("-", "%");
                 }
                 catch
                 {
