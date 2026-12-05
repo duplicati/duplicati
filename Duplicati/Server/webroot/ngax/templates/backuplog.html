@@ -10,12 +10,15 @@
     <div ng-show="Page == 'general'">
         <ul class="entries backuplog">
             <li ng-show="GeneralData == null" translate>Loading …</li>
+            <li ng-show="BackupLogUnavailableReason == 'missing'" translate>This backup has no local database yet, so only the messages of the server log are listed.</li>
+            <li ng-show="BackupLogUnavailableReason == 'locked'" translate>The local database of this backup is in use, so only the messages of the server log are listed.</li>
             <li ng-repeat="item in GeneralData" style="width: 100%">
                 <div ng-click="expanded = !expanded" class="entryline clickable">
                     <div ng-include="'templates/backup-result/entryline.html'"></div>
                 </div>
                 <div ng-show="expanded && item.Result" ng-include="'templates/backup-result/box.html'"></div>
                 <div ng-show="expanded && !item.Result" class="prewrapped-text exceptiontext">{{item.Message}}</div>
+                <div ng-show="expanded && !item.Result && item.Exception" class="prewrapped-text exceptiontext">{{item.Exception}}</div>
             </li>
         </ul>
         <div ng-show="GeneralData != null &amp;&amp; !GeneralDataComplete" class="button" ng-click="LoadMoreGeneralData()">
