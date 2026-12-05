@@ -319,19 +319,12 @@ namespace Duplicati.Library.Main.Operation.Common
             }
             catch (Exception ex)
             {
-                var providerRequiresVCRedist = OperatingSystem.IsWindows()
-                    ? WindowsSnapshot.VCREDIST_PROVIDERS.Contains(options.SnapShotProvider)
-                    : false;
-
-                var needsVisualCRedist = providerRequiresVCRedist
-                    && !PermissionHelper.IsVisualCRedistInstalled();
-
                 if (options.SnapShotStrategy == Options.OptimizationStrategy.Required)
-                    throw new UserInformationException(Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege(), needsVisualCRedist), "SnapshotFailed", ex);
+                    throw new UserInformationException(Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege()), "SnapshotFailed", ex);
                 else if (options.SnapShotStrategy == Options.OptimizationStrategy.On)
-                    Log.WriteWarningMessage(LOGTAG, "SnapshotFailed", ex, Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege(), needsVisualCRedist));
+                    Log.WriteWarningMessage(LOGTAG, "SnapshotFailed", ex, Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege()));
                 else if (options.SnapShotStrategy == Options.OptimizationStrategy.Auto)
-                    Log.WriteInformationMessage(LOGTAG, "SnapshotFailed", Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege(), needsVisualCRedist));
+                    Log.WriteInformationMessage(LOGTAG, "SnapshotFailed", Strings.Common.SnapshotFailedError(ex.Message, PermissionHelper.HasSnapshotPrivilege()));
             }
 
             var useSeBackup = false;

@@ -24,7 +24,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
@@ -55,27 +54,10 @@ namespace Duplicati.Library.Snapshots
         public static readonly WindowsSnapshotProvider DEFAULT_WINDOWS_SNAPSHOT_QUERY_PROVIDER = WindowsSnapshotProvider.Native;
 
         /// <summary>
-        /// The snapshot providers that require VC Redist to be installed
-        /// </summary>
-        public static readonly IReadOnlySet<WindowsSnapshotProvider> VCREDIST_PROVIDERS = new HashSet<WindowsSnapshotProvider>()
-        {
-            WindowsSnapshotProvider.AlphaVSS,
-            WindowsSnapshotProvider.Vanara
-        };
-
-        /// <summary>
         /// The supported snapshot providers on this platform
         /// </summary>
         public static IReadOnlyList<WindowsSnapshotProvider> SUPPORTED_PROVIDERS =
-            RuntimeInformation.ProcessArchitecture == Architecture.Arm
-            || RuntimeInformation.ProcessArchitecture == Architecture.Arm64
-            || RuntimeInformation.ProcessArchitecture == Architecture.Armv6
-            ?
-            [
-                WindowsSnapshotProvider.Native,
-                WindowsSnapshotProvider.Wmi
-            ]
-            : Enum.GetValues<Snapshots.WindowsSnapshotProvider>();
+            Enum.GetValues<Snapshots.WindowsSnapshotProvider>();
 
         /// <summary>
         /// The provider ID of the Microsoft Software Shadow Copy provider,
@@ -255,13 +237,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="ex">The exception from the snapshot provider</param>
         /// <returns><c>true</c> if another shadow copy was being created</returns>
         private static bool IsSnapshotSetInProgress(Exception ex)
-        {
-            for (var e = ex; e != null; e = e.InnerException)
-                if (e is Alphaleonis.Win32.Vss.VssSnapshotSetInProgressException)
-                    return true;
-
-            return HasVssError(ex, VSS_E_SNAPSHOT_SET_IN_PROGRESS);
-        }
+            => HasVssError(ex, VSS_E_SNAPSHOT_SET_IN_PROGRESS);
 
         /// <summary>
         /// Checks whether an exception is for a given VSS error
