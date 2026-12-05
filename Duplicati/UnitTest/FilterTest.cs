@@ -545,5 +545,19 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(filter.Matches("/x/tmp/", out _, out var folder));
             Assert.AreEqual("(*/tmp/)", folder.ToString());
         }
+
+        [Test]
+        [Category("Filter")]
+        [TestCase("/data/**", "/data/")]
+        [TestCase("/data/**", "/data/file.txt")]
+        [TestCase("*/cache/**", "/home/cache/")]
+        [TestCase("a***", "a")]
+        public static void WildcardEndingInSeveralMultipleWildcardsMatchesEmptyRest(string filter, string path)
+        {
+            // Like a single trailing "*", a run of them also matches when nothing of the path is left
+            Assert.IsTrue(new FilterExpression(filter, true, true).Matches(path, out var result, out _));
+            Assert.IsTrue(result);
+            Assert.IsTrue(new FilterExpression(filter, true, false).Matches(path.ToUpperInvariant(), out _, out _));
+        }
     }
 }
