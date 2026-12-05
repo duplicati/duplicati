@@ -34,7 +34,7 @@ namespace Duplicati.Library.Modules.Builtin
     /// <summary>
     /// A helper module that contains all shared code used in the various reporting modules
     /// </summary>
-    public abstract class ReportHelper : IGenericCallbackModule
+    public abstract class ReportHelper : IGenericCallbackModule, IOptionActivatedModule
     {
         /// <summary>
         /// The tag used for logging
@@ -140,6 +140,12 @@ namespace Duplicati.Library.Modules.Builtin
         /// The module key
         /// </summary>
         public abstract string Key { get; }
+
+        /// <summary>
+        /// The options that give the report a destination; without one of them the module sends nothing.
+        /// Empty for a module that does not say, which is then not checked.
+        /// </summary>
+        public virtual IReadOnlyCollection<string> ActivatingOptions => [];
         /// <summary>
         /// The module display name
         /// </summary>
