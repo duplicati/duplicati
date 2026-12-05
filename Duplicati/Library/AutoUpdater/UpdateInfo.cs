@@ -130,7 +130,7 @@ public record UpdateInfo(
         if (string.IsNullOrWhiteSpace(packageTypeId) || Packages == null)
             return null;
 
-        return Packages.FirstOrDefault(x => string.Equals(x.PackageTypeId, packageTypeId, StringComparison.OrdinalIgnoreCase));
+        return Packages.FirstOrDefault(x => PackageTypeIds.Equals(x.PackageTypeId, packageTypeId));
     }
 
     /// <summary>
@@ -148,6 +148,7 @@ public record UpdateInfo(
         if (string.IsNullOrWhiteSpace(packageTypeId))
             return baseurl;
 
+        packageTypeId = PackageTypeIds.Normalize(packageTypeId);
         return baseurl + $"{(baseurl.IndexOf('?') > 0 ? "&" : "?")}packagetypeid={Uri.EscapeDataString(packageTypeId ?? "")}";
     }
 
