@@ -590,53 +590,71 @@ namespace Duplicati.Server
 
             TimerCallback purgeTempFilesCallback = (x) =>
             {
-                try
+                if (Math.Abs((DateTime.Now - lastPurge).TotalHours) < (DEBUG_MODE ? 1 : 23))
                 {
-                    if (Math.Abs((DateTime.Now - lastPurge).TotalHours) < (DEBUG_MODE ? 1 : 23))
-                    {
-                        return;
-                    }
-
-                    lastPurge = DateTime.Now;
-
-                    foreach (var e in connection.GetTempFiles().Where((f) => f.Expires < DateTime.Now))
-                    {
-                        try
-                        {
-                            if (System.IO.File.Exists(e.Path))
-                                System.IO.File.Delete(e.Path);
-                        }
-                        catch (Exception ex)
-                        {
-                            connection.LogError(null, $"Failed to delete temp file: {e.Path}", ex);
-                        }
-
-                        connection.DeleteTempFile(e.ID);
-                    }
-
-
-                    Library.Utility.TempFile.RemoveOldApplicationTempFiles((path, ex) =>
-                    {
-                        connection.LogError(null, $"Failed to delete temp file: {path}", ex);
-                    });
-
-                    if (!commandlineOptions.TryGetValue("log-retention", out string pts))
-                    {
-                        pts = DEFAULT_LOG_RETENTION;
-                    }
-
-                    connection.PurgeLogData(Library.Utility.Timeparser.ParseTimeInterval(pts, DateTime.Now, true));
+                    return;
                 }
-                catch (Exception ex)
-                {
-                    connection.LogError(null, "Failed during temp file cleanup", ex);
-                }
+
+                lastPurge = DateTime.Now;
+                PurgeTempFiles(connection, commandlineOptions);
             };
 
             PurgeTempFilesTimer =
                 new System.Threading.Timer(purgeTempFilesCallback, null,
                     DEBUG_MODE ? TimeSpan.FromSeconds(10) : TimeSpan.FromHours(1),
                     DEBUG_MODE ? TimeSpan.FromHours(1) : TimeSpan.FromDays(1));
+        }
+
+        /// <summary>
+        /// Deletes the expired temp files and purges old log data. It runs on a timer, where an exception that
+        /// escapes stops the process, so it never throws: the timer can fire while the server stops, after the
+        /// database connection is closed, and the error can then not be written to the database either.
+        /// </summary>
+        /// <param name="connection">The connection to use</param>
+        /// <param name="commandlineOptions">The commandline options</param>
+        internal static void PurgeTempFiles(Connection connection, Dictionary<string, string> commandlineOptions)
+        {
+            try
+            {
+                foreach (var e in connection.GetTempFiles().Where((f) => f.Expires < DateTime.Now))
+                {
+                    try
+                    {
+                        if (System.IO.File.Exists(e.Path))
+                            System.IO.File.Delete(e.Path);
+                    }
+                    catch (Exception ex)
+                    {
+                        connection.LogError(null, $"Failed to delete temp file: {e.Path}", ex);
+                    }
+
+                    connection.DeleteTempFile(e.ID);
+                }
+
+
+                Library.Utility.TempFile.RemoveOldApplicationTempFiles((path, ex) =>
+                {
+                    connection.LogError(null, $"Failed to delete temp file: {path}", ex);
+                });
+
+                if (!commandlineOptions.TryGetValue("log-retention", out string pts))
+                {
+                    pts = DEFAULT_LOG_RETENTION;
+                }
+
+                connection.PurgeLogData(Library.Utility.Timeparser.ParseTimeInterval(pts, DateTime.Now, true));
+            }
+            catch (Exception ex)
+            {
+                try
+                {
+                    connection.LogError(null, "Failed during temp file cleanup", ex);
+                }
+                catch (Exception logEx)
+                {
+                    Log.WriteWarningMessage(LOGTAG, "TempFileCleanupFailed", ex, "Failed during temp file cleanup, and the error could not be written to the database: {0}", logEx.Message);
+                }
+            }
         }
 
         /// <summary>
