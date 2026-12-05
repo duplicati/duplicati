@@ -1,3 +1,133 @@
+2026-12-05 - 2.4.1.104_canary_2026-12-05
+==========
+This release is a canary release intended to be used for testing.
+
+# Backups that wait for the drive, the network and the time of day
+
+The server has new options that decide when a backup runs and how fast it transfers:
+
+- `--run-when-destination-connected` queues a backup when the local folder it writes to becomes available, such as when a removable drive is connected. The drive is found with `--alternate-target-paths` and `--alternate-destination-marker`, so a changed drive letter does not matter.
+- `--postpone-until-destination-connected` postpones a scheduled backup while that folder is not available, instead of letting it fail, and runs it once when the folder is back.
+- `--postpone-on-metered-connection` postpones a scheduled backup while the internet connection is metered, and runs it once when it no longer is. The state is read from Windows, NetworkManager on Linux and the Network framework on macOS. A backup to a local folder is not postponed.
+- `--pause-schedule` pauses the server in time windows, such as `Mon-Fri 08:00-18:00;Sat,Sun 10:00-12:00`. It is also a server setting.
+- `--throttle-upload-schedule` and `--throttle-download-schedule` lower the speed limit in time windows, such as `Mon-Fri 08:00-18:00=1MB; 22:00-06:00=10MB`. The limit is applied to a running operation as a window starts or ends.
+
+A backup started by hand is never postponed. Thanks @JamBalaya56562 for all of these.
+
+# Exclusion files in the source folders
+
+A file named `.duplicati-ignore` in a source folder holds rules for what to leave out below that folder. It is written like a `.gitignore` file: one pattern per line, `!` to include again, a trailing `/` for folders only. A file further down takes precedence, and the file itself is backed up. `--exclusion-file-name` sets another name, and an empty value turns the feature off, thanks @JamBalaya56562.
+
+# Microsoft 365: Entra and restore to PST
+
+- Entra items can be backed up and restored: organizations, users, groups, administrative units, roles, applications, conditional access, policies and devices. Add `Directory` to `--office365-included-root-types` to include them. `--office365-directory-restore-role-assignments` applies the role assignments in a restore.
+- A restore can write mails, calendars and contacts to an Outlook `.pst` file, which Outlook Classic can open. The backup now stores more fields of a contact for this.
+- Emails restored to a tenant were marked as drafts.
+- A 500 error from the API is now retried, and the drives of a group without a drive are no longer listed, which gave a warning for each group.
+
+# Prometheus and syslog
+
+- A new report module writes the result of each run as Prometheus metrics, to a file for the textfile collector of the node exporter with `--prometheus-textfile`, and to a Pushgateway with `--prometheus-pushgateway-url`. `--prometheus-operations` chooses the operations, by default the backups, thanks @JamBalaya56562.
+- The server and the agent can send their log to syslog with `--log-syslog`, to a server given as `udp://host:port` or `tcp://host:port`, or to the syslog of the machine with `local`. `--log-syslog-level` and `--log-syslog-facility` set the level and the facility, thanks @JamBalaya56562.
+
+# Changes to be aware of
+
+- The local database is upgraded to version 23, which adds an index. An earlier version of Duplicati cannot open the database without a downgrade.
+- A restore now writes a file that is not in the target yet as `<name>.duplicati-restoring`, and gives it its name once it is complete and has the right hash. A stopped restore no longer leaves an incomplete file under the real name, and the next restore continues with the file it left, thanks @JamBalaya56562.
+- A restore is placed before the tasks that wait in the queue, after earlier restores. The running task is not interrupted, thanks @JamBalaya56562.
+- Stopping a task that waits in the queue now removes it, where the stop was ignored. A new API call stops the running task and removes all waiting ones, and the old UI offers this in the stop dialog, thanks @JamBalaya56562.
+- The masked passwords of a destination are no longer filled in when the host of the destination is changed, so the credentials are not sent to another machine. To test or save such a change, type the passwords again.
+- Temporary files and folders can now only be read by the current user. This includes the file that a Tar+Zstd or Tar+Gzip archive is decompressed into, which is now placed in `--tempdir`, thanks @JamBalaya56562.
+- S3: the AWS client now sends plain signed uploads to servers other than Amazon S3, as many S3 compatible servers reject chunked uploads. `--s3-disable-chunk-encoding=false` keeps the chunked uploads. Uploads send only Content-MD5, as Cloudflare R2 rejected every upload that also had a SHA256 checksum, thanks @JamBalaya56562.
+- GPG on Windows: the passphrase was given to GPG with a CR at the end, so the volumes could not be decrypted on Linux or macOS, or by hand. It is now given without the CR, and a decryption that fails is tried once more the old way, so existing backups are still read, thanks @JamBalaya56562.
+- An upload that stops moving is now cancelled by the read-write timeout in Tahoe-LAFS, OpenStack, pCloud, Jottacloud, Google Drive, Google Cloud Storage, OneDrive, SharePoint, Drime, Filejump and the Duplicati backend as well. The file destination keeps listing and opening a file within the timeouts on a network share that stops answering, thanks @JamBalaya56562.
+- The message that VSS was enabled for a Hyper-V or MSSQL backup is now an information message, so it no longer marks the backup with a warning.
+- The Movistar Cloud backend is removed. It has not worked since the service required multi-factor authentication. A WebDAV proxy for the service can be used with the WebDAV backend, thanks @JamBalaya56562.
+- The `EXPERIMENTAL_RECREATEDB_DUPLICATI` environment variable is no longer read, as the default recreate is now as fast, thanks @JamBalaya56562.
+
+# Backup
+
+- `--auto-recreate-missing-db` recreates a missing local database before a backup when the destination holds the backup, as after importing a configuration, thanks @JamBalaya56562.
+- A backup no longer commits the database for every file. A backup of 20,000 small files spent a third of its time in these commits on Windows, thanks @JamBalaya56562.
+- The blocklist hashes are indexed in the local database, so a backup does not get slower as the database grows. A backup that changed 1,000 of 10,000 files went from about 50 to 36 seconds, thanks @JamBalaya56562.
+- An upgrade of the local database reports its progress, so the UI no longer shows an empty bar for a long upgrade, thanks @JamBalaya56562.
+- With hidden files excluded, the dot files of a WSL file system backed up from Windows are now left out, thanks @JamBalaya56562.
+- The ZIP compression methods GZip, Xz and Deflate64 could be chosen but not written, and are no longer offered, thanks @JamBalaya56562.
+- An empty value of a flags option, such as `--exclude-files-attributes`, gave a warning on every run, thanks @JamBalaya56562.
+- The value of a decimal option is now validated, thanks @arpitjain099.
+- Google Cloud Storage reports the Coldline and Archive classes of its objects, so the verification after a backup does not pick files that are costly to read.
+
+# Restore and list
+
+- `--skip-existing-files` keeps the files that already exist in the target and does not download their data, to bring back only what is missing. The old UI has it as a third choice for existing files, thanks @JamBalaya56562.
+- `--list-missing-from-source` lists only the backed up files that are no longer at their path on the machine. The old UI has a check box for it on the restore page, thanks @JamBalaya56562.
+- `--restore-sparse-files` leaves blocks of zeros as holes in the restored file, so a disk image with little data does not take its full size on disk, thanks @JamBalaya56562.
+- `--unfreeze` lets a restore ask for its volumes to be brought back from archive storage and wait until they can be read, checking every `--unfreeze-check-interval`, 15 minutes by default, thanks @JamBalaya56562.
+- `--gpg-decryption-passphrase` gives the passphrase of the private key that GPG decrypts with, so the passphrase of the backup does not have to be the same, thanks @JamBalaya56562.
+- A restore to a new folder cut the paths at the wrong place when the shared folder had a character outside the basic plane, such as an emoji, thanks @pcbeingused33.
+- With `--overwrite` on Windows, a read-only file in the place of a restored symbolic link was kept, thanks @JamBalaya56562.
+- A list of files showed each version with the size of another version, thanks @JamBalaya56562.
+- Listing the files of a large backup is much faster. `find "*"` on a backup of 10,000 files in three versions went from more than 30 seconds to about 3, thanks @JamBalaya56562.
+- The listing of file versions returns the content and metadata hashes, so a client can tell which of the two changed.
+- The recovery tool can restore a backup where the block and file hash algorithms differ, and leaves the parity files out, thanks @JamBalaya56562.
+
+# Recreate, compact and purge
+
+- `purge-broken-files` with `--purge-damaged-volumes` downloads every block volume and purges the files that use a volume that fails the size or hash check and cannot be repaired from a parity file, thanks @JamBalaya56562.
+- A recreate failed with "Recreated database has missing blocks" when a blocklist was only in the block volume of a damaged index file, thanks @JamBalaya56562.
+- A recreate is about twice as fast on a backup with many blocklists, and the text of a timed query is only built when it is logged, thanks @JamBalaya56562.
+- A compact that deletes a volume with many small blocks is faster, thanks @JamBalaya56562.
+- `--repair-force-block-use` had the description of another option, thanks @JamBalaya56562.
+
+# Storage providers
+
+- Box: a folder with more than about 10,000 files could not be listed, thanks @JamBalaya56562.
+- OpenStack: a listing failed when the objects filled the pages exactly, and never ended when a page ended with a folder, thanks @JamBalaya56562.
+- Filejump: a listing stopped at a short page even when there was a next page, thanks @JamBalaya56562.
+- Jottacloud: an upload that waited for a rate limit was sent to an allocation that had expired, thanks @JamBalaya56562.
+- rclone: with an encrypted configuration and no password, rclone waited for a password until the call timed out. It now reports the problem at once, thanks @JamBalaya56562.
+- OAuth: the AuthID is also sent as form data, as some firewalls remove the header, thanks @JamBalaya56562.
+- Drime: each chunk of a multipart upload has its own timeout.
+
+# Server and tools
+
+- `--http-proxy`, `--http-proxy-bypass`, `--http-proxy-username`, `--http-proxy-password` and `--http-proxy-use-default-credentials` set the proxy for the HTTP connections of the server, which a Windows service does not get from the signed in user. `--http-proxy=none` connects directly, thanks @JamBalaya56562.
+- A new endpoint swaps the primary destination of a backup with a secondary one, and another lists the log of a backup together with its entries in the server log, thanks @JamBalaya56562 for the latter.
+- ServerUtil has an `export-log` command that writes a whole log of a backup or of the server to a JSON file, thanks @JamBalaya56562.
+- The Windows service did not apply the password from `reset-password`, thanks @JamBalaya56562.
+- `--portable-mode`, `--server-datafolder` and `--allow-insecure-datafolder` had no effect in the arguments of `preload.json`. The server now warns about a `preload.json` in a shared folder that is no longer read, and names where to move it, thanks @JamBalaya56562.
+- The configure tool reads the settings encryption key from a secret provider with `--secret-provider`, thanks @JamBalaya56562.
+- Listing a UNC path without a share, such as `\\server\`, gave an error each time a backup with a UNC destination was edited, thanks @JamBalaya56562.
+- A client that used the database right after a task was reported finished could get a "database locked" error, thanks @JamBalaya56562.
+- A pause of more than a day ended after a day, thanks @JamBalaya56562.
+- Errors of the scheduler were logged with the ID of the schedule instead of the backup, thanks @JamBalaya56562.
+- An error at the end of a command line backup or restore could be replaced by a cancellation error from the progress output, thanks @JamBalaya56562.
+
+# User interface
+
+The new UI:
+
+- A file in the restore tree can show its versions in a dialog, with the size in each, and which of the content and the metadata changed. A check box shows only the files that are missing from the source, and existing files can be kept in a restore, thanks @JamBalaya56562.
+- When the local database is missing, the restore page asks whether to recreate it or to continue with a direct restore.
+- The Entra restore options and the `.pst` restore destination of Microsoft 365 can be chosen.
+- The status page can stop the running task and remove the waiting ones, or remove a single waiting task, thanks @JamBalaya56562.
+- The server pause schedule is in the settings, thanks @JamBalaya56562.
+- A secondary destination can be swapped with the primary, and removing the last secondary destination is now saved, thanks @JamBalaya56562.
+- "Nextcloud / ownCloud" is a destination that builds the WebDAV URL, and the dialog that browses a destination has a "create folder" button, thanks @JamBalaya56562.
+- A backup report in the log has a button that copies it to the clipboard.
+- Dates and times can be shown in the ISO format, as a setting of the browser, thanks @JamBalaya56562.
+- The time of the last run is labeled "Last completed" instead of "Last successful", as the run may have ended with errors, thanks @JamBalaya56562.
+- The check of the local database is shown as its own phase, and the system info shows the names of the keys instead of numbers, thanks @JamBalaya56562.
+- The range of `--backup-test-percentage` is published by the server, so the value can be checked before it is saved, thanks @JamBalaya56562.
+
+The old UI and the tray icon:
+
+- The old UI can list the versions of a file in the restore tree and pick one, thanks @JamBalaya56562.
+- The old UI has a "Nextcloud / ownCloud" destination that builds the WebDAV URL, and a form for Internxt Drive, thanks @JamBalaya56562.
+- The old UI shows a text for every phase in the status bar, groups the digits of the file counts, and uses an existing local database when asked to for a new backup, thanks @JamBalaya56562.
+- The tray icon exits when an installer asks it to on Windows, so the old version does not keep running after an update, and Ctrl+C in its crash dialog copies the text, thanks @JamBalaya56562.
+- Translated texts use the name of the application, so a build with another name shows that name, and some texts that could not be translated now can. The translations are updated, thanks @JamBalaya56562.
+
 2026-11-20 - 2.4.1.103_canary_2026-11-20
 ==========
 This release is a canary release intended to be used for testing.
