@@ -1,3 +1,157 @@
+2026-12-05 - 2.4.2.0_beta_2026-12-05
+==========
+This release is a Beta release intended to be used for testing to identify any issues before releasing the next stable version.
+
+# About this release
+
+This is a major release with many new features since the stable release 2.4.1.2. This changelog only covers the highlights. The changelogs of the canary releases 2.4.1.100 to 2.4.1.104 have the full list of changes.
+
+A large part of the fixes in this release were contributed by @JamBalaya56562. Thanks also to @menes97, @pcbeingused33 and @arpitjain099.
+
+The local database and the server database are both updated by this release. See "Downgrading" below before going back to 2.4.1.2.
+
+# MCP server for agents
+
+Duplicati now has a Model Context Protocol (MCP) server at `/mcp`, so an AI agent can keep offsite backups of its work and restore when something fails. The agent can list backups, run a backup, follow and stop tasks, browse and search the versions of a backup, and restore files.
+
+The endpoint is off by default, and is turned on in the settings of the UI or with `--webservice-enable-mcp-server`. An agent gets its own access token, separate from the login to the UI. A token has a permission level (Read, Backup or Restore), can be limited to specific backups, and expires. Tokens are created in the settings of the UI, which also shows how to set them up in the common agent tools, or with the `issue-mcp-token`, `list-mcp-tokens` and `revoke-mcp-token` commands of `duplicati-server-util`.
+
+# File system watcher
+
+A backup can now use a watcher that monitors its source folders between runs and records what changes. When the backup runs, it examines only the changed files instead of walking the whole source, which gives much less disk activity for large sources.
+
+The watcher is opt-in for each backup with the advanced option `--use-file-watcher`. The first run after Duplicati starts is a full walk of the sources. The watcher can be turned off for all backups in the settings, or with `--disable-file-watcher` on the server.
+
+# PostgreSQL databases as a source
+
+A backup can now use a PostgreSQL database as its source. Duplicati reads the database with `pg_dump` and stores each table as its own entry, so a restore can pick single tables. A restore can load the whole database, or only the rows of chosen tables with `--postgresql-restore-mode=tables`. The client programs of the server's version must be installed, or found with `--postgresql-client-path`.
+
+The UI can pick PostgreSQL as a source and as a restore destination, and checks the permissions of the role before the backup is saved.
+
+# Full disk backup is open source, and restores to image files
+
+The full disk backup source has moved out of the proprietary part of Duplicati and is now open source under the MIT license.
+
+A full disk backup can now be restored into a disk image file instead of a physical disk, for use with a virtual machine or for mounting. The image is written as a raw image, or as a dynamic VHD or VHDX file, chosen from the file extension or with `--diskimage-restore-image-format`.
+
+# Automatic updates are back
+
+The automatic updater from earlier Duplicati versions has been re-introduced, built for the OS and CPU specific packages. When an update is available, it can be installed from the UI. A small helper verifies the signed package, installs it with the method for the system (MSI, macOS pkg or DMG, deb, rpm, AppImage or zip) and starts the new version.
+
+This is the first version of the new updater, so expect some rough edges. When Duplicati runs as a service with a separate TrayIcon, the service is restarted after the update, but the TrayIcon is not started again for the user.
+
+# New VSS snapshot providers on Windows
+
+The default snapshot provider on Windows is now a new Native provider, which replaces Vanara as the default. It calls the Windows VSS API directly, does not need the VC++ Redistributable to be installed, and works on x86, x64 and Arm64. Hyper-V and MSSQL backups work with the Native provider.
+
+The WMIC provider is replaced by a new WMI provider, as Windows updates remove the `wmic` executable that it relied on. Like WMIC, it creates a crash-consistent snapshot without asking the VSS writers (MSSQL, Hyper-V and others) to flush their data. Jobs saved with `--snapshot-provider=Wmic` use the WMI provider. Use the Native provider for systems that integrate with VSS, and the WMI provider to only back up locked files.
+
+The Vanara and AlphaVSS providers can still be selected with `--snapshot-provider`, but not on Arm64, and they will be removed in a future version.
+
+- `--vss-provider-id=<guid>` chooses a specific VSS provider. Without it, the Microsoft Software Shadow Copy provider is used.
+- `--vss-timeout` sets how long to wait for each VSS operation, for systems with slow or busy VSS writers.
+- VSS is now also used for full disk backups.
+- A backup no longer fails when another program is creating a shadow copy at the same time, and a snapshot that fails to set up no longer blocks later snapshots.
+
+# Control over when backups run
+
+The scheduler has a number of new ways to decide when a backup runs:
+
+- Each backup has an enabled flag. A disabled backup keeps its schedule but does not run on it.
+- A backup can be set to run after another backup, when that one succeeds or always.
+- Once the queue of backups has run empty, the server can shut down or restart the computer, or run a script.
+- "Skip next run" moves the schedule past the next run without disabling the backup.
+- `--pause-schedule` pauses the server in time windows, such as `Mon-Fri 08:00-18:00`, and `--throttle-upload-schedule` and `--throttle-download-schedule` lower the speed limit in time windows.
+- `--run-when-destination-connected` runs a backup when the drive that holds its destination is connected, and `--postpone-until-destination-connected` postpones a scheduled backup while it is not.
+- `--postpone-on-metered-connection` postpones a scheduled backup while the internet connection is metered.
+- `--skip-missed-scheduled-backups`, `--min-time-between-scheduled-runs` and `--run-skipped-on-ac-power` control what happens with runs that were missed, come too close together, or were skipped on battery.
+- `--max-backup-runtime` and `--max-upload-per-run` stop a backup after a given time or uploaded size. The backup is saved as a partial backup, and the next run continues.
+
+# Choosing what is backed up
+
+- A file named `.duplicati-ignore` in a source folder holds rules for what to leave out below that folder, written like a `.gitignore` file. `--exclusion-file-name` sets another name, and an empty value turns the feature off.
+- `--one-file-system` leaves out folders on other file systems below a source folder, such as mounted disks and network shares.
+- `--skip-files-modified-before`, `--skip-files-modified-after` and `--skip-files-smaller-than` leave out files by modification time and size.
+- `--keep-missing-sources` keeps the files of a source folder that is absent, such as a disconnected drive, from the previous version instead of recording them as deleted.
+- `--filter-case-sensitivity` chooses if filters are case-sensitive.
+- `--disable-filetime-check-for` reads the files that match a filter on every backup, for encrypted containers that keep their time stamp and size when changed.
+- GPG volumes can be encrypted to a public key with `--gpg-encryption-recipient`.
+
+# Restore
+
+- A restore can be downloaded in the browser instead of written to a folder. A single file is downloaded as it is, several as a zip file. `--webservice-disable-restore-download` turns this off.
+- `--skip-existing-files` keeps the files that already exist in the target and brings back only what is missing, and `--list-missing-from-source` lists only the backed up files that are no longer on the machine.
+- `--restore-files-modified-after` restores only files modified after a date.
+- `--restore-sparse-files` leaves blocks of zeros as holes in the restored file.
+- `--unfreeze` lets a restore ask for its volumes to be brought back from archive storage and wait until they can be read.
+- A restore of millions of files uses much less memory.
+- A restore now writes a new file as `<name>.duplicati-restoring` and gives it its name once it is complete. A stopped restore no longer leaves an incomplete file under the real name, and the next restore continues with the file it left.
+
+# Microsoft 365
+
+- Entra items can be backed up and restored: organizations, users, groups, administrative units, roles, applications, conditional access, policies and devices. Add `Directory` to `--office365-included-root-types` to include them.
+- A restore can write mails, calendars and contacts to an Outlook `.pst` file.
+
+# Synchronization jobs
+
+- `--sync-snapshot-folders` creates a timestamped folder for each synchronization, and `--sync-keep-snapshots` sets how many to keep. On local folder and SMB destinations, unchanged files are hard-linked to the previous snapshot to save space.
+- `--sync-then-delete` now also deletes the remote folders that are gone from the source.
+- `--sync-keep-modification-time` keeps the modification times of the local files on destinations that support it.
+- Remote sources and several sources now work, and the UI can restore from a synchronization job.
+
+# Monitoring and reports
+
+- A new report module writes the result of each run as Prometheus metrics, to a file for the textfile collector with `--prometheus-textfile`, or to a Pushgateway with `--prometheus-pushgateway-url`.
+- The server and the agent can send their log to syslog with `--log-syslog`.
+- `--send-mail-body-html` sends the mail report body as HTML, and `--send-http-headers` adds headers to HTTP reports.
+- A system status endpoint reports CPU and memory usage, transfer rates and the paths being read, which the UI shows on its status page.
+
+# Storage providers
+
+- Internxt Drive is a new destination, and the UI has a "Nextcloud / ownCloud" destination that builds the WebDAV URL.
+- S3: `--s3-server-side-encryption` requests server-side encryption with `AES256` or `aws:kms`.
+- FTP: `--ftp-tls-implementation` supports FTPS servers that require TLS session resumption, such as vsftpd and FileZilla Server.
+- Google Drive: `--googledrive-use-trash` moves deleted files to the trash.
+- Google Cloud Storage reports the Coldline and Archive classes, so the verification after a backup does not pick files that are costly to read.
+- An upload that stops moving is now cancelled by the read-write timeout in nearly all destinations, instead of hanging.
+- The Movistar Cloud backend is removed, as it has not worked since the service required multi-factor authentication.
+
+# Retention, repair and performance
+
+- `--retention-policy-minimum-versions` always keeps at least the given number of versions, and `--retention-policy-delete-partials` lets the retention policy delete partial backups.
+- `purge-broken-files` with `--purge-damaged-volumes` checks every block volume and purges the files that use a damaged volume that cannot be repaired.
+- `--auto-recreate-missing-db` recreates a missing local database before a backup, as after importing a configuration.
+- Backups are faster with many small files and with large databases, listing the files of a large backup is about ten times faster, and a recreate is about twice as fast on a backup with many blocklists.
+
+# Server and platforms
+
+- `--http-proxy` and the related options set the proxy for the HTTP connections of the server, which a Windows service does not get from the signed in user.
+- Duplicati is now available as a QNAP package, with the shares shown in the source picker.
+- The Windows installer can start Duplicati at logon for the current user only.
+- Ctrl+C now stops a running command line operation cleanly. A second press aborts it.
+- `duplicati-server-util` has new `update-backup` and `export-log` commands.
+- The old UI no longer uses jQuery and is updated to AngularJS 1.8.3.
+
+# Changed behavior
+
+- An unknown option typed on the command line, such as a misspelled one, now stops the command with an error instead of a warning. Options from a parameters file, and jobs run from the UI, still only warn.
+- Change tracking and the check for duplicate paths are now always case-sensitive. Filters still follow the operating system unless `--filter-case-sensitivity` is set.
+- When a file is chosen as a source, its folder is recorded as well. The folder is the root of such a backup when it is listed for a restore.
+- A restore is placed before the backups that wait in the queue, and stopping a task that waits in the queue now removes it.
+- The masked passwords of a destination are no longer filled in when the host of the destination is changed, so the credentials are not sent to another machine. Type the passwords again to test or save such a change.
+- Saving a job through the API now keeps each field that the request leaves out, where it cleared them before.
+- The scheduler options are no longer listed for the command line, where they had no effect.
+- S3: uploads to servers other than Amazon S3 are now sent as plain signed uploads, as many S3 compatible servers reject chunked uploads. `--s3-disable-chunk-encoding=false` keeps the chunked uploads.
+- GPG on Windows: the passphrase was given to GPG with a CR at the end, so the volumes could not be decrypted on other systems. It is now given without the CR, and existing backups are still read.
+
+# Downgrading
+
+This release updates the local database from version 22 to version 23 and the server database from version 12 to version 14. Version 2.4.1.2 cannot open the newer databases.
+
+To go back to 2.4.1.2, downgrade the databases with the `downgrade` command of `duplicati-database-tool` from this release before installing the older version, with `--local-version=22` and `--server-version=12`.
+
+The upgrade and downgrade scripts are now also stored in the databases themselves, so from this release on, the database tool can downgrade a database that was written by a newer version.
+
 2026-12-05 - 2.4.1.104_canary_2026-12-05
 ==========
 This release is a canary release intended to be used for testing.
