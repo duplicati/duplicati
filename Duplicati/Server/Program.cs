@@ -940,6 +940,165 @@ namespace Duplicati.Server
             }
 
             EmitPreloadLegacyLocationWarning(connection, applicationSettings.DataFolder, PreloadSettingsLoader.GetIgnoredLegacyPreloadFiles(), checkNewVersion);
+
+            EmitOtherDataFolderWarning(
+                connection,
+                connection.Backups.Length > 0,
+                () => FindOtherDataFolders(applicationSettings.DataFolder, GetDataFolderCandidates(), HasServerDatabase),
+                checkNewVersion);
+        }
+
+        /// <summary>
+        /// The notification action for a server without backups when another data folder has a server database
+        /// </summary>
+        public const string NOTIFICATION_OTHER_DATA_FOLDER = "config:issue:other-data-folder";
+
+        /// <summary>
+        /// The guide to moving the configuration between a user and the Windows service
+        /// </summary>
+        private const string MIGRATE_BETWEEN_USER_AND_SERVICE_URL = "https://docs.duplicati.com/platform-specific-guides/using-duplicati-with-windows/migrating-between-user-and-windows-service";
+
+        /// <summary>
+        /// Warns when the server has no backups and another data folder has a server database, as happens after
+        /// switching between running as a user and as the Windows service, or to another user: each keeps its
+        /// configuration in a folder of its own, so the backups seem to be gone (#7664). The warning is removed once
+        /// the server has a backup.
+        /// </summary>
+        /// <param name="connection">The connection</param>
+        /// <param name="hasBackups"><c>true</c> if the server has a backup</param>
+        /// <param name="findOtherFolders">Gives the other data folders that have a server database; only called when the warning can be shown</param>
+        /// <param name="emit"><c>true</c> to show the warning; like the other configuration warnings, it is shown once for each version, and on the first start with a new server database</param>
+        public static void EmitOtherDataFolderWarning(Connection connection, bool hasBackups, Func<IReadOnlyList<string>> findOtherFolders, bool emit)
+        {
+            if (hasBackups)
+            {
+                foreach (var n in connection.GetNotifications().Where(x => x.Action == NOTIFICATION_OTHER_DATA_FOLDER).ToList())
+                    connection.DismissNotification(n.ID);
+                return;
+            }
+
+            if (!emit)
+                return;
+
+            IReadOnlyList<string> others;
+            try
+            {
+                others = findOtherFolders();
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "OtherDataFolderCheckFailed", ex, "Failed to look for the data folders of other users or of the service");
+                return;
+            }
+
+            if (others.Count == 0)
+                return;
+
+            connection.RegisterNotification(
+                Serialization.NotificationType.Warning,
+                "Backups may be in another data folder",
+                $"This server has no backups, but there is a Duplicati configuration in {string.Join(", ", others)}. " +
+                "Duplicati keeps its configuration in a different folder when it runs as the Windows service than when it runs as a user, " +
+                "so after switching between the two, or to another user, the backups configured before are not shown. " +
+                $"To move them, see {MIGRATE_BETWEEN_USER_AND_SERVICE_URL}",
+                null,
+                null,
+                NOTIFICATION_OTHER_DATA_FOLDER,
+                null,
+                "OtherDataFolder",
+                null,
+                (self, all) => all.FirstOrDefault(x => x.Action == NOTIFICATION_OTHER_DATA_FOLDER) ?? self
+            );
+        }
+
+        /// <summary>
+        /// Finds the data folders, other than the one in use, that have a server database
+        /// </summary>
+        /// <param name="dataFolder">The data folder in use</param>
+        /// <param name="candidates">The folders to look in, and whether a folder that exists but cannot be read counts;
+        /// the folder of the service is locked down, so a user can see that it exists but not what is in it</param>
+        /// <param name="hasServerDatabase">Tells whether a folder has a server database: <c>true</c> or <c>false</c>, or <c>null</c> if it exists and cannot be read</param>
+        /// <returns>The folders found</returns>
+        public static IReadOnlyList<string> FindOtherDataFolders(string dataFolder, IEnumerable<(string Folder, bool CountUnreadable)> candidates, Func<string, bool?> hasServerDatabase)
+        {
+            var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+            var own = Util.AppendDirSeparator(System.IO.Path.GetFullPath(dataFolder));
+
+            return candidates
+                .Where(x => !comparer.Equals(Util.AppendDirSeparator(System.IO.Path.GetFullPath(x.Folder)), own))
+                .Where(x => hasServerDatabase(x.Folder) switch
+                {
+                    true => true,
+                    null => x.CountUnreadable,
+                    _ => false
+                })
+                .Select(x => x.Folder)
+                .Distinct(comparer)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Tells whether a folder has a server database
+        /// </summary>
+        /// <param name="folder">The folder</param>
+        /// <returns><c>true</c> or <c>false</c>, or <c>null</c> if the folder exists and cannot be read</returns>
+        public static bool? HasServerDatabase(string folder)
+        {
+            if (!System.IO.Directory.Exists(folder))
+                return false;
+
+            try
+            {
+                return System.IO.Directory.EnumerateFiles(folder, DataFolderManager.SERVER_DATABASE_FILENAME).Any();
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return null;
+            }
+            catch (System.IO.IOException)
+            {
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Gives the folders where Duplicati keeps its configuration on Windows when it runs as the service, and when
+        /// it runs as each user; there are none on other operating systems
+        /// </summary>
+        /// <returns>The folders, and whether a folder that exists but cannot be read counts</returns>
+        private static IReadOnlyList<(string Folder, bool CountUnreadable)> GetDataFolderCandidates()
+        {
+            var result = new List<(string Folder, bool CountUnreadable)>();
+            if (!OperatingSystem.IsWindows())
+                return result;
+
+            // The service uses the shared application data folder, which is locked down to SYSTEM and Administrators
+            result.Add((System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), AutoUpdateSettings.AppName), true));
+
+            // The public documents folder is in the folder of the user profiles, also for the service
+            var profiles = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.CommonDocuments)));
+            if (string.IsNullOrWhiteSpace(profiles))
+                return result;
+
+            IEnumerable<string> users;
+            try
+            {
+                users = System.IO.Directory.EnumerateDirectories(profiles).ToList();
+            }
+            catch
+            {
+                return result;
+            }
+
+            // A user uses %LOCALAPPDATA%, and older versions used %APPDATA%; the profile of another user
+            // usually cannot be read, and is then left out rather than reported
+            foreach (var user in users)
+            {
+                result.Add((System.IO.Path.Combine(user, "AppData", "Local", AutoUpdateSettings.AppName), false));
+                result.Add((System.IO.Path.Combine(user, "AppData", "Roaming", AutoUpdateSettings.AppName), false));
+            }
+
+            return result;
         }
 
         /// <summary>
