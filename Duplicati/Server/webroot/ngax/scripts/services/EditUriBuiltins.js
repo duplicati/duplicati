@@ -160,11 +160,6 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
                 }, AppUtils.connectionError);
             });
         };
-        
-        // The loader runs after the parser when an existing destination is opened, so keep the client it read
-        if (scope.s3_client == null)
-            scope.s3_client = s3_client_options[0];
-        scope.s3_client_options = s3_client_options;
     };
 	
 	EditUriBackendConfig.loaders['storj'] = function (scope) {
@@ -398,16 +393,6 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         scope.HideFolderBrowser = (scope.Path || '') != '';
     };
 
-    var s3_client_options = [{
-        "name": "aws",
-        "label": "Amazon AWS SDK"
-    },
-        {
-            "name" : "minio",
-            "label": "Minio SDK"
-        }
-    ];
-
     EditUriBackendConfig.parsers['s3'] = function (scope, module, server, port, path, options) {
         if (options['--aws-access-key-id'])
             scope.Username = options['--aws-access-key-id'];
@@ -426,24 +411,12 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         scope.s3_server = scope.s3_server_custom = options['--s3-server-name'];
         scope.s3_region = scope.s3_region_custom = options['--s3-location-constraint'];
 
-        scope.s3_client_options = [{
-            "name": "aws",
-            "label": "Amazon AWS SDK"
-        },
-            {
-                "name" : "minio",
-                "label": "Minio SDK"
-            }
-        ];
-
-        if ('--s3-client' in options) {
-            var index = s3_client_options.map(function(e) {return e.name}).indexOf(options['--s3-client']);
-            scope.s3_client = scope.s3_client_options[index];
-        } else {
-            scope.s3_client = scope.s3_client_options[0];
-        }
-        
         scope.s3_storageclass = scope.s3_storageclass_custom = options['--s3-storage-class'];
+
+        // There is only the AWS client, so a saved --s3-client is left out when the destination is saved again.
+        // The Minio client listed with the v2 API, which the server keeps for --s3-client=minio, so keep that too
+        if ((options['--s3-client'] || '').toLowerCase() == 'minio' && !('--s3-list-api-version' in options) && !('--list-api-version' in options))
+            options['--s3-list-api-version'] = 'v2';
 
         var nukeopts = ['--aws-access-key-id', '--aws-secret-access-key', '--aws_access_key_id', '--aws_secret_access_key', '--s3-use-rrs', '--s3-server-name', '--s3-location-constraint', '--s3-storage-class', '--s3-client'];
         for (var x in nukeopts)
@@ -676,8 +649,6 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         else if (scope.s3_storageclass_custom != null)
             opts['s3-storage-class'] = scope.s3_storageclass_custom;
 
-        opts['s3-client'] = scope.s3_client.name;
-        
         EditUriBackendConfig.merge_in_advanced_options(scope, opts, true);
 
         var url = AppUtils.format('{0}://{1}/{2}{3}',
