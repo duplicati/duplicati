@@ -32,7 +32,8 @@ namespace Duplicati.Library.Interface;
 /// The bounds are written the way a value of the option is written, with the invariant culture,
 /// so they are in the unit of the option itself. The range only describes a value that is set:
 /// an empty value is not checked against it, and makes the option use its default.
-/// It describes the check the option already makes when it is read, and adds no check of its own.
+/// It describes the check the option already makes when it is read, and adds no check of its own:
+/// depending on the option, a value outside the range is either rejected or read as the nearest bound.
 /// </remarks>
 /// <param name="Minimum">The smallest value accepted, or null if there is no lower bound</param>
 /// <param name="Maximum">The largest value accepted, or null if there is no upper bound</param>
