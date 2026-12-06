@@ -1380,6 +1380,77 @@ public class SyncHandlerTests : BasicSetupHelper
         Assert.AreEqual(1, second.FilesUploaded);
         Assert.AreEqual("upper", File.ReadAllText(Path.Combine(localTarget, "Docs", "a.txt")));
     }
+
+    /// <summary>
+    /// Folder names with characters outside the BMP (an emoji is two UTF-16 units) went
+    /// wrong twice: the destination URL encoded each half on its own, so "📁📁" was made
+    /// as four U+FFFD on a file destination, and the inventory cut such a folder off one
+    /// character too late, so "📁/sub" was listed as "ub" and "📁📁/a/deep.txt" as a file
+    /// of "📁📁". Under UseLocalState with deletes on, the inventory decides what the
+    /// destination holds that the source does not, so those answers made a run delete
+    /// what was not there. Two runs sync such folders end to end: the names on the
+    /// destination are kept, and the second run uploads only the new files and deletes
+    /// nothing.
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestSyncUseLocalStateKeepsFoldersWithCharactersOutsideTheBmpAsync()
+    {
+        var dataFolder = Path.Combine(BASEFOLDER, "sync_data_emoji");
+        if (Directory.Exists(dataFolder)) Directory.Delete(dataFolder, true);
+        Directory.CreateDirectory(Path.Combine(dataFolder, "📁", "sub"));
+        Directory.CreateDirectory(Path.Combine(dataFolder, "📁📁", "a"));
+        File.WriteAllText(Path.Combine(dataFolder, "📁", "top.txt"), "top");
+        File.WriteAllText(Path.Combine(dataFolder, "📁", "sub", "x.txt"), "x");
+        File.WriteAllText(Path.Combine(dataFolder, "📁📁", "a", "deep.txt"), "deep");
+
+        // The fixture's destination and sync database are shared by every test and kept
+        // between runs; this test reads the inventory, so it gets its own.
+        var localTarget = Path.Combine(BASEFOLDER, "sync_target_emoji");
+        if (Directory.Exists(localTarget)) Directory.Delete(localTarget, true);
+        Directory.CreateDirectory(localTarget);
+        var localBackendUrl = "file://" + localTarget.Replace("\\", "/");
+
+        var opts = new Dictionary<string, string>
+        {
+            ["no-encryption"] = "true",
+            ["snapshot-policy"] = "off",
+            ["sync-remote-state"] = "UseLocalState",
+            ["sync-then-delete"] = "true",
+            ["dbpath"] = Path.Combine(BASEFOLDER, $"sync-emoji-{Guid.NewGuid():N}.sqlite"),
+        };
+
+        ISyncResults first;
+        using (var c = new Controller(localBackendUrl, opts, null))
+        {
+            first = await c.SyncAsync(new[] { dataFolder }, null);
+        }
+        Assert.IsEmpty(first.Warnings, $"The first run warned: {string.Join(" | ", first.Warnings)}");
+        CollectionAssert.AreEquivalent(new[] { "📁", "📁📁" }, Directory.GetDirectories(localTarget).Select(Path.GetFileName));
+        Assert.AreEqual("top", File.ReadAllText(Path.Combine(localTarget, "📁", "top.txt")));
+        Assert.AreEqual("x", File.ReadAllText(Path.Combine(localTarget, "📁", "sub", "x.txt")));
+        Assert.AreEqual("deep", File.ReadAllText(Path.Combine(localTarget, "📁📁", "a", "deep.txt")));
+
+        // New files next to the existing ones, in an existing and in a new sub-folder
+        File.WriteAllText(Path.Combine(dataFolder, "📁", "sub", "y.txt"), "y");
+        Directory.CreateDirectory(Path.Combine(dataFolder, "📁📁", "b"));
+        File.WriteAllText(Path.Combine(dataFolder, "📁📁", "b", "z.txt"), "z");
+
+        ISyncResults second;
+        using (var c = new Controller(localBackendUrl, opts, null))
+        {
+            second = await c.SyncAsync(new[] { dataFolder }, null);
+        }
+        Assert.IsEmpty(second.Warnings, $"The second run warned: {string.Join(" | ", second.Warnings)}");
+        Assert.AreEqual(2, second.FilesUploaded, "Only the two new files should be uploaded.");
+        Assert.AreEqual(3, second.UnchangedFiles, "The three files of the first run should be unchanged.");
+        Assert.AreEqual(0, second.FilesDeleted, "No file was removed from the source.");
+        Assert.AreEqual(0, second.FoldersDeleted, "No folder was removed from the source.");
+        Assert.AreEqual("y", File.ReadAllText(Path.Combine(localTarget, "📁", "sub", "y.txt")));
+        Assert.AreEqual("z", File.ReadAllText(Path.Combine(localTarget, "📁📁", "b", "z.txt")));
+        Assert.AreEqual("deep", File.ReadAllText(Path.Combine(localTarget, "📁📁", "a", "deep.txt")));
+        CollectionAssert.AreEquivalent(new[] { "📁", "📁📁" }, Directory.GetDirectories(localTarget).Select(Path.GetFileName));
+    }
 }
 
 /// <summary>
