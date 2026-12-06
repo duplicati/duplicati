@@ -1536,6 +1536,26 @@ namespace Duplicati.Library.Main
         }
 
         /// <summary>
+        /// Tells if an option is given with a value that changes anything: a boolean that is
+        /// on, or any other value that is not empty and not the default
+        /// </summary>
+        /// <param name="supportedOptions">The supported options, by name</param>
+        /// <param name="options">The options that are given</param>
+        /// <param name="name">The name of the option</param>
+        /// <returns><c>true</c> if the option is in effect</returns>
+        private static bool IsOptionInEffect(IReadOnlyDictionary<string, ICommandLineArgument> supportedOptions, IReadOnlyDictionary<string, string> options, string name)
+        {
+            if (!options.TryGetValue(name, out var value))
+                return false;
+
+            supportedOptions.TryGetValue(name, out var argument);
+            if (argument?.Type == CommandLineArgument.ArgumentType.Boolean)
+                return Library.Utility.Utility.ParseBool(value, true);
+
+            return !string.IsNullOrWhiteSpace(value) && value != argument?.DefaultValue;
+        }
+
+        /// <summary>
         /// This function will examine all options passed on the commandline, and test for unsupported or deprecated values.
         /// Any errors will be logged into the statistics module.
         /// </summary>
@@ -1803,6 +1823,11 @@ namespace Duplicati.Library.Main
                         Logging.Log.WriteWarningMessage(LOGTAG, "OptionValidationError", null, validationMessage);
                 }
             }
+
+            // Some options do nothing unless another option is set as well
+            foreach (var (option, needed) in Options.OptionsThatNeedAnother)
+                if (IsOptionInEffect(supportedOptions, ropts, option) && !IsOptionInEffect(supportedOptions, ropts, needed))
+                    Logging.Log.WriteWarningMessage(LOGTAG, "OptionNeedsAnother", null, Strings.Controller.OptionNeedsAnotherWarning(option, needed));
 
             var scheme = Library.Utility.Utility.GuessScheme(m_backendUrl);
             if (backendCommands == null && !string.Equals(m_backendUrl, "dummy://", StringComparison.OrdinalIgnoreCase))
