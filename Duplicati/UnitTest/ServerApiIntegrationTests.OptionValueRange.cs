@@ -56,15 +56,55 @@ public partial class ServerApiIntegrationTests
             Assert.That(option.GetProperty("Type").GetString(), Is.EqualTo("Decimal"));
             Assert.That(option.GetProperty("DefaultValue").GetString(), Is.EqualTo("0.1"));
 
-            // No other option, of the server or of a module, gets a range
-            var others = AllOptions(systemInfo)
-                .Where(x => x.GetProperty("Name").GetString() != "backup-test-percentage")
-                .Where(x => x.TryGetProperty("ValueRange", out _))
-                .Select(x => x.GetProperty("Name").GetString())
-                .ToArray();
-            Assert.That(others, Is.Empty, "Options other than backup-test-percentage got a ValueRange");
         }).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The options whose accessor checks or clamps the value against fixed bounds publish
+    /// those bounds, an option with only a smallest value publishes no largest one, and no
+    /// other option of the server or of a module gets a range
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task TheSystemInfoGivesTheRangesOfTheOptionsWithFixedBounds_Async()
+    {
+        var expected = new Dictionary<string, (string Minimum, string? Maximum)>
+        {
+            ["backup-test-percentage"] = ("0", "100"),
+            ["cpu-intensity"] = ("1", "10"),
+            ["restore-cache-evict"] = ("0", "100"),
+            ["restore-test-sample-percent"] = ("0", "100"),
+            ["keep-versions"] = ("0", null),
+            ["retention-policy-minimum-versions"] = ("0", null),
+            ["number-of-retries"] = ("0", null),
+            ["backup-test-samples"] = ("0", null),
+            ["concurrency-block-hashers"] = ("1", null),
+            ["concurrency-compressors"] = ("1", null),
+            ["concurrency-fileprocessors"] = ("1", null),
+            ["sync-keep-snapshots"] = ("0", null),
+        };
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var systemInfo = await httpClient.GetFromJsonAsync<JsonElement>("/api/v1/systeminfo", JsonOptions).ConfigureAwait(false);
+
+            var ranges = AllOptions(systemInfo)
+                .Where(x => x.TryGetProperty("ValueRange", out _))
+                .GroupBy(x => x.GetProperty("Name").GetString()!)
+                .ToDictionary(
+                    x => x.Key,
+                    x => x.Select(o => ReadRange(o.GetProperty("ValueRange"))).Distinct().Single());
+
+            Assert.That(ranges, Is.EquivalentTo(expected));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Reads a published range; a bound that is left out is null
+    /// </summary>
+    private static (string Minimum, string? Maximum) ReadRange(JsonElement range)
+        => (range.GetProperty("Minimum").GetString()!,
+            range.TryGetProperty("Maximum", out var maximum) ? maximum.GetString() : null);
 
     /// <summary>
     /// Returns the options of the server and of every module in the system information
