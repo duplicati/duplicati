@@ -274,20 +274,22 @@ public class SchedulerPostponeUntilDestinationConnectedTests
         {
             scheduler.Reschedule();
             WaitFor(() => destinations.Checks(DriveE) > 0 && destinations.Checks(DriveF) > 0, "both runs should be postponed");
-
-            var edited = (Backup)(_connection.GetBackup(disabled.ID) ?? throw new Exception("Backup not found"));
-            edited.Enabled = false;
-            // Passing the schedule keeps it, as saving a backup without one removes its schedule
-            _connection.AddOrUpdateBackupAndSchedule(edited, disabledSchedule);
-
-            destinations.Connected = true;
-            scheduler.Reschedule();
-            WaitFor(() => !queue.Added.IsEmpty, "the other postponed run should start");
         }
         finally
         {
             scheduler.Terminate(true);
         }
+        Assert.That(queue.Added, Is.Empty, "nothing runs while the destinations are not connected");
+
+        // The scheduler thread has stopped, so it cannot read the backup as enabled just before it is
+        // disabled and then find the destination connected
+        var edited = (Backup)(_connection.GetBackup(disabled.ID) ?? throw new Exception("Backup not found"));
+        edited.Enabled = false;
+        // Passing the schedule keeps it, as saving a backup without one removes its schedule
+        _connection.AddOrUpdateBackupAndSchedule(edited, disabledSchedule);
+
+        destinations.Connected = true;
+        scheduler.QueueRunsPostponedUntilConnected();
 
         Assert.That(queue.AddedIds, Is.EqualTo(new[] { sentinel.ID }), "a backup disabled while it waited does not run");
     }
