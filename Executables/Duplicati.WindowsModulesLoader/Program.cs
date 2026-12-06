@@ -32,28 +32,6 @@ public static class Program
 
         try
         {
-            Console.WriteLine("Create AlphaVSS snapshot reflected");
-            using var _ = Library.Snapshots.Windows.WindowsShimLoader.GetSnapshotProvider(Library.Snapshots.WindowsSnapshotProvider.AlphaVSS, TimeSpan.Zero, Guid.Empty);
-            Console.WriteLine("Created AlphaVSS snapshot reflected");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to create AlphaVSS snapshot reflected: {ex}");
-        }
-
-        try
-        {
-            Console.WriteLine("Create vanara snapshot reflected");
-            using var _ = Library.Snapshots.Windows.WindowsShimLoader.GetSnapshotProvider(Library.Snapshots.WindowsSnapshotProvider.Vanara, TimeSpan.Zero, Guid.Empty);
-            Console.WriteLine("Created vanara snapshot reflected");
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Failed to create vanara snapshot reflected: {ex}");
-        }
-
-        try
-        {
             Console.WriteLine("Create WMI snapshot reflected");
             using var _ = Library.Snapshots.Windows.WindowsShimLoader.GetSnapshotProvider(Library.Snapshots.WindowsSnapshotProvider.Wmi, TimeSpan.Zero, Guid.Empty);
             Console.WriteLine("Created WMI snapshot reflected");
