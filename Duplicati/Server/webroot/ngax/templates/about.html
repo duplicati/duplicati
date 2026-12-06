@@ -31,6 +31,11 @@
                 Update <a href ng-click="doShowUpdateChangelog()">{{state.updatedVersion}}</a> is available. <a href="{{state.updateDownloadLink}}">Download now</a>
             </div>
 
+            <a ng-show="updateInstall.canInstall()" href ng-click="updateInstall.install()" translate>Install update now</a>
+            <div ng-show="state.updatedVersion != null &amp;&amp; state.updaterState == 'Waiting' &amp;&amp; !updateInstall.installSupported() &amp;&amp; updateInstall.unsupportedReason()" translate translate-params-reason="updateInstall.unsupportedReason()">The update cannot be installed automatically: {{reason}}</div>
+            <div ng-show="updateInstall.installing() &amp;&amp; state.updaterState != 'Downloading'">{{updateInstall.stateLabel()}}</div>
+            <a ng-show="updateInstall.canCancel()" href ng-click="updateInstall.cancel()" translate>Cancel update</a>
+
             <a ng-show="state.updaterState == 'Waiting'" href ng-click="doCheckForUpdates()" translate>Check for updates now</a>
             <div ng-show="state.updaterState == 'Checking'"  translate>Checking for updates …</div>
             <div class="error-color" ng-show="updateCheckResult() == 'error'" translate translate-params-error="state.updateCheckError">Could not check for updates: {{error}}</div>
