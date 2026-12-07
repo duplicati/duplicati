@@ -1085,8 +1085,22 @@ namespace Duplicati.UnitTest
                 "sys.stdin.read()");
             psi.ArgumentList.Add(lockPath);
 
-            var process = System.Diagnostics.Process.Start(psi)
-                ?? throw new InvalidOperationException("Failed to start python3 lock helper");
+            System.Diagnostics.Process? process;
+            try
+            {
+                process = System.Diagnostics.Process.Start(psi);
+            }
+            catch (System.ComponentModel.Win32Exception ex)
+            {
+                Assert.Ignore($"python3 lock helper could not be started: {ex.Message}");
+                throw;
+            }
+
+            if (process == null)
+            {
+                Assert.Ignore("python3 lock helper could not be started");
+                throw new InvalidOperationException("python3 lock helper could not be started");
+            }
 
             var readyTask = process.StandardOutput.ReadLineAsync();
             if (!readyTask.Wait(TimeSpan.FromSeconds(10)) || readyTask.Result != "LOCKED")
