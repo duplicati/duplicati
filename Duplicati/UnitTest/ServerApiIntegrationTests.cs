@@ -3033,7 +3033,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         return new Uri(normalized).AbsoluteUri;
     }
 
-    private async Task<string> CreateBackupAsync(HttpClient httpClient, string passphrase, string? backupName = null, string? targetFolder = null, IEnumerable<BackupAndScheduleInputDto.SettingInputDto>? extraSettings = null, Dictionary<string, string>? metadata = null)
+    private async Task<string> CreateBackupAsync(HttpClient httpClient, string passphrase, string? backupName = null, string? targetFolder = null, IEnumerable<BackupAndScheduleInputDto.SettingInputDto>? extraSettings = null, Dictionary<string, string>? metadata = null, string[]? sources = null)
     {
         var backupTarget = targetFolder ?? this.TARGETFOLDER;
         Directory.CreateDirectory(backupTarget);
@@ -3056,7 +3056,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 Name = backupName ?? $"API integration backup {Guid.NewGuid():N}",
                 Description = "Integration test backup",
                 TargetURL = BuildFileBackendUrl(backupTarget),
-                Sources = new[] { this.DATAFOLDER },
+                Sources = sources ?? new[] { this.DATAFOLDER },
                 Settings = settings,
                 Filters = Array.Empty<BackupAndScheduleInputDto.FilterInputDto>(),
                 Metadata = metadata ?? new Dictionary<string, string>()

@@ -195,8 +195,9 @@ public interface IController : IDisposable
     /// <param name="offset">The offset to start listing from</param>
     /// <param name="limit">The maximum number of entries to list</param>
     /// <param name="extendedData">Whether to include extended data</param>
+    /// <param name="pageRoots">Whether a listing without a folder applies the offset and limit to the roots as well; without it, all the roots are returned</param>
     /// <returns>The folder contents results</returns>
-    Task<IListFolderResults> ListFolderAsync(string[]? folders, long offset, long limit, bool extendedData);
+    Task<IListFolderResults> ListFolderAsync(string[]? folders, long offset, long limit, bool extendedData, bool pageRoots = false);
 
     /// <summary>
     /// Lists remote files in the backend

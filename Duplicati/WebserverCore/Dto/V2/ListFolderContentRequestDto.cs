@@ -44,4 +44,11 @@ public sealed record ListFolderContentRequestDto : PaginatedRequest
     /// </summary>
     public bool? ReturnExtended { get; init; }
 
+    /// <summary>
+    /// If true and no path is given, the root list is split into pages by <see cref="PaginatedRequest.PageSize"/>
+    /// and <see cref="PaginatedRequest.Page"/> as well. Without it, all the roots come on one page, as before.
+    /// Servers that support this report the API extension "v2:backup:list-folder-root-paging"
+    /// </summary>
+    public bool? PageRoots { get; init; }
+
 }

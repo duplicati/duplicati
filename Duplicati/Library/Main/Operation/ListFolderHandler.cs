@@ -21,6 +21,8 @@
 
 #nullable enable
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Common.IO;
@@ -42,8 +44,9 @@ internal static class ListFolderHandler
     /// <param name="offset">The offset to start listing from</param>
     /// <param name="limit">The maximum number of entries to list</param>
     /// <param name="extendedData">Whether to include extended data</param>
+    /// <param name="pageRoots">Whether the offset and limit apply to the roots when no folder is given; without it, all the roots are returned</param>
     /// <returns>A task representing the asynchronous operation</returns>
-    public static async Task RunAsync(Options options, ListFolderResults result, string[] folders, long offset, long limit, bool extendedData)
+    public static async Task RunAsync(Options options, ListFolderResults result, string[] folders, long offset, long limit, bool extendedData, bool pageRoots = false)
     {
         if (!System.IO.File.Exists(options.Dbpath) || options.NoLocalDb)
             throw new UserInformationException("No local database found, this operation requires a local database", "NoLocalDatabase");
@@ -75,7 +78,9 @@ internal static class ListFolderHandler
                 .GetMinimalUniquePrefixEntriesAsync(filesetIds[0], result.TaskControl.ProgressToken)
                 .ToListAsync(cancellationToken: result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
-            result.Entries = new PaginatedResults<IListFolderEntry>(0, rootFolders.Count, 1, rootFolders.Count, rootFolders);
+            result.Entries = pageRoots && limit > 0
+                ? GetPage(rootFolders, offset, limit)
+                : new PaginatedResults<IListFolderEntry>(0, rootFolders.Count, 1, rootFolders.Count, rootFolders);
         }
         else
         {
@@ -108,5 +113,23 @@ internal static class ListFolderHandler
             }
             result.Entries = new PaginatedResults<IListFolderEntry>(result.Entries.Page, result.Entries.PageSize, result.Entries.TotalPages, result.Entries.TotalCount, coreentries);
         }
+    }
+
+    /// <summary>
+    /// Takes one page of the roots. The roots are in the order of their full paths, so the pages of
+    /// one version follow each other without gaps or repeats. A page past the end is empty.
+    /// The roots are still all found first, as a root is only known once the entries below it are passed
+    /// </summary>
+    /// <param name="roots">All the roots, in order</param>
+    /// <param name="offset">The number of roots to skip</param>
+    /// <param name="limit">The number of roots on a page, larger than zero</param>
+    /// <returns>The page of roots</returns>
+    internal static PaginatedResults<IListFolderEntry> GetPage(IReadOnlyList<IListFolderEntry> roots, long offset, long limit)
+    {
+        offset = Math.Max(offset, 0);
+        var pageSize = (int)Math.Min(limit, int.MaxValue);
+        var items = roots.Skip((int)Math.Min(offset, int.MaxValue)).Take(pageSize).ToList();
+        var totalPages = (int)((roots.Count + limit - 1) / limit);
+        return new PaginatedResults<IListFolderEntry>((int)Math.Min(offset / limit, int.MaxValue), pageSize, totalPages, roots.Count, items);
     }
 }

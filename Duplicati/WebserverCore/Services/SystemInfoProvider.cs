@@ -132,6 +132,13 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string RemoveWaitingTaskExtension = "v1:task:remove-waiting";
 
     /// <summary>
+    /// The API extension that signals "POST /api/v2/backup/list-folder" with no path and "PageRoots: true"
+    /// splits the root list into pages by "PageSize" and "Page", like the contents of a folder. Without
+    /// "PageRoots", or with a "PageSize" of 0, all the roots come on one page as before
+    /// </summary>
+    public const string ListFolderRootPagingExtension = "v2:backup:list-folder-root-paging";
+
+    /// <summary>
     /// The API extensions that are available
     /// </summary>
     public static readonly string[] SupportedAPIExtensions = [
@@ -170,6 +177,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         ExportGlobalSettingsExtension,
         FileVersionsExtension,
         CombinedLogExtension,
+        ListFolderRootPagingExtension,
         BackupRunAfterExtension,
         QueueCompletionActionExtension,
         SkipNextRunExtension,
