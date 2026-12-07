@@ -107,6 +107,7 @@ public class AppNameInStringsTests
 
     [TestCase("Duplicati.Library.Backend.AzureBlob", 1)]
     [TestCase("Duplicati.Library.Backend.FTP", 1)]
+    [TestCase("Duplicati.Library.Backend.GoogleServices", 1)]
     [TestCase("Duplicati.Library.Backend.Internxt", 1)]
     [TestCase("Duplicati.Library.Backend.Rclone", 1)]
     [TestCase("Duplicati.Library.Backend.S3", 3)]
@@ -163,6 +164,64 @@ public class AppNameInStringsTests
         Assert.That(strings.Count(x => x.Value.Contains(Name)), Is.GreaterThanOrEqualTo(30));
         // An interpolated string writes the placeholder with doubled braces
         Assert.That(strings.Single(x => x.Member == "Options.get_DisableReplaceMissingMetadataLong").Value, Does.Contain($"command, {Name} will recover"));
+    }
+
+    /// <summary>
+    /// Texts that name something other than the running application, so they keep "Duplicati"
+    /// </summary>
+    private static readonly string[] OtherNames =
+    [
+        // The Duplicati storage service, its backend and the module that lists its folders
+        "Duplicati Storage",
+        "Duplicati storage",
+        "Duplicati Backup Folders",
+        // The default Windows event log name, which the code that creates the event source also uses
+        "\"Duplicati 2\"",
+        // The OAuth server software
+        "Duplicati OAuth server",
+        // Versions of this product
+        "Early versions of Duplicati",
+        "Duplicati 2.0.8.1",
+    ];
+
+    [Test]
+    public void NoStringWritesTheNameOfTheApplication()
+    {
+        using var _ = LocalizationService.TemporaryContext(new CultureInfo("en-US"));
+        var assemblies = Directory.GetFiles(AppContext.BaseDirectory, "Duplicati.*.dll")
+            .Select(Path.GetFileNameWithoutExtension)
+            .Where(x => x != typeof(AppNameInStringsTests).Assembly.GetName().Name)
+            .ToList();
+        Assert.That(assemblies, Has.Count.GreaterThan(20));
+
+        var found = new List<string>();
+        foreach (var name in assemblies)
+        {
+            Assembly assembly;
+            try { assembly = Assembly.Load(name!); }
+            catch (BadImageFormatException) { continue; }
+
+            foreach (var (member, value) in ReadStrings(assembly, IsStringsType))
+            {
+                var rest = OtherNames.Aggregate(value, (s, keep) => s.Replace(keep, string.Empty, StringComparison.Ordinal));
+                if (rest.Contains("Duplicati", StringComparison.Ordinal))
+                    found.Add($"{name}: {member}");
+            }
+        }
+
+        Assert.That(found, Is.Empty, "strings that write \"Duplicati\" instead of {AppName}");
+    }
+
+    [Test]
+    public void TheMessageForA7zVolumeShowsTheNameOfTheBuild()
+    {
+        // The message only names the application when the module is 7z, which the reading above does not pass
+        using var _ = LocalizationService.TemporaryContext(new CultureInfo("en-US"));
+        var method = typeof(Library.Main.Controller).Assembly.GetType("Duplicati.Library.Main.Strings.Common", true)!
+            .GetMethod("CompressionModuleNotLoaded", BindingFlags.Static | BindingFlags.Public)!;
+        var message = (string)method.Invoke(null, ["7z", "duplicati-b1.dblock.7z"])!;
+
+        Assert.That(message, Does.Contain($"which {Name} no longer reads"));
     }
 
     [Test]
