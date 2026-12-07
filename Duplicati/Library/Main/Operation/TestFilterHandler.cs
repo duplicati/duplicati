@@ -110,13 +110,11 @@ namespace Duplicati.Library.Main.Operation
                             // Proceed with non-folders
                             if (!entry.IsFolder)
                             {
-                                m_result.FileCount++;
                                 var size = -1L;
 
                                 try
                                 {
                                     size = entry.Size;
-                                    m_result.FileSize += size;
                                 }
                                 catch (Exception ex)
                                 {
@@ -143,7 +141,13 @@ namespace Duplicati.Library.Main.Operation
                                 else if (skipSmallerThan > 0 && size >= 0 && size < skipSmallerThan)
                                     Logging.Log.WriteVerboseMessage(LOGTAG, "ExcludeSmallFile", "Excluding file due to size: {0} ({1})", entry.Path, Duplicati.Library.Utility.Utility.FormatSizeString(size));
                                 else if (m_options.SkipFilesLargerThan == long.MaxValue || m_options.SkipFilesLargerThan == 0 || size < m_options.SkipFilesLargerThan)
+                                {
+                                    // Only the files the backup would take are counted
+                                    m_result.FileCount++;
+                                    if (size > 0)
+                                        m_result.FileSize += size;
                                     Logging.Log.WriteVerboseMessage(LOGTAG, "IncludeFile", "Including file: {0} ({1})", entry.Path, size < 0 ? "unknown" : Duplicati.Library.Utility.Utility.FormatSizeString(size));
+                                }
                                 else
                                     Logging.Log.WriteVerboseMessage(LOGTAG, "ExcludeLargeFile", "Excluding file due to size: {0} ({1})", entry.Path, size < 0 ? "unknown" : Duplicati.Library.Utility.Utility.FormatSizeString(size));
                             }
