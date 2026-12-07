@@ -60,6 +60,7 @@ public class S3AssumeRoleTests
         public int Port { get; }
         public TimeSpan CredentialLifetime { get; set; } = TimeSpan.FromHours(1);
         public ConcurrentQueue<string> StsBodies { get; } = new();
+        public ConcurrentQueue<string?> StsAuthorizations { get; } = new();
         public ConcurrentQueue<(string? Authorization, string? SecurityToken)> S3Requests { get; } = new();
 
         public FakeAws()
@@ -91,16 +92,20 @@ public class S3AssumeRoleTests
                 string body;
                 if ((context.Request.RawUrl ?? "").StartsWith("/sts/", StringComparison.Ordinal))
                 {
+                    string stsBody;
                     using (var reader = new StreamReader(context.Request.InputStream))
-                        StsBodies.Enqueue(Uri.UnescapeDataString((await reader.ReadToEndAsync().ConfigureAwait(false)).Replace('+', ' ')));
+                        stsBody = Uri.UnescapeDataString((await reader.ReadToEndAsync().ConfigureAwait(false)).Replace('+', ' '));
+                    StsBodies.Enqueue(stsBody);
+                    StsAuthorizations.Enqueue(context.Request.Headers["Authorization"]);
+                    var action = stsBody.Contains("Action=AssumeRoleWithWebIdentity", StringComparison.Ordinal) ? "AssumeRoleWithWebIdentity" : "AssumeRole";
                     // ':' in a custom format is the culture's time separator, so the format must not follow the current culture
                     var expiration = DateTime.UtcNow.Add(CredentialLifetime).ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
                     body =
-                        "<AssumeRoleResponse xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><AssumeRoleResult>" +
+                        $"<{action}Response xmlns=\"https://sts.amazonaws.com/doc/2011-06-15/\"><{action}Result>" +
                         $"<Credentials><AccessKeyId>{TemporaryKeyId}</AccessKeyId><SecretAccessKey>temp-secret</SecretAccessKey>" +
                         $"<SessionToken>{SessionToken}</SessionToken><Expiration>{expiration}</Expiration></Credentials>" +
                         "<AssumedRoleUser><Arn>arn:aws:sts::123456789012:assumed-role/backup/duplicati</Arn><AssumedRoleId>AROATEST:duplicati</AssumedRoleId></AssumedRoleUser>" +
-                        "</AssumeRoleResult><ResponseMetadata><RequestId>1</RequestId></ResponseMetadata></AssumeRoleResponse>";
+                        $"</{action}Result><ResponseMetadata><RequestId>1</RequestId></ResponseMetadata></{action}Response>";
                 }
                 else
                 {
@@ -232,5 +237,135 @@ public class S3AssumeRoleTests
             Assert.That(authorization, Does.Contain("Credential=test-access-key/"));
             Assert.That(securityToken, Is.Null);
         }
+    }
+
+    /// <summary>
+    /// A role could only be assumed with an access key, not with an OpenID Connect token (#4199)
+    /// </summary>
+    private static Dictionary<string, string?> CreateWebIdentityOptions(FakeAws server, string tokenFile)
+    {
+        var options = CreateOptions(server, new()
+        {
+            ["s3-assume-role-arn"] = RoleArn,
+            ["s3-web-identity-token-file"] = tokenFile
+        });
+        options.Remove("aws-access-key-id");
+        options.Remove("aws-secret-access-key");
+        return options;
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task TheRoleIsAssumedWithTheWebIdentityTokenWithoutAnAccessKey()
+    {
+        using var server = new FakeAws();
+        using var tempFolder = new Duplicati.Library.Utility.TempFolder();
+        var tokenFile = Path.Combine(tempFolder, "token");
+        System.IO.File.WriteAllText(tokenFile, "header.payload.signature\n");
+
+        await ListAsync(CreateWebIdentityOptions(server, tokenFile)).ConfigureAwait(false);
+
+        var sts = server.StsBodies.Single();
+        Assert.That(sts, Does.Contain("Action=AssumeRoleWithWebIdentity"));
+        Assert.That(sts, Does.Contain("RoleArn=" + RoleArn));
+        Assert.That(sts, Does.Contain("RoleSessionName=duplicati"));
+        Assert.That(sts, Does.Contain("WebIdentityToken=header.payload.signature&").Or.EndWith("WebIdentityToken=header.payload.signature"));
+        Assert.That(server.StsAuthorizations.Single(), Is.Null, "the call with the token is not signed");
+
+        Assert.That(server.S3Requests, Is.Not.Empty);
+        foreach (var (authorization, securityToken) in server.S3Requests)
+        {
+            Assert.That(authorization, Does.Contain($"Credential={TemporaryKeyId}/"));
+            Assert.That(securityToken, Is.EqualTo(SessionToken));
+        }
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task TheTokenFileIsReadAgainWhenTheCredentialsAreRenewed()
+    {
+        using var server = new FakeAws { CredentialLifetime = TimeSpan.FromMinutes(1) };
+        using var tempFolder = new Duplicati.Library.Utility.TempFolder();
+        var tokenFile = Path.Combine(tempFolder, "token");
+        System.IO.File.WriteAllText(tokenFile, "first-token");
+        using var backend = new S3("s3://test-bucket/pfx", CreateWebIdentityOptions(server, tokenFile));
+
+        await backend.ListAsync(CancellationToken.None).ToListAsync().ConfigureAwait(false);
+        System.IO.File.WriteAllText(tokenFile, "second-token");
+        await backend.ListAsync(CancellationToken.None).ToListAsync().ConfigureAwait(false);
+
+        Assert.That(server.StsBodies.First(), Does.Contain("WebIdentityToken=first-token"));
+        Assert.That(server.StsBodies.Last(), Does.Contain("WebIdentityToken=second-token"));
+    }
+
+    [Test]
+    [Category("Backend")]
+    public void AnEmptyTokenFileIsReported()
+    {
+        using var server = new FakeAws();
+        using var tempFolder = new Duplicati.Library.Utility.TempFolder();
+        var tokenFile = Path.Combine(tempFolder, "token");
+        System.IO.File.WriteAllText(tokenFile, "  \n");
+
+        var ex = Assert.CatchAsync(() => ListAsync(CreateWebIdentityOptions(server, tokenFile)));
+        Assert.That(FindUserInformation(ex)?.HelpID, Is.EqualTo("S3WebIdentityTokenFileEmpty"));
+        Assert.That(server.StsBodies, Is.Empty);
+    }
+
+    [Test]
+    [Category("Backend")]
+    public void AMissingTokenFileIsReported()
+    {
+        using var server = new FakeAws();
+        using var tempFolder = new Duplicati.Library.Utility.TempFolder();
+
+        var ex = Assert.CatchAsync(() => ListAsync(CreateWebIdentityOptions(server, Path.Combine(tempFolder, "missing"))));
+        Assert.That(FindUserInformation(ex)?.HelpID, Is.EqualTo("S3WebIdentityTokenFileRead"));
+    }
+
+    [Test]
+    [Category("Backend")]
+    public void ATokenFileWithoutARoleIsRefused()
+    {
+        using var server = new FakeAws();
+        var options = CreateOptions(server, new() { ["s3-web-identity-token-file"] = "token" });
+
+        var ex = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", options).Dispose());
+        Assert.That(ex!.HelpID, Is.EqualTo("S3WebIdentityTokenFileWithoutRole"));
+    }
+
+    [Test]
+    [Category("Backend")]
+    public void AnExternalIdWithATokenFileIsRefused()
+    {
+        using var server = new FakeAws();
+        var options = CreateWebIdentityOptions(server, "token");
+        options["s3-assume-role-external-id"] = "shared-secret";
+
+        var ex = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", options).Dispose());
+        Assert.That(ex!.HelpID, Is.EqualTo("S3ExternalIdWithWebIdentity"));
+    }
+
+    [Test]
+    [Category("Backend")]
+    public void WithoutATokenFileTheAccessKeyIsStillRequired()
+    {
+        using var server = new FakeAws();
+        var options = CreateOptions(server, new() { ["s3-assume-role-arn"] = RoleArn });
+        options.Remove("aws-access-key-id");
+
+        var ex = Assert.Throws<UserInformationException>(() => new S3("s3://test-bucket/pfx", options).Dispose());
+        Assert.That(ex!.HelpID, Is.EqualTo("S3NoAmzUserID"));
+    }
+
+    /// <summary>
+    /// Finds the user information in an exception, which the SDK may wrap
+    /// </summary>
+    private static UserInformationException? FindUserInformation(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException)
+            if (ex is UserInformationException uie)
+                return uie;
+        return null;
     }
 }

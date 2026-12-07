@@ -307,10 +307,16 @@ namespace Duplicati.Library.Backend
 
             var auth = AuthOptionsHelper.ParseWithAlias(options, uri.Username, uri.Password, AUTH_USERNAME_OPTION, AUTH_PASSWORD_OPTION);
 
-            if (!auth.HasUsername)
-                throw new UserInformationException(Strings.S3Backend.NoAMZUserIDError, "S3NoAmzUserID");
-            if (!auth.HasPassword)
-                throw new UserInformationException(Strings.S3Backend.NoAMZKeyError, "S3NoAmzKey");
+            // A role assumed with a web identity token needs no access key
+            var usesWebIdentity = !string.IsNullOrWhiteSpace(options.GetValueOrDefault(S3AwsClient.S3_WEB_IDENTITY_TOKEN_FILE_OPTION))
+                && !string.IsNullOrWhiteSpace(options.GetValueOrDefault(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION));
+            if (!usesWebIdentity)
+            {
+                if (!auth.HasUsername)
+                    throw new UserInformationException(Strings.S3Backend.NoAMZUserIDError, "S3NoAmzUserID");
+                if (!auth.HasPassword)
+                    throw new UserInformationException(Strings.S3Backend.NoAMZKeyError, "S3NoAmzKey");
+            }
 
             var useSSL = Utility.Utility.ParseBoolOption(options, SSL_OPTION);
             options.TryGetValue(LOCATION_OPTION, out var locationConstraint);
@@ -366,7 +372,7 @@ namespace Duplicati.Library.Backend
 
             var s3ClientOptionValue = options.GetValueOrDefault(S3_CLIENT_OPTION);
 
-            (var awsID, var awsKey) = auth.GetCredentials();
+            (var awsID, var awsKey) = usesWebIdentity ? (auth.Username, auth.Password) : auth.GetCredentials();
             var lockMode = options.GetValueOrDefault(S3_LOCK_MODE_OPTION, "governance") ?? "governance";
 
             if (string.Equals(s3ClientOptionValue, "minio", StringComparison.OrdinalIgnoreCase))
@@ -665,6 +671,7 @@ namespace Duplicati.Library.Backend
                     new CommandLineArgument(S3AwsClient.S3_ASSUME_ROLE_SESSION_NAME_OPTION, CommandLineArgument.ArgumentType.String, Strings.S3Backend.AssumeRoleSessionNameDescriptionShort, Strings.S3Backend.AssumeRoleSessionNameDescriptionLong(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION), S3AssumeRoleCredentials.DEFAULT_SESSION_NAME),
                     new CommandLineArgument(S3AwsClient.S3_ASSUME_ROLE_EXTERNAL_ID_OPTION, CommandLineArgument.ArgumentType.Password, Strings.S3Backend.AssumeRoleExternalIdDescriptionShort, Strings.S3Backend.AssumeRoleExternalIdDescriptionLong(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION)),
                     new CommandLineArgument(S3AwsClient.S3_STS_ENDPOINT_OPTION, CommandLineArgument.ArgumentType.String, Strings.S3Backend.StsEndpointDescriptionShort, Strings.S3Backend.StsEndpointDescriptionLong(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION)),
+                    new CommandLineArgument(S3AwsClient.S3_WEB_IDENTITY_TOKEN_FILE_OPTION, CommandLineArgument.ArgumentType.Path, Strings.S3Backend.WebIdentityTokenFileDescriptionShort, Strings.S3Backend.WebIdentityTokenFileDescriptionLong(S3AwsClient.S3_ASSUME_ROLE_ARN_OPTION, S3AwsClient.S3_STS_ENDPOINT_OPTION)),
                     new CommandLineArgument(S3AwsClient.S3_SERVER_SIDE_ENCRYPTION_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.S3Backend.S3ServerSideEncryptionDescriptionShort, Strings.S3Backend.S3ServerSideEncryptionDescriptionLong(S3AwsClient.S3_SERVER_SIDE_ENCRYPTION_KMS_KEY_ID_OPTION), "none", null, ["none", S3AwsClient.SSE_S3, S3AwsClient.SSE_KMS]),
                     new CommandLineArgument(S3AwsClient.S3_SERVER_SIDE_ENCRYPTION_KMS_KEY_ID_OPTION, CommandLineArgument.ArgumentType.String, Strings.S3Backend.S3ServerSideEncryptionKmsKeyIdDescriptionShort, Strings.S3Backend.S3ServerSideEncryptionKmsKeyIdDescriptionLong(S3AwsClient.S3_SERVER_SIDE_ENCRYPTION_OPTION)),
                     .. TimeoutOptionsHelper.GetOptions(),

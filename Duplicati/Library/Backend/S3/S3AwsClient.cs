@@ -126,6 +126,11 @@ namespace Duplicati.Library.Backend
         public const string S3_STS_ENDPOINT_OPTION = "s3-sts-endpoint";
 
         /// <summary>
+        /// The option to specify a file with a web identity token that assumes the role
+        /// </summary>
+        public const string S3_WEB_IDENTITY_TOKEN_FILE_OPTION = "s3-web-identity-token-file";
+
+        /// <summary>
         /// The credentials of the assumed role, if a role is assumed
         /// </summary>
         private readonly S3AssumeRoleCredentials? m_roleCredentials;
@@ -195,7 +200,7 @@ namespace Duplicati.Library.Backend
             S3StorageClass.DeepArchive, S3StorageClass.Glacier, S3StorageClass.GlacierInstantRetrieval, S3StorageClass.Snow
         ]);
 
-        public S3AwsClient(string awsID, string awsKey, string? locationConstraint, string servername,
+        public S3AwsClient(string? awsID, string? awsKey, string? locationConstraint, string servername,
             string? storageClass, bool useSSL, bool disableChunkEncoding, bool disablePayloadSigning, TimeoutOptionsHelper.Timeouts timeouts, Dictionary<string, string?> options, string lockMode, string? authenticationRegion)
         {
             var cfg = GetDefaultAmazonS3Config();
@@ -210,16 +215,27 @@ namespace Duplicati.Library.Backend
             CommandLineArgumentMapper.ApplyArguments(cfg, options, EXT_OPTION_PREFIX);
 
             var roleArn = options.GetValueOrDefault(S3_ASSUME_ROLE_ARN_OPTION);
+            var webIdentityTokenFile = options.GetValueOrDefault(S3_WEB_IDENTITY_TOKEN_FILE_OPTION);
             if (string.IsNullOrWhiteSpace(roleArn))
-                m_client = new AmazonS3Client(awsID, awsKey, cfg);
+            {
+                if (!string.IsNullOrWhiteSpace(webIdentityTokenFile))
+                    throw new UserInformationException(Strings.S3Backend.WebIdentityTokenFileWithoutRoleError(S3_WEB_IDENTITY_TOKEN_FILE_OPTION, S3_ASSUME_ROLE_ARN_OPTION), "S3WebIdentityTokenFileWithoutRole");
+                // Without a role, the S3 backend has already required the access key
+                m_client = new AmazonS3Client(awsID!, awsKey!, cfg);
+            }
             else
             {
-                // The given access key only assumes the role; the requests are signed with the role's credentials
+                var externalId = options.GetValueOrDefault(S3_ASSUME_ROLE_EXTERNAL_ID_OPTION);
+                if (!string.IsNullOrWhiteSpace(webIdentityTokenFile) && !string.IsNullOrWhiteSpace(externalId))
+                    throw new UserInformationException(Strings.S3Backend.ExternalIdWithWebIdentityError(S3_ASSUME_ROLE_EXTERNAL_ID_OPTION, S3_WEB_IDENTITY_TOKEN_FILE_OPTION), "S3ExternalIdWithWebIdentity");
+
+                // The given access key, or the web identity token, only assumes the role; the requests are signed with the role's credentials
                 m_roleCredentials = new S3AssumeRoleCredentials(awsID, awsKey, roleArn,
                     options.GetValueOrDefault(S3_ASSUME_ROLE_SESSION_NAME_OPTION),
-                    options.GetValueOrDefault(S3_ASSUME_ROLE_EXTERNAL_ID_OPTION),
+                    externalId,
                     options.GetValueOrDefault(S3_STS_ENDPOINT_OPTION),
-                    authRegion);
+                    authRegion,
+                    webIdentityTokenFile);
                 m_client = new AmazonS3Client(m_roleCredentials, cfg);
             }
 
