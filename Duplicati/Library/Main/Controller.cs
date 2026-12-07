@@ -403,9 +403,9 @@ namespace Duplicati.Library.Main
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
-        public async Task<IListFolderResults> ListFolderAsync(string[] folders, long offset, long limit, bool extendedData)
-            => await RunActionAsync(new ListFolderResults(), null, null, new { folders, offset, limit, extendedData }, static config =>
-                Operation.ListFolderHandler.RunAsync(config.Options, config.Result, config.Context.folders, config.Context.offset, config.Context.limit, config.Context.extendedData)
+        public async Task<IListFolderResults> ListFolderAsync(string[] folders, long offset, long limit, bool extendedData, bool pageRoots = false)
+            => await RunActionAsync(new ListFolderResults(), null, null, new { folders, offset, limit, extendedData, pageRoots }, static config =>
+                Operation.ListFolderHandler.RunAsync(config.Options, config.Result, config.Context.folders, config.Context.offset, config.Context.limit, config.Context.extendedData, config.Context.pageRoots)
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
