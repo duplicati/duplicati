@@ -33,6 +33,13 @@ namespace Duplicati.Server
     /// </summary>
     public class UpdatePollThread(Connection connection, EventPollNotify eventPollNotify)
     {
+        private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType<UpdatePollThread>();
+
+        /// <summary>
+        /// Raised on the poll thread when an update check finds a version newer than the running one
+        /// </summary>
+        public event Action<UpdateInfo> UpdateFound;
+
         private Thread m_thread;
         private volatile bool m_terminated = false;
         private volatile bool m_forceCheck = false;
@@ -272,6 +279,15 @@ namespace Duplicati.Server
                                         return all.FirstOrDefault(x => x.Action == "update:new") ?? self;
                                     }
                                 );
+
+                        try
+                        {
+                            UpdateFound?.Invoke(updatedinfo);
+                        }
+                        catch (Exception ex)
+                        {
+                            Library.Logging.Log.WriteWarningMessage(LOGTAG, "UpdateFoundHandlerFailed", ex, "Failed to handle the update {0}: {1}", updatedinfo.Displayname, ex.Message);
+                        }
                     }
 
                     LastCheckFinished = DateTime.UtcNow;
