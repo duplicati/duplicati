@@ -696,11 +696,6 @@ namespace Duplicati.Server.Database
             AddOrUpdateBackup(item, true, schedule);
         }
 
-        public void AddOrUpdateBackup(IBackup item)
-        {
-            AddOrUpdateBackup(item, false, null);
-        }
-
         public string? ValidateBackup(IBackup item, ISchedule? schedule)
         {
             if (string.IsNullOrWhiteSpace(item.Name))
@@ -983,6 +978,58 @@ namespace Duplicati.Server.Database
             m_notificationUpdateService?.IncrementLastDataUpdateId();
             m_eventPollNotifyer?.SignalNewEvent();
             m_eventPollNotifyer?.SignalBackupListUpdate();
+        }
+
+        /// <summary>
+        /// Updates the target URL of one or more stored backups in a single transaction
+        /// without modifying their schedules or other fields.
+        /// </summary>
+        /// <param name="updates">The backup and new target URL pairs to save</param>
+        public void UpdateBackupTargetUrls(IEnumerable<(IBackup Backup, string TargetUrl)> updates)
+        {
+            var list = updates.ToList();
+            if (list.Count == 0)
+                return;
+
+            var parsed = new List<(IBackup Backup, long Id, string TargetUrl)>(list.Count);
+            foreach (var (backup, targetUrl) in list)
+            {
+                if (backup.IsTemporary || !long.TryParse(backup.ID, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0)
+                    throw new InvalidOperationException($"Cannot update target URL for backup {backup.ID}");
+                if (UrlContainsPasswordPlaceholder(targetUrl))
+                    throw new Exception("Attempted to save a backup with the password placeholder");
+
+                parsed.Add((backup, id, targetUrl));
+            }
+
+            lock (m_lock)
+            {
+                using (var tr = m_connection.BeginTransaction())
+                {
+                    using (var cmd = m_connection.CreateCommand(tr, @"UPDATE ""Backup"" SET ""TargetURL""= @TargetUrl WHERE ""ID""= @Id"))
+                    {
+                        foreach (var (_, id, targetUrl) in parsed)
+                        {
+                            var updated = cmd.SetParameterValue("@TargetUrl", m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(targetUrl, m_key) : targetUrl)
+                                .SetParameterValue("@Id", id)
+                                .ExecuteNonQuery();
+                            if (updated != 1)
+                                throw new InvalidOperationException($"Backup {id} not found");
+                        }
+                    }
+
+                    tr.Commit();
+                    m_notificationUpdateService?.IncrementLastDataUpdateId();
+                    m_eventPollNotifyer?.SignalNewEvent();
+                    m_eventPollNotifyer?.SignalBackupListUpdate();
+                }
+            }
+
+            foreach (var (backup, _, targetUrl) in parsed)
+            {
+                backup.TargetURL = targetUrl;
+                OnBackupChanged(backup.ID);
+            }
         }
 
         /// <summary>
