@@ -63,11 +63,13 @@ namespace Duplicati.UnitTest
         {
             public ConcurrentQueue<string> Texts { get; } = new();
             public ConcurrentQueue<ReceivedRequest> Requests { get; } = new();
+            public TimeSpan Delay { get; set; }
 
             public HttpClient CreateClient(string name) => new HttpClient(this, false);
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
+                await Task.Delay(Delay, cancellationToken).ConfigureAwait(false);
                 var body = request.Content == null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var form = body.Split('&', StringSplitOptions.RemoveEmptyEntries)
                     .Select(x => x.Split('=', 2))
@@ -136,13 +138,6 @@ namespace Duplicati.UnitTest
             // The module puts the empty subject line before the body
             var sent = Environment.NewLine + body;
             new TestableTelegramModule().Send(body);
-
-            // The module does not report when it is done, so wait for the whole report to arrive
-            Assert.IsTrue(SpinWait.SpinUntil(() =>
-            {
-                var texts = m_telegram.Texts.ToArray();
-                return (texts.Length == 1 ? texts[0].Length : texts.Sum(x => WithoutPartHeader(x).Length)) >= sent.Length;
-            }, TimeSpan.FromSeconds(10)), "The report was not sent in full");
 
             return (sent, m_telegram.Texts.ToArray());
         }
@@ -215,7 +210,6 @@ namespace Duplicati.UnitTest
             var body = "バックアップが完了しました & 100% done = ok?\n😀";
             new TestableTelegramModule(topicId: "42").Send(body);
 
-            Assert.IsTrue(SpinWait.SpinUntil(() => !m_telegram.Requests.IsEmpty, TimeSpan.FromSeconds(10)), "Nothing was sent");
             var request = m_telegram.Requests.Single();
 
             Assert.AreEqual(HttpMethod.Post, request.Method);
@@ -228,6 +222,19 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// The process may exit as soon as the module returns, so every part must have been sent by then
+        /// </summary>
+        [Test]
+        public void EveryPartIsSentBeforeTheModuleReturns()
+        {
+            m_telegram.Delay = TimeSpan.FromMilliseconds(200);
+
+            new TestableTelegramModule().Send(CreateBody(2 * TELEGRAM_MAX_LENGTH));
+
+            Assert.AreEqual(3, m_telegram.Texts.Count);
+        }
+
+        /// <summary>
         /// Without a topic, the form has no thread id
         /// </summary>
         [Test]
@@ -235,7 +242,6 @@ namespace Duplicati.UnitTest
         {
             new TestableTelegramModule().Send("report");
 
-            Assert.IsTrue(SpinWait.SpinUntil(() => !m_telegram.Requests.IsEmpty, TimeSpan.FromSeconds(10)), "Nothing was sent");
             Assert.IsFalse(m_telegram.Requests.Single().Form.ContainsKey("message_thread_id"));
         }
     }
