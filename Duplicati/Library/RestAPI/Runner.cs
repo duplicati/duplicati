@@ -53,6 +53,11 @@ namespace Duplicati.Server
 
         public const string TaskSetupFilename = "task-setup.json";
 
+        /// <summary>
+        /// The origin used when registering a bug report temporary file
+        /// </summary>
+        public const string BugReportTempFileOrigin = "create-bug-report";
+
         public interface IRunnerData : Serialization.Interface.IQueuedTask
         {
             Serialization.Interface.IBackup? Backup { get; }
@@ -1285,7 +1290,7 @@ namespace Duplicati.Server
                                     if (string.IsNullOrEmpty(r.TargetPath))
                                         return r;
 
-                                    var tempid = databaseConnection.RegisterTempFile("create-bug-report", r.TargetPath, DateTime.Now.AddDays(3));
+                                    var tempid = databaseConnection.RegisterTempFile(BugReportTempFileOrigin, r.TargetPath, DateTime.Now.AddDays(3));
 
                                     if (string.Equals(tf, r.TargetPath, Utility.ClientFilenameStringComparison))
                                         tf.Protected = true;

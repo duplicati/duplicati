@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
@@ -38,7 +39,7 @@ public class Bugreport : IEndpointV1
 
             // Only a file registered by a bug report task, not other temp files such as a restore download
             var tf = connection.GetTempFiles().FirstOrDefault(x => x.ID == reportid);
-            if (tf == null || !string.Equals(tf.Origin, "create-bug-report", StringComparison.Ordinal))
+            if (tf == null || !string.Equals(tf.Origin, Runner.BugReportTempFileOrigin, StringComparison.Ordinal))
                 throw new NotFoundException("Invalid or missing bugreport id");
 
             if (!File.Exists(tf.Path))
