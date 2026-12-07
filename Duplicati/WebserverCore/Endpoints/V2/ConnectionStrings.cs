@@ -165,26 +165,34 @@ namespace Duplicati.WebserverCore.Endpoints.V2
             if (cs == null)
                 throw new NotFoundException("Connection string not found");
 
-            var updatedBackupIds = new List<string>();
+            if (input?.BackupIDs == null)
+                throw new BadRequestException("BackupIDs must not be null");
+
+            var updates = new List<(string BackupId, Duplicati.Server.Serialization.Interface.IBackup Backup, string TargetUrl)>(input.BackupIDs.Length);
 
             foreach (var backupId in input.BackupIDs)
             {
-                var backup = connection.GetBackup(backupId) as Duplicati.Server.Database.Backup;
+                if (string.IsNullOrWhiteSpace(backupId))
+                    throw new BadRequestException("Backup ID cannot be empty");
+
+                var backup = connection.GetBackup(backupId);
                 if (backup == null)
                     throw new NotFoundException($"Backup {backupId} not found");
+
+                if (backup.IsTemporary)
+                    throw new BadRequestException($"Backup {backupId} is temporary and cannot be updated");
 
                 if (backup.ConnectionStringID != id)
                     throw new BadRequestException($"Backup {backupId} does not use connection string {id}");
 
-                backup.TargetURL = MergeConnectionStrings(cs.BaseUrl, backup.TargetURL);
-                connection.AddOrUpdateBackupAndSchedule(backup, null);
-
-                updatedBackupIds.Add(backupId);
+                updates.Add((backupId, backup, MergeConnectionStrings(cs.BaseUrl, backup.TargetURL)));
             }
+
+            connection.UpdateBackupTargetUrls(updates.Select(x => (x.Backup, x.TargetUrl)));
 
             return ResponseEnvelope.Result(new BulkUpdateBackupsResponseDto
             {
-                UpdatedBackupIDs = updatedBackupIds.ToArray()
+                UpdatedBackupIDs = updates.Select(x => x.BackupId).ToArray()
             });
         }
 

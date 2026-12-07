@@ -72,7 +72,9 @@ public class BackupPutDelete : IEndpointV1
                 Description = input.Backup.Description ?? existing.Description,
                 Tags = input.Backup.Tags ?? existing.Tags,
                 TargetURL = input.Backup.TargetURL ?? existing.TargetURL,
-                ConnectionStringID = input.Backup.ConnectionStringID,
+                ConnectionStringID = input.Backup.HasConnectionStringID
+                    ? (input.Backup.ConnectionStringID ?? -1)
+                    : existing.ConnectionStringID,
                 OperationType = input.Backup.OperationType ?? existing.OperationType,
                 Enabled = input.Backup.Enabled ?? existing.Enabled,
                 RunAfterBackupID = input.Backup.HasRunAfterBackupID

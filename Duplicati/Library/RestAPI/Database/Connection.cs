@@ -608,8 +608,9 @@ namespace Duplicati.Server.Database
                         Enabled = ConvertToBoolean(rd, 7),
                         RunAfterBackupID = ConvertToString(rd, 8),
                         RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 9), Serialization.RunAfterCondition.Success),
+                        ConnectionStringID = ConvertToInt64(rd, 10),
                     },
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"" FROM ""Backup"" WHERE ID = @Id")
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" WHERE ID = @Id")
                         .SetParameterValue("@Id", id))
                     .FirstOrDefault();
 
@@ -980,6 +981,58 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
+        /// Updates the target URL of one or more stored backups in a single transaction
+        /// without modifying their schedules or other fields.
+        /// </summary>
+        /// <param name="updates">The backup and new target URL pairs to save</param>
+        public void UpdateBackupTargetUrls(IEnumerable<(IBackup Backup, string TargetUrl)> updates)
+        {
+            var list = updates.ToList();
+            if (list.Count == 0)
+                return;
+
+            var parsed = new List<(IBackup Backup, long Id, string TargetUrl)>(list.Count);
+            foreach (var (backup, targetUrl) in list)
+            {
+                if (backup.IsTemporary || !long.TryParse(backup.ID, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) || id <= 0)
+                    throw new InvalidOperationException($"Cannot update target URL for backup {backup.ID}");
+                if (UrlContainsPasswordPlaceholder(targetUrl))
+                    throw new Exception("Attempted to save a backup with the password placeholder");
+
+                parsed.Add((backup, id, targetUrl));
+            }
+
+            lock (m_lock)
+            {
+                using (var tr = m_connection.BeginTransaction())
+                {
+                    using (var cmd = m_connection.CreateCommand(tr, @"UPDATE ""Backup"" SET ""TargetURL""= @TargetUrl WHERE ""ID""= @Id"))
+                    {
+                        foreach (var (_, id, targetUrl) in parsed)
+                        {
+                            var updated = cmd.SetParameterValue("@TargetUrl", m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(targetUrl, m_key) : targetUrl)
+                                .SetParameterValue("@Id", id)
+                                .ExecuteNonQuery();
+                            if (updated != 1)
+                                throw new InvalidOperationException($"Backup {id} not found");
+                        }
+                    }
+
+                    tr.Commit();
+                    m_notificationUpdateService?.IncrementLastDataUpdateId();
+                    m_eventPollNotifyer?.SignalNewEvent();
+                    m_eventPollNotifyer?.SignalBackupListUpdate();
+                }
+            }
+
+            foreach (var (backup, _, targetUrl) in parsed)
+            {
+                backup.TargetURL = targetUrl;
+                OnBackupChanged(backup.ID);
+            }
+        }
+
+        /// <summary>
         /// Gets the IDs of all stored backups that are disabled
         /// </summary>
         /// <returns>The IDs of the disabled backups</returns>
@@ -1027,9 +1080,9 @@ namespace Duplicati.Server.Database
                         cmd =>
                         {
                             if (update)
-                                cmd.SetCommandAndParameters(@"UPDATE ""Backup"" SET ""Name""=@Name, ""Description""=@Description, ""Tags""=@Tags, ""TargetURL""=@TargetUrl, ""OperationType""=@OperationType, ""Enabled""=@Enabled, ""RunAfterBackupID""=@RunAfterBackupID, ""RunAfterCondition""=@RunAfterCondition WHERE ""ID""=@Id");
+                                cmd.SetCommandAndParameters(@"UPDATE ""Backup"" SET ""Name""=@Name, ""Description""=@Description, ""Tags""=@Tags, ""TargetURL""=@TargetUrl, ""OperationType""=@OperationType, ""Enabled""=@Enabled, ""RunAfterBackupID""=@RunAfterBackupID, ""RunAfterCondition""=@RunAfterCondition, ""ConnectionStringID""=@ConnectionStringID WHERE ""ID""=@Id");
                             else
-                                cmd.SetCommandAndParameters(@"INSERT INTO ""Backup"" (""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"") VALUES (@Name,@ExternalID,@Description,@Tags,@TargetUrl,@DbPath,@OperationType,@Enabled,@RunAfterBackupID,@RunAfterCondition)");
+                                cmd.SetCommandAndParameters(@"INSERT INTO ""Backup"" (""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"") VALUES (@Name,@ExternalID,@Description,@Tags,@TargetUrl,@DbPath,@OperationType,@Enabled,@RunAfterBackupID,@RunAfterCondition,@ConnectionStringID)");
                         },
                         (cmd, n) =>
                         {
@@ -1045,7 +1098,8 @@ namespace Duplicati.Server.Database
                                 .SetParameterValue("@OperationType", n.OperationType.ToString())
                                 .SetParameterValue("@Enabled", n.Enabled ? 1 : 0)
                                 .SetParameterValue("@RunAfterBackupID", string.IsNullOrWhiteSpace(n.RunAfterBackupID) ? null : long.Parse(n.RunAfterBackupID, CultureInfo.InvariantCulture))
-                                .SetParameterValue("@RunAfterCondition", n.RunAfterCondition.ToString());
+                                .SetParameterValue("@RunAfterCondition", n.RunAfterCondition.ToString())
+                                .SetParameterValue("@ConnectionStringID", n.ConnectionStringID);
 
                             if (update)
                                 cmd.SetParameterValue("@Id", item.ID);
@@ -1255,8 +1309,9 @@ namespace Duplicati.Server.Database
                             Enabled = ConvertToBoolean(rd, 8),
                             RunAfterBackupID = ConvertToString(rd, 9),
                             RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 10), Serialization.RunAfterCondition.Success),
+                            ConnectionStringID = ConvertToInt64(rd, 11),
                         },
-                        cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"" FROM ""Backup"" "))
+                        cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" "))
                         .ToArray();
 
                     foreach (var n in lst)

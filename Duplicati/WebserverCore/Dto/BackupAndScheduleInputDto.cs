@@ -78,10 +78,27 @@ public sealed record BackupAndScheduleInputDto
         /// The backup target url. When omitted, an updated backup keeps its current target.
         /// </summary>
         public string? TargetURL { get; init; }
+        private readonly long? _connectionStringID;
         /// <summary>
-        /// The connection string ID, or -1 if not used
+        /// The connection string ID, or -1 if not used. Null clears the reference. When omitted,
+        /// an updated backup keeps its current value, so clients that do not know about this
+        /// field do not clear the reference when saving the backup.
         /// </summary>
-        public long ConnectionStringID { get; init; } = -1;
+        public long? ConnectionStringID
+        {
+            get => _connectionStringID;
+            init
+            {
+                _connectionStringID = value;
+                HasConnectionStringID = true;
+            }
+        }
+        /// <summary>
+        /// Whether the request had the ConnectionStringID field, also when it was null. The JSON reader
+        /// sets <see cref="ConnectionStringID"/> only for a field that is present.
+        /// </summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool HasConnectionStringID { get; private init; }
         /// <summary>
         /// The operation this backup performs when it runs. When omitted, a new backup is a
         /// backup and an updated backup keeps its current operation, so a client that saves only
