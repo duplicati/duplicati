@@ -578,7 +578,7 @@ namespace Duplicati.Library.Main.Strings
         /// <param name="filename">The name of the remote volume</param>
         public static string CompressionModuleNotLoaded(string module, string filename)
             => string.Equals(module, "7z", StringComparison.OrdinalIgnoreCase)
-                ? LC.L(@"The file {0} is compressed with 7z, which Duplicati no longer reads: 7z was removed in version 2.1.0.2. Recompress the 7z files to zip with the ""recompress"" command of the RecoveryTool in Duplicati 2.0.8.1, the last release with 7z, then run the operation again.", filename)
+                ? LC.L(@"The file {0} is compressed with 7z, which {AppName} no longer reads: 7z was removed in version 2.1.0.2. Recompress the 7z files to zip with the ""recompress"" command of the RecoveryTool in Duplicati 2.0.8.1, the last release with 7z, then run the operation again.", filename)
                 : LC.L(@"Failed to load compression module: {0}", module);
     }
 
