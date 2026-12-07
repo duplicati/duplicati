@@ -26,4 +26,9 @@ public class CreateConnectionStringDto
     public required string Name { get; set; }
     public required string? Description { get; set; }
     public required string BaseUrl { get; set; }
+    /// <summary>
+    /// The backup that the URL comes from, when it is the destination of an existing backup.
+    /// The server sends that URL with its secrets masked, and they are taken from the backup.
+    /// </summary>
+    public string? BackupId { get; set; }
 }
