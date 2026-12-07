@@ -232,7 +232,16 @@ public class SendTelegramMessage : ReportHelper
     /// </summary>
     /// <param name="subject">Header to add to message</param>
     /// <param name="body">Body of message</param>
-    protected override async void SendMessage(string subject, string body)
+    protected override void SendMessage(string subject, string body)
+        // The process may exit once the report module returns, so wait for the report to be sent
+        => SendMessageAsync(subject, body).Await();
+
+    /// <summary>
+    /// Sends the message to telegram, in as many parts as needed
+    /// </summary>
+    /// <param name="subject">Header to add to message</param>
+    /// <param name="body">Body of message</param>
+    private async Task SendMessageAsync(string subject, string body)
     {
         try
         {
