@@ -36,8 +36,9 @@ public class Bugreport : IEndpointV1
             if (singleOperationToken.Operation != "bugreport")
                 throw new UnauthorizedException("Invalid operation");
 
+            // Only a file registered by a bug report task, not other temp files such as a restore download
             var tf = connection.GetTempFiles().FirstOrDefault(x => x.ID == reportid);
-            if (tf == null)
+            if (tf == null || !string.Equals(tf.Origin, "create-bug-report", StringComparison.Ordinal))
                 throw new NotFoundException("Invalid or missing bugreport id");
 
             if (!File.Exists(tf.Path))
