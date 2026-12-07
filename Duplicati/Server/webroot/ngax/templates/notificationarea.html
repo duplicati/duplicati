@@ -26,9 +26,12 @@
                 <div class="message" translate translate-params-message="item.Message">New update found: <a href="{{state.updateDownloadLink}}">{{message}}</a></div>
 
                 <progress-bar ng-show="state.updaterState == 'Downloading'" ng-text="'Downloading update…' | translate" ng-progress="state.updateDownloadProgress"></progress-bar>
+                <div class="message" ng-show="updateInstall.installing() &amp;&amp; state.updaterState != 'Downloading'">{{updateInstall.stateLabel()}}</div>
 
                 <div class="buttons">
                     <a href ng-click="doDismiss(item.ID)" class="button dismiss" translate>Dismiss</a>
+                    <a href ng-show="updateInstall.canInstall()" ng-click="updateInstall.install()" class="button installupdate" translate>Install</a>
+                    <a href ng-show="updateInstall.canCancel()" ng-click="updateInstall.cancel()" class="button dismiss" translate>Cancel update</a>
                     <a href="{{state.updateDownloadLink}}" class="button installupdate" translate>Download</a>
                     <a href ng-click="doShowUpdate()" class="button showupdate" translate>Show</a>
                     <div class="clear"></div>
