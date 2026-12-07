@@ -126,6 +126,41 @@ public partial class ServerApiIntegrationTests
     [Test]
     [Category("Integration")]
     [Category("RestoreDownload")]
+    public async Task OnlyABugReportCanBeFetchedFromBugreportEndpoint_Async()
+    {
+        await File.WriteAllTextAsync(Path.Combine(DATAFOLDER, "report.txt"), "single file").ConfigureAwait(false);
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var backupId = await CreateBackupAsync(httpClient, RestoreDownloadPassphrase).ConfigureAwait(false);
+            await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+
+            var (_, restoreTempId) = await RestoreForDownloadAsync(httpClient, backupId).ConfigureAwait(false);
+
+            await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{backupId}/createreport").ConfigureAwait(false);
+            var bugreportId = await FindNotificationIdAsync(httpClient, "bug-report:created:").ConfigureAwait(false);
+
+            // Happy path: a bugreport token can fetch a bug report temp file
+            var bugreportToken = await IssueTokenAsync(httpClient, "bugreport").ConfigureAwait(false);
+            var okResponse = await httpClient.GetAsync($"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(bugreportToken)}").ConfigureAwait(false);
+            Assert.That(okResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await okResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false)).Length, Is.GreaterThan(0));
+
+            // Cross-origin isolation: a bugreport token must not serve a restore-download temp file
+            var bugreportToken2 = await IssueTokenAsync(httpClient, "bugreport").ConfigureAwait(false);
+            var wrongOrigin = await httpClient.GetAsync($"/api/v1/bugreport/{restoreTempId}?token={Uri.EscapeDataString(bugreportToken2)}").ConfigureAwait(false);
+            Assert.That(wrongOrigin.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            // Wrong operation: a restore-download token is refused by the bugreport endpoint
+            var restoreToken = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation).ConfigureAwait(false);
+            var wrongToken = await httpClient.GetAsync($"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(restoreToken)}").ConfigureAwait(false);
+            Assert.That(wrongToken.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
+    [Category("RestoreDownload")]
     public async Task TheOptionTurnsRestoreDownloadsOff_Async()
     {
         await WithAuthenticatedServerAsync(async httpClient =>
