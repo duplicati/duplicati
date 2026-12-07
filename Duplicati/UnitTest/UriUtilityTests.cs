@@ -389,6 +389,27 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("UriUtility")]
+        public static void TestSpaceInCredentialsIsWrittenAsPercent20()
+        {
+            // System.Uri reads a "+" in the user info as a plus sign, so a url that
+            // is written back with a space as "+" changes the credentials for the
+            // backends that take them from System.Uri (FTP, SSH, WebDAV, ...)
+            var uri = new Library.Utility.RelaxedUri("ftp://my%20user:my%20pass@example.com/a");
+            var rebuilt = uri.SetPath("a/b").ToString();
+
+            Assert.AreEqual("ftp://my%20user:my%20pass@example.com/a/b", rebuilt);
+
+            var userinfo = new System.Uri(rebuilt).UserInfo.Split(':', 2);
+            Assert.AreEqual("my user", System.Uri.UnescapeDataString(userinfo[0]));
+            Assert.AreEqual("my pass", System.Uri.UnescapeDataString(userinfo[1]));
+
+            var reparsed = new Library.Utility.RelaxedUri(rebuilt);
+            Assert.AreEqual("my user", reparsed.Username);
+            Assert.AreEqual("my pass", reparsed.Password);
+        }
+
+        [Test]
+        [Category("UriUtility")]
         public static void TestToStringRoundTripsThroughTheParser()
         {
             var uri = new Library.Utility.RelaxedUri("http://user:pw@example.com:8080/a/b?x=1");
