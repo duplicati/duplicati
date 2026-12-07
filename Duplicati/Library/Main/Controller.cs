@@ -403,9 +403,9 @@ namespace Duplicati.Library.Main
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
-        public async Task<IListFolderResults> ListFolderAsync(string[] folders, long offset, long limit, bool extendedData)
-            => await RunActionAsync(new ListFolderResults(), null, null, new { folders, offset, limit, extendedData }, static config =>
-                Operation.ListFolderHandler.RunAsync(config.Options, config.Result, config.Context.folders, config.Context.offset, config.Context.limit, config.Context.extendedData)
+        public async Task<IListFolderResults> ListFolderAsync(string[] folders, long offset, long limit, bool extendedData, bool pageRoots = false)
+            => await RunActionAsync(new ListFolderResults(), null, null, new { folders, offset, limit, extendedData, pageRoots }, static config =>
+                Operation.ListFolderHandler.RunAsync(config.Options, config.Result, config.Context.folders, config.Context.offset, config.Context.limit, config.Context.extendedData, config.Context.pageRoots)
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
@@ -1828,6 +1828,11 @@ namespace Duplicati.Library.Main
             foreach (var (option, needed) in Options.OptionsThatNeedAnother)
                 if (IsOptionInEffect(supportedOptions, ropts, option) && !IsOptionInEffect(supportedOptions, ropts, needed))
                     Logging.Log.WriteWarningMessage(LOGTAG, "OptionNeedsAnother", null, Strings.Controller.OptionNeedsAnotherWarning(option, needed));
+
+            // And some do nothing when another option overrides them
+            foreach (var (option, overriding) in Options.OptionsOverriddenByAnother)
+                if (IsOptionInEffect(supportedOptions, ropts, option) && IsOptionInEffect(supportedOptions, ropts, overriding))
+                    Logging.Log.WriteWarningMessage(LOGTAG, "OptionOverriddenByAnother", null, Strings.Controller.OptionOverriddenByAnotherWarning(option, overriding));
 
             var scheme = Library.Utility.Utility.GuessScheme(m_backendUrl);
             if (backendCommands == null && !string.Equals(m_backendUrl, "dummy://", StringComparison.OrdinalIgnoreCase))

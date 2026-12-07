@@ -550,6 +550,19 @@ namespace Duplicati.Library.Main
             };
 
         /// <summary>
+        /// Options that have no effect when another option is set as well, each with the
+        /// option that overrides it. Setting both is not an error, but the first one does
+        /// nothing, so the user is warned (#1521).
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, string> OptionsOverriddenByAnother =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["throttle-disabled-backends"] = "throttle-disabled",
+                ["truncate-before-delete"] = "soft-delete-prefix",
+                ["restore-sparse-files"] = "restore-preallocate-size",
+            };
+
+        /// <summary>
         /// A default backup name
         /// </summary>
         public static string DefaultBackupName => System.IO.Path.GetFileNameWithoutExtension(Library.Utility.Utility.getEntryAssembly().Location);

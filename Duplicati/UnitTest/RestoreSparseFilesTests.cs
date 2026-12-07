@@ -95,10 +95,13 @@ public class RestoreSparseFilesTests : BasicSetupHelper
         return content;
     }
 
-    private async Task RestoreAsync(Dictionary<string, string> options)
+    private async Task RestoreAsync(Dictionary<string, string> options, params string[] expectedWarnings)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
-        TestUtils.AssertResults(await c.RestoreAsync(["*"]));
+        var results = await c.RestoreAsync(["*"]);
+        TestUtils.AssertResults(results, expectedWarnings);
+        foreach (var warning in expectedWarnings)
+            Assert.That(results.Warnings, Has.Some.Contains(warning));
     }
 
     [Test]
@@ -159,7 +162,8 @@ public class RestoreSparseFilesTests : BasicSetupHelper
         var content = await BackupAsync();
         var options = RestoreOptions(sparse: true);
         options["restore-preallocate-size"] = "true";
-        await RestoreAsync(options);
+        // Preallocation writes the whole file, so the restore says that the sparse option has no effect
+        await RestoreAsync(options, "OptionOverriddenByAnother");
 
         var restored = Path.Combine(RESTOREFOLDER, FileName);
         Assert.That(File.ReadAllBytes(restored), Is.EqualTo(content));
