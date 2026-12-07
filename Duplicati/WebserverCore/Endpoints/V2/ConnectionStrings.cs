@@ -63,11 +63,54 @@ namespace Duplicati.WebserverCore.Endpoints.V2
                 Name = input.Name,
                 // The UI leaves the description out as null, and the column does not allow it
                 Description = input.Description ?? string.Empty,
-                BaseUrl = input.BaseUrl
+                BaseUrl = UnmaskFromBackup(connection, input.BaseUrl, input.BackupId)
             };
 
             connection.AddConnectionString(item);
             return ResponseEnvelope.Result(MapToDto(item, connection));
+        }
+
+        /// <summary>
+        /// Restores the masked values of a URL from the destinations of the backup it comes from.
+        /// The UI can save the destination of an existing backup as a connection string, and has
+        /// that URL only as the server sent it, with the secrets masked.
+        /// </summary>
+        /// <param name="connection">The database connection</param>
+        /// <param name="baseUrl">The URL, which may have masked values</param>
+        /// <param name="backupId">The backup the URL comes from, if any</param>
+        /// <returns>The URL with the masked values restored</returns>
+        private static string UnmaskFromBackup(Connection connection, string baseUrl, string? backupId)
+        {
+            if (!Connection.UrlContainsPasswordPlaceholder(baseUrl))
+                return baseUrl;
+
+            if (string.IsNullOrWhiteSpace(backupId))
+                throw new BadRequestException("The URL has masked values, so the backup it comes from is needed to restore them");
+
+            var backup = connection.GetBackup(backupId)
+                ?? throw new NotFoundException("Backup not found");
+
+            var previousUrls = new List<string>();
+            if (!string.IsNullOrWhiteSpace(backup.TargetURL))
+                previousUrls.Add(backup.TargetURL);
+            foreach (var target in backup.AdditionalTargetURLs ?? [])
+                if (!string.IsNullOrWhiteSpace(target?.TargetUrl))
+                    previousUrls.Add(target.TargetUrl);
+
+            string unmasked;
+            try
+            {
+                unmasked = QuerystringMasking.Unmask(baseUrl, previousUrls);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new BadRequestException(ex.Message);
+            }
+
+            if (Connection.UrlContainsPasswordPlaceholder(unmasked))
+                throw new BadRequestException("The URL has masked values that the backup does not have");
+
+            return unmasked;
         }
 
         private static ResponseEnvelope<ConnectionStringDto> UpdateConnectionString([FromServices] Connection connection, long id, [FromBody] UpdateConnectionStringDto input)
