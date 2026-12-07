@@ -58,6 +58,8 @@ namespace Duplicati.WebserverCore.Endpoints.V2
 
         private static ResponseEnvelope<ConnectionStringDto> AddConnectionString([FromServices] Connection connection, [FromBody] CreateConnectionStringDto input)
         {
+            RequireBaseUrl(input.BaseUrl);
+
             var item = new ConnectionString
             {
                 Name = input.Name,
@@ -115,6 +117,8 @@ namespace Duplicati.WebserverCore.Endpoints.V2
 
         private static ResponseEnvelope<ConnectionStringDto> UpdateConnectionString([FromServices] Connection connection, long id, [FromBody] UpdateConnectionStringDto input)
         {
+            RequireBaseUrl(input.BaseUrl);
+
             var item = connection.GetConnectionString(id);
             if (item == null)
                 throw new NotFoundException("Connection string not found");
@@ -133,6 +137,16 @@ namespace Duplicati.WebserverCore.Endpoints.V2
 
             connection.UpdateConnectionString(item);
             return ResponseEnvelope.Result(MapToDto(item, connection));
+        }
+
+        /// <summary>
+        /// Refuses a connection string without a URL, as no backup could use it
+        /// </summary>
+        /// <param name="baseUrl">The URL of the connection string</param>
+        private static void RequireBaseUrl(string? baseUrl)
+        {
+            if (string.IsNullOrWhiteSpace(baseUrl))
+                throw new BadRequestException("A connection string needs a URL");
         }
 
         private static ResponseEnvelope<object> DeleteConnectionString([FromServices] Connection connection, long id)
