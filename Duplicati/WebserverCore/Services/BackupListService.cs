@@ -51,7 +51,7 @@ public class BackupListService(Connection connection) : IBackupListService
                 Description = data.Backup.Description ?? "",
                 Tags = data.Backup.Tags,
                 TargetURL = data.Backup.TargetURL ?? "",
-                ConnectionStringID = data.Backup.ConnectionStringID,
+                ConnectionStringID = data.Backup.ConnectionStringID ?? -1,
                 OperationType = data.Backup.OperationType ?? Server.Serialization.OperationType.Backup,
                 Enabled = data.Backup.Enabled ?? true,
                 RunAfterBackupID = string.IsNullOrWhiteSpace(data.Backup.RunAfterBackupID) ? null : data.Backup.RunAfterBackupID,

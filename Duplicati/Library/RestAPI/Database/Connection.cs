@@ -608,8 +608,9 @@ namespace Duplicati.Server.Database
                         Enabled = ConvertToBoolean(rd, 7),
                         RunAfterBackupID = ConvertToString(rd, 8),
                         RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 9), Serialization.RunAfterCondition.Success),
+                        ConnectionStringID = ConvertToInt64(rd, 10),
                     },
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"" FROM ""Backup"" WHERE ID = @Id")
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" WHERE ID = @Id")
                         .SetParameterValue("@Id", id))
                     .FirstOrDefault();
 
@@ -693,6 +694,11 @@ namespace Duplicati.Server.Database
         public void AddOrUpdateBackupAndSchedule(IBackup item, ISchedule? schedule)
         {
             AddOrUpdateBackup(item, true, schedule);
+        }
+
+        public void AddOrUpdateBackup(IBackup item)
+        {
+            AddOrUpdateBackup(item, false, null);
         }
 
         public string? ValidateBackup(IBackup item, ISchedule? schedule)
@@ -1027,9 +1033,9 @@ namespace Duplicati.Server.Database
                         cmd =>
                         {
                             if (update)
-                                cmd.SetCommandAndParameters(@"UPDATE ""Backup"" SET ""Name""=@Name, ""Description""=@Description, ""Tags""=@Tags, ""TargetURL""=@TargetUrl, ""OperationType""=@OperationType, ""Enabled""=@Enabled, ""RunAfterBackupID""=@RunAfterBackupID, ""RunAfterCondition""=@RunAfterCondition WHERE ""ID""=@Id");
+                                cmd.SetCommandAndParameters(@"UPDATE ""Backup"" SET ""Name""=@Name, ""Description""=@Description, ""Tags""=@Tags, ""TargetURL""=@TargetUrl, ""OperationType""=@OperationType, ""Enabled""=@Enabled, ""RunAfterBackupID""=@RunAfterBackupID, ""RunAfterCondition""=@RunAfterCondition, ""ConnectionStringID""=@ConnectionStringID WHERE ""ID""=@Id");
                             else
-                                cmd.SetCommandAndParameters(@"INSERT INTO ""Backup"" (""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"") VALUES (@Name,@ExternalID,@Description,@Tags,@TargetUrl,@DbPath,@OperationType,@Enabled,@RunAfterBackupID,@RunAfterCondition)");
+                                cmd.SetCommandAndParameters(@"INSERT INTO ""Backup"" (""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"") VALUES (@Name,@ExternalID,@Description,@Tags,@TargetUrl,@DbPath,@OperationType,@Enabled,@RunAfterBackupID,@RunAfterCondition,@ConnectionStringID)");
                         },
                         (cmd, n) =>
                         {
@@ -1045,7 +1051,8 @@ namespace Duplicati.Server.Database
                                 .SetParameterValue("@OperationType", n.OperationType.ToString())
                                 .SetParameterValue("@Enabled", n.Enabled ? 1 : 0)
                                 .SetParameterValue("@RunAfterBackupID", string.IsNullOrWhiteSpace(n.RunAfterBackupID) ? null : long.Parse(n.RunAfterBackupID, CultureInfo.InvariantCulture))
-                                .SetParameterValue("@RunAfterCondition", n.RunAfterCondition.ToString());
+                                .SetParameterValue("@RunAfterCondition", n.RunAfterCondition.ToString())
+                                .SetParameterValue("@ConnectionStringID", n.ConnectionStringID);
 
                             if (update)
                                 cmd.SetParameterValue("@Id", item.ID);
@@ -1255,8 +1262,9 @@ namespace Duplicati.Server.Database
                             Enabled = ConvertToBoolean(rd, 8),
                             RunAfterBackupID = ConvertToString(rd, 9),
                             RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 10), Serialization.RunAfterCondition.Success),
+                            ConnectionStringID = ConvertToInt64(rd, 11),
                         },
-                        cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"" FROM ""Backup"" "))
+                        cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""ExternalID"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" "))
                         .ToArray();
 
                     foreach (var n in lst)
