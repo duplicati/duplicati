@@ -1000,5 +1000,125 @@ namespace Duplicati.UnitTest
             var notInBundle = MakeJob(apps, dmg, DmgPackageTypeId, portable: false);
             StringAssert.Contains("application bundle", new DmgInstaller(log).Prepare(notInBundle) ?? "");
         }
+
+        [Test]
+        public void IsServerRunningReturnsFalseWhenNoLockFileExistsAndDoesNotCreateOne()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+
+            Assert.IsFalse(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+            Assert.IsFalse(Directory.Exists(Path.Combine(tmp, "control_dir_v2")));
+            Assert.IsFalse(File.Exists(Path.Combine(tmp, "control_dir_v2", "lock_v2")));
+        }
+
+        [Test]
+        public void IsServerRunningIgnoresLegacyRootLockFile()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var legacyLock = Path.Combine(tmp, "lock_v2");
+
+            using var holder = HoldExclusiveLockForTest(legacyLock);
+            Assert.IsFalse(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+        }
+
+        [Test]
+        public void IsServerRunningReturnsFalseForStaleUnlockedLockFile()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var controlDir = Path.Combine(tmp, "control_dir_v2");
+            Directory.CreateDirectory(controlDir);
+            File.WriteAllText(Path.Combine(controlDir, "lock_v2"), "999999");
+
+            Assert.IsFalse(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+        }
+
+        [Test]
+        public void IsServerRunningDetectsActiveSingleInstanceLockAndRelease()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+
+            if (OperatingSystem.IsWindows())
+            {
+                using (var instance = new Duplicati.Server.SingleInstance(tmp))
+                {
+                    Assert.IsTrue(instance.IsFirstInstance);
+                    Assert.IsTrue(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+                }
+
+                Assert.IsFalse(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+            }
+            else
+            {
+                // On Linux and macOS, POSIX lockf locks are per-process, so hold the lock from a child PID
+                var lockPath = Path.Combine(tmp, "control_dir_v2", "lock_v2");
+                using (HoldExclusiveLockForTest(lockPath))
+                {
+                    Assert.IsTrue(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+                }
+
+                Assert.IsFalse(Duplicati.Library.AutoUpdater.Program.IsServerRunning(tmp));
+            }
+        }
+
+        private static IDisposable HoldExclusiveLockForTest(string lockPath)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(lockPath)!);
+                return File.Open(lockPath, FileMode.Create, FileAccess.Write, FileShare.None);
+            }
+
+            var psi = new System.Diagnostics.ProcessStartInfo("python3")
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(
+                "import fcntl, os, sys; " +
+                "os.makedirs(os.path.dirname(sys.argv[1]), exist_ok=True); " +
+                "f = open(sys.argv[1], 'w'); " +
+                "fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB); " +
+                "print('LOCKED', flush=True); " +
+                "sys.stdin.read()");
+            psi.ArgumentList.Add(lockPath);
+
+            var process = System.Diagnostics.Process.Start(psi)
+                ?? throw new InvalidOperationException("Failed to start python3 lock helper");
+
+            var readyTask = process.StandardOutput.ReadLineAsync();
+            if (!readyTask.Wait(TimeSpan.FromSeconds(10)) || readyTask.Result != "LOCKED")
+            {
+                try { process.Kill(); } catch { }
+                var stderr = process.StandardError.ReadToEnd();
+                process.Dispose();
+                Assert.Fail($"Lock helper did not acquire POSIX lockf lock: {stderr}");
+            }
+
+            return new ChildProcessLockHolder(process);
+        }
+
+        private sealed class ChildProcessLockHolder(System.Diagnostics.Process process) : IDisposable
+        {
+            public void Dispose()
+            {
+                try
+                {
+                    process.StandardInput.Close();
+                    if (!process.WaitForExit(5000))
+                        process.Kill();
+                }
+                catch
+                {
+                    try { process.Kill(); } catch { }
+                }
+                finally
+                {
+                    process.Dispose();
+                }
+            }
+        }
     }
 }
