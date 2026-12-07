@@ -22,6 +22,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.AutoUpdater
@@ -117,6 +118,8 @@ namespace Duplicati.Library.AutoUpdater
             }
         }
 
+        private const string ServerRunningMessage = "The server is running from this data folder; install the update from the web interface instead";
+
         /// <summary>
         /// Downloads the update and hands it to the update helper, which installs it once this process has exited.
         /// Nothing is restarted; the install is completed and reported the next time the server starts.
@@ -138,7 +141,7 @@ namespace Duplicati.Library.AutoUpdater
             var dataFolder = DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ReadWritePermissionSet);
             if (IsServerRunning(dataFolder))
             {
-                Console.WriteLine("The server is running from this data folder; install the update from the web interface instead");
+                Console.WriteLine(ServerRunningMessage);
                 return 1;
             }
 
@@ -203,7 +206,7 @@ namespace Duplicati.Library.AutoUpdater
                 UpdatesFolder: updatesFolder,
                 MsiProperties: WindowsMsiProperties.Derive(host, UpdaterManager.INSTALLATIONDIR),
                 PortableMode: DataFolderManager.PORTABLE_MODE,
-                FinalCheck: () => null);
+                FinalCheck: () => IsServerRunning(dataFolder) ? ServerRunningMessage : null);
 
             try
             {
@@ -221,16 +224,27 @@ namespace Duplicati.Library.AutoUpdater
         /// <summary>
         /// Checks if a server holds the single-instance lock in the data folder
         /// </summary>
-        private static bool IsServerRunning(string dataFolder)
+        internal static bool IsServerRunning(string dataFolder)
         {
-            var lockfile = Path.Combine(dataFolder, "lock_v2");
+            var lockfile = Path.Combine(dataFolder, "control_dir_v2", "lock_v2");
             if (!File.Exists(lockfile))
                 return false;
+
+            if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
+                return PosixFile.IsLocked(lockfile);
 
             try
             {
                 using (File.Open(lockfile, FileMode.Open, FileAccess.Write, FileShare.None))
                     return false;
+            }
+            catch (FileNotFoundException)
+            {
+                return false;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                return false;
             }
             catch (IOException)
             {

@@ -181,6 +181,32 @@ namespace Duplicati.Library.Common.IO
             throw new BadFileException(path);
         }
 
+        /// <summary>
+        /// Checks whether an existing file is currently held by an advisory <c>lockf</c> lock
+        /// from another process without creating the file if it does not exist.
+        /// </summary>
+        /// <param name="path">The full path to the file</param>
+        /// <returns><c>true</c> if the file is locked or cannot be opened for write access; <c>false</c> if it does not exist or is unlocked</returns>
+        public static bool IsLocked(string path)
+        {
+            int fd = Syscall.open(path, OpenFlags.O_WRONLY);
+            if (fd < 0)
+            {
+                var errno = Syscall.GetLastError();
+                return errno != Errno.ENOENT && errno != Errno.ENOTDIR;
+            }
+
+            try
+            {
+                // F_TEST checks for a conflicting lock held by another process without acquiring one.
+                return Syscall.lockf(fd, LockfCommand.F_TEST, 0) != 0;
+            }
+            finally
+            {
+                Syscall.close(fd);
+            }
+        }
+
         [Serializable]
         public abstract class PosixException : System.IO.IOException
         {
