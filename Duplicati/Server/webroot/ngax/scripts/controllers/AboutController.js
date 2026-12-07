@@ -1,8 +1,9 @@
-backupApp.controller('AboutController', function($scope, $location, BrandingService, ServerStatus, AppService, SystemInfo, AppUtils, gettextCatalog) {
+backupApp.controller('AboutController', function($scope, $location, BrandingService, ServerStatus, AppService, SystemInfo, AppUtils, UpdateInstallService, gettextCatalog) {
     $scope.brandingService = BrandingService.watch($scope);
     $scope.Page = 'general';
     $scope.sysinfo = SystemInfo.watch($scope);
     $scope.state = ServerStatus.watch($scope);
+    $scope.updateInstall = UpdateInstallService;
 
     // Common licenses
     var licenses = {

@@ -2,9 +2,10 @@ backupApp.directive('notificationArea', function() {
   return {
     restrict: 'E',
     templateUrl: 'templates/notificationarea.html',
-    controller: function($scope, $location, $timeout, gettextCatalog, NotificationService, ServerStatus, AppService, AppUtils, DialogService) {
+    controller: function($scope, $location, $timeout, gettextCatalog, NotificationService, ServerStatus, AppService, AppUtils, DialogService, UpdateInstallService) {
         $scope.Notifications = NotificationService.watch($scope);
         $scope.state = ServerStatus.watch($scope);
+        $scope.updateInstall = UpdateInstallService;
         $scope.doDismiss = function(id) {
             AppService.delete('/notification/' + id).then(
                 function() { }, // Don't care, the message will be removed

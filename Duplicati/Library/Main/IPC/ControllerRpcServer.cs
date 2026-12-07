@@ -209,8 +209,8 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.ListFilesetsAsync();
 
     /// <inheritdoc />
-    public Task<IListFolderResults> ListFolderAsync(string[]? folders, long offset, long limit, bool extendedData)
-        => Controller.ListFolderAsync(folders, offset, limit, extendedData);
+    public Task<IListFolderResults> ListFolderAsync(string[]? folders, long offset, long limit, bool extendedData, bool pageRoots = false)
+        => Controller.ListFolderAsync(folders, offset, limit, extendedData, pageRoots);
 
     /// <inheritdoc />
     public Task<IListFileVersionsResults> ListFileVersionsAsync(string[]? files, long offset, long limit)

@@ -62,6 +62,10 @@ namespace Duplicati.Server
             int PageSize { get; }
             int PageOffset { get; }
             bool ReturnExtendedData { get; }
+            /// <summary>
+            /// Whether a listing without a folder splits the roots into pages as well
+            /// </summary>
+            bool PageRoots { get; }
             bool CaseSensitiveSearch { get; }
             bool SearchMetadata { get; }
             void SetController(Library.Main.IController? controller);
@@ -92,6 +96,7 @@ namespace Duplicati.Server
             public int PageSize { get; internal set; } = 0;
             public int PageOffset { get; internal set; } = 0;
             public bool ReturnExtendedData { get; internal set; } = false;
+            public bool PageRoots { get; internal set; } = false;
             public bool CaseSensitiveSearch { get; internal set; } = false;
             public bool SearchMetadata { get; internal set; } = false;
 
@@ -432,13 +437,13 @@ namespace Duplicati.Server
                 dict);
         }
 
-        public static IRunnerData CreateListFolderContents(IBackup backup, string[]? folders, DateTime time, int pageSize, int pageOffset, bool returnExtended)
+        public static IRunnerData CreateListFolderContents(IBackup backup, string[]? folders, DateTime time, int pageSize, int pageOffset, bool returnExtended, bool pageRoots = false)
         {
             var dict = new Dictionary<string, string?>();
             if (time.Ticks > 0)
                 dict["time"] = Utility.SerializeDateTime(time.ToUniversalTime());
 
-            return CreateTask(
+            var task = (RunnerData)CreateTask(
                 DuplicatiOperation.ListFolderContents,
                 backup,
                 dict,
@@ -446,6 +451,8 @@ namespace Duplicati.Server
                 pageSize: pageSize,
                 pageOffset: pageOffset,
                 returnExtended: returnExtended);
+            task.PageRoots = pageRoots;
+            return task;
         }
 
         public static IRunnerData ListFileVersionsTask(IBackup backup, string[]? filepaths, int pageSize, int pageOffset)
@@ -1366,7 +1373,7 @@ namespace Duplicati.Server
                                 if (backup.OperationType == OperationType.Sync)
                                     return await controller.ListSyncFolderAsync(GetExpandedSources(backup), data.ExtraArguments, data.PageOffset * data.PageSize, data.PageSize).ConfigureAwait(false);
 
-                                return await controller.ListFolderAsync(data.ExtraArguments, data.PageOffset * data.PageSize, data.PageSize, data.ReturnExtendedData).ConfigureAwait(false);
+                                return await controller.ListFolderAsync(data.ExtraArguments, data.PageOffset * data.PageSize, data.PageSize, data.ReturnExtendedData, data.PageRoots).ConfigureAwait(false);
                             }
 
                         case DuplicatiOperation.ListFileVersions:

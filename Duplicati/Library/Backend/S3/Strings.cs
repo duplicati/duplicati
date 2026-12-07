@@ -83,6 +83,12 @@ namespace Duplicati.Library.Backend.Strings
         public static string AssumeRoleExternalIdDescriptionShort { get { return LC.L(@"The external id of the role"); } }
         public static string AssumeRoleExternalIdDescriptionLong(string roleoption) { return LC.L(@"Use this option to give the external id that the trust policy of the role given with --{0} requires.", roleoption); }
         public static string StsEndpointDescriptionShort { get { return LC.L(@"The STS endpoint"); } }
+        public static string WebIdentityTokenFileDescriptionShort { get { return LC.L(@"A file with a web identity token"); } }
+        public static string WebIdentityTokenFileDescriptionLong(string roleoption, string stsoption) { return LC.L(@"Use this option to assume the role given with --{0} with an OpenID Connect token read from this file, through AssumeRoleWithWebIdentity, instead of with an access key, which is then not needed. The file is read again each time the credentials of the role are renewed, so it can be a token file that is replaced while the backup runs, such as the one Kubernetes gives a pod. To use the STS of a storage server other than AWS, such as Ceph RGW or RustFS, give its URL with --{1}.", roleoption, stsoption); }
+        public static string WebIdentityTokenFileWithoutRoleError(string tokenoption, string roleoption) { return LC.L(@"The option --{0} needs the role to assume, given with --{1}", tokenoption, roleoption); }
+        public static string ExternalIdWithWebIdentityError(string externalidoption, string tokenoption) { return LC.L(@"The option --{0} cannot be used with --{1}, as a role assumed with a web identity token takes no external id", externalidoption, tokenoption); }
+        public static string WebIdentityTokenFileReadError(string path, string message) { return LC.L(@"Failed to read the web identity token from {0}: {1}", path, message); }
+        public static string WebIdentityTokenFileEmptyError(string path) { return LC.L(@"The web identity token file {0} is empty", path); }
         public static string StsEndpointDescriptionLong(string roleoption) { return LC.L(@"Use this option to assume the role given with --{0} through another STS endpoint than the one of AWS, such as the one of a MinIO server, given as a URL. Without it, the global endpoint of AWS is used, or the one of the authentication region.", roleoption); }
         public static string NoPathAllowedInEndpointError { get { return LC.L(@"No path allowed in endpoint"); } }
     }
