@@ -1,0 +1,13 @@
+#!/bin/sh
+set -e
+
+# Restrict the service settings file to root, as it can contain secrets.
+# This also covers upgrades, where dpkg keeps the mode of an existing file.
+for f in /etc/default/duplicati /etc/default/duplicati.dpkg-old /etc/default/duplicati.dpkg-dist; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+        chown root:root "$f" || true
+        chmod 0600 "$f" || true
+    fi
+done
+
+exit 0
