@@ -43,7 +43,7 @@ namespace Duplicati.Library.Modules.Builtin
     /// (default 30 seconds), including the latest progress snapshot, the counts of
     /// backend events and log entries observed so far, and the last few log lines.
     /// </summary>
-    public class HttpReportStatus : IReportModule, IGenericCallbackModule, IDisposable
+    public class HttpReportStatus : IReportModule, IGenericCallbackModule, IOptionActivatedModule, IDisposable
     {
         /// <summary>
         /// The tag used for logging
@@ -123,6 +123,9 @@ namespace Duplicati.Library.Modules.Builtin
         /// The module key, used to activate or deactivate the module on the commandline.
         /// </summary>
         public string Key => "httpreportstatus";
+
+        /// <inheritdoc />
+        public IReadOnlyCollection<string> ActivatingOptions => [OPTION_URL];
 
         /// <summary>
         /// A localized string describing the module with a friendly name.

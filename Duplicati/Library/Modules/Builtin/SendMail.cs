@@ -182,6 +182,9 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         public override string Key { get { return "sendmail"; } }
 
+        /// <inheritdoc />
+        public override IReadOnlyCollection<string> ActivatingOptions => [OPTION_RECIPIENT];
+
         /// <summary>
         /// A localized string describing the module with a friendly name
         /// </summary>

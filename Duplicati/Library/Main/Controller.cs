@@ -1629,6 +1629,7 @@ namespace Duplicati.Library.Main
             var moduleOptions = new List<ICommandLineArgument>();
             var disabledModuleOptions = new Dictionary<string, string>();
             var loadedModuleKeys = m_options.LoadedModules.Select(k => k.Key).ToHashSet();
+            var optionActivatedModules = new List<IOptionActivatedModule>();
 
             foreach (var m in DynamicLoader.GenericLoader.Modules)
             {
@@ -1636,7 +1637,11 @@ namespace Duplicati.Library.Main
                     continue;
 
                 if (loadedModuleKeys.Contains(m.Key))
+                {
                     moduleOptions.AddRange(m.SupportedCommands);
+                    if (m is IOptionActivatedModule optionActivated)
+                        optionActivatedModules.Add(optionActivated);
+                }
                 else
                     foreach (var c in m.SupportedCommands)
                     {
@@ -1824,15 +1829,37 @@ namespace Duplicati.Library.Main
                 }
             }
 
+            // A value from the server-wide settings is meant for many jobs, so it is not warned about,
+            // but it still counts as set for the options that need it
+            var fromServerSettings = (ropts.GetValueOrDefault(Options.OPTIONS_FROM_SERVER_SETTINGS_OPTION) ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
             // Some options do nothing unless another option is set as well
             foreach (var (option, needed) in Options.OptionsThatNeedAnother)
-                if (IsOptionInEffect(supportedOptions, ropts, option) && !IsOptionInEffect(supportedOptions, ropts, needed))
+                if (!fromServerSettings.Contains(option) && IsOptionInEffect(supportedOptions, ropts, option) && !IsOptionInEffect(supportedOptions, ropts, needed))
                     Logging.Log.WriteWarningMessage(LOGTAG, "OptionNeedsAnother", null, Strings.Controller.OptionNeedsAnotherWarning(option, needed));
 
             // And some do nothing when another option overrides them
             foreach (var (option, overriding) in Options.OptionsOverriddenByAnother)
-                if (IsOptionInEffect(supportedOptions, ropts, option) && IsOptionInEffect(supportedOptions, ropts, overriding))
+                if (!fromServerSettings.Contains(option) && IsOptionInEffect(supportedOptions, ropts, option) && IsOptionInEffect(supportedOptions, ropts, overriding))
                     Logging.Log.WriteWarningMessage(LOGTAG, "OptionOverriddenByAnother", null, Strings.Controller.OptionOverriddenByAnotherWarning(option, overriding));
+
+            // A module that is only turned on by some of its options, such as a report without a
+            // destination, does nothing with its other options. Options that more than one part
+            // declares on purpose are left out, as another part may use them.
+            foreach (var module in optionActivatedModules)
+            {
+                if (module.ActivatingOptions.Count == 0 || module.ActivatingOptions.Any(x => IsOptionInEffect(supportedOptions, ropts, x)))
+                    continue;
+
+                var activating = module.ActivatingOptions.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                foreach (var argument in module.SupportedCommands ?? [])
+                    if (!activating.Contains(argument.Name) && !Options.KnownDuplicates.Contains(argument.Name) && !fromServerSettings.Contains(argument.Name) && IsOptionInEffect(supportedOptions, ropts, argument.Name))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "OptionNeedsAnother", null, activating.Count == 1
+                            ? Strings.Controller.OptionNeedsAnotherWarning(argument.Name, module.ActivatingOptions.First())
+                            : Strings.Controller.OptionNeedsOneOfWarning(argument.Name, string.Join(", --", module.ActivatingOptions)));
+            }
 
             var scheme = Library.Utility.Utility.GuessScheme(m_backendUrl);
             if (backendCommands == null && !string.Equals(m_backendUrl, "dummy://", StringComparison.OrdinalIgnoreCase))

@@ -35,6 +35,7 @@ namespace Duplicati.Library.Main.Strings
         public static string DeprecatedOptionUsedWarning(string optionname, string message) { return LC.L(@"The option --{0} has been deprecated: {1}", optionname, message); }
         public static string OptionNeedsAnotherWarning(string optionname, string neededoptionname) { return LC.L(@"The option --{0} has no effect unless --{1} is also set", optionname, neededoptionname); }
         public static string OptionOverriddenByAnotherWarning(string optionname, string overridingoptionname) { return LC.L(@"The option --{0} has no effect when --{1} is also set", optionname, overridingoptionname); }
+        public static string OptionNeedsOneOfWarning(string optionname, string neededoptionnames) { return LC.L(@"The option --{0} has no effect unless one of --{1} is also set", optionname, neededoptionnames); }
         public static string ScriptChangedOptions(string optionnames) { return LC.L(@"The script run before the operation set the options {0}", optionnames); }
         public static string ScriptChangedRemoteUrl(string url) { return LC.L(@"The script run before the operation changed the remote URL to {0}", url); }
         public static string ScriptChangedLocalPath(string paths) { return LC.L(@"The script run before the operation changed the source paths to {0}", paths); }

@@ -488,7 +488,8 @@ namespace Duplicati.UnitTest
             {
                 var backupResults = await c.BackupAsync(new[] { this.DATAFOLDER });
                 Assert.AreEqual(0, backupResults.Errors.Count());
-                Assert.AreEqual(0, backupResults.Warnings.Count());
+                // The Telegram key is set without a channel, so the option check warns that it does nothing
+                Assert.That(backupResults.Warnings.ToList(), Has.Count.EqualTo(1).And.All.Contains("--send-telegram-api-key has no effect"));
 
                 var messages = backupResults.Messages.ToList();
                 Assert.That(messages, Has.Some.Contains("-ScriptChangedOptions]")

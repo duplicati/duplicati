@@ -133,6 +133,9 @@ public class SendTelegramMessage : ReportHelper
     /// </summary>
     public override string Key => "sendtelegram";
 
+    /// <inheritdoc />
+    public override IReadOnlyCollection<string> ActivatingOptions => [OPTION_CHANNEL];
+
     /// <summary>
     /// A localized string describing the module with a friendly name
     /// </summary>
