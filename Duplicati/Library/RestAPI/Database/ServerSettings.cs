@@ -121,6 +121,10 @@ namespace Duplicati.Server.Database
             public const string DISABLE_API_EXTENSIONS = "disable-api-extensions";
             public const string POWER_MODE_PROVIDER = "power-mode-provider";
             public const string DISABLE_CONSOLE_CONTROL = "disable-console-control";
+            /// <summary>
+            /// Installs an update found by the update check without asking, once no task is running
+            /// </summary>
+            public const string AUTO_INSTALL_UPDATES = "auto-install-updates";
             public const string REMOTE_CONTROL_DASHBOARD_URL = "remote-control-dashboard-url";
             [GuardedInput]
             public const string REMOTE_CONTROL_STORAGE_API_ID = "remote-control-storage-api-id";
@@ -755,6 +759,15 @@ namespace Duplicati.Server.Database
         {
             get => Utility.ParseBool(settings[CONST.DISABLE_CONSOLE_CONTROL], false);
             set => SetAndSaveSetting(CONST.DISABLE_CONSOLE_CONTROL, value.ToString());
+        }
+
+        /// <summary>
+        /// Whether an update found by the update check is installed without asking, once no task is running
+        /// </summary>
+        public bool AutoInstallUpdates
+        {
+            get => Utility.ParseBool(settings[CONST.AUTO_INSTALL_UPDATES], false);
+            set => SetAndSaveSetting(CONST.AUTO_INSTALL_UPDATES, value.ToString());
         }
 
 

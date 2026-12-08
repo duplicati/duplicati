@@ -158,6 +158,13 @@
         </div>
         -->
 
+        <div class="input checkbox">
+            <input type="checkbox" class="checkbox" id="autoInstallUpdates" name="autoInstallUpdates" ng-model="autoInstallUpdates" ng-disabled="SystemInfo.UpdateInstallSupported === false &amp;&amp; !autoInstallUpdates" />
+            <label for="autoInstallUpdates" translate>Install updates automatically</label>
+            <div class="sublabel" translate translate-params-appname="brandingService.appName">When an update is found, {{appname}} installs it and restarts as soon as no backup or other task is running. When this is off, the update is only offered.</div>
+            <div class="sublabel" ng-show="SystemInfo.UpdateInstallSupported === false">{{SystemInfo.UpdateInstallUnsupportedReason}}</div>
+        </div>
+
         <h2 ng-if="SystemInfo.DefaultUsageReportLevel != 'Disabled'" translate>Usage statistics</h2>
         <div ng-if="SystemInfo.DefaultUsageReportLevel != 'Disabled'" class="input mixed multiple">
             <label for="usagereporterlevel" translate>Anonymous usage reports</label>

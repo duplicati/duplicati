@@ -104,6 +104,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// why the check could not be done, or null when it was done
     /// </summary>
     public const string UpdateCheckErrorExtension = "v1:serverstate:update-check-error";
+
+    /// <summary>
+    /// The API extension that signals the "auto-install-updates" server setting: when it is "true",
+    /// an update found by the update check is installed without asking, once no task is running
+    /// </summary>
+    public const string AutoInstallUpdatesExtension = "v1:updates:auto-install";
     
     /// <summary>
     /// The API extension that signals exported configuration files carry the global advanced options
@@ -188,6 +194,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         RemoteDestinationDelete.ApiExtension,
         RestoreDownloadExtension,
         UpdateCheckErrorExtension,
+        AutoInstallUpdatesExtension,
         SyncSnapshotsExtension,
         SyncRestoreExtension,
         McpServerExtension,
