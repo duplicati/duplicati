@@ -380,6 +380,36 @@ public static partial class Command
         }
 
         /// <summary>
+        /// Cache value for checking if the Github pull request merge is enabled
+        /// </summary>
+        private bool? _useGithubPullRequestMerge;
+
+        /// <summary>
+        /// Checks if the release branch should be merged back through a Github pull request.
+        /// This is only done for debug and canary builds, and only if the branch is pushed.
+        /// </summary>
+        /// <param name="channel">The release channel to use</param>
+        public void ToggleGithubPullRequestMerge(ReleaseChannel channel)
+        {
+            if (!_useGithubPullRequestMerge.HasValue)
+            {
+                if (Input.DisableGithubPullRequestMerge || !Input.GitStashPush || (channel != ReleaseChannel.Debug && channel != ReleaseChannel.Canary))
+                {
+                    _useGithubPullRequestMerge = false;
+                    return;
+                }
+
+                if (Configuration.IsGithubUploadPossible())
+                    _useGithubPullRequestMerge = true;
+                else
+                {
+                    Console.WriteLine("Configuration is missing a Github token, the release branch will not be merged automatically");
+                    _useGithubPullRequestMerge = false;
+                }
+            }
+        }
+
+        /// <summary>
         /// Cache value for checking if update server reload is enabled
         /// </summary>
         private bool? _useUpdateServerReload;
@@ -485,6 +515,11 @@ public static partial class Command
         /// Returns a value indicating if Github upload is enabled
         /// </summary>
         public bool UseGithubUpload => _useGithubUpload!.Value;
+
+        /// <summary>
+        /// Returns a value indicating if the Github pull request merge is enabled
+        /// </summary>
+        public bool UseGithubPullRequestMerge => _useGithubPullRequestMerge!.Value;
 
         /// <summary>
         /// Returns a value indicating if update server reload is enabled
