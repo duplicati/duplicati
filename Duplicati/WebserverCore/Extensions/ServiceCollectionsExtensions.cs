@@ -72,6 +72,7 @@ public static class ServiceCollectionsExtensions
             .AddTransient<IMcpTokenStore, McpTokenStore>()
             .AddTransient<ILoginProvider, LoginProvider>()
             .AddSingleton<ILoginAttemptThrottle>(_ => new LoginAttemptThrottle())
+            .AddSingleton<ISigninTokenUseTracker>(_ => new SigninTokenUseTracker(JWTTokenProvider.TokenClockSkew))
             .AddSingleton<IRemoteController, RemoteControllerService>()
             .AddSingleton<IRemoteControllerHandler, RemoteControllerHandler>()
             .AddSingleton<IRemoteControllerRegistration, RemoteControllerRegistrationService>()

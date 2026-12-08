@@ -849,7 +849,7 @@ namespace Duplicati.GUI.TrayIcon
                 if (sp.GetRequiredService<Server.Database.Connection>().ApplicationSettings.DisableSigninTokens)
                     return null;
 
-                signinjwt = sp.GetRequiredService<IJWTTokenProvider>().CreateSigninToken("trayicon");
+                signinjwt = sp.GetRequiredService<IJWTTokenProvider>().CreateSigninToken("trayicon", true);
             }
 
             // If we have database access, grab the issuer key from the db and issue a token
@@ -863,7 +863,7 @@ namespace Duplicati.GUI.TrayIcon
                 if (!string.IsNullOrWhiteSpace(cfg))
                 {
                     var jwtConfig = JsonSerializer.Deserialize<JWTConfig>(cfg) ?? throw new JsonException("Failed to deserialize JWT config");
-                    signinjwt = new JWTTokenProvider(() => jwtConfig).CreateSigninToken("trayicon");
+                    signinjwt = new JWTTokenProvider(() => jwtConfig).CreateSigninToken("trayicon", true);
                 }
             }
 
@@ -890,7 +890,7 @@ namespace Duplicati.GUI.TrayIcon
 
             return string.IsNullOrWhiteSpace(signinjwt)
                 ? BaseUri + STATUS_WINDOW
-                : BaseUri + SIGNIN_WINDOW + $"?token={signinjwt}";
+                : BaseUri + SIGNIN_WINDOW + $"#token={signinjwt}";
         }
     }
 }

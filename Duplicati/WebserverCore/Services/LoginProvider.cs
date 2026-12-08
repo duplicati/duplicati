@@ -26,7 +26,7 @@ using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Services;
 
-public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle) : ILoginProvider
+public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle, ISigninTokenUseTracker signinTokenUseTracker) : ILoginProvider
 {
     private static readonly string LOGTAG = Log.LogTagFromType<LoginProvider>();
 
@@ -34,6 +34,13 @@ public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvid
     {
         var signinToken = tokenProvider.ReadSigninToken(signinTokenString);
         var userId = signinToken.UserId;
+
+        // A signin token can end up where others can read it, so it only works once
+        if (!signinTokenUseTracker.TryMarkUsed(signinToken.TokenId, signinToken.Expiration))
+        {
+            Log.WriteWarningMessage(LOGTAG, "SigninTokenReuse", null, "A signin token was used more than once");
+            throw new UnauthorizedException("Signin token has already been used");
+        }
 
         var tokenFamily = await repo.CreateTokenFamilyAsync(userId, ct);
         var (refreshToken, nonce) = tokenProvider.CreateRefreshToken(userId, tokenFamily.Id, tokenFamily.Counter, shortLived);

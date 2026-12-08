@@ -619,7 +619,11 @@ public static class Program
                 var registerClientData = await registration.RegisterAsync();
                 if (registerClientData.RegistrationData != null)
                 {
-                    Log.WriteMessage(LogMessageType.Information, LogTag, "ClientRegistered", $"Machine registered, claim it by visiting: {registerClientData.RegistrationData.ClaimLink}");
+                    // The claim link is all that is needed to claim the machine, so it is only written to the console.
+                    // The log can end up where others can read it, such as the Windows event log or syslog.
+                    var agentExecutable = PackageHelper.GetExecutableName(PackageHelper.NamedExecutable.Agent);
+                    Log.WriteMessage(LogMessageType.Information, LogTag, "ClientRegistered", $"Machine registered and waiting to be claimed. The claim link is only written to the console. To claim the machine, run \"{agentExecutable} register\" in a terminal and open the link it shows, then restart the agent. Alternatively, start the agent with a pre-authorized registration link from the console, using --agent-registration-url.");
+                    Console.WriteLine($"Claim the machine by visiting: {registerClientData.RegistrationData.ClaimLink}");
 
                     try
                     {
