@@ -1,4 +1,13 @@
 #!/bin/sh
+# Restrict the service settings file to root, as it can contain secrets.
+# This also covers upgrades, where dpkg keeps the mode of an existing file.
+for f in /etc/default/duplicati-agent /etc/default/duplicati-agent.dpkg-old /etc/default/duplicati-agent.dpkg-dist; do
+    if [ -f "$f" ] && [ ! -L "$f" ]; then
+        chown root:root "$f" || true
+        chmod 0600 "$f" || true
+    fi
+done
+
 if ! command -v systemctl >/dev/null 2>&1; then
     echo "Warning: systemctl not found. Service 'duplicati-agent' will not be enabled or started."
 else

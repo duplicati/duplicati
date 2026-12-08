@@ -97,13 +97,21 @@ find . -type f -name ._\* | xargs rm -rf
 
 # Install the service:
 install -p -D -m 644 %{_topdir}/SOURCES/%{namer}%SERVICENAME%.service %{buildroot}%{_unitdir}
-install -p -D -m 644 %{_topdir}/SOURCES/%{namer}%SERVICENAME%.default %{buildroot}%{_sysconfdir}/sysconfig/%{installname}
+install -p -D -m 600 %{_topdir}/SOURCES/%{namer}%SERVICENAME%.default %{buildroot}%{_sysconfdir}/sysconfig/%{installname}
 #AGENT_ONLY#install -p -D -m 644 %{_topdir}/SOURCES/%{installname}.preset %{buildroot}%{_presetdir}/50-%{installname}.preset
  
 %post
 #GUI_ONLY#/bin/touch --no-create %{_datadir}/icons/hicolor || :
 #GUI_ONLY#%{_bindir}/gtk-update-icon-cache \
 #GUI_ONLY#  --quiet %{_datadir}/icons/hicolor 2> /dev/null|| :
+# Restrict the service settings file to root, as it can contain secrets.
+# This also covers upgrades, where a modified file keeps its previous mode.
+for f in %{_sysconfdir}/sysconfig/%{installname} %{_sysconfdir}/sysconfig/%{installname}.rpmsave %{_sysconfdir}/sysconfig/%{installname}.rpmnew; do
+  if [ -f "$f" ] && [ ! -L "$f" ]; then
+    chown root:root "$f" || :
+    chmod 0600 "$f" || :
+  fi
+done
 %systemd_post %{installname}.service
 # The executables are below /usr/lib, which SELinux labels as libraries, so the service would run
 # in the init_t domain and be denied network access. Label them as binaries; without semanage the
@@ -137,11 +145,14 @@ fi
 #GUI_ONLY#%{_datadir}/applications/%{namer}.desktop
 %{_exec_prefix}/lib/%{installname}/
 %{_exec_prefix}/bin/duplicati*
-%config(noreplace) %{_sysconfdir}/sysconfig/%{installname}
+%attr(0600,root,root) %config(noreplace) %{_sysconfdir}/sysconfig/%{installname}
 %{_unitdir}/%{installname}.service
 #AGENT_ONLY#%{_presetdir}/50-%{installname}.preset
 
 %changelog
+* Mon Dec 7 2026 Kenneth Skovhede <kenneth@duplicati.com> - 2.0.0-0.20261207.git
+- Made the service settings file readable by root only
+
 * Mon Feb 9 2026 Kenneth Skovhede <kenneth@duplicati.com> - 2.0.0-0.20260209.git
 - Changed ownership logic for files to avoid accidentially owning base folders
 - Changed logic for finding libICE and libSM so it is compatible with OpenSUSE and Fedora

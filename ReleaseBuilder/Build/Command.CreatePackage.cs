@@ -1214,7 +1214,13 @@ public static partial class Command
                 File.Copy(f.Source, f.Destination, true);
 
                 if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(f.Destination, UnixFileMode.OtherRead | UnixFileMode.GroupRead | UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                {
+                    // The service settings files can contain secrets, so they are only readable by root
+                    var isServiceSettingsFile = string.Equals(dir, Path.Combine(pkgroot, "etc", "default"), StringComparison.Ordinal);
+                    File.SetUnixFileMode(f.Destination, isServiceSettingsFile
+                        ? UnixFileMode.UserRead | UnixFileMode.UserWrite
+                        : UnixFileMode.OtherRead | UnixFileMode.GroupRead | UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
             }
 
             // Write a conf file
@@ -1246,7 +1252,19 @@ public static partial class Command
             if (!OperatingSystem.IsWindows())
                 File.SetUnixFileMode(Path.Combine(pkgroot, "DEBIAN", "preinst"), filemode755);
 
-            if (target.Interface == InterfaceType.Agent)
+            if (target.Interface != InterfaceType.Agent)
+            {
+                // Write the postinst script that restricts access to the service settings file
+                File.Copy(
+                    Path.Combine(resourcesDir, "postinst"),
+                    Path.Combine(pkgroot, "DEBIAN", "postinst"),
+                    true
+                );
+
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(Path.Combine(pkgroot, "DEBIAN", "postinst"), filemode755);
+            }
+            else
             {
                 // Write a custom postinst script
                 File.Copy(
