@@ -7,4 +7,7 @@
 #
 
 # Additional options that are passed to the Daemon.
+# NOTE: Do not put passwords or other secrets (such as --webservice-password)
+# in DAEMON_OPTS. The options are passed on the commandline of the service,
+# where they can be read by any local user through the process list.
 DAEMON_OPTS=""
