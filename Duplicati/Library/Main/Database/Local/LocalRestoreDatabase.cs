@@ -1250,6 +1250,55 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Gets the blockset of the entry with the given path in the fileset that is restored.
+        /// The whole fileset is searched and not only the entries selected for the restore, so a
+        /// folder that holds the selected entries is found too. This is asked while files are
+        /// restored, when a symbolic link is met on the way to a path that is to be written.
+        /// </summary>
+        /// <param name="path">The path as it is in the backup; the path of a folder ends with a directory separator.</param>
+        /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that, when awaited, returns the blockset ID of the entry, which is <see cref="LocalDatabase.FOLDER_BLOCKSET_ID"/> for a folder and <see cref="LocalDatabase.SYMLINK_BLOCKSET_ID"/> for a symbolic link, or <c>null</c> if the fileset has no entry with the path.</returns>
+        public async Task<long?> GetRestoreFilesetEntryBlocksetAsync(string path, CancellationToken token)
+        {
+            if (m_restoreFilesetId < 0)
+                throw new InvalidOperationException("No fileset is selected for this restore.");
+            if (string.IsNullOrEmpty(path))
+                return null;
+
+            var split = SplitIntoPrefixAndName(path);
+
+            // This is called concurrently by the processes that restore files, so it is
+            // serialized like the other uses of the connection
+            await m_dbLock.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                await using var cmd = m_connection.CreateCommand(@"
+                    SELECT ""FL"".""BlocksetID""
+                    FROM ""FileLookup"" ""FL""
+                    INNER JOIN ""PathPrefix"" ""PP""
+                        ON ""FL"".""PrefixID"" = ""PP"".""ID""
+                    INNER JOIN ""FilesetEntry"" ""FE""
+                        ON ""FE"".""FileID"" = ""FL"".""ID""
+                    WHERE ""PP"".""Prefix"" = @Prefix
+                        AND ""FL"".""Path"" = @Name
+                        AND ""FE"".""FilesetID"" = @FilesetId
+                    LIMIT 1
+                ")
+                    .SetTransaction(m_rtr)
+                    .SetParameterValue("@Prefix", split.Key)
+                    .SetParameterValue("@Name", split.Value)
+                    .SetParameterValue("@FilesetId", m_restoreFilesetId);
+
+                var blocksetId = await cmd.ExecuteScalarInt64Async(writeLog: false, long.MinValue, token).ConfigureAwait(false);
+                return blocksetId == long.MinValue ? null : blocksetId;
+            }
+            finally
+            {
+                m_dbLock.Release();
+            }
+        }
+
+        /// <summary>
         /// Sets the target paths for files in the temporary file table.
         /// This method adjusts the target paths based on the largest prefix and destination provided.
         /// The target paths are not stored: <c>"TargetPath"</c> is added as a virtual column that computes

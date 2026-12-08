@@ -91,7 +91,7 @@ public class RestoreSymlinkTargetSeparatorTests
             var metadata = Newtonsoft.Json.JsonConvert.SerializeObject(new Dictionary<string, string> { ["CoreSymlinkTarget"] = stored });
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(metadata));
             var options = new Options(new Dictionary<string, string?>());
-            var destination = new FileRestoreDestinationProvider(root, false, false);
+            var destination = new FileRestoreDestinationProvider(root, false, false, false);
 
             try
             {

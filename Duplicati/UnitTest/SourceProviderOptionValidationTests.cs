@@ -191,7 +191,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
         /// Constructor used when instantiating the provider for an operation
         /// </summary>
         public FlagsOptionRestoreDestinationProvider(string url, Dictionary<string, string> options)
-            => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder ?? string.Empty, true, false);
+            => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder ?? string.Empty, true, false, false);
 
         public string Key => "test-restore-destination";
         public string DisplayName => "Test restore destination provider";

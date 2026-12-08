@@ -791,6 +791,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("no-local-db", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NolocaldbShort, Strings.Options.NolocaldbLong, "false"),
             new CommandLineArgument("dont-compress-restore-paths", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DontcompressrestorepathsShort, Strings.Options.DontcompressrestorepathsLong, "false"),
             new CommandLineArgument("allow-restore-outside-target-directory", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowRestoreOutsideTargetDirectoryShort, Strings.Options.AllowRestoreOutsideTargetDirectoryLong, "false"),
+            new CommandLineArgument("allow-restore-through-symlinks", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowRestoreThroughSymlinksShort, Strings.Options.AllowRestoreThroughSymlinksLong, "false"),
 
             new CommandLineArgument("keep-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.KeepversionsShort, Strings.Options.KeepversionsLong, DEFAULT_KEEP_VERSIONS.ToString())
             {
@@ -2193,6 +2194,12 @@ namespace Duplicati.Library.Main
         /// Gets a value indicating whether to allow restore outside target directory.
         /// </summary>
         public bool AllowRestoreOutsideTargetDirectory => GetBool("allow-restore-outside-target-directory");
+
+        /// <summary>
+        /// Gets a value indicating whether a restore to the original location writes through a symbolic
+        /// link that is in the place of something the backup has as a folder or a file.
+        /// </summary>
+        public bool AllowRestoreThroughSymlinks => GetBool("allow-restore-through-symlinks");
 
         /// <summary>
         /// Gets a flag indicating if block hashes are checked before being applied

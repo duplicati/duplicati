@@ -49,6 +49,12 @@ namespace Duplicati.Library.Main.Operation
         private byte[]? m_blockbuffer;
         private readonly RestoreResults m_result;
         private string? m_selectedRestoreFolder;
+
+        /// <summary>
+        /// Whether the database was built for this restore from the remote files with a filter, so
+        /// it holds only the selected entries and not the folders that hold them
+        /// </summary>
+        private bool m_databaseHoldsSelectionOnly;
         /// <summary>
         /// The URL of the destination being restored from, or null if the caller did not give it
         /// </summary>
@@ -241,6 +247,7 @@ namespace Duplicati.Library.Main.Operation
         {
             LocalRestoreDatabase? db = null;
             TempFile? tmpdb = null;
+            m_databaseHoldsSelectionOnly = false;
             try
             {
                 var dbpath = m_options.Dbpath;
@@ -265,6 +272,7 @@ namespace Duplicati.Library.Main.Operation
                 if (db == null)
                 {
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoLocalDatabase", "No local database, building a temporary database");
+                    m_databaseHoldsSelectionOnly = filter != null && !filter.Empty;
                     tmpdb = new TempFile();
                     var filelistfilter = GetNumberedFilelistFilterDelegate(time, versions);
                     db = await LocalRestoreDatabase.CreateAsync(tmpdb, null, m_result.TaskControl.ProgressToken, m_options.RestoreTempTablesOnDisk)
@@ -625,6 +633,46 @@ namespace Duplicati.Library.Main.Operation
         /// <returns>The renamer, or null</returns>
         internal static IRestoreFileRenamer? AsFileRenamer(IRestoreDestinationProvider restoreDestination)
             => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileRenamer;
+
+        /// <summary>
+        /// Gives the destination of a restore to the original location the means to tell a symbolic
+        /// link that is in the backup from one that was put in the place of a folder or a file since.
+        /// The destination asks when it meets a link on the way to a path it is to write, and does
+        /// not write through one that is in the place of a folder or a file of the backup.
+        /// </summary>
+        /// <param name="database">The database of the restore, with the fileset that is restored selected.</param>
+        /// <param name="restoreDestination">The destination.</param>
+        /// <param name="databaseHoldsSelectionOnly">Whether the database holds only the entries selected for the restore.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>A task that completes when the destination has the lookup.</returns>
+        private static async Task GuardAgainstLinksInPlaceOfEntriesAsync(LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, bool databaseHoldsSelectionOnly, CancellationToken token)
+        {
+            var guard = (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreLinkGuard;
+            if (guard == null)
+                return;
+
+            // A database that was built with a filter has no record of the folders that hold the
+            // selected entries. The folders from the one that holds all of the selection and down
+            // are then taken to be folders in the backup. A link in the place of a folder further
+            // up is not found in that case.
+            var selectionPrefix = databaseHoldsSelectionOnly
+                ? await database.GetLargestPrefixAsync(token).ConfigureAwait(false)
+                : null;
+
+            guard.SetBackupEntryLookup(async (path, cancel) =>
+            {
+                var blocksetId = await database.GetRestoreFilesetEntryBlocksetAsync(path, cancel).ConfigureAwait(false);
+                return blocksetId switch
+                {
+                    LocalDatabase.FOLDER_BLOCKSET_ID => RestoreEntryKind.Folder,
+                    LocalDatabase.SYMLINK_BLOCKSET_ID => RestoreEntryKind.Symlink,
+                    null => selectionPrefix != null && path.StartsWith(selectionPrefix, Library.Utility.Utility.ClientFilenameStringComparison)
+                        ? RestoreEntryKind.Folder
+                        : RestoreEntryKind.NotInBackup,
+                    _ => RestoreEntryKind.File
+                };
+            });
+        }
 
         /// <summary>
         /// A selected fileset: its database ID, its timestamp, and its version index (position
@@ -1914,6 +1962,7 @@ namespace Duplicati.Library.Main.Operation
                 else
                 {
                     await database.SetTargetPathsAsync("", "", result.TaskControl.ProgressToken).ConfigureAwait(false);
+                    await GuardAgainstLinksInPlaceOfEntriesAsync(database, restoreDestination, m_databaseHoldsSelectionOnly, result.TaskControl.ProgressToken).ConfigureAwait(false);
                     await MapVirtualEntriesToOriginalPathsAsync(database, restoreDestination, result.TaskControl.ProgressToken).ConfigureAwait(false);
                 }
 
