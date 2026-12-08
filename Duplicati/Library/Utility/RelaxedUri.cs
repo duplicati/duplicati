@@ -351,9 +351,12 @@ namespace Duplicati.Library.Utility
             if (!string.IsNullOrEmpty(username) || !string.IsNullOrEmpty(password))
             {
 
-                s += UrlEncoding.UrlEncode(username ?? "");
+                // The user info is not a query string, so a space is written as %20.
+                // A "+" there is a plus sign to System.Uri, which the backends that
+                // read the credentials through it (FTP, SSH, WebDAV, ...) rely on
+                s += UrlEncoding.UrlPathEncode(username ?? "");
                 s += ":";
-                s += UrlEncoding.UrlEncode(password ?? "");
+                s += UrlEncoding.UrlPathEncode(password ?? "");
                 s += "@";
             }
 
