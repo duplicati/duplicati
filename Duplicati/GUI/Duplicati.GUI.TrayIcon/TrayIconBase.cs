@@ -167,7 +167,11 @@ namespace Duplicati.GUI.TrayIcon
         public virtual IBrowserWindow ShowUrlInWindow(string url)
         {
             //Fallback is to just show the window in a browser
-            Duplicati.Library.Utility.UrlUtility.OpenURL(url, Program.BrowserCommand);
+            // The signin token is passed in the fragment, and must not be readable from the arguments of the browser
+            if (new Uri(url).Fragment.Length > 1)
+                Duplicati.Library.Utility.UrlUtility.OpenURLWithSecret(url, Program.BrowserCommand);
+            else
+                Duplicati.Library.Utility.UrlUtility.OpenURL(url, Program.BrowserCommand);
 
             return null;
         }
