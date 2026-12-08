@@ -1108,10 +1108,15 @@ namespace Duplicati.Server
                     }).FireAndForget();
                 }
 
-                var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+                var commonOptions = GetCommonOptions(databaseConnection);
+                var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), out var url);
                 if (data.ExtraOptions != null)
                     foreach (var k in data.ExtraOptions)
                         options[k.Key] = k.Value;
+
+                // The engine warns about options that have no effect, but not about the server-wide
+                // ones, which are meant for many jobs. Set here, not in ApplyOptions, for the same reason as below.
+                options[Library.Main.Options.OPTIONS_FROM_SERVER_SETTINGS_OPTION] = string.Join(",", GetOptionsFromServerSettings(commonOptions, backup, data.ExtraOptions));
 
                 // Scripts get the sources of the job in every operation, also in a restore where the
                 // local path holds the paths being restored. Set here, not in ApplyOptions, as that
@@ -2417,6 +2422,24 @@ namespace Duplicati.Server
             }
 
             return filter;
+        }
+
+        /// <summary>
+        /// Gets the names of the options that have their value from the server-wide settings only,
+        /// as neither the job nor the run sets them
+        /// </summary>
+        /// <param name="commonOptions">The server-wide options</param>
+        /// <param name="backup">The job</param>
+        /// <param name="extraOptions">The options given for this run</param>
+        /// <returns>The names of the options</returns>
+        internal static IEnumerable<string> GetOptionsFromServerSettings(IReadOnlyDictionary<string, string?> commonOptions, Serialization.Interface.IBackup backup, IDictionary<string, string?>? extraOptions)
+        {
+            var setByJob = backup.Settings
+                .Select(x => x.Name.StartsWith("--", StringComparison.Ordinal) ? x.Name.Substring(2) : x.Name)
+                .Concat(extraOptions?.Keys ?? [])
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            return commonOptions.Keys.Where(x => !setByJob.Contains(x));
         }
 
         public static Dictionary<string, string?> GetCommonOptions(Connection databaseConnection)

@@ -77,6 +77,12 @@ namespace Duplicati.Library.Main
         /// </summary>
         public const string BACKUP_SOURCES_OPTION = "backup-sources";
         /// <summary>
+        /// The name of the internal option the server uses to tell which options have their value
+        /// from the server-wide settings only, joined with commas. Such a value is meant for many
+        /// jobs, so the warnings about options that have no effect leave it out (#1521).
+        /// </summary>
+        public const string OPTIONS_FROM_SERVER_SETTINGS_OPTION = "options-from-server-settings";
+        /// <summary>
         /// The default file hash algorithm
         /// </summary>
         private const string DEFAULT_FILE_HASH_ALGORITHM = "SHA256";
@@ -522,7 +528,8 @@ namespace Duplicati.Library.Main
         /// </summary>
         public static string[] InternalOptions => [
                     "main-action",
-                    BACKUP_SOURCES_OPTION
+                    BACKUP_SOURCES_OPTION,
+                    OPTIONS_FROM_SERVER_SETTINGS_OPTION
                 ];
 
         /// <summary>

@@ -218,6 +218,9 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         public override string Key { get { return "sendhttp"; } }
 
+        /// <inheritdoc />
+        public override IReadOnlyCollection<string> ActivatingOptions => [OPTION_URL, OPTION_URL_FORM, OPTION_URL_JSON];
+
         /// <summary>
         /// A localized string describing the module with a friendly name
         /// </summary>

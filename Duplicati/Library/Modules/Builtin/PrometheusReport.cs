@@ -39,7 +39,7 @@ namespace Duplicati.Library.Modules.Builtin;
 /// metrics are written to a file that the textfile collector of the node exporter reads, or pushed
 /// to a Pushgateway, where Prometheus collects them.
 /// </summary>
-public class PrometheusReport : IGenericCallbackModule
+public class PrometheusReport : IGenericCallbackModule, IOptionActivatedModule
 {
     /// <summary>
     /// The tag used for logging
@@ -111,6 +111,9 @@ public class PrometheusReport : IGenericCallbackModule
 
     /// <inheritdoc />
     public string Key => "prometheus";
+
+    /// <inheritdoc />
+    public IReadOnlyCollection<string> ActivatingOptions => [OPTION_TEXTFILE, OPTION_PUSHGATEWAY_URL];
 
     /// <inheritdoc />
     public string DisplayName => Strings.PrometheusReport.DisplayName;
