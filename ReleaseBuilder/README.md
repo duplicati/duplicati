@@ -14,7 +14,7 @@ The environment variables used by the tool are:
 - `GPG_KEYFILE`: A file encrypted with AESCrypt and the general password. The file has two lines: `GPGID` and `GPGPassphrase` which are given to the `GPG` command.
 - `AUTHENTICODE_PFXFILE`: A PFX file containing a signing key for Authenticode signing of Windows executables (needs to be purchased at a certificate vendor).
 - `AUTHENTICODE_PASSWORD`: A file encrypted with AESCrypt and the general password. The file contains a single line, which is the password used for `osslsigncode`
-- `GITHUB_TOKEN_FILE`: A personal access token for Github API used to create releases and upload packages to Github.
+- `GITHUB_TOKEN_FILE`: A personal access token for Github API used to create releases and upload packages to Github. For debug and canary builds, the token is also used to create and merge a pull request that brings the release branch back into `master`, which requires pull request write access.
 - `DISCOURSE_TOKEN_FILE`: A personal access token for Discourse, used to create release posts.
 - `CODESIGN_IDENTITY`: The identity used for MacOS `codesign` when signing the binary packages.
 - `NOTARIZE_PROFILE`: The name of the profile used for notarizing MacOS packages.
@@ -63,8 +63,9 @@ dotnet run build debug --version 1.0.0.1 \
     --disable-gpg-signing true \
     --disable-s3-upload true \
     --disable-github-upload true \
+    --disable-github-pr-merge true \
     --disable-update-server-reload true \
     --disable-discourse-announce true \
-    --targets win-x86-gui.zip \
+    --targets win-arm64-gui.zip \
     --targets win-x64-gui.zip \
 ```
