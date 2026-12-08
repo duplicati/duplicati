@@ -349,6 +349,12 @@ public static partial class Command
             DefaultValueFactory = _ => false
         };
 
+        var disableGithubPullRequestMergeOption = new Option<bool>("--disable-github-pr-merge")
+        {
+            Description = "Disables creating and merging a Github pull request for the release branch (only done for debug and canary builds)",
+            DefaultValueFactory = _ => false
+        };
+
         var disableUpdateServerReloadOption = new Option<bool>("--disable-update-server-reload")
         {
             Description = "Disables reloading the update server",
@@ -413,6 +419,7 @@ public static partial class Command
             dateOverrideOption,
             disableS3UploadOption,
             disableGithubUploadOption,
+            disableGithubPullRequestMergeOption,
             disableUpdateServerReloadOption,
             disableDiscourseAnnounceOption,
             useHostedBuildsOption,
@@ -446,6 +453,7 @@ public static partial class Command
                 DisableGpgSigning: parseResult.GetValue(disableGpgSigningOption),
                 DisableS3Upload: parseResult.GetValue(disableS3UploadOption),
                 DisableGithubUpload: parseResult.GetValue(disableGithubUploadOption),
+                DisableGithubPullRequestMerge: parseResult.GetValue(disableGithubPullRequestMergeOption),
                 DisableUpdateServerReload: parseResult.GetValue(disableUpdateServerReloadOption),
                 DisableDiscourseAnnounce: parseResult.GetValue(disableDiscourseAnnounceOption),
                 UseHostedBuilds: parseResult.GetValue(useHostedBuildsOption),
@@ -484,6 +492,7 @@ public static partial class Command
     /// <param name="DisableGpgSigning">If GPG signing should be disabled</param>
     /// <param name="DisableS3Upload">If S3 upload should be disabled</param>
     /// <param name="DisableGithubUpload">If Github upload should be disabled</param>
+    /// <param name="DisableGithubPullRequestMerge">If creating and merging a Github pull request for the release branch should be disabled</param>
     /// <param name="DisableUpdateServerReload">If the update server should not be reloaded</param>
     /// <param name="DisableDiscourseAnnounce">If forum posting should be disabled</param>
     /// <param name="UseHostedBuilds">If hosted builds should be used</param>
@@ -513,6 +522,7 @@ public static partial class Command
         bool DisableGpgSigning,
         bool DisableS3Upload,
         bool DisableGithubUpload,
+        bool DisableGithubPullRequestMerge,
         bool DisableUpdateServerReload,
         bool DisableDiscourseAnnounce,
         bool UseHostedBuilds,
@@ -625,6 +635,26 @@ public static partial class Command
             : ReleaseInfo.Create(input.Channel, buildDate, Version.Parse(input.Version), 0);
         Console.WriteLine($"Building {releaseInfo.ReleaseName} ...");
 
+        // Refuse to re-use a version number that is already published.
+        // Resuming from upload is a retry of the same release, so the tag is expected to exist
+        if (!input.ResumeFromUpload && !input.CompileOnly)
+        {
+            // If the tag is pushed, the remote must be reachable anyway
+            var existingTags = await GitPush.FindTagsForVersion(baseDir, releaseInfo.Version, input.GitStashPush);
+            if (existingTags.Count > 0)
+            {
+                Console.WriteLine($"Version {releaseInfo.Version} is already published as: {string.Join(", ", existingTags)}");
+                if (string.IsNullOrWhiteSpace(input.Version))
+                    Console.WriteLine($"The version is {versionFilePath} plus one, check that the version bump from the previous release is merged into this branch");
+                else
+                    Console.WriteLine("Choose a different version with --version");
+                Console.WriteLine("Use --resume-from-upload to retry the upload of an existing build");
+
+                Program.ReturnCode = 1;
+                return;
+            }
+        }
+
         var keyfilePassword = input.Password;
         if (string.IsNullOrWhiteSpace(keyfilePassword))
             keyfilePassword = EnvHelper.GetEnvKey("KEYFILE_PASSWORD", "");
@@ -662,6 +692,7 @@ public static partial class Command
         rtcfg.ToggleGpgSigning();
         rtcfg.ToggleS3Upload();
         rtcfg.ToggleGithubUpload(rtcfg.ReleaseInfo.Channel);
+        rtcfg.ToggleGithubPullRequestMerge(rtcfg.ReleaseInfo.Channel);
         rtcfg.ToogleDiscourseAnnounce(rtcfg.ReleaseInfo.Channel);
         rtcfg.ToggleUpdateServerReload();
         if (input.CompileOnly)
@@ -875,6 +906,21 @@ public static partial class Command
         {
             Console.WriteLine("Release completed, posting release notes ...");
             await Upload.PostToForum(rtcfg);
+        }
+
+        // Merge the release branch back, once the release is published.
+        // A failure here does not invalidate the release, so only warn
+        if (rtcfg.UseGithubPullRequestMerge)
+        {
+            Console.WriteLine("Release completed, merging release branch ...");
+            try
+            {
+                await GitPush.CreateAndMergePullRequest(baseDir, releaseInfo, rtcfg);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to merge the release branch, merge it manually: {ex.Message}");
+            }
         }
 
         if (input.GitStashPush)
