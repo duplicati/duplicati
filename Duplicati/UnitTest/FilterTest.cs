@@ -210,6 +210,8 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Filter")]
+        // The rule for .tmp files is in the Windows list of the group only
+        [Platform("Win")]
         public static void TemporaryFilesGroupExcludesTmpFilesByName()
         {
             // Programs such as Chrome write .tmp files without the Temporary attribute, so the
