@@ -25,4 +25,8 @@
     <ProjectReference Include="..\Library\RemoteControl\Duplicati.Library.RemoteControl.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Duplicati.UnitTest" />
+  </ItemGroup>
+
 </Project>

@@ -53,9 +53,9 @@ public class UpdateInstallService : IUpdateInstallService
     /// </summary>
     internal static readonly TimeSpan FailedVersionRetryDelay = TimeSpan.FromHours(24);
     /// <summary>
-    /// How often a console requested install checks whether the queue has become idle
+    /// How often an install that waits for the queue checks whether the queue has become idle
     /// </summary>
-    private static readonly TimeSpan IdlePollInterval = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultIdlePollInterval = TimeSpan.FromSeconds(30);
 
     private readonly Connection _connection;
     private readonly UpdatePollThread _updatePollThread;
@@ -71,11 +71,28 @@ public class UpdateInstallService : IUpdateInstallService
     /// </summary>
     private (string Version, DateTime At)? _lastFailure;
     /// <summary>
-    /// The version a console requested install waits for an idle queue to install; guarded by <see cref="_lock"/>
+    /// The version an install waits for an idle queue to install; guarded by <see cref="_lock"/>
     /// </summary>
     private string? _waitingForIdleVersion;
+    /// <summary>
+    /// Downloads and hands over the update; replaced by tests
+    /// </summary>
+    private readonly Func<UpdateInfo, PackageEntry, CancellationToken, Task> _runInstall;
+    /// <summary>
+    /// How often an install that waits for the queue checks whether the queue has become idle
+    /// </summary>
+    private readonly TimeSpan _idlePollInterval;
 
     public UpdateInstallService(Connection connection, UpdatePollThread updatePollThread, IQueueRunnerService queueRunnerService, LiveControls liveControls, IApplicationSettings applicationSettings)
+        : this(connection, updatePollThread, queueRunnerService, liveControls, applicationSettings, null, null, null)
+    {
+    }
+
+    /// <summary>
+    /// Creates the service, with the support verdict, the install itself and the idle poll interval replaced by tests
+    /// </summary>
+    internal UpdateInstallService(Connection connection, UpdatePollThread updatePollThread, IQueueRunnerService queueRunnerService, LiveControls liveControls, IApplicationSettings applicationSettings,
+        UpdateInstallSupport? support, Func<UpdateInfo, PackageEntry, CancellationToken, Task>? runInstall, TimeSpan? idlePollInterval)
     {
         _connection = connection;
         _updatePollThread = updatePollThread;
@@ -83,7 +100,12 @@ public class UpdateInstallService : IUpdateInstallService
         _liveControls = liveControls;
         _applicationSettings = applicationSettings;
         _host = new Lazy<HostEnvironment>(() => HostEnvironment.Detect(applicationSettings.Origin, Environment.GetCommandLineArgs().Skip(1)));
-        _support = new Lazy<UpdateInstallSupport>(() => UpdateInstallSupport.Evaluate(_host.Value));
+        _support = support != null
+            ? new Lazy<UpdateInstallSupport>(() => support)
+            : new Lazy<UpdateInstallSupport>(() => UpdateInstallSupport.Evaluate(_host.Value));
+        _runInstall = runInstall ?? RunInstallAsync;
+        _idlePollInterval = idlePollInterval ?? DefaultIdlePollInterval;
+        _updatePollThread.UpdateFound += OnUpdateFound;
     }
 
     public HostEnvironment Host => _host.Value;
@@ -122,7 +144,7 @@ public class UpdateInstallService : IUpdateInstallService
         }
 
         Log.WriteInformationMessage(LOGTAG, "UpdateInstallStarted", "Installing update {0}; host: {1}", update.Displayname, Host.Describe());
-        Task.Run(() => RunInstallAsync(update, package, cts.Token));
+        Task.Run(() => _runInstall(update, package, cts.Token));
     }
 
     public async Task<ConsoleUpdateInstallResult> InstallLatestForConsoleAsync(CancellationToken cancellationToken)
@@ -151,6 +173,46 @@ public class UpdateInstallService : IUpdateInstallService
         if (update == null)
             return new ConsoleUpdateInstallResult(ConsoleUpdateInstallStatus.UpToDate, selfVersion);
 
+        return InstallOrWaitForIdle(update, "The console");
+    }
+
+    /// <summary>
+    /// Installs an update found by the update check, when automatic installs are switched on
+    /// </summary>
+    /// <param name="update">The update the check found</param>
+    private void OnUpdateFound(UpdateInfo update)
+    {
+        if (!_connection.ApplicationSettings.AutoInstallUpdates)
+            return;
+
+        if (!Support.Supported)
+        {
+            Log.WriteInformationMessage(LOGTAG, "UpdateAutoInstallUnsupported", "Automatic installs are switched on, but {0} cannot be installed here: {1}", update.Displayname, Support.Reason);
+            return;
+        }
+
+        lock (_lock)
+            if (InProgress || _waitingForIdleVersion != null)
+                return;
+
+        try
+        {
+            InstallOrWaitForIdle(update, "The automatic install");
+        }
+        catch (ConflictException ex)
+        {
+            Log.WriteInformationMessage(LOGTAG, "UpdateAutoInstallSkipped", "{0} is not installed automatically: {1}", update.Displayname, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Installs the update right away when the queue is idle, and otherwise as soon as it becomes idle
+    /// </summary>
+    /// <param name="update">The update to install, newer than the running version</param>
+    /// <param name="requester">Who asked for the install, for the log</param>
+    /// <returns>What was done with the request</returns>
+    private ConsoleUpdateInstallResult InstallOrWaitForIdle(UpdateInfo update, string requester)
+    {
         if (update.FindPackage() == null)
             throw new ConflictException($"The update {update.Displayname} has no package for this installation");
 
@@ -167,13 +229,13 @@ public class UpdateInstallService : IUpdateInstallService
             if (IsBusy())
             {
                 _waitingForIdleVersion = update.Version ?? "";
-                Log.WriteInformationMessage(LOGTAG, "UpdateInstallWaitingForIdle", "The console asked to install {0}; waiting for the running tasks to finish", update.Displayname);
+                Log.WriteInformationMessage(LOGTAG, "UpdateInstallWaitingForIdle", "{0} asked to install {1}; waiting for the running tasks to finish", requester, update.Displayname);
                 Task.Run(InstallWhenIdleAsync);
                 return new ConsoleUpdateInstallResult(ConsoleUpdateInstallStatus.WaitingForIdle, _waitingForIdleVersion);
             }
         }
 
-        Log.WriteInformationMessage(LOGTAG, "UpdateInstallRequestedByConsole", "The console asked to install {0}", update.Displayname);
+        Log.WriteInformationMessage(LOGTAG, "UpdateInstallRequested", "{0} asked to install {1}", requester, update.Displayname);
         BeginInstall();
         return new ConsoleUpdateInstallResult(ConsoleUpdateInstallStatus.Installing, update.Version ?? "");
     }
@@ -223,7 +285,7 @@ public class UpdateInstallService : IUpdateInstallService
         => _queueRunnerService.GetCurrentTask() != null || _queueRunnerService.GetCurrentTasks().Count > 0;
 
     /// <summary>
-    /// Starts the install requested by the console once the queue is idle
+    /// Starts the waiting install once the queue is idle
     /// </summary>
     private async Task InstallWhenIdleAsync()
     {
@@ -231,7 +293,7 @@ public class UpdateInstallService : IUpdateInstallService
         {
             while (!_applicationSettings.ApplicationExit.IsCancellationRequested)
             {
-                await Task.Delay(IdlePollInterval, _applicationSettings.ApplicationExit).ConfigureAwait(false);
+                await Task.Delay(_idlePollInterval, _applicationSettings.ApplicationExit).ConfigureAwait(false);
                 if (IsBusy() || InProgress)
                     continue;
 
@@ -251,7 +313,7 @@ public class UpdateInstallService : IUpdateInstallService
         }
         catch (Exception ex)
         {
-            Log.WriteWarningMessage(LOGTAG, "UpdateInstallFailed", ex, "The update install requested by the console failed: {0}", ex.Message);
+            Log.WriteWarningMessage(LOGTAG, "UpdateInstallFailed", ex, "The waiting update install failed: {0}", ex.Message);
             RegisterFailure(ex.Message);
         }
         finally
