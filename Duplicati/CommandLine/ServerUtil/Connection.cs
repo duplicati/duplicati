@@ -324,7 +324,7 @@ public class Connection
                     {
                         var jwtConfig = JsonSerializer.Deserialize<JWTConfig>(cfg)
                             ?? throw new InvalidOperationException("Failed to deserialize JWTConfig");
-                        var signinjwt = new JWTTokenProvider(() => jwtConfig).CreateSigninToken("server-cli");
+                        var signinjwt = new JWTTokenProvider(() => jwtConfig).CreateSigninToken("server-cli", true);
 
                         var responseTask = client.PostAsync("auth/signin", JsonContent.Create(new { SigninToken = signinjwt, RememberMe = obtainRefreshToken }));
                         var (accessToken, refreshToken, refreshNonce) = await ParseAuthResponseAsync(responseTask);

@@ -8,6 +8,12 @@ document.addEventListener('DOMContentLoaded', function() {
         return results === null ? "" : decodeURIComponent(results[1].replace(/\+/g, " "));
     }
 
+    // The fragment is not sent to the server, so a token passed in it stays out of logs and referrers
+    function getFragmentParam(name) {
+        var regex = new RegExp("[#&]" + name + "=([^&]*)"), results = regex.exec(location.hash);
+        return results === null ? "" : decodeURIComponent(results[1]);
+    }
+
     // Posts the body as JSON and resolves with the parsed reply, or rejects with the error text
     function postJson(url, body) {
         return fetch(url, {
@@ -79,8 +85,12 @@ document.addEventListener('DOMContentLoaded', function() {
         submitToken();
     });
 
-    var token = getQueryParam('token');
+    var token = getFragmentParam('token') || getQueryParam('token');
     if (token) {
+        // Take the token out of the address bar and the browser history
+        if (window.history && window.history.replaceState)
+            window.history.replaceState(null, '', location.pathname);
+
         document.getElementById('signin-token').value = token;
         tryLogin(() => submitToken());
     } else {

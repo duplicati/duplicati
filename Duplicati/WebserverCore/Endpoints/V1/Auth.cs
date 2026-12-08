@@ -88,6 +88,8 @@ public partial class Auth : IEndpointV1
                 // Any error with the signin token should be treated as unauthorized
                 if (ex is SecurityTokenExpiredException)
                     throw new UnauthorizedException("Signin token expired");
+                if (ex is UnauthorizedException)
+                    throw;
 
                 throw new UnauthorizedException("Failed to sign in");
             }
@@ -124,7 +126,7 @@ public partial class Auth : IEndpointV1
             if (!await loginThrottle.VerifyAsync(() => connection.ApplicationSettings.VerifyWebserverPassword(input.Password), ct))
                 throw new UnauthorizedException("Incorrect password");
 
-            var signinToken = tokenProvider.CreateSigninToken("web-api");
+            var signinToken = tokenProvider.CreateSigninToken("web-api", true);
             return new Dto.SigninTokenOutputDto(signinToken);
         });
 

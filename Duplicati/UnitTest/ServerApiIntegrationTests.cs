@@ -3290,4 +3290,30 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             // Ignore cleanup errors
         }
     }
+
+    /// <summary>
+    /// A signin token is handed to a browser and could be read on the way there,
+    /// so the server only accepts it once.
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task SigninTokenOnlyWorksOnce_Async()
+    {
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            using var client = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = httpClient.BaseAddress };
+
+            var issue = await client.PostAsJsonAsync("/api/v1/auth/issuesignintoken", new { password = "integration-test-password" }, JsonOptions).ConfigureAwait(false);
+            issue.EnsureSuccessStatusCode();
+            using var issued = JsonDocument.Parse(await issue.Content.ReadAsStringAsync().ConfigureAwait(false));
+            var token = issued.RootElement.GetProperty("Token").GetString();
+
+            var first = await client.PostAsJsonAsync("/api/v1/auth/signin", new { signinToken = token, rememberMe = false }, JsonOptions).ConfigureAwait(false);
+            Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK), "The first use of the token should sign in");
+
+            var second = await client.PostAsJsonAsync("/api/v1/auth/signin", new { signinToken = token, rememberMe = false }, JsonOptions).ConfigureAwait(false);
+            Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized), "The second use of the token should be refused");
+            Assert.That(await second.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("already been used"));
+        }).ConfigureAwait(false);
+    }
 }
