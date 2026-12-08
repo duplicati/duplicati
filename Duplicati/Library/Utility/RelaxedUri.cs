@@ -282,8 +282,10 @@ namespace Duplicati.Library.Utility
             this.Path = p;
 
             this.Query = m.Groups["query"].Success ? m.Groups["query"].Value : null;
-            this.Username = m.Groups["username"].Success ? UrlEncoding.UrlDecode(m.Groups["username"].Value) : null;
-            this.Password = m.Groups["password"].Success ? UrlEncoding.UrlDecode(m.Groups["password"].Value) : null;
+            // The user info is not a query string, so a "+" is a plus sign there (RFC 3986),
+            // as System.Uri and the backends that read the credentials through it see it
+            this.Username = m.Groups["username"].Success ? UrlEncoding.UrlPathDecode(m.Groups["username"].Value) : null;
+            this.Password = m.Groups["password"].Success ? UrlEncoding.UrlPathDecode(m.Groups["password"].Value) : null;
             if (m.Groups["port"].Success)
                 this.Port = int.Parse(m.Groups["port"].Value);
             else
