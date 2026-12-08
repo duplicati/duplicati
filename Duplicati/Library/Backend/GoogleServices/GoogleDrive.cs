@@ -27,6 +27,7 @@ using Duplicati.Library.Utility.Options;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json.Serialization;
 using Duplicati.StreamUtil;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
@@ -97,12 +98,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
         private async Task<string> GetFolderIdAsync(string path, bool autocreate, CancellationToken cancelToken)
         {
-            var curparent = string.IsNullOrWhiteSpace(m_teamDriveID)
-                ? (await GetAboutInfoAsync(cancelToken).ConfigureAwait(false)).rootFolderId
-                : m_teamDriveID;
-
-            if (string.IsNullOrEmpty(curparent))
-                throw new UserInformationException("Unable to get root folder", "GoogleDriveNoRootFolder");
+            var curparent = GetRootFolderId();
 
             var curdisplay = new StringBuilder("/");
 
@@ -134,6 +130,12 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
             return curparent;
         }
+
+        /// <summary>
+        /// The id of the folder the path starts from: the shared drive, or the root of the user's own drive
+        /// </summary>
+        private string GetRootFolderId()
+            => string.IsNullOrWhiteSpace(m_teamDriveID) ? WebApi.GoogleDrive.RootFolderAlias : m_teamDriveID;
 
         private async Task<string> GetCurrentFolderIdAsync(CancellationToken cancelToken)
         {
@@ -181,12 +183,12 @@ namespace Duplicati.Library.Backend.GoogleDrive
         private IFileEntry ParseEntry(GoogleDriveFolderItem n)
         {
             FileEntry fe;
-            if (n.fileSize == null)
-                fe = new FileEntry(n.title);
-            else if (n.modifiedDate == null)
-                fe = new FileEntry(n.title, n.fileSize.Value);
+            if (n.size == null)
+                fe = new FileEntry(n.name);
+            else if (n.modifiedTime == null)
+                fe = new FileEntry(n.name, n.size.Value);
             else
-                fe = new FileEntry(n.title, n.fileSize.Value, n.modifiedDate.Value, n.modifiedDate.Value);
+                fe = new FileEntry(n.name, n.size.Value, n.modifiedTime.Value, n.modifiedTime.Value);
 
             fe.IsFolder = FOLDER_MIMETYPE.Equals(n.mimeType, StringComparison.OrdinalIgnoreCase);
             if (fe.IsFolder && !fe.Name.EndsWith("/"))
@@ -229,12 +231,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
         public async Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancellationToken)
         {
             var fullPath = GetAbsolutePath(path);
-            var curparent = string.IsNullOrWhiteSpace(m_teamDriveID)
-                ? (await GetAboutInfoAsync(cancellationToken).ConfigureAwait(false)).rootFolderId
-                : m_teamDriveID;
-
-            if (string.IsNullOrWhiteSpace(curparent))
-                throw new UserInformationException("Unable to get root folder", "GoogleDriveNoRootFolder");
+            var curparent = GetRootFolderId();
 
             var parts = fullPath.Split(new char[] { '/' }, StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length == 0)
@@ -329,19 +326,18 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
                 var isUpdate = !string.IsNullOrWhiteSpace(fileId);
 
-                var url = WebApi.GoogleDrive.PutUrl(fileId, m_teamDriveID != null);
+                var url = WebApi.GoogleDrive.PutUrl(fileId);
 
+                // An update keeps the file where it is; Drive does not take parents in an update
                 var item = new GoogleDriveFolderItem
                 {
-                    title = fileName,
+                    name = fileName,
                     description = fileName,
                     mimeType = "application/octet-stream",
-                    labels = new GoogleDriveFolderItemLabels { hidden = true },
-                    parents = [new GoogleDriveParentReference { id = targetFolderId }],
-                    teamDriveId = m_teamDriveID
+                    parents = isUpdate ? null : [targetFolderId]
                 };
 
-                var res = await GoogleCommon.ChunkedUploadWithResumeAsync<GoogleDriveFolderItem, GoogleDriveFolderItem>(m_oauth, item, url, stream, m_timeouts.ShortTimeout, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, isUpdate ? HttpMethod.Put : HttpMethod.Post).ConfigureAwait(false);
+                var res = await GoogleCommon.ChunkedUploadWithResumeAsync<GoogleDriveFolderItem, GoogleDriveFolderItem>(m_oauth, item, url, stream, m_timeouts.ShortTimeout, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, isUpdate ? HttpMethod.Patch : HttpMethod.Post).ConfigureAwait(false);
                 m_filecache[remotename] = [res];
             }
             catch
@@ -357,7 +353,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
             if (m_filecache.Count == 0)
                 await foreach (var file in ListAsync(cancelToken).ConfigureAwait(false)) { /* Enumerate the full listing */ }
 
-            var fileId = (await GetFileEntriesAsync(remotename, true, cancelToken).ConfigureAwait(false))?.OrderByDescending(x => x.createdDate).FirstOrDefault()?.id;
+            var fileId = (await GetFileEntriesAsync(remotename, true, cancelToken).ConfigureAwait(false))?.OrderByDescending(x => x.createdTime).FirstOrDefault()?.id;
             if (string.IsNullOrEmpty(fileId))
                 throw new FileMissingException(Strings.GoogleDrive.FilenotFound(remotename));
 
@@ -409,7 +405,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
                 // listing reports one twice, so one entry is reported per name: the
                 // newest, which is the copy a read fetches.
                 foreach (var entries in m_filecache.Values)
-                    yield return ParseEntry(entries.OrderByDescending(x => x.createdDate).First());
+                    yield return ParseEntry(entries.OrderByDescending(x => x.createdTime).First());
 
                 success = true;
             }
@@ -455,16 +451,8 @@ namespace Duplicati.Library.Backend.GoogleDrive
                     // A permanent delete on a shared drive needs the Manager role, a
                     // move to the trash only Content manager (issue #4896). The
                     // listing asks for trashed=false, so a trashed file is gone from it.
-                    var url = m_useTrash
-                        ? WebApi.GoogleDrive.TrashUrl(fileid)
-                        : WebApi.GoogleDrive.DeleteUrl(fileid, m_teamDriveID);
-                    var method = m_useTrash ? HttpMethod.Post : HttpMethod.Delete;
                     await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken,
-                        async ct =>
-                        {
-                            using var req = await m_oauth.CreateRequestAsync(url, method, ct).ConfigureAwait(false);
-                            using var resp = await m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
-                        }).ConfigureAwait(false);
+                        ct => DeleteOrTrashAsync(fileid, ct)).ConfigureAwait(false);
                 }
 
                 m_filecache.Remove(remotename);
@@ -498,16 +486,29 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
             // Deleting or trashing a folder takes everything below it along. As for a
             // file, the trash only needs Content manager on a shared drive.
-            var url = m_useTrash
-                ? WebApi.GoogleDrive.TrashUrl(folderId)
-                : WebApi.GoogleDrive.DeleteUrl(folderId, m_teamDriveID);
-            var method = m_useTrash ? HttpMethod.Post : HttpMethod.Delete;
             await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancellationToken,
-                async ct =>
-                {
-                    using var req = await m_oauth.CreateRequestAsync(url, method, ct).ConfigureAwait(false);
-                    using var resp = await m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
-                }).ConfigureAwait(false);
+                ct => DeleteOrTrashAsync(folderId, ct)).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Deletes a file or folder for good, or moves it to the trash with the option.
+        /// Version 3 trashes an item with an update that sets <c>trashed</c>.
+        /// </summary>
+        /// <param name="id">The id of the file or folder</param>
+        /// <param name="cancelToken">The cancellation token</param>
+        private async Task DeleteOrTrashAsync(string id, CancellationToken cancelToken)
+        {
+            if (m_useTrash)
+            {
+                using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleDrive.TrashUrl(id), HttpMethod.Patch, cancelToken).ConfigureAwait(false);
+                req.Content = JsonContent.Create(new GoogleDriveTrashRequest { trashed = true });
+                using var resp = await m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, cancelToken).ConfigureAwait(false);
+            }
+            else
+            {
+                using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleDrive.DeleteUrl(id), HttpMethod.Delete, cancelToken).ConfigureAwait(false);
+                using var resp = await m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, cancelToken).ConfigureAwait(false);
+            }
         }
 
         public Task TestAsync(bool alsoWrite, CancellationToken cancelToken)
@@ -571,7 +572,10 @@ namespace Duplicati.Library.Backend.GoogleDrive
             try
             {
                 var about = await this.GetAboutInfoAsync(cancelToken).ConfigureAwait(false);
-                return new QuotaInfo(about.quotaBytesTotal ?? -1, about.quotaBytesTotal - about.quotaBytesUsed ?? -1);
+                // An account without a limit has no limit in the answer
+                var limit = about.storageQuota?.limit;
+                var usage = about.storageQuota?.usage;
+                return new QuotaInfo(limit ?? -1, limit - usage ?? -1);
             }
             catch
             {
@@ -619,47 +623,56 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
         #endregion
 
-        private class GoogleDriveParentReference
-        {
-            public string? id { get; set; }
-        }
-
         private class GoogleDriveListResponse
         {
             public string? nextPageToken { get; set; }
-            public GoogleDriveFolderItem[]? items { get; set; }
+            public GoogleDriveFolderItem[]? files { get; set; }
         }
 
-        private class GoogleDriveFolderItemLabels
-        {
-            public bool hidden { get; set; }
-        }
-
+        /// <summary>
+        /// A file of version 3. A field that is not set is left out of a request,
+        /// as Drive rejects some fields in some requests, such as the parents in an update.
+        /// </summary>
         private class GoogleDriveFolderItem
         {
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public string? id { get; set; }
-            public string? title { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string? name { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public string? description { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
             public string? mimeType { get; set; }
-            public GoogleDriveFolderItemLabels? labels { get; set; }
-            public DateTime? createdDate { get; set; }
-            public DateTime? modifiedDate { get; set; }
-            public long? fileSize { get; set; }
-            public string? teamDriveId { get; set; }
-            public GoogleDriveParentReference[]? parents { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public DateTime? createdTime { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public DateTime? modifiedTime { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public long? size { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public string[]? parents { get; set; }
+        }
+
+        private class GoogleDriveTrashRequest
+        {
+            public bool trashed { get; set; }
+        }
+
+        private class GoogleDriveStorageQuota
+        {
+            public long? limit { get; set; }
+            public long? usage { get; set; }
         }
 
         private class GoogleDriveAboutResponse
         {
-            public long? quotaBytesTotal { get; set; }
-            public long? quotaBytesUsed { get; set; }
-            public string? rootFolderId { get; set; }
+            public GoogleDriveStorageQuota? storageQuota { get; set; }
         }
 
         private async IAsyncEnumerable<GoogleDriveFolderItem> ListFolder(string parentfolder, bool? onlyFolders, string? name, [EnumeratorCancellation] CancellationToken cancelToken)
         {
             var fileQuery = new string?[] {
-                string.IsNullOrEmpty(name) ? null : string.Format("title = '{0}'", EscapeTitleEntries(name)),
+                string.IsNullOrEmpty(name) ? null : string.Format("name = '{0}'", EscapeTitleEntries(name)),
                 onlyFolders == null ? null : string.Format("mimeType {0}= '{1}'", onlyFolders.Value ? "" : "!", FOLDER_MIMETYPE),
                 string.Format("'{0}' in parents", EscapeTitleEntries(parentfolder)),
                 "trashed=false"
@@ -679,7 +692,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
                         ?? throw new UserInformationException(Strings.GoogleDrive.ListResponseError, "GoogleDriveListResponseError");
                 }).ConfigureAwait(false);
 
-                foreach (var n in res.items ?? [])
+                foreach (var n in res.files ?? [])
                     yield return n;
 
                 var token = res.nextPageToken;
@@ -704,17 +717,16 @@ namespace Duplicati.Library.Backend.GoogleDrive
         {
             var folder = new GoogleDriveFolderItem()
             {
-                title = name,
+                name = name,
                 description = name,
                 mimeType = FOLDER_MIMETYPE,
-                labels = new GoogleDriveFolderItemLabels { hidden = true },
-                parents = [new GoogleDriveParentReference { id = parent }]
+                parents = [parent]
             };
 
             return Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken,
             async ct =>
             {
-                using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleDrive.CreateFolderUrl(m_teamDriveID), HttpMethod.Post, ct).ConfigureAwait(false);
+                using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleDrive.CreateFolderUrl(), HttpMethod.Post, ct).ConfigureAwait(false);
                 req.Content = JsonContent.Create(folder);
 
                 using var resp = await m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
