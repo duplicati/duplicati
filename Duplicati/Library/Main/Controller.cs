@@ -335,7 +335,7 @@ namespace Duplicati.Library.Main
                         .ConfigureAwait(false)
 
                     // Local destination
-                    : new SourceProvider.FileRestoreDestinationProvider(config.Options.Restorepath ?? "", config.Options.AllowRestoreOutsideTargetDirectory, config.Options.Overwrite);
+                    : new SourceProvider.FileRestoreDestinationProvider(config.Options.Restorepath ?? "", config.Options.AllowRestoreOutsideTargetDirectory, config.Options.AllowRestoreThroughSymlinks, config.Options.Overwrite);
 
                 if (restoreDestination == null)
                     throw new UserInformationException($"Could not find restore destination for path: {config.Options.Restorepath}", "InvalidRestoreDestination");

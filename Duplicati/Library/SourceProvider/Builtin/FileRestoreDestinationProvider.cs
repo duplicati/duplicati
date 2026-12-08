@@ -19,63 +19,94 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+using System.Collections.Concurrent;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Snapshots;
 
 namespace Duplicati.Library.SourceProvider;
 
-public class FileRestoreDestinationProvider(string mountedPath, bool allowRestoreOutsideTargetDirectory, bool overwrite) : IRestoreDestinationProvider, IRestoreFileRenamer
+public class FileRestoreDestinationProvider(string mountedPath, bool allowRestoreOutsideTargetDirectory, bool allowRestoreThroughSymlinks, bool overwrite) : IRestoreDestinationProvider, IRestoreFileRenamer, IRestoreLinkGuard
 {
     private static readonly string LOGTAG = Logging.Log.LogTagFromType<FileRestoreDestinationProvider>();
     private static readonly string DIRSEP = Path.DirectorySeparatorChar.ToString();
+
+    /// <summary>
+    /// What the last part of a path that is written is to be
+    /// </summary>
+    private enum WrittenEntry
+    {
+        /// <summary>A file, which is not written through a link in its place</summary>
+        File,
+        /// <summary>A folder, which is not written through a link in its place</summary>
+        Folder,
+        /// <summary>The entry itself is replaced or removed, so only the folders that hold it are checked</summary>
+        Replaced
+    }
+
+    /// <summary>
+    /// The lookup of what the backup holds at a path, set for a restore to the original location
+    /// </summary>
+    private RestoreEntryLookup? m_entryLookup;
+
+    /// <summary>
+    /// What the backup holds at the paths of the links that were met, so each is looked up once
+    /// </summary>
+    private readonly ConcurrentDictionary<string, RestoreEntryKind> m_linkEntryKinds = new(StringComparer.Ordinal);
+
+    /// <inheritdoc />
+    public void SetBackupEntryLookup(RestoreEntryLookup lookup)
+        => m_entryLookup = lookup;
 
     /// <inheritdoc />
     public string TargetDestination => mountedPath;
 
     /// <inheritdoc />
-    public Task ClearReadOnlyAttribute(string path, CancellationToken cancel)
+    public async Task ClearReadOnlyAttribute(string path, CancellationToken cancel)
     {
         VerifyPath(path);
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
         var currentAttr = SystemIO.IO_OS.GetFileAttributes(path);
         SystemIO.IO_OS.SetFileAttributes(path, currentAttr & ~FileAttributes.ReadOnly);
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public Task<bool> CreateFolderIfNotExists(string path, CancellationToken cancel)
+    public async Task<bool> CreateFolderIfNotExists(string path, CancellationToken cancel)
     {
         VerifyPath(path);
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Folder, cancel).ConfigureAwait(false);
         if (SystemIO.IO_OS.DirectoryExists(path))
-            return Task.FromResult(false);
+            return false;
 
         SystemIO.IO_OS.DirectoryCreate(path);
-        return Task.FromResult(true);
+        return true;
     }
 
     /// <inheritdoc />
-    public Task DeleteFile(string path, CancellationToken cancel)
+    public async Task DeleteFile(string path, CancellationToken cancel)
     {
         VerifyPath(path);
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         SystemIO.IO_OS.FileDelete(path);
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public Task RenameFile(string sourcePath, string targetPath, CancellationToken cancel)
+    public async Task RenameFile(string sourcePath, string targetPath, CancellationToken cancel)
     {
         VerifyPath(sourcePath);
         VerifyPath(targetPath);
+        // A move takes the place of a link, it does not write through it
+        await VerifyNoLinkInPlaceOfEntry(sourcePath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
+        await VerifyNoLinkInPlaceOfEntry(targetPath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         SystemIO.IO_OS.FileMove(sourcePath, targetPath);
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
-    public Task DeleteFolder(string path, CancellationToken cancel)
+    public async Task DeleteFolder(string path, CancellationToken cancel)
     {
         VerifyPath(path);
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         SystemIO.IO_OS.DirectoryDelete(path, true);
-        return Task.CompletedTask;
     }
 
     /// <inheritdoc />
@@ -125,18 +156,94 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     }
 
     /// <inheritdoc />
-    public Task<Stream> OpenReadWrite(string path, CancellationToken cancel)
+    public async Task<Stream> OpenReadWrite(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        return Task.FromResult<Stream>(SystemIO.IO_OS.FileOpenReadWrite(path));
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
+        return SystemIO.IO_OS.FileOpenReadWrite(path);
     }
 
     /// <inheritdoc />
-    public Task<Stream> OpenWrite(string path, CancellationToken cancel)
+    public async Task<Stream> OpenWrite(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        return Task.FromResult<Stream>(SystemIO.IO_OS.FileOpenWrite(path));
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
+        return SystemIO.IO_OS.FileOpenWrite(path);
     }
+
+    /// <summary>
+    /// Verifies that the path is not written through a symbolic link, or a junction, that is in the
+    /// place of something the backup holds as a folder or a file. A restore to the original location
+    /// has no target folder to stay inside, so <see cref="VerifyPath"/> does not look at it. Where
+    /// others can write, a folder can be swapped for a link after the backup, and the restore would
+    /// then write its files where the link points, with its own rights.
+    /// A link is written through when the backup holds a link in that place, as for a source that is
+    /// itself a link, and when the backup holds nothing there, as for a link above the folders that
+    /// were backed up, such as <c>/var</c> on macOS.
+    /// Each part is looked at just before the write, and not kept from an earlier look, but a link
+    /// that is put in place between the look and the write is still followed.
+    /// </summary>
+    /// <param name="path">The path that is to be written.</param>
+    /// <param name="entry">What the last part of the path is to be.</param>
+    /// <param name="cancel">The cancellation token.</param>
+    /// <returns>A task that completes when the path is verified.</returns>
+    private async Task VerifyNoLinkInPlaceOfEntry(string path, WrittenEntry entry, CancellationToken cancel)
+    {
+        var lookup = m_entryLookup;
+        if (lookup == null || allowRestoreThroughSymlinks || !string.IsNullOrWhiteSpace(TargetDestination))
+            return;
+
+        var rootLength = Path.GetPathRoot(path)?.Length ?? 0;
+        var end = path.Length;
+        while (end > rootLength && IsSeparator(path[end - 1]))
+            end--;
+
+        for (var i = rootLength + 1; i <= end; i++)
+        {
+            var isLast = i == end;
+            if (!isLast && (!IsSeparator(path[i]) || IsSeparator(path[i - 1])))
+                continue;
+            if (isLast && entry == WrittenEntry.Replaced)
+                break;
+
+            var part = path.Substring(0, i);
+            FileAttributes attributes;
+            try
+            {
+                attributes = SystemIO.IO_OS.GetFileAttributes(part);
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Nothing is there, so there is nothing below it either
+                return;
+            }
+
+            if (!SystemIO.IO_OS.IsSymlink(part, attributes))
+                continue;
+
+            var isFolder = !isLast || entry == WrittenEntry.Folder;
+            var entryPath = isFolder ? part + DIRSEP : part;
+            if (!m_linkEntryKinds.TryGetValue(entryPath, out var kind))
+                m_linkEntryKinds[entryPath] = kind = await lookup(entryPath, cancel).ConfigureAwait(false);
+
+            // A file is only written to a path the restore gave it, so a link there that is
+            // not in the backup was put there by someone else
+            if (kind == RestoreEntryKind.Symlink || (isFolder && kind == RestoreEntryKind.NotInBackup))
+                continue;
+
+            throw new UserInformationException(
+                $"Not writing \"{path}\", because \"{part}\" is a symbolic link and the backup has {(kind == RestoreEntryKind.Folder ? "a folder" : kind == RestoreEntryKind.File ? "a file" : "no link")} in that place. Remove the link, or restore to another folder. To write through such links, set --allow-restore-through-symlinks",
+                "RestoreLinkInPlaceOfEntry");
+        }
+    }
+
+    /// <summary>
+    /// Whether the character separates the parts of a path
+    /// </summary>
+    /// <param name="c">The character.</param>
+    /// <returns><c>true</c> if the character is a directory separator.</returns>
+    private static bool IsSeparator(char c)
+        => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
 
     /// <summary>
     /// Verify that the given path is within the target destination.
@@ -152,9 +259,31 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     }
 
     /// <inheritdoc />
-    public Task<bool> WriteMetadata(string path, Dictionary<string, string?> metadata, bool restoreSymlinkMetadata, bool restorePermissions, bool hasRestoredEntriesBelow, CancellationToken cancel)
+    public async Task<bool> WriteMetadata(string path, Dictionary<string, string?> metadata, bool restoreSymlinkMetadata, bool restorePermissions, bool hasRestoredEntriesBelow, CancellationToken cancel)
     {
         VerifyPath(path);
+
+        // A link that is restored takes the place of what is there. Anything else has its
+        // metadata set through a link in its place, which would set it on what the link points to
+        var written = metadata.TryGetValue("CoreSymlinkTarget", out var linkTarget) && !string.IsNullOrWhiteSpace(linkTarget)
+            ? WrittenEntry.Replaced
+            : path.EndsWith(DIRSEP, StringComparison.Ordinal) ? WrittenEntry.Folder : WrittenEntry.File;
+        await VerifyNoLinkInPlaceOfEntry(path, written, cancel).ConfigureAwait(false);
+
+        return await WriteVerifiedMetadata(path, metadata, restoreSymlinkMetadata, restorePermissions, hasRestoredEntriesBelow).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Restores metadata to a path that is verified
+    /// </summary>
+    /// <param name="path">The path to restore to</param>
+    /// <param name="metadata">The metadata to restore</param>
+    /// <param name="restoreSymlinkMetadata">Whether to restore symlink metadata</param>
+    /// <param name="restorePermissions">Whether to restore permissions</param>
+    /// <param name="hasRestoredEntriesBelow">Whether the path is a symbolic link to a folder with other entries restored below it by this restore</param>
+    /// <returns><c>true</c> if the metadata was restored, <c>false</c> otherwise</returns>
+    private Task<bool> WriteVerifiedMetadata(string path, Dictionary<string, string?> metadata, bool restoreSymlinkMetadata, bool restorePermissions, bool hasRestoredEntriesBelow)
+    {
         var wrote_something = false;
 
         var isDirTarget = path.EndsWith(DIRSEP, StringComparison.Ordinal);

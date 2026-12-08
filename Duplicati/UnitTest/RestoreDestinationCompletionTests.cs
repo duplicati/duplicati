@@ -103,7 +103,7 @@ namespace Duplicati.UnitTest
             /// Constructor used when instantiating the provider for an operation.
             /// </summary>
             public RecordingRestoreDestinationProvider(string url, Dictionary<string, string> options)
-                => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder, true, true);
+                => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder, true, false, true);
 
             public string Key => ProviderKey;
             public string DisplayName => "Recording restore destination";
