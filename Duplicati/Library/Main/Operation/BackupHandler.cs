@@ -483,6 +483,14 @@ namespace Duplicati.Library.Main.Operation
                     paths.Add(mountPoint);
                 }
 
+            // In a container, the files of the host can include the container's own files,
+            // with the temporary files of this backup among them (#5992)
+            foreach (var folder in Backup.OtherFileSystems.GetMountPointsBelowSources(sources, Backup.ContainerOwnFolders.List()))
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingContainerOwnFolder", "Excluding the folder with this container's own files: {0}", folder);
+                paths.Add(folder);
+            }
+
             return paths;
         }
 
