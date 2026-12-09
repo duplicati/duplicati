@@ -32,6 +32,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Duplicati.Library.RestAPI;
+using Duplicati.Library.SQLiteHelper;
 using Duplicati.WebserverCore.Dto;
 using NUnit.Framework;
 
@@ -242,6 +243,41 @@ public partial class ServerApiIntegrationTests
             Assert.That(HashFolder(primary), Is.Empty, "The main destination should be deleted");
             Assert.That(HashFolder(first), Is.EqualTo(firstBefore));
             Assert.That(HashFolder(second), Is.EqualTo(secondBefore));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The settings of the delete task are not passed to the engine, which would log them as unsupported options
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    [Category("DeleteRemoteDestinations")]
+    public async Task DeletingTheRemoteFilesLogsNoUnsupportedOptions_Async()
+    {
+        var (primary, first, second) = PrepareDestinationFolders();
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            foreach (var query in new[] { "delete-remote-files=true&delete-local-db=false", $"{RemoteDestinationDelete.QueryParameter}={RemoteDestinationDelete.PrimaryKey}&delete-local-db=false" })
+            {
+                var backupId = await CreateBackupWithSecondaryDestinationsAsync(httpClient, primary, first, second).ConfigureAwait(false);
+                var dbPath = await GetDatabasePathAsync(httpClient, backupId).ConfigureAwait(false);
+
+                var state = await DeleteAndWaitAsync(httpClient, backupId, query).ConfigureAwait(false);
+                Assert.That(state.Status, Is.EqualTo("Completed").IgnoreCase, $"{query}: {state.ErrorMessage}");
+                Assert.That(HashFolder(primary), Is.Empty, $"{query}: the main destination should be deleted");
+
+                await using var connection = await SQLiteLoader.LoadConnectionAsync(dbPath).ConfigureAwait(false);
+                await using var command = connection.CreateCommand();
+                command.CommandText = @"SELECT ""Message"" FROM ""LogData"" WHERE ""Type"" = 'Result' AND ""Message"" LIKE '%""MainOperation"":""ListRemote""%'";
+                var results = new List<string>();
+                await using (var reader = await command.ExecuteReaderAsync().ConfigureAwait(false))
+                    while (await reader.ReadAsync().ConfigureAwait(false))
+                        results.Add(reader.GetString(0));
+
+                Assert.That(results, Has.Count.EqualTo(1), $"{query}: the delete should log its listing of the remote files");
+                Assert.That(results[0], Does.Not.Contain("UnsupportedOption"), query);
+            }
         }).ConfigureAwait(false);
     }
 

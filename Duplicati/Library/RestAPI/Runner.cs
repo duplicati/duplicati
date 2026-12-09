@@ -380,6 +380,16 @@ namespace Duplicati.Server
             };
         }
 
+        /// <summary>
+        /// The settings of a delete task, which are read by the task and not passed to the engine
+        /// </summary>
+        private static readonly HashSet<string> DeleteTaskOptions = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "delete-local-db",
+            "delete-remote-files",
+            RemoteDestinationDelete.TaskOption
+        };
+
         public static IRunnerData CreateDeleteTask(IBackup backup, IDictionary<string, string?> extraOptions, Action<IRunnerData>? afterTaskFinished = null)
         {
             return new RunnerData()
@@ -1112,7 +1122,9 @@ namespace Duplicati.Server
                 var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), out var url);
                 if (data.ExtraOptions != null)
                     foreach (var k in data.ExtraOptions)
-                        options[k.Key] = k.Value;
+                        // The delete task reads its own settings, and the engine would warn about them as unsupported options
+                        if (!DeleteTaskOptions.Contains(k.Key))
+                            options[k.Key] = k.Value;
 
                 // The engine warns about options that have no effect, but not about the server-wide
                 // ones, which are meant for many jobs. Set here, not in ApplyOptions, for the same reason as below.
@@ -1651,7 +1663,6 @@ namespace Duplicati.Server
                         // so the database of the job tells which of its files belong to the job
                         var targetOptions = new Dictionary<string, string?>(options);
                         targetOptions.Remove("remote-sync-json-config");
-                        targetOptions.Remove(RemoteDestinationDelete.TaskOption);
                         foreach (var opt in target.Options ?? [])
                             if (opt.Value != null && !opt.Key.Equals("url", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("mode", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("interval", StringComparison.OrdinalIgnoreCase))
                                 targetOptions[opt.Key] = opt.Value is JsonElement { ValueKind: JsonValueKind.String } element ? element.GetString() : opt.Value.ToString();
