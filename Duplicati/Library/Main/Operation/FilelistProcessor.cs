@@ -632,7 +632,7 @@ namespace Duplicati.Library.Main.Operation
                 if (reportShortage && !log.ReportedQuotaError && quota.FreeQuotaSpace == 0)
                 {
                     log.ReportedQuotaError = true;
-                    Logging.Log.WriteErrorMessage(LOGTAG, "BackendQuotaExceeded", null, "The destination reports no free space: this backup uses {0}, and the destination has {2} available of a total quota of {1}. Other data counted against the same quota accounts for the difference", Library.Utility.Utility.FormatSizeString(knownFileSize), Library.Utility.Utility.FormatSizeString(quota.TotalQuotaSpace), Library.Utility.Utility.FormatSizeString(quota.FreeQuotaSpace));
+                    Logging.Log.WriteErrorMessage(LOGTAG, "BackendQuotaExceeded", null, "The destination reports no free space: {2} available of {1}. This backup uses {0}; the destination's figures are its own and can include other data", Library.Utility.Utility.FormatSizeString(knownFileSize), Library.Utility.Utility.FormatSizeString(quota.TotalQuotaSpace), Library.Utility.Utility.FormatSizeString(quota.FreeQuotaSpace));
                 }
                 else if (reportShortage && !log.ReportedQuotaWarning && !log.ReportedQuotaError && quota.FreeQuotaSpace >= 0) // Negative value means the backend didn't return the quota info
                 {
@@ -641,7 +641,7 @@ namespace Duplicati.Library.Main.Operation
                     if (quota.FreeQuotaSpace < warningThreshold * knownFileSize)
                     {
                         log.ReportedQuotaWarning = true;
-                        Logging.Log.WriteWarningMessage(LOGTAG, "BackendQuotaNear", null, "The destination is running low on free space: this backup uses {0}, and the destination has {2} available of a total quota of {1}", Library.Utility.Utility.FormatSizeString(knownFileSize), Library.Utility.Utility.FormatSizeString(quota.TotalQuotaSpace), Library.Utility.Utility.FormatSizeString(quota.FreeQuotaSpace));
+                        Logging.Log.WriteWarningMessage(LOGTAG, "BackendQuotaNear", null, "The destination reports little free space: {2} available of {1}. This backup uses {0}; the destination's figures are its own and can include other data", Library.Utility.Utility.FormatSizeString(knownFileSize), Library.Utility.Utility.FormatSizeString(quota.TotalQuotaSpace), Library.Utility.Utility.FormatSizeString(quota.FreeQuotaSpace));
                     }
                 }
             }
