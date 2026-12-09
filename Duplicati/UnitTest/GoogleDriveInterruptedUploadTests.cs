@@ -110,9 +110,6 @@ public class GoogleDriveInterruptedUploadTests
             if (url.StartsWith(OAuthUrl, StringComparison.Ordinal))
                 return Task.FromResult(Json("{\"access_token\":\"test-token\",\"expires\":3600}"));
 
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return Task.FromResult(Json("{\"rootFolderId\":\"root\"}"));
-
             if (url.StartsWith(SessionUrl, StringComparison.Ordinal))
             {
                 var id = "id-" + url[SessionUrl.Length..];
@@ -140,7 +137,7 @@ public class GoogleDriveInterruptedUploadTests
 
             if (request.Method == HttpMethod.Delete)
             {
-                // ".../drive/v2/files/<id>" with the query string after it
+                // ".../drive/v3/files/<id>" with the query string after it
                 var path = request.RequestUri!.AbsolutePath;
                 var id = path[(path.LastIndexOf('/') + 1)..];
                 Deleted.Add(id);
@@ -149,27 +146,27 @@ public class GoogleDriveInterruptedUploadTests
                     : new HttpResponseMessage(HttpStatusCode.NotFound));
             }
 
-            if (url.Contains("/drive/v2/files", StringComparison.Ordinal))
+            if (url.Contains("/drive/v3/files", StringComparison.Ordinal))
             {
                 // The query is form encoded, so a space arrives as "+"
                 var query = Uri.UnescapeDataString(request.RequestUri!.Query).Replace('+', ' ');
-                var title = Regex.Match(query, "title = '([^']*)'");
+                var title = Regex.Match(query, "name = '([^']*)'");
 
                 // The folder the backend is configured for is looked up by name first
                 if (title.Success && title.Groups[1].Value == "target")
-                    return Task.FromResult(Json($"{{\"items\":[{{\"id\":\"{FolderId}\",\"title\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}}]}}"));
+                    return Task.FromResult(Json($"{{\"files\":[{{\"id\":\"{FolderId}\",\"name\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}}]}}"));
 
                 var items = m_visible
                     .Where(x => !title.Success || x.Value == title.Groups[1].Value)
                     .Select(x => File(x.Key, x.Value));
-                return Task.FromResult(Json($"{{\"items\":[{string.Join(",", items)}]}}"));
+                return Task.FromResult(Json($"{{\"files\":[{string.Join(",", items)}]}}"));
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         }
 
         private static string File(string id, string title)
-            => $"{{\"id\":\"{id}\",\"title\":\"{title}\",\"mimeType\":\"application/octet-stream\",\"fileSize\":3}}";
+            => $"{{\"id\":\"{id}\",\"name\":\"{title}\",\"mimeType\":\"application/octet-stream\",\"size\":3}}";
 
         private static HttpResponseMessage Json(string body)
             => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };

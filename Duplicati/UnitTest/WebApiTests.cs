@@ -41,16 +41,42 @@ namespace Duplicati.UnitTest
         [Category("WebApi")]
         public static void CreateFolderUrl()
         {
-            var url = "https://www.googleapis.com/drive/v2/files?supportsTeamDrives=true&teamDriveId=id&includeTeamDriveItems=true&corpora=teamDrive";
-            Assert.AreEqual(url, GoogleDrive.CreateFolderUrl("id"));
+            var url = "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true";
+            Assert.AreEqual(url, GoogleDrive.CreateFolderUrl());
         }
 
         [Test]
         [Category("WebApi")]
         public static void AboutInfoUrl()
         {
-            var url = "https://www.googleapis.com/drive/v2/about";
+            // Version 3 answers about.get only with the fields named
+            var url = "https://www.googleapis.com/drive/v3/about?fields=storageQuota%28limit%2Cusage%29";
             Assert.AreEqual(url, GoogleDrive.AboutInfoUrl());
+        }
+
+        [Test]
+        [Category("WebApi")]
+        public static void ListUrlOfTheUsersDrive()
+        {
+            var url = "https://www.googleapis.com/drive/v3/files?q=trashed%3Dfalse&fields=nextPageToken%2Cfiles%28id%2Cname%2CmimeType%2Csize%2CcreatedTime%2CmodifiedTime%29&pageSize=1000&supportsAllDrives=true";
+            Assert.AreEqual(url, GoogleDrive.ListUrl("trashed=false", null));
+        }
+
+        [Test]
+        [Category("WebApi")]
+        public static void ListUrlOfASharedDrive()
+        {
+            var url = "https://www.googleapis.com/drive/v3/files?q=trashed%3Dfalse&fields=nextPageToken%2Cfiles%28id%2Cname%2CmimeType%2Csize%2CcreatedTime%2CmodifiedTime%29&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&driveId=id&corpora=drive&pageToken=next";
+            Assert.AreEqual(url, GoogleDrive.ListUrl("trashed=false", "id", "next"));
+        }
+
+        [Test]
+        [Category("WebApi")]
+        public static void PutUrl()
+        {
+            var fields = "fields=id%2Cname%2CmimeType%2Csize%2CcreatedTime%2CmodifiedTime";
+            Assert.AreEqual($"https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&{fields}", GoogleDrive.PutUrl(null));
+            Assert.AreEqual($"https://www.googleapis.com/upload/drive/v3/files/file-1?uploadType=resumable&supportsAllDrives=true&{fields}", GoogleDrive.PutUrl("file-1"));
         }
     }
 }

@@ -71,19 +71,16 @@ public class GoogleDriveUseTrashTests
             if (url.StartsWith(OAuthUrl, StringComparison.Ordinal))
                 return Json("{\"access_token\":\"test-token\",\"expires\":3600}");
 
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return Json("{\"rootFolderId\":\"root\"}");
-
-            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/drive/v2/files")
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath == "/drive/v3/files")
             {
                 // The query is form encoded, so a space arrives as "+"
                 var query = Uri.UnescapeDataString(request.RequestUri.Query).Replace('+', ' ');
                 ListQueries.Add(query);
 
-                if (query.Contains("title = 'target'", StringComparison.Ordinal))
-                    return Json("{\"items\":[{\"id\":\"folder-1\",\"title\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}");
+                if (query.Contains("name = 'target'", StringComparison.Ordinal))
+                    return Json("{\"files\":[{\"id\":\"folder-1\",\"name\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}");
 
-                return Json($"{{\"items\":[{{\"id\":\"file-1\",\"title\":\"{FileName}\",\"mimeType\":\"application/octet-stream\",\"fileSize\":10}}]}}");
+                return Json($"{{\"files\":[{{\"id\":\"file-1\",\"name\":\"{FileName}\",\"mimeType\":\"application/octet-stream\",\"size\":10}}]}}");
             }
 
             var body = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -116,8 +113,8 @@ public class GoogleDriveUseTrashTests
     }
 
     /// <summary>
-    /// With the option on, the file is moved to the trash: a POST to
-    /// files/{id}/trash with supportsAllDrives=true and no body, and no DELETE
+    /// With the option on, the file is moved to the trash: a PATCH of files/{id}
+    /// with supportsAllDrives=true that sets trashed, as version 3 has no trash method, and no DELETE
     /// </summary>
     [TestCase(null)]
     [TestCase("shared-drive-1")]
@@ -135,9 +132,9 @@ public class GoogleDriveUseTrashTests
 
         Assert.AreEqual(1, handler.Changes.Count, string.Join(", ", handler.Changes.Select(x => $"{x.Method} {x.Uri}")));
         var sent = handler.Changes[0];
-        Assert.AreEqual(HttpMethod.Post, sent.Method);
-        Assert.AreEqual("https://www.googleapis.com/drive/v2/files/file-1/trash?supportsAllDrives=true", sent.Uri.ToString());
-        Assert.That(sent.Body, Is.Null.Or.Empty);
+        Assert.AreEqual(HttpMethod.Patch, sent.Method);
+        Assert.AreEqual("https://www.googleapis.com/drive/v3/files/file-1?supportsAllDrives=true", sent.Uri.ToString());
+        Assert.AreEqual("{\"trashed\":true}", sent.Body);
     }
 
     /// <summary>
@@ -163,7 +160,7 @@ public class GoogleDriveUseTrashTests
         Assert.AreEqual(1, handler.Changes.Count, string.Join(", ", handler.Changes.Select(x => $"{x.Method} {x.Uri}")));
         var sent = handler.Changes[0];
         Assert.AreEqual(HttpMethod.Delete, sent.Method);
-        Assert.AreEqual("/drive/v2/files/file-1", sent.Uri.AbsolutePath);
+        Assert.AreEqual("/drive/v3/files/file-1", sent.Uri.AbsolutePath);
         Assert.That(sent.Uri.Query, Does.Not.Contain("trash"));
     }
 

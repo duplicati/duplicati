@@ -65,9 +65,9 @@ public class GoogleDriveTeamDriveQuotaTests
     /// <summary>How much of that personal drive is in use</summary>
     private const long PersonalUsed = 1_200_000_000;
 
-    /// <summary>An "about" answer of the shape the backend parses</summary>
+    /// <summary>An "about" answer of version 3, which writes 64-bit numbers as strings</summary>
     private const string PersonalAbout =
-        "{\"rootFolderId\":\"root\",\"quotaBytesTotal\":15000000000,\"quotaBytesUsed\":1200000000}";
+        "{\"storageQuota\":{\"limit\":\"15000000000\",\"usage\":\"1200000000\"}}";
 
     /// <summary>
     /// Answers the two endpoints a quota lookup can reach, and records every
@@ -95,7 +95,7 @@ public class GoogleDriveTeamDriveQuotaTests
             if (url.StartsWith(OAuthUrl, StringComparison.Ordinal))
                 return Task.FromResult(Json("{\"access_token\":\"test-token\",\"expires\":3600}"));
 
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
+            if (url.Contains("/drive/v3/about", StringComparison.Ordinal))
                 return Task.FromResult(m_aboutStatus == HttpStatusCode.OK
                     ? Json(m_aboutBody)
                     : new HttpResponseMessage(m_aboutStatus));
@@ -105,7 +105,7 @@ public class GoogleDriveTeamDriveQuotaTests
 
         /// <summary>How many times the personal drive was asked about itself</summary>
         public int AboutRequests
-            => Requests.Count(x => x.Contains("/drive/v2/about", StringComparison.Ordinal));
+            => Requests.Count(x => x.Contains("/drive/v3/about", StringComparison.Ordinal));
 
         private static HttpResponseMessage Json(string body)
             => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
@@ -153,6 +153,8 @@ public class GoogleDriveTeamDriveQuotaTests
         Assert.AreEqual(PersonalTotal, quota!.TotalQuotaSpace);
         Assert.AreEqual(PersonalTotal - PersonalUsed, quota.FreeQuotaSpace);
         Assert.AreEqual(1, handler.AboutRequests, "the personal drive was not asked about itself");
+        // Version 3 answers about.get only with the fields named
+        Assert.That(handler.Requests.Single(x => x.Contains("/drive/v3/about", StringComparison.Ordinal)), Does.Contain("fields=storageQuota"));
     }
 
     /// <summary>
@@ -195,11 +197,13 @@ public class GoogleDriveTeamDriveQuotaTests
     /// Green before and after, and it guards the -1 that the caller reads:
     /// FilelistProcessor.cs:589 skips the warning on a negative free space with
     /// the comment "Negative value means the backend didn't return the quota
-    /// info". Note the precedence in "total - used ?? -1", which binds as
-    /// "(total - used) ?? -1", so either field being absent yields -1.
+    /// info". Note the precedence in "limit - usage ?? -1", which binds as
+    /// "(limit - usage) ?? -1", so either field being absent yields -1. An
+    /// account without a limit has no limit in the answer.
     /// </summary>
-    [TestCase("{\"rootFolderId\":\"root\"}", -1L, -1L)]
-    [TestCase("{\"rootFolderId\":\"root\",\"quotaBytesTotal\":15000000000}", PersonalTotal, -1L)]
+    [TestCase("{}", -1L, -1L)]
+    [TestCase("{\"storageQuota\":{\"usage\":\"1200000000\"}}", -1L, -1L)]
+    [TestCase("{\"storageQuota\":{\"limit\":\"15000000000\"}}", PersonalTotal, -1L)]
     [Category("Backend")]
     public async Task AnAboutAnswerWithoutQuotaFiguresReportsUnknown(string aboutBody, long expectedTotal, long expectedFree)
     {

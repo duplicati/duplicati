@@ -75,24 +75,21 @@ public class GoogleDriveDuplicateNameTests
             if (url.StartsWith(OAuthUrl, StringComparison.Ordinal))
                 return Task.FromResult(Json("{\"access_token\":\"test-token\",\"expires\":3600}"));
 
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return Task.FromResult(Json("{\"rootFolderId\":\"root\"}"));
-
             if (request.Method == HttpMethod.Delete)
             {
-                // ".../drive/v2/files/<id>" with the query string after it
+                // ".../drive/v3/files/<id>" with the query string after it
                 var path = request.RequestUri!.AbsolutePath;
                 Deleted.Add(path[(path.LastIndexOf('/') + 1)..]);
                 return Task.FromResult(Json("{}"));
             }
 
-            if (url.Contains("/drive/v2/files", StringComparison.Ordinal))
+            if (url.Contains("/drive/v3/files", StringComparison.Ordinal))
             {
                 // The query is form encoded, so a space arrives as "+"
                 var query = Uri.UnescapeDataString(request.RequestUri!.Query).Replace('+', ' ');
 
                 // The folder the backend is configured for is looked up by name first
-                if (query.Contains("title = 'target'", StringComparison.Ordinal))
+                if (query.Contains("name = 'target'", StringComparison.Ordinal))
                     return Task.FromResult(Json(Response([Folder(FolderId, "target")])));
 
                 return Task.FromResult(Json(Response(_items)));
@@ -102,14 +99,14 @@ public class GoogleDriveDuplicateNameTests
         }
 
         private static string Response(IEnumerable<string> items)
-            => $"{{\"items\":[{string.Join(",", items)}]}}";
+            => $"{{\"files\":[{string.Join(",", items)}]}}";
 
         private static HttpResponseMessage Json(string body)
             => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
     }
 
     private static string Folder(string id, string title)
-        => $"{{\"id\":\"{id}\",\"title\":\"{title}\",\"mimeType\":\"application/vnd.google-apps.folder\"}}";
+        => $"{{\"id\":\"{id}\",\"name\":\"{title}\",\"mimeType\":\"application/vnd.google-apps.folder\"}}";
 
     /// <summary>
     /// A file as the Drive listing reports it
@@ -119,8 +116,8 @@ public class GoogleDriveDuplicateNameTests
     /// <param name="size">The size in bytes</param>
     /// <param name="created">The creation date, which is what decides between copies</param>
     private static string File(string id, string title, long size, string created)
-        => $"{{\"id\":\"{id}\",\"title\":\"{title}\",\"mimeType\":\"application/octet-stream\","
-            + $"\"fileSize\":{size},\"createdDate\":\"{created}\",\"modifiedDate\":\"{created}\"}}";
+        => $"{{\"id\":\"{id}\",\"name\":\"{title}\",\"mimeType\":\"application/octet-stream\","
+            + $"\"size\":{size},\"createdTime\":\"{created}\",\"modifiedTime\":\"{created}\"}}";
 
     private static (GoogleDrive Backend, StubHandler Handler) Create(params string[] items)
     {

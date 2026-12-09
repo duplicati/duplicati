@@ -265,18 +265,15 @@ public class FolderDeleteBackendTests
         => new StubHandler(request =>
         {
             var url = request.RequestUri!.ToString();
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return Json(HttpStatusCode.OK, "{\"rootFolderId\":\"root\"}");
-
-            if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/drive/v2/files")
+            if (request.Method == HttpMethod.Get && request.RequestUri.AbsolutePath == "/drive/v3/files")
             {
                 // The query is form encoded, so a space arrives as "+"
                 var query = Uri.UnescapeDataString(request.RequestUri.Query).Replace('+', ' ');
                 foreach (var (name, parent) in new[] { ("target", "root"), ("gone", "folder-target"), ("inner", "folder-gone") })
-                    if (query.Contains($"title = '{name}'", StringComparison.Ordinal) && query.Contains($"'{parent}' in parents", StringComparison.Ordinal))
-                        return Json(HttpStatusCode.OK, $"{{\"items\":[{{\"id\":\"folder-{name}\",\"title\":\"{name}\",\"mimeType\":\"application/vnd.google-apps.folder\"}}]}}");
+                    if (query.Contains($"name = '{name}'", StringComparison.Ordinal) && query.Contains($"'{parent}' in parents", StringComparison.Ordinal))
+                        return Json(HttpStatusCode.OK, $"{{\"files\":[{{\"id\":\"folder-{name}\",\"name\":\"{name}\",\"mimeType\":\"application/vnd.google-apps.folder\"}}]}}");
 
-                return Json(HttpStatusCode.OK, "{\"items\":[]}");
+                return Json(HttpStatusCode.OK, "{\"files\":[]}");
             }
 
             return Json(HttpStatusCode.OK, "{}");
@@ -293,7 +290,7 @@ public class FolderDeleteBackendTests
 
         var change = handler.Changes.Single();
         Assert.AreEqual(HttpMethod.Delete, change.Method);
-        Assert.AreEqual($"/drive/v2/files/{folderId}", new Uri(change.Url).AbsolutePath);
+        Assert.AreEqual($"/drive/v3/files/{folderId}", new Uri(change.Url).AbsolutePath);
     }
 
     [Test]
@@ -305,8 +302,9 @@ public class FolderDeleteBackendTests
         await backend.DeleteFolderRecursiveAsync("gone", CancellationToken.None);
 
         var change = handler.Changes.Single();
-        Assert.AreEqual(HttpMethod.Post, change.Method);
-        Assert.AreEqual("/drive/v2/files/folder-gone/trash", new Uri(change.Url).AbsolutePath);
+        // Version 3 has no trash method: the folder is updated with trashed=true
+        Assert.AreEqual(HttpMethod.Patch, change.Method);
+        Assert.AreEqual("https://www.googleapis.com/drive/v3/files/folder-gone?supportsAllDrives=true", change.Url);
     }
 
     [Test]

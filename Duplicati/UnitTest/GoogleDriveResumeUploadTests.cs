@@ -126,7 +126,7 @@ public class GoogleDriveResumeUploadTests
                     return resp;
                 }
 
-                return Json(HttpStatusCode.OK, "{\"id\":\"new-id\",\"title\":\"uploaded.txt\",\"mimeType\":\"application/octet-stream\"}");
+                return Json(HttpStatusCode.OK, "{\"id\":\"new-id\",\"name\":\"uploaded.txt\",\"mimeType\":\"application/octet-stream\"}");
             }
 
             if (request.Headers.Contains("X-Upload-Content-Type"))
@@ -137,19 +137,16 @@ public class GoogleDriveResumeUploadTests
                 return resp;
             }
 
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return Json(HttpStatusCode.OK, "{\"rootFolderId\":\"root\"}");
-
-            if (url.Contains("/drive/v2/files", StringComparison.Ordinal))
+            if (url.Contains("/drive/v3/files", StringComparison.Ordinal))
             {
                 // The query is form encoded, so a space arrives as "+"
                 var query = Uri.UnescapeDataString(request.RequestUri!.Query).Replace('+', ' ');
 
                 // The folder the backend is configured for is looked up by name first
-                if (query.Contains("title = 'target'", StringComparison.Ordinal))
-                    return Json(HttpStatusCode.OK, "{\"items\":[{\"id\":\"folder-1\",\"title\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}");
+                if (query.Contains("name = 'target'", StringComparison.Ordinal))
+                    return Json(HttpStatusCode.OK, "{\"files\":[{\"id\":\"folder-1\",\"name\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}");
 
-                return Json(HttpStatusCode.OK, "{\"items\":[]}");
+                return Json(HttpStatusCode.OK, "{\"files\":[]}");
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
