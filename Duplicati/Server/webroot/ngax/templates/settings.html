@@ -210,7 +210,7 @@
 
         <div class="buttons">
             <a href="#" id="cancel" class="submit" translate>Cancel</a>
-            <input type="button" id="save" class="submit" value="{{'OK' | translate}}" ng-click="save()" />
+            <input type="button" id="save" class="submit" value="{{'OK' | translate}}" ng-click="save()" ng-disabled="!canSave()" />
         </div>
     </form>
 </div>
