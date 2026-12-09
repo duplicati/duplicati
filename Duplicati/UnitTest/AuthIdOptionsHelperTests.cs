@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 #nullable enable
+using System.Collections.Generic;
 using Duplicati.Library.Utility.Options;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
@@ -106,5 +107,44 @@ public class AuthIdOptionsHelperTests : BasicSetupHelper
         // server decodes to the same value.
         Assert.AreEqual("https://example.com?a=%7Bb%7D&type=googledrive",
             AuthIdOptionsHelper.GetOAuthLoginUrl("googledrive", "https://example.com/refresh?a={b}"));
+    }
+
+    [TestCase("https://example.com", "https://example.com/refresh")]
+    [TestCase("https://example.com/", "https://example.com/refresh")]
+    [TestCase("https://example.com:8443", "https://example.com:8443/refresh")]
+    [TestCase("https://example.com?a=b", "https://example.com/refresh?a=b")]
+    [TestCase("https://example.com/?a=b", "https://example.com/refresh?a=b")]
+    [TestCase("https://user:pw@example.com", "https://user:pw@example.com/refresh")]
+    [Category("UriUtility")]
+    public static void TheRefreshEndpointIsAddedWhenThereIsNoPath(string given, string expected)
+    {
+        Assert.AreEqual(expected, AuthIdOptionsHelper.NormalizeOAuthUrl(given));
+    }
+
+    [TestCase("https://example.com/refresh")]
+    [TestCase("https://example.com/refresh?a=b")]
+    [TestCase("https://example.com/token")]
+    [TestCase("https://example.com/oauth/")]
+    [TestCase("https://example.com/oauth/refresh")]
+    [TestCase("https://example.com/custom?next=/")]
+    [TestCase("not a url")]
+    [TestCase("")]
+    [Category("UriUtility")]
+    public static void AUrlWithAPathIsLeftAlone(string given)
+    {
+        // Only a url with no path is completed: any path is taken as the full endpoint,
+        // so a server with another endpoint, or one under a sub-path, can still be used.
+        Assert.AreEqual(given, AuthIdOptionsHelper.NormalizeOAuthUrl(given));
+    }
+
+    [Test]
+    [Category("UriUtility")]
+    public static void TheOAuthUrlOptionIsCompletedWhenParsed()
+    {
+        var bare = AuthIdOptionsHelper.Parse(new Dictionary<string, string?> { ["authid"] = "x", ["oauth-url"] = "https://example.com/" });
+        Assert.AreEqual("https://example.com/refresh", bare.OAuthUrl);
+
+        var full = AuthIdOptionsHelper.Parse(new Dictionary<string, string?> { ["authid"] = "x", ["oauth-url"] = "https://example.com/token" });
+        Assert.AreEqual("https://example.com/token", full.OAuthUrl);
     }
 }

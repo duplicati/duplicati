@@ -55,16 +55,49 @@ public static class AuthIdOptionsHelper
     }
 
     /// <summary>
+    /// The path of the refresh endpoint on a Duplicati OAuth server.
+    /// </summary>
+    private const string REFRESH_PATH = "/refresh";
+
+    /// <summary>
+    /// Completes an OAuth service url that was given as just the server, by adding the
+    /// refresh endpoint. A url that already has a path is returned unchanged, whatever the
+    /// path is, so a server with a different endpoint or one hosted under a sub-path can
+    /// still be used by giving the full url.
+    /// </summary>
+    /// <param name="oauthurl">The service url to complete.</param>
+    /// <returns>The service url, with the refresh endpoint added if it had no path.</returns>
+    public static string NormalizeOAuthUrl(string oauthurl)
+    {
+        if (string.IsNullOrWhiteSpace(oauthurl))
+            return oauthurl;
+
+        // Anything that is not a plain web url is left for the caller to reject
+        if (!Uri.TryCreate(oauthurl, UriKind.Absolute, out var u) || (u.Scheme != Uri.UriSchemeHttp && u.Scheme != Uri.UriSchemeHttps))
+            return oauthurl;
+
+        // The parsed path is checked, not the end of the string, so a query does not hide it
+        if (u.AbsolutePath != "" && u.AbsolutePath != "/")
+            return oauthurl;
+
+        // Spliced into the original string, so the rest of the url is kept as it was written
+        var ix = oauthurl.IndexOfAny(['?', '#']);
+        var head = ix < 0 ? oauthurl : oauthurl[..ix];
+        var tail = ix < 0 ? "" : oauthurl[ix..];
+        return head.TrimEnd('/') + REFRESH_PATH + tail;
+    }
+
+    /// <summary>
     /// The URL to use for the OAuth service
     /// </summary>
     public static readonly string DUPLICATI_OAUTH_SERVICE =
-        GetEnvVar("DUPLICATI_OAUTH_SERVICE", DEFAULT_DUPLICATI_OAUTH_SERVICE);
+        NormalizeOAuthUrl(GetEnvVar("DUPLICATI_OAUTH_SERVICE", DEFAULT_DUPLICATI_OAUTH_SERVICE));
 
     /// <summary>
     /// The URL to use for the new OAuth service
     /// </summary>
     public static readonly string DUPLICATI_OAUTH_SERVICE_NEW =
-        GetEnvVar("DUPLICATI_OAUTH_SERVICE", DEFAULT_DUPLICATI_OAUTH_SERVICE_NEW);
+        NormalizeOAuthUrl(GetEnvVar("DUPLICATI_OAUTH_SERVICE", DEFAULT_DUPLICATI_OAUTH_SERVICE_NEW));
 
     /// <summary>
     /// Returns the URL to use for obtaining an OAuth token for the given module.
@@ -146,6 +179,8 @@ public static class AuthIdOptionsHelper
         var oauthUrl = options.GetValueOrDefault($"{prefix}{OAuthUrlOption}");
         if (string.IsNullOrEmpty(oauthUrl))
             oauthUrl = DUPLICATI_OAUTH_SERVICE;
+        else
+            oauthUrl = NormalizeOAuthUrl(oauthUrl);
 
         return new AuthIdOptions(options.GetValueOrDefault($"{prefix}{AuthIdOption}"), oauthUrl);
     }
