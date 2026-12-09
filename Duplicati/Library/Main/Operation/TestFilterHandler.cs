@@ -123,6 +123,8 @@ namespace Duplicati.Library.Main.Operation
                                     Logging.Log.WriteVerboseMessage(LOGTAG, "SizeReadFailed", "Failed to read length of file {0}: {1}", entry.Path, ex.Message);
                                 }
 
+                                m_result.AddFileExtension(entry.Path, size);
+
                                 var lastWrite = new DateTime(0, DateTimeKind.Utc);
                                 try
                                 {

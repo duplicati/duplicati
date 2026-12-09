@@ -861,10 +861,33 @@ namespace Duplicati.Library.Interface
         IRestoreTestBudget Budget { get; }
     }
 
+    /// <summary>
+    /// The files with one extension that test-filters counted
+    /// </summary>
+    public interface IFileExtensionSummary
+    {
+        /// <summary>
+        /// The extension in lower case, with the dot, or an empty string for files without one
+        /// </summary>
+        string Extension { get; }
+        /// <summary>
+        /// The number of files
+        /// </summary>
+        long FileCount { get; }
+        /// <summary>
+        /// The total size of the files whose size could be read
+        /// </summary>
+        long FileSize { get; }
+    }
+
     public interface ITestFilterResults : IBasicResults
     {
         long FileSize { get; set; }
         long FileCount { get; set; }
+        /// <summary>
+        /// The counted files grouped by extension, largest total size first
+        /// </summary>
+        IEnumerable<IFileExtensionSummary> FileExtensions { get; }
     }
 
     public interface ISystemInfoResults : IBasicResults

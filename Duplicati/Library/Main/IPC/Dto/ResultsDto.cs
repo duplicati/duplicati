@@ -1161,6 +1161,7 @@ public class TestFilterResultsDto : BasicResultsDto
 {
     public long FileSize { get; set; }
     public long FileCount { get; set; }
+    public List<FileExtensionSummaryDto> FileExtensions { get; set; } = new();
 
     public static TestFilterResultsDto FromResults(ITestFilterResults results)
     {
@@ -1176,7 +1177,30 @@ public class TestFilterResultsDto : BasicResultsDto
             ParsedResult = results.ParsedResult,
             Interrupted = results.Interrupted,
             FileSize = results.FileSize,
-            FileCount = results.FileCount
+            FileCount = results.FileCount,
+            FileExtensions = results.FileExtensions?.Select(FileExtensionSummaryDto.FromSummary).ToList() ?? new List<FileExtensionSummaryDto>()
+        };
+    }
+}
+
+/// <summary>
+/// DTO for the files with one extension that test-filters counted
+/// </summary>
+[Serializable]
+public class FileExtensionSummaryDto
+{
+    public string Extension { get; set; }
+    public long FileCount { get; set; }
+    public long FileSize { get; set; }
+
+    public static FileExtensionSummaryDto FromSummary(IFileExtensionSummary summary)
+    {
+        if (summary == null) return null;
+        return new FileExtensionSummaryDto
+        {
+            Extension = summary.Extension,
+            FileCount = summary.FileCount,
+            FileSize = summary.FileSize
         };
     }
 }
