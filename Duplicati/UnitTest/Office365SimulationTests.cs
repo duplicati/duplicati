@@ -933,7 +933,14 @@ public class Office365SimulationTests : BasicSetupHelper
     private async Task<HashSet<string>> BackupAndListAsync(Dictionary<string, string> options, IEnumerable<string> ignoredWarnings)
     {
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
-            TestUtils.AssertResults(await c.BackupAsync([Source]), ignoredWarnings.ToArray());
+        {
+            var r = await c.BackupAsync([Source]);
+            TestUtils.AssertResults(r, ignoredWarnings.Append("TestLicenseWarning").ToArray());
+
+            // The simulation runs without a license, and every backup consumes a user seat
+            if (Duplicati.Proprietary.LicenseChecker.LicenseHelper.LicenseData == null)
+                Assert.That(r.Warnings.Count(x => x.Contains("TestLicenseWarning")), Is.EqualTo(1), "A job that used the test license warns about it once");
+        }
 
         using (var c = new Controller("file://" + TARGETFOLDER, options.Expand(new { version = 0 }), null))
         {

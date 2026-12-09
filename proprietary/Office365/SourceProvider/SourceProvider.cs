@@ -194,6 +194,14 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// Whether a license warning has been issued for sites.
     /// </summary>
     private int _siteLicenseWarningIssued = 0;
+    /// <summary>
+    /// The license features that seats were consumed for in this job.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _usedLicenseFeatures = new();
+    /// <summary>
+    /// Whether the warning that the test license was used has been issued.
+    /// </summary>
+    private int _testLicenseWarningIssued = 0;
 
     /// <summary>
     /// The included root types.
@@ -431,7 +439,29 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// <inheritdoc />
     public void Dispose()
     {
+        WarnIfTestLicenseWasUsed();
         _apiHelper?.Dispose();
+    }
+
+    /// <summary>
+    /// Reports the seats consumed for a feature to a host that collects the usage of the backup it runs in-process
+    /// </summary>
+    /// <param name="feature">The license feature</param>
+    /// <param name="usedSeats">The seats consumed so far</param>
+    private static void RecordUsedSeats(string feature, int usedSeats)
+        => LicenseChecker.LicenseUsageTracker.Current?.Record(feature, usedSeats);
+
+    /// <summary>
+    /// Writes a warning if seats were consumed without a license, so the test license was used.
+    /// It is called when the provider is disposed, which is at the end of the job, so the
+    /// warning is written once and covers everything the job enumerated.
+    /// </summary>
+    private void WarnIfTestLicenseWasUsed()
+    {
+        var used = _usedLicenseFeatures.Keys.Any(LicenseChecker.LicenseHelper.IsTestLicense);
+
+        if (used && Interlocked.Exchange(ref _testLicenseWarningIssued, 1) == 0)
+            Library.Logging.Log.WriteWarningMessage(LOGTAG, "TestLicenseWarning", null, Strings.TestLicenseWarning);
     }
 
 
@@ -1225,13 +1255,20 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
 
         if (increment && _enumerationCounter.TryAdd(targetpath, true))
         {
-            // The consumed seats are recorded for a host that collects the usage of the backup it runs in-process
+            // The feature is noted as used, so the end of the job can tell whether the test license was relied on
+            var feature = type.HasFlag(Office365MetaType.Users) ? LicenseChecker.DuplicatiLicenseFeatures.Office365Users
+                : type.HasFlag(Office365MetaType.Groups) ? LicenseChecker.DuplicatiLicenseFeatures.Office365Groups
+                : LicenseChecker.DuplicatiLicenseFeatures.Office365Sites;
+            _usedLicenseFeatures.TryAdd(feature, true);
+
+            // The counter is incremented as an argument to a method of this class: as an argument to a call
+            // on the tracker it is not evaluated when no tracker is installed, and the limit is never reached
             if (type.HasFlag(Office365MetaType.Users))
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.Office365Users, Interlocked.Increment(ref _userCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.Office365Users, Interlocked.Increment(ref _userCount));
             else if (type.HasFlag(Office365MetaType.Groups))
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.Office365Groups, Interlocked.Increment(ref _groupCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.Office365Groups, Interlocked.Increment(ref _groupCount));
             else if (type.HasFlag(Office365MetaType.Sites))
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.Office365Sites, Interlocked.Increment(ref _siteCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.Office365Sites, Interlocked.Increment(ref _siteCount));
         }
 
         return true;
