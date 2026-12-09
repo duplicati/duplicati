@@ -1197,22 +1197,52 @@ namespace Duplicati.Library.Main.Database.Local
         {
             await using var cmd = m_connection.CreateCommand(m_rtr.Transaction);
 
-            // Count duplicates across all filesets
-            var countSql = @"
+            // Taken from the entries and not from the filesets, so entries of a fileset that is gone are checked too
+            var filesetIds = new List<long>();
+            await foreach (var rd in cmd.ExecuteReaderEnumerableAsync(@"
+                SELECT DISTINCT ""FilesetID""
+                FROM ""FilesetEntry""
+            ", token).ConfigureAwait(false))
+                filesetIds.Add(rd.ConvertValueToInt64(0));
+
+            // The prefix and the name identify the path when every path is split the same way
+            var splitDiffers = await HasPathsSplitDifferentlyAsync(token).ConfigureAwait(false);
+            if (splitDiffers)
+                Logging.Log.WriteInformationMessage(LOGTAG, "DuplicatePathsComparedOnFullPath",
+                    "The database has paths that are not split into prefix and name the usual way, comparing the full paths to find duplicates");
+
+            var fileSource = splitDiffers ? @"""File""" : @"""FileLookup""";
+            var pathKey = splitDiffers ? @"f.""Path""" : @"f.""PrefixID"", f.""Path""";
+
+            // Count the paths that are in a fileset more than once
+            var countSql = $@"
                 SELECT COUNT(*) FROM (
                     SELECT
-                        fe.""FilesetID"",
-                        f.""Path"",
                         COUNT(*) as cnt
                     FROM ""FilesetEntry"" fe
-                    JOIN ""File"" f ON fe.""FileID"" = f.""ID""
-                    GROUP BY fe.""FilesetID"", f.""Path""
+                    JOIN {fileSource} f ON fe.""FileID"" = f.""ID""
+                    WHERE fe.""FilesetID"" = @FilesetId
+                    GROUP BY {pathKey}
                     HAVING cnt > 1
                 )
             ";
 
-            var duplicateCount = await cmd.ExecuteScalarInt64Async(countSql, 0, token)
-                .ConfigureAwait(false);
+            var duplicateCount = 0L;
+            var filesetsWithDuplicates = new List<long>();
+            foreach (var filesetId in filesetIds)
+            {
+                var duplicatesInFileset = await cmd
+                    .SetCommandAndParameters(countSql)
+                    .SetParameterValue("@FilesetId", filesetId)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false);
+
+                if (duplicatesInFileset > 0)
+                {
+                    duplicateCount += duplicatesInFileset;
+                    filesetsWithDuplicates.Add(filesetId);
+                }
+            }
 
             if (duplicateCount > 0)
             {
@@ -1227,25 +1257,31 @@ namespace Duplicati.Library.Main.Database.Local
 
                 // Delete duplicates, keeping the one with highest FileID in each fileset
                 // Note: FilesetEntry doesn't have an ID column, so we use the composite key
-                var deleteSql = @"
+                var deleteSql = $@"
                     DELETE FROM ""FilesetEntry""
-                    WHERE (""FilesetID"", ""FileID"") IN (
-                        SELECT ""FilesetID"", ""FileID"" FROM (
+                    WHERE ""FilesetID"" = @FilesetId
+                    AND ""FileID"" IN (
+                        SELECT ""FileID"" FROM (
                             SELECT
-                                fe.""FilesetID"",
                                 fe.""FileID"",
                                 ROW_NUMBER() OVER (
-                                    PARTITION BY fe.""FilesetID"", f.""Path""
+                                    PARTITION BY {pathKey}
                                     ORDER BY fe.""FileID"" DESC
                                 ) as rn
                             FROM ""FilesetEntry"" fe
-                            JOIN ""File"" f ON fe.""FileID"" = f.""ID""
+                            JOIN {fileSource} f ON fe.""FileID"" = f.""ID""
+                            WHERE fe.""FilesetID"" = @FilesetId
                         ) WHERE rn > 1
                     )
                 ";
 
-                var deletedCount = await cmd.ExecuteNonQueryAsync(deleteSql, token)
-                    .ConfigureAwait(false);
+                var deletedCount = 0L;
+                foreach (var filesetId in filesetsWithDuplicates)
+                    deletedCount += await cmd
+                        .SetCommandAndParameters(deleteSql)
+                        .SetParameterValue("@FilesetId", filesetId)
+                        .ExecuteNonQueryAsync(true, token)
+                        .ConfigureAwait(false);
 
                 Logging.Log.WriteInformationMessage(LOGTAG, "DuplicatePathsInFilesetsFixed",
                     "Removed {0} duplicate path entries from filesets", deletedCount);
@@ -1256,6 +1292,40 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Checks whether the database has a path that is not split into prefix and name the way
+        /// <see cref="LocalDatabase.SplitIntoPrefixAndName"/> splits it: on the last separator, not counting
+        /// the ones the path ends with, where a path that starts with a slash is separated by slashes and
+        /// any other path by slashes and backslashes. Such a path can be in the database a second time under
+        /// another prefix and name, so the prefix and the name do not identify it. An entry whose prefix is
+        /// missing counts as split differently too: it has no full path, and is not a file of any version.
+        /// </summary>
+        /// <param name="token">A cancellation token to cancel the operation.</param>
+        /// <returns><c>true</c> if at least one path is split differently.</returns>
+        public async Task<bool> HasPathsSplitDifferentlyAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr.Transaction);
+
+            // A path is split the usual way when the name, without the separators it ends with, holds no
+            // separator, and the prefix is either empty or ends with a separator and is followed by a name
+            return await cmd.ExecuteScalarInt64Async(@"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM ""FileLookup"" f
+                    LEFT JOIN ""PathPrefix"" p ON p.""ID"" = f.""PrefixID""
+                    WHERE p.""ID"" IS NULL
+                    OR CASE WHEN SUBSTR(p.""Prefix"" || f.""Path"", 1, 1) = '/' THEN
+                        INSTR(RTRIM(f.""Path"", '/'), '/') > 0
+                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/') = '' OR SUBSTR(p.""Prefix"", -1) != '/'))
+                    ELSE
+                        INSTR(RTRIM(f.""Path"", '/\'), '/') > 0
+                        OR INSTR(RTRIM(f.""Path"", '/\'), '\') > 0
+                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/\') = '' OR SUBSTR(p.""Prefix"", -1) NOT IN ('/', '\')))
+                    END
+                )
+            ", 0, token).ConfigureAwait(false) != 0;
         }
 
         /// <summary>

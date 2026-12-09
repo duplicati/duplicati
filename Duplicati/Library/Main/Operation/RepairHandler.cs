@@ -1638,12 +1638,31 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         /// <returns><c>true</c> if the database had something to repair; in a dry run, it is still there.</returns>
         /// <exception cref="UserInformationException">If the database file does not exist.</exception>
+        private async Task FlushWriteAheadLogAsync()
+        {
+            try
+            {
+                var flush = await LocalDatabase.FlushWriteAheadLogAsync(m_options.Dbpath, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                if (flush.LogBytesBefore > 0 || !flush.Complete)
+                    Logging.Log.WriteInformationMessage(LOGTAG, "WriteAheadLogFlushed",
+                        "Flushed the write-ahead log of the database before the checks: it took {0} and now takes {1}{2}",
+                        Library.Utility.Utility.FormatSizeString(flush.LogBytesBefore), Library.Utility.Utility.FormatSizeString(flush.LogBytesAfter),
+                        flush.Complete ? "" : ", as another connection holds part of it");
+            }
+            catch (Exception ex) when (!m_result.TaskControl.ProgressToken.IsCancellationRequested)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "WriteAheadLogNotFlushed", ex, "Could not flush the write-ahead log of the database: {0}", ex.Message);
+            }
+        }
+
         public async Task<bool> RunRepairCommonAsync()
         {
             if (!File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
 
             m_result.OperationProgressUpdater.UpdateProgress(0);
+
+            await FlushWriteAheadLogAsync().ConfigureAwait(false);
 
             await using var db =
                 await LocalRepairDatabase.CreateRepairDatabaseAsync(m_options.Dbpath, null, m_result.TaskControl.ProgressToken)
