@@ -68,6 +68,65 @@ public class RepairOutdatedDatabaseTests : BasicSetupHelper
         Assert.That(RemoteFiles(), Is.EquivalentTo(remoteFiles), "The repair changed the destination");
     }
 
+    /// <summary>
+    /// The newer remote files are the newest backup, so the message must not point to repair to delete them (#8251)
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task RestoreWithAnOutdatedDatabaseSaysTheDatabaseIsOutdatedAsync()
+    {
+        var options = TestOptions;
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        var oldDatabase = Path.Combine(BASEFOLDER, "outdated.sqlite");
+        File.Copy(DBFILE, oldDatabase, true);
+
+        // Remote file names have a resolution of one second
+        await Task.Delay(2000);
+        File.WriteAllText(Path.Combine(DATAFOLDER, "b.txt"), "second");
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        File.Copy(oldDatabase, DBFILE, true);
+
+        var restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER };
+        using (var c = new Controller("file://" + TARGETFOLDER, restoreOptions, null))
+        {
+            var ex = Assert.ThrowsAsync<RemoteListVerificationException>(() => c.RestoreAsync(["*"]));
+            Assert.That(ex!.HelpID, Is.EqualTo("ExtraRemoteFiles"));
+            Assert.That(ex.Message, Does.Contain("newer than the newest version in the local database"));
+            Assert.That(ex.Message, Does.Contain("delete the local database and run repair to recreate it"));
+            Assert.That(ex.Message, Does.Not.Contain("use repair to delete the unknown files"));
+        }
+    }
+
+    /// <summary>
+    /// An unknown file that is not a newer backup version keeps the message about shared folders and repair
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task AnUnknownBlockFileKeepsTheRepairAdviceAsync()
+    {
+        var options = TestOptions;
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        // A copy of a block file under a name the database does not know
+        var dblock = RemoteFiles().First(x => x.Contains(".dblock."));
+        var guid = dblock.Substring("duplicati-b".Length, 32);
+        File.Copy(Path.Combine(TARGETFOLDER, dblock), Path.Combine(TARGETFOLDER, dblock.Replace(guid, new string('0', 32))));
+
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var ex = Assert.ThrowsAsync<RemoteListVerificationException>(() => c.BackupAsync([DATAFOLDER]));
+            Assert.That(ex!.HelpID, Is.EqualTo("ExtraRemoteFiles"));
+            Assert.That(ex.Message, Does.Contain("use repair to delete the unknown files"));
+        }
+    }
+
     private List<string> RemoteFiles()
         => Directory.EnumerateFiles(TARGETFOLDER).Select(Path.GetFileName).Select(x => x!).ToList();
 }

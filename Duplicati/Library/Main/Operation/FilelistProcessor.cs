@@ -176,7 +176,21 @@ namespace Duplicati.Library.Main.Operation
 
             if (extraCount > 0)
             {
-                var s = string.Format("Found {0} remote files that are not recorded in local storage. This can be caused by having two backups sharing a destination folder which is not supported. It can also be caused by restoring an old database. If you are certain that only one backup uses the folder and you have the most updated version of the database, you can use repair to delete the unknown files.", extraCount);
+                // A backup version newer than any the database knows means the database is behind the
+                // destination. Repair would refuse to delete them (RemoteFilesNewerThanLocalDatabase),
+                // so pointing to it only sends the user to another error; recreating the database is the way out.
+                var newestLocal = await database.FilesetTimesAsync(cancellationToken)
+                    .Select(x => (DateTime?)x.Value.ToUniversalTime())
+                    .MaxAsync(cancellationToken: cancellationToken)
+                    .ConfigureAwait(false);
+                var newestExtra = tp.ExtraVolumes
+                    .Where(x => x.FileType == RemoteVolumeType.Files)
+                    .Select(x => (DateTime?)x.Time.ToUniversalTime())
+                    .Max();
+
+                var s = newestLocal.HasValue && newestExtra.HasValue && newestExtra.Value > newestLocal.Value
+                    ? string.Format("Found {0} remote files that are not recorded in local storage, including a backup version from {1} that is newer than the newest version in the local database ({2}). This usually means that the local database is outdated, for example because it was recreated or restored before the latest backup ran. It can also be caused by having two backups sharing a destination folder which is not supported. Do not delete the unknown files, as they may hold the newest backup. If only this backup uses the folder, delete the local database and run repair to recreate it from the remote files.", extraCount, newestExtra.Value.ToLocalTime(), newestLocal.Value.ToLocalTime())
+                    : string.Format("Found {0} remote files that are not recorded in local storage. This can be caused by having two backups sharing a destination folder which is not supported. It can also be caused by restoring an old database. If you are certain that only one backup uses the folder and you have the most updated version of the database, you can use repair to delete the unknown files.", extraCount);
                 if (logErrors)
                     Logging.Log.WriteErrorMessage(LOGTAG, "ExtraRemoteFiles", null, s);
                 throw new RemoteListVerificationException(s, "ExtraRemoteFiles");
