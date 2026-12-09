@@ -64,11 +64,14 @@ namespace Duplicati.UnitTest
             public ConcurrentQueue<string> Texts { get; } = new();
             public ConcurrentQueue<ReceivedRequest> Requests { get; } = new();
             public TimeSpan Delay { get; set; }
+            public int Attempts => m_attempts;
+            private int m_attempts;
 
             public HttpClient CreateClient(string name) => new HttpClient(this, false);
 
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
+                Interlocked.Increment(ref m_attempts);
                 await Task.Delay(Delay, cancellationToken).ConfigureAwait(false);
                 var body = request.Content == null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 var form = body.Split('&', StringSplitOptions.RemoveEmptyEntries)
@@ -232,6 +235,22 @@ namespace Duplicati.UnitTest
             new TestableTelegramModule().Send(CreateBody(2 * TELEGRAM_MAX_LENGTH));
 
             Assert.AreEqual(3, m_telegram.Texts.Count);
+        }
+
+        /// <summary>
+        /// When Telegram does not answer in time, the other parts would each wait as long,
+        /// so the module stops after the first part that timed out
+        /// </summary>
+        [Test]
+        public void NoMorePartsAreSentAfterTelegramDoesNotAnswerInTime()
+        {
+            m_telegram.Delay = TimeSpan.FromSeconds(30);
+            var module = new TestableTelegramModule { RequestTimeout = TimeSpan.FromMilliseconds(200) };
+
+            module.Send(CreateBody(2 * TELEGRAM_MAX_LENGTH));
+
+            Assert.AreEqual(1, m_telegram.Attempts, "Only the first part should have been tried");
+            Assert.AreEqual(0, m_telegram.Texts.Count);
         }
 
         /// <summary>
