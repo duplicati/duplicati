@@ -20,12 +20,45 @@
 // DEALINGS IN THE SOFTWARE.
 using System.Net.WebSockets;
 using System.Text;
+using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
+using Duplicati.WebserverCore.Exceptions;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.Extensions.Options;
 
 namespace Duplicati.WebserverCore.Middlewares;
 
 public static class WebsocketExtensions
 {
+    internal static bool IsRequestAllowed(HttpContext context, IHostnameValidator hostnameValidator, CorsPolicy? corsPolicy = null)
+    {
+        if (!string.IsNullOrEmpty(PreSharedKeyFilter.PreSharedKey)
+            && !PreSharedKeyFilter.HasValidPreSharedKey(context.Request, PreSharedKeyFilter.PreSharedKey))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return false;
+        }
+
+        var hostname = context.Request.Host.Host;
+        if (!hostnameValidator.IsValidHostname(hostname))
+            throw new InvalidHostnameException(hostname);
+
+        // Non-browser clients send no Origin header; browsers send one and every value must be valid
+        // against either the allowed hostnames or the configured CORS policy.
+        foreach (var origin in context.Request.Headers.Origin)
+        {
+            if (string.IsNullOrWhiteSpace(origin)
+                || !Uri.TryCreate(origin, UriKind.Absolute, out var originUri)
+                || (!hostnameValidator.IsValidHostname(originUri.Host) && !(corsPolicy?.IsOriginAllowed(origin) ?? false)))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public static IApplicationBuilder UseNotifications(this IApplicationBuilder app, string notificationPath)
     {
         var opts = new WebSocketOptions();
@@ -41,6 +74,11 @@ public static class WebsocketExtensions
             }
             else
             {
+                var hostnameValidator = context.RequestServices.GetRequiredService<IHostnameValidator>();
+                var corsPolicy = context.RequestServices.GetService<IOptions<CorsOptions>>()?.Value.GetPolicy(DuplicatiWebserver.CorsPolicyName);
+                if (!IsRequestAllowed(context, hostnameValidator, corsPolicy))
+                    return;
+
                 if (context.User.Identity?.IsAuthenticated == false)
                 {
                     if (context.WebSockets.IsWebSocketRequest)
