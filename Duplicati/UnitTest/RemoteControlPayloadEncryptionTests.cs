@@ -364,5 +364,102 @@ namespace Duplicati.UnitTest
 
             Assert.That(Assert.Throws<CommandPayloadException>(() => CommandPayloadEncryption.DecryptRequest(payload, ClientKey, MessageId, out _))!.Message, Does.Contain("no request"));
         }
+
+        [Test]
+        [Category("RemoteControl")]
+        public void TransportHelperPinsSignedAndEncryptedAlgorithms()
+        {
+            var envelope = new EnvelopedMessage
+            {
+                From = "from-1",
+                To = "to-1",
+                MessageId = MessageId,
+                Type = "command",
+                ErrorMessage = null,
+                Payload = "{}"
+            };
+
+            var validEncrypted = TransportHelper.CreateEncryptedMessage(envelope, ClientKey);
+            var parsedEncrypted = TransportHelper.ParseFromEncryptedMessage(validEncrypted, ClientKey);
+            Assert.That(parsedEncrypted.MessageId, Is.EqualTo(MessageId));
+
+            // RSA1_5 downgrade and A256GCM content-encryption mismatch must be refused
+            var rsa15 = JWT.Encode(
+                JsonSerializer.Serialize(envelope, KeepRemoteConnection.JsonOptions),
+                new Jwk(ClientKey, false),
+                JweAlgorithm.RSA1_5,
+                JweEncryption.A256CBC_HS512);
+            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromEncryptedMessage(rsa15, ClientKey));
+
+            var a256Gcm = JWT.Encode(
+                JsonSerializer.Serialize(envelope, KeepRemoteConnection.JsonOptions),
+                new Jwk(ClientKey, false),
+                JweAlgorithm.RSA_OAEP_256,
+                JweEncryption.A256GCM);
+            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromEncryptedMessage(a256Gcm, ClientKey));
+
+            // Signed JWT must pin RS256 (reject RS512) and not be accepted as encrypted transport message
+            var validSigned = TransportHelper.CreateSignedMessage(envelope, PortalKey);
+            var parsedSigned = TransportHelper.ParseFromSignedMessage(validSigned, PortalKey);
+            Assert.That(parsedSigned.MessageId, Is.EqualTo(MessageId));
+
+            var rs512 = JWT.Encode(
+                JsonSerializer.Serialize(envelope, KeepRemoteConnection.JsonOptions),
+                new Jwk(PortalKey, true),
+                JwsAlgorithm.RS512);
+            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromSignedMessage(rs512, PortalKey));
+
+            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromEncryptedMessage(validSigned, ClientKey));
+            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromSignedMessage(validEncrypted, ClientKey));
+        }
+
+        [Test]
+        [Category("RemoteControl")]
+        public void BoundedMessageIdTrackerRejectsReplaysInvalidCapacitiesAndConcurrentDuplicates()
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new KeepRemoteConnection.BoundedMessageIdTracker(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new KeepRemoteConnection.BoundedMessageIdTracker(-1));
+
+            var tracker = new KeepRemoteConnection.BoundedMessageIdTracker(2);
+            Assert.That(tracker.TryAdd(null), Is.False);
+            Assert.That(tracker.TryAdd(""), Is.False);
+            Assert.That(tracker.TryAdd("msg-1"), Is.True);
+            Assert.That(tracker.TryAdd("msg-1"), Is.False);
+            Assert.That(tracker.TryAdd("msg-2"), Is.True);
+            Assert.That(tracker.TryAdd("msg-3"), Is.True);
+            Assert.That(tracker.TryAdd("msg-2"), Is.False);
+            Assert.That(tracker.TryAdd("msg-3"), Is.False);
+            // msg-1 was evicted when msg-3 arrived
+            Assert.That(tracker.TryAdd("msg-1"), Is.True);
+
+            var concurrentTracker = new KeepRemoteConnection.BoundedMessageIdTracker(64);
+            var accepted = 0;
+            System.Threading.Tasks.Parallel.For(0, 64, _ =>
+            {
+                if (concurrentTracker.TryAdd("shared-race-id"))
+                    System.Threading.Interlocked.Increment(ref accepted);
+            });
+            Assert.That(accepted, Is.EqualTo(1));
+        }
+
+        [Test]
+        [Category("RemoteControl")]
+        public void ClientKeyHolderDisposesSafelyUnderConcurrentAccess()
+        {
+            using var holder = new KeepRemoteConnection.ClientKeyHolder();
+            Assert.That(holder.TryUse(k => k.ExportRSAPublicKeyPem(), out var pem), Is.True);
+            Assert.That(pem, Does.Contain("BEGIN RSA PUBLIC KEY"));
+
+            System.Threading.Tasks.Parallel.For(0, 64, i =>
+            {
+                if (i == 32)
+                    holder.Dispose();
+                holder.TryUse(k => k.KeySize, out _);
+            });
+
+            // Second Dispose is idempotent and subsequent access returns false without throwing ObjectDisposedException
+            Assert.DoesNotThrow(() => holder.Dispose());
+            Assert.That(holder.TryUse(k => k.ExportRSAPublicKeyPem(), out _), Is.False);
+        }
     }
 }

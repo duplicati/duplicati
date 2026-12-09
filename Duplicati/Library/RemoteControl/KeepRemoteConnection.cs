@@ -80,9 +80,15 @@ public class KeepRemoteConnection : IDisposable
     private static readonly TimeSpan CertificateRefreshInterval = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// The client key to use for signing messages
+    /// The per-connection client key used for transport and payload decryption (rotated per <see cref="KeepRemoteConnection"/> instance)
     /// </summary>
-    private static readonly RSA ClientKey = RSA.Create(2048);
+    private readonly ClientKeyHolder _clientKey = new();
+    private int _disposed;
+
+    /// <summary>
+    /// Bounded replay-protection tracker for processed command message IDs on this connection
+    /// </summary>
+    private readonly BoundedMessageIdTracker _processedCommandIds = new(8192);
 
     /// <summary>
     /// The default identity, shared by all agent connections in the process
@@ -395,8 +401,8 @@ public class KeepRemoteConnection : IDisposable
 
     private async Task OnMessageAsync(Websocket.Client.ResponseMessage msg, PeriodicRefresher certificateRefreshHelper, PeriodicRefresher reconnectHelper)
     {
-        // Ignore messages if we are in an error state
-        if (_state == ConnectionState.Error)
+        // Ignore messages if we are in an error state or already disposed
+        if (_state == ConnectionState.Error || Volatile.Read(ref _disposed) != 0)
             return;
 
         _lastMessageReceived = DateTimeOffset.UtcNow;
@@ -464,11 +470,14 @@ public class KeepRemoteConnection : IDisposable
                         { "update-channel", UpdaterManager.CurrentChannel.ToString() }
                     });
 
+                if (!_clientKey.TryUse(key => key.ExportRSAPublicKeyPem(), out var publicKeyPem))
+                    return;
+
                 SendEnvelope(
                     welcomeEnvelope.RespondWith(
                         new AuthMessage(
                             _token,
-                            ClientKey.ExportRSAPublicKeyPem(),
+                            publicKeyPem,
                             UpdaterManager.SelfVersion?.Version ?? "0.0.0.0",
                             PROTOCOL_VERSION,
                             metadata
@@ -485,7 +494,8 @@ public class KeepRemoteConnection : IDisposable
                 throw new ProtocolViolationException("No valid server certificate");
             }
 
-            var envelope = TransportHelper.ParseFromEncryptedMessage(msg.Text, ClientKey);
+            if (!_clientKey.TryUse(key => TransportHelper.ParseFromEncryptedMessage(msg.Text, key), out var envelope))
+                return;
             if (_state == ConnectionState.WelcomeReceived)
             {
                 if (envelope.GetMessageType() != MessageType.Auth)
@@ -538,6 +548,9 @@ public class KeepRemoteConnection : IDisposable
         }
         catch (Exception ex)
         {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+
             SetState(ConnectionState.Error);
             SafeLog.Write(LogMessageType.Error, LogTag, "WebsocketMessage", ex, "Failed to process message");
 
@@ -559,7 +572,14 @@ public class KeepRemoteConnection : IDisposable
         Jwk replyKey;
         try
         {
-            request = CommandPayloadEncryption.DecryptRequest(envelope.Payload, ClientKey, envelope.MessageId, out replyKey);
+            if (!_clientKey.TryUse(key =>
+            {
+                var req = CommandPayloadEncryption.DecryptRequest(envelope.Payload, key, envelope.MessageId, out var rk);
+                return (req, rk);
+            }, out var decrypted))
+                return;
+
+            (request, replyKey) = decrypted;
         }
         catch (CommandPayloadException ex)
         {
@@ -569,6 +589,12 @@ public class KeepRemoteConnection : IDisposable
                 UpgradeRequiredStatusCode,
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"This client requires end-to-end encrypted commands (protocol version {PROTOCOL_VERSION}): {ex.Message}")),
                 new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } })));
+            return;
+        }
+
+        if (!_processedCommandIds.TryAdd(envelope.MessageId))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing replayed command {0} from {1}", envelope.MessageId, envelope.From);
             return;
         }
 
@@ -827,9 +853,86 @@ public class KeepRemoteConnection : IDisposable
     /// </inheritdoc>
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
         _cancellationTokenSource.Cancel();
         _client.Dispose();
         _cancellationTokenSource.Dispose();
+        _clientKey.Dispose();
+    }
+
+    /// <summary>
+    /// Synchronizes access to and idempotent disposal of the per-connection <see cref="RSA"/> key so concurrent
+    /// message handlers cannot observe <see cref="ObjectDisposedException"/> when the connection is disposed.
+    /// </summary>
+    internal sealed class ClientKeyHolder : IDisposable
+    {
+        private readonly object _lock = new();
+        private readonly RSA _key = RSA.Create(2048);
+        private bool _disposed;
+
+        public bool TryUse<T>(Func<RSA, T> operation, out T result)
+        {
+            lock (_lock)
+            {
+                if (_disposed)
+                {
+                    result = default!;
+                    return false;
+                }
+
+                result = operation(_key);
+                return true;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_lock)
+            {
+                if (_disposed)
+                    return;
+
+                _disposed = true;
+                _key.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Thread-safe bounded FIFO set of seen message IDs to reject replayed commands without unbounded memory growth
+    /// </summary>
+    internal sealed class BoundedMessageIdTracker
+    {
+        private readonly int _maxEntries;
+        private readonly object _lock = new();
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly Queue<string> _order = new();
+
+        public BoundedMessageIdTracker(int maxEntries)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxEntries, 0);
+            _maxEntries = maxEntries;
+        }
+
+        public bool TryAdd(string? messageId)
+        {
+            if (string.IsNullOrWhiteSpace(messageId))
+                return false;
+
+            lock (_lock)
+            {
+                if (!_seen.Add(messageId))
+                    return false;
+
+                _order.Enqueue(messageId);
+                while (_order.Count > _maxEntries)
+                    _seen.Remove(_order.Dequeue());
+
+                return true;
+            }
+        }
     }
 
     /// <summary>
