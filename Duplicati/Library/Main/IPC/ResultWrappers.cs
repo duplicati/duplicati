@@ -630,6 +630,20 @@ public class TestFilterResultsWrapper : BasicResultsWrapper, ITestFilterResults
 
     public long FileSize { get => _dto.FileSize; set => throw new InvalidOperationException("Cannot set property on wrapper"); }
     public long FileCount { get => _dto.FileCount; set => throw new InvalidOperationException("Cannot set property on wrapper"); }
+    public IEnumerable<IFileExtensionSummary> FileExtensions =>
+        _dto.FileExtensions?.Select(x => new FileExtensionSummaryWrapper(x)) ?? Enumerable.Empty<IFileExtensionSummary>();
+}
+
+/// <summary>
+/// Wrapper for the files with one extension that test-filters counted
+/// </summary>
+public class FileExtensionSummaryWrapper : IFileExtensionSummary
+{
+    private readonly FileExtensionSummaryDto _dto;
+    public FileExtensionSummaryWrapper(FileExtensionSummaryDto dto) { _dto = dto ?? throw new ArgumentNullException(nameof(dto)); }
+    public string Extension => _dto.Extension;
+    public long FileCount => _dto.FileCount;
+    public long FileSize => _dto.FileSize;
 }
 
 /// <summary>
