@@ -36,6 +36,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.AutoUpdater;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Utility;
 using JsonSignature;
 using Helper::Duplicati.UpdateHelper;
@@ -779,10 +780,78 @@ namespace Duplicati.UnitTest
                 Assert.IsTrue(builtIn.Any(b => b.Matches(k)), "the helper trusts every key the server trusts");
 
             // An OEM key file in the install folder replaces the built-in keys
-            File.WriteAllText(Path.Combine(tmp, TrustedKeys.OemKeyFilename), TestKey.ToXmlString(false));
+            var oemPath = Path.Combine(tmp, TrustedKeys.OemKeyFilename);
+            File.WriteAllText(oemPath, TestKey.ToXmlString(false));
             var oem = TrustedKeys.Load(log, tmp);
             Assert.AreEqual(1, oem.Count);
             Assert.IsTrue(oem[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+
+            // Relative installDir paths are ignored and fall back to built-in keys
+            var relativeOem = TrustedKeys.Load(log, Path.GetRelativePath(Environment.CurrentDirectory, tmp));
+            Assert.IsFalse(relativeOem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+            // Symlink/junction installDir (including with a trailing directory separator) must be ignored
+            using (var linkParent = new Library.Utility.TempFolder())
+            {
+                var linkDir = Path.Combine(linkParent, "linked-install");
+                if (OperatingSystem.IsWindows())
+                    new SystemIOWindows().CreateJunction(linkDir, tmp);
+                else
+                    Directory.CreateSymbolicLink(linkDir, tmp);
+
+                var linkedOem = TrustedKeys.Load(log, linkDir);
+                Assert.IsFalse(linkedOem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+                var linkedWithTrailingSep = TrustedKeys.Load(log, linkDir + Path.DirectorySeparatorChar);
+                Assert.IsFalse(linkedWithTrailingSep.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+            }
+
+            // System package types (.msi/.deb/.rpm/.pkg) require a matching package_type_id.txt in installDir
+            var unverifiedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+            Assert.IsFalse(unverifiedSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+            var markerPath = Path.Combine(tmp, "package_type_id.txt");
+            File.WriteAllText(markerPath, "linux-x64-cli.zip");
+            var mismatchedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+            Assert.IsFalse(mismatchedSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+            File.WriteAllText(markerPath, "win-x64-gui.msi");
+            if (!OperatingSystem.IsWindows())
+            {
+                const UnixFileMode mode0644 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+                File.SetUnixFileMode(oemPath, mode0644);
+                File.SetUnixFileMode(markerPath, mode0644);
+            }
+
+            var matchedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+            Assert.AreEqual(1, matchedSystem.Count);
+            Assert.IsTrue(matchedSystem[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+
+            if (!OperatingSystem.IsWindows())
+            {
+                // World-writable OEM key is always rejected
+                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
+                var otherWritable = TrustedKeys.Load(log, tmp);
+                Assert.IsFalse(otherWritable.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+                // Group-writable OEM key is rejected for system packages, while still allowed for non-system user installs (umask 0002)
+                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
+                var groupWritableSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+                Assert.IsFalse(groupWritableSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+
+                if (!ProcessInfo.IsPrivileged())
+                {
+                    var groupWritablePortable = TrustedKeys.Load(log, tmp, "linux-x64-gui.zip");
+                    Assert.AreEqual(1, groupWritablePortable.Count);
+                    Assert.IsTrue(groupWritablePortable[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+                }
+
+                // Group-writable package_type_id.txt is rejected for system packages
+                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                File.SetUnixFileMode(markerPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite);
+                var groupWritableMarker = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+                Assert.IsFalse(groupWritableMarker.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+            }
         }
 
         [Test]
