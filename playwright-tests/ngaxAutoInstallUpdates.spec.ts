@@ -54,6 +54,17 @@ function readSetting(page: Page, key: string) {
   );
 }
 
+// Waits until the settings page has filled in the server settings and knows the system info.
+// The checkbox is shown before that, and a save would then send the empty form, so the
+// settings that arrive later put the checkbox back to its old value
+async function waitForSettings(page: Page) {
+  await page.waitForFunction(() => {
+    const checkbox = document.querySelector("#autoInstallUpdates");
+    const scope = checkbox && (window as any).angular.element(checkbox).scope();
+    return scope?.advancedOptions !== undefined && scope?.SystemInfo?.BrowserLocale !== undefined;
+  });
+}
+
 async function saveSettings(page: Page) {
   const saved = page.waitForResponse(
     (r) => r.url().endsWith("/api/v1/serversettings") && r.request().method() === "PATCH",
@@ -66,6 +77,7 @@ test("ngax settings switch automatic update installs on and off", async ({ page 
   await login(page);
   await useInstallSupport(page, true);
   await page.goto(`${NGAX_URL}#/settings`);
+  await waitForSettings(page);
 
   const checkbox = page.locator("#autoInstallUpdates");
   await expect(checkbox).toBeEnabled();
@@ -77,7 +89,9 @@ test("ngax settings switch automatic update installs on and off", async ({ page 
     await saveSettings(page);
     expect((await readSetting(page, SETTING))?.toLowerCase()).toBe("true");
 
-    await page.goto(`${NGAX_URL}#/settings`);
+    // The page is already at the settings, so going there again would not load them again
+    await page.reload();
+    await waitForSettings(page);
     await expect(checkbox).toBeChecked();
 
     await checkbox.uncheck();
