@@ -32,7 +32,7 @@ public sealed record LicenseDto
     /// <summary>
     /// The homepage of the component
     /// </summary>
-    public required string Url { get; init; }
+    public required string? Url { get; init; }
     /// <summary>
     /// The license for the component
     /// </summary>
@@ -40,5 +40,5 @@ public sealed record LicenseDto
     /// <summary>
     /// The json data
     /// </summary>
-    public required string Jsondata { get; init; }
+    public required string? Jsondata { get; init; }
 }

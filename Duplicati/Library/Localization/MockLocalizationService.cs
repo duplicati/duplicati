@@ -46,7 +46,7 @@ namespace Duplicati.Library.Localization
         /// <param name="message">The string to localize</param>
         /// <param name="arg0">The first argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0)
+        public string Localize(string message, object? arg0)
         {
             return string.Format(LocalizationService.ApplyAppName(message, true), arg0);
         }
@@ -58,7 +58,7 @@ namespace Duplicati.Library.Localization
         /// <param name="arg0">The first argument</param>
         /// <param name="arg1">The second argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0, object arg1)
+        public string Localize(string message, object? arg0, object? arg1)
         {
             return string.Format(LocalizationService.ApplyAppName(message, true), arg0, arg1);
         }
@@ -71,7 +71,7 @@ namespace Duplicati.Library.Localization
         /// <param name="arg1">The second argument</param>
         /// <param name="arg2">The third argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0, object arg1, object arg2)
+        public string Localize(string message, object? arg0, object? arg1, object? arg2)
         {
             return string.Format(LocalizationService.ApplyAppName(message, true), arg0, arg1, arg2);
         }
@@ -81,7 +81,7 @@ namespace Duplicati.Library.Localization
         /// </summary>
         /// <param name="message">The string to localize</param>
         /// <param name="args">The arguments</param>
-        public string Localize(string message, params object[] args)
+        public string Localize(string message, params object?[] args)
         {
             return string.Format(LocalizationService.ApplyAppName(message, true), args);
         }
