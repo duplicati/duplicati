@@ -141,6 +141,11 @@ public class DuplicatiWebserver
             Server.Strings.Program.MinTimeBetweenScheduledRunsShort,
             Server.Strings.Program.MinTimeBetweenScheduledRunsLong),
         new CommandLineArgument(
+            Server.Scheduler.NOTIFY_BEFORE_SCHEDULED_RUN_OPTION,
+            CommandLineArgument.ArgumentType.Timespan,
+            Server.Strings.Program.NotifyBeforeScheduledRunShort,
+            Server.Strings.Program.NotifyBeforeScheduledRunLong),
+        new CommandLineArgument(
             Server.Scheduler.RUN_SKIPPED_ON_AC_POWER_OPTION,
             CommandLineArgument.ArgumentType.Boolean,
             Server.Strings.Program.RunSkippedOnAcPowerShort,
