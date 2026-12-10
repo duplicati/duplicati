@@ -57,7 +57,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// A flag indicating if the background IO priority has been started
         /// </summary>
-        private bool m_hasEnabledBackgroundIOPriority;
+        private static bool s_hasEnabledBackgroundIOPriority;
 
         /// <summary>
         /// The macOS power assertion that keeps the system awake, released on dispose
@@ -89,22 +89,39 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// The nice level to restore the process to
         /// </summary>
-        private int m_originalNiceLevel;
+        private static int s_originalNiceLevel;
 
         /// <summary>
         /// The nice class to restore the process to
         /// </summary>
-        private int m_originalNiceClass;
+        private static int s_originalNiceClass;
 
         /// <summary>
         /// The priority class to restore the process to
         /// </summary>
-        private Win32.IO_PRIORITY_HINT m_originalWinPriorityClass;
+        private static Win32.IO_PRIORITY_HINT s_originalWinPriorityClass;
 
         /// <summary>
         /// A flag indicating if the Windows background mode is started
         /// </summary>
-        private bool m_hasStartedBackgroundMode = false;
+        private static bool s_hasStartedBackgroundMode = false;
+
+        /// <summary>
+        /// Guards the background IO priority, which is a setting of the whole process
+        /// </summary>
+        private static readonly object s_backgroundIOPriorityLock = new object();
+
+        /// <summary>
+        /// The number of operations that use the background IO priority. Operations can run at
+        /// the same time in one process, so the first one sets the priority and the last one
+        /// to finish restores it, and none restores it while another still uses it.
+        /// </summary>
+        private static int s_backgroundIOPriorityUsers;
+
+        /// <summary>
+        /// True if this instance is one of the users of the background IO priority
+        /// </summary>
+        private bool m_usesBackgroundIOPriority;
 
         /// <summary>
         /// The thread that keeps Windows awake. The request is made per thread and holds until the
@@ -410,6 +427,21 @@ namespace Duplicati.Library.Main
         /// </summary>
         private void ActivateBackgroundIOPriority()
         {
+            lock (s_backgroundIOPriorityLock)
+            {
+                // Counted only once it is set, as setting it can throw
+                if (s_backgroundIOPriorityUsers == 0)
+                    DoActivateBackgroundIOPriority();
+                s_backgroundIOPriorityUsers++;
+                m_usesBackgroundIOPriority = true;
+            }
+        }
+
+        /// <summary>
+        /// Sets the background IO priority of the process, and records the priority to restore
+        /// </summary>
+        private static void DoActivateBackgroundIOPriority()
+        {
             var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
 
             if (OperatingSystem.IsWindows())
@@ -423,13 +455,13 @@ namespace Duplicati.Library.Main
                     if (res != 0)
                         throw new Library.Interface.UserInformationException($"Failed to read process priority {res:x}", "BackgroundPriorityEnableError", new System.ComponentModel.Win32Exception());
 
-                    m_originalWinPriorityClass = mode;
+                    s_originalWinPriorityClass = mode;
                     mode = Win32.IO_PRIORITY_HINT.IoPriorityVeryLow;
                     res = Win32.NtSetInformationProcess(handle, Win32.PROCESS_INFORMATION_CLASS.ProcessIoPriority, ref mode, sizeof(Win32.IO_PRIORITY_HINT));
                     if (res != 0)
                         throw new Library.Interface.UserInformationException($"Failed to set process priority {res:x}", "BackgroundPriorityEnableError", new System.ComponentModel.Win32Exception());
 
-                    m_hasEnabledBackgroundIOPriority = true;
+                    s_hasEnabledBackgroundIOPriority = true;
                 }
                 catch (Exception ex)
                 {
@@ -440,7 +472,7 @@ namespace Duplicati.Library.Main
                 {
                     if (!Win32.SetPriorityClass(handle, Win32.PROCESS_PRIORITY_CLASS.PROCESS_MODE_BACKGROUND_BEGIN))
                         throw new Library.Interface.UserInformationException($"Failed to start process background mode", "BackgroundPriorityEnableError", new System.ComponentModel.Win32Exception());
-                    m_hasStartedBackgroundMode = true;
+                    s_hasStartedBackgroundMode = true;
                 }
                 catch (Exception ex)
                 {
@@ -458,13 +490,13 @@ namespace Duplicati.Library.Main
                     }
                     else
                     {
-                        m_originalNiceLevel = int.Parse(data.Item2.Split(new string[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries).Last());
+                        s_originalNiceLevel = int.Parse(data.Item2.Split(new string[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries).Last());
 
                         data = RunProcessAndGetResult("renice", $"20 -p {pid}");
                         if (data.Item1 != 0)
                             Logging.Log.WriteWarningMessage(LOGTAG, "BackgroundPriorityError", null, "Failed to get background IO priority, exitcode: {0}, stderr: {1}", data.Item1, data.Item3);
                         else
-                            m_hasEnabledBackgroundIOPriority = true;
+                            s_hasEnabledBackgroundIOPriority = true;
                     }
                 }
                 else
@@ -474,31 +506,31 @@ namespace Duplicati.Library.Main
                     var ioclass = results[0];
                     if (string.Equals(ioclass, "idle", StringComparison.OrdinalIgnoreCase))
                     {
-                        m_originalNiceClass = 3;
+                        s_originalNiceClass = 3;
                         // Only allowed for "best-effort" and "realtime"
-                        m_originalNiceLevel = -1;
+                        s_originalNiceLevel = -1;
                     }
                     else if (string.Equals(ioclass, "none", StringComparison.OrdinalIgnoreCase))
                     {
-                        m_originalNiceClass = 0;
+                        s_originalNiceClass = 0;
                         // Only allowed for "best-effort" and "realtime"
-                        m_originalNiceLevel = -1;
+                        s_originalNiceLevel = -1;
                     }
                     else if (string.Equals(ioclass, "best-effort", StringComparison.OrdinalIgnoreCase))
                     {
-                        m_originalNiceClass = 2;
-                        m_originalNiceLevel = int.Parse(results.Last());
+                        s_originalNiceClass = 2;
+                        s_originalNiceLevel = int.Parse(results.Last());
                     }
                     else if (string.Equals(ioclass, "realtime", StringComparison.OrdinalIgnoreCase))
                     {
-                        m_originalNiceClass = 1;
-                        m_originalNiceLevel = int.Parse(results.Last());
+                        s_originalNiceClass = 1;
+                        s_originalNiceLevel = int.Parse(results.Last());
                     }
                     else
                         throw new Library.Interface.UserInformationException($"Unable to parse priority class {ioclass}", "UnableToParseIONicePriorityClass");
 
                     data = RunProcessAndGetResult("ionice", $"-c 3 -p {pid}");
-                    m_hasEnabledBackgroundIOPriority = true;
+                    s_hasEnabledBackgroundIOPriority = true;
                 }
             }
         }
@@ -635,13 +667,29 @@ namespace Duplicati.Library.Main
         /// </summary>
         private void DeactivateBackgroundIOPriority()
         {
+            if (!m_usesBackgroundIOPriority)
+                return;
+
+            lock (s_backgroundIOPriorityLock)
+            {
+                m_usesBackgroundIOPriority = false;
+                if (--s_backgroundIOPriorityUsers == 0)
+                    DoDeactivateBackgroundIOPriority();
+            }
+        }
+
+        /// <summary>
+        /// Restores the IO priority the process had before the background IO priority was set
+        /// </summary>
+        private static void DoDeactivateBackgroundIOPriority()
+        {
             if (OperatingSystem.IsWindows())
             {
                 try
                 {
-                    if (m_hasStartedBackgroundMode)
+                    if (s_hasStartedBackgroundMode)
                     {
-                        m_hasStartedBackgroundMode = false;
+                        s_hasStartedBackgroundMode = false;
                         var handle = System.Diagnostics.Process.GetCurrentProcess().Handle;
                         if (!Win32.SetPriorityClass(handle, Win32.PROCESS_PRIORITY_CLASS.PROCESS_MODE_BACKGROUND_END))
                             throw new Library.Interface.UserInformationException($"Failed to stop process background mode", "BackgroundPriorityEnableError", new System.ComponentModel.Win32Exception());
@@ -654,12 +702,12 @@ namespace Duplicati.Library.Main
 
                 try
                 {
-                    if (m_hasEnabledBackgroundIOPriority)
+                    if (s_hasEnabledBackgroundIOPriority)
                     {
-                        m_hasEnabledBackgroundIOPriority = false;
+                        s_hasEnabledBackgroundIOPriority = false;
 
                         var handle = System.Diagnostics.Process.GetCurrentProcess().Handle;
-                        var mode = m_originalWinPriorityClass;
+                        var mode = s_originalWinPriorityClass;
                         var res = Win32.NtSetInformationProcess(handle, Win32.PROCESS_INFORMATION_CLASS.ProcessIoPriority, ref mode, sizeof(Win32.IO_PRIORITY_HINT));
                         if (res != 0)
                             Logging.Log.WriteWarningMessage(LOGTAG, "BackgroundPriorityDisableError", new System.ComponentModel.Win32Exception(), "Failed to reset background IO priority, status code {0}", res);
@@ -672,25 +720,25 @@ namespace Duplicati.Library.Main
             }
             else
             {
-                if (m_hasEnabledBackgroundIOPriority)
+                if (s_hasEnabledBackgroundIOPriority)
                 {
-                    m_hasEnabledBackgroundIOPriority = false;
+                    s_hasEnabledBackgroundIOPriority = false;
                     var pid = System.Diagnostics.Process.GetCurrentProcess().Id;
                     Tuple<int, string, string> data;
 
                     if (OperatingSystem.IsMacOS())
                     {
                         // TODO: We can only give lower priority, thus not reset it ...
-                        data = RunProcessAndGetResult($"renice", $"{m_originalNiceLevel} -p {pid}");
+                        data = RunProcessAndGetResult($"renice", $"{s_originalNiceLevel} -p {pid}");
                         if (data.Item1 != 0)
                             Logging.Log.WriteWarningMessage(LOGTAG, "BackgroundPriorityError", null, "Failed to reset background IO priority, exitcode: {0}, stderr: {1}", data.Item1, data.Item3);
                     }
                     else
                     {
-                        if (m_originalNiceLevel < 0)
-                            data = RunProcessAndGetResult($"ionice", $"-c {m_originalNiceClass} -p {pid}");
+                        if (s_originalNiceLevel < 0)
+                            data = RunProcessAndGetResult($"ionice", $"-c {s_originalNiceClass} -p {pid}");
                         else
-                            data = RunProcessAndGetResult($"ionice", $"-c {m_originalNiceClass} -n {m_originalNiceLevel} -p {pid}");
+                            data = RunProcessAndGetResult($"ionice", $"-c {s_originalNiceClass} -n {s_originalNiceLevel} -p {pid}");
 
                         if (!string.IsNullOrWhiteSpace(data.Item3))
                             Logging.Log.WriteWarningMessage(LOGTAG, "BackgroundPriorityError", null, "Failed to reset background IO priority, exitcode: {0}, stderr: {1}", data.Item1, data.Item3);
