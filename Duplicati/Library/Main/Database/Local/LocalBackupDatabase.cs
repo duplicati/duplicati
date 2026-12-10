@@ -2296,17 +2296,19 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Retrieves the first path in the database, ordered by length in descending order.
+        /// Retrieves a path from the database, to tell which kind of system the paths are from.
+        /// Any path that is not empty answers that, so the first one found is returned. Picking
+        /// the longest one, as this once did, builds and sorts every path in the database.
         /// </summary>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>A task that when awaited contains the first path, or null if no paths exist.</returns>
+        /// <returns>A task that when awaited contains a path, or null if no paths exist.</returns>
         public async Task<string?> GetFirstPathAsync(CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand(m_rtr);
             var v0 = await cmd.ExecuteScalarAsync(@"
                     SELECT ""Path""
                     FROM ""File""
-                    ORDER BY LENGTH(""Path"") DESC
+                    WHERE ""Path"" != ''
                     LIMIT 1
                 ", token)
                 .ConfigureAwait(false);

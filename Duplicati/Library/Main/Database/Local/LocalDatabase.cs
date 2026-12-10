@@ -1121,14 +1121,7 @@ namespace Duplicati.Library.Main.Database.Local
 
             await using var deletecmd = m_connection.CreateCommand(m_rtr);
 
-            var nonAttachedFilesPre = await deletecmd.ExecuteScalarInt64Async(@"
-                SELECT COUNT(*)
-                FROM ""FilesetEntry""
-                WHERE ""FileID"" NOT IN (
-                    SELECT ""ID""
-                    FROM ""FileLookup""
-                )
-            ", token)
+            var nonAttachedFilesPre = await CountFilesetEntriesWithoutFileAsync(deletecmd, token)
                 .ConfigureAwait(false);
 
             if (nonAttachedFilesPre > 0)
@@ -1504,14 +1497,7 @@ namespace Duplicati.Library.Main.Database.Local
                         .ConfigureAwait(false);
 
             // Validate before commiting changes
-            var nonAttachedFiles = await deletecmd.ExecuteScalarInt64Async(@"
-                SELECT COUNT(*)
-                FROM ""FilesetEntry""
-                WHERE ""FileID"" NOT IN (
-                    SELECT ""ID""
-                    FROM ""FileLookup""
-                )
-            ", token)
+            var nonAttachedFiles = await CountFilesetEntriesWithoutFileAsync(deletecmd, token)
                 .ConfigureAwait(false);
 
             if (nonAttachedFiles > 0)
@@ -2227,14 +2213,7 @@ namespace Duplicati.Library.Main.Database.Local
                 }
             }
 
-            var nonAttachedFiles = await cmd.ExecuteScalarInt64Async(@"
-                SELECT COUNT(*)
-                FROM ""FilesetEntry""
-                WHERE ""FileID"" NOT IN (
-                    SELECT ""ID""
-                    FROM ""FileLookup""
-                )
-            ", token)
+            var nonAttachedFiles = await CountFilesetEntriesWithoutFileAsync(cmd, token)
                 .ConfigureAwait(false);
 
             if (nonAttachedFiles != 0)
@@ -2278,7 +2257,9 @@ namespace Duplicati.Library.Main.Database.Local
                 throw new DatabaseInconsistencyException($"Detected {nonAttachedFiles} file(s) in FilesetEntry without corresponding FileLookup entry in the following filesets:{Environment.NewLine}{string.Join(Environment.NewLine, pairs)}");
             }
 
-            if (verifyfilelists)
+            // The filesets are only listed and counted one by one when that is needed to say which of
+            // them differ. That they all match is found much cheaper, see the method that does it.
+            if (verifyfilelists && !await EveryFilesetListsItsEntriesAsync(token).ConfigureAwait(false))
             {
                 var anyError = new List<string>();
                 await using (var cmd2 = m_connection.CreateCommand())
@@ -2345,6 +2326,260 @@ namespace Duplicati.Library.Main.Database.Local
                     throw new DatabaseInconsistencyException(string.Join("\n\r", anyError), "FilesetDifferences");
                 }
             }
+        }
+
+        /// <summary>
+        /// Counts the entries of the filesets that refer to a file that is not in the database.
+        ///
+        /// Such an entry has an ID that no file has, so it can only be in a gap between the IDs of the
+        /// files, before the first one or after the last one. The files are walked, and for every gap
+        /// the index of the entries is asked once whether it has an ID in there. That costs as much as
+        /// there are files, where looking up the file of every entry costs as much as there are
+        /// entries: the files times the versions. The entries are only counted, for the message, when
+        /// there is something to count.
+        /// </summary>
+        /// <param name="cmd">The command to use, with its transaction set.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The number of fileset entries without a file.</returns>
+        private static async Task<long> CountFilesetEntriesWithoutFileAsync(SqliteCommand cmd, CancellationToken token)
+        {
+            // A file whose next ID is not a file starts a gap, which ends at the next file or, after
+            // the last file, not at all. The second part is for the IDs below the first file, and for
+            // the entries of a database that has no files.
+            var found = await cmd.ExecuteScalarInt64Async(@"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM ""FileLookup"" ""A""
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM ""FileLookup"" ""N""
+                        WHERE ""N"".""ID"" = ""A"".""ID"" + 1
+                    )
+                    AND EXISTS (
+                        SELECT 1
+                        FROM ""FilesetEntry""
+                        WHERE
+                            ""FilesetEntry"".""FileID"" > ""A"".""ID""
+                            AND ""FilesetEntry"".""FileID"" < IFNULL((
+                                SELECT MIN(""N"".""ID"")
+                                FROM ""FileLookup"" ""N""
+                                WHERE ""N"".""ID"" > ""A"".""ID""
+                            ), 9223372036854775807)
+                    )
+                )
+                OR EXISTS (
+                    SELECT 1
+                    FROM ""FilesetEntry""
+                    WHERE ""FilesetEntry"".""FileID"" < IFNULL((
+                        SELECT MIN(""ID"")
+                        FROM ""FileLookup""
+                    ), 9223372036854775807)
+                )
+            ", 0, token)
+                .ConfigureAwait(false);
+
+            if (found == 0)
+                return 0;
+
+            return await cmd.ExecuteScalarInt64Async(@"
+                SELECT COUNT(*)
+                FROM ""FilesetEntry""
+                WHERE ""FileID"" NOT IN (
+                    SELECT ""ID""
+                    FROM ""FileLookup""
+                )
+            ", 0, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Checks that every fileset lists exactly the entries it holds, without listing the filesets.
+        ///
+        /// The list of a fileset, as <see cref="LIST_FILESETS"/> and <see cref="LIST_FOLDERS_AND_SYMLINKS"/>
+        /// produce it, has as many paths as the fileset has entries when every entry is listed and no two
+        /// entries of the fileset have the same path. Neither needs the lists:
+        ///
+        /// Whether an entry is listed is decided by its file alone, by the prefix, the metadata and the
+        /// first block of each, and not by the fileset it is in. So that is asked once for each file,
+        /// and a file that is not listed only counts when a fileset uses it.
+        ///
+        /// Whether a path is in a fileset twice is asked of each fileset, from its entries and their
+        /// names alone. The entries of a fileset are next to each other and so are their files, so this
+        /// reads the database in order, and what is sorted is never more than the paths of one fileset.
+        /// </summary>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns><c>true</c> if no fileset differs from its list; <c>false</c> if the filesets have to be compared one by one to tell which do.</returns>
+        internal async Task<bool> EveryFilesetListsItsEntriesAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand()
+                .SetTransaction(m_rtr);
+
+            // Each line of the inner CASE is the reverse of what one of the two lists asks of a file.
+            // A folder or a symlink is listed when its metadata is complete down to the first block. A
+            // file is listed unless its data or its metadata has blocks but no first one: the lists join
+            // these loosely, and then keep only the first block or the lack of any. The tests that are
+            // true for a file that is fine come first, as each of them is a lookup. The outer CASE fixes
+            // the order: the entries are only asked about a file that is not listed.
+            var unlistedInUse = await cmd.SetCommandAndParameters(@"
+                SELECT COUNT(*)
+                FROM ""FileLookup"" ""F""
+                WHERE CASE WHEN (
+                    NOT EXISTS (
+                        SELECT 1
+                        FROM ""PathPrefix""
+                        WHERE ""PathPrefix"".""ID"" = ""F"".""PrefixID""
+                    )
+                    OR CASE
+                        WHEN ""F"".""BlocksetID"" IN (@FolderBlocksetId, @SymlinkBlocksetId) THEN NOT EXISTS (
+                            SELECT 1
+                            FROM ""Metadataset"" ""C""
+                            JOIN ""BlocksetEntry"" ""E""
+                                ON ""E"".""BlocksetID"" = ""C"".""BlocksetID""
+                                AND ""E"".""Index"" = 0
+                            JOIN ""Block"" ""B""
+                                ON ""B"".""ID"" = ""E"".""BlockID""
+                            JOIN ""Blockset"" ""D""
+                                ON ""D"".""ID"" = ""C"".""BlocksetID""
+                            WHERE ""C"".""ID"" = ""F"".""MetadataID""
+                        )
+                        WHEN ""F"".""BlocksetID"" < 0 THEN 1
+                        ELSE (
+                            NOT EXISTS (
+                                SELECT 1
+                                FROM ""BlocksetEntry"" ""G""
+                                WHERE
+                                    ""G"".""BlocksetID"" = ""F"".""BlocksetID""
+                                    AND ""G"".""Index"" = 0
+                            )
+                            AND EXISTS (
+                                SELECT 1
+                                FROM ""BlocksetEntry"" ""G""
+                                WHERE ""G"".""BlocksetID"" = ""F"".""BlocksetID""
+                            )
+                            AND EXISTS (
+                                SELECT 1
+                                FROM ""Blockset"" ""B""
+                                WHERE ""B"".""ID"" = ""F"".""BlocksetID""
+                            )
+                        ) OR (
+                            NOT EXISTS (
+                                SELECT 1
+                                FROM ""Metadataset"" ""C""
+                                JOIN ""BlocksetEntry"" ""I""
+                                    ON ""I"".""BlocksetID"" = ""C"".""BlocksetID""
+                                    AND ""I"".""Index"" = 0
+                                WHERE ""C"".""ID"" = ""F"".""MetadataID""
+                            )
+                            AND EXISTS (
+                                SELECT 1
+                                FROM ""Metadataset"" ""C""
+                                JOIN ""Blockset"" ""E""
+                                    ON ""E"".""ID"" = ""C"".""BlocksetID""
+                                JOIN ""BlocksetEntry"" ""I""
+                                    ON ""I"".""BlocksetID"" = ""E"".""ID""
+                                WHERE ""C"".""ID"" = ""F"".""MetadataID""
+                            )
+                        )
+                    END
+                )
+                THEN EXISTS (
+                    SELECT 1
+                    FROM ""FilesetEntry""
+                    WHERE ""FilesetEntry"".""FileID"" = ""F"".""ID""
+                )
+                ELSE 0 END
+            ")
+                .SetParameterValue("@FolderBlocksetId", FOLDER_BLOCKSET_ID)
+                .SetParameterValue("@SymlinkBlocksetId", SYMLINK_BLOCKSET_ID)
+                .ExecuteScalarInt64Async(0, token)
+                .ConfigureAwait(false);
+
+            if (unlistedInUse != 0)
+                return false;
+
+            // The prefix and the name identify the path when every path is split the same way
+            var countSql = CountPathsTwiceInFilesetQuery(await HasPathsSplitDifferentlyAsync(token).ConfigureAwait(false));
+
+            var filesetIds = new List<long>();
+            await foreach (var rd in cmd.ExecuteReaderEnumerableAsync(@"
+                SELECT ""ID""
+                FROM ""Fileset""
+            ", token).ConfigureAwait(false))
+                filesetIds.Add(rd.ConvertValueToInt64(0));
+
+            foreach (var filesetId in filesetIds)
+            {
+                var pathsTwiceInFileset = await cmd
+                    .SetCommandAndParameters(countSql)
+                    .SetParameterValue("@FilesetId", filesetId)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false);
+
+                if (pathsTwiceInFileset != 0)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The statement that counts the paths that are more than once in the fileset given as @FilesetId.
+        /// It takes the paths as prefix and name, which avoids building every full path, unless the
+        /// database has paths that are split differently: then the same path can be there under two
+        /// prefixes and names, and only the full paths tell.
+        /// </summary>
+        /// <param name="splitDiffers">What <see cref="HasPathsSplitDifferentlyAsync"/> says about the database.</param>
+        /// <returns>The statement.</returns>
+        protected static string CountPathsTwiceInFilesetQuery(bool splitDiffers)
+        {
+            var fileSource = splitDiffers ? @"""File""" : @"""FileLookup""";
+            var pathKey = splitDiffers ? @"f.""Path""" : @"f.""PrefixID"", f.""Path""";
+
+            return $@"
+                SELECT COUNT(*) FROM (
+                    SELECT
+                        COUNT(*) as cnt
+                    FROM ""FilesetEntry"" fe
+                    JOIN {fileSource} f ON fe.""FileID"" = f.""ID""
+                    WHERE fe.""FilesetID"" = @FilesetId
+                    GROUP BY {pathKey}
+                    HAVING cnt > 1
+                )
+            ";
+        }
+
+        /// <summary>
+        /// Checks whether the database has a path that is not split into prefix and name the way
+        /// <see cref="SplitIntoPrefixAndName"/> splits it: on the last separator, not counting
+        /// the ones the path ends with, where a path that starts with a slash is separated by slashes and
+        /// any other path by slashes and backslashes. Such a path can be in the database a second time under
+        /// another prefix and name, so the prefix and the name do not identify it. An entry whose prefix is
+        /// missing counts as split differently too: it has no full path, and is not a file of any version.
+        /// </summary>
+        /// <param name="token">A cancellation token to cancel the operation.</param>
+        /// <returns><c>true</c> if at least one path is split differently.</returns>
+        public async Task<bool> HasPathsSplitDifferentlyAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+
+            // A path is split the usual way when the name, without the separators it ends with, holds no
+            // separator, and the prefix is either empty or ends with a separator and is followed by a name
+            return await cmd.ExecuteScalarInt64Async(@"
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM ""FileLookup"" f
+                    LEFT JOIN ""PathPrefix"" p ON p.""ID"" = f.""PrefixID""
+                    WHERE p.""ID"" IS NULL
+                    OR CASE WHEN SUBSTR(p.""Prefix"" || f.""Path"", 1, 1) = '/' THEN
+                        INSTR(RTRIM(f.""Path"", '/'), '/') > 0
+                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/') = '' OR SUBSTR(p.""Prefix"", -1) != '/'))
+                    ELSE
+                        INSTR(RTRIM(f.""Path"", '/\'), '/') > 0
+                        OR INSTR(RTRIM(f.""Path"", '/\'), '\') > 0
+                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/\') = '' OR SUBSTR(p.""Prefix"", -1) NOT IN ('/', '\')))
+                    END
+                )
+            ", 0, token).ConfigureAwait(false) != 0;
         }
 
         /// <summary>
@@ -3395,19 +3630,26 @@ namespace Duplicati.Library.Main.Database.Local
         /// <returns>An asynchronous enumerable of key-value pairs where the key is the fileset ID and the value is the timestamp of the fileset.</returns>
         public async IAsyncEnumerable<KeyValuePair<long, DateTime>> GetIncompleteFilesetsAsync([EnumeratorCancellation] CancellationToken token)
         {
+            // Whether a fileset has entries is asked in the result list, for the filesets whose volume
+            // is not uploaded, which is one index probe each and usually none at all. Asked as a filter,
+            // with the fileset in the list of all filesets that have entries, SQLite takes that list as
+            // the cheaper side to start from once there are more than a few dozen filesets, and builds
+            // it by reading every entry of every version. A subquery in the result list cannot be
+            // turned into the driving side of the join, whatever the statistics say.
             await using var cmd = await m_connection.CreateCommandAsync(@$"
-                SELECT DISTINCT
+                SELECT
                     ""Fileset"".""ID"",
-                    ""Fileset"".""Timestamp""
+                    ""Fileset"".""Timestamp"",
+                    EXISTS (
+                        SELECT 1
+                        FROM ""FilesetEntry""
+                        WHERE ""FilesetEntry"".""FilesetID"" = ""Fileset"".""ID""
+                    )
                 FROM
                     ""Fileset"",
                     ""RemoteVolume""
                 WHERE
                     ""RemoteVolume"".""ID"" = ""Fileset"".""VolumeID""
-                    AND ""Fileset"".""ID"" IN (
-                        SELECT ""FilesetID""
-                        FROM ""FilesetEntry""
-                    )
                     AND (
                         ""RemoteVolume"".""State"" = '{Library.Utility.Utility.FormatInvariantValue(RemoteVolumeState.Uploading)}'
                         OR ""RemoteVolume"".""State"" = '{Library.Utility.Utility.FormatInvariantValue(RemoteVolumeState.Temporary)}'
@@ -3421,6 +3663,10 @@ namespace Duplicati.Library.Main.Database.Local
 
             while (await rd.ReadAsync(token).ConfigureAwait(false))
             {
+                // A fileset without entries is not incomplete, it has not been started
+                if (rd.ConvertValueToInt64(2) == 0)
+                    continue;
+
                 yield return new KeyValuePair<long, DateTime>(
                     rd.ConvertValueToInt64(0),
                     ParseFromEpochSeconds(rd.ConvertValueToInt64(1))
