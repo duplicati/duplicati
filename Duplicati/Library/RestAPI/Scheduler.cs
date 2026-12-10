@@ -56,6 +56,16 @@ namespace Duplicati.Server
         public const string MIN_TIME_BETWEEN_SCHEDULED_RUNS_OPTION = "min-time-between-scheduled-runs";
 
         /// <summary>
+        /// The server-only option that shows a notification this long before a scheduled run starts
+        /// </summary>
+        public const string NOTIFY_BEFORE_SCHEDULED_RUN_OPTION = "notify-before-scheduled-run";
+
+        /// <summary>
+        /// The message ID of the notification that a scheduled run starts soon
+        /// </summary>
+        public const string UPCOMING_SCHEDULED_RUN_MESSAGE_ID = "UpcomingScheduledRun";
+
+        /// <summary>
         /// The server-only option that runs a backup skipped on battery power once the system is no longer on battery power
         /// </summary>
         public const string RUN_SKIPPED_ON_AC_POWER_OPTION = "run-skipped-on-ac-power";
@@ -102,6 +112,7 @@ namespace Duplicati.Server
         {
             options.Remove(DISABLE_ON_BATTERY_OPTION);
             options.Remove(MIN_TIME_BETWEEN_SCHEDULED_RUNS_OPTION);
+            options.Remove(NOTIFY_BEFORE_SCHEDULED_RUN_OPTION);
             options.Remove(RUN_SKIPPED_ON_AC_POWER_OPTION);
             options.Remove(SKIP_MISSED_SCHEDULED_BACKUPS_OPTION);
             options.Remove(RUN_WHEN_DESTINATION_CONNECTED_OPTION);
@@ -155,6 +166,12 @@ namespace Duplicati.Server
         /// List of update tasks, used to set the timestamp on the schedule once completed
         /// </summary>
         private Dictionary<Runner.IRunnerData, Tuple<ISchedule, DateTime, DateTime>> m_updateTasks;
+
+        /// <summary>
+        /// The time of the scheduled run that a notification was shown for, by backup ID,
+        /// so each run is announced once. Only used by the scheduler thread.
+        /// </summary>
+        private readonly Dictionary<string, DateTime> m_announcedRuns = new Dictionary<string, DateTime>();
 
         /// <summary>
         /// Returns the current power source
@@ -467,6 +484,79 @@ namespace Duplicati.Server
                 return false;
 
             return now - lastFinished.ToUniversalTime() < minTime.Value;
+        }
+
+        /// <summary>
+        /// Shows a notification for each backup of a schedule that has the notify-before-scheduled-run option,
+        /// once the next run is closer than the time the option sets. Each run is announced once.
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="nextRun">The time of the next run of the schedule, in UTC</param>
+        /// <param name="timeZoneInfo">The time zone the schedule uses, for the time in the notification</param>
+        /// <param name="nextNotice">The earliest time a notification is due later; lowered by this call</param>
+        private void AnnounceUpcomingRun(ISchedule schedule, DateTime nextRun, TimeZoneInfo timeZoneInfo, ref DateTime nextNotice)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var id in m_dataConnection.GetBackupIDsForTags(schedule.Tags).Distinct().Select(x => x.ToString()))
+            {
+                var entry = m_dataConnection.GetBackup(id);
+                if (entry == null || !entry.Enabled)
+                    continue;
+
+                var options = Server.Runner.GetCommonOptions(m_dataConnection);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                options.TryGetValue(NOTIFY_BEFORE_SCHEDULED_RUN_OPTION, out var value);
+                if (string.IsNullOrWhiteSpace(value))
+                    continue;
+
+                TimeSpan lead;
+                try
+                {
+                    lead = Timeparser.ParseTimeSpan(value);
+                }
+                catch
+                {
+                    // The value is not logged, as option values can hold secrets; the warning is written once per run
+                    if (!m_announcedRuns.TryGetValue(entry.ID, out var warned) || warned != nextRun)
+                    {
+                        m_announcedRuns[entry.ID] = nextRun;
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG,
+                            "InvalidNotifyBeforeScheduledRun", null,
+                            "Ignoring the notify-before-scheduled-run option for backup {0} because its value is not a valid timespan.",
+                            entry.Name);
+                    }
+                    continue;
+                }
+
+                if (lead <= TimeSpan.Zero)
+                    continue;
+
+                var noticeTime = nextRun - lead;
+                if (noticeTime > now)
+                {
+                    if (noticeTime < nextNotice)
+                        nextNotice = noticeTime;
+                    continue;
+                }
+
+                if (m_announcedRuns.TryGetValue(entry.ID, out var announced) && announced == nextRun)
+                    continue;
+                m_announcedRuns[entry.ID] = nextRun;
+
+                var localTime = TimeZoneInfo.ConvertTimeFromUtc(nextRun, timeZoneInfo);
+                // A notification for an earlier run of the same backup is replaced, so they do not pile up
+                m_dataConnection.RegisterNotification(
+                    Serialization.NotificationType.Information,
+                    "Scheduled backup starts soon",
+                    $"The backup {entry.Name} is scheduled to start at {localTime:g}.",
+                    null,
+                    entry.ID,
+                    "",
+                    null,
+                    UPCOMING_SCHEDULED_RUN_MESSAGE_ID,
+                    LOGTAG,
+                    (n, existing) => existing.FirstOrDefault(x => x.BackupID == n.BackupID && x.MessageID == n.MessageID) ?? n);
+            }
         }
 
         /// <summary>
@@ -1020,6 +1110,7 @@ namespace Duplicati.Server
                 //Determine schedule list
                 var timeZoneInfo = m_dataConnection.ApplicationSettings.Timezone;
                 var lst = m_dataConnection.Schedules;
+                var nextNotice = DateTime.MaxValue;
                 foreach (var sc in lst)
                 {
                     if (!string.IsNullOrEmpty(sc.Repeat))
@@ -1134,6 +1225,7 @@ namespace Duplicati.Server
                         }
 
                         scheduled[sc.ID] = new KeyValuePair<string, DateTime>(scfingerprint, start);
+                        AnnounceUpcomingRun(sc, start, timeZoneInfo, ref nextNotice);
                     }
                 }
 
@@ -1186,6 +1278,10 @@ namespace Duplicati.Server
                 // this pass skipped when it is due, as a backup saved meanwhile may wait for its destination
                 if (m_watchingDestinations || destinationCheckSkipped)
                     waittime = Math.Min(waittime, (int)Math.Max(0, (m_nextDestinationCheck - DateTime.UtcNow).TotalMilliseconds));
+
+                // Wake up when a notification before a scheduled run is due
+                if (nextNotice != DateTime.MaxValue)
+                    waittime = Math.Min(waittime, (int)Math.Max(0, (nextNotice - DateTime.UtcNow).TotalMilliseconds));
 
                 //Waiting on the event, enables a wakeup call from termination
                 // never use waittime = 0
