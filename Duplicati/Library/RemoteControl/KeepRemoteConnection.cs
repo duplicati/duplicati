@@ -566,13 +566,29 @@ public class KeepRemoteConnection : IDisposable
     /// the portal can read, so an outdated portal shows the reason instead of timing out.
     /// </summary>
     /// <param name="envelope">The command envelope</param>
-    private async Task HandleCommandAsync(EnvelopedMessage envelope)
+    private Task HandleCommandAsync(EnvelopedMessage envelope)
+        => HandleCommandAsync(envelope, _clientKey, _processedCommandIds, e => SendEnvelope(e), _onMessage);
+
+    /// <summary>
+    /// Decrypts, replay-checks, and dispatches a command envelope using the provided key holder, replay tracker, and callbacks.
+    /// </summary>
+    /// <param name="envelope">The command envelope</param>
+    /// <param name="clientKey">The per-connection client key holder</param>
+    /// <param name="processedCommandIds">The bounded replay tracker for processed command IDs</param>
+    /// <param name="sendEnvelope">Callback used to send response envelopes</param>
+    /// <param name="onMessage">Callback invoked for accepted commands</param>
+    internal static async Task HandleCommandAsync(
+        EnvelopedMessage envelope,
+        ClientKeyHolder clientKey,
+        BoundedMessageIdTracker processedCommandIds,
+        Func<EnvelopedMessage, bool> sendEnvelope,
+        Func<CommandMessage, Task> onMessage)
     {
         CommandRequestMessage request;
         Jwk replyKey;
         try
         {
-            if (!_clientKey.TryUse(key =>
+            if (!clientKey.TryUse(key =>
             {
                 var req = CommandPayloadEncryption.DecryptRequest(envelope.Payload, key, envelope.MessageId, out var rk);
                 return (req, rk);
@@ -585,22 +601,22 @@ public class KeepRemoteConnection : IDisposable
         {
             // The payload is not logged, it may be plain text with data that should not be logged
             SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandRefused", null, "Refusing command {0} from {1}: {2}", envelope.MessageId, envelope.From, ex.Message);
-            SendEnvelope(envelope.RespondWith(new CommandResponseMessage(
+            sendEnvelope(envelope.RespondWith(new CommandResponseMessage(
                 UpgradeRequiredStatusCode,
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"This client requires end-to-end encrypted commands (protocol version {PROTOCOL_VERSION}): {ex.Message}")),
                 new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } })));
             return;
         }
 
-        if (!_processedCommandIds.TryAdd(envelope.MessageId))
+        if (!processedCommandIds.TryAdd(envelope.MessageId))
         {
             SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing replayed command {0} from {1}", envelope.MessageId, envelope.From);
             return;
         }
 
-        await _onMessage(new CommandMessage(
+        await onMessage(new CommandMessage(
             request,
-            response => SendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, response, replyKey)))
+            response => sendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, response, replyKey)))
         ));
     }
 

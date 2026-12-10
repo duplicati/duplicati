@@ -367,7 +367,7 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("RemoteControl")]
-        public void TransportHelperPinsSignedAndEncryptedAlgorithms()
+        public void TransportHelperPinsEncryptedAlgorithms()
         {
             var envelope = new EnvelopedMessage
             {
@@ -398,19 +398,104 @@ namespace Duplicati.UnitTest
                 JweEncryption.A256GCM);
             Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromEncryptedMessage(a256Gcm, ClientKey));
 
-            // Signed JWT must pin RS256 (reject RS512) and not be accepted as encrypted transport message
+            // Signed JWT must not be accepted as an encrypted transport message
             var validSigned = TransportHelper.CreateSignedMessage(envelope, PortalKey);
-            var parsedSigned = TransportHelper.ParseFromSignedMessage(validSigned, PortalKey);
-            Assert.That(parsedSigned.MessageId, Is.EqualTo(MessageId));
-
-            var rs512 = JWT.Encode(
-                JsonSerializer.Serialize(envelope, KeepRemoteConnection.JsonOptions),
-                new Jwk(PortalKey, true),
-                JwsAlgorithm.RS512);
-            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromSignedMessage(rs512, PortalKey));
-
             Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromEncryptedMessage(validSigned, ClientKey));
-            Assert.Throws<InvalidOperationException>(() => TransportHelper.ParseFromSignedMessage(validEncrypted, ClientKey));
+        }
+
+        [Test]
+        [Category("RemoteControl")]
+        public async System.Threading.Tasks.Task HandleCommandAsyncDecryptsRepliesAndRejectsReplayedMessageIds_Async()
+        {
+            using var clientKey = new KeepRemoteConnection.ClientKeyHolder();
+            Assert.That(clientKey.TryUse(k => k.ExportRSAPublicKeyPem(), out var publicKeyPem), Is.True);
+            using var clientPublicKey = RSA.Create();
+            clientPublicKey.ImportFromPem(publicKeyPem);
+
+            var tracker = new KeepRemoteConnection.BoundedMessageIdTracker(8);
+            var sentEnvelopes = new List<EnvelopedMessage>();
+            var receivedRequests = new List<CommandRequestMessage>();
+            var sampleResponse = new CommandResponseMessage(
+                200,
+                Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"ok\":true}")),
+                new Dictionary<string, string> { { "Content-Type", "application/json" } });
+
+            EnvelopedMessage MakeEncryptedEnvelope(string messageId)
+            {
+                var wrapper = CommandPayloadEncryption.EncryptRequest(messageId, SampleRequest, PortalPublicJwk, clientPublicKey);
+                return new EnvelopedMessage
+                {
+                    From = "portal",
+                    To = "agent",
+                    MessageId = messageId,
+                    Type = "command",
+                    ErrorMessage = null,
+                    Payload = CommandPayloadEncryption.ToPayloadString(wrapper)
+                };
+            }
+
+            System.Threading.Tasks.Task OnCommandAsync(KeepRemoteConnection.CommandMessage msg)
+            {
+                receivedRequests.Add(msg.CommandRequestMessage);
+                msg.Respond(sampleResponse);
+                return System.Threading.Tasks.Task.CompletedTask;
+            }
+
+            bool SendEnvelope(EnvelopedMessage env)
+            {
+                sentEnvelopes.Add(env);
+                return true;
+            }
+
+            // First delivery succeeds and sends an encrypted response readable by PortalKey
+            var cmd1 = MakeEncryptedEnvelope("cmd-1");
+            await KeepRemoteConnection.HandleCommandAsync(cmd1, clientKey, tracker, SendEnvelope, OnCommandAsync);
+            Assert.That(receivedRequests.Count, Is.EqualTo(1));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(1));
+            AssertSameRequest(receivedRequests[0], SampleRequest);
+            var decryptedReply = CommandPayloadEncryption.DecryptResponse(sentEnvelopes[0].Payload, PortalKey, "cmd-1");
+            AssertSameResponse(decryptedReply, sampleResponse);
+
+            // Replaying the same command envelope on the same connection is ignored
+            await KeepRemoteConnection.HandleCommandAsync(cmd1, clientKey, tracker, SendEnvelope, OnCommandAsync);
+            Assert.That(receivedRequests.Count, Is.EqualTo(1));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(1));
+
+            // A fresh MessageId still executes normally
+            var cmd2 = MakeEncryptedEnvelope("cmd-2");
+            await KeepRemoteConnection.HandleCommandAsync(cmd2, clientKey, tracker, SendEnvelope, OnCommandAsync);
+            Assert.That(receivedRequests.Count, Is.EqualTo(2));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(2));
+
+            // An unencrypted command receives 426 Upgrade Required and must not burn its MessageId
+            var badCmd = new EnvelopedMessage
+            {
+                From = "portal",
+                To = "agent",
+                MessageId = "cmd-3",
+                Type = "command",
+                ErrorMessage = null,
+                Payload = JsonSerializer.Serialize(SampleRequest, JsonOptions)
+            };
+            await KeepRemoteConnection.HandleCommandAsync(badCmd, clientKey, tracker, SendEnvelope, OnCommandAsync);
+            Assert.That(receivedRequests.Count, Is.EqualTo(2));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(3));
+            var refusal = JsonSerializer.Deserialize<CommandResponseMessage>(sentEnvelopes[2].Payload!, JsonOptions);
+            Assert.That(refusal, Is.Not.Null);
+            Assert.That(refusal!.StatusCode, Is.EqualTo(426));
+
+            var validCmd3 = MakeEncryptedEnvelope("cmd-3");
+            await KeepRemoteConnection.HandleCommandAsync(validCmd3, clientKey, tracker, SendEnvelope, OnCommandAsync);
+            Assert.That(receivedRequests.Count, Is.EqualTo(3));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(4));
+
+            // After disposing the key holder, commands are ignored cleanly without throwing
+            clientKey.Dispose();
+            var cmd4 = MakeEncryptedEnvelope("cmd-4");
+            Assert.DoesNotThrowAsync(async () =>
+                await KeepRemoteConnection.HandleCommandAsync(cmd4, clientKey, tracker, SendEnvelope, OnCommandAsync));
+            Assert.That(receivedRequests.Count, Is.EqualTo(3));
+            Assert.That(sentEnvelopes.Count, Is.EqualTo(4));
         }
 
         [Test]

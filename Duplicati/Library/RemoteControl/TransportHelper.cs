@@ -71,24 +71,6 @@ internal static class TransportHelper
     }
 
     /// <summary>
-    /// Parses a signed message using the provided public key
-    /// </summary>
-    /// <param name="message">The signed message to parse</param>
-    /// <param name="publicKey">The public key to verify with</param>
-    /// <returns>The parsed message</returns>
-    public static EnvelopedMessage ParseFromSignedMessage(string message, RSA publicKey)
-    {
-        try
-        {
-            return EnvelopedMessage.ForceParse(JWT.Decode(message, new Jwk(publicKey, false), JwsAlgorithm.RS256));
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException("Invalid message", ex);
-        }
-    }
-
-    /// <summary>
     /// Parses an encrypted message using the provided key
     /// </summary>
     /// <param name="message">The encrypted message to parse</param>
