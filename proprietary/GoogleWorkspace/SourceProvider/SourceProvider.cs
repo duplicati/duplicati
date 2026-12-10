@@ -173,6 +173,14 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// Whether a license warning has been issued for sites.
     /// </summary>
     private int _siteLicenseWarningIssued = 0;
+    /// <summary>
+    /// The license features that seats were consumed for in this job.
+    /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _usedLicenseFeatures = new();
+    /// <summary>
+    /// Whether the warning that the test license was used has been issued.
+    /// </summary>
+    private int _testLicenseWarningIssued = 0;
 
     /// <summary>
     /// Whether this provider is being used for a restore operation.
@@ -290,8 +298,30 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
 
     public void Dispose()
     {
+        WarnIfTestLicenseWasUsed();
         if (_linkDownloadClient.IsValueCreated)
             _linkDownloadClient.Value.Dispose();
+    }
+
+    /// <summary>
+    /// Reports the seats consumed for a feature to a host that collects the usage of the backup it runs in-process
+    /// </summary>
+    /// <param name="feature">The license feature</param>
+    /// <param name="usedSeats">The seats consumed so far</param>
+    private static void RecordUsedSeats(string feature, int usedSeats)
+        => LicenseChecker.LicenseUsageTracker.Current?.Record(feature, usedSeats);
+
+    /// <summary>
+    /// Writes a warning if seats were consumed without a license, so the test license was used.
+    /// It is called when the provider is disposed, which is at the end of the job, so the
+    /// warning is written once and covers everything the job enumerated.
+    /// </summary>
+    private void WarnIfTestLicenseWasUsed()
+    {
+        var used = _usedLicenseFeatures.Keys.Any(LicenseChecker.LicenseHelper.IsTestLicense);
+
+        if (used && Interlocked.Exchange(ref _testLicenseWarningIssued, 1) == 0)
+            Log.WriteWarningMessage(LOGTAG, "TestLicenseWarning", null, Strings.TestLicenseWarning);
     }
 
     /// <inheritdoc />
@@ -430,7 +460,7 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     /// <summary>
     /// Determines whether the license is approved for the given entry.
     /// </summary>
-    /// <param name="path">The path to verify.</param>
+    /// <param name="path">The path the entry is listed under. It is not part of the seat, see the remarks in the method.</param>
     /// <param name="type">The type of entry.</param>
     /// <param name="id">The ID of the entry.</param>
     /// <param name="increment">Whether to increment the count if the license is approved.</param>
@@ -450,8 +480,9 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
         if (!countsAsSeat)
             return true;
 
-        // Make a unique target path for the type and id, just for counting purposes, not matching actual paths
-        var targetpath = $"{path.TrimEnd(Path.DirectorySeparatorChar)}{Path.DirectorySeparatorChar}{type}{Path.DirectorySeparatorChar}{id}";
+        // The seat is keyed on the type and id alone. A shared drive is listed at the tenant level and below
+        // every user that can see it, and it uses one seat no matter how many of those places are enumerated.
+        var targetpath = $"{type}{Path.DirectorySeparatorChar}{id}";
 
         if (_enumerationCounter.ContainsKey(targetpath))
             return true;
@@ -511,15 +542,26 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
 
         if (increment && _enumerationCounter.TryAdd(targetpath, true))
         {
-            // The consumed seats are recorded for a host that collects the usage of the backup it runs in-process
+            // The feature is noted as used, so the end of the job can tell whether the test license was relied on
+            var feature = type switch
+            {
+                GoogleRootType.Users => LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceUsers,
+                GoogleRootType.Groups => LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceGroups,
+                GoogleRootType.SharedDrives => LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSharedDrives,
+                _ => LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSites
+            };
+            _usedLicenseFeatures.TryAdd(feature, true);
+
+            // The counter is incremented as an argument to a method of this class: as an argument to a call
+            // on the tracker it is not evaluated when no tracker is installed, and the limit is never reached
             if (type == GoogleRootType.Users)
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceUsers, Interlocked.Increment(ref _userCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceUsers, Interlocked.Increment(ref _userCount));
             else if (type == GoogleRootType.Groups)
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceGroups, Interlocked.Increment(ref _groupCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceGroups, Interlocked.Increment(ref _groupCount));
             else if (type == GoogleRootType.SharedDrives)
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSharedDrives, Interlocked.Increment(ref _sharedDriveCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSharedDrives, Interlocked.Increment(ref _sharedDriveCount));
             else if (type == GoogleRootType.Sites)
-                LicenseChecker.LicenseUsageTracker.Current?.Record(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSites, Interlocked.Increment(ref _siteCount));
+                RecordUsedSeats(LicenseChecker.DuplicatiLicenseFeatures.GoogleWorkspaceSites, Interlocked.Increment(ref _siteCount));
         }
 
         return true;

@@ -480,12 +480,10 @@ public class StalledUploadTests
                 session.Headers.Location = new Uri(SessionUrl);
                 return session;
             }
-            if (url.Contains("/drive/v2/about", StringComparison.Ordinal))
-                return JsonAnswer("{\"rootFolderId\":\"root\"}");
-            if (url.Contains("/drive/v2/files", StringComparison.Ordinal))
-                return Uri.UnescapeDataString(request.RequestUri.Query).Replace('+', ' ').Contains("title = 'target'", StringComparison.Ordinal)
-                    ? JsonAnswer("{\"items\":[{\"id\":\"folder-1\",\"title\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}")
-                    : JsonAnswer("{\"items\":[]}");
+            if (url.Contains("/drive/v3/files", StringComparison.Ordinal))
+                return Uri.UnescapeDataString(request.RequestUri.Query).Replace('+', ' ').Contains("name = 'target'", StringComparison.Ordinal)
+                    ? JsonAnswer("{\"files\":[{\"id\":\"folder-1\",\"name\":\"target\",\"mimeType\":\"application/vnd.google-apps.folder\"}]}")
+                    : JsonAnswer("{\"files\":[]}");
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         });
         using var backend = new GoogleDrive("googledrive://target", WithShortTimeout(new()
