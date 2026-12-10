@@ -76,6 +76,7 @@ public static class Program
     /// <param name="SecretProviderCache">The secret provider cache level</param>
     /// <param name="SecretProviderPattern">The secret provider pattern</param>
     /// <param name="AllowInsecureDatafolder">Allow the data folder to be in a shared location without restricted permissions</param>
+    /// <param name="OAuthAllowedServers">The additional OAuth servers an AuthID may be sent to, separated with commas; null or empty allows only the built-in servers</param>
     /// <param name="ReducedReporting">Switch reduced reporting on or off for this machine; null leaves the stored setting unchanged</param>
     /// <param name="LogSyslog">Where to send the log with syslog, such as udp://host:514 or local; null or empty does not use syslog</param>
     /// <param name="LogSyslogLevel">The log level of the messages sent to syslog</param>
@@ -105,6 +106,7 @@ public static class Program
         string SecretProviderPattern,
         bool AllowInsecureDatafolder,
         bool? ReducedReporting,
+        string? OAuthAllowedServers,
         string? LogSyslog = null,
         LogMessageType LogSyslogLevel = LogMessageType.Information,
         string? LogSyslogFacility = null
@@ -154,6 +156,7 @@ public static class Program
         var runPortableModeOption = new Option<bool>($"--{DataFolderManager.PORTABLE_MODE_OPTION}") { Description = "Use portable mode for locating the database and storing configuration", DefaultValueFactory = _ => DataFolderManager.PORTABLE_MODE };
         var runServerDatafolderOption = new Option<DirectoryInfo?>($"--{DataFolderManager.SERVER_DATAFOLDER_OPTION}") { Description = "The datafolder to use for locating the database and storing configuration", DefaultValueFactory = _ => new DirectoryInfo(DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly)) };
         var runReducedReportingOption = new Option<bool?>("--reduced-reporting") { Description = "Switch reduced reporting on or off for this machine, so every report leaving it carries log message ids only. A value enforced by the console cannot be switched off. Not given: the stored setting is kept.", DefaultValueFactory = _ => null };
+        var runOAuthAllowedServersOption = new Option<string?>($"--{Library.Utility.OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION}") { Description = "The urls of additional OAuth servers that an AuthID may be sent to, separated with commas. Only the built-in OAuth servers are used if this is not set.", DefaultValueFactory = _ => null };
         var runAllowInsecureDatafolderOption = new Option<bool>($"--{DataFolderManager.ALLOW_INSECURE_DATAFOLDER_OPTION}") { Description = "Allow the data folder to be in a shared location (e.g. C:\\ProgramData) without restricted permissions", DefaultValueFactory = _ => false };
 
         var runcmd = new Command("run", "Runs the agent")
@@ -187,6 +190,7 @@ public static class Program
             runServerDatafolderOption,
             runAllowInsecureDatafolderOption,
             runReducedReportingOption,
+            runOAuthAllowedServersOption,
         };
         runcmd.SetAction((parseResult, cancellationToken) => RunAgentAsync(new CommandLineArguments(
             AgentRegistrationUrl: parseResult.GetValue(runAgentRegistrationUrlOption)!,
@@ -213,6 +217,7 @@ public static class Program
             SecretProviderPattern: parseResult.GetValue(runSecretProviderPatternOption)!,
             AllowInsecureDatafolder: parseResult.GetValue(runAllowInsecureDatafolderOption),
             ReducedReporting: parseResult.GetValue(runReducedReportingOption),
+            OAuthAllowedServers: parseResult.GetValue(runOAuthAllowedServersOption),
             LogSyslog: parseResult.GetValue(runLogSyslogOption),
             LogSyslogLevel: parseResult.GetValue(runLogSyslogLevelOption),
             LogSyslogFacility: parseResult.GetValue(runLogSyslogFacilityOption)
@@ -331,7 +336,8 @@ public static class Program
             SecretProviderCache: SecretProviderHelper.CachingLevel.None,
             SecretProviderPattern: secretProviderPattern,
             AllowInsecureDatafolder: false,
-            ReducedReporting: null
+            ReducedReporting: null,
+            OAuthAllowedServers: null
         ));
 
     /// <summary>
@@ -725,7 +731,8 @@ public static class Program
             EncodeOption("--settings-encryption-key", settingsEncryptionKey),
             EncodeOption("--webservice-disable-api-extensions", string.Join(",", disabledExtensions)),
             EncodeOption($"--{DataFolderManager.ALLOW_INSECURE_DATAFOLDER_OPTION}", agentConfig.AllowInsecureDatafolder.ToString()),
-            EncodeOption("--reduced-reporting", agentConfig.ReducedReporting?.ToString())
+            EncodeOption("--reduced-reporting", agentConfig.ReducedReporting?.ToString()),
+            EncodeOption($"--{Library.Utility.OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION}", agentConfig.OAuthAllowedServers)
             }
             .WhereNotNullOrWhiteSpace()
             .ToArray();

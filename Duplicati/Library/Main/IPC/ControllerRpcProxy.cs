@@ -247,6 +247,9 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         // The controller connects through the proxy that the server was started with
         Library.Utility.HttpProxySettings.CopyToEnvironment(psi.Environment);
 
+        // The controller sends the AuthID, so it gets the OAuth servers that the server was started with
+        Library.Utility.OAuthServerAllowList.CopyToEnvironment(psi.Environment);
+
         var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
         process.Exited += OnProcessExited;
         if (!process.Start())
