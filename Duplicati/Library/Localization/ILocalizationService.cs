@@ -43,7 +43,7 @@ namespace Duplicati.Library.Localization
         /// <param name="message">The string to localize</param>
         /// <param name="arg0">The first argument</param>
         /// <returns>The localized string</returns>
-        string Localize(string message, object arg0);
+        string Localize(string message, object? arg0);
 
         /// <summary>
         /// Localizes the string similar to how string.Format works
@@ -52,7 +52,7 @@ namespace Duplicati.Library.Localization
         /// <param name="arg0">The first argument</param>
         /// <param name="arg1">The second argument</param>
         /// <returns>The localized string</returns>
-        string Localize(string message, object arg0, object arg1);
+        string Localize(string message, object? arg0, object? arg1);
 
         /// <summary>
         /// Localizes the string similar to how string.Format works
@@ -62,14 +62,14 @@ namespace Duplicati.Library.Localization
         /// <param name="arg1">The second argument</param>
         /// <param name="arg2">The third argument</param>
         /// <returns>The localized string</returns>
-        string Localize(string message, object arg0, object arg1, object arg2);
+        string Localize(string message, object? arg0, object? arg1, object? arg2);
 
         /// <summary>
         /// Localizes the string similar to how string.Format works
         /// </summary>
         /// <param name="message">The string to localize</param>
         /// <param name="args">The arguments</param>
-        string Localize(string message, params object[] args);
+        string Localize(string message, params object?[] args);
     }
 }
 
