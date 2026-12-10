@@ -80,21 +80,6 @@ public class KeepRemoteConnection : IDisposable
     private static readonly TimeSpan CertificateRefreshInterval = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// The number of handled commands that are remembered, to refuse a command that is sent again
-    /// </summary>
-    private const int SeenCommandCapacity = 10000;
-
-    /// <summary>
-    /// The status code of the response to a command that has already been handled
-    /// </summary>
-    private const int ReplayedStatusCode = 409;
-
-    /// <summary>
-    /// The commands that have been handled on this connection, also across reconnects
-    /// </summary>
-    private readonly SeenMessageTracker _seenCommands = new(SeenCommandCapacity);
-
-    /// <summary>
     /// The client key to use for signing messages
     /// </summary>
     private static readonly RSA ClientKey = RSA.Create(2048);
@@ -584,18 +569,6 @@ public class KeepRemoteConnection : IDisposable
                 UpgradeRequiredStatusCode,
                 Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"This client requires end-to-end encrypted commands (protocol version {PROTOCOL_VERSION}): {ex.Message}")),
                 new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } })));
-            return;
-        }
-
-        // A command that has been handled is not handled again, so a recorded command cannot be replayed.
-        // The response is encrypted to the reply key from the command, which only the sender of the original can read.
-        if (!_seenCommands.TryAdd(envelope.MessageId))
-        {
-            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing command {0} from {1}: the command has already been handled", envelope.MessageId, envelope.From);
-            SendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, new CommandResponseMessage(
-                ReplayedStatusCode,
-                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("The command has already been handled")),
-                new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } }), replyKey)));
             return;
         }
 

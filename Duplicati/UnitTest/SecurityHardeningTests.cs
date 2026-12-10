@@ -118,22 +118,6 @@ public class SecurityHardeningTests
         Assert.That(handler.Requests, Is.EqualTo(0));
     }
 
-    [Test]
-    public void RepeatedMessageIdIsRefused()
-    {
-        var tracker = new SeenMessageTracker(2);
-
-        Assert.That(tracker.TryAdd("a"), Is.True);
-        Assert.That(tracker.TryAdd("a"), Is.False);
-        Assert.That(tracker.TryAdd("b"), Is.True);
-        Assert.That(tracker.TryAdd("a"), Is.False, "Still among the remembered ids");
-
-        // The oldest id is forgotten when the capacity is exceeded
-        Assert.That(tracker.TryAdd("c"), Is.True);
-        Assert.That(tracker.TryAdd("a"), Is.True);
-        Assert.That(tracker.TryAdd("c"), Is.False);
-    }
-
     /// <summary>
     /// A handler that counts the requests and answers none of them
     /// </summary>
