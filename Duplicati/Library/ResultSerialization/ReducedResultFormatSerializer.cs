@@ -54,7 +54,7 @@ namespace Duplicati.Library.ResultSerialization
         public ResultExportFormat Format => m_inner.Format;
 
         /// <inheritdoc />
-        public string Serialize(object result, Exception exception, IEnumerable<string> loglines, Dictionary<string, string> additional)
+        public string Serialize(object? result, Exception? exception, IEnumerable<string>? loglines, Dictionary<string, string>? additional)
             => m_inner.Serialize(
                 ReducedResultView.Create(result),
                 exception == null ? null : new ReducedReportException(exception),
@@ -142,7 +142,7 @@ namespace Duplicati.Library.ResultSerialization
         /// </summary>
         /// <param name="result">The result to reduce</param>
         /// <returns>The reduced view</returns>
-        public static object Create(object result)
+        public static object? Create(object? result)
         {
             if (result == null)
                 return null;
@@ -172,7 +172,7 @@ namespace Duplicati.Library.ResultSerialization
 
             protected override IList<Newtonsoft.Json.Serialization.JsonProperty> CreateProperties(Type type, Newtonsoft.Json.MemberSerialization memberSerialization)
                 => base.CreateProperties(type, memberSerialization)
-                    .Where(x => !Excluded.Contains(x.PropertyName))
+                    .Where(x => !Excluded.Contains(x.PropertyName ?? string.Empty))
                     .Where(x => !typeof(System.Threading.Tasks.Task).IsAssignableFrom(x.PropertyType))
                     .ToList();
         }
@@ -182,7 +182,7 @@ namespace Duplicati.Library.ResultSerialization
         /// </summary>
         /// <param name="value">The value</param>
         /// <returns><c>true</c> when the value carries no report content</returns>
-        public static bool IsDateOrDurationValue(string value)
+        public static bool IsDateOrDurationValue(string? value)
             => value != null && (DateTimePattern.IsMatch(value) || DurationPattern.IsMatch(value));
 
         /// <summary>
@@ -192,7 +192,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <param name="name">The property name</param>
         /// <param name="value">The string value</param>
         /// <returns><c>true</c> when the value is kept</returns>
-        public static bool IsAllowedStringProperty(string name, string value)
+        public static bool IsAllowedStringProperty(string name, string? value)
             => value != null
                 && AllowedStringProperties.Contains(name)
                 && (!EnumValuedProperties.Contains(name) || EnumNamePattern.IsMatch(value));
@@ -202,12 +202,12 @@ namespace Duplicati.Library.ResultSerialization
         /// </summary>
         /// <param name="token">The token to reduce</param>
         /// <returns>The reduced value, or null when nothing survives</returns>
-        private static object Reduce(JToken token)
+        private static object? Reduce(JToken token)
         {
             switch (token)
             {
                 case JObject obj:
-                    var dict = new Dictionary<string, object>();
+                    var dict = new Dictionary<string, object?>();
                     foreach (var prop in obj.Properties())
                     {
                         if (prop.Value is JValue value)
@@ -229,7 +229,7 @@ namespace Duplicati.Library.ResultSerialization
                     return dict;
 
                 case JArray array:
-                    var list = new List<object>();
+                    var list = new List<object?>();
                     foreach (var item in array)
                     {
                         if (item is JValue value)
@@ -266,7 +266,7 @@ namespace Duplicati.Library.ResultSerialization
         /// </summary>
         /// <param name="value">The token</param>
         /// <returns>The value</returns>
-        private static object ScalarValue(JValue value)
+        private static object? ScalarValue(JValue value)
         {
             if (value.Type == JTokenType.Date && value.Value is DateTime dateTime)
                 return dateTime.ToString("o");

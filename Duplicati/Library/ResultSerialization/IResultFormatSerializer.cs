@@ -36,7 +36,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <param name="exception">An optional failure exception, or null</param>
         /// <param name="loglines">The log lines to serialize.</param>
         /// <param name="additional">Additional parameters to include</param>
-        string Serialize(object result, Exception exception, IEnumerable<string> loglines, Dictionary<string, string> additional);
+        string Serialize(object? result, Exception? exception, IEnumerable<string>? loglines, Dictionary<string, string>? additional);
 
         /// <summary>
         /// Returns the format that the serializer represents

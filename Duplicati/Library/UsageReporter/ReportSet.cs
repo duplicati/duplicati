@@ -32,14 +32,14 @@ namespace Duplicati.Library.UsageReporter
     /// </summary>
     internal class ReportSet
     {
-        private static string Cached_UserID;
-        private static string Cached_OSType;
-        private static string Cached_OSVersion;
-        private static string Cached_CLRVersion;
-        private static string Cached_AppName;
-        private static string Cached_AppVersion;
-        private static string Cached_Assembly;
-        private static string Cached_PackageTypeId;
+        private static string? Cached_UserID;
+        private static string? Cached_OSType;
+        private static string? Cached_OSVersion;
+        private static string? Cached_CLRVersion;
+        private static string? Cached_AppName;
+        private static string? Cached_AppVersion;
+        private static string? Cached_Assembly;
+        private static string? Cached_PackageTypeId;
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void DoInitUID()
@@ -84,7 +84,7 @@ namespace Duplicati.Library.UsageReporter
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void DoInitAssembly()
         {
-            Cached_Assembly = System.Reflection.Assembly.GetEntryAssembly().GetName().Name;
+            Cached_Assembly = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
         }
 
 
@@ -113,23 +113,23 @@ namespace Duplicati.Library.UsageReporter
 
 
         [JsonProperty("uid")]
-        public string ReporterID { get; set; }
+        public string? ReporterID { get; set; }
         [JsonProperty("ostype")]
-        public string OSType { get; set; }
+        public string? OSType { get; set; }
         [JsonProperty("osversion")]
-        public string OSVersion { get; set; }
+        public string? OSVersion { get; set; }
         [JsonProperty("clrversion")]
-        public string CLRVersion { get; set; }
+        public string? CLRVersion { get; set; }
         [JsonProperty("pkgid")]
-        public string PackageTypeId { get; set; }
+        public string? PackageTypeId { get; set; }
         [JsonProperty("appname")]
-        public string AppName { get; set; }
+        public string? AppName { get; set; }
         [JsonProperty("appversion")]
-        public string AppVersion { get; set; }
+        public string? AppVersion { get; set; }
         [JsonProperty("setid")]
         public string SetID { get; set; }
         [JsonProperty("assembly")]
-        public string Assembly { get; set; }
+        public string? Assembly { get; set; }
         [JsonProperty("items")]
         public List<ReportItem> Items { get; set; }
 

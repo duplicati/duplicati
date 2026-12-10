@@ -78,9 +78,9 @@ namespace Duplicati.Library.ResultSerialization
 
                 return base
                     .CreateProperties(type, memberSerialization)
-                    .Where(x => !m_excludes.Contains(x.PropertyName))
+                    .Where(x => !m_excludes.Contains(x.PropertyName ?? string.Empty))
                     .Where(x => !typeof(Task).IsAssignableFrom(x.PropertyType))
-                    .Where(x => !(isBackendStatistics && UnsetOnBackendStatistics.Contains(x.PropertyName)))
+                    .Where(x => !(isBackendStatistics && UnsetOnBackendStatistics.Contains(x.PropertyName ?? string.Empty)))
                     .ToList();
             }
         }
@@ -93,7 +93,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <param name="exception">The exception, if any</param>
         /// <param name="loglines">The log lines to serialize.</param>
         /// <param name="additional">Additional parameters to include</param>
-        public string Serialize(object result, Exception exception, IEnumerable<string> loglines, Dictionary<string, string> additional)
+        public string Serialize(object? result, Exception? exception, IEnumerable<string>? loglines, Dictionary<string, string>? additional)
         {
             return JsonConvert.SerializeObject(
                 new

@@ -118,15 +118,16 @@ namespace Duplicati.Library.ResultSerialization
             // Helper to format file sizes in human-readable form
             _handlebars.RegisterHelper("formatSize", (output, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                 {
                     output.Write("0 B");
                     return;
                 }
 
-                if (!long.TryParse(arguments[0].ToString(), out var bytes))
+                if (!long.TryParse(argument.ToString(), out var bytes))
                 {
-                    output.Write(arguments[0].ToString());
+                    output.Write(argument.ToString());
                     return;
                 }
 
@@ -144,65 +145,68 @@ namespace Duplicati.Library.ResultSerialization
             // Helper to format durations
             _handlebars.RegisterHelper("formatDuration", (output, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                 {
                     output.Write("0s");
                     return;
                 }
 
-                if (arguments[0] is TimeSpan ts)
+                if (argument is TimeSpan ts)
                 {
                     output.Write(FormatTimeSpan(ts));
                     return;
                 }
 
-                if (double.TryParse(arguments[0].ToString(), out var seconds))
+                if (double.TryParse(argument.ToString(), out var seconds))
                 {
                     output.Write(FormatTimeSpan(TimeSpan.FromSeconds(seconds)));
                     return;
                 }
 
-                output.Write(arguments[0].ToString());
+                output.Write(argument.ToString());
             });
 
             // Helper to format dates
             _handlebars.RegisterHelper("formatDate", (output, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                 {
                     output.Write("");
                     return;
                 }
 
-                var format = arguments.Length > 1 ? arguments[1].ToString() : "yyyy-MM-dd HH:mm:ss";
+                var format = arguments.Length > 1 ? arguments[1]?.ToString() : "yyyy-MM-dd HH:mm:ss";
 
-                if (arguments[0] is DateTime dt)
+                if (argument is DateTime dt)
                 {
                     output.Write(dt.ToString(format));
                     return;
                 }
 
-                if (DateTime.TryParse(arguments[0].ToString(), out var parsed))
+                if (DateTime.TryParse(argument.ToString(), out var parsed))
                 {
                     output.Write(parsed.ToString(format));
                     return;
                 }
 
-                output.Write(arguments[0].ToString());
+                output.Write(argument.ToString());
             });
 
             // Helper to format dates in local time with English month and day names
             _handlebars.RegisterHelper("formatLocalDate", (output, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                     return;
 
-                var format = arguments.Length > 1 ? arguments[1].ToString() : "yyyy-MM-dd HH:mm:ss";
+                var format = arguments.Length > 1 ? arguments[1]?.ToString() : "yyyy-MM-dd HH:mm:ss";
 
                 DateTime date;
-                if (arguments[0] is DateTime dt)
+                if (argument is DateTime dt)
                     date = dt;
-                else if (!DateTime.TryParse(arguments[0].ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date))
+                else if (!DateTime.TryParse(argument.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out date))
                     return;
 
                 // A time that was never set is left out
@@ -240,13 +244,14 @@ namespace Duplicati.Library.ResultSerialization
             _handlebars.RegisterHelper("formatDurationLong", (output, context, arguments) =>
             {
                 var duration = TimeSpan.Zero;
-                if (arguments.Length > 0 && arguments[0] != null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument != null)
                 {
-                    if (arguments[0] is TimeSpan ts)
+                    if (argument is TimeSpan ts)
                         duration = ts;
-                    else if (TimeSpan.TryParse(arguments[0].ToString(), CultureInfo.InvariantCulture, out var parsed))
+                    else if (TimeSpan.TryParse(argument.ToString(), CultureInfo.InvariantCulture, out var parsed))
                         duration = parsed;
-                    else if (double.TryParse(arguments[0].ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+                    else if (double.TryParse(argument.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
                         duration = TimeSpan.FromSeconds(seconds);
                 }
 
@@ -274,13 +279,14 @@ namespace Duplicati.Library.ResultSerialization
             // Helper for status-based CSS classes or indicators
             _handlebars.RegisterHelper("statusClass", (output, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                 {
                     output.Write("unknown");
                     return;
                 }
 
-                var status = arguments[0].ToString().ToLowerInvariant();
+                var status = (argument.ToString() ?? string.Empty).ToLowerInvariant();
                 var result = status switch
                 {
                     "success" => "success",
@@ -295,10 +301,11 @@ namespace Duplicati.Library.ResultSerialization
             // Helper to iterate over object properties
             _handlebars.RegisterHelper("eachProperty", (output, options, context, arguments) =>
             {
-                if (arguments.Length == 0 || arguments[0] == null)
+                var argument = arguments.Length == 0 ? null : arguments[0];
+                if (argument == null)
                     return;
 
-                var obj = arguments[0];
+                var obj = argument;
                 if (obj is IDictionary<string, object> dict)
                 {
                     foreach (var kvp in dict)
@@ -348,7 +355,7 @@ namespace Duplicati.Library.ResultSerialization
         /// </summary>
         /// <param name="value">The template value</param>
         /// <returns>The number</returns>
-        private static long ParseNumber(object value)
+        private static long ParseNumber(object? value)
         {
             if (value == null)
                 return 0;
@@ -464,9 +471,9 @@ Exception: {{Exception}}
         /// <summary>
         /// Serialize the specified result using the Handlebars template
         /// </summary>
-        public string Serialize(object result, Exception exception, IEnumerable<string> loglines, Dictionary<string, string> additional)
+        public string Serialize(object? result, Exception? exception, IEnumerable<string>? loglines, Dictionary<string, string>? additional)
         {
-            var context = new Dictionary<string, object>
+            var context = new Dictionary<string, object?>
             {
                 ["Data"] = result,
                 ["Exception"] = exception?.ToString(),
