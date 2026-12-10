@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Duplicati.Library.AutoUpdater;
 
@@ -62,23 +63,76 @@ internal static class TrustedKeys
     }
 
     /// <summary>
-    /// Returns true if <paramref name="packageTypeId"/> denotes a system-level package format
-    /// (.deb, .rpm, .pkg, or .msi) whose install directory is expected to contain a matching package_type_id.txt marker.
+    /// Returns true if <paramref name="packageTypeId"/> denotes a Unix system-level package format
+    /// (.deb, .rpm, or .pkg) whose install directory is expected to be root-owned and not group-writable.
     /// </summary>
     /// <param name="packageTypeId">The package type identifier</param>
-    /// <returns>True for system package types</returns>
+    /// <returns>True for Unix system package types</returns>
     internal static bool IsSystemPackageType(string? packageTypeId)
         => !string.IsNullOrWhiteSpace(packageTypeId)
            && (packageTypeId.EndsWith(".deb", StringComparison.OrdinalIgnoreCase)
                || packageTypeId.EndsWith(".rpm", StringComparison.OrdinalIgnoreCase)
-               || packageTypeId.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase)
-               || packageTypeId.EndsWith(".msi", StringComparison.OrdinalIgnoreCase));
+               || packageTypeId.EndsWith(".pkg", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Returns true if a Unix file or directory owned by <paramref name="ownerUid"/> may be trusted
+    /// for loading an OEM signing key. When <paramref name="requireRoot"/> is true (system package
+    /// formats or a privileged helper), only root (UID 0) is trusted; otherwise root or the current
+    /// user (<paramref name="currentUid"/>) is accepted.
+    /// </summary>
+    /// <param name="ownerUid">The numeric owner UID of the path</param>
+    /// <param name="currentUid">The numeric UID of the current process</param>
+    /// <param name="requireRoot">True if only root ownership is acceptable</param>
+    /// <returns>True if the owner is trusted</returns>
+    internal static bool IsTrustedUnixOwner(int ownerUid, int currentUid, bool requireRoot)
+    {
+        if (ownerUid < 0)
+            return false;
+
+        if (ownerUid == 0)
+            return true;
+
+        if (requireRoot)
+            return false;
+
+        return currentUid >= 0 && ownerUid == currentUid;
+    }
+
+    /// <summary>
+    /// Reads the numeric owner UID of <paramref name="path"/> on Unix without following symlinks,
+    /// using the system <c>stat</c> utility from fixed system paths. Returns null on Windows or on failure.
+    /// </summary>
+    /// <param name="log">The helper log</param>
+    /// <param name="path">The fully qualified path to inspect</param>
+    /// <returns>The owner UID, or null if it could not be determined</returns>
+    internal static int? GetUnixFileOwnerId(HelperLog log, string path)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+            return null;
+
+        var stat = File.Exists("/usr/bin/stat")
+            ? "/usr/bin/stat"
+            : (!OperatingSystem.IsMacOS() && File.Exists("/bin/stat") ? "/bin/stat" : null);
+
+        if (stat == null)
+            return null;
+
+        var target = Path.TrimEndingDirectorySeparator(path);
+        var formatFlag = OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? "-f" : "-c";
+        var result = Shell.Run(log, stat, [formatFlag, "%u", target], null, TimeSpan.FromSeconds(5));
+        if (!result.Success)
+            return null;
+
+        return int.TryParse(result.StdOut.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var uid)
+            ? uid
+            : null;
+    }
 
     /// <summary>
     /// Validates <paramref name="installDir"/> and resolves the OEM signing key path when present and safe to trust.
-    /// Rejects relative paths, symlinks/reparse points (even with trailing separators), world-writable paths on Unix
-    /// (and group-writable paths for system packages or privileged runs), and missing/mismatched package_type_id.txt
-    /// markers for system packages.
+    /// Rejects relative paths, symlinks/reparse points (even with trailing separators), and on Unix rejects
+    /// world-writable paths, group-writable paths for system packages or privileged runs, and untrusted owners
+    /// (requiring root for system packages or privileged runs, and root or the current user otherwise).
     /// </summary>
     /// <param name="log">The helper log</param>
     /// <param name="installDir">The installation directory from the job</param>
@@ -112,10 +166,10 @@ internal static class TrustedKeys
                 return false;
             }
 
-            var isSystemPackage = IsSystemPackageType(packageTypeId);
             if (!OperatingSystem.IsWindows())
             {
-                var unsafeWrite = isSystemPackage || ProcessInfo.IsPrivileged()
+                var requireRoot = IsSystemPackageType(packageTypeId) || ProcessInfo.IsPrivileged();
+                var unsafeWrite = requireRoot
                     ? UnixFileMode.GroupWrite | UnixFileMode.OtherWrite
                     : UnixFileMode.OtherWrite;
 
@@ -125,31 +179,15 @@ internal static class TrustedKeys
                     log.Write($"Ignoring OEM key with insecure write permissions: {oem}");
                     return false;
                 }
-            }
 
-            if (isSystemPackage)
-            {
-                var marker = Path.Combine(fullInstallDir, "package_type_id.txt");
-                if (!File.Exists(marker) || (File.GetAttributes(marker) & FileAttributes.ReparsePoint) != 0)
+                var currentUid = ProcessInfo.UnixUserId();
+                var dirOwner = GetUnixFileOwnerId(log, fullInstallDir);
+                var oemOwner = GetUnixFileOwnerId(log, oem);
+                if (dirOwner == null || oemOwner == null
+                    || !IsTrustedUnixOwner(dirOwner.Value, currentUid, requireRoot)
+                    || !IsTrustedUnixOwner(oemOwner.Value, currentUid, requireRoot))
                 {
-                    log.Write($"Ignoring OEM key for system package {packageTypeId}: install folder has no valid package_type_id.txt");
-                    return false;
-                }
-
-                if (!OperatingSystem.IsWindows())
-                {
-                    const UnixFileMode unsafeMarkerWrite = UnixFileMode.GroupWrite | UnixFileMode.OtherWrite;
-                    if ((File.GetUnixFileMode(marker) & unsafeMarkerWrite) != 0)
-                    {
-                        log.Write($"Ignoring OEM key for system package {packageTypeId}: package_type_id.txt has insecure write permissions");
-                        return false;
-                    }
-                }
-
-                var installedType = File.ReadAllText(marker).Trim();
-                if (!string.Equals(installedType, packageTypeId, StringComparison.OrdinalIgnoreCase))
-                {
-                    log.Write($"Ignoring OEM key for system package {packageTypeId}: install folder marker is {installedType}");
+                    log.Write($"Ignoring OEM key with untrusted owner (dir uid={dirOwner?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}, key uid={oemOwner?.ToString(CultureInfo.InvariantCulture) ?? "unknown"}): {oem}");
                     return false;
                 }
             }

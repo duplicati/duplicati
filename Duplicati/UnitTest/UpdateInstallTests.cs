@@ -766,6 +766,7 @@ namespace Duplicati.UnitTest
         }
 
         [Test]
+        [NonParallelizable]
         public void HelperCarriesTheBuiltInSigningKeys()
         {
             using var tmp = new Library.Utility.TempFolder();
@@ -780,15 +781,50 @@ namespace Duplicati.UnitTest
                 Assert.IsTrue(builtIn.Any(b => b.Matches(k)), "the helper trusts every key the server trusts");
 
             // An OEM key file in the install folder replaces the built-in keys
-            var oemPath = Path.Combine(tmp, TrustedKeys.OemKeyFilename);
+            var tmpDir = Path.TrimEndingDirectorySeparator(tmp);
+            var oemPath = Path.Combine(tmpDir, TrustedKeys.OemKeyFilename);
             File.WriteAllText(oemPath, TestKey.ToXmlString(false));
+            if (!OperatingSystem.IsWindows())
+            {
+                const UnixFileMode mode0755 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+                const UnixFileMode mode0644 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+                File.SetUnixFileMode(tmpDir, mode0755);
+                File.SetUnixFileMode(oemPath, mode0644);
+            }
+
             var oem = TrustedKeys.Load(log, tmp);
             Assert.AreEqual(1, oem.Count);
             Assert.IsTrue(oem[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
 
+            static string LoadAndCaptureLog(Func<HelperLog, IReadOnlyList<RsaPublicKey>> load, out IReadOnlyList<RsaPublicKey> keys)
+            {
+                using var logDir = new Library.Utility.TempFolder();
+                var logPath = Path.Combine(logDir, "helper.log");
+                using (var capture = new HelperLog())
+                {
+                    capture.Redirect(logPath);
+                    keys = load(capture);
+                }
+                return File.ReadAllText(logPath);
+            }
+
             // Relative installDir paths are ignored and fall back to built-in keys
-            var relativeOem = TrustedKeys.Load(log, Path.GetRelativePath(Environment.CurrentDirectory, tmp));
+            IReadOnlyList<RsaPublicKey> relativeOem;
+            string relativeOemLog;
+            var previousDir = Environment.CurrentDirectory;
+            Environment.CurrentDirectory = Path.GetDirectoryName(tmpDir)!;
+            try
+            {
+                relativeOemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, Path.GetFileName(tmpDir)), out relativeOem);
+            }
+            finally
+            {
+                Environment.CurrentDirectory = previousDir;
+            }
             Assert.IsFalse(relativeOem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+            StringAssert.Contains("non-rooted install folder", relativeOemLog);
 
             // Symlink/junction installDir (including with a trailing directory separator) must be ignored
             using (var linkParent = new Library.Utility.TempFolder())
@@ -806,38 +842,76 @@ namespace Duplicati.UnitTest
                 Assert.IsFalse(linkedWithTrailingSep.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
             }
 
-            // System package types (.msi/.deb/.rpm/.pkg) require a matching package_type_id.txt in installDir
-            var unverifiedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
-            Assert.IsFalse(unverifiedSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+            // Unix system package formats (.deb/.rpm/.pkg) require root ownership and disallow group-write
+            Assert.IsTrue(TrustedKeys.IsSystemPackageType("linux-x64-gui.deb"));
+            Assert.IsTrue(TrustedKeys.IsSystemPackageType("linux-x64-gui.RPM"));
+            Assert.IsTrue(TrustedKeys.IsSystemPackageType("osx-arm64-gui.pkg"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType("linux-x64-gui.zip"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType("osx-arm64-gui.dmg"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType("linux-x64-gui.appimage"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType("win-x64-gui.msi"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType(null));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType(""));
 
-            var markerPath = Path.Combine(tmp, "package_type_id.txt");
-            File.WriteAllText(markerPath, "linux-x64-cli.zip");
-            var mismatchedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
-            Assert.IsFalse(mismatchedSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+            // Unix ownership policy: system packages and privileged helpers require root (UID 0);
+            // unprivileged non-system installs accept root or the current user, never another user.
+            Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 0, requireRoot: true));
+            Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 1000, requireRoot: true));
+            Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 1000, requireRoot: false));
+            Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1000, currentUid: 1000, requireRoot: false));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1000, currentUid: 1000, requireRoot: true));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1000, currentUid: 0, requireRoot: true));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1001, currentUid: 1000, requireRoot: false));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1001, currentUid: 1000, requireRoot: true));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: -1, currentUid: 1000, requireRoot: false));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1000, currentUid: -1, requireRoot: false));
 
-            File.WriteAllText(markerPath, "win-x64-gui.msi");
             if (!OperatingSystem.IsWindows())
             {
-                const UnixFileMode mode0644 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-                File.SetUnixFileMode(oemPath, mode0644);
-                File.SetUnixFileMode(markerPath, mode0644);
-            }
+                Assert.AreEqual(0, TrustedKeys.GetUnixFileOwnerId(log, "/"));
+                Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, tmpDir));
+                Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, oemPath));
+                Assert.IsNull(TrustedKeys.GetUnixFileOwnerId(log, Path.Combine(tmpDir, "missing")));
 
-            var matchedSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
-            Assert.AreEqual(1, matchedSystem.Count);
-            Assert.IsTrue(matchedSystem[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+                // System packages (.deb/.rpm/.pkg) require root ownership on Unix even with safe 0755/0644 permissions
+                if (!ProcessInfo.IsPrivileged())
+                {
+                    using (var symParent = new Library.Utility.TempFolder())
+                    {
+                        var rootLink = Path.Combine(symParent, "root-link");
+                        Directory.CreateSymbolicLink(rootLink, "/");
+                        try
+                        {
+                            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, rootLink));
+                            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, rootLink + Path.DirectorySeparatorChar));
+                        }
+                        finally
+                        {
+                            File.Delete(rootLink);
+                        }
+                    }
 
-            if (!OperatingSystem.IsWindows())
-            {
+                    var nonRootSystemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp, "linux-x64-gui.deb"), out var nonRootSystem);
+                    Assert.IsFalse(nonRootSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+                    StringAssert.Contains("untrusted owner", nonRootSystemLog);
+
+                    var userOwnedPortable = TrustedKeys.Load(log, tmp, "linux-x64-gui.zip");
+                    Assert.AreEqual(1, userOwnedPortable.Count);
+                    Assert.IsTrue(userOwnedPortable[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+                }
+
                 // World-writable OEM key is always rejected
                 File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
-                var otherWritable = TrustedKeys.Load(log, tmp);
+                var otherWritableLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp), out var otherWritable);
                 Assert.IsFalse(otherWritable.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+                StringAssert.Contains("insecure write permissions", otherWritableLog);
 
-                // Group-writable OEM key is rejected for system packages, while still allowed for non-system user installs (umask 0002)
+                // Group-writable OEM key is rejected for system packages by permissions (not masked by owner checks),
+                // while still allowed for non-system user installs (umask 0002)
                 File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
-                var groupWritableSystem = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
+                var groupWritableSystemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp, "linux-x64-gui.deb"), out var groupWritableSystem);
                 Assert.IsFalse(groupWritableSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+                StringAssert.Contains("insecure write permissions", groupWritableSystemLog);
 
                 if (!ProcessInfo.IsPrivileged())
                 {
@@ -845,12 +919,6 @@ namespace Duplicati.UnitTest
                     Assert.AreEqual(1, groupWritablePortable.Count);
                     Assert.IsTrue(groupWritablePortable[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
                 }
-
-                // Group-writable package_type_id.txt is rejected for system packages
-                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-                File.SetUnixFileMode(markerPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite);
-                var groupWritableMarker = TrustedKeys.Load(log, tmp, "win-x64-gui.msi");
-                Assert.IsFalse(groupWritableMarker.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
             }
         }
 
