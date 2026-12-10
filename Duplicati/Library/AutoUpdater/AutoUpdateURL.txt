@@ -1,1 +1,1 @@
-http://updates.duplicati.com/debug/latest-v2.manifest;http://alt.updates.duplicati.com/debug/latest-v2.manifest
+https://updates.duplicati.com/debug/latest-v2.manifest;https://alt.updates.duplicati.com/debug/latest-v2.manifest
