@@ -817,6 +817,8 @@ namespace Duplicati.UnitTest
             var hasFailed = false;
             var secondUploadStarted = false;
             var secondUploadCompleted = false;
+            // Not disposed: an upload still running after the test may set it
+            var secondUploadDone = new ManualResetEventSlim(false);
 
             // Fail the compact after the first dblock put is completed
             var uploads = new List<string>();
@@ -832,15 +834,19 @@ namespace Duplicati.UnitTest
                     // We only fail one upload, but there are no retries
                     hasFailed = true;
 
-                    // Make sure we can start a second upload
-                    Thread.Sleep(1000);
+                    // Hold the failing upload until a second upload has finished.
+                    // A slow machine can take more than a second to make the next volume.
+                    secondUploadDone.Wait(TimeSpan.FromSeconds(60));
                     return true;
                 }
 
                 if (action == DeterministicErrorBackend.BackendAction.PutBefore)
                     secondUploadStarted = true;
                 if (action == DeterministicErrorBackend.BackendAction.PutAfter)
+                {
                     secondUploadCompleted = true;
+                    secondUploadDone.Set();
+                }
 
                 return false;
             };
