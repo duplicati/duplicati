@@ -23,6 +23,7 @@
 
 using System;
 using System.IO;
+using System.Runtime.Versioning;
 using System.Threading;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
@@ -39,6 +40,7 @@ public class OpenUrlWithSecretTests
     [Test]
     [Category("Authentication")]
     [Platform("Linux,MacOsX")]
+    [UnsupportedOSPlatform("windows")]
     public void SecretIsNotPassedAsArgument()
     {
         const string secret = "secret-value-1234";

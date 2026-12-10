@@ -22,6 +22,7 @@
 #nullable enable
 
 using System;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
@@ -35,6 +36,8 @@ namespace Duplicati.Server
     /// reports it, so scheduled backups can wait for a connection that is not (#1705):
     /// a metered connection on Windows, a metered connection in NetworkManager on Linux, and an
     /// expensive connection (cellular, Personal Hotspot) or one in Low Data Mode on macOS.
+    /// It also tells whether the computer has no network connection at all, so scheduled backups
+    /// can wait for one (#5553).
     /// </summary>
     public static class MeteredConnection
     {
@@ -69,7 +72,45 @@ namespace Duplicati.Server
         }
 
         /// <summary>
-        /// Reads the connection cost with <c>GetNetworkConnectivityHint</c>
+        /// Returns whether the computer has no network connection. A connection that only reaches the
+        /// local network counts as a connection, as the destination can be on that network.
+        /// </summary>
+        /// <returns>True if there is no connection, false if there is one, or null if that is not known</returns>
+        public static bool? IsOffline()
+        {
+            try
+            {
+                bool? offline = null;
+                if (OperatingSystem.IsWindows())
+                    offline = Windows.IsOffline();
+                else if (OperatingSystem.IsLinux())
+                    offline = Linux.IsOffline();
+                else if (OperatingSystem.IsMacOS())
+                    offline = MacOS.IsOffline();
+
+                if (offline.HasValue)
+                    return offline;
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteVerboseMessage(LOGTAG, "OfflineCheckFailed", ex, "Failed to find out whether the computer is connected to a network: {0}", ex.Message);
+            }
+
+            // Without an answer from the operating system, a computer with no network interface
+            // that is up, other than loopback and tunnel interfaces, is offline
+            try
+            {
+                return !NetworkInterface.GetIsNetworkAvailable();
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteVerboseMessage(LOGTAG, "NetworkInterfaceCheckFailed", ex, "Failed to read the network interfaces: {0}", ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Reads the connection cost and level with <c>GetNetworkConnectivityHint</c>
         /// </summary>
         internal static class Windows
         {
@@ -85,12 +126,25 @@ namespace Duplicati.Server
             }
 
             /// <summary>
+            /// The level of the connection, as in <c>NL_NETWORK_CONNECTIVITY_LEVEL_HINT</c>
+            /// </summary>
+            internal enum LevelHint
+            {
+                Unknown = 0,
+                None = 1,
+                LocalAccess = 2,
+                InternetAccess = 3,
+                ConstrainedInternetAccess = 4,
+                Hidden = 5
+            }
+
+            /// <summary>
             /// The <c>NL_NETWORK_CONNECTIVITY_HINT</c> structure
             /// </summary>
             [StructLayout(LayoutKind.Sequential)]
             internal struct ConnectivityHint
             {
-                public int ConnectivityLevel;
+                public LevelHint ConnectivityLevel;
                 public CostHint ConnectivityCost;
                 [MarshalAs(UnmanagedType.U1)] public bool ApproachingDataLimit;
                 [MarshalAs(UnmanagedType.U1)] public bool OverDataLimit;
@@ -119,6 +173,37 @@ namespace Duplicati.Server
             }
 
             /// <summary>
+            /// Returns whether the computer has no network connection
+            /// </summary>
+            /// <returns>True if there is no connection, false if there is one, or null if Windows does not tell</returns>
+            [SupportedOSPlatform("windows")]
+            public static bool? IsOffline()
+            {
+                try
+                {
+                    return GetNetworkConnectivityHint(out var hint) == 0 ? IsOffline(hint) : null;
+                }
+                catch (EntryPointNotFoundException)
+                {
+                    // Windows before version 2004 does not have the function
+                    return null;
+                }
+            }
+
+            /// <summary>
+            /// Returns whether a connectivity hint is for a computer with no network connection
+            /// </summary>
+            /// <param name="hint">The hint</param>
+            /// <returns>True if there is no connection, false if there is one, or null if the level is not known</returns>
+            internal static bool? IsOffline(ConnectivityHint hint)
+                => hint.ConnectivityLevel switch
+                {
+                    LevelHint.None => true,
+                    LevelHint.LocalAccess or LevelHint.InternetAccess or LevelHint.ConstrainedInternetAccess => false,
+                    _ => null
+                };
+
+            /// <summary>
             /// Returns whether a connectivity hint is for a metered connection. A connection with a fixed or
             /// variable cost is metered, as is one that roams or is over its data limit.
             /// </summary>
@@ -139,7 +224,7 @@ namespace Duplicati.Server
         }
 
         /// <summary>
-        /// Reads the <c>Metered</c> property of NetworkManager on the system bus
+        /// Reads the <c>Metered</c> and <c>State</c> properties of NetworkManager on the system bus
         /// </summary>
         internal static class Linux
         {
@@ -149,6 +234,23 @@ namespace Duplicati.Server
             /// <returns>True if it is metered, false if not, or null if NetworkManager does not tell or is not running</returns>
             [SupportedOSPlatform("linux")]
             public static bool? IsMetered()
+                => ReadProperty("Metered") is uint value ? FromNetworkManager(value) : null;
+
+            /// <summary>
+            /// Returns whether the computer has no network connection
+            /// </summary>
+            /// <returns>True if there is no connection, false if there is one, or null if NetworkManager does not tell or is not running</returns>
+            [SupportedOSPlatform("linux")]
+            public static bool? IsOffline()
+                => ReadProperty("State") is uint value ? IsOfflineState(value) : null;
+
+            /// <summary>
+            /// Reads a property of NetworkManager that holds a number
+            /// </summary>
+            /// <param name="name">The name of the property</param>
+            /// <returns>The value, or null if NetworkManager did not answer in time</returns>
+            [SupportedOSPlatform("linux")]
+            private static uint? ReadProperty(string name)
             {
                 var connection = DBusConnection.System;
                 var call = connection.CallMethodAsync(
@@ -162,7 +264,7 @@ namespace Duplicati.Server
                     return null;
                 }
 
-                return FromNetworkManager(call.Result);
+                return call.Result;
 
                 MessageBuffer CreateGetMessage()
                 {
@@ -174,7 +276,7 @@ namespace Duplicati.Server
                         signature: "ss",
                         member: "Get");
                     writer.WriteString("org.freedesktop.NetworkManager");
-                    writer.WriteString("Metered");
+                    writer.WriteString(name);
                     return writer.CreateMessage();
                 }
             }
@@ -189,6 +291,22 @@ namespace Duplicati.Server
                 {
                     1 or 3 => true,
                     2 or 4 => false,
+                    _ => null
+                };
+
+            /// <summary>
+            /// Maps an <c>NMState</c> value. A computer that is asleep, disconnected, disconnecting or
+            /// still connecting has no connection; one connected to the local network, a site or the
+            /// internet has one.
+            /// </summary>
+            /// <param name="value">The value: 0 unknown, 10 asleep, 20 disconnected, 30 disconnecting, 40 connecting,
+            /// 50 connected to the local network, 60 connected to a site, 70 connected to the internet</param>
+            /// <returns>True if there is no connection, false if there is one, or null if it is not known</returns>
+            internal static bool? IsOfflineState(uint value)
+                => value switch
+                {
+                    10 or 20 or 30 or 40 => true,
+                    50 or 60 or 70 => false,
                     _ => null
                 };
         }
@@ -250,6 +368,9 @@ namespace Duplicati.Server
             [return: MarshalAs(UnmanagedType.U1)]
             private static extern bool nw_path_is_constrained(IntPtr path);
 
+            [DllImport(NetworkFramework)]
+            private static extern int nw_path_get_status(IntPtr path);
+
             [DllImport(LibSystem)]
             private static extern IntPtr dispatch_queue_create(string label, IntPtr attributes);
 
@@ -263,6 +384,7 @@ namespace Duplicati.Server
             private static readonly ManualResetEventSlim FirstUpdate = new(false);
             private static volatile bool _started;
             private static volatile bool _metered;
+            private static volatile int _status;
 
             /// <summary>
             /// Returns whether the current path is expensive or constrained
@@ -273,6 +395,30 @@ namespace Duplicati.Server
                 Start();
                 return FirstUpdate.Wait(Timeout) ? _metered : null;
             }
+
+            /// <summary>
+            /// Returns whether the current path is not usable
+            /// </summary>
+            /// <returns>True if it is not, false if it is, or null if the monitor has not reported a path</returns>
+            public static bool? IsOffline()
+            {
+                Start();
+                return FirstUpdate.Wait(Timeout) ? IsOfflineStatus(_status) : null;
+            }
+
+            /// <summary>
+            /// Maps an <c>nw_path_status_t</c> value. A path that is satisfiable becomes usable when a
+            /// connection is made, such as with a VPN on demand, so it is not offline.
+            /// </summary>
+            /// <param name="status">The status: 0 invalid, 1 satisfied, 2 unsatisfied, 3 satisfiable</param>
+            /// <returns>True if the path is not usable, false if it is, or null if it is not known</returns>
+            internal static bool? IsOfflineStatus(int status)
+                => status switch
+                {
+                    2 => true,
+                    1 or 3 => false,
+                    _ => null
+                };
 
             /// <summary>
             /// Starts the monitor once; it runs for the life of the process and keeps the last path
@@ -313,6 +459,7 @@ namespace Duplicati.Server
             private static void OnUpdate(IntPtr block, IntPtr path)
             {
                 _metered = nw_path_is_expensive(path) || nw_path_is_constrained(path);
+                _status = nw_path_get_status(path);
                 FirstUpdate.Set();
             }
         }

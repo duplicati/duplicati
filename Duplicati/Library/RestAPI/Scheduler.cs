@@ -84,6 +84,12 @@ namespace Duplicati.Server
         public const string POSTPONE_ON_METERED_CONNECTION_OPTION = "postpone-on-metered-connection";
 
         /// <summary>
+        /// The server-only option that postpones a scheduled run while the computer has no network connection,
+        /// and runs it once the computer is connected again
+        /// </summary>
+        public const string POSTPONE_WHILE_OFFLINE_OPTION = "postpone-while-offline";
+
+        /// <summary>
         /// How often the destinations of the backups that run when they are connected are checked
         /// </summary>
         internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
@@ -101,6 +107,7 @@ namespace Duplicati.Server
             options.Remove(RUN_WHEN_DESTINATION_CONNECTED_OPTION);
             options.Remove(POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION);
             options.Remove(POSTPONE_ON_METERED_CONNECTION_OPTION);
+            options.Remove(POSTPONE_WHILE_OFFLINE_OPTION);
         }
 
         /// <summary>
@@ -173,6 +180,17 @@ namespace Duplicati.Server
         private readonly HashSet<string> m_postponedOnMetered = new HashSet<string>();
 
         /// <summary>
+        /// Tells whether the computer has no network connection, or null if that is not known
+        /// </summary>
+        private readonly Func<bool?> m_isOffline;
+
+        /// <summary>
+        /// The IDs of the backups whose scheduled run was postponed while the computer had no network connection,
+        /// and that run once it is connected again. Only used by the scheduler thread.
+        /// </summary>
+        private readonly HashSet<string> m_postponedWhileOffline = new HashSet<string>();
+
+        /// <summary>
         /// Tells whether the local folder of a backup can be reached, from its destination and options
         /// </summary>
         private readonly Func<string, IReadOnlyDictionary<string, string?>, bool> m_isDestinationAvailable;
@@ -208,9 +226,11 @@ namespace Duplicati.Server
         /// <param name="getPowerSource">Returns the current power source; defaults to <see cref="Library.Utility.Power.PowerSupply.GetSource"/></param>
         /// <param name="isDestinationAvailable">Tells whether a local destination can be reached; defaults to <see cref="DestinationAvailability.IsAvailable"/></param>
         /// <param name="isMeteredConnection">Tells whether the connection is metered; defaults to <see cref="MeteredConnection.IsMetered"/></param>
-        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null, Func<string, IReadOnlyDictionary<string, string?>, bool>? isDestinationAvailable = null, Func<bool?>? isMeteredConnection = null)
+        /// <param name="isOffline">Tells whether the computer has no network connection; defaults to <see cref="MeteredConnection.IsOffline"/></param>
+        public Scheduler(Connection connection, IQueueRunnerService queueRunnerService, Func<Library.Utility.Power.PowerSupply.Source>? getPowerSource = null, Func<string, IReadOnlyDictionary<string, string?>, bool>? isDestinationAvailable = null, Func<bool?>? isMeteredConnection = null, Func<bool?>? isOffline = null)
         {
             m_isMeteredConnection = isMeteredConnection ?? MeteredConnection.IsMetered;
+            m_isOffline = isOffline ?? MeteredConnection.IsOffline;
             m_dataConnection = connection;
             m_queueRunnerService = queueRunnerService;
             m_getPowerSource = getPowerSource ?? Library.Utility.Power.PowerSupply.GetSource;
@@ -543,16 +563,8 @@ namespace Duplicati.Server
                 return null;
             }
 
-            // A local folder does not use the connection, so it is not postponed
-            if (scheduledRun && Utility.ParseBoolOption(options, POSTPONE_ON_METERED_CONNECTION_OPTION)
-                && !DestinationAvailability.IsLocalFolder(entry.TargetURL) && m_isMeteredConnection() == true)
-            {
-                Library.Logging.Log.WriteInformationMessage(LOGTAG,
-                    "BackupPostponedOnMeteredConnection",
-                    "Postponing scheduled run of backup {0} until the connection is no longer metered.", entry.Name);
-                m_postponedOnMetered.Add(entry.ID);
+            if (scheduledRun && TryPostponeForConnection(entry, options))
                 return null;
-            }
 
             if (dueTime is DateTime due && Utility.ParseBoolOption(options, SKIP_MISSED_SCHEDULED_BACKUPS_OPTION) && due < DateTime.UtcNow - MissedRunTolerance)
             {
@@ -585,13 +597,14 @@ namespace Duplicati.Server
                 return null;
             }
 
-            // This run replaces a run that was skipped on battery power, postponed on a metered connection
-            // or postponed until the destination is connected
+            // This run replaces a run that was skipped on battery power, postponed on a metered connection,
+            // postponed while offline or postponed until the destination is connected
             if (scheduledRun)
             {
                 m_skippedOnBattery.Remove(entry.ID);
                 m_postponedUntilConnected.Remove(entry.ID);
                 m_postponedOnMetered.Remove(entry.ID);
+                m_postponedWhileOffline.Remove(entry.ID);
             }
 
             return Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, taskOptions);
@@ -682,18 +695,73 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Postpones a scheduled run while the computer is offline or the connection is metered,
+        /// if the backup has the option for it
+        /// </summary>
+        /// <param name="entry">The backup to run</param>
+        /// <param name="options">The options of the backup</param>
+        /// <returns>True if the run is postponed</returns>
+        private bool TryPostponeForConnection(IBackup entry, Dictionary<string, string?> options)
+        {
+            // A local folder does not use the connection, so it is not postponed
+            if (DestinationAvailability.IsLocalFolder(entry.TargetURL))
+                return false;
+
+            if (Utility.ParseBoolOption(options, POSTPONE_WHILE_OFFLINE_OPTION) && m_isOffline() == true)
+            {
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "BackupPostponedWhileOffline",
+                    "Postponing scheduled run of backup {0} until the computer is connected to a network.", entry.Name);
+                m_postponedWhileOffline.Add(entry.ID);
+                return true;
+            }
+
+            if (Utility.ParseBoolOption(options, POSTPONE_ON_METERED_CONNECTION_OPTION) && m_isMeteredConnection() == true)
+            {
+                Library.Logging.Log.WriteInformationMessage(LOGTAG,
+                    "BackupPostponedOnMeteredConnection",
+                    "Postponing scheduled run of backup {0} until the connection is no longer metered.", entry.Name);
+                m_postponedOnMetered.Add(entry.ID);
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Queues the backups whose scheduled run was postponed on a metered connection,
         /// once the connection is no longer metered
         /// </summary>
         private void QueueRunsPostponedOnMetered()
+            => QueueRunsPostponedForConnection(m_postponedOnMetered, m_isMeteredConnection, POSTPONE_ON_METERED_CONNECTION_OPTION,
+                "RunningBackupPostponedOnMeteredConnection", "Running scheduled backup {0} that was postponed on a metered connection.");
+
+        /// <summary>
+        /// Queues the backups whose scheduled run was postponed while the computer had no network connection,
+        /// once it is connected again
+        /// </summary>
+        private void QueueRunsPostponedWhileOffline()
+            => QueueRunsPostponedForConnection(m_postponedWhileOffline, m_isOffline, POSTPONE_WHILE_OFFLINE_OPTION,
+                "RunningBackupPostponedWhileOffline", "Running scheduled backup {0} that was postponed while the computer was offline.");
+
+        /// <summary>
+        /// Queues the backups whose scheduled run was postponed for the state of the connection,
+        /// once the connection is no longer in that state
+        /// </summary>
+        /// <param name="postponed">The IDs of the postponed backups</param>
+        /// <param name="isWaiting">Tells whether the connection is still in the state the runs wait for to end</param>
+        /// <param name="option">The option that postponed the runs</param>
+        /// <param name="logId">The log ID of the message for a run that is queued</param>
+        /// <param name="message">The message for a run that is queued, with the backup name as its argument</param>
+        private void QueueRunsPostponedForConnection(HashSet<string> postponed, Func<bool?> isWaiting, string option, string logId, string message)
         {
-            if (m_postponedOnMetered.Count == 0 || m_isMeteredConnection() == true)
+            if (postponed.Count == 0 || isWaiting() == true)
                 return;
 
             var queued = GetQueuedBackupIDs().ToHashSet();
-            foreach (var id in m_postponedOnMetered.ToArray())
+            foreach (var id in postponed.ToArray())
             {
-                m_postponedOnMetered.Remove(id);
+                postponed.Remove(id);
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
@@ -707,12 +775,15 @@ namespace Duplicati.Server
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
                 Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
-                if (!Utility.ParseBoolOption(options, POSTPONE_ON_METERED_CONNECTION_OPTION))
+                if (!Utility.ParseBoolOption(options, option))
                     continue;
 
-                Library.Logging.Log.WriteInformationMessage(LOGTAG,
-                    "RunningBackupPostponedOnMeteredConnection",
-                    "Running scheduled backup {0} that was postponed on a metered connection.", entry.Name);
+                // A backup with both options also waits for the other state of the connection to end,
+                // such as a connection that is metered when the computer comes back online
+                if (TryPostponeForConnection(entry, options))
+                    continue;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG, logId, message, entry.Name);
 
                 var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
                 job.OnStarting = () => OnStartingWorkAsync(job);
@@ -1069,6 +1140,7 @@ namespace Duplicati.Server
                 QueueRunsSkippedOnBattery();
                 QueueRunsPostponedUntilConnected();
                 QueueRunsPostponedOnMetered();
+                QueueRunsPostponedWhileOffline();
 
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
@@ -1103,7 +1175,7 @@ namespace Duplicati.Server
                 }
 
                 // Check the power source and the connection at least once a minute while a run is waiting for them
-                if (m_skippedOnBattery.Count > 0 || m_postponedOnMetered.Count > 0)
+                if (m_skippedOnBattery.Count > 0 || m_postponedOnMetered.Count > 0 || m_postponedWhileOffline.Count > 0)
                     waittime = Math.Min(waittime, 60 * 1000);
 
                 // Check the destinations of the postponed runs as often as the ones of the backups that run when connected

@@ -3743,6 +3743,60 @@ namespace Duplicati.Library.Main.Database.Local
         private static readonly char[] _windowsPathSeparators = ['\\', '/'];
 
         /// <summary>
+        /// What flushing the write-ahead log of a database found and did
+        /// </summary>
+        /// <param name="Complete">False when another connection kept the log from being emptied</param>
+        /// <param name="LogBytesBefore">The size of the log file before the flush</param>
+        /// <param name="LogBytesAfter">The size of the log file after the flush</param>
+        public sealed record WriteAheadLogFlush(bool Complete, long LogBytesBefore, long LogBytesAfter);
+
+        /// <summary>
+        /// What SQLite adds to the path of a database for its write-ahead log
+        /// </summary>
+        private const string WriteAheadLogSuffix = "-wal";
+
+        /// <summary>
+        /// The size of the write-ahead log of the database, which is zero when there is none
+        /// </summary>
+        private static long WriteAheadLogSize(string dbpath)
+        {
+            var log = new FileInfo(dbpath + WriteAheadLogSuffix);
+            return log.Exists ? log.Length : 0;
+        }
+
+        /// <summary>
+        /// Moves the changes that are in the write-ahead log of the database into the database file, and
+        /// empties the log. The log is as large as the largest transaction written since it was last emptied,
+        /// and it keeps that size for as long as a connection is open, so after an operation that writes much
+        /// of the database, such as a recreate, it can take as much disk space as the database itself.
+        /// </summary>
+        /// <param name="dbpath">The path to the database</param>
+        /// <param name="token">A cancellation token to cancel the operation</param>
+        /// <returns>What the flush found and did</returns>
+        public static async Task<WriteAheadLogFlush> FlushWriteAheadLogAsync(string dbpath, CancellationToken token)
+        {
+            // The size is taken from the file: SQLite reports an emptied log as no pages at all
+            var before = WriteAheadLogSize(dbpath);
+
+            // A connection of its own, as the log is not emptied from inside a transaction
+            await using var connection = await SQLiteHelper.SQLiteLoader.LoadConnectionAsync(dbpath).ConfigureAwait(false);
+            var complete = true;
+            try
+            {
+                await using var cmd = connection.CreateCommand();
+                await foreach (var rd in cmd.ExecuteReaderEnumerableAsync("PRAGMA wal_checkpoint(TRUNCATE)", token).ConfigureAwait(false))
+                    complete = rd.ConvertValueToInt64(0) == 0;
+
+                // Measured while this connection is open: closing the last connection removes the log
+                return new WriteAheadLogFlush(complete, before, WriteAheadLogSize(dbpath));
+            }
+            finally
+            {
+                await connection.CloseAsync().ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
         /// Helper method that splits a path on the last path separator.
         /// </summary>
         /// <param name="path">The path to split.</param>

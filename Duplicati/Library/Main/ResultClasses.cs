@@ -1173,12 +1173,50 @@ namespace Duplicati.Library.Main
         }
     }
 
+    internal sealed record FileExtensionSummary(string Extension, long FileCount, long FileSize) : IFileExtensionSummary;
+
     internal class TestFilterResults : BasicResults, ITestFilterResults
     {
+        private readonly Dictionary<string, (long Count, long Size)> m_extensions = new(StringComparer.Ordinal);
+
         public long FileCount { get; set; }
         public long FileSize { get; set; }
         public override OperationMode MainOperation { get { return OperationMode.TestFilters; } }
 
+        public IEnumerable<IFileExtensionSummary> FileExtensions
+            => m_extensions
+                .Select(x => new FileExtensionSummary(x.Key, x.Value.Count, x.Value.Size))
+                .OrderByDescending(x => x.FileSize)
+                .ThenByDescending(x => x.FileCount)
+                .ThenBy(x => x.Extension, StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>
+        /// Adds a counted file to the total of its extension
+        /// </summary>
+        /// <param name="path">The path of the file</param>
+        /// <param name="size">The size of the file, or a negative number if it could not be read</param>
+        public void AddFileExtension(string path, long size)
+        {
+            var extension = GetExtension(path);
+            m_extensions.TryGetValue(extension, out var total);
+            m_extensions[extension] = (total.Count + 1, total.Size + Math.Max(0, size));
+        }
+
+        /// <summary>
+        /// Gets the extension of a file in lower case, with the dot. A name that only starts with a dot,
+        /// such as .bashrc, has no extension.
+        /// </summary>
+        /// <param name="path">The path of the file</param>
+        /// <returns>The extension, or an empty string</returns>
+        internal static string GetExtension(string path)
+        {
+            var name = System.IO.Path.GetFileName(path);
+            var dot = name.LastIndexOf('.');
+            return dot <= 0 || dot == name.Length - 1
+                ? string.Empty
+                : name.Substring(dot).ToLowerInvariant();
+        }
     }
 
     internal class SystemInfoResults : BasicResults, ISystemInfoResults
