@@ -29,6 +29,7 @@ using System.Threading.Tasks;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
 using Duplicati.WebserverCore.Exceptions;
+using Duplicati.WebserverCore.Mcp;
 using Duplicati.WebserverCore.Middlewares;
 using Duplicati.WebserverCore.Notifications;
 using Duplicati.WebserverCore.Services;
@@ -166,84 +167,109 @@ public class WebsocketNotificationAuthTests
     }
 
     [Test]
-    public void WebsocketNotificationGuardChecksHostnameOriginAndOptionalPreSharedKey()
+    public void RequestGuardChecksHostnameOriginCorsPolicyAndOptionalPreSharedKey()
     {
         var validator = new StubHostnameValidator("localhost");
-        var previousKey = PreSharedKeyFilter.PreSharedKey;
-        try
-        {
-            PreSharedKeyFilter.PreSharedKey = null;
 
-            // Non-browser client without Origin header is allowed on valid host
-            var ctxNoOrigin = new DefaultHttpContext();
-            ctxNoOrigin.Request.Host = new HostString("localhost", 8200);
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxNoOrigin, validator), Is.True);
+        // Non-browser client without Origin header is allowed on valid host
+        var ctxNoOrigin = new DefaultHttpContext();
+        ctxNoOrigin.Request.Host = new HostString("localhost", 8200);
+        Assert.That(McpServerSetup.GetRejection(ctxNoOrigin.Request, validator, null), Is.Null);
 
-            // Disallowed Host throws InvalidHostnameException
-            var ctxBadHost = new DefaultHttpContext();
-            ctxBadHost.Request.Host = new HostString("evil.example", 8200);
-            Assert.Throws<InvalidHostnameException>(() => WebsocketExtensions.IsRequestAllowed(ctxBadHost, validator));
+        // Disallowed or empty Host is rejected
+        var ctxBadHost = new DefaultHttpContext();
+        ctxBadHost.Request.Host = new HostString("evil.example", 8200);
+        Assert.That(McpServerSetup.GetRejection(ctxBadHost.Request, validator, null), Is.EqualTo("Invalid hostname"));
 
-            // Disallowed Origin is rejected with 403
-            var ctxBadOrigin = new DefaultHttpContext();
-            ctxBadOrigin.Request.Host = new HostString("localhost", 8200);
-            ctxBadOrigin.Request.Headers["Origin"] = "https://evil.example";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxBadOrigin, validator), Is.False);
-            Assert.That(ctxBadOrigin.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        var ctxEmptyHost = new DefaultHttpContext();
+        ctxEmptyHost.Request.Host = new HostString("");
+        Assert.That(McpServerSetup.GetRejection(ctxEmptyHost.Request, validator, null), Is.EqualTo("Invalid hostname"));
 
-            // Allowed Origin passes
-            var ctxGoodOrigin = new DefaultHttpContext();
-            ctxGoodOrigin.Request.Host = new HostString("localhost", 8200);
-            ctxGoodOrigin.Request.Headers["Origin"] = "http://localhost:8200";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxGoodOrigin, validator), Is.True);
+        // Disallowed Origin is rejected
+        var ctxBadOrigin = new DefaultHttpContext();
+        ctxBadOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxBadOrigin.Request.Headers["Origin"] = "https://evil.example";
+        Assert.That(McpServerSetup.GetRejection(ctxBadOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
 
-            // Empty Origin, "null" Origin, and multiple Origin headers containing an evil origin must all return 403
-            var ctxEmptyOrigin = new DefaultHttpContext();
-            ctxEmptyOrigin.Request.Host = new HostString("localhost", 8200);
-            ctxEmptyOrigin.Request.Headers["Origin"] = "";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxEmptyOrigin, validator), Is.False);
-            Assert.That(ctxEmptyOrigin.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        // Allowed Origin passes
+        var ctxGoodOrigin = new DefaultHttpContext();
+        ctxGoodOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxGoodOrigin.Request.Headers["Origin"] = "http://localhost:8200";
+        Assert.That(McpServerSetup.GetRejection(ctxGoodOrigin.Request, validator, null), Is.Null);
 
-            var ctxNullOrigin = new DefaultHttpContext();
-            ctxNullOrigin.Request.Host = new HostString("localhost", 8200);
-            ctxNullOrigin.Request.Headers["Origin"] = "null";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxNullOrigin, validator), Is.False);
-            Assert.That(ctxNullOrigin.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        // Non-HTTP(S) schemes must be rejected even when their host is allowed
+        var ctxFileLocalhostOrigin = new DefaultHttpContext();
+        ctxFileLocalhostOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxFileLocalhostOrigin.Request.Headers["Origin"] = "file://localhost/etc/passwd";
+        Assert.That(McpServerSetup.GetRejection(ctxFileLocalhostOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
 
-            var ctxMultiOrigin = new DefaultHttpContext();
-            ctxMultiOrigin.Request.Host = new HostString("localhost", 8200);
-            ctxMultiOrigin.Request.Headers["Origin"] = new StringValues(["http://localhost:8200", "https://evil.example"]);
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxMultiOrigin, validator), Is.False);
-            Assert.That(ctxMultiOrigin.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        // Empty, whitespace, "null", file://, and multiple Origin headers containing an evil origin must all be rejected
+        var ctxEmptyOrigin = new DefaultHttpContext();
+        ctxEmptyOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxEmptyOrigin.Request.Headers["Origin"] = "";
+        Assert.That(McpServerSetup.GetRejection(ctxEmptyOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
 
-            // Configured CORS origin (--webservice-cors-origins) is allowed even when its host is not in allowed hostnames
-            var corsPolicy = new CorsPolicyBuilder().WithOrigins("https://ui.example.com").Build();
-            var ctxCorsAllowed = new DefaultHttpContext();
-            ctxCorsAllowed.Request.Host = new HostString("localhost", 8200);
-            ctxCorsAllowed.Request.Headers["Origin"] = "https://ui.example.com";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxCorsAllowed, validator, corsPolicy), Is.True);
+        var ctxWhitespaceOrigin = new DefaultHttpContext();
+        ctxWhitespaceOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxWhitespaceOrigin.Request.Headers["Origin"] = "   ";
+        Assert.That(McpServerSetup.GetRejection(ctxWhitespaceOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
 
-            var ctxCorsDenied = new DefaultHttpContext();
-            ctxCorsDenied.Request.Host = new HostString("localhost", 8200);
-            ctxCorsDenied.Request.Headers["Origin"] = "https://other.example.com";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxCorsDenied, validator, corsPolicy), Is.False);
-            Assert.That(ctxCorsDenied.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        // Wildcard CORS (--webservice-cors-origins=*) and AllowAnyOrigin() accept HTTP(S) origins,
+        // while still rejecting "null" and non-HTTP(S) origins
+        var allowAnyCorsPolicy = new CorsPolicyBuilder().AllowAnyOrigin().Build();
+        var wildcardCorsPolicy = new CorsPolicyBuilder().WithOrigins("*").Build();
 
-            // When PreSharedKey is configured (Agent mode), missing/wrong key returns 403
-            PreSharedKeyFilter.PreSharedKey = "secret-psk";
-            var ctxMissingPsk = new DefaultHttpContext();
-            ctxMissingPsk.Request.Host = new HostString("localhost", 8200);
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxMissingPsk, validator), Is.False);
-            Assert.That(ctxMissingPsk.Response.StatusCode, Is.EqualTo(StatusCodes.Status403Forbidden));
+        var ctxAnyOrigin = new DefaultHttpContext();
+        ctxAnyOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxAnyOrigin.Request.Headers["Origin"] = "https://any.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxAnyOrigin.Request, validator, null, allowAnyCorsPolicy), Is.Null);
+        Assert.That(McpServerSetup.GetRejection(ctxAnyOrigin.Request, validator, null, wildcardCorsPolicy), Is.Null);
 
-            var ctxValidPsk = new DefaultHttpContext();
-            ctxValidPsk.Request.Host = new HostString("localhost", 8200);
-            ctxValidPsk.Request.Headers[PreSharedKeyFilter.HeaderName] = "secret-psk";
-            Assert.That(WebsocketExtensions.IsRequestAllowed(ctxValidPsk, validator), Is.True);
-        }
-        finally
-        {
-            PreSharedKeyFilter.PreSharedKey = previousKey;
-        }
+        var ctxNullOrigin = new DefaultHttpContext();
+        ctxNullOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxNullOrigin.Request.Headers["Origin"] = "null";
+        Assert.That(McpServerSetup.GetRejection(ctxNullOrigin.Request, validator, null, allowAnyCorsPolicy), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxNullOrigin.Request, validator, null, wildcardCorsPolicy), Is.EqualTo("Invalid origin"));
+
+        var ctxFileOrigin = new DefaultHttpContext();
+        ctxFileOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxFileOrigin.Request.Headers["Origin"] = "file:///etc/passwd";
+        Assert.That(McpServerSetup.GetRejection(ctxFileOrigin.Request, validator, null, allowAnyCorsPolicy), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxFileOrigin.Request, validator, null, wildcardCorsPolicy), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxFileLocalhostOrigin.Request, validator, null, allowAnyCorsPolicy), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxFileLocalhostOrigin.Request, validator, null, wildcardCorsPolicy), Is.EqualTo("Invalid origin"));
+
+        var ctxMultiOrigin = new DefaultHttpContext();
+        ctxMultiOrigin.Request.Host = new HostString("localhost", 8200);
+        ctxMultiOrigin.Request.Headers["Origin"] = new StringValues(["http://localhost:8200", "https://evil.example"]);
+        Assert.That(McpServerSetup.GetRejection(ctxMultiOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+
+        // Configured CORS origin (--webservice-cors-origins) is allowed even when its host is not in allowed hostnames
+        var corsPolicy = new CorsPolicyBuilder().WithOrigins("https://ui.example.com").Build();
+        var ctxCorsAllowed = new DefaultHttpContext();
+        ctxCorsAllowed.Request.Host = new HostString("localhost", 8200);
+        ctxCorsAllowed.Request.Headers["Origin"] = "https://ui.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxCorsAllowed.Request, validator, null, corsPolicy), Is.Null);
+        Assert.That(McpServerSetup.GetRejection(ctxCorsAllowed.Request, validator, null), Is.EqualTo("Invalid origin"));
+
+        var ctxCorsDenied = new DefaultHttpContext();
+        ctxCorsDenied.Request.Host = new HostString("localhost", 8200);
+        ctxCorsDenied.Request.Headers["Origin"] = "https://other.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxCorsDenied.Request, validator, null, corsPolicy), Is.EqualTo("Invalid origin"));
+
+        // When PreSharedKey is configured (Agent mode), missing/wrong key is rejected
+        var ctxMissingPsk = new DefaultHttpContext();
+        ctxMissingPsk.Request.Host = new HostString("localhost", 8200);
+        Assert.That(McpServerSetup.GetRejection(ctxMissingPsk.Request, validator, "secret-psk"), Is.EqualTo("Invalid PreSharedKey"));
+
+        var ctxWrongPsk = new DefaultHttpContext();
+        ctxWrongPsk.Request.Host = new HostString("localhost", 8200);
+        ctxWrongPsk.Request.Headers[PreSharedKeyFilter.HeaderName] = "wrong-psk";
+        Assert.That(McpServerSetup.GetRejection(ctxWrongPsk.Request, validator, "secret-psk"), Is.EqualTo("Invalid PreSharedKey"));
+
+        var ctxValidPsk = new DefaultHttpContext();
+        ctxValidPsk.Request.Host = new HostString("localhost", 8200);
+        ctxValidPsk.Request.Headers[PreSharedKeyFilter.HeaderName] = "secret-psk";
+        Assert.That(McpServerSetup.GetRejection(ctxValidPsk.Request, validator, "secret-psk"), Is.Null);
     }
 }

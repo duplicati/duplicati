@@ -26,6 +26,7 @@ using Duplicati.WebserverCore.Middlewares;
 using Duplicati.WebserverCore.Services;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Cors.Infrastructure;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -198,16 +199,27 @@ public static class McpServerSetup
     /// <param name="request">The request</param>
     /// <param name="hostnameValidator">The validator of host names</param>
     /// <param name="preSharedKey">The pre-shared key that requests must carry, or <c>null</c> if none is configured</param>
+    /// <param name="corsPolicy">An optional CORS policy whose allowed origins are also accepted</param>
     /// <returns>The reason the request is rejected, or <c>null</c> if it is acceptable</returns>
-    public static string? GetRejection(HttpRequest request, IHostnameValidator hostnameValidator, string? preSharedKey)
+    public static string? GetRejection(HttpRequest request, IHostnameValidator hostnameValidator, string? preSharedKey, CorsPolicy? corsPolicy = null)
     {
         if (!hostnameValidator.IsValidHostname(request.Host.Host))
             return "Invalid hostname";
 
         // A browser adds the origin of the page making the request; other clients send none
         foreach (var origin in request.Headers.Origin)
-            if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri) || !hostnameValidator.IsValidHostname(originUri.Host))
+        {
+            if (string.IsNullOrWhiteSpace(origin)
+                || !Uri.TryCreate(origin, UriKind.Absolute, out var originUri)
+                || string.IsNullOrEmpty(originUri.Host))
                 return "Invalid origin";
+
+            var isHttpOrigin = originUri.Scheme == Uri.UriSchemeHttp || originUri.Scheme == Uri.UriSchemeHttps;
+            var isAllowedByHost = isHttpOrigin && hostnameValidator.IsValidHostname(originUri.Host);
+            var isAllowedByCors = corsPolicy != null && ((isHttpOrigin && corsPolicy.AllowAnyOrigin) || corsPolicy.IsOriginAllowed(origin));
+            if (!isAllowedByHost && !isAllowedByCors)
+                return "Invalid origin";
+        }
 
         if (!string.IsNullOrEmpty(preSharedKey) && !PreSharedKeyFilter.HasValidPreSharedKey(request, preSharedKey))
             return "Invalid PreSharedKey";
