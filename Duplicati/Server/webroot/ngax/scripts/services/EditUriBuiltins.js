@@ -189,14 +189,28 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     };
 
     EditUriBackendConfig.loaders['oauth-base'] = function (scope) {
-        scope.oauth_create_token = Math.random().toString(36).substr(2) + Math.random().toString(36).substr(2);
         scope.oauth_service_link = 'https://duplicati-oauth-handler.appspot.com/';
-        scope.oauth_start_link = scope.oauth_service_link + '?type=' + scope.Backend.Key + '&token=' + scope.oauth_create_token;
+        scope.oauth_start_link = scope.oauth_service_link + '?type=' + scope.Backend.Key;
 
         scope.oauth_service_link_v2 = 'https://oauth-service.duplicati.com/';
-        scope.oauth_start_link_v2 = scope.oauth_service_link_v2 + '?type=' + scope.Backend.Key + '&token=' + scope.oauth_create_token;
+        scope.oauth_start_link_v2 = scope.oauth_service_link_v2 + '?type=' + scope.Backend.Key;
 
         scope.oauth_in_progress = false;
+
+        // Gets the OAuth server url as the browser reads it, or null if it is not an http or https url.
+        // The url comes from the server settings or the backup, and is opened in a window,
+        // where a url such as "javascript:..." would run as script in this page.
+        // The browser ignores some characters when it reads a url, so the url is parsed and not matched as text.
+        function parseOAuthServerUrl(url) {
+            try {
+                var parsed = new URL(url);
+                if (parsed.protocol === 'https:' || parsed.protocol === 'http:')
+                    return parsed.href;
+            } catch (e) {
+            }
+
+            return null;
+        }
         
         // Handle a global override for OAuth or a local from advanced options
         // This is needed to start the token creation on the non-default OAuth server
@@ -207,14 +221,18 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
                 if (oauthurl.endsWith("/refresh"))
                     oauthurl = oauthurl.substr(0, oauthurl.length - 7);
                 if (!oauthurl.endsWith("/")) oauthurl += "/";
-                scope.oauth_global_server = oauthurl;
+
+                // A url that cannot be used is ignored, so the built-in server is used
+                oauthurl = parseOAuthServerUrl(oauthurl);
+                if (oauthurl != null)
+                    scope.oauth_global_server = oauthurl;
             }
             
             if (oauthurl != null && oauthurl != '') {
                 if (!oauthurl.endsWith("/")) 
                     oauthurl += "/";
                 scope.oauth_service_link = oauthurl;
-                scope.oauth_start_link = scope.oauth_service_link + '?type=' + scope.Backend.Key + '&token=' + scope.oauth_create_token;
+                scope.oauth_start_link = scope.oauth_service_link + '?type=' + scope.Backend.Key;
             }
         }, AppUtils.connectionError);
 
@@ -226,9 +244,26 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
             scope.oauth_start_token_creation_any(scope.oauth_service_link_v2);
         }
 
+        // Gets the origin of a url, or null if the url is not valid
+        var getOrigin = function (url) {
+            try { return new URL(url, window.location.href).origin; }
+            catch (e) { return null; }
+        };
+
+        // Stops waiting for the AuthID from the login window
+        var oauthCleanup = null;
+        var cancelOAuth = function () {
+            if (oauthCleanup != null)
+                oauthCleanup();
+            oauthCleanup = null;
+            scope.oauth_in_progress = false;
+        };
+
+        scope.$on('$destroy', cancelOAuth);
+
         scope.oauth_start_token_creation_any = function (servicelink) {
 
-            scope.oauth_in_progress = true;
+            cancelOAuth();
 
             var w = 450;
             var h = 600;
@@ -245,40 +280,62 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
             if (!servicelink.endsWith("/")) 
                 servicelink += "/";
 
-            scope.oauth_start_link = servicelink + '?type=' + scope.Backend.Key + '&token=' + scope.oauth_create_token
+            // Only the url as the browser reads it is opened, and only if it is an http or https url
+            var checkedlink = parseOAuthServerUrl(servicelink);
+            if (checkedlink == null) {
+                DialogService.dialog(
+                    gettextCatalog.getString('Invalid OAuth server'),
+                    gettextCatalog.getString('The OAuth server url {{server}} is not an http or https url, and is not opened. Check the --oauth-url option on the backup and in the default options on the settings page.', { server: servicelink })
+                );
+                return false;
+            }
+            servicelink = checkedlink;
 
-            var countDown = 100;
-            var ft = scope.oauth_create_token;
+            // The login page sends the AuthID back to this origin, which is not always in the Referer header
+            scope.oauth_start_link = servicelink + '?type=' + scope.Backend.Key + '&origin=' + encodeURIComponent(window.location.origin);
+
+            var serverOrigin = getOrigin(servicelink);
             var left = (screen.width / 2) - (w / 2);
             var top = (screen.height / 2) - (h / 2);
             var wnd = window.open(scope.oauth_start_link, '_blank', 'height=' + h + ',width=' + w + ',menubar=0,status=0,titlebar=0,toolbar=0,left=' + left + ',top=' + top)
 
-            var recheck = function () {
-                countDown--;
-                if (countDown > 0 && ft == scope.oauth_create_token) {
-                    // The service link is the default OAuth server or one set with --oauth-url
-                    $http.jsonp($sce.trustAsResourceUrl(servicelink + 'fetch'), {params: {'token': ft}, jsonpCallbackParam: 'callback'}).then(
-                        function (response) {
-                            if (response.data.authid) {
-                                scope.AuthID = response.data.authid;
-                                scope.oauth_in_progress = false;
-                                wnd.close();
-                            } else {
-                                setTimeout(recheck, 3000);
-                            }
-                        },
-                        function (response) {
-                            setTimeout(recheck, 3000);
-                        }
-                    );
-                } else {
-                    scope.oauth_in_progress = false;
-                    if (wnd != null)
-                        wnd.close();
-                }
+            // If the window was blocked, the AuthID link opens the login page instead
+            if (wnd == null || serverOrigin == null || serverOrigin == 'null')
+                return false;
+
+            // The login window sends the AuthID as a message when the login completes.
+            // Only a message from the login window, sent by the OAuth server, is accepted,
+            // and it is only used as text for the AuthID field.
+            var onMessage = function (event) {
+                if (event.source !== wnd || event.origin !== serverOrigin || typeof event.data !== 'string')
+                    return;
+
+                var authid = event.data.indexOf('authid:') == 0 ? event.data.substr('authid:'.length) : '';
+
+                scope.$apply(function () {
+                    if (authid.trim() != '')
+                        scope.AuthID = authid;
+                    cancelOAuth();
+                });
             };
 
-            setTimeout(recheck, 6000);
+            // Stop waiting if the login window is closed before it has sent the AuthID
+            var closeCheck = setInterval(function () {
+                if (!wnd.closed)
+                    return;
+
+                scope.$apply(cancelOAuth);
+            }, 500);
+
+            oauthCleanup = function () {
+                clearInterval(closeCheck);
+                window.removeEventListener('message', onMessage);
+                if (!wnd.closed)
+                    wnd.close();
+            };
+
+            window.addEventListener('message', onMessage);
+            scope.oauth_in_progress = true;
 
             return false;
         };

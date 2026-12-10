@@ -80,6 +80,21 @@ public class KeepRemoteConnection : IDisposable
     private static readonly TimeSpan CertificateRefreshInterval = TimeSpan.FromDays(7);
 
     /// <summary>
+    /// The number of handled commands that are remembered, to refuse a command that is sent again
+    /// </summary>
+    private const int SeenCommandCapacity = 10000;
+
+    /// <summary>
+    /// The status code of the response to a command that has already been handled
+    /// </summary>
+    private const int ReplayedStatusCode = 409;
+
+    /// <summary>
+    /// The commands that have been handled on this connection, also across reconnects
+    /// </summary>
+    private readonly SeenMessageTracker _seenCommands = new(SeenCommandCapacity);
+
+    /// <summary>
     /// The client key to use for signing messages
     /// </summary>
     private static readonly RSA ClientKey = RSA.Create(2048);
@@ -572,6 +587,18 @@ public class KeepRemoteConnection : IDisposable
             return;
         }
 
+        // A command that has been handled is not handled again, so a recorded command cannot be replayed.
+        // The response is encrypted to the reply key from the command, which only the sender of the original can read.
+        if (!_seenCommands.TryAdd(envelope.MessageId))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing command {0} from {1}: the command has already been handled", envelope.MessageId, envelope.From);
+            SendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, new CommandResponseMessage(
+                ReplayedStatusCode,
+                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("The command has already been handled")),
+                new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } }), replyKey)));
+            return;
+        }
+
         await _onMessage(new CommandMessage(
             request,
             response => SendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, response, replyKey)))
@@ -796,6 +823,13 @@ public class KeepRemoteConnection : IDisposable
     /// <returns>An awaitable task</returns>
     private async Task RefreshCertificatesAsync(CancellationToken cancelToken)
     {
+        // The keys from this url replace the keys the server is validated with
+        if (!RemoteEndpointValidator.IsSecure(_certificateUrl))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "CertificateRefreshInsecure", null, "The server certificates are not refreshed, as the certificate url is not an https url");
+            return;
+        }
+
         using var client = HttpClientHelper.CreateClient(); // We won't set infiniteTimeout and keep the default 100s timeout
         var response = await client.GetAsync(_certificateUrl, cancelToken);
         if (!response.IsSuccessStatusCode)
