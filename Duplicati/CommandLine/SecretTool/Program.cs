@@ -59,7 +59,7 @@ public static class Program
 
         var setSecretUrlArg = new Argument<string>("secret-url") { Description = "The connection string to the secret provider" };
         var setKeyArg = new Argument<string>("key") { Description = "The secret key to store" };
-        var setValueArg = new Argument<string?>("value") { Description = "The secret value to store", DefaultValueFactory = _ => null, Arity = ArgumentArity.ZeroOrOne };
+        var setValueArg = new Argument<string?>("value") { Description = "The secret value to store. A value given here is visible to other programs as part of the command line. If no value is given, the first line of the input is used when the input is piped, and otherwise the value is asked for.", DefaultValueFactory = _ => null, Arity = ArgumentArity.ZeroOrOne };
         var setcmd = new Command("set", "Stores a secret value in the configured provider")
         {
             setSecretUrlArg,
@@ -68,11 +68,14 @@ public static class Program
         };
 
         var overwriteOption = new Option<bool>("--overwrite") { Description = "Overwrite the secret if it already exists" };
+        var valueFromEnvOption = new Option<string?>("--value-from-env") { Description = "The name of the environment variable that holds the secret value to store", DefaultValueFactory = _ => null };
         setcmd.Options.Add(overwriteOption);
+        setcmd.Options.Add(valueFromEnvOption);
         setcmd.SetAction((parseResult, ct) => SetSecret(
             parseResult.GetValue(setSecretUrlArg)!,
             parseResult.GetValue(setKeyArg)!,
             parseResult.GetValue(setValueArg),
+            parseResult.GetValue(valueFromEnvOption),
             parseResult.GetValue(overwriteOption)));
 
         var cmd = new RootCommand("Duplicati Secret Tool")
@@ -200,9 +203,25 @@ public static class Program
     /// <param name="value">The value of the secret.</param>
     /// <param name="overwrite">Whether to overwrite an existing secret.</param>
     /// <returns>The exit code.</returns>
-    private static async Task<int> SetSecret(string secretUrl, string key, string? value, bool overwrite)
+    private static async Task<int> SetSecret(string secretUrl, string key, string? value, string? valueFromEnv, bool overwrite)
     {
-        if (string.IsNullOrWhiteSpace(value))
+        if (!string.IsNullOrWhiteSpace(valueFromEnv))
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+                throw new UserInformationException("Give the secret value either as an argument or with --value-from-env, not both", "SecretValueGivenTwice");
+
+            value = Environment.GetEnvironmentVariable(valueFromEnv);
+            if (string.IsNullOrWhiteSpace(value))
+                throw new UserInformationException($"The environment variable {valueFromEnv} is not set or is empty", "SecretEnvironmentVariableEmpty");
+        }
+        else if (string.IsNullOrWhiteSpace(value) && Console.IsInputRedirected)
+        {
+            // Piped input: the first line is the value, and there is nobody to ask for a confirmation
+            value = Console.In.ReadLine();
+            if (string.IsNullOrWhiteSpace(value))
+                throw new UserInformationException("No secret value was found in the input", "SecretInputEmpty");
+        }
+        else if (string.IsNullOrWhiteSpace(value))
         {
             value = Utility.ReadSecretFromConsole("Enter secret value: ");
             var confirm = Utility.ReadSecretFromConsole("Confirm secret value: ");
