@@ -46,6 +46,12 @@ namespace Duplicati.UnitTest
         /// </summary>
         private const string UnknownQuotaTarget = "unknownquota://destination";
 
+        /// <summary>
+        /// The message ID of the error for a destination with no room left. The tests look for it rather than
+        /// for words of the message, so that rewording the message does not change what they check.
+        /// </summary>
+        private const string QuotaExceededMessageId = "BackendQuotaExceeded";
+
         [SetUp]
         public void RegisterBackend()
         {
@@ -80,7 +86,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller(FullTarget, restoreopts, null))
             {
                 var results = await c.RestoreAsync(null);
-                var quotaErrors = results.Errors.Where(x => x.Contains("quota")).ToList();
+                var quotaErrors = results.Errors.Where(x => x.Contains(QuotaExceededMessageId)).ToList();
 
                 Assert.That(quotaErrors, Is.Empty,
                     "A restore reported a quota error for a destination it only reads from: "
@@ -103,7 +109,7 @@ namespace Duplicati.UnitTest
             {
                 var results = await c.BackupAsync([DATAFOLDER]);
 
-                Assert.That(results.Errors.Any(x => x.Contains("quota")), Is.True,
+                Assert.That(results.Errors.Any(x => x.Contains(QuotaExceededMessageId)), Is.True,
                     "A backup to a destination with no room left reported no quota error");
             }
         }
