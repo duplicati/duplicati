@@ -169,6 +169,12 @@ public class DuplicatiWebserver
             CommandLineArgument.ArgumentType.Boolean,
             Server.Strings.Program.PostponeOnMeteredConnectionShort,
             Server.Strings.Program.PostponeOnMeteredConnectionLong,
+            "false"),
+        new CommandLineArgument(
+            Server.Scheduler.POSTPONE_WHILE_OFFLINE_OPTION,
+            CommandLineArgument.ArgumentType.Boolean,
+            Server.Strings.Program.PostponeWhileOfflineShort,
+            Server.Strings.Program.PostponeWhileOfflineLong,
             "false")
     ];
 

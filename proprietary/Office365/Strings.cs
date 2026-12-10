@@ -118,5 +118,7 @@ internal static class Strings
 
     public static string LicenseWarning(SourceItems.Office365MetaType type, int approved) => LC.L($"Licensed Microsoft 365 feature seats exceeded for {type} ({approved}). Some items will not be backed up, and some folders may be empty.");
 
+    public static string TestLicenseWarning => LC.L("No license for Microsoft 365 was found, so this job used the test license. The test license is for evaluation only and limits how many users, groups and sites are backed up.");
+
     public static string UserLicenseStateUnavailable(string userId) => LC.L($"The assigned licenses of the user account {userId} could not be read, so it cannot be determined whether the account consumes a license seat. The account is counted as consuming a seat.");
 }

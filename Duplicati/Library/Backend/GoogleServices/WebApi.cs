@@ -177,93 +177,116 @@ namespace Duplicati.Library.Backend.WebApi
                 .Append(objectId == null ? null : Utility.UrlEncoding.UrlPathEncode(objectId)).ToString();
     }
 
+    /// <summary>
+    /// The urls of the Drive API v3 (#4710)
+    /// </summary>
     public static class GoogleDrive
     {
+        /// <summary>
+        /// The fields read from a file. Version 3 only returns a few fields of a file unless they are asked for.
+        /// </summary>
+        public const string FileFields = "id,name,mimeType,size,createdTime,modifiedTime";
+
+        /// <summary>
+        /// The alias Drive accepts for the id of the root folder of the user's own drive
+        /// </summary>
+        public const string RootFolderAlias = "root";
+
         public static string[] Hosts()
             => [new System.Uri(Url.DRIVE).Host, new System.Uri(Url.UPLOAD).Host];
 
         public static string GetUrl(string fileId)
             => FileQueryUrl(fileId, new NameValueCollection{
-                { QueryParam.Alt, QueryValue.Media }
+                { QueryParam.Alt, QueryValue.Media },
+                { QueryParam.SupportsAllDrives, QueryValue.True }
             });
 
-        public static string DeleteUrl(string fileId, string? teamDriveId)
-            => FileQueryUrl(fileId, AddTeamDriveParam(teamDriveId));
+        public static string DeleteUrl(string fileId)
+            => FileQueryUrl(fileId, AllDrivesParam());
 
         /// <summary>
-        /// The url that moves a file to the trash. Unlike a delete, this only needs
-        /// the content manager role on a shared drive.
+        /// The url that moves a file to the trash, with a PATCH that sets <c>trashed</c>, as version 3
+        /// has no trash method. Unlike a delete, this only needs the content manager role on a shared drive.
         /// </summary>
         /// <param name="fileId">The id of the file to trash</param>
         public static string TrashUrl(string fileId)
-            => Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.DRIVE,
-                UrlPath.Create(Path.File).Append(Utility.UrlEncoding.UrlPathEncode(fileId)).Append(Path.Trash).ToString(),
-                new NameValueCollection { { QueryParam.SupportsAllDrives, QueryValue.True } }, false);
+            => FileQueryUrl(fileId, AllDrivesParam());
 
-        public static string PutUrl(string? fileId, bool useTeamDrive)
+        /// <summary>
+        /// The url that starts a resumable upload: a POST for a new file, a PATCH for an existing one
+        /// </summary>
+        /// <param name="fileId">The id of the file to replace, or null for a new file</param>
+        public static string PutUrl(string? fileId)
         {
             var queryParams = new NameValueCollection {
-                { QueryParam.UploadType,
-                    QueryValue.Resumable } };
-
-            if (useTeamDrive)
-            {
-                queryParams.Add(QueryParam.SupportsTeamDrive, QueryValue.True);
-            }
+                { QueryParam.UploadType, QueryValue.Resumable },
+                { QueryParam.SupportsAllDrives, QueryValue.True },
+                { QueryParam.Fields, FileFields }
+            };
 
             return !string.IsNullOrWhiteSpace(fileId) ?
                 FileUploadUrl(fileId, queryParams) :
-                      FileUploadUrl(queryParams);
+                FileUploadUrl(queryParams);
         }
 
-        public static string ListUrl(string fileQuery, string? teamDriveId)
-            => ListUrl(fileQuery, teamDriveId, null);
+        public static string ListUrl(string fileQuery, string? driveId)
+            => ListUrl(fileQuery, driveId, null);
 
-        public static string ListUrl(string fileQuery, string? teamDriveId, string? token)
+        public static string ListUrl(string fileQuery, string? driveId, string? token)
         {
             var queryParams = new NameValueCollection
             {
-                { QueryParam.File,
-                    fileQuery }
+                { QueryParam.File, fileQuery },
+                { QueryParam.Fields, $"nextPageToken,files({FileFields})" },
+                { QueryParam.PageSize, QueryValue.MaxPageSize },
+                { QueryParam.SupportsAllDrives, QueryValue.True }
             };
 
-            queryParams.Add(AddTeamDriveParam(teamDriveId));
+            if (driveId != null)
+            {
+                queryParams.Add(QueryParam.IncludeItemsFromAllDrives, QueryValue.True);
+                queryParams.Add(QueryParam.DriveId, driveId);
+                queryParams.Add(QueryParam.Corpora, QueryValue.Drive);
+            }
 
             if (token != null)
-            {
                 queryParams.Set(QueryParam.PageToken, token);
-            }
 
             return FileQueryUrl(queryParams);
         }
 
-        public static string CreateFolderUrl(string? teamDriveId)
-            => FileQueryUrl(AddTeamDriveParam(teamDriveId));
+        public static string CreateFolderUrl()
+            => FileQueryUrl(AllDrivesParam());
 
+        /// <summary>
+        /// The url of the quota of the user's own drive; version 3 needs the fields named
+        /// </summary>
         public static string AboutInfoUrl()
-            => Utility.RelaxedUri.UriBuilder(Url.DRIVE, Path.About);
+            => Utility.RelaxedUri.UriBuilder(Url.DRIVE, Path.About, new NameValueCollection {
+                { QueryParam.Fields, "storageQuota(limit,usage)" }
+            }, false);
 
         private static class Url
         {
-            public const string DRIVE = "https://www.googleapis.com/drive/v2";
-            public const string UPLOAD = "https://www.googleapis.com/upload/drive/v2";
+            public const string DRIVE = "https://www.googleapis.com/drive/v3";
+            public const string UPLOAD = "https://www.googleapis.com/upload/drive/v3";
         }
 
         private static class Path
         {
             public const string File = "files";
             public const string About = "about";
-            public const string Trash = "trash";
         }
 
         private static class QueryParam
         {
-            public const string SupportsTeamDrive = "supportsTeamDrives";
             public const string SupportsAllDrives = "supportsAllDrives";
-            public const string IncludeTeamDrive = "includeTeamDriveItems";
-            public const string TeamDriveId = "teamDriveId";
-            public const string corpora = "corpora";
+            public const string IncludeItemsFromAllDrives = "includeItemsFromAllDrives";
+            public const string DriveId = "driveId";
+            public const string Corpora = "corpora";
             public const string File = "q";
+            public const string Fields = "fields";
+            public const string PageSize = "pageSize";
             public const string PageToken = "pageToken";
             public const string UploadType = "uploadType";
             public const string Alt = "alt";
@@ -274,7 +297,8 @@ namespace Duplicati.Library.Backend.WebApi
             public const string True = "true";
             public const string Resumable = "resumable";
             public const string Media = "media";
-            public const string TeamDrive = "teamDrive";
+            public const string Drive = "drive";
+            public const string MaxPageSize = "1000";
         }
 
         private static string FileQueryUrl(NameValueCollection values)
@@ -289,19 +313,10 @@ namespace Duplicati.Library.Backend.WebApi
         private static string FileUploadUrl(NameValueCollection values)
             => Utility.RelaxedUri.UriBuilder(Url.UPLOAD, Path.File, values, false);
 
-        private static NameValueCollection AddTeamDriveParam(string? teamDriveId)
-        {
-            return teamDriveId != null ? new NameValueCollection {
-                { QueryParam.SupportsTeamDrive,
-                    QueryValue.True },
-                { QueryParam.TeamDriveId,
-                    teamDriveId },
-                { QueryParam.IncludeTeamDrive,
-                    QueryValue.True },
-                { QueryParam.corpora,
-                    QueryValue.TeamDrive }
-
-            } : new NameValueCollection();
-        }
+        /// <summary>
+        /// The parameter that a request on a file in a shared drive needs
+        /// </summary>
+        private static NameValueCollection AllDrivesParam()
+            => new NameValueCollection { { QueryParam.SupportsAllDrives, QueryValue.True } };
     }
 }

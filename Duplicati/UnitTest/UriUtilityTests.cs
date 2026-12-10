@@ -410,6 +410,35 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("UriUtility")]
+        [TestCase("a+b", "a+b")]
+        [TestCase("a%2Bb", "a+b")]
+        [TestCase("a%20b", "a b")]
+        public static void TestPlusInCredentialsIsAPlusSign(string written, string expected)
+        {
+            // The user info is not a query string, so "+" is a plus sign there,
+            // as System.Uri and the backends that read the credentials through it see it
+            var url = $"ftp://u{written}:p{written}@example.com/a";
+            var uri = new Library.Utility.RelaxedUri(url);
+            Assert.AreEqual("u" + expected, uri.Username);
+            Assert.AreEqual("p" + expected, uri.Password);
+
+            var userinfo = new System.Uri(url).UserInfo.Split(':', 2);
+            Assert.AreEqual(uri.Username, System.Uri.UnescapeDataString(userinfo[0]));
+            Assert.AreEqual(uri.Password, System.Uri.UnescapeDataString(userinfo[1]));
+
+            // Writing the url back keeps the credentials, for both parsers
+            var rebuilt = uri.SetPath("a/b").ToString();
+            var reparsed = new Library.Utility.RelaxedUri(rebuilt);
+            Assert.AreEqual("u" + expected, reparsed.Username);
+            Assert.AreEqual("p" + expected, reparsed.Password);
+
+            var rebuiltUserinfo = new System.Uri(rebuilt).UserInfo.Split(':', 2);
+            Assert.AreEqual("u" + expected, System.Uri.UnescapeDataString(rebuiltUserinfo[0]));
+            Assert.AreEqual("p" + expected, System.Uri.UnescapeDataString(rebuiltUserinfo[1]));
+        }
+
+        [Test]
+        [Category("UriUtility")]
         public static void TestToStringRoundTripsThroughTheParser()
         {
             var uri = new Library.Utility.RelaxedUri("http://user:pw@example.com:8080/a/b?x=1");

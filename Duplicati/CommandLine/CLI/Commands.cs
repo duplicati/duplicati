@@ -1431,10 +1431,42 @@ namespace Duplicati.CommandLine
                 var result = i.TestFilterAsync(args.ToArray(), filter).Await();
 
                 outwriter.WriteLine("Matched {0} files ({1})", result.FileCount, Duplicati.Library.Utility.Utility.FormatSizeString(result.FileSize));
+                WriteFileExtensions(outwriter, result.FileExtensions.ToList());
             }
 
             return 0;
         }
+
+        /// <summary>
+        /// The number of extensions test-filters lists
+        /// </summary>
+        private const int TEST_FILTERS_EXTENSION_LINES = 10;
+
+        /// <summary>
+        /// Writes the extensions that take the most space, so files that should be excluded stand out
+        /// </summary>
+        /// <param name="outwriter">The output</param>
+        /// <param name="extensions">The extensions, largest total size first</param>
+        private static void WriteFileExtensions(TextWriter outwriter, List<Library.Interface.IFileExtensionSummary> extensions)
+        {
+            if (extensions.Count == 0)
+                return;
+
+            outwriter.WriteLine("Largest file types:");
+            var shown = extensions.Take(TEST_FILTERS_EXTENSION_LINES).ToList();
+            var width = shown.Max(x => FormatExtension(x.Extension).Length);
+            foreach (var x in shown)
+                outwriter.WriteLine("  {0} {1} files ({2})", FormatExtension(x.Extension).PadRight(width), x.FileCount, Duplicati.Library.Utility.Utility.FormatSizeString(x.FileSize));
+
+            if (extensions.Count > shown.Count)
+                outwriter.WriteLine("  ... and {0} more file types", extensions.Count - shown.Count);
+        }
+
+        /// <summary>
+        /// Shows an extension, or a marker for files without one
+        /// </summary>
+        private static string FormatExtension(string extension)
+            => string.IsNullOrEmpty(extension) ? "(no extension)" : extension;
 
         public static int SystemInfo(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
         {
