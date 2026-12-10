@@ -75,6 +75,17 @@ public class TaskQueueServiceTests
             Calls.Add($"remove waiting {taskId}");
             return Task.FromResult(QueuedTasks.RemoveAll(x => x.TaskID == taskId) > 0);
         }
+        public bool MoveWaitingTask(long taskId, int position)
+        {
+            Calls.Add($"move waiting {taskId} to {position}");
+            var index = QueuedTasks.FindIndex(x => x.TaskID == taskId);
+            if (index < 0)
+                return false;
+            var task = QueuedTasks[index];
+            QueuedTasks.RemoveAt(index);
+            QueuedTasks.Insert(Math.Min(position, QueuedTasks.Count), task);
+            return true;
+        }
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
     }
 
