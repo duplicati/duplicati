@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
     <OutputType>Library</OutputType>
     <AssemblyName>SQLiteHelper</AssemblyName>
     <Description>SQLiteHelper for Duplicati</Description>
