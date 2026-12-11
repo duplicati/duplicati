@@ -138,7 +138,10 @@ namespace Duplicati.Library.Main.Volumes
                 REVERSE_REMOTE_TYPENAME_MAP = reversedict;
                 // The encryption module is a single extension, so a volume that has been
                 // renamed by appending to the name ("*.aes.bak", "*.aes (1)") is not a volume
-                var pattern = @"(?<prefix>[^\-]+)\-(([i|b|I|B](?<guid>[0-9A-Fa-f]+))|((?<time>\d{8}T\d{6}Z))).(?<filetype>(" + string.Join(")|(", dict.Values) + @"))\.(?<compression>[^\.]+)(\.(?<encryption>[\w\-]+))?";
+                // The compression module is likewise a plain extension. A name from the remote
+                // storage is not trusted, so whitespace, quotes and path separators are not part
+                // of a volume name
+                var pattern = @"(?<prefix>[^\-]+)\-(([i|b|I|B](?<guid>[0-9A-Fa-f]+))|((?<time>\d{8}T\d{6}Z)))\.(?<filetype>(" + string.Join(")|(", dict.Values) + @"))\.(?<compression>[\w\-]+)(\.(?<encryption>[\w\-]+))?";
                 FILENAME_REGEXP = new System.Text.RegularExpressions.Regex(pattern);
                 FILENAME_REGEXP_IGNORE_CASE = new System.Text.RegularExpressions.Regex(pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             }
