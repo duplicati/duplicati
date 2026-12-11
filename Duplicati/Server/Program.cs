@@ -285,6 +285,10 @@ namespace Duplicati.Server
                 if (HttpProxySettings.Apply(commandlineOptions))
                     Log.WriteInformationMessage(LOGTAG, "HttpProxyApplied", "Using the proxy {0} for HTTP connections", commandlineOptions[HttpProxySettings.HTTP_PROXY_OPTION]);
 
+                // An AuthID is only sent to the built-in OAuth servers and the ones listed here.
+                // This is set before the database is opened, so nothing stored can change it.
+                OAuthServerAllowList.Restrict(commandlineOptions.GetValueOrDefault(OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION));
+
                 // Opening the database can create or upgrade it, which a second server must not do
                 // while the first one uses it. The data folder is made first, locked down, as the
                 // instance lock would otherwise create it with the default permissions.
@@ -2046,7 +2050,8 @@ namespace Duplicati.Server
             new CommandLineArgument(ALLOWED_ENCRYPTION_MODULES, CommandLineArgument.ArgumentType.String, Strings.Program.AllowedEncryptionModulesShort, Strings.Program.AllowedEncryptionModulesLong),
             new CommandLineArgument(ALLOWED_COMPRESSION_MODULES, CommandLineArgument.ArgumentType.String, Strings.Program.AllowedCompressionModulesShort, Strings.Program.AllowedCompressionModulesLong),
             .. SECRET_PROVIDER_OPTIONS,
-            .. HttpProxySettings.CommandLineArguments
+            .. HttpProxySettings.CommandLineArguments,
+            .. OAuthServerAllowList.CommandLineArguments
         ];
 
         /// <summary>

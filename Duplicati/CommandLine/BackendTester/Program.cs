@@ -85,6 +85,9 @@ namespace Duplicati.CommandLine.BackendTester
                 List<string> args = new List<string>(_args);
                 Dictionary<string, string> options = Library.Utility.CommandLineParser.ExtractOptions(args);
 
+                // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
+                Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
+
                 if (args.Count != 1 || HelpOptionExtensions.IsArgumentAnyHelpString(args))
                 {
                     Console.WriteLine("Usage: <protocol>://<username>:<password>@<path>");

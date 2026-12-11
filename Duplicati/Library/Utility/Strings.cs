@@ -34,6 +34,13 @@ namespace Duplicati.Library.Utility.Strings
         public static string VerifyCertificateException(System.Net.Security.SslPolicyErrors error, string hash) { return LC.L(@"The server certificate had the error {0} and the hash {1}{2}If you trust this certificate, use the commandline option --{3}={1} to accept the server certificate anyway.{2}You can also attempt to import the server certificate into your operating systems trust pool.", error, hash, Environment.NewLine, "accept-specified-ssl-hash"); }
         public static string VerifyCertificateHashError(System.Exception exception, System.Net.Security.SslPolicyErrors error) { return LC.L(@"Failed while validating certificate hash, error message: {0}, SSL error name: {1}", exception, error); }
     }
+    internal static class OAuthServerAllowList
+    {
+        public static string AllowedServersShort { get { return LC.L(@"Additional OAuth servers that are allowed"); } }
+        public static string AllowedServersLong(string option) { return LC.L(@"An AuthID is only sent to the built-in OAuth servers. If you have set up your own OAuth server, list its url here to allow it in --{0}. Separate multiple servers with commas. A server is matched on scheme, host and port. This list can only be set when the program starts, and not from the user interface or a stored backup.", option); }
+        public static string InvalidServer(string entry, string option) { return LC.L(@"The value ""{0}"" in --{1} is not an http or https url.", entry, option); }
+        public static string ServerNotAllowed(string url, string option) { return LC.L(@"The OAuth server {0} is not allowed. Only the built-in OAuth servers are used, unless the program is started with --{1} listing the additional server.", url, option); }
+    }
     internal static class HttpProxySettings
     {
         public static string HttpProxyShort { get { return LC.L(@"Proxy for HTTP connections"); } }

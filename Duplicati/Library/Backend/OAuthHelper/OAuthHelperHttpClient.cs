@@ -108,6 +108,9 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
 
         if (_Token == null || _mTokenExpires < DateTime.UtcNow)
         {
+            // The AuthID is a credential, so it only goes to a server the process was started with
+            OAuthServerAllowList.RequireAllowed(_OAuthUrl);
+
             var retries = 0;
 
             while (true)

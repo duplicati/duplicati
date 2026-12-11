@@ -212,6 +212,19 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
             return null;
         }
         
+        // Checks the url against the OAuth servers that the server was started with.
+        // The server sends the list as scheme, host and port, and no list if any server is accepted.
+        var systeminfo = SystemInfo.watch(scope);
+        function isAllowedOAuthServer(url) {
+            var allowed = systeminfo.AllowedOAuthServers;
+            if (allowed == null)
+                return true;
+
+            var parsed = new URL(url);
+            var port = parsed.port !== '' ? parsed.port : (parsed.protocol === 'https:' ? '443' : '80');
+            return allowed.indexOf(parsed.protocol + '//' + parsed.hostname.toLowerCase() + ':' + port) >= 0;
+        }
+
         // Handle a global override for OAuth or a local from advanced options
         // This is needed to start the token creation on the non-default OAuth server
         AppService.get('/serversettings').then(function(data) {
@@ -290,6 +303,16 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
                 return false;
             }
             servicelink = checkedlink;
+
+            // The server refuses to send an AuthID to a server it was not started with,
+            // so a login on such a server is not started either
+            if (!isAllowedOAuthServer(servicelink)) {
+                DialogService.dialog(
+                    gettextCatalog.getString('OAuth server not allowed'),
+                    gettextCatalog.getString('The OAuth server {{server}} is not allowed. Only the built-in OAuth servers are used, unless the server is started with --oauth-allowed-servers listing the additional server.', { server: servicelink })
+                );
+                return false;
+            }
 
             // The login page sends the AuthID back to this origin, which is not always in the Referer header
             scope.oauth_start_link = servicelink + '?type=' + scope.Backend.Key + '&origin=' + encodeURIComponent(window.location.origin);

@@ -140,6 +140,7 @@ auth-password=$name. The names are replaced with the values from the provider.
         public static string DstOptionsDescription => LC.L("Options for the destination backend. Each option is a key-value pair separated by an equals sign, e.g. --dst-options key1=value1 key2=value2 [default: empty]");
         public static string ForceDescription => LC.L("Copy every volume to the destination, without comparing with what the destination holds");
         public static string GlobalOptionsDescription => LC.L("Global options all backends. May be overridden by backend specific options (src-options, dst-options). Each option is a key-value pair separated by an equals sign, e.g. --global-options key1=value1 key2=value2 [default: empty]");
+        public static string OAuthAllowedServersDescription => LC.L("The urls of additional OAuth servers that an AuthID may be sent to, separated with commas. Only the built-in OAuth servers are used if this is not set.");
         public static string LogFileDescription => LC.L("The log file to write to [default: \"\"]");
         public static string LogLevelDescription => LC.L("The log level to use");
         public static string ParseArgumentsOnlyDescription => LC.L("Only parse the arguments and then exit");
@@ -190,6 +191,8 @@ auth-password=$name. The names are replaced with the values from the provider.
         var opt_secret_provider_pattern = new Option<string>("--secret-provider-pattern") { Description = Strings.SecretProviderPatternDescription, DefaultValueFactory = _ => "", Arity = ArgumentArity.ExactlyOne };
         var opt_src_options = OptionWithMultipleTokens("--src-options", Strings.SrcOptionsDescription);
 
+        var opt_oauth_allowed_servers = new Option<string?>($"--{Library.Utility.OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION}") { Description = Strings.OAuthAllowedServersDescription, DefaultValueFactory = _ => null, Arity = ArgumentArity.ExactlyOne };
+
         var root_cmd = new RootCommand(Strings.RootCommandDescription)
             {
                 arg_src,
@@ -205,6 +208,7 @@ auth-password=$name. The names are replaced with the values from the provider.
                 opt_global_options,
                 opt_log_file,
                 opt_log_level,
+                opt_oauth_allowed_servers,
                 opt_parse_arguments_only,
                 opt_progress,
                 opt_secret_provider,
@@ -215,6 +219,10 @@ auth-password=$name. The names are replaced with the values from the provider.
 
         root_cmd.SetAction((parseResult, cancellationToken) =>
         {
+            // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option.
+            // This is the option of the tool and not one of the backend options, as those can be stored.
+            Library.Utility.OAuthServerAllowList.Restrict(parseResult.GetValue(opt_oauth_allowed_servers));
+
             var config = new RemoteSynchronizationToolConfig(
                 Src: parseResult.GetValue(arg_src)!,
                 Dst: parseResult.GetValue(arg_dst)!,

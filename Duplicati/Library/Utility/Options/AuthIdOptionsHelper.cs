@@ -100,6 +100,13 @@ public static class AuthIdOptionsHelper
         NormalizeOAuthUrl(GetEnvVar("DUPLICATI_OAUTH_SERVICE", DEFAULT_DUPLICATI_OAUTH_SERVICE_NEW));
 
     /// <summary>
+    /// The URLs of the OAuth services that are used when no other service is chosen:
+    /// the two built-in services, and the one set in the environment when the process started.
+    /// </summary>
+    public static IReadOnlyList<string> BuiltInServiceUrls =>
+        [DEFAULT_DUPLICATI_OAUTH_SERVICE, DEFAULT_DUPLICATI_OAUTH_SERVICE_NEW, DUPLICATI_OAUTH_SERVICE, DUPLICATI_OAUTH_SERVICE_NEW];
+
+    /// <summary>
     /// Returns the URL to use for obtaining an OAuth token for the given module.
     /// </summary>
     /// <param name="modulename">The name of the module to use.</param>
