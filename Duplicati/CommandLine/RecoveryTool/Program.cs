@@ -77,6 +77,10 @@ namespace Duplicati.CommandLine.RecoveryTool
                         return 100;
                 }
 
+                // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option.
+                // This is after the parameters file is read, as the option can be in it.
+                Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
+
                 var actions = new Dictionary<string, CommandRunner>(StringComparer.OrdinalIgnoreCase);
                 actions["download"] = Download.Run;
                 actions["recompress"] = Recompress.Run;

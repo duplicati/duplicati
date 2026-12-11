@@ -55,14 +55,16 @@ public class CommandLinePeriodicOutputTests
     public void DisposingBeforeTheThreadStartsDoesNotThrow()
     {
         // Keep every thread of the pool busy, so the thread of the output cannot start: add
-        // blocking work until a piece of it is not started, which means no thread is free
-        using var release = new ManualResetEventSlim(false);
+        // blocking work until a piece of it is not started, which means no thread is free.
+        // The events are not disposed: the last piece of work only starts after the test,
+        // and waiting on a disposed event there throws and stops the test host
+        var release = new ManualResetEventSlim(false);
         try
         {
             var saturated = false;
             for (var i = 0; i < 1024 && !saturated; i++)
             {
-                using var started = new ManualResetEventSlim(false);
+                var started = new ManualResetEventSlim(false);
                 ThreadPool.UnsafeQueueUserWorkItem(_ => { started.Set(); release.Wait(); }, null);
                 saturated = !started.Wait(TimeSpan.FromMilliseconds(100));
             }
