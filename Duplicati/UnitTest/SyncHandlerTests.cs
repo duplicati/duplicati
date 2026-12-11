@@ -1488,6 +1488,8 @@ public class TrailingSlashFolderSyncHandlerTests : BasicSetupHelper
     /// <summary>
     /// A remote folder listed as "sub/" must be recognized as the existing "sub" folder:
     /// no InvalidRemoteName warning, and the folder is not re-created on the second run.
+    /// The backend also lists "." and "../" in every folder; those are skipped without
+    /// a warning and are never treated as sub-folders.
     /// </summary>
     [Test]
     [Category("Sync")]
@@ -1527,6 +1529,8 @@ public class TrailingSlashFolderSyncHandlerTests : BasicSetupHelper
         Assert.AreEqual(0, second.FilesUploaded);
         Assert.IsFalse(second.Warnings.Any(w => w.Contains("InvalidRemoteName")),
             "Trailing-slash folder names must not be reported as unsafe. Warnings: " + string.Join("; ", second.Warnings));
+        Assert.IsEmpty(first.Warnings.Concat(second.Warnings), "The \".\" and \"../\" entries must be skipped silently");
+        CollectionAssert.AreEquivalent(new[] { "sub" }, Directory.GetDirectories(targetDir).Select(Path.GetFileName));
     }
 }
 
