@@ -149,6 +149,39 @@ namespace Duplicati.Server
         private readonly object m_lock = new object();
 
         /// <summary>
+        /// A skipped run whose new time a pass that read the schedules before the save does not know yet
+        /// </summary>
+        /// <param name="Schedule">The schedule with the new time</param>
+        /// <param name="Next">The new next run</param>
+        /// <param name="SavedBeforeRead">Passes with a read number above this read the saved schedule; null until the save is done</param>
+        private sealed record SkippedRun(ISchedule Schedule, DateTime Next, long? SavedBeforeRead);
+
+        /// <summary>
+        /// The skipped runs that a pass may not know yet, by schedule ID. Guarded by <see cref="m_lock"/>
+        /// </summary>
+        private readonly Dictionary<long, SkippedRun> m_skippedRuns = new();
+
+        /// <summary>
+        /// The number of the last time a pass read the schedules. Guarded by <see cref="m_lock"/>
+        /// </summary>
+        private long m_scheduleReads;
+
+        /// <summary>
+        /// Called by a pass after it reads the schedules, so tests can hold the pass there
+        /// </summary>
+        internal Action? AfterSchedulesRead { get; set; }
+
+        /// <summary>
+        /// Called by a pass after it sets the proposed schedule
+        /// </summary>
+        internal Action? AfterScheduleSet { get; set; }
+
+        /// <summary>
+        /// Called when a skipped run has its new time in memory, before it is saved
+        /// </summary>
+        internal Action? BeforeSkipSaved { get; set; }
+
+        /// <summary>
         /// The queue runner service
         /// </summary>
         private readonly IQueueRunnerService m_queueRunnerService;
@@ -324,9 +357,27 @@ namespace Duplicati.Server
                     .Append(new KeyValuePair<DateTime, ISchedule>(next, sc))
                     .OrderBy(x => x.Key)
                     .ToArray();
+
+                // A pass that read the schedules before the save would set the old time again
+                m_skippedRuns[sc.ID] = new SkippedRun(sc, next, null);
             }
 
-            m_dataConnection.AddOrUpdateSchedule(sc);
+            BeforeSkipSaved?.Invoke();
+
+            try
+            {
+                m_dataConnection.AddOrUpdateSchedule(sc);
+            }
+            catch
+            {
+                lock (m_lock)
+                    m_skippedRuns.Remove(sc.ID);
+                throw;
+            }
+
+            lock (m_lock)
+                m_skippedRuns[sc.ID] = new SkippedRun(sc, sc.Time, m_scheduleReads);
+
             Reschedule();
             return sc.Time;
         }
@@ -1109,7 +1160,11 @@ namespace Duplicati.Server
 
                 //Determine schedule list
                 var timeZoneInfo = m_dataConnection.ApplicationSettings.Timezone;
+                long readNumber;
+                lock (m_lock)
+                    readNumber = ++m_scheduleReads;
                 var lst = m_dataConnection.Schedules;
+                AfterSchedulesRead?.Invoke();
                 var nextNotice = DateTime.MaxValue;
                 foreach (var sc in lst)
                 {
@@ -1237,10 +1292,28 @@ namespace Duplicati.Server
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
                 lock (m_lock)
-                    m_schedule = (from n in scheduled
-                                  where existing.ContainsKey(n.Key)
-                                  orderby n.Value.Value
-                                  select new KeyValuePair<DateTime, ISchedule>(n.Value.Value, existing[n.Key])).ToArray();
+                {
+                    var schedule = (from n in scheduled
+                                    where existing.ContainsKey(n.Key)
+                                    select new KeyValuePair<DateTime, ISchedule>(n.Value.Value, existing[n.Key])).ToList();
+
+                    // A skip saved after this pass read the schedules keeps its new time, and the next pass reads it
+                    foreach (var skipped in m_skippedRuns.Values.ToArray())
+                    {
+                        if (skipped.SavedBeforeRead.HasValue && readNumber > skipped.SavedBeforeRead.Value)
+                        {
+                            m_skippedRuns.Remove(skipped.Schedule.ID);
+                            continue;
+                        }
+
+                        schedule.RemoveAll(x => x.Value.ID == skipped.Schedule.ID);
+                        schedule.Add(new KeyValuePair<DateTime, ISchedule>(skipped.Next, skipped.Schedule));
+                        m_event.Set();
+                    }
+
+                    m_schedule = schedule.OrderBy(x => x.Key).ToArray();
+                }
+                AfterScheduleSet?.Invoke();
 
                 // Remove unused entries                        
                 foreach (var c in (from n in scheduled where !existing.ContainsKey(n.Key) select n.Key).ToArray())
