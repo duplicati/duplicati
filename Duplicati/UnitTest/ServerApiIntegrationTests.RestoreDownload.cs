@@ -112,7 +112,7 @@ public partial class ServerApiIntegrationTests
             Assert.That((await DownloadAsync(httpClient, bugreportId).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
             // A token for another operation is refused
-            var bugreportToken = await IssueTokenAsync(httpClient, "bugreport").ConfigureAwait(false);
+            var bugreportToken = await IssueTokenAsync(httpClient, "bugreport", bugreportId).ConfigureAwait(false);
             var wrongToken = await httpClient.GetAsync($"/api/v1/restore-download/{bugreportId}?token={bugreportToken}").ConfigureAwait(false);
             Assert.That(wrongToken.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
 
@@ -141,20 +141,40 @@ public partial class ServerApiIntegrationTests
             var bugreportId = await FindNotificationIdAsync(httpClient, "bug-report:created:").ConfigureAwait(false);
 
             // Happy path: a bugreport token can fetch a bug report temp file
-            var bugreportToken = await IssueTokenAsync(httpClient, "bugreport").ConfigureAwait(false);
+            var bugreportToken = await IssueTokenAsync(httpClient, "bugreport", bugreportId).ConfigureAwait(false);
             var okResponse = await httpClient.GetAsync($"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(bugreportToken)}").ConfigureAwait(false);
             Assert.That(okResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That((await okResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false)).Length, Is.GreaterThan(0));
 
             // Cross-origin isolation: a bugreport token must not serve a restore-download temp file
-            var bugreportToken2 = await IssueTokenAsync(httpClient, "bugreport").ConfigureAwait(false);
+            var bugreportToken2 = await IssueTokenAsync(httpClient, "bugreport", restoreTempId).ConfigureAwait(false);
             var wrongOrigin = await httpClient.GetAsync($"/api/v1/bugreport/{restoreTempId}?token={Uri.EscapeDataString(bugreportToken2)}").ConfigureAwait(false);
             Assert.That(wrongOrigin.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
             // Wrong operation: a restore-download token is refused by the bugreport endpoint
-            var restoreToken = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation).ConfigureAwait(false);
+            var restoreToken = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation, bugreportId).ConfigureAwait(false);
             var wrongToken = await httpClient.GetAsync($"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(restoreToken)}").ConfigureAwait(false);
             Assert.That(wrongToken.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // A token is for one file: the token for another file is refused, for both kinds of download
+            var otherBugreportToken = await IssueTokenAsync(httpClient, "bugreport", bugreportId + 1000).ConfigureAwait(false);
+            var otherBugreport = await httpClient.GetAsync($"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(otherBugreportToken)}").ConfigureAwait(false);
+            Assert.That(otherBugreport.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            var otherRestoreToken = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation, restoreTempId + 1000).ConfigureAwait(false);
+            var otherRestore = await httpClient.GetAsync($"/api/v1/restore-download/{restoreTempId}?token={Uri.EscapeDataString(otherRestoreToken)}").ConfigureAwait(false);
+            Assert.That(otherRestore.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // A download token is not issued without the file it is for
+            foreach (var operation in new[] { "bugreport", RestoreDownload.TokenOperation })
+            {
+                using var withoutId = await httpClient.PostAsync($"/api/v1/auth/issuetoken/{operation}", null).ConfigureAwait(false);
+                Assert.That(withoutId.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            }
+
+            // The websocket token is not for a file
+            using var websocketToken = await httpClient.PostAsync("/api/v1/auth/issuetoken/websocket", null).ConfigureAwait(false);
+            Assert.That(websocketToken.StatusCode, Is.EqualTo(HttpStatusCode.OK));
         }).ConfigureAwait(false);
     }
 
@@ -211,13 +231,13 @@ public partial class ServerApiIntegrationTests
 
     private static async Task<HttpResponseMessage> DownloadAsync(HttpClient httpClient, long tempId)
     {
-        var token = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation).ConfigureAwait(false);
+        var token = await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation, tempId).ConfigureAwait(false);
         return await httpClient.GetAsync($"/api/v1/restore-download/{tempId}?token={Uri.EscapeDataString(token)}").ConfigureAwait(false);
     }
 
-    private static async Task<string> IssueTokenAsync(HttpClient httpClient, string operation)
+    private static async Task<string> IssueTokenAsync(HttpClient httpClient, string operation, long id)
     {
-        var response = await httpClient.PostAsync($"/api/v1/auth/issuetoken/{operation}", null).ConfigureAwait(false);
+        var response = await httpClient.PostAsync($"/api/v1/auth/issuetoken/{operation}?id={id}", null).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
         var token = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions).ConfigureAwait(false);
         return token.GetProperty("Token").GetString()!;

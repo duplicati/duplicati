@@ -67,11 +67,12 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
 
     private const string TemporaryFamilyId = "temporary";
     private const string ForeverTokenUserId = "forever-token";
-    public string CreateSingleOperationToken(string userId, string operation)
+    public string CreateSingleOperationToken(string userId, string operation, string? resourceId)
         => GenerateToken([
             new Claim(Claims.Type, TokenType.SingleOperationToken.ToString()),
             new Claim(Claims.UserId, userId),
-            new Claim(Claims.Operation, operation)
+            new Claim(Claims.Operation, operation),
+            .. resourceId == null ? Array.Empty<Claim>() : [new Claim(Claims.ResourceId, resourceId)]
         ], DateTime.Now, expires: DateTime.Now.AddMinutes(jWTConfig.SingleOperationTokenDurationInMinutes));
 
     public string CreateSigninToken(string userId, bool shortLived)
@@ -152,7 +153,8 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
             jwtToken.ValidFrom,
             jwtToken.ValidTo,
             jwtToken.Claims.First(c => c.Type == Claims.UserId).Value,
-            jwtToken.Claims.First(c => c.Type == Claims.Operation).Value
+            jwtToken.Claims.First(c => c.Type == Claims.Operation).Value,
+            jwtToken.Claims.FirstOrDefault(c => c.Type == Claims.ResourceId)?.Value
         );
     }
 
@@ -293,6 +295,7 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
         public const string Counter = "cnt";
         public const string IssuedAt = "iat";
         public const string Operation = "sop";
+        public const string ResourceId = "rid";
         public const string Nonce = "nce";
         public const string TokenId = "mti";
         public const string UniqueId = "jti";

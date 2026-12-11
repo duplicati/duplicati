@@ -245,7 +245,7 @@ backupApp.service('AppService', function ($http, $cookies, $q, DialogService, ap
     
     this.get_bugreport_url = function (reportid) {
         var deferred = $q.defer();
-        this.post("/auth/issuetoken/bugreport").then(
+        this.post("/auth/issuetoken/bugreport?id=" + encodeURIComponent(reportid)).then(
             resp => {
                 var rurl = this.apiurl + '/bugreport/' + reportid;
                 rurl += '?token=' + encodeURIComponent(resp.data.Token);
@@ -259,7 +259,7 @@ backupApp.service('AppService', function ($http, $cookies, $q, DialogService, ap
 
     this.get_restore_download_url = function (id) {
         var deferred = $q.defer();
-        this.post("/auth/issuetoken/restore-download").then(
+        this.post("/auth/issuetoken/restore-download?id=" + encodeURIComponent(id)).then(
             resp => {
                 var rurl = this.apiurl + '/restore-download/' + id;
                 rurl += '?token=' + encodeURIComponent(resp.data.Token);

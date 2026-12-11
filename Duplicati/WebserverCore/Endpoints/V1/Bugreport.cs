@@ -37,6 +37,10 @@ public class Bugreport : IEndpointV1
             if (singleOperationToken.Operation != "bugreport")
                 throw new UnauthorizedException("Invalid operation");
 
+            // The token is issued for one file, and does not work for another
+            if (singleOperationToken.ResourceId != reportid.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                throw new UnauthorizedException("The token is not for this file");
+
             // Only a file registered by a bug report task, not other temp files such as a restore download
             var tf = connection.GetTempFiles().FirstOrDefault(x => x.ID == reportid);
             if (tf == null || !string.Equals(tf.Origin, Runner.BugReportTempFileOrigin, StringComparison.Ordinal))
