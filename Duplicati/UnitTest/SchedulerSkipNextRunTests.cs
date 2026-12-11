@@ -254,6 +254,67 @@ public class SchedulerSkipNextRunTests
     }
 
     [Test]
+    public void SkipNextRun_PassThatReadTheOldScheduleDoesNotUndoTheSkip()
+    {
+        var schedule = BuildDailySchedule(DateTime.UtcNow.AddHours(1));
+        var firstRun = schedule.Time;
+        var backup = Save("skip-stale-pass", schedule);
+
+        var scheduler = new Scheduler(_connection, new RecordingQueueRunnerService());
+        // Not disposed: the scheduler thread may still touch them after the test
+        var passRead = new ManualResetEventSlim(false);
+        var releasePass = new ManualResetEventSlim(false);
+        var passSet = new ManualResetEventSlim(false);
+        var holdNextPass = 0;
+        var watchNextSet = 0;
+        var signalled = new ConcurrentQueue<DateTime?>();
+        DateTime? next;
+        try
+        {
+            scheduler.Reschedule();
+            WaitFor(() => Proposed(scheduler, backup.ID) == firstRun, "The scheduler should propose the first run.");
+
+            // Hold a pass after it has read the schedule as it was before the skip
+            scheduler.AfterSchedulesRead = () =>
+            {
+                if (Interlocked.Exchange(ref holdNextPass, 0) == 1)
+                {
+                    passRead.Set();
+                    releasePass.Wait(TimeSpan.FromSeconds(30));
+                }
+            };
+            scheduler.AfterScheduleSet = () =>
+            {
+                if (Interlocked.Exchange(ref watchNextSet, 0) == 1)
+                    passSet.Set();
+            };
+            Interlocked.Exchange(ref holdNextPass, 1);
+            scheduler.Reschedule();
+            Assert.That(passRead.Wait(TimeSpan.FromSeconds(30)), Is.True, "The scheduler should make a pass.");
+
+            // The held pass finishes after the skip has its new time in memory, before it is saved
+            scheduler.BeforeSkipSaved = () =>
+            {
+                Interlocked.Exchange(ref watchNextSet, 1);
+                releasePass.Set();
+                passSet.Wait(TimeSpan.FromSeconds(30));
+            };
+            _eventPollNotify.NewEvent += (_, _) => signalled.Enqueue(Proposed(scheduler, backup.ID));
+            next = scheduler.SkipNextRun(backup.ID);
+        }
+        finally
+        {
+            releasePass.Set();
+            scheduler.Terminate(true);
+        }
+
+        Assert.AreEqual(firstRun.AddDays(1), next, "Skipping should move the next run to the following day.");
+        Assert.That(passSet.IsSet, Is.True, "The held pass should have finished.");
+        Assert.That(signalled, Is.Not.Empty, "Saving the skipped schedule should signal the clients.");
+        Assert.AreEqual(next, signalled.First(), "A pass that read the schedule before the skip should not set the old time again.");
+    }
+
+    [Test]
     public void SkipNextRun_QueuedRunDoesNotUndoTheSkipWhenItFinishes()
     {
         var schedule = BuildDailySchedule(DateTime.UtcNow.AddHours(-1));
