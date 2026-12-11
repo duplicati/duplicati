@@ -74,6 +74,7 @@ public class AgentSyslogTests
             SecretProviderPattern: SecretProviderHelper.DEFAULT_PATTERN,
             AllowInsecureDatafolder: false,
             ReducedReporting: null,
+            OAuthAllowedServers: null,
             LogSyslog: syslog,
             LogSyslogLevel: level,
             LogSyslogFacility: facility

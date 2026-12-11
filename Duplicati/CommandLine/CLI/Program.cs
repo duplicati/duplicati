@@ -229,6 +229,9 @@ namespace Duplicati.CommandLine
             Library.DynamicLoader.EncryptionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-encryption-modules"));
             Library.DynamicLoader.CompressionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-compression-modules"));
 
+            // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
+            Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
+
             // These options are only used by the command line tool
             options.Remove("allowed-backend-modules");
             options.Remove("allowed-encryption-modules");
@@ -364,6 +367,7 @@ namespace Duplicati.CommandLine
             new CommandLineArgument("allowed-backend-modules", CommandLineArgument.ArgumentType.String, Strings.Program.AllowedBackendModulesShort, Strings.Program.AllowedBackendModulesLong),
             new CommandLineArgument("allowed-encryption-modules", CommandLineArgument.ArgumentType.String, Strings.Program.AllowedEncryptionModulesShort, Strings.Program.AllowedEncryptionModulesLong),
             new CommandLineArgument("allowed-compression-modules", CommandLineArgument.ArgumentType.String, Strings.Program.AllowedCompressionModulesShort, Strings.Program.AllowedCompressionModulesLong),
+            .. Library.Utility.OAuthServerAllowList.CommandLineArguments
         ];
 
         private static bool ReadOptionsFromFile(TextWriter outwriter, string filename, ref Library.Utility.IFilter filter, List<string> cargs, Dictionary<string, string> options)

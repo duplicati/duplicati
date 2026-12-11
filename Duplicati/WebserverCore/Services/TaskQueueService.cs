@@ -138,6 +138,16 @@ public class TaskQueueService(IQueueRunnerService queueRunnerService) : ITaskQue
     }
 
     /// <inheritdoc/>
+    public void MoveTask(long taskid, int position)
+    {
+        if (position < 0)
+            throw new BadRequestException("The position cannot be negative");
+
+        // The running task, or one that has finished, is not in the queue and cannot move
+        if (!queueRunnerService.MoveWaitingTask(taskid, position))
+            throw new NotFoundException("No such task waits in the queue");
+    }
+
     public Task StopTaskAsync(long taskid)
         => StopOrAbortTaskAsync(taskid, false);
 

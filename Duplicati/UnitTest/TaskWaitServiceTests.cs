@@ -84,6 +84,7 @@ public class TaskWaitServiceTests
         public Task StopTaskAsync(long taskid) => Task.CompletedTask;
         public Task AbortTaskAsync(long taskid) => Task.CompletedTask;
         public Task StopAllTasksAsync(bool abort) => Task.CompletedTask;
+        public void MoveTask(long taskid, int position) { }
     }
 
     /// <summary>

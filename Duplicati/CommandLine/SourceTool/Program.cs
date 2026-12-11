@@ -44,11 +44,24 @@ public static class Program
                 Commands.Download.Create(),
             };
 
+        var oauthAllowedServersOption = new Option<string?>($"--{OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION}")
+        {
+            Description = "The urls of additional OAuth servers that an AuthID may be sent to, separated with commas. Only the built-in OAuth servers are used if this is not set.",
+            DefaultValueFactory = _ => null,
+            Recursive = true
+        };
+        rootCmd.Options.Add(oauthAllowedServersOption);
+
         rootCmd.UseAdditionalHelpAliases();
 
         try
         {
-            return await rootCmd.Parse(args).InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
+            var parseResult = rootCmd.Parse(args);
+
+            // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
+            OAuthServerAllowList.Restrict(parseResult.GetValue(oauthAllowedServersOption));
+
+            return await parseResult.InvokeAsync(new InvocationConfiguration { EnableDefaultExceptionHandler = false });
         }
         catch (UserInformationException uie)
         {

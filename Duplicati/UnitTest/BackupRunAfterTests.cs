@@ -86,6 +86,7 @@ public class BackupRunAfterTests
         public void CancelCurrentTaskLockWait(long taskID) { }
         public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync() => Task.FromResult<IList<IQueuedTask>>([]);
         public Task<bool> RemoveWaitingTaskAsync(long taskId) => Task.FromResult(false);
+        public bool MoveWaitingTask(long taskId, int position) => false;
         public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
     }
 

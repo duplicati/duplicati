@@ -104,6 +104,17 @@ namespace Duplicati.Library.Main.Operation
             // In case multiple options are supplied, only consider distinct versions to delete.
             versionsToDelete = versionsToDelete.DistinctBy(x => x.Version).ToList();
 
+            // The size limit is applied last, to the versions the other options keep
+            if (m_options.KeepSize > 0)
+            {
+                var kept = filesets.Except(versionsToDelete).OrderByDescending(x => x.Time).ToList();
+                if (kept.Count > 1)
+                {
+                    var estimate = await db.EstimateKeptSizeAsync(kept.Select(x => x.Time), m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                    versionsToDelete.AddRange(KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize));
+                }
+            }
+
             if (!m_options.AllowFullRemoval && filesets.Length == versionsToDelete.Count)
             {
                 Logging.Log.WriteWarningMessage(LOGTAG, "PreventingLastFilesetRemoval", null, "Preventing removal of last fileset, use --{0} to allow removal ...", "allow-full-removal");
@@ -344,6 +355,62 @@ namespace Duplicati.Library.Main.Operation
     /// Partial backups are not removed, unless --retention-policy-delete-partials is set: then a partial backup
     /// with a full backup before and after it is removed, as --keep-versions does, except in a time frame that keeps all versions.
     /// </summary>
+    /// <summary>
+    /// Selects the oldest versions to delete so the versions left fit in a size
+    /// </summary>
+    internal static class KeepSizeRemover
+    {
+        private static readonly string LOGTAG_SIZE = DeleteHandler.LOGTAG + ":KeepSize";
+
+        /// <summary>
+        /// Returns the oldest versions to delete, so the estimated space of the versions left is
+        /// within the limit. The newest version is always kept.
+        /// </summary>
+        /// <param name="kept">The versions kept by the other options.</param>
+        /// <param name="estimate">The space the data of the kept versions takes, by the newest version that uses it.</param>
+        /// <param name="limit">The largest space the versions left should take.</param>
+        /// <returns>The versions to delete.</returns>
+        public static IEnumerable<IListResultFileset> GetFilesetsToDelete(IEnumerable<IListResultFileset> kept, LocalDeleteDatabase.KeptSizeEstimate estimate, long limit)
+        {
+            var newestFirst = kept.OrderByDescending(x => x.Time).ToList();
+            if (newestFirst.Count == 0)
+                return [];
+
+            // Index volumes describe the block volumes, so they shrink with the data
+            var indexRatio = estimate.BlockVolumesSize > 0 ? (double)estimate.IndexVolumesSize / estimate.BlockVolumesSize : 0;
+
+            // Keeping the newest n versions keeps the data whose newest use is one of them
+            var keepCount = 1;
+            long data = 0;
+            long filelists = 0;
+            long sizeOfKeepCount = 0;
+            for (var n = 1; n <= newestFirst.Count; n++)
+            {
+                var time = newestFirst[n - 1].Time.ToUniversalTime();
+                data += estimate.DataByNewestUse.GetValueOrDefault(time);
+                filelists += estimate.FilelistSizes.GetValueOrDefault(time);
+                var size = data + (long)(data * indexRatio) + filelists;
+
+                if (n == 1 || size <= limit)
+                {
+                    keepCount = n;
+                    sizeOfKeepCount = size;
+                }
+                else
+                    break;
+            }
+
+            if (sizeOfKeepCount > limit)
+                Logging.Log.WriteWarningMessage(LOGTAG_SIZE, "NewestVersionOverSizeLimit", null, "The newest version takes an estimated {0}, which is more than the limit of {1} set with --{2}", Library.Utility.Utility.FormatSizeString(sizeOfKeepCount), Library.Utility.Utility.FormatSizeString(limit), "keep-size");
+
+            var toDelete = newestFirst.Skip(keepCount).ToList();
+            if (toDelete.Count > 0)
+                Logging.Log.WriteInformationMessage(LOGTAG_SIZE, "DeletingVersionsOverSizeLimit", "Keeping {0} version(s) in an estimated {1}, within the limit of {2}; deleting {3} older version(s)", keepCount, Library.Utility.Utility.FormatSizeString(sizeOfKeepCount), Library.Utility.Utility.FormatSizeString(limit), toDelete.Count);
+
+            return toDelete;
+        }
+    }
+
     public class RetentionPolicyRemover : FilesetRemover
     {
         private static readonly string LOGTAG_RETENTION = DeleteHandler.LOGTAG + ":RetentionPolicy";

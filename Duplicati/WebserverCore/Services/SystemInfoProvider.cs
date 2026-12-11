@@ -144,6 +144,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string RemoveWaitingTaskExtension = "v1:task:remove-waiting";
 
     /// <summary>
+    /// The API extension that signals "POST /task/{id}/move?position=N" moves a task that waits in the
+    /// queue to another place, where 0 runs next (#3710)
+    /// </summary>
+    public const string MoveWaitingTaskExtension = "v1:task:move-waiting";
+
+    /// <summary>
     /// The API extension that signals "POST /api/v2/backup/list-folder" with no path and "PageRoots: true"
     /// splits the root list into pages by "PageSize" and "Page", like the contents of a folder. Without
     /// "PageRoots", or with a "PageSize" of 0, all the roots come on one page as before
@@ -196,6 +202,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SkipNextRunExtension,
         PauseScheduleExtension,
         RemoveWaitingTaskExtension,
+        MoveWaitingTaskExtension,
         CopyToTempDestination.ApiExtension,
         PrimaryDestinationSwap.ApiExtension,
         RemoteDestinationDelete.ApiExtension,
@@ -574,6 +581,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             TimeZones = systeminfo.TimeZones,
             DefaultOAuthURL = AuthIdOptionsHelper.DUPLICATI_OAUTH_SERVICE,
             DefaultOAuthURLv2 = AuthIdOptionsHelper.DUPLICATI_OAUTH_SERVICE_NEW,
+            AllowedOAuthServers = Duplicati.Library.Utility.OAuthServerAllowList.AllowedServers,
             PowerModeProviders = systeminfo.PowerModeProviders,
             LocalLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetLocalLicenseData()),
             RemoteLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetRemoteLicenseData()),
