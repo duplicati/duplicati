@@ -97,6 +97,13 @@ public interface IQueueRunnerService
     /// <returns>True if the task waited in the queue and was removed</returns>
     Task<bool> RemoveWaitingTaskAsync(long taskId);
     /// <summary>
+    /// Moves a task that waits in the queue to another place in the queue
+    /// </summary>
+    /// <param name="taskId">The task to move</param>
+    /// <param name="position">The place to move it to among the waiting tasks, where 0 runs next; a place past the end moves it last</param>
+    /// <returns>True if the task waited in the queue and was moved</returns>
+    bool MoveWaitingTask(long taskId, int position);
+    /// <summary>
     /// Removes a task from the queue
     /// </summary>
     /// <param name="wait">Whether to wait for the task to finish</param>

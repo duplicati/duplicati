@@ -37,5 +37,6 @@ public class Tasks : IEndpointV1
         group.MapGet("/task/{taskid}", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.GetTaskInfo(taskId)).RequireAuthorization();
         group.MapPost("/task/{taskid}/stop", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.StopTaskAsync(taskId)).RequireAuthorization();
         group.MapPost("/task/{taskid}/abort", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.AbortTaskAsync(taskId)).RequireAuthorization();
+        group.MapPost("/task/{taskid}/move", ([FromRoute] long taskId, [FromQuery] int position, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.MoveTask(taskId, position)).RequireAuthorization();
     }
 }
