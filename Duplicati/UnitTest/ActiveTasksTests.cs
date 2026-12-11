@@ -25,6 +25,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.AutoUpdater;
 using Duplicati.Library.Interface;
@@ -35,6 +36,7 @@ using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Services;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
 using Program = Duplicati.Server.Program;
@@ -68,8 +70,17 @@ public class ActiveTasksTests
             return Task.CompletedTask;
         }
 
-        public Task StopAsync() => Task.CompletedTask;
-        public Task AbortAsync() => Task.CompletedTask;
+        public Task StopAsync()
+        {
+            Calls.Enqueue("stop");
+            return Task.CompletedTask;
+        }
+
+        public Task AbortAsync()
+        {
+            Calls.Enqueue("abort");
+            return Task.CompletedTask;
+        }
 
         public Task PauseAsync(bool alsoTransfers)
         {
@@ -177,5 +188,46 @@ public class ActiveTasksTests
 
         Assert.That(first.Calls, Is.EqualTo(new[] { "pause", "resume" }), "The first task should be paused and resumed.");
         Assert.That(second.Calls, Is.EqualTo(new[] { "pause", "resume" }), "The second task should be paused and resumed.");
+    }
+
+    [Test]
+    public async Task StoppingAndAbortingFindEveryRunningTaskAsync()
+    {
+        var first = new RecordingTask(1);
+        var second = new RecordingTask(2);
+        var service = new TaskQueueService(new TwoTaskQueueRunnerService(first, second));
+
+        await service.StopTaskAsync(2);
+        await service.AbortTaskAsync(2);
+
+        Assert.That(second.Calls, Is.EqualTo(new[] { "stop", "abort" }), "The second running task should be stopped and aborted.");
+        Assert.That(first.Calls, Is.Empty, "The other running task should not be touched.");
+    }
+
+    [Test]
+    public async Task StoppingAllTasksStopsEveryRunningTaskAsync()
+    {
+        var first = new RecordingTask(1);
+        var second = new RecordingTask(2);
+        var service = new TaskQueueService(new TwoTaskQueueRunnerService(first, second));
+
+        await service.StopAllTasksAsync(false);
+
+        Assert.That(first.Calls, Is.EqualTo(new[] { "stop" }), "The first task should be stopped.");
+        Assert.That(second.Calls, Is.EqualTo(new[] { "stop" }), "The second task should be stopped.");
+    }
+
+    [Test]
+    public void EveryRunningTaskIsReportedAsRunning()
+    {
+        var first = new RecordingTask(1);
+        var second = new RecordingTask(2);
+        var service = new TaskQueueService(new TwoTaskQueueRunnerService(first, second));
+
+        Assert.That(service.GetTaskInfo(2).Status, Is.EqualTo("Running"), "The task info should show the second task as running.");
+        Assert.That(service.GetTaskQueue().Select(x => (x.ID, x.Status)),
+            Is.EqualTo(new[] { (1L, "Running"), (2L, "Running") }), "The queue should list both tasks as running.");
+        Assert.That(service.GetTaskQueueDetails().Select(x => (x.TaskID, x.Status)),
+            Is.EqualTo(new[] { (1L, "Running"), (2L, "Running") }), "The queue details should list both tasks as running.");
     }
 }
