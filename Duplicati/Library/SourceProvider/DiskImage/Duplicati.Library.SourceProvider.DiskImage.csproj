@@ -25,7 +25,7 @@
   <!-- Native libraries -->
   <ItemGroup>
     <!-- Windows -->
-    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.7" />
+    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.8" />
     <!-- Mac -->
     <ContentWithTargetPath Include="$(ProjectDir)NativeLibraryWrappers/libSystem_wrapper.dylib">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

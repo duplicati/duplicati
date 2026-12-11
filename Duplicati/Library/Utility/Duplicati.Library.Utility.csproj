@@ -9,9 +9,9 @@
 
   <ItemGroup>
     <PackageReference Include="Duplicati.StreamUtil" Version="1.1.0" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.11" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.16" />
     <PackageReference Include="Microsoft.Management.Infrastructure" Version="3.0.0" />
-    <PackageReference Include="System.CommandLine" Version="2.0.0" />
+    <PackageReference Include="System.CommandLine" Version="2.0.16" />
   </ItemGroup>
 
   <ItemGroup>

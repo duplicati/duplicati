@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="Handlebars.Net" Version="2.4.3" />
+    <PackageReference Include="Handlebars.Net" Version="2.5.0" />
   </ItemGroup>
 
   <ItemGroup>
