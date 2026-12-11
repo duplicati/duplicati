@@ -34,8 +34,10 @@ using Duplicati.Library.RestAPI.Database;
 using Duplicati.Library.SQLiteHelper;
 using Duplicati.Server;
 using Duplicati.Server.Database;
+using Duplicati.Server.Serialization;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Endpoints.V1.Backup;
 using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Services;
@@ -103,8 +105,13 @@ public class ActiveTasksTests
     /// </summary>
     private sealed class TwoTaskQueueRunnerService(params IQueuedTask[] active) : IQueueRunnerService
     {
+        /// <summary>
+        /// True when the queue's slot is empty and the tasks only run side by side
+        /// </summary>
+        public bool SlotIsEmpty { get; init; }
+
         public IReadOnlyList<IQueuedTask> GetActiveTasks() => active;
-        public IQueuedTask? GetCurrentTask() => active.Length == 0 ? null : active[0];
+        public IQueuedTask? GetCurrentTask() => SlotIsEmpty || active.Length == 0 ? null : active[0];
         public List<IQueuedTask> GetCurrentTasks() => new();
         public bool GetIsActive() => active.Length > 0;
         public CachedTaskResult? GetCachedTaskResults(long taskID) => null;
@@ -275,5 +282,65 @@ public class ActiveTasksTests
 
         Assert.That((result.Status, result.Reason, result.ID), Is.EqualTo(("failed", "backup-in-progress", (long?)2)),
             "Deleting the second running backup should be refused.");
+    }
+
+    /// <summary>
+    /// A progress report for a task
+    /// </summary>
+    private sealed class TaskProgress(long taskId) : IProgressEventData
+    {
+        public string? BackupID => taskId.ToString();
+        public long TaskID => taskId;
+        public string BackendAction => "";
+        public string? BackendPath => null;
+        public long BackendFileSize => 0;
+        public long BackendFileProgress => 0;
+        public long BackendSpeed => 0;
+        public bool BackendIsBlocking => false;
+        public string? CurrentFilename => null;
+        public long CurrentFilesize => 0;
+        public long CurrentFileoffset => 0;
+        public bool CurrentFilecomplete => false;
+        public string Phase => "Backup_ProcessingFiles";
+        public float OverallProgress => 0.5f;
+        public long ProcessedFileCount => 0;
+        public long ProcessedFileSize => 0;
+        public long TotalFileCount => 0;
+        public long TotalFileSize => 0;
+        public bool StillCounting => false;
+        public ActiveTransfer[]? ActiveTransfers => null;
+        public int RemoteSyncDestinationIndex => 0;
+        public int RemoteSyncDestinationCount => 0;
+        public TimeSpan? EstimatedTimeToCompletion => null;
+    }
+
+    private sealed class ProgressProvider(long taskId) : IProgressStateProviderService
+    {
+        public Func<IProgressEventData>? GenerateProgressState { get; set; } = () => new TaskProgress(taskId);
+    }
+
+    private sealed class NoSampler : ISystemResourceSampler
+    {
+        public SystemStatusMachineDto SampleMachine() => null!;
+        public IEnumerable<SystemStatusProcessDto> SampleProcesses() => [];
+    }
+
+    [Test]
+    public void TheProgressOfATaskRunningSideBySideIsReported()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(2)) { SlotIsEmpty = true };
+        var service = new SystemStatusService(new NoSampler(), new ProgressProvider(2), queue, new TaskQueueService(queue));
+
+        Assert.That(service.GetSystemStatus().Progress?.TaskID, Is.EqualTo(2), "The progress of the running task should be reported.");
+    }
+
+    [Test]
+    public void ATaskRunningSideBySideIsShownAsTheActiveTask()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(2)) { SlotIsEmpty = true };
+        var service = new StatusService(new LiveControls(_connection), null!, null!, queue, null!, null!, null!, null!, null!);
+
+        Assert.That(service.GetActiveTaskInfo(), Is.EqualTo(new Tuple<long, string?>(2, "2")), "The running task should be the active task.");
+        Assert.That(service.MapStateToIcon(), Is.EqualTo(SuggestedStatusIcon.Active), "The icon should show a running task.");
     }
 }

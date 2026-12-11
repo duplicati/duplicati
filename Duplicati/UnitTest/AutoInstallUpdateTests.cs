@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.AutoUpdater;
@@ -126,8 +127,17 @@ public class AutoInstallUpdateTests
     private sealed class FakeQueueRunnerService : IQueueRunnerService
     {
         private volatile IQueuedTask? _current;
+        private volatile IQueuedTask? _sideBySide;
 
         public void SetRunning(IQueuedTask? task) => _current = task;
+
+        /// <summary>
+        /// Sets a task that runs beside the one in the queue's slot, as a task started side by side would
+        /// </summary>
+        public void SetRunningSideBySide(IQueuedTask? task) => _sideBySide = task;
+
+        public IReadOnlyList<IQueuedTask> GetActiveTasks()
+            => new[] { _current, _sideBySide }.OfType<IQueuedTask>().ToList();
 
         public IQueuedTask? GetCurrentTask() => _current;
         public List<IQueuedTask> GetCurrentTasks() => [];
@@ -258,6 +268,21 @@ public class AutoInstallUpdateTests
         _queue.SetRunning(null);
         Assert.That(await _installStarted.WaitAsync(Timeout), Is.True, "The update should be installed once the task has finished");
         Assert.That(Installed, Is.EqualTo(new[] { Update.Version }));
+    }
+
+    [Test]
+    public async Task TheInstallWaitsForATaskRunningSideBySide()
+    {
+        _connection.ApplicationSettings.AutoInstallUpdates = true;
+        _queue.SetRunningSideBySide(new FakeQueuedTask { TaskID = 2 });
+        CreateService();
+
+        await CheckForUpdatesAsync();
+
+        Assert.That(await _installStarted.WaitAsync(QuietTime), Is.False, "The update should not be installed while a task runs side by side");
+
+        _queue.SetRunningSideBySide(null);
+        Assert.That(await _installStarted.WaitAsync(Timeout), Is.True, "The update should be installed once the task has finished");
     }
 
     [Test]

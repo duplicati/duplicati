@@ -102,7 +102,19 @@ public class QueueCompletionActionTests
     {
         private readonly object _lock = new();
         private IQueuedTask? _current;
+        private IQueuedTask? _sideBySide;
         private readonly List<IQueuedTask> _waiting = new();
+
+        /// <summary>
+        /// Sets a task that runs beside the one in the queue's slot, as a task started side by side would
+        /// </summary>
+        public void SetRunningSideBySide(IQueuedTask? task) { lock (_lock) _sideBySide = task; }
+
+        public IReadOnlyList<IQueuedTask> GetActiveTasks()
+        {
+            lock (_lock)
+                return new[] { _current, _sideBySide }.OfType<IQueuedTask>().ToList();
+        }
 
         public void Set(IQueuedTask? current, params IQueuedTask[] waiting)
         {
@@ -234,6 +246,16 @@ public class QueueCompletionActionTests
 
         // Cancelling is always possible
         Assert.That(async () => await _service.SetPendingActionAsync(QueueCompletionAction.None, CancellationToken.None), Throws.Nothing);
+    }
+
+    [Test]
+    public async Task ActionIsAcceptedWhileATaskRunsSideBySide()
+    {
+        _queue.SetRunningSideBySide(new FakeQueuedTask { TaskID = 2 });
+
+        await _service.SetPendingActionAsync(QueueCompletionAction.Reboot, CancellationToken.None);
+
+        Assert.That(_service.PendingAction, Is.EqualTo(QueueCompletionAction.Reboot), "A task running side by side should count as a running task");
     }
 
     [Test]
