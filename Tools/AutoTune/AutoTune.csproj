@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.CommandLine" Version="2.0.0" />
+    <PackageReference Include="System.CommandLine" Version="2.0.16" />
 
     <ProjectReference Include="..\..\Duplicati\Library\Main\Duplicati.Library.Main.csproj" />
     <ProjectReference Include="..\TestDataGenerator\TestDataGenerator.csproj" />
