@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
