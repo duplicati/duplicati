@@ -55,23 +55,6 @@
     <!-- Property from SetPreloadSource pointing to [SourceDir] -->
     <Property Id="PRELOAD_SOURCE" Secure="yes" />
 
-    <!-- Where PreservePreload.js looks for the preload.json of the previous
-         version: the folder it recorded, and the default folder. -->
-    <Property Id="PRELOAD_FOLDER_PROPERTY" Value="$(var.ProgramFilesFolder)" />
-    <Property Id="PRELOAD_FOLDER_NAME" Value="Duplicati Agent" />
-    <!-- The content of the preload.json kept by SavePreloadJson. Declared so
-         it can be listed in MsiHiddenProperties; SavePreloadJson clears it
-         first, so a value given on the command line is not written. -->
-    <Property Id="PRELOAD_BACKUP" />
-    <Property Id="PRELOAD_LOCATION_KEY" Value="$(var.SoftwareKey)\DuplicatiTeam\DuplicatiAgent\InstallState" />
-<?if $(sys.BUILDARCH) = "x64" ?>
-    <Property Id="PRELOAD_LOCATION_VIEW" Value="64" />
-<?endif?>
-
-    <!-- PRELOAD_BACKUP and RestorePreloadJson carry the content of a
-         preload.json, which can hold secrets, so they are not logged. -->
-    <Property Id="MsiHiddenProperties" Value="PRELOAD_BACKUP;RestorePreloadJson" />
-
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramMenuFolder" Name="Programs"/>
       <Directory Id="DesktopFolder" Name="Desktop"/>
@@ -165,27 +148,23 @@
 
     <!-- Remove old versions -->
     <InstallExecuteSequence>
-      <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP.
-           Chained as: FindRelatedProducts, SavePreloadJson, RemoveExistingProducts -->
-      <Custom Action="SavePreloadJson" After="FindRelatedProducts">NOT Installed</Custom>
-      <RemoveExistingProducts After="SavePreloadJson" />
+      <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP -->
+      <RemoveExistingProducts After="FindRelatedProducts" />
 
-      <!-- Writes the preload.json kept by SavePreloadJson into the install
-           folder, after the files and an INSTALL_PRELOAD copy (MoveFiles,
-           3800) are in place. Explicit positions, as the ones right after
-           CostFinalize (1000) and InstallFiles (4000) are taken: the property
-           is set after CostFinalize, and the file is written before the
-           signature catalog is registered (4009). -->
-      <Custom Action="SetRestorePreloadJson" Sequence="1010">PRELOAD_BACKUP AND NOT Installed</Custom>
-      <Custom Action="RestorePreloadJson" Sequence="4005">PRELOAD_BACKUP AND NOT Installed</Custom>
-
-      <!-- Deletes preload.json when the product is removed, and not when it
-           is removed by an upgrade (UPGRADINGPRODUCTCODE), so an upgrade
-           leaves the file and its permissions as they are. Runs after
-           RemoveFiles (3500) and before RemoveFolders (3600), so the folder
-           can be removed. -->
-      <Custom Action="SetDeletePreloadJson" Sequence="1011">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <!-- preload.json is not a file of the package: MoveFiles copies it when
+           INSTALL_PRELOAD=true, and nothing else touches it, so an upgrade
+           leaves it, its permissions and its timestamps as they are.
+           MoveFiles does not replace a file that was edited after it was
+           created, so ReplacePreloadJson deletes the one in the install folder
+           right before MoveFiles (3800), when there is a preload.json next to
+           the MSI to copy. DeletePreloadJson deletes the file when the product
+           is removed, and not when it is removed by an upgrade
+           (UPGRADINGPRODUCTCODE), after RemoveFiles (3500) and before
+           RemoveFolders (3600), so the folder can be removed. Both run cmd.exe
+           and do not need a script engine. -->
+      <Custom Action="SetPreloadCommandTool" Sequence="1514">1</Custom>
       <Custom Action="DeletePreloadJson" Sequence="3501">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="ReplacePreloadJson" Sequence="3799">INSTALL_PRELOAD="true" AND NOT Installed</Custom>
 
       <!-- Keep the install directory of the previous version, unless one
            was given on the command line. -->
@@ -277,14 +256,28 @@
          name, set by the immediate action before it. -->
     <Binary Id="SilentRunScript" SourceFile="SilentRun.js" />
 
-    <!-- Keeps a preload.json in the install folder across a major upgrade, as
-         the uninstall of the previous version deletes it. See PreservePreload.js. -->
-    <Binary Id="PreservePreloadScript" SourceFile="PreservePreload.js" />
-    <CustomAction Id="SavePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="SavePreloadJson" Execute="immediate" Return="ignore" />
-    <CustomAction Id="SetRestorePreloadJson" Property="RestorePreloadJson" Value="[INSTALLLOCATION]|[PRELOAD_BACKUP]" Execute="immediate" Return="check" />
-    <CustomAction Id="RestorePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="RestorePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="SetDeletePreloadJson" Property="DeletePreloadJson" Value="[INSTALLLOCATION]" Execute="immediate" Return="check" />
-    <CustomAction Id="DeletePreloadJson" BinaryKey="PreservePreloadScript" JScriptCall="DeletePreloadJson" Execute="deferred" Impersonate="no" Return="ignore" />
+    <!-- cmd.exe deletes preload.json; see the InstallExecuteSequence. As for
+         SetServiceRecovery, the path of the tool is in a property, and a
+         failure does not fail the install. -->
+    <CustomAction Id="SetPreloadCommandTool"
+              Property="PreloadCommandTool"
+              Value="[SystemFolder]cmd.exe"
+              Execute="immediate"
+              Return="check" />
+
+    <CustomAction Id="ReplacePreloadJson"
+              Property="PreloadCommandTool"
+              ExeCommand="/c if exist &quot;[PRELOAD_SOURCE]preload.json&quot; del /f /q /a &quot;[INSTALLLOCATION]preload.json&quot;"
+              Execute="deferred"
+              Impersonate="no"
+              Return="ignore" />
+
+    <CustomAction Id="DeletePreloadJson"
+              Property="PreloadCommandTool"
+              ExeCommand="/c del /f /q /a &quot;[INSTALLLOCATION]preload.json&quot;"
+              Execute="deferred"
+              Impersonate="no"
+              Return="ignore" />
 
     <CustomAction Id="SetRegisterSignatureCatalog"
               Property="RegisterSignatureCatalog"
