@@ -201,48 +201,12 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
                     Duplicati.Proprietary.LicenseChecker.LicenseHelper.SetRemoteClientLicenseKey(newLicenseKey);
                 }
 
-                var backupConfigs = message.ControlRequestMessage.Parameters
-                    .Where(kv => kv.Key.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
-                    .Select(kv => kv.Key)
-                    .ToHashSet();
-
-                var existingBackups = connection.Backups.Where(x => !string.IsNullOrWhiteSpace(x.ExternalID) && x.ExternalID.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
-                    .ToDictionary(x => x.ExternalID!, x => x);
-
-                var deletedBackupIds = existingBackups.Where(kv => !backupConfigs.Contains(kv.Key)).Select(kv => kv.Value.ID).ToList();
-                foreach (var id in deletedBackupIds)
-                    connection.DeleteBackup(long.Parse(id));
-
-                foreach (var externalId in backupConfigs)
-                {
-                    var config = message.ControlRequestMessage.Parameters.GetValueOrDefault(externalId);
-                    if (string.IsNullOrWhiteSpace(config))
-                        continue;
-
-                    using var reader = new StringReader(config);
-                    var importData = Serializer.Deserialize<Server.Serializable.ImportExportStructure>(reader);
-                    if (importData?.Backup == null)
-                        continue;
-
-                    importData.Backup.ExternalID = externalId;
-                    importData.Backup.ID = null;
-                    importData.Backup.SetDBPath(null);
-                    importData.Backup.Metadata = null;
-                    importData.Backup.RunAfterBackupID = null;
-
-                    // Keep ID, DBPath, the enabled state and the backup it runs after if the backup already exists.
-                    // Enabling and disabling is a local choice, so a settings push from the
-                    // console must not re-enable a backup the user disabled here.
-                    if (existingBackups.TryGetValue(externalId, out var existing))
-                    {
-                        importData.Backup.ID = existing.ID;
-                        importData.Backup.Enabled = existing.Enabled;
-                        importData.Backup.RunAfterBackupID = existing.RunAfterBackupID;
-                        importData.Backup.RunAfterCondition = existing.RunAfterCondition;
-                    }
-
-                    connection.AddOrUpdateBackupAndSchedule(importData.Backup, importData.Schedule);
-                }
+                // The reporting settings above are needed to report to the console, but the backup configurations
+                // are control: they decide what runs on this machine, so they are left as they are when console control is disabled
+                if (connection.ApplicationSettings.DisableConsoleControl)
+                    Log.WriteMessage(LogMessageType.Warning, LOGTAG, "BackupConfigPushIgnored", null, "Ignoring the backup configurations from the console, as console control is disabled");
+                else
+                    ApplyBackupConfigs(message.ControlRequestMessage.Parameters);
 
                 try
                 {
@@ -292,6 +256,65 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
         }
     }
 
+
+    /// <summary>
+    /// Makes the backups managed by the console match the backup configurations of a settings push:
+    /// the ones no longer in the push are deleted, and the others are added or updated
+    /// </summary>
+    /// <param name="parameters">The parameters of the settings push</param>
+    private void ApplyBackupConfigs(Dictionary<string, string?> parameters)
+    {
+        var backupConfigs = parameters
+            .Where(kv => kv.Key.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            .Select(kv => kv.Key)
+            .ToHashSet();
+
+        var existingBackups = connection.Backups.Where(x => !string.IsNullOrWhiteSpace(x.ExternalID) && x.ExternalID.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(x => x.ExternalID!, x => x);
+
+        var deletedBackupIds = existingBackups.Where(kv => !backupConfigs.Contains(kv.Key)).Select(kv => kv.Value.ID).ToList();
+        foreach (var id in deletedBackupIds)
+            connection.DeleteBackup(long.Parse(id));
+
+        foreach (var externalId in backupConfigs)
+        {
+            // A configuration that cannot be read or saved must not keep the others in the push from being applied
+            try
+            {
+                var config = parameters.GetValueOrDefault(externalId);
+                if (string.IsNullOrWhiteSpace(config))
+                    continue;
+
+                using var reader = new StringReader(config);
+                var importData = Serializer.Deserialize<Server.Serializable.ImportExportStructure>(reader);
+                if (importData?.Backup == null)
+                    continue;
+
+                importData.Backup.ExternalID = externalId;
+                importData.Backup.ID = null;
+                importData.Backup.SetDBPath(null);
+                importData.Backup.Metadata = null;
+                importData.Backup.RunAfterBackupID = null;
+
+                // Keep ID, DBPath, the enabled state and the backup it runs after if the backup already exists.
+                // Enabling and disabling is a local choice, so a settings push from the
+                // console must not re-enable a backup the user disabled here.
+                if (existingBackups.TryGetValue(externalId, out var existing))
+                {
+                    importData.Backup.ID = existing.ID;
+                    importData.Backup.Enabled = existing.Enabled;
+                    importData.Backup.RunAfterBackupID = existing.RunAfterBackupID;
+                    importData.Backup.RunAfterCondition = existing.RunAfterCondition;
+                }
+
+                connection.AddOrUpdateBackupAndSchedule(importData.Backup, importData.Schedule);
+            }
+            catch (Exception ex)
+            {
+                Log.WriteMessage(LogMessageType.Warning, LOGTAG, "BackupConfigPushFailed", ex, $"Failed to apply the backup configuration {externalId} from the console: {ex.Message}");
+            }
+        }
+    }
 
     /// <summary>
     /// Queues a restore test for each of the backups the console names by their reported id

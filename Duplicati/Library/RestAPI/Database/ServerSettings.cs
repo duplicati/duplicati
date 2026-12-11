@@ -367,7 +367,8 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// Verifies a password against the stored PBKDF configuration
+        /// Verifies a password against the stored PBKDF configuration.
+        /// A correct password that is stored with a weaker configuration than the current one is stored again with the current one.
         /// </summary>
         public bool VerifyWebserverPassword(string password)
         {
@@ -378,7 +379,30 @@ namespace Duplicati.Server.Database
             var cfg = JsonSerializer.Deserialize<PbkdfConfig>(config)
                 ?? throw new Exception("Unable to deserialize PBKDF configuration");
 
-            return cfg.VerifyPassword(LegacyPreparePassword(password));
+            var prepared = LegacyPreparePassword(password);
+            if (!cfg.VerifyPassword(prepared))
+                return false;
+
+            if (cfg.IsWeakerThanCurrent)
+            {
+                // The legacy salt is kept, so the stored hash is still made from the prepared password
+                var upgraded = JsonSerializer.Serialize(PbkdfConfig.CreatePBKDF2(prepared));
+                var replaced = false;
+                lock (databaseConnection.m_lock)
+                {
+                    // Not replaced if the password was changed while the new hash was calculated
+                    if (settings[CONST.PBKDF_CONFIG] == config)
+                    {
+                        settings[CONST.PBKDF_CONFIG] = upgraded;
+                        replaced = true;
+                    }
+                }
+
+                if (replaced)
+                    SaveSettings();
+            }
+
+            return true;
         }
 
         /// <summary>

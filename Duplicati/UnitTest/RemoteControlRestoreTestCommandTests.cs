@@ -220,6 +220,94 @@ public class RemoteControlRestoreTestCommandTests
         Assert.IsEmpty(_queue.Tasks);
     }
 
+    private string AddConsoleManagedBackup(string externalId)
+    {
+        var backup = new Backup
+        {
+            Name = "console managed",
+            TargetURL = "file://test",
+            Sources = [],
+            Settings = [],
+            Filters = [],
+            Tags = [],
+            ExternalID = externalId
+        };
+        _connection.AddOrUpdateBackupAndSchedule(backup, null);
+        return backup.ID;
+    }
+
+    private async Task<ControlResponseMessage> SendUpdateSettingsAsync(Dictionary<string, string?> parameters)
+    {
+        ControlResponseMessage? response = null;
+        await _handler.OnControlAsync(new KeepRemoteConnection.ControlMessage(
+            new ControlRequestMessage(ControlRequestMessage.UpdateSettingsCommand, parameters),
+            r => { response = r; return true; },
+            null));
+
+        Assert.IsNotNull(response, "The control message should be answered");
+        return response!;
+    }
+
+    [Test]
+    public async Task SettingsPushRemovesConsoleBackupsNoLongerPushed()
+    {
+        var id = AddConsoleManagedBackup($"{ControlRequestMessage.BackupConfigKeyPrefix}1");
+
+        AssertSucceeded(await SendUpdateSettingsAsync([]));
+
+        Assert.IsNull(_connection.GetBackup(id), "A console managed backup that is no longer pushed is deleted");
+    }
+
+    [Test]
+    public async Task SettingsPushLeavesBackupsWhenConsoleControlIsDisabled()
+    {
+        var externalId = $"{ControlRequestMessage.BackupConfigKeyPrefix}1";
+        var id = AddConsoleManagedBackup(externalId);
+        _connection.ApplicationSettings.DisableConsoleControl = true;
+
+        // The push deletes the existing backup by leaving it out, and adds another one
+        var config = "{\"Backup\":{\"Name\":\"pushed\",\"TargetURL\":\"file://pushed\",\"Sources\":[],\"Settings\":[],\"Filters\":[],\"Tags\":[]}}";
+        var response = await SendUpdateSettingsAsync(new Dictionary<string, string?>
+        {
+            [$"{ControlRequestMessage.BackupConfigKeyPrefix}2"] = config,
+            [ControlRequestMessage.ReportUrlKey] = "https://example.com/report"
+        });
+
+        AssertSucceeded(response);
+        Assert.IsNotNull(_connection.GetBackup(id), "The existing backup must not be deleted");
+        Assert.AreEqual(1, _connection.Backups.Length, "No backup must be added");
+        Assert.AreEqual("https://example.com/report", _connection.ApplicationSettings.AdditionalReportUrl, "The reporting settings are still applied");
+    }
+
+    [Test]
+    public async Task SettingsPushAppliesTheBackupsAfterOneThatFails()
+    {
+        var config = "{\"Backup\":{\"Name\":\"pushed\",\"TargetURL\":\"file://pushed\",\"Sources\":[],\"Settings\":[],\"Filters\":[],\"Tags\":[]}}";
+        var goodId = $"{ControlRequestMessage.BackupConfigKeyPrefix}9";
+
+        // Neither of the first two can be read as a backup configuration
+        AssertSucceeded(await SendUpdateSettingsAsync(new Dictionary<string, string?>
+        {
+            [$"{ControlRequestMessage.BackupConfigKeyPrefix}1"] = "{ this is not json",
+            [$"{ControlRequestMessage.BackupConfigKeyPrefix}2"] = "[1,2,3]",
+            [goodId] = config
+        }));
+
+        Assert.AreEqual(1, _connection.Backups.Length, "The configuration after the failing ones is applied");
+        Assert.AreEqual(goodId, _connection.Backups[0].ExternalID);
+    }
+
+    [Test]
+    public async Task SettingsPushAddsBackupsWhenConsoleControlIsAllowed()
+    {
+        var config = "{\"Backup\":{\"Name\":\"pushed\",\"TargetURL\":\"file://pushed\",\"Sources\":[],\"Settings\":[],\"Filters\":[],\"Tags\":[]}}";
+        var externalId = $"{ControlRequestMessage.BackupConfigKeyPrefix}2";
+
+        AssertSucceeded(await SendUpdateSettingsAsync(new Dictionary<string, string?> { [externalId] = config }));
+
+        Assert.AreEqual(externalId, _connection.Backups.Single().ExternalID);
+    }
+
     /// <summary>
     /// A queue that records the tasks it is given without running them
     /// </summary>
