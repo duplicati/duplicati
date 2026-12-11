@@ -77,7 +77,9 @@ public class AnalyzeSizesEndpointTests : BasicSetupHelper
     [Category("Targeted")]
     public async Task TheFiltersOfTheBackupAreAppliedAsync()
     {
-        var response = await AnalyzeAsync(filters: ["-*.etl"]);
+        // The exclusion the UI writes for an extension. A plain "-*.etl" leaves
+        // trace2.ETL in on a case-sensitive file system, as the totals ignore case.
+        var response = await AnalyzeAsync(filters: [@"-[(?i)(?s:.*)\.etl]"]);
 
         Assert.That(response.Success, Is.True, response.Error);
         Assert.That(response.Data!.Extensions.Select(x => x.Extension), Is.EqualTo(new[] { ".txt", "" }));
