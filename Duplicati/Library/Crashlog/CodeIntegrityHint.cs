@@ -30,7 +30,6 @@ using System.Text.RegularExpressions;
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
 namespace Duplicati.Library.Crashlog;
-#nullable enable
 
 /// <summary>
 /// Explains a crash caused by Windows code integrity blocking a library.
