@@ -247,6 +247,10 @@ public partial class RestoreProvider
 
             var url = $"{baseUrl}/v1.0/teams/{team}/channels";
 
+            // Backups made before shared channels were recognized report them as "unknownFutureValue"
+            if (string.Equals(membershipType, "unknownFutureValue", StringComparison.OrdinalIgnoreCase))
+                membershipType = "shared";
+
             var payload = new Dictionary<string, object?>
             {
                 ["displayName"] = displayName,
@@ -254,43 +258,91 @@ public partial class RestoreProvider
                 ["membershipType"] = membershipType ?? "standard"
             };
 
-            var json = JsonSerializer.Serialize(payload, APIHelper.IgnoreNullJsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
+            // Private and shared channels have their own members, and Graph refuses to create
+            // one without an owner. A shared channel can only be created with a single owner.
+            var hasOwnMembers = string.Equals(membershipType, "private", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(membershipType, "shared", StringComparison.OrdinalIgnoreCase);
+            if (hasOwnMembers)
+            {
+                var ownerId = await GetFirstGroupOwnerIdAsync(groupId, ct).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException($"Cannot create the {membershipType} channel \"{displayName}\" because the team {groupId} has no owner that can be made the owner of the channel.");
 
-            return await provider.PostGraphItemAsync<GraphChannel>(url, content, ct).ConfigureAwait(false);
+                payload["members"] = new object[]
+                {
+                    new Dictionary<string, object?>
+                    {
+                        ["@odata.type"] = "#microsoft.graph.aadUserConversationMember",
+                        ["user@odata.bind"] = $"{baseUrl}/v1.0/users('{ownerId}')",
+                        ["roles"] = new[] { "owner" }
+                    }
+                };
+            }
+
+            var json = JsonSerializer.Serialize(payload, APIHelper.IgnoreNullJsonOptions);
+
+            async Task<HttpRequestMessage> requestFactory(CancellationToken rct)
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, new Uri(url));
+                req.Headers.Authorization = await provider.GetAuthenticationHeaderAsync(false, rct).ConfigureAwait(false);
+                req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                return req;
+            }
+
+            using var resp = await provider.SendWithRetryShortAsync(requestFactory, ct).ConfigureAwait(false);
+            await APIHelper.EnsureOfficeApiSuccessAsync(resp, ct).ConfigureAwait(false);
+
+            // A shared channel is created in the background, and the answer has no channel in it
+            if (resp.StatusCode != System.Net.HttpStatusCode.Accepted)
+            {
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                var created = await JsonSerializer.DeserializeAsync<GraphChannel>(stream, cancellationToken: ct).ConfigureAwait(false);
+                if (created is null || string.IsNullOrWhiteSpace(created.Id))
+                    throw new InvalidOperationException("Graph did not return the created channel id.");
+
+                return created;
+            }
+
+            for (var attempt = 0; attempt < CHANNEL_CREATE_POLL_ATTEMPTS; attempt++)
+            {
+                await Task.Delay(ChannelCreatePollInterval, ct).ConfigureAwait(false);
+
+                var channel = await GetTeamChannelAsync(groupId, displayName, ct).ConfigureAwait(false);
+                if (channel != null)
+                    return channel;
+            }
+
+            throw new TimeoutException($"The channel \"{displayName}\" was accepted for creation in the team {groupId}, but did not appear within {CHANNEL_CREATE_POLL_ATTEMPTS * ChannelCreatePollInterval.TotalSeconds:0} seconds.");
         }
 
+        /// <summary>
+        /// The number of times to look for a channel that Graph creates in the background
+        /// </summary>
+        private const int CHANNEL_CREATE_POLL_ATTEMPTS = 30;
 
-        internal async Task<GraphChannel> CreateTeamChannelInMigrationModeAsync(
-            string groupId,
-            string displayName,
-            string? description,
-            string? membershipType,
-            DateTimeOffset? createdDateTimeUtc,
-            CancellationToken ct)
+        /// <summary>
+        /// The time to wait between looking for a channel that Graph creates in the background
+        /// </summary>
+        private static readonly TimeSpan ChannelCreatePollInterval = TimeSpan.FromSeconds(2);
+
+        /// <summary>
+        /// Gets the id of an owner of the group, to make the owner of a new private or shared channel.
+        /// </summary>
+        /// <param name="groupId">The id of the group</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The id of the first user that owns the group, or <c>null</c> if no user owns it</returns>
+        private async Task<string?> GetFirstGroupOwnerIdAsync(string groupId, CancellationToken ct)
         {
             var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
-            var team = Uri.EscapeDataString(groupId);
+            var group = Uri.EscapeDataString(groupId);
 
-            var url = $"{baseUrl}/v1.0/teams/{team}/channels";
+            // The cast leaves out owners that are not users, such as service principals
+            var url = $"{baseUrl}/v1.0/groups/{group}/owners/microsoft.graph.user?$select=id";
 
-            // Graph requires the instance annotation property name exactly.
-            var payload = new Dictionary<string, object?>
-            {
-                ["displayName"] = displayName,
-                ["description"] = description,
-                ["membershipType"] = membershipType ?? "standard",
-                ["@microsoft.graph.channelCreationMode"] = "migration"
-            };
+            await foreach (var owner in provider.GetAllGraphItemsAsync<GraphUser>(url, ct).ConfigureAwait(false))
+                if (!string.IsNullOrWhiteSpace(owner.Id))
+                    return owner.Id;
 
-            // Optional for migration scenarios; must be UTC and not in the future.
-            if (createdDateTimeUtc.HasValue)
-                payload["createdDateTime"] = createdDateTimeUtc.Value.UtcDateTime.ToGraphTimeString();
-
-            var json = JsonSerializer.Serialize(payload, APIHelper.IgnoreNullJsonOptions);
-            using var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            return await provider.PostGraphItemAsync<GraphChannel>(url, content, ct).ConfigureAwait(false);
+            return null;
         }
 
         internal async Task<GraphChatMessage> ImportChannelMessageAsync(
@@ -307,7 +359,11 @@ public partial class RestoreProvider
             var group = Uri.EscapeDataString(groupId);
             var channel = Uri.EscapeDataString(channelId);
 
-            var url = $"{baseUrl}/v1.0/teams/{group}/channels/{channel}/messages";
+            // A reply is posted to the replies of its parent; a "replyToId" in a message
+            // posted to the channel is ignored, and the reply becomes a post of its own
+            var url = string.IsNullOrWhiteSpace(replyToId)
+                ? $"{baseUrl}/v1.0/teams/{group}/channels/{channel}/messages"
+                : $"{baseUrl}/v1.0/teams/{group}/channels/{channel}/messages/{Uri.EscapeDataString(replyToId)}/replies";
 
             var payload = new Dictionary<string, object?>
             {
@@ -327,9 +383,6 @@ public partial class RestoreProvider
                     content = htmlContent
                 }
             };
-
-            if (!string.IsNullOrWhiteSpace(replyToId))
-                payload["replyToId"] = replyToId;
 
             async Task<HttpRequestMessage> requestFactory(CancellationToken rct)
             {
@@ -508,6 +561,23 @@ public partial class RestoreProvider
         if (string.IsNullOrWhiteSpace(targetGroupId))
             return;
 
+        // When the restore target is a channel, the selected channels are restored into it;
+        // looking them up by name would create a channel next to the one that was chosen
+        if (RestoreTarget.Type == SourceItemType.GroupChannel)
+        {
+            var targetChannelId = await ChannelRestore.GetTargetChannelId(targetGroupId, cancel);
+            if (string.IsNullOrWhiteSpace(targetChannelId))
+                return;
+
+            foreach (var channel in channels)
+            {
+                _restoredChannelMap[channel.Key] = targetChannelId;
+                MarkChannelRestored(channel.Key);
+            }
+
+            return;
+        }
+
         foreach (var channel in channels)
         {
             if (cancel.IsCancellationRequested)
@@ -531,9 +601,10 @@ public partial class RestoreProvider
                     var existingChannel = await GroupTeamsApi.GetTeamChannelAsync(targetGroupId, displayName, cancel);
                     if (existingChannel != null)
                     {
-                        Log.WriteInformationMessage(LOGTAG, "RestoreGroupChannelsSkipExisting", null, $"Channel {displayName} already exists in target group, skipping.");
+                        Log.WriteInformationMessage(LOGTAG, "RestoreGroupChannelsSkipExisting", $"Channel {displayName} already exists in target group, skipping.");
                         await ChannelRestore.EnsureChannelInMigrationMode(existingChannel.Id, targetGroupId, cancel);
                         _restoredChannelMap[originalPath] = existingChannel.Id;
+                        MarkChannelRestored(originalPath);
                         continue;
                     }
                 }
@@ -551,12 +622,25 @@ public partial class RestoreProvider
                 var newChannel = await GroupTeamsApi.CreateTeamChannelAsync(targetGroupId, displayName, description, membershipType, cancel);
                 await ChannelRestore.EnsureChannelInMigrationMode(newChannel.Id, targetGroupId, cancel);
                 _restoredChannelMap[originalPath] = newChannel.Id;
+                MarkChannelRestored(originalPath);
             }
             catch (Exception ex)
             {
                 Log.WriteErrorMessage(LOGTAG, "RestoreGroupChannelsFailed", ex, $"Failed to restore channel {channel.Key}");
             }
         }
+    }
+
+    /// <summary>
+    /// Marks a channel as restored, so it is not reported as left over when the restore ends.
+    /// The items in the channel find it through the map of restored channels.
+    /// </summary>
+    /// <param name="channelPath">The path of the channel in the backup</param>
+    private void MarkChannelRestored(string channelPath)
+    {
+        _metadata.TryRemove(channelPath, out _);
+        _temporaryFiles.TryRemove(channelPath, out var contentFile);
+        contentFile?.Dispose();
     }
 
     private async Task RestoreChannelMessages(CancellationToken cancel)
@@ -591,7 +675,7 @@ public partial class RestoreProvider
                 // Find channel ID
                 var channelId = await GetTargetChannelId(targetGroupId, originalPath, cancel);
                 if (string.IsNullOrWhiteSpace(channelId))
-                    return;
+                    continue;
 
                 if (!existingMessagesCache.ContainsKey(channelId))
                     existingMessagesCache[channelId] = await GroupTeamsApi.ListChannelMessagesAsync(targetGroupId, channelId, cancel).ToListAsync(cancel);
@@ -639,7 +723,7 @@ public partial class RestoreProvider
 
                     if (existing != null)
                     {
-                        Log.WriteInformationMessage(LOGTAG, "RestoreChannelMessagesSkipExisting", null, $"Message {originalPath} already exists, skipping.");
+                        Log.WriteInformationMessage(LOGTAG, "RestoreChannelMessagesSkipExisting", $"Message {originalPath} already exists, skipping.");
                         _restoredChannelMessageMap[restoreMessagePath] = existing.Id;
 
                         _metadata.TryRemove(originalPath, out _);
@@ -674,7 +758,7 @@ public partial class RestoreProvider
                 // Find channel ID
                 var channelId = await GetTargetChannelId(targetGroupId, originalPath, cancel);
                 if (string.IsNullOrWhiteSpace(channelId))
-                    return;
+                    continue;
 
                 // Find parent message ID
                 var parentMessagePath = _restoredChannelMessageMap.Keys
@@ -732,7 +816,7 @@ public partial class RestoreProvider
 
                     if (existing != null)
                     {
-                        Log.WriteInformationMessage(LOGTAG, "RestoreChannelMessagesReplySkipExisting", null, $"Reply {originalPath} already exists, skipping.");
+                        Log.WriteInformationMessage(LOGTAG, "RestoreChannelMessagesReplySkipExisting", $"Reply {originalPath} already exists, skipping.");
 
                         _metadata.TryRemove(originalPath, out _);
                         _temporaryFiles.TryRemove(originalPath, out var contentFileSkip);
@@ -1010,7 +1094,7 @@ public partial class RestoreProvider
                 // Find channel ID
                 var channelId = await GetTargetChannelId(targetGroupId, originalPath, cancel);
                 if (string.IsNullOrWhiteSpace(channelId))
-                    return;
+                    continue;
 
                 // Construct configuration
                 var configuration = new GraphTeamsTabConfiguration
@@ -1264,7 +1348,7 @@ public partial class RestoreProvider
         private bool _hasLoadedGroupId = false;
 
         private ConcurrentDictionary<string, string> _targetChannelIds = new();
-        private ConcurrentDictionary<string, string> _channelsInExplicitMigrationMode = new();
+        private ConcurrentDictionary<(string GroupId, string ChannelId), bool> _channelsInExplicitMigrationMode = new();
 
         public async Task<string?> GetTargetGroupId(CancellationToken cancel)
         {
@@ -1378,25 +1462,95 @@ public partial class RestoreProvider
 
         public async Task EnsureChannelInMigrationMode(string channelId, string groupId, CancellationToken cancel)
         {
-            if (_channelsInExplicitMigrationMode.ContainsKey(groupId))
+            // Migration mode is per channel, so each channel in a team must be started and completed
+            if (_channelsInExplicitMigrationMode.ContainsKey((groupId, channelId)))
                 return;
 
-            await Provider.ChannelApi.StartChannelMigrationAsync(groupId, channelId, cancel);
-            _channelsInExplicitMigrationMode[groupId] = channelId;
+            var startTime = await GetMigrationStartTime(channelId, groupId, cancel);
+            await Provider.ChannelApi.StartChannelMigrationAsync(groupId, channelId, startTime, cancel);
+            _channelsInExplicitMigrationMode[(groupId, channelId)] = true;
+        }
+
+        /// <summary>
+        /// The margin that the start of the migration is placed before the earliest time it has to cover
+        /// </summary>
+        private static readonly TimeSpan MigrationStartMargin = TimeSpan.FromSeconds(1);
+
+        private bool _hasLoadedEarliestMessageTime = false;
+        private DateTimeOffset? _earliestMessageTime = null;
+
+        /// <summary>
+        /// Gets the time to start the migration of a channel from. Graph only accepts messages
+        /// from that time on, and requires it to be before the creation time of the channel.
+        /// </summary>
+        /// <param name="channelId">The id of the channel</param>
+        /// <param name="groupId">The id of the group</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The start time, or <c>null</c> if there are no messages to restore</returns>
+        private async Task<DateTimeOffset?> GetMigrationStartTime(string channelId, string groupId, CancellationToken cancel)
+        {
+            var earliestMessage = await GetEarliestMessageTime(cancel);
+            if (!earliestMessage.HasValue)
+                return null;
+
+            var channelCreated = await Provider.ChannelApi.GetChannelCreatedDateTimeAsync(groupId, channelId, cancel);
+            var earliest = channelCreated.HasValue && channelCreated.Value < earliestMessage.Value
+                ? channelCreated.Value
+                : earliestMessage.Value;
+
+            return earliest - MigrationStartMargin;
+        }
+
+        /// <summary>
+        /// Gets the time of the earliest channel message or reply that is being restored.
+        /// </summary>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The time, or <c>null</c> if no message states one</returns>
+        private async Task<DateTimeOffset?> GetEarliestMessageTime(CancellationToken cancel)
+        {
+            if (_hasLoadedEarliestMessageTime)
+                return _earliestMessageTime;
+
+            DateTimeOffset? earliest = null;
+            var items = Provider.GetMetadataByType(SourceItemType.GroupChannelMessage)
+                .Concat(Provider.GetMetadataByType(SourceItemType.GroupChannelMessageReply));
+
+            foreach (var item in items)
+            {
+                var contentEntry = Provider._temporaryFiles.GetValueOrDefault(item.Key);
+                if (contentEntry == null)
+                    continue;
+
+                try
+                {
+                    using var stream = SystemIO.IO_OS.FileOpenRead(contentEntry);
+                    var message = await JsonSerializer.DeserializeAsync<GraphChatMessage>(stream, cancellationToken: cancel);
+                    if (message?.CreatedDateTime is DateTimeOffset created && (!earliest.HasValue || created < earliest.Value))
+                        earliest = created;
+                }
+                catch (JsonException)
+                {
+                    // A message that cannot be read is reported when it is restored
+                }
+            }
+
+            _earliestMessageTime = earliest;
+            _hasLoadedEarliestMessageTime = true;
+            return earliest;
         }
 
 
         public async Task EndMigrationMode(CancellationToken cancel)
         {
-            foreach (var kvp in _channelsInExplicitMigrationMode)
+            foreach (var (groupId, channelId) in _channelsInExplicitMigrationMode.Keys)
             {
                 try
                 {
-                    await Provider.ChannelApi.CompleteChannelMigrationAsync(kvp.Key, kvp.Value, cancel);
+                    await Provider.ChannelApi.CompleteChannelMigrationAsync(groupId, channelId, cancel);
                 }
                 catch (Exception ex)
                 {
-                    Log.WriteWarningMessage(LOGTAG, "EndMigrationModeFailed", ex, $"Failed to end migration mode for channel {kvp.Value} in group {kvp.Key}");
+                    Log.WriteWarningMessage(LOGTAG, "EndMigrationModeFailed", ex, $"Failed to end migration mode for channel {channelId} in group {groupId}");
                 }
             }
             _channelsInExplicitMigrationMode.Clear();

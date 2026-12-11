@@ -894,7 +894,7 @@ namespace Duplicati.Server
             if (backup == null)
                 throw new ArgumentNullException(nameof(backup));
 
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             if (data.ExtraOptions != null)
                 foreach (var k in data.ExtraOptions)
                     options[k.Key] = k.Value;
@@ -951,7 +951,7 @@ namespace Duplicati.Server
             if (backup == null)
                 throw new ArgumentNullException(nameof(backup));
 
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             if (data.ExtraOptions != null)
                 foreach (var k in data.ExtraOptions)
                     options[k.Key] = k.Value;
@@ -1119,7 +1119,7 @@ namespace Duplicati.Server
                 }
 
                 var commonOptions = GetCommonOptions(databaseConnection);
-                var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), out var url);
+                var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), true, out var url);
                 if (data.ExtraOptions != null)
                     foreach (var k in data.ExtraOptions)
                         // The delete task reads its own settings, and the engine would warn about them as unsupported options
@@ -2269,7 +2269,7 @@ namespace Duplicati.Server
         /// <returns>The backup id as it appears in the backup's reports</returns>
         public static string GetReportedBackupId(Connection databaseConnection, Serialization.Interface.IBackup backup)
         {
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             return ResolveReportedBackupId(options, url);
         }
 
@@ -2321,7 +2321,7 @@ namespace Duplicati.Server
             return perBackup.GetValueOrDefault(DefaultRestoreTestIntervalBackupId);
         }
 
-        internal static Dictionary<string, string?> ApplyOptions(Connection databaseConnection, Serialization.Interface.IBackup backup, Dictionary<string, string?> options, out string url)
+        internal static Dictionary<string, string?> ApplyOptions(Connection databaseConnection, Serialization.Interface.IBackup backup, Dictionary<string, string?> options, bool logAutomaticOptions, out string url)
         {
             url = backup.TargetURL;
             options["backup-name"] = backup.Name;
@@ -2345,10 +2345,10 @@ namespace Duplicati.Server
                  let p = SpecialFolders.ExpandEnvironmentVariables(n)
                  where !string.IsNullOrWhiteSpace(p)
                  select p).ToArray();
-            Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sources, options);
+            Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sources, options, logAutomaticOptions);
 
             // The filters must match the source in every operation, so the same applies to their case-sensitivity
-            Library.Main.Operation.Common.SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sources, options);
+            Library.Main.Operation.Common.SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sources, options, logAutomaticOptions);
 
             // The server hangs if the module is enabled as there is no console attached
             DisableModule("console-password-input", options);
