@@ -145,14 +145,14 @@ public class SshMultipleAddressesTests
 
     [Test]
     [Category("Targeted")]
-    public void ANameWithOneAddressIsLeftToTheConnection()
+    public async Task ANameWithOneAddressIsLeftToTheConnectionAsync()
     {
-        var port = FreeIPv6Port();
-        using var backend = CreateBackend("single.test", port);
+        using var backend = CreateBackend("single.test", FreeIPv6Port());
         backend.HostResolver = (_, _) => Task.FromResult(new[] { IPAddress.IPv6Loopback });
 
-        // SSH.NET gets the name itself and cannot resolve it, as before the change
-        var ex = Assert.CatchAsync<Exception>(() => backend.CreateConnection(CancellationToken.None));
-        Assert.That(ex, Is.InstanceOf<SocketException>().Or.InnerException.InstanceOf<SocketException>(), ex?.ToString());
+        // SSH.NET gets the name itself, as before the change. The hosts are checked instead of
+        // connecting, as SSH.NET would look the name up in the DNS of the machine, which can take
+        // longer than the timeout.
+        Assert.That(await backend.GetHostsToTryAsync(CancellationToken.None), Is.EqualTo(new[] { "single.test" }));
     }
 }
