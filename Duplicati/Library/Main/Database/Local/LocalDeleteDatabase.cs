@@ -675,6 +675,214 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// The space the data of the kept versions takes at the destination, split by the newest
+        /// kept version that uses it, so the space left after deleting the oldest versions can be read off.
+        /// </summary>
+        /// <param name="DataByNewestUse">The compressed size of the block data, by the time of the newest kept version that uses it.</param>
+        /// <param name="FilelistSizes">The size of the filelist of each kept version, by its time.</param>
+        /// <param name="BlockVolumesSize">The size of all block volumes.</param>
+        /// <param name="IndexVolumesSize">The size of all index volumes.</param>
+        internal sealed record KeptSizeEstimate(
+            IReadOnlyDictionary<DateTime, long> DataByNewestUse,
+            IReadOnlyDictionary<DateTime, long> FilelistSizes,
+            long BlockVolumesSize,
+            long IndexVolumesSize);
+
+        /// <summary>
+        /// Estimates the space the data of the given versions takes at the destination. A block
+        /// counts with its share of the compressed size of its volume, so data that is no longer
+        /// used, and is waiting for a compact, is not counted.
+        /// </summary>
+        /// <param name="filesetsToKeep">The times of the versions to keep.</param>
+        /// <param name="token">A cancellation token to cancel the operation.</param>
+        /// <returns>The estimate, with times in UTC.</returns>
+        internal async Task<KeptSizeEstimate> EstimateKeptSizeAsync(IEnumerable<DateTime> filesetsToKeep, CancellationToken token)
+        {
+            var keeptable = $"Keep-{Library.Utility.Utility.GetHexGuid()}";
+            var blocksettable = $"BlocksetNewestUse-{Library.Utility.Utility.GetHexGuid()}";
+            var blocktable = $"BlockNewestUse-{Library.Utility.Utility.GetHexGuid()}";
+
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            try
+            {
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{keeptable}"" (
+                        ""ID"" INTEGER PRIMARY KEY,
+                        ""Timestamp"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd
+                    .SetCommandAndParameters($@"
+                        INSERT INTO ""{keeptable}"" (""ID"", ""Timestamp"")
+                        SELECT ""ID"", ""Timestamp""
+                        FROM ""Fileset""
+                        WHERE ""Timestamp"" IN (@Timestamps)
+                    ")
+                    .ExpandInClauseParameterMssqlite("@Timestamps", filesetsToKeep.Select(x => (object)Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(x)).ToArray())
+                    .ExecuteNonQueryAsync(true, token)
+                    .ConfigureAwait(false);
+
+                // The newest kept version that uses each blockset, for the contents and the metadata of files
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{blocksettable}"" (
+                        ""BlocksetID"" INTEGER PRIMARY KEY,
+                        ""NewestUse"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocksettable}"" (""BlocksetID"", ""NewestUse"")
+                    SELECT
+                        ""FileLookup"".""BlocksetID"",
+                        MAX(""Keep"".""Timestamp"")
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""FilesetEntry""
+                    CROSS JOIN ""FileLookup""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = ""Keep"".""ID""
+                        AND ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                        AND ""FileLookup"".""BlocksetID"" >= 0
+                    GROUP BY ""FileLookup"".""BlocksetID""
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocksettable}"" (""BlocksetID"", ""NewestUse"")
+                    SELECT
+                        ""Metadataset"".""BlocksetID"",
+                        MAX(""Keep"".""Timestamp"")
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""FilesetEntry""
+                    CROSS JOIN ""FileLookup""
+                    CROSS JOIN ""Metadataset""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = ""Keep"".""ID""
+                        AND ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                        AND ""Metadataset"".""ID"" = ""FileLookup"".""MetadataID""
+                    GROUP BY ""Metadataset"".""BlocksetID""
+                    ON CONFLICT (""BlocksetID"") DO UPDATE SET
+                        ""NewestUse"" = MAX(""NewestUse"", ""excluded"".""NewestUse"")
+                ", token).ConfigureAwait(false);
+
+                // The newest kept version that uses each block, through the blocksets and their blocklists
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{blocktable}"" (
+                        ""BlockID"" INTEGER PRIMARY KEY,
+                        ""NewestUse"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocktable}"" (""BlockID"", ""NewestUse"")
+                    SELECT
+                        ""BlocksetEntry"".""BlockID"",
+                        MAX(""Blockset"".""NewestUse"")
+                    FROM ""{blocksettable}"" ""Blockset""
+                    CROSS JOIN ""BlocksetEntry""
+                    WHERE ""BlocksetEntry"".""BlocksetID"" = ""Blockset"".""BlocksetID""
+                    GROUP BY ""BlocksetEntry"".""BlockID""
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocktable}"" (""BlockID"", ""NewestUse"")
+                    SELECT
+                        ""Block"".""ID"",
+                        MAX(""Blockset"".""NewestUse"")
+                    FROM ""{blocksettable}"" ""Blockset""
+                    CROSS JOIN ""BlocklistHash""
+                    CROSS JOIN ""Block""
+                    WHERE
+                        ""BlocklistHash"".""BlocksetID"" = ""Blockset"".""BlocksetID""
+                        AND ""Block"".""Hash"" = ""BlocklistHash"".""Hash""
+                    GROUP BY ""Block"".""ID""
+                    ON CONFLICT (""BlockID"") DO UPDATE SET
+                        ""NewestUse"" = MAX(""NewestUse"", ""excluded"".""NewestUse"")
+                ", token).ConfigureAwait(false);
+
+                // Each block counts with its share of the compressed size of its volume
+                var dataByNewestUse = new Dictionary<DateTime, long>();
+                cmd.SetCommandAndParameters($@"
+                    SELECT
+                        ""Used"".""NewestUse"",
+                        SUM(CAST(""Block"".""Size"" AS REAL) * ""Volume"".""Ratio"")
+                    FROM ""{blocktable}"" ""Used""
+                    CROSS JOIN ""Block""
+                    CROSS JOIN (
+                        SELECT
+                            ""Remotevolume"".""ID"" AS ""VolumeID"",
+                            CAST(""Remotevolume"".""Size"" AS REAL) / (
+                                COALESCE((SELECT SUM(""Size"") FROM ""Block"" WHERE ""VolumeID"" = ""Remotevolume"".""ID""), 0)
+                                + COALESCE((SELECT SUM(""Size"") FROM ""DeletedBlock"" WHERE ""VolumeID"" = ""Remotevolume"".""ID""), 0)
+                            ) AS ""Ratio""
+                        FROM ""Remotevolume""
+                        WHERE
+                            ""Remotevolume"".""Type"" = @Type
+                            AND ""Remotevolume"".""State"" IN (@States)
+                            AND ""Remotevolume"".""Size"" > 0
+                    ) ""Volume""
+                    WHERE
+                        ""Block"".""ID"" = ""Used"".""BlockID""
+                        AND ""Volume"".""VolumeID"" = ""Block"".""VolumeID""
+                    GROUP BY ""Used"".""NewestUse""
+                ")
+                    .SetParameterValue("@Type", RemoteVolumeType.Blocks.ToString())
+                    .ExpandInClauseParameterMssqlite("@States", [RemoteVolumeState.Uploaded.ToString(), RemoteVolumeState.Verified.ToString()]);
+
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        dataByNewestUse[ParseFromEpochSeconds(rd.ConvertValueToInt64(0))] = (long)Math.Round(rd.IsDBNull(1) ? 0 : rd.GetDouble(1));
+
+                var filelistSizes = new Dictionary<DateTime, long>();
+                cmd.SetCommandAndParameters($@"
+                    SELECT
+                        ""Keep"".""Timestamp"",
+                        COALESCE(""Remotevolume"".""Size"", 0)
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""Fileset""
+                    CROSS JOIN ""Remotevolume""
+                    WHERE
+                        ""Fileset"".""ID"" = ""Keep"".""ID""
+                        AND ""Remotevolume"".""ID"" = ""Fileset"".""VolumeID""
+                ");
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        filelistSizes[ParseFromEpochSeconds(rd.ConvertValueToInt64(0))] = Math.Max(0, rd.ConvertValueToInt64(1));
+
+                async Task<long> VolumesSizeAsync(RemoteVolumeType type)
+                    => await cmd
+                        .SetCommandAndParameters(@"
+                            SELECT COALESCE(SUM(""Size""), 0)
+                            FROM ""Remotevolume""
+                            WHERE
+                                ""Type"" = @Type
+                                AND ""State"" IN (@States)
+                                AND ""Size"" > 0
+                        ")
+                        .SetParameterValue("@Type", type.ToString())
+                        .ExpandInClauseParameterMssqlite("@States", [RemoteVolumeState.Uploaded.ToString(), RemoteVolumeState.Verified.ToString()])
+                        .ExecuteScalarInt64Async(0, token)
+                        .ConfigureAwait(false);
+
+                return new KeptSizeEstimate(
+                    dataByNewestUse,
+                    filelistSizes,
+                    await VolumesSizeAsync(RemoteVolumeType.Blocks).ConfigureAwait(false),
+                    await VolumesSizeAsync(RemoteVolumeType.Index).ConfigureAwait(false));
+            }
+            finally
+            {
+                foreach (var table in new[] { blocktable, blocksettable, keeptable })
+                {
+                    try
+                    {
+                        await cmd.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{table}"" ", token).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        /// <summary>
         /// Generates a report on the volumes that can be reclaimed or compacted.
         /// </summary>
         public interface ICompactReport
