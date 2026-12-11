@@ -417,6 +417,23 @@ public static class Program
 
             Log.WriteMessage(LogMessageType.Information, LogTag, "AgentStarting", "Starting agent");
 
+            // Without a passphrase, the settings file is encrypted with a key kept in the default secret provider
+            if (string.IsNullOrWhiteSpace(agentConfig.AgentSettingsFilePassphrase))
+            {
+                var defaultProvider = await SecretProviderHelper.GetDefaultSecretProviderAsync(new Dictionary<string, string?>
+                {
+                    [SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION] = agentConfig.DisableSecretProvider.ToString(),
+                    [SecretProviderHelper.DISABLE_DEFAULT_SECRET_PROVIDER_OPTION] = agentConfig.DisableDefaultSecretProvider.ToString(),
+                    ["secret-provider"] = agentConfig.SecretProvider
+                }, cts.Token);
+
+                var defaultKey = await Settings.GetOrCreateDefaultKeyAsync(defaultProvider, agentConfig.AgentSettingsFile.FullName, cts.Token);
+                if (defaultKey != null)
+                    agentConfig = agentConfig with { AgentSettingsFilePassphrase = defaultKey };
+                else if (!Settings.IsEncrypted(agentConfig.AgentSettingsFile.FullName))
+                    Log.WriteMessage(LogMessageType.Warning, LogTag, "AgentSettingsNotEncrypted", null, "The agent settings file is not encrypted, as no passphrase is given and no secret provider can store a key for it. Use --agent-settings-file-passphrase to encrypt it.");
+            }
+
             var settings = await RegisterAsync(agentConfig.AgentRegistrationUrl, agentConfig.AgentSettingsFile.FullName, agentConfig.AgentSettingsFilePassphrase, cts.Token);
 
             if (agentConfig.AgentRegisterOnly)
@@ -652,6 +669,12 @@ public static class Program
                 if (claimedClientData.Settings != null && claimedClientData.Settings.Count > 0)
                     await OnControlAsync(KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(claimedClientData.Settings));
             }
+        }
+        else if (settings.Key != null && !settings.Key.IsBlacklisted && !Settings.IsEncrypted(settingsFile))
+        {
+            // A file written before there was a key is encrypted the first time it is read with one
+            Log.WriteMessage(LogMessageType.Information, LogTag, "AgentSettingsEncrypted", "Encrypting the agent settings file");
+            settings.Save();
         }
 
         return settings;
