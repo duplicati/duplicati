@@ -608,11 +608,10 @@ public class DuplicatiServerClient : IDisposable
     /// <param name="backupId">The backup identifier.</param>
     /// <param name="cancellationToken">The cancellation token. Optional, defaults to <see cref="CancellationToken.None"/>.</param>
     /// <returns>The backup configuration.</returns>
-    public async Task<Stream> ExportBackupV1Async(string backupId, bool exportPasswords, string passPhrase, string exportToken, CancellationToken cancellationToken = default)
+    public async Task<Stream> ExportBackupV1Async(string backupId, bool exportPasswords, string passPhrase, CancellationToken cancellationToken = default)
     {
-
-        // [FromRoute] string id, [FromQuery(Name = "export-passwords")] bool? exportPasswords, [FromQuery] string? passphrase, [FromQuery] string token
-        return await GetAsync<Stream>($"/api/v1/backup/{backupId}/export?exportpasswords={exportPasswords}&passphrase={Uri.EscapeDataString(passPhrase)}&token={Uri.EscapeDataString(exportToken)}", cancellationToken).ConfigureAwait(false);
+        // The passphrase is sent in the request body, so it is not part of the address
+        return await PostAsync<Stream>($"/api/v1/backup/{Uri.EscapeDataString(backupId)}/export", new ExportBackupInputDto(exportPasswords, passPhrase), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -42,14 +42,20 @@ backupApp.controller("ExportController", function($scope, $routeParams, AppServi
                 );
             } else {
                 $scope.Connecting = true;                
-                AppService.get_export_url($scope.BackupID, $scope.UseEncryption ? $scope.Passphrase : null, $scope.ExportPasswords).then(
+                AppService.export_backup($scope.BackupID, $scope.UseEncryption ? $scope.Passphrase : null, $scope.ExportPasswords).then(
                     resp => {
                         $scope.Connecting = false;
-                        $scope.DownloadURL = resp;
                         $scope.Completed = true;
-                        // Some browsers support download with click
-                        AppService.get($scope.DownloadURL);
 
+                        // The file is already here, so it is saved through a link to its contents
+                        var url = window.URL.createObjectURL(resp.data);
+                        var link = document.createElement('a');
+                        link.href = url;
+                        link.download = resp.filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        window.setTimeout(function () { window.URL.revokeObjectURL(url); }, 60000);
                     },
                     resp => {
                         $scope.Connecting = false;

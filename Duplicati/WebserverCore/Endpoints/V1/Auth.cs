@@ -137,7 +137,6 @@ public partial class Auth : IEndpointV1
         {
             switch (operation)
             {
-                case "export":
                 case "bugreport":
                 case "websocket":
                 case RestoreDownload.TokenOperation:

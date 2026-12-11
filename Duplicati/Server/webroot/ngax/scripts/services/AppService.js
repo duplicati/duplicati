@@ -224,22 +224,22 @@ backupApp.service('AppService', function ($http, $cookies, $q, DialogService, ap
         return this.getAccessToken().then(() => installResponseHook(() => $http.delete(rurl, setupConfig('DELETE', options, null, rurl))));
     };
 
-    this.get_export_url = function (backupid, passphrase, exportPasswords) {
-        var deferred = $q.defer();
-        this.post("/auth/issuetoken/export").then(
-            resp => {
-                var rurl = this.apiurl + '/backup/' + backupid + '/export';
-                rurl += '?export-passwords=' + encodeURIComponent(exportPasswords);
-                rurl += '&token=' + encodeURIComponent(resp.data.Token);
-                if ((passphrase || '').trim().length > 0)
-                    rurl += '&passphrase=' + encodeURIComponent(passphrase);        
+    // Gets the exported backup configuration as a file, and resolves with the file contents and name.
+    // The passphrase is sent in the request body, so it is not part of an address.
+    this.export_backup = function (backupid, passphrase, exportPasswords) {
+        var encrypted = (passphrase || '').trim().length > 0;
+        return this.post('/backup/' + encodeURIComponent(backupid) + '/export', {
+            ExportPasswords: exportPasswords === true,
+            Passphrase: encrypted ? passphrase : null
+        }, { responseType: 'blob' }).then(resp => {
+            var filename = 'duplicati-config.json' + (encrypted ? '.aes' : '');
+            var match = /filename=([^;]+)/.exec(resp.headers('Content-Disposition') || '');
+            if (match != null) {
+                try { filename = decodeURIComponent(match[1].trim()); } catch (e) { }
+            }
 
-                deferred.resolve(rurl);
-            },
-            resp => deferred.reject(resp)
-        );
-
-        return deferred.promise;
+            return { data: resp.data, filename: filename };
+        });
     }
 
     

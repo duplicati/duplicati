@@ -320,11 +320,6 @@ public class DuplicatiWebserver
                     if (authHeader?.StartsWith(PreAuthTokenHandler.SchemePrefix) == true)
                         return "PreAuth";
 
-                    // Support for websocket authentication (should be fixed with messages)
-                    var queryToken = context.Request.Query["token"].ToString();
-                    if (string.IsNullOrWhiteSpace(authHeader) && !string.IsNullOrEmpty(queryToken) && settings.PreAuthTokens.Contains(queryToken))
-                        return "PreAuth";
-
                     return "Jwt";
                 };
             })
@@ -342,20 +337,6 @@ public class DuplicatiWebserver
 
                 options.Events = new JwtBearerEvents
                 {
-                    OnMessageReceived = (context) =>
-                    {
-                        var accessToken = context.Request.Query["token"];
-
-                        // If the request is for our hub...
-                        var path = context.HttpContext.Request.Path;
-                        if (!string.IsNullOrEmpty(accessToken) &&
-                            path.StartsWithSegments("/notifications"))
-                        {
-                            // Read the token out of the query string
-                            context.Token = accessToken;
-                        }
-                        return Task.CompletedTask;
-                    },
                     OnTokenValidated = context =>
                     {
                         var store = context.HttpContext.RequestServices.GetRequiredService<ITokenFamilyStore>();
@@ -410,6 +391,13 @@ public class DuplicatiWebserver
         }
 
         var app = builder.Build();
+
+        app.Use(async (context, next) =>
+        {
+            // No address of this server is sent to another site, as some addresses could carry a short-lived token
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            await next();
+        });
         var httpClientFactory = app.Services.GetRequiredService<IHttpClientFactory>();
         HttpClientHelper.Configure(httpClientFactory);
 
