@@ -38,7 +38,7 @@ public class OAuthTestServers
     /// <summary>
     /// The servers that the tests answer as, none of which can be reached
     /// </summary>
-    private const string Servers = "http://oauth.invalid,http://127.0.0.1:1";
+    private const string Servers = "http://oauth.invalid,https://oauth.example.invalid,http://127.0.0.1:1";
 
     [OneTimeSetUp]
     public void SetUp() => OAuthServerAllowList.AllowForTests(Servers);
