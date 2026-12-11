@@ -329,11 +329,13 @@ public class DuplicatiServerClient : IDisposable
     /// Issues a single-operation token for a specific operation (V1).
     /// </summary>
     /// <param name="operation">The operation name.</param>
+    /// <param name="id">The id of the file the token is for, required for the download operations, or <c>null</c> for an operation without a file.</param>
     /// <param name="cancellationToken">The cancellation token. Optional, defaults to <see cref="CancellationToken.None"/>.</param>
     /// <returns>The single operation token output.</returns>
-    public async Task<SingleOperationTokenOutputDto> IssueTokenV1Async(string operation, CancellationToken cancellationToken = default)
+    public async Task<SingleOperationTokenOutputDto> IssueTokenV1Async(string operation, long? id, CancellationToken cancellationToken = default)
     {
-        return await PostAsync<SingleOperationTokenOutputDto>($"/api/v1/auth/issuetoken/{operation}", null, cancellationToken).ConfigureAwait(false);
+        var query = id == null ? "" : $"?id={id.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        return await PostAsync<SingleOperationTokenOutputDto>($"/api/v1/auth/issuetoken/{Uri.EscapeDataString(operation)}{query}", null, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

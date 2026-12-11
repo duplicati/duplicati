@@ -75,7 +75,7 @@ class Program
             Console.WriteLine($"✓ Signin token issued: {signinTokenResult.Token[..10]}...");
 
             // Issue a single operation token
-            var operationToken = await client.IssueTokenV1Async("bugreport", CancellationToken.None);
+            var operationToken = await client.IssueTokenV1Async("websocket", null, CancellationToken.None);
             Console.WriteLine($"✓ Operation token issued: {operationToken.Token[..10]}...");
 
             await client.AuthenticateAsync();
