@@ -54,6 +54,11 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="result">The results to report to</param>
         /// <param name="progressRange">The part of the overall operation progress to report the compact progress into.
         /// If <c>null</c>, the compact leaves the overall progress untouched, except when run on its own.</param>
+        /// <summary>
+        /// The largest size the block volumes should take, or 0 for no limit; volumes with unused data are compacted until they fit
+        /// </summary>
+        internal long SizeTarget { get; init; }
+
         public CompactHandler(Options options, CompactResults result, (float Start, float Span)? progressRange = null)
         {
             m_options = options;
@@ -113,7 +118,7 @@ namespace Duplicati.Library.Main.Operation
         internal async Task<bool> DoCompactAsync(LocalDeleteDatabase db, bool hasVerifiedBackend, IBackendManager backendManager)
         {
             var report = await db
-                .GetCompactReportAsync(m_options.VolumeSize, m_options.Threshold, m_options.SmallFileSize, m_options.SmallFileMaxCount, m_result.TaskControl.ProgressToken)
+                .GetCompactReportAsync(m_options.VolumeSize, m_options.Threshold, m_options.SmallFileSize, m_options.SmallFileMaxCount, m_result.TaskControl.ProgressToken, SizeTarget)
                 .ConfigureAwait(false);
 
             report.ReportCompactData();

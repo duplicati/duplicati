@@ -105,13 +105,21 @@ namespace Duplicati.Library.Main.Operation
             versionsToDelete = versionsToDelete.DistinctBy(x => x.Version).ToList();
 
             // The size limit is applied last, to the versions the other options keep
+            long sizeTarget = 0;
+            var overSizeTarget = false;
             if (m_options.KeepSize > 0)
             {
                 var kept = filesets.Except(versionsToDelete).OrderByDescending(x => x.Time).ToList();
                 if (kept.Count > 1)
                 {
                     var estimate = await db.EstimateKeptSizeAsync(kept.Select(x => x.Time), m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-                    versionsToDelete.AddRange(KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize));
+                    var overLimit = KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize).ToList();
+                    versionsToDelete.AddRange(overLimit);
+
+                    // The estimate leaves out data that is no longer used, which takes space until a compact removes it
+                    var left = kept.Except(overLimit).Select(x => x.Time.ToUniversalTime());
+                    sizeTarget = KeepSizeRemover.GetBlockVolumeSizeTarget(estimate, left, m_options.KeepSize);
+                    overSizeTarget = estimate.BlockVolumesSize > sizeTarget;
                 }
             }
 
@@ -227,10 +235,10 @@ namespace Duplicati.Library.Main.Operation
                 }
             }
 
-            if (!m_options.NoAutoCompact && (forceCompact || versionsToDelete.Count > 0))
+            if (!m_options.NoAutoCompact && (forceCompact || versionsToDelete.Count > 0 || overSizeTarget))
             {
                 m_result.CompactResults = new CompactResults(m_result);
-                await new CompactHandler(m_options, (CompactResults)m_result.CompactResults, m_compactProgressRange)
+                await new CompactHandler(m_options, (CompactResults)m_result.CompactResults, m_compactProgressRange) { SizeTarget = sizeTarget }
                     .DoCompactAsync(db, true, backendManager).ConfigureAwait(false);
             }
 
@@ -408,6 +416,21 @@ namespace Duplicati.Library.Main.Operation
                 Logging.Log.WriteInformationMessage(LOGTAG_SIZE, "DeletingVersionsOverSizeLimit", "Keeping {0} version(s) in an estimated {1}, within the limit of {2}; deleting {3} older version(s)", keepCount, Library.Utility.Utility.FormatSizeString(sizeOfKeepCount), Library.Utility.Utility.FormatSizeString(limit), toDelete.Count);
 
             return toDelete;
+        }
+
+        /// <summary>
+        /// Returns the largest size the block volumes may take, so that they, the index volumes that
+        /// describe them, and the filelists of the versions left fit within the limit.
+        /// </summary>
+        /// <param name="estimate">The space the data of the kept versions takes.</param>
+        /// <param name="versionsLeft">The times, in UTC, of the versions that are not deleted.</param>
+        /// <param name="limit">The largest space the versions left should take.</param>
+        /// <returns>The size target for the block volumes; at least 1, so a limit that cannot be met still means "as small as possible".</returns>
+        public static long GetBlockVolumeSizeTarget(LocalDeleteDatabase.KeptSizeEstimate estimate, IEnumerable<DateTime> versionsLeft, long limit)
+        {
+            var indexRatio = estimate.BlockVolumesSize > 0 ? (double)estimate.IndexVolumesSize / estimate.BlockVolumesSize : 0;
+            var filelists = versionsLeft.Sum(x => estimate.FilelistSizes.GetValueOrDefault(x));
+            return Math.Max(1, (long)((limit - filelists) / (1 + indexRatio)));
         }
     }
 
