@@ -317,6 +317,10 @@ public sealed record SystemInfoDto
     /// </summary>
     public required string DefaultOAuthURLv2 { get; init; }
     /// <summary>
+    /// The OAuth servers that the server sends an AuthID to, as scheme, host and port
+    /// </summary>
+    public required IEnumerable<string> AllowedOAuthServers { get; init; }
+    /// <summary>
     /// The supported power mode providers
     /// </summary>
     public required IEnumerable<string> PowerModeProviders { get; init; }
