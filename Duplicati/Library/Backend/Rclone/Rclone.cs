@@ -113,17 +113,113 @@ namespace Duplicati.Library.Backend
 
         public string ProtocolKey => "rclone";
 
-        private async Task<string> RcloneCommandExecuter(string command, string arguments, TimeSpan timeout, CancellationToken cancelToken)
+        /// <summary>
+        /// Splits the value of the rclone option into arguments, by the rules a command line is
+        /// split with: arguments are separated by spaces and tabs, double quotes keep the
+        /// whitespace between them, and a backslash before a double quote makes the quote literal.
+        /// </summary>
+        /// <param name="options">The value of the option</param>
+        /// <returns>The arguments</returns>
+        internal static List<string> ParseOptionTokens(string options)
         {
-            StringBuilder outputBuilder = new StringBuilder();
-            StringBuilder errorBuilder = new StringBuilder();
-            Process process;
-
-            ProcessStartInfo psi = new ProcessStartInfo
+            var result = new List<string>();
+            var i = 0;
+            while (true)
             {
-                // rclone asks for the password of an encrypted configuration when it is not given, and
-                // waits for an answer that never comes; without asking it reports the missing password
-                Arguments = $"{arguments} --ask-password=false {opt_rclone}",
+                while (i < options.Length && (options[i] == ' ' || options[i] == '\t'))
+                    i++;
+                if (i >= options.Length)
+                    break;
+
+                var current = new StringBuilder();
+                var inQuotes = false;
+                while (i < options.Length)
+                {
+                    var backslashes = 0;
+                    while (i < options.Length && options[i] == '\\')
+                    {
+                        i++;
+                        backslashes++;
+                    }
+
+                    if (backslashes > 0)
+                    {
+                        if (i >= options.Length || options[i] != '"')
+                        {
+                            // Not before a quote, so the backslashes are literal
+                            current.Append('\\', backslashes);
+                        }
+                        else
+                        {
+                            // Before a quote each pair is one backslash, and a single one makes the quote literal
+                            current.Append('\\', backslashes / 2);
+                            if (backslashes % 2 != 0)
+                            {
+                                current.Append('"');
+                                i++;
+                            }
+                        }
+                        continue;
+                    }
+
+                    var c = options[i];
+                    if (c == '"')
+                    {
+                        if (inQuotes && i + 1 < options.Length && options[i + 1] == '"')
+                        {
+                            // Two quotes inside quotes are one literal quote
+                            current.Append('"');
+                            i++;
+                        }
+                        else
+                            inQuotes = !inQuotes;
+                        i++;
+                        continue;
+                    }
+
+                    if ((c == ' ' || c == '\t') && !inQuotes)
+                        break;
+
+                    current.Append(c);
+                    i++;
+                }
+
+                result.Add(current.ToString());
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Builds the path of a file in the remote folder. The parts are joined with a forward
+        /// slash on every platform, and the folder is kept whatever the name of the file is.
+        /// </summary>
+        /// <param name="remotePath">The remote folder</param>
+        /// <param name="remotename">The name of the file</param>
+        /// <returns>The path of the file</returns>
+        internal static string CombineRemotePath(string remotePath, string remotename)
+        {
+            if (string.IsNullOrEmpty(remotename) || remotename.Contains('/') || remotename.Contains('\\') || remotename == "." || remotename == "..")
+                throw new ArgumentException($"The remote filename is not valid: {remotename}", nameof(remotename));
+
+            if (string.IsNullOrEmpty(remotePath))
+                return remotename;
+
+            return remotePath.EndsWith('/') ? remotePath + remotename : remotePath + "/" + remotename;
+        }
+
+        /// <summary>
+        /// Builds the start information for an rclone command. Each argument is passed as it is,
+        /// so a name with whitespace, quotes or dashes stays one argument and is never read as
+        /// several arguments or as an option by rclone.
+        /// </summary>
+        /// <param name="command">The rclone executable</param>
+        /// <param name="arguments">The rclone command and its arguments</param>
+        /// <returns>The start information</returns>
+        internal ProcessStartInfo BuildProcessStartInfo(string command, IEnumerable<string> arguments)
+        {
+            var psi = new ProcessStartInfo
+            {
                 CreateNoWindow = true,
                 FileName = command,
                 RedirectStandardError = true,
@@ -133,12 +229,33 @@ namespace Duplicati.Library.Backend
                 WindowStyle = ProcessWindowStyle.Hidden
             };
 
+            foreach (var argument in arguments)
+                psi.ArgumentList.Add(argument);
+
+            // rclone asks for the password of an encrypted configuration when it is not given, and
+            // waits for an answer that never comes; without asking it reports the missing password
+            psi.ArgumentList.Add("--ask-password=false");
+
+            foreach (var option in ParseOptionTokens(opt_rclone))
+                psi.ArgumentList.Add(option);
+
             // The password goes in the environment of rclone only, so it is not on the command line
             if (!string.IsNullOrEmpty(config_password))
                 psi.Environment[RCLONE_CONFIG_PASS] = config_password;
 
+            return psi;
+        }
+
+        private async Task<string> RcloneCommandExecuter(string command, IEnumerable<string> arguments, TimeSpan timeout, CancellationToken cancelToken)
+        {
+            StringBuilder outputBuilder = new StringBuilder();
+            StringBuilder errorBuilder = new StringBuilder();
+            Process process;
+
+            var psi = BuildProcessStartInfo(command, arguments);
+
 #if DEBUG
-            Console.Error.WriteLine("command executing: {0} {1}", psi.FileName, psi.Arguments);
+            Console.Error.WriteLine("command executing: {0} {1}", psi.FileName, string.Join(" ", psi.ArgumentList));
 #endif
             process = new Process
             {
@@ -251,7 +368,7 @@ namespace Duplicati.Library.Backend
             try
             {
 
-                str_result = await RcloneCommandExecuter(rclone_executable, $"lsjson {remote_repo}:{remote_path}", timeouts.ListTimeout, cancelToken).ConfigureAwait(false);
+                str_result = await RcloneCommandExecuter(rclone_executable, ["lsjson", $"{remote_repo}:{remote_path}"], timeouts.ListTimeout, cancelToken).ConfigureAwait(false);
                 // this will give an error if the executable does not exist.
             }
             catch (FolderMissingException ex)
@@ -302,7 +419,7 @@ namespace Duplicati.Library.Backend
         {
             try
             {
-                await RcloneCommandExecuter(rclone_executable, $"copyto {local_repo}:{filename} {remote_repo}:{remote_path}/{remotename}", Timeout.InfiniteTimeSpan, cancelToken).ConfigureAwait(false);
+                await RcloneCommandExecuter(rclone_executable, ["copyto", $"{local_repo}:{filename}", $"{remote_repo}:{CombineRemotePath(remote_path, remotename)}"], Timeout.InfiniteTimeSpan, cancelToken).ConfigureAwait(false);
             }
             catch (FolderMissingException ex)
             {
@@ -314,7 +431,7 @@ namespace Duplicati.Library.Backend
         {
             try
             {
-                await RcloneCommandExecuter(rclone_executable, $"copyto {remote_repo}:{Path.Combine(this.remote_path, remotename)} {local_repo}:{filename}", Timeout.InfiniteTimeSpan, cancelToken).ConfigureAwait(false);
+                await RcloneCommandExecuter(rclone_executable, ["copyto", $"{remote_repo}:{CombineRemotePath(remote_path, remotename)}", $"{local_repo}:{filename}"], Timeout.InfiniteTimeSpan, cancelToken).ConfigureAwait(false);
             }
             catch (FolderMissingException ex)
             {
@@ -328,7 +445,7 @@ namespace Duplicati.Library.Backend
             // Will give a "directory not found" error if the file does not exist, need to change that to a missing file exception
             try
             {
-                await RcloneCommandExecuter(rclone_executable, $"delete {remote_repo}:{Path.Combine(remote_path, remotename)}", timeouts.ShortTimeout, cancelToken).ConfigureAwait(false);
+                await RcloneCommandExecuter(rclone_executable, ["delete", $"{remote_repo}:{CombineRemotePath(remote_path, remotename)}"], timeouts.ShortTimeout, cancelToken).ConfigureAwait(false);
             }
             catch (FolderMissingException ex)
             {
@@ -356,7 +473,7 @@ namespace Duplicati.Library.Backend
 
         public Task CreateFolderAsync(CancellationToken cancelToken)
         {
-            return RcloneCommandExecuter(rclone_executable, $"mkdir {remote_repo}:{remote_path}", timeouts.ShortTimeout, cancelToken);
+            return RcloneCommandExecuter(rclone_executable, ["mkdir", $"{remote_repo}:{remote_path}"], timeouts.ShortTimeout, cancelToken);
         }
 
         #endregion
@@ -372,7 +489,7 @@ namespace Duplicati.Library.Backend
         {
             try
             {
-                await RcloneCommandExecuter(rclone_executable, $"moveto {remote_repo}:{Path.Combine(remote_path, oldname)} {remote_repo}:{Path.Combine(remote_path, newname)}", Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
+                await RcloneCommandExecuter(rclone_executable, ["moveto", $"{remote_repo}:{CombineRemotePath(remote_path, oldname)}", $"{remote_repo}:{CombineRemotePath(remote_path, newname)}"], Timeout.InfiniteTimeSpan, cancellationToken).ConfigureAwait(false);
             }
             catch (FolderMissingException ex)
             {
