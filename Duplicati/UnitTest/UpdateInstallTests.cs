@@ -318,9 +318,19 @@ namespace Duplicati.UnitTest
         /// </summary>
         private static readonly RSA TestKey = RSA.Create(2048);
         /// <summary>
+        /// Parsed public half of <see cref="TestKey"/>
+        /// </summary>
+        private static readonly RsaPublicKey TestPublicKey = RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!;
+        /// <summary>
         /// A key the helper does not trust
         /// </summary>
         private static readonly RSA OtherKey = RSA.Create(2048);
+
+        private const UnixFileMode Mode0755 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
+        private const UnixFileMode Mode0644 = UnixFileMode.UserRead | UnixFileMode.UserWrite
+            | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
 
         /// <summary>
         /// Creates a signed manifest listing the package, in the format the server downloads
@@ -765,8 +775,35 @@ namespace Duplicati.UnitTest
             Assert.AreEqual("9", SignedManifest.Verify(Encoding.UTF8.GetString(bothTarget.ToArray()), keys).Version);
         }
 
+        private static string CreateSafeOemDir(string root, string name = "install")
+        {
+            var dir = Path.Combine(root, name);
+            Directory.CreateDirectory(dir);
+            var oemPath = Path.Combine(dir, TrustedKeys.OemKeyFilename);
+            File.WriteAllText(oemPath, TestKey.ToXmlString(false));
+            if (!OperatingSystem.IsWindows())
+            {
+                File.SetUnixFileMode(dir, Mode0755);
+                File.SetUnixFileMode(oemPath, Mode0644);
+            }
+            return dir;
+        }
+
+        private static (string Log, InvalidOperationException Error) ExpectRejectedOemLoad(Func<HelperLog, IReadOnlyList<RsaPublicKey>> load)
+        {
+            using var logDir = new Library.Utility.TempFolder();
+            var logPath = Path.Combine(logDir, "helper.log");
+            InvalidOperationException? caught = null;
+            using (var capture = new HelperLog())
+            {
+                capture.Redirect(logPath);
+                caught = NUnit.Framework.Assert.Throws<InvalidOperationException>(() => load(capture));
+            }
+            Assert.IsNotNull(caught);
+            return (File.ReadAllText(logPath), caught!);
+        }
+
         [Test]
-        [NonParallelizable]
         public void HelperCarriesTheBuiltInSigningKeys()
         {
             using var tmp = new Library.Utility.TempFolder();
@@ -780,69 +817,187 @@ namespace Duplicati.UnitTest
             foreach (var k in serverKeys)
                 Assert.IsTrue(builtIn.Any(b => b.Matches(k)), "the helper trusts every key the server trusts");
 
-            // An OEM key file in the install folder replaces the built-in keys
-            var tmpDir = Path.TrimEndingDirectorySeparator(tmp);
-            var oemPath = Path.Combine(tmpDir, TrustedKeys.OemKeyFilename);
-            File.WriteAllText(oemPath, TestKey.ToXmlString(false));
+            // An OEM key file in a valid install folder replaces the built-in keys
+            var installDir = CreateSafeOemDir(tmp);
+            var oem = TrustedKeys.Load(log, installDir);
+            Assert.AreEqual(1, oem.Count);
+            Assert.IsTrue(oem[0].Matches(TestPublicKey));
+        }
+
+        [Test]
+        public void InvalidOrDirectoryOemKeyFileFailsExplicitly()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var emptyDir = Path.Combine(tmp, "empty-key");
+            Directory.CreateDirectory(emptyDir);
+            var emptyKeyPath = Path.Combine(emptyDir, TrustedKeys.OemKeyFilename);
+            File.WriteAllText(emptyKeyPath, "not-a-valid-key");
             if (!OperatingSystem.IsWindows())
             {
-                const UnixFileMode mode0755 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute
-                    | UnixFileMode.OtherRead | UnixFileMode.OtherExecute;
-                const UnixFileMode mode0644 = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
-                File.SetUnixFileMode(tmpDir, mode0755);
-                File.SetUnixFileMode(oemPath, mode0644);
+                File.SetUnixFileMode(emptyDir, Mode0755);
+                File.SetUnixFileMode(emptyKeyPath, Mode0644);
             }
 
-            var oem = TrustedKeys.Load(log, tmp);
-            Assert.AreEqual(1, oem.Count);
-            Assert.IsTrue(oem[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+            var (emptyLog, emptyErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, emptyDir));
+            StringAssert.Contains("does not contain any valid public keys", emptyErr.Message);
+            StringAssert.Contains("does not contain any valid public keys", emptyLog);
 
-            static string LoadAndCaptureLog(Func<HelperLog, IReadOnlyList<RsaPublicKey>> load, out IReadOnlyList<RsaPublicKey> keys)
-            {
-                using var logDir = new Library.Utility.TempFolder();
-                var logPath = Path.Combine(logDir, "helper.log");
-                using (var capture = new HelperLog())
-                {
-                    capture.Redirect(logPath);
-                    keys = load(capture);
-                }
-                return File.ReadAllText(logPath);
-            }
+            var dirAsKey = Path.Combine(tmp, "dir-as-key");
+            Directory.CreateDirectory(Path.Combine(dirAsKey, TrustedKeys.OemKeyFilename));
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(dirAsKey, Mode0755);
 
-            // Relative installDir paths are ignored and fall back to built-in keys
-            IReadOnlyList<RsaPublicKey> relativeOem;
-            string relativeOemLog;
+            var (dirLog, dirErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, dirAsKey));
+            StringAssert.Contains(TrustedKeys.OemKeyFilename, dirErr.Message);
+            StringAssert.Contains(dirErr.Message, dirLog);
+            if (!OperatingSystem.IsWindows())
+                StringAssert.Contains("not a regular file", dirErr.Message);
+        }
+
+        [Test]
+        [NonParallelizable]
+        public void OemKeyWithNonFullyQualifiedInstallDirFailsExplicitly()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = CreateSafeOemDir(tmp);
             var previousDir = Environment.CurrentDirectory;
-            Environment.CurrentDirectory = Path.GetDirectoryName(tmpDir)!;
+            Environment.CurrentDirectory = Path.GetDirectoryName(installDir)!;
             try
             {
-                relativeOemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, Path.GetFileName(tmpDir)), out relativeOem);
+                var (capturedLog, error) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, Path.GetFileName(installDir)));
+                StringAssert.Contains("not fully qualified", error.Message);
+                StringAssert.Contains("not fully qualified", capturedLog);
+
+                if (OperatingSystem.IsWindows())
+                {
+                    var driveRelative = Path.DirectorySeparatorChar + Path.GetFileName(installDir);
+                    var (rootedLog, rootedErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, driveRelative));
+                    StringAssert.Contains("not fully qualified", rootedErr.Message);
+                    StringAssert.Contains("not fully qualified", rootedLog);
+                }
             }
             finally
             {
                 Environment.CurrentDirectory = previousDir;
             }
-            Assert.IsFalse(relativeOem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
-            StringAssert.Contains("non-rooted install folder", relativeOemLog);
+        }
 
-            // Symlink/junction installDir (including with a trailing directory separator) must be ignored
-            using (var linkParent = new Library.Utility.TempFolder())
+        [Test]
+        public void OemKeyInSymlinkOrJunctionInstallDirFailsExplicitly()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var targetDir = CreateSafeOemDir(tmp, "real-install");
+            var emptyTargetDir = Path.Combine(tmp, "empty-install");
+            Directory.CreateDirectory(emptyTargetDir);
+
+            var linkDir = Path.Combine(tmp, "linked-install");
+            var emptyLinkDir = Path.Combine(tmp, "linked-empty");
+            if (OperatingSystem.IsWindows())
             {
-                var linkDir = Path.Combine(linkParent, "linked-install");
-                if (OperatingSystem.IsWindows())
-                    new SystemIOWindows().CreateJunction(linkDir, tmp);
-                else
-                    Directory.CreateSymbolicLink(linkDir, tmp);
-
-                var linkedOem = TrustedKeys.Load(log, linkDir);
-                Assert.IsFalse(linkedOem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
-
-                var linkedWithTrailingSep = TrustedKeys.Load(log, linkDir + Path.DirectorySeparatorChar);
-                Assert.IsFalse(linkedWithTrailingSep.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
+                new SystemIOWindows().CreateJunction(linkDir, targetDir);
+                new SystemIOWindows().CreateJunction(emptyLinkDir, emptyTargetDir);
+            }
+            else
+            {
+                Directory.CreateSymbolicLink(linkDir, targetDir);
+                Directory.CreateSymbolicLink(emptyLinkDir, emptyTargetDir);
             }
 
-            // Unix system package formats (.deb/.rpm/.pkg) require root ownership and disallow group-write
+            try
+            {
+                // Without an OEM key file, a symlinked install folder still loads the built-in keys
+                using var log = new HelperLog();
+                var builtInViaLink = TrustedKeys.Load(log, emptyLinkDir);
+                Assert.IsNotEmpty(builtInViaLink);
+                Assert.IsFalse(builtInViaLink.Any(k => k.Matches(TestPublicKey)));
+
+                // With an OEM key file present, symlink/junction install folders fail explicitly
+                var (logNoSep, errNoSep) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir));
+                StringAssert.Contains("symbolic link", errNoSep.Message);
+                StringAssert.Contains("symbolic link", logNoSep);
+                if (OperatingSystem.IsWindows())
+                    StringAssert.Contains("reparse point", errNoSep.Message);
+
+                var (_, errWithSep) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir + Path.DirectorySeparatorChar));
+                StringAssert.Contains("symbolic link", errWithSep.Message);
+            }
+            finally
+            {
+                if (OperatingSystem.IsWindows())
+                {
+                    if (Directory.Exists(linkDir))
+                        Directory.Delete(linkDir, recursive: false);
+                    if (Directory.Exists(emptyLinkDir))
+                        Directory.Delete(emptyLinkDir, recursive: false);
+                }
+            }
+        }
+
+        [Test]
+        public void SymlinkOrDanglingOemKeyFileFailsExplicitly()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = Path.Combine(tmp, "install");
+            Directory.CreateDirectory(installDir);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(installDir, Mode0755);
+
+            var targetKey = Path.Combine(tmp, "external-key.txt");
+            File.WriteAllText(targetKey, TestKey.ToXmlString(false));
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(targetKey, Mode0644);
+
+            var oemLink = Path.Combine(installDir, TrustedKeys.OemKeyFilename);
+            try
+            {
+                File.CreateSymbolicLink(oemLink, targetKey);
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+            {
+                Assert.Ignore($"Creating file symlinks on Windows requires elevated privileges or Developer Mode: {ex.Message}");
+            }
+
+            var (_, symlinkErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir));
+            StringAssert.Contains("symbolic link", symlinkErr.Message);
+
+            // Even a dangling symlink must fail explicitly rather than falling back to built-in keys
+            File.Delete(targetKey);
+            var (_, danglingErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir));
+            StringAssert.Contains("symbolic link", danglingErr.Message);
+        }
+
+        [Test]
+        public void PackageVerifierAbortsWithExplicitMessageWhenOemKeyIsRejected()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var realDir = CreateSafeOemDir(tmp, "real");
+            var linkDir = Path.Combine(tmp, "linked");
+            if (OperatingSystem.IsWindows())
+                new SystemIOWindows().CreateJunction(linkDir, realDir);
+            else
+                Directory.CreateSymbolicLink(linkDir, realDir);
+
+            try
+            {
+                var zipPath = CreateZipPackage(tmp, PackageTypeId, "new");
+                var job = MakeZipJob(linkDir, zipPath, portable: false);
+
+                using var log = new HelperLog();
+                var problem = PackageVerifier.Verify(log, job);
+                Assert.IsNotNull(problem);
+                StringAssert.Contains("symbolic link", problem!);
+                StringAssert.Contains("symbolic link", AbortReasonFor(job));
+            }
+            finally
+            {
+                if (OperatingSystem.IsWindows() && Directory.Exists(linkDir))
+                    Directory.Delete(linkDir, recursive: false);
+            }
+        }
+
+        [Test]
+        public void IsSystemPackageTypeMatchesUnixRootFormats()
+        {
             Assert.IsTrue(TrustedKeys.IsSystemPackageType("linux-x64-gui.deb"));
             Assert.IsTrue(TrustedKeys.IsSystemPackageType("linux-x64-gui.RPM"));
             Assert.IsTrue(TrustedKeys.IsSystemPackageType("osx-arm64-gui.pkg"));
@@ -850,11 +1005,14 @@ namespace Duplicati.UnitTest
             Assert.IsFalse(TrustedKeys.IsSystemPackageType("osx-arm64-gui.dmg"));
             Assert.IsFalse(TrustedKeys.IsSystemPackageType("linux-x64-gui.appimage"));
             Assert.IsFalse(TrustedKeys.IsSystemPackageType("win-x64-gui.msi"));
+            Assert.IsFalse(TrustedKeys.IsSystemPackageType("linux-x64-gui.qpkg"));
             Assert.IsFalse(TrustedKeys.IsSystemPackageType(null));
             Assert.IsFalse(TrustedKeys.IsSystemPackageType(""));
+        }
 
-            // Unix ownership policy: system packages and privileged helpers require root (UID 0);
-            // unprivileged non-system installs accept root or the current user, never another user.
+        [Test]
+        public void IsTrustedUnixOwnerEnforcesRootWhenRequired()
+        {
             Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 0, requireRoot: true));
             Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 1000, requireRoot: true));
             Assert.IsTrue(TrustedKeys.IsTrustedUnixOwner(ownerUid: 0, currentUid: 1000, requireRoot: false));
@@ -865,61 +1023,88 @@ namespace Duplicati.UnitTest
             Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1001, currentUid: 1000, requireRoot: true));
             Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: -1, currentUid: 1000, requireRoot: false));
             Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: 1000, currentUid: -1, requireRoot: false));
+            Assert.IsFalse(TrustedKeys.IsTrustedUnixOwner(ownerUid: -1, currentUid: -1, requireRoot: false));
+        }
 
-            if (!OperatingSystem.IsWindows())
+        [Test]
+        public void GetUnixFileOwnerIdReadsOwnerWithoutFollowingSymlinks()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Unix file ownership checks apply on Linux and macOS only");
+
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = CreateSafeOemDir(tmp);
+            var oemPath = Path.Combine(installDir, TrustedKeys.OemKeyFilename);
+
+            Assert.AreEqual(0, TrustedKeys.GetUnixFileOwnerId("/"));
+            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(installDir));
+            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(oemPath));
+            Assert.IsNull(TrustedKeys.GetUnixFileOwnerId(Path.Combine(installDir, "missing")));
+
+            if (!ProcessInfo.IsPrivileged())
             {
-                Assert.AreEqual(0, TrustedKeys.GetUnixFileOwnerId(log, "/"));
-                Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, tmpDir));
-                Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, oemPath));
-                Assert.IsNull(TrustedKeys.GetUnixFileOwnerId(log, Path.Combine(tmpDir, "missing")));
-
-                // System packages (.deb/.rpm/.pkg) require root ownership on Unix even with safe 0755/0644 permissions
-                if (!ProcessInfo.IsPrivileged())
+                var rootLink = Path.Combine(tmp, "root-link");
+                Directory.CreateSymbolicLink(rootLink, "/");
+                try
                 {
-                    using (var symParent = new Library.Utility.TempFolder())
-                    {
-                        var rootLink = Path.Combine(symParent, "root-link");
-                        Directory.CreateSymbolicLink(rootLink, "/");
-                        try
-                        {
-                            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, rootLink));
-                            Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(log, rootLink + Path.DirectorySeparatorChar));
-                        }
-                        finally
-                        {
-                            File.Delete(rootLink);
-                        }
-                    }
-
-                    var nonRootSystemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp, "linux-x64-gui.deb"), out var nonRootSystem);
-                    Assert.IsFalse(nonRootSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
-                    StringAssert.Contains("untrusted owner", nonRootSystemLog);
-
-                    var userOwnedPortable = TrustedKeys.Load(log, tmp, "linux-x64-gui.zip");
-                    Assert.AreEqual(1, userOwnedPortable.Count);
-                    Assert.IsTrue(userOwnedPortable[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+                    Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(rootLink));
+                    Assert.AreEqual(ProcessInfo.UnixUserId(), TrustedKeys.GetUnixFileOwnerId(rootLink + Path.DirectorySeparatorChar));
                 }
-
-                // World-writable OEM key is always rejected
-                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
-                var otherWritableLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp), out var otherWritable);
-                Assert.IsFalse(otherWritable.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
-                StringAssert.Contains("insecure write permissions", otherWritableLog);
-
-                // Group-writable OEM key is rejected for system packages by permissions (not masked by owner checks),
-                // while still allowed for non-system user installs (umask 0002)
-                File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
-                var groupWritableSystemLog = LoadAndCaptureLog(l => TrustedKeys.Load(l, tmp, "linux-x64-gui.deb"), out var groupWritableSystem);
-                Assert.IsFalse(groupWritableSystem.Any(k => k.Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!)));
-                StringAssert.Contains("insecure write permissions", groupWritableSystemLog);
-
-                if (!ProcessInfo.IsPrivileged())
+                finally
                 {
-                    var groupWritablePortable = TrustedKeys.Load(log, tmp, "linux-x64-gui.zip");
-                    Assert.AreEqual(1, groupWritablePortable.Count);
-                    Assert.IsTrue(groupWritablePortable[0].Matches(RsaPublicKey.ParseXml(TestKey.ToXmlString(false))!));
+                    File.Delete(rootLink);
                 }
             }
+        }
+
+        [Test]
+        public void OemKeyUnixPermissionsAndOwnershipAreEnforced()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Unix permission and owner checks apply on Linux and macOS only");
+
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = CreateSafeOemDir(tmp);
+            var oemPath = Path.Combine(installDir, TrustedKeys.OemKeyFilename);
+            using var log = new HelperLog();
+
+            // System packages (.deb/.rpm/.pkg) require root ownership on Unix even with safe 0755/0644 permissions
+            if (!ProcessInfo.IsPrivileged())
+            {
+                var (nonRootLog, nonRootErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir, "linux-x64-gui.deb"));
+                StringAssert.Contains("root", nonRootErr.Message);
+                StringAssert.Contains("root", nonRootLog);
+
+                var userOwnedPortable = TrustedKeys.Load(log, installDir, "linux-x64-gui.zip");
+                Assert.AreEqual(1, userOwnedPortable.Count);
+                Assert.IsTrue(userOwnedPortable[0].Matches(TestPublicKey));
+            }
+
+            // World-writable OEM key is always rejected
+            File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.OtherWrite);
+            var (otherWritableLog, otherWritableErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir));
+            StringAssert.Contains("insecure write permissions", otherWritableErr.Message);
+            StringAssert.Contains("insecure write permissions", otherWritableLog);
+
+            // Group-writable OEM key is rejected for system packages by permissions (not masked by owner checks),
+            // while still allowed for non-system user installs (umask 0002)
+            File.SetUnixFileMode(oemPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.GroupWrite);
+            var (groupWritableLog, groupWritableErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir, "linux-x64-gui.deb"));
+            StringAssert.Contains("insecure write permissions", groupWritableErr.Message);
+            StringAssert.Contains("insecure write permissions", groupWritableLog);
+
+            if (!ProcessInfo.IsPrivileged())
+            {
+                var groupWritablePortable = TrustedKeys.Load(log, installDir, "linux-x64-gui.zip");
+                Assert.AreEqual(1, groupWritablePortable.Count);
+                Assert.IsTrue(groupWritablePortable[0].Matches(TestPublicKey));
+            }
+
+            // World-writable install folder itself must also be rejected even when oem-update-key.txt has safe mode
+            File.SetUnixFileMode(oemPath, Mode0644);
+            File.SetUnixFileMode(installDir, Mode0755 | UnixFileMode.OtherWrite);
+            var (_, dirWritableErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, installDir));
+            StringAssert.Contains("insecure write permissions", dirWritableErr.Message);
         }
 
         [Test]
