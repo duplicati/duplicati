@@ -470,9 +470,10 @@ namespace Duplicati.UnitTest
             Assert.That(receivedRequests.Count, Is.EqualTo(1));
             Assert.That(sentEnvelopes.Count, Is.EqualTo(2));
             Assert.That(sentEnvelopes[1].MessageId, Is.EqualTo("cmd-1"));
-            var replayRefusal = JsonSerializer.Deserialize<CommandResponseMessage>(sentEnvelopes[1].Payload!, JsonOptions);
-            Assert.That(replayRefusal, Is.Not.Null);
-            Assert.That(replayRefusal!.StatusCode, Is.EqualTo((int)HttpStatusCode.Conflict));
+            // The refusal is encrypted to the reply key, as the portal only accepts an encrypted response to an encrypted request
+            Assert.That(CommandPayloadEncryption.IsEncrypted(sentEnvelopes[1].Payload), Is.True);
+            var replayRefusal = CommandPayloadEncryption.DecryptResponse(sentEnvelopes[1].Payload, PortalKey, "cmd-1");
+            Assert.That(replayRefusal.StatusCode, Is.EqualTo((int)HttpStatusCode.Conflict));
             Assert.That(replayRefusal.Headers, Is.Not.Null);
             Assert.That(replayRefusal.Headers!["Content-Type"], Is.EqualTo("text/plain; charset=utf-8"));
             Assert.That(Encoding.UTF8.GetString(Convert.FromBase64String(replayRefusal.Body!)), Does.Contain("Duplicate"));

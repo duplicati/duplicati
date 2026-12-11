@@ -642,7 +642,15 @@ public class KeepRemoteConnection : IDisposable
         if (!processedCommandIds.TryAdd(envelope.MessageId))
         {
             SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing replayed command {0} from {1}", envelope.MessageId, envelope.From);
-            SendCommandErrorResponse(sendEnvelope, envelope, ConflictStatusCode, $"Duplicate command message ID: {envelope.MessageId}");
+            // The request was decrypted, so the refusal is encrypted to the reply key like any other response;
+            // a portal only accepts an encrypted response to an encrypted request
+            sendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(
+                envelope.MessageId,
+                new CommandResponseMessage(
+                    ConflictStatusCode,
+                    Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"Duplicate command message ID: {envelope.MessageId}")),
+                    new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } }),
+                replyKey)));
             return;
         }
 
