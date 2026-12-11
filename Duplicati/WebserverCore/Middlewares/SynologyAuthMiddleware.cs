@@ -75,11 +75,11 @@ public sealed class SynologyDsmAuthOptions
     public TimeSpan AuthCacheTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Prefixes to protect. Defaults to /api, /login, /logout.
+    /// Prefixes to protect. Defaults to /api, /notifications.
     /// Set SYNO_PROTECT_PREFIXES to override (comma-separated).
     /// </summary>
     public string[] ProtectedPathPrefixes { get; set; } =
-        (GetEnvArg("SYNO_PROTECT_PREFIXES") ?? "/api,/notfications")
+        (GetEnvArg("SYNO_PROTECT_PREFIXES") ?? "/api,/notifications")
             .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Trim())
             .Where(x => x.Length > 0)
@@ -465,7 +465,7 @@ public sealed class SynologyDsmAuthMiddleware
 public static class SynologyDsmAuthMiddlewareExtensions
 {
     /// <summary>
-    /// Add DSM-integrated auth. Protects /api,/login,/logout by default.
+    /// Add DSM-integrated auth. Protects /api,/notifications by default.
     /// Env vars:
     ///   SYNO_LOGIN_CGI, SYNO_AUTHENTICATE_CGI, SYNO_ALL_USERS, SYNO_DSM_AUTH_ENABLED,
     ///   SYNO_TRUST_XREAL, SYNO_PROTECT_PREFIXES,

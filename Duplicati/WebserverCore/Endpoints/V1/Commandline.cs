@@ -30,7 +30,8 @@ public class Commandline : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/commandline", ExecuteGetCommands);
+        group.MapGet("/commandline", ExecuteGetCommands)
+            .RequireAuthorization();
 
         group.MapGet("/commandline/{runid}", ([FromServices] ICommandlineRunService commandlineRunService, [FromRoute] string runid, int? offset, int? pagesize)
             => ExecuteGetLogCommand(commandlineRunService, runid, offset ?? 0, pagesize ?? 100))

@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System.Net;
 using System.Text.RegularExpressions;
 using Duplicati.Library.AutoUpdater;
 using Microsoft.AspNetCore.StaticFiles;
@@ -66,10 +67,31 @@ public static class StaticFilesExtensions
         var forwardedPrefix = request.Headers[FORWARDED_PREFIX_HEADER].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(forwardedPrefix))
             forwardedPrefix = request.Headers[FORWARDED_PREFIX_HEADER_ALT].FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(forwardedPrefix))
-            forwardedPrefix = "";
 
-        return forwardedPrefix;
+        return SanitizeForwardedPrefix(forwardedPrefix);
+    }
+
+    /// <summary>
+    /// The characters a forwarded prefix can have: a plain absolute path
+    /// </summary>
+    private static readonly Regex _forwardedPrefixRegex = new Regex(
+        @"^/[A-Za-z0-9._~/-]*$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Checks a path prefix from a request header. The prefix is written into the index page, where the
+    /// client uses it as the base for the API requests, so only a plain absolute path on the same host is
+    /// accepted. Anything else, such as markup or a path starting with "//" that names another host, is ignored.
+    /// </summary>
+    /// <param name="prefix">The prefix from the header</param>
+    /// <returns>The prefix, or an empty string if it is missing or not a plain absolute path</returns>
+    public static string SanitizeForwardedPrefix(string? prefix)
+    {
+        prefix = prefix?.Trim();
+        if (string.IsNullOrEmpty(prefix) || prefix.StartsWith("//", StringComparison.Ordinal) || !_forwardedPrefixRegex.IsMatch(prefix))
+            return "";
+
+        return prefix;
     }
 
     private sealed record SpaConfig(string Prefix, string FileContent, string BasePath);
@@ -82,7 +104,16 @@ public static class StaticFilesExtensions
         @"(</head\s*>)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
 
-    private static string PatchIndexContent(string fileContent, string prefix, string ngclientPrefix, bool enableIframeHosting, (string HeaderName, string QueryName)? xsrfForwardingConfig)
+    /// <summary>
+    /// Adds the proxy prefix and the other request dependent settings to the index page
+    /// </summary>
+    /// <param name="fileContent">The index page</param>
+    /// <param name="prefix">The sanitized path prefix the server is served under, or an empty string</param>
+    /// <param name="ngclientPrefix">The sanitized path prefix of the client, or an empty string to derive it from <paramref name="prefix"/></param>
+    /// <param name="enableIframeHosting">If the client is allowed to run in an iframe</param>
+    /// <param name="xsrfForwardingConfig">The names the client uses to forward an XSRF token, if any</param>
+    /// <returns>The patched index page</returns>
+    public static string PatchIndexContent(string fileContent, string prefix, string ngclientPrefix, bool enableIframeHosting, (string HeaderName, string QueryName)? xsrfForwardingConfig)
     {
         if (!prefix.EndsWith("/"))
             prefix += "/";
@@ -96,18 +127,19 @@ public static class StaticFilesExtensions
         if (!string.IsNullOrWhiteSpace(AutoUpdateSettings.CustomJsFilePath))
             headContent += $"<script src=\"oem-custom.js\"></script>";
         if (!string.IsNullOrWhiteSpace(prefix))
-            headContent += $@"<meta name=""duplicati-proxy-config"" content=""{prefix}""/> ";
+            headContent += $@"<meta name=""duplicati-proxy-config"" content=""{WebUtility.HtmlEncode(prefix)}""/> ";
         if (enableIframeHosting)
             headContent += $@"<meta name=""duplicati-enable-iframe-hosting"" content=""true""/> ";
         if (xsrfForwardingConfig is not null)
-            headContent += $@"<meta name=""duplicati-xsrf-config"" data-header-name=""{xsrfForwardingConfig.Value.HeaderName}"" data-query-name=""{xsrfForwardingConfig.Value.QueryName}"" /> ";
+            headContent += $@"<meta name=""duplicati-xsrf-config"" data-header-name=""{WebUtility.HtmlEncode(xsrfForwardingConfig.Value.HeaderName)}"" data-query-name=""{WebUtility.HtmlEncode(xsrfForwardingConfig.Value.QueryName)}"" /> ";
 
-        fileContent = _headInjectRegex.Replace(fileContent, headContent + "</head>");
+        // A replacement string would expand "$" sequences, so the content is given through an evaluator
+        fileContent = _headInjectRegex.Replace(fileContent, _ => headContent + "</head>");
 
         return _baseHrefRegex.Replace(fileContent, match =>
         {
             var quote = match.Groups[2].Value;
-            return $"{match.Groups[1].Value}{quote}{ngclientPrefix}";
+            return $"{match.Groups[1].Value}{quote}{WebUtility.HtmlEncode(ngclientPrefix)}";
         });
     }
 
@@ -175,6 +207,8 @@ public static class StaticFilesExtensions
                     // Serve the index file
                     context.Response.ContentType = "text/html";
                     context.Response.StatusCode = 200;
+                    // The page depends on the request headers, so it must not be stored and served to others
+                    context.Response.GetTypedHeaders().CacheControl = _noCache;
                     var indexContent = spaConfig.FileContent;
 #if DEBUG
                     // In debug mode, we re-read the index file to ensure we have the latest content for debugging
@@ -182,9 +216,7 @@ public static class StaticFilesExtensions
 #endif
                     var forwardedPrefix = GetForwardedPrefix(context.Request);
 
-                    var ngclientPrefix = context.Request.Headers[FORWARDED_PREFIX_HEADER_NGCLIENT].FirstOrDefault();
-                    if (string.IsNullOrWhiteSpace(ngclientPrefix))
-                        ngclientPrefix = "";
+                    var ngclientPrefix = SanitizeForwardedPrefix(context.Request.Headers[FORWARDED_PREFIX_HEADER_NGCLIENT].FirstOrDefault());
 
                     var enableIframeHosting = Library.Utility.Utility.ParseBool(context.Request.Headers[ENABLE_IFRAME_HOSTING_HEADER].FirstOrDefault(), false)
                         || Library.Utility.Utility.ParseBool(Environment.GetEnvironmentVariable(ENABLE_IFRAME_HOSTING_ENVIRONMENT_VARIABLE), false);

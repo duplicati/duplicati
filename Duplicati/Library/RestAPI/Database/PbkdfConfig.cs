@@ -44,18 +44,30 @@ public record PbkdfConfig(string Algorithm, int Version, string Salt, int Iterat
     /// </summary>
     private const string _HashAlorithm = "SHA256";
     /// <summary>
-    /// The number of iterations to use
+    /// The number of iterations to use for a password
     /// </summary>
-    private const int _Iterations = 10000;
+    private const int _PasswordIterations = 600000;
+    /// <summary>
+    /// The number of iterations to use for a random value, such as the nonce of a refresh token.
+    /// A random value cannot be guessed, so more iterations would only make each token refresh slower.
+    /// </summary>
+    private const int _RandomValueIterations = 10000;
     /// <summary>
     /// The size of the hash
     /// </summary>
     private const int _HashSize = 32;
 
     /// <summary>
-    /// Creates a default PBKDF2 configuration
+    /// Creates a default PBKDF2 configuration, for hashing random values. Passwords are hashed with <see cref="CreatePBKDF2"/>.
     /// </summary>
-    public static PbkdfConfig Default => new PbkdfConfig(_Algorithm, _Version, string.Empty, _Iterations, _HashAlorithm, string.Empty);
+    public static PbkdfConfig Default => new PbkdfConfig(_Algorithm, _Version, string.Empty, _RandomValueIterations, _HashAlorithm, string.Empty);
+
+    /// <summary>
+    /// A value indicating if a password stored with this configuration should be hashed again,
+    /// because the configuration is weaker than the one used for new passwords
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsWeakerThanCurrent => Iterations < _PasswordIterations;
 
     /// <summary>
     /// Creates a new PBKDF2 configuration with a random salt
@@ -68,9 +80,9 @@ public record PbkdfConfig(string Algorithm, int Version, string Salt, int Iterat
         prng.GetBytes(buf);
 
         var salt = Convert.ToBase64String(buf);
-        var pwd = Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(password, buf, _Iterations, new HashAlgorithmName(_HashAlorithm), _HashSize));
+        var pwd = Convert.ToBase64String(Rfc2898DeriveBytes.Pbkdf2(password, buf, _PasswordIterations, new HashAlgorithmName(_HashAlorithm), _HashSize));
 
-        return new PbkdfConfig(_Algorithm, _Version, salt, _Iterations, _HashAlorithm, pwd);
+        return new PbkdfConfig(_Algorithm, _Version, salt, _PasswordIterations, _HashAlorithm, pwd);
     }
 
     /// <summary>

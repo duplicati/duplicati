@@ -796,6 +796,13 @@ public class KeepRemoteConnection : IDisposable
     /// <returns>An awaitable task</returns>
     private async Task RefreshCertificatesAsync(CancellationToken cancelToken)
     {
+        // The keys from this url replace the keys the server is validated with
+        if (!RemoteEndpointValidator.IsSecure(_certificateUrl))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "CertificateRefreshInsecure", null, "The server certificates are not refreshed, as the certificate url is not an https url");
+            return;
+        }
+
         using var client = HttpClientHelper.CreateClient(); // We won't set infiniteTimeout and keep the default 100s timeout
         var response = await client.GetAsync(_certificateUrl, cancelToken);
         if (!response.IsSuccessStatusCode)

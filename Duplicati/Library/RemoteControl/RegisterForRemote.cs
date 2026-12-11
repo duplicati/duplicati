@@ -146,6 +146,15 @@ public class RegisterForRemote : IDisposable
     );
 
     /// <summary>
+    /// The shortest time between two checks for the machine being claimed, whatever the server asks for
+    /// </summary>
+    private const int MinClaimRetrySeconds = 1;
+    /// <summary>
+    /// The longest time between two checks for the machine being claimed, whatever the server asks for
+    /// </summary>
+    private const int MaxClaimRetrySeconds = 60;
+
+    /// <summary>
     /// The current state of the registration process
     /// </summary>
     private States _state;
@@ -210,6 +219,9 @@ public class RegisterForRemote : IDisposable
     {
         if (_state != States.NotStarted)
             throw new InvalidOperationException("Registration process has already started");
+
+        // Checked before any request is made, so the machine data is not sent to an unprotected endpoint
+        RemoteEndpointValidator.RequireSecure(_registrationUrl, "registration url");
 
         _state = States.Registering;
         try
@@ -287,16 +299,18 @@ public class RegisterForRemote : IDisposable
             if (string.IsNullOrWhiteSpace(res.JWT) || string.IsNullOrWhiteSpace(res.ServerUrl))
                 throw new Exception($"Failed to obtain registration data, status message: {res.StatusMessage}");
 
+            RemoteEndpointValidator.RequireSecure(res);
             return (null, res);
         }
 
         if (doc.RootElement.TryGetProperty("claimLink", out var _) && doc.RootElement.TryGetProperty("statusLink", out var _))
         {
-            return JsonSerializer.Deserialize<RegisterClientData>(raw, JsonOptions) switch
-            {
-                { } data => (data, null),
-                null => throw new Exception("Failed to read client registration data")
-            };
+            var data = JsonSerializer.Deserialize<RegisterClientData>(raw, JsonOptions)
+                ?? throw new Exception("Failed to read client registration data");
+
+            RemoteEndpointValidator.RequireSecure(data.StatusLink, "status link");
+            RemoteEndpointValidator.RequireSecure(data.ClaimLink, "claim link");
+            return (data, null);
         }
 
         throw new Exception("Failed to read client registration data");
@@ -320,7 +334,7 @@ public class RegisterForRemote : IDisposable
         _cancellationTokenSource.CancelAfter(TimeSpan.FromSeconds(Math.Min(3600, Math.Max(1, _registerClientData!.MaxLifetimeSeconds))));
         try
         {
-            _claimedClientData = await RetryHelper.Retry(() => CheckClientClaimedAsync(), Math.Min(100, Math.Max(1, _registerClientData!.MaxRetries)), TimeSpan.FromSeconds(_registerClientData!.RetrySeconds), _cancellationTokenSource.Token);
+            _claimedClientData = await RetryHelper.Retry(() => CheckClientClaimedAsync(), Math.Min(100, Math.Max(1, _registerClientData!.MaxRetries)), TimeSpan.FromSeconds(Math.Clamp(_registerClientData!.RetrySeconds, MinClaimRetrySeconds, MaxClaimRetrySeconds)), _cancellationTokenSource.Token);
         }
         catch (Exception ex)
         {
@@ -350,7 +364,7 @@ public class RegisterForRemote : IDisposable
         if (!result.Success)
             throw new Exception($"Failed to claim machine: {result.StatusMessage}");
 
-        return new ClaimedClientData(
+        var claimed = new ClaimedClientData(
             result.JWT,
             result.ServerUrl,
             result.CertificateUrl,
@@ -358,6 +372,9 @@ public class RegisterForRemote : IDisposable
             result.LocalEncryptionKey,
             result.StatusMessage,
             result.Settings);
+
+        RemoteEndpointValidator.RequireSecure(claimed);
+        return claimed;
     }
 
     /// </inheritdoc>
