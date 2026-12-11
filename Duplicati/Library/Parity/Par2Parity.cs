@@ -138,7 +138,7 @@ namespace Duplicati.Library.Parity
         /// Constructs a new PAR2 parity instance
         /// </summary>
         /// <param name="options">The options passed on the commandline</param>
-        public Par2Parity(Dictionary<string, string> options)
+        public Par2Parity(Dictionary<string, string?> options)
         {
             if (options.TryGetValue(COMMANDLINE_OPTIONS_PATH, out var path) && !string.IsNullOrWhiteSpace(path))
             {
