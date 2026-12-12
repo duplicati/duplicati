@@ -32,7 +32,7 @@ public class Acknowledgements : IEndpointV1
 
     private static Dto.AcknowlegdementDto Execute()
     {
-        var path = SystemIO.IO_OS.PathCombine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "acknowledgements.txt");
+        var path = SystemIO.IO_OS.PathCombine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!, "acknowledgements.txt");
         return new Dto.AcknowlegdementDto()
         {
             Acknowledgements = File.ReadAllText(path)

@@ -261,7 +261,7 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// The current user SID
         /// </summary>
-        private static readonly SecurityIdentifier CURRENT_USER_SID = WindowsIdentity.GetCurrent().User;
+        private static readonly SecurityIdentifier CURRENT_USER_SID = WindowsIdentity.GetCurrent().User!; // Only an anonymous identity has no user
 
         /// <summary>
         /// The LocalSystem user SID
@@ -342,7 +342,7 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// Returns a sequence representing the files and directories in <paramref name="path"/>.
         /// </summary>
-        private static IEnumerable<string> GetPathComponents(string path)
+        private static IEnumerable<string> GetPathComponents(string? path)
         {
             while (!String.IsNullOrEmpty(path))
             {
@@ -433,6 +433,8 @@ namespace Duplicati.Library.Common.IO
 
             public FileSystemAccess()
             {
+                // The deserializer sets the fields
+                SID = null!;
             }
 
             public FileSystemAccess(FileSystemAccessRule rule)
@@ -457,7 +459,7 @@ namespace Duplicati.Library.Common.IO
             }
         }
 
-        private static JsonSerializer _cachedSerializer;
+        private static JsonSerializer? _cachedSerializer;
 
         private JsonSerializer Serializer
         {
@@ -485,10 +487,10 @@ namespace Duplicati.Library.Common.IO
             }
         }
 
-        private T DeserializeObject<T>(string data)
+        private T? DeserializeObject<T>(string data)
         {
             using (var tr = new StringReader(data))
-                return (T)Serializer.Deserialize(tr, typeof(T));
+                return (T?)Serializer.Deserialize(tr, typeof(T));
         }
 
 
@@ -584,7 +586,7 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <param name="file">The file or folder to examine</param>
         /// <returns>The symlink target</returns>
-        public string GetSymlinkTarget(PathString file)
+        public string? GetSymlinkTarget(PathString file)
         {
             var path = AddExtendedDevicePathPrefix(file.Path);
             return new FileInfo(path).LinkTarget ?? GetWslSymlinkTarget(path);
@@ -597,7 +599,7 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <param name="path">The file to examine</param>
         /// <returns>The symlink target</returns>
-        private static string GetWslSymlinkTarget(string path)
+        private static string? GetWslSymlinkTarget(string path)
         {
             using var handle = Win32API.CreateFileW(
                 path,
@@ -638,13 +640,13 @@ namespace Duplicati.Library.Common.IO
         public string PathGetFileName(string path)
             => RemoveExtendedDevicePathPrefix(Path.GetFileName(AddExtendedDevicePathPrefix(path)));
 
-        public string PathGetDirectoryName(string path)
-            => RemoveExtendedDevicePathPrefix(Path.GetDirectoryName(AddExtendedDevicePathPrefix(path)));
+        public string? PathGetDirectoryName(string path)
+            => Path.GetDirectoryName(AddExtendedDevicePathPrefix(path)) is { } directory ? RemoveExtendedDevicePathPrefix(directory) : null;
 
         public string PathGetExtension(string path)
             => RemoveExtendedDevicePathPrefix(Path.GetExtension(AddExtendedDevicePathPrefix(path)));
 
-        public string PathChangeExtension(string path, string extension)
+        public string PathChangeExtension(string path, string? extension)
             => RemoveExtendedDevicePathPrefix(Path.ChangeExtension(AddExtendedDevicePathPrefix(path), extension));
 
         public void DirectorySetLastWriteTimeUtc(PathString path, DateTime time)
@@ -662,10 +664,10 @@ namespace Duplicati.Library.Common.IO
             File.Move(AddExtendedDevicePathPrefix(source.Path), AddExtendedDevicePathPrefix(target.Path));
         }
 
-        public string GetPathRoot(string path)
+        public string? GetPathRoot(string path)
             => IsPrefixedWithExtendedDevicePathPrefix(path)
                 ? Path.GetPathRoot(path)
-                : RemoveExtendedDevicePathPrefix(Path.GetPathRoot(AddExtendedDevicePathPrefix(path)));
+                : Path.GetPathRoot(AddExtendedDevicePathPrefix(path)) is { } root ? RemoveExtendedDevicePathPrefix(root) : null;
         public string[] GetDirectories(PathString path)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
                 ? RemoveTrailingNullEntries(Directory.GetDirectories(path.Path)).ToArray()
@@ -798,11 +800,12 @@ namespace Duplicati.Library.Common.IO
                     var content = DeserializeObject<FileSystemAccess[]>(data["win-ext:accessrules"]);
                     var c = rules.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier));
                     for (var i = c.Count - 1; i >= 0; i--)
-                        rules.RemoveAccessRule((FileSystemAccessRule)c[i]);
+                        rules.RemoveAccessRule((FileSystemAccessRule)c[i]!);
 
-                    Exception ex = null;
+                    Exception? ex = null;
 
-                    foreach (var r in content)
+                    // The metadata holds a serialized array, never a JSON null
+                    foreach (var r in content!)
                     {
                         // Attempt to apply as many rules as we can
                         try

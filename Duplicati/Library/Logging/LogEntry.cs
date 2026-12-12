@@ -43,7 +43,7 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// The string format arguments, if any
         /// </summary>
-        public readonly object[] Arguments;
+        public readonly object?[]? Arguments;
 
         /// <summary>
         /// The message level
@@ -63,23 +63,23 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// The message help-id
         /// </summary>
-        public readonly string Id;
+        public readonly string? Id;
 
         /// <summary>
         /// An optional exception
         /// </summary>
-        public readonly Exception Exception;
+        public readonly Exception? Exception;
 
         /// <summary>
         /// The log context data, if any
         /// </summary>
-        private Dictionary<string, string> m_logContext;
+        private Dictionary<string, string?>? m_logContext;
 
         /// <summary>
         /// Gets or sets the <see cref="T:Duplicati.Library.Logging.LogEntry"/> with the specified value.
         /// </summary>
         /// <param name="value">The key to use.</param>
-        public string this[string key]
+        public string? this[string key]
         {
             get
             {
@@ -92,7 +92,7 @@ namespace Duplicati.Library.Logging
             set
             {
                 if (m_logContext == null)
-                    m_logContext = new Dictionary<string, string>();
+                    m_logContext = new Dictionary<string, string?>();
 
                 m_logContext[key] = value;
 
@@ -148,7 +148,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag to use.</param>
         /// <param name="id">The message ID.</param>
         /// <param name="exception">An optional exception.</param>
-        public LogEntry(string message, object[] arguments, LogMessageType level, string tag, string id, Exception exception)
+        public LogEntry(string message, object?[]? arguments, LogMessageType level, string tag, string? id, Exception? exception)
         {
             When = DateTime.Now;
             Message = message;
@@ -166,7 +166,7 @@ namespace Duplicati.Library.Logging
         /// </summary>
         /// <param name="arguments">The format arguments for the copy.</param>
         /// <returns>A copy of this entry using the given arguments.</returns>
-        public LogEntry WithArguments(object[] arguments)
+        public LogEntry WithArguments(object?[]? arguments)
             => new LogEntry(Message, arguments, Level, Tag, Id, Exception) { When = When };
 
         /// <summary>
