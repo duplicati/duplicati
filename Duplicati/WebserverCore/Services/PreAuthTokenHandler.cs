@@ -66,10 +66,6 @@ public class PreAuthTokenHandler(
         if (!string.IsNullOrWhiteSpace(authHeader) && authHeader.StartsWith(SchemePrefix, StringComparison.OrdinalIgnoreCase))
             token = authHeader.Substring(SchemePrefix.Length).Trim();
 
-        // Support for websocket authentication (should be fixed with messages)
-        if (string.IsNullOrWhiteSpace(authHeader) && string.IsNullOrWhiteSpace(token))
-            token = Request.Query["token"];
-
         if (!string.IsNullOrWhiteSpace(token) && config.AllowedTokens.Contains(token))
         {
             var identity = new ClaimsIdentity([], Scheme.Name);

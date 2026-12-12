@@ -754,15 +754,8 @@ public class Connection
     /// <returns>The stream with the exported backup</returns>
     public async Task<Stream> ExportBackupAsync(string backupId, string? passphrase, bool includeKeys)
     {
-        var exportTokenResponse = await client.PostAsync("auth/issuetoken/export", null);
-        await EnsureSuccessStatusCodeWithParsingAsync(exportTokenResponse);
-        var values = JsonSerializer.Deserialize<Dictionary<string, string>>(await exportTokenResponse.Content.ReadAsStringAsync())
-            ?? throw new UserReportedException("Failed to parse response");
-
-        if (!values.TryGetValue("Token", out var token))
-            throw new UserReportedException("Failed to get export token");
-
-        var response = await client.GetAsync($"backup/{Uri.EscapeDataString(backupId)}/export?passphrase={Uri.EscapeDataString(passphrase ?? "")}&export-passwords={includeKeys}&token={token}");
+        // The passphrase is sent in the request body, so it is not part of the address
+        var response = await client.PostAsync($"backup/{Uri.EscapeDataString(backupId)}/export", JsonContent.Create(new { ExportPasswords = includeKeys, Passphrase = passphrase ?? "" }));
         await EnsureSuccessStatusCodeWithParsingAsync(response);
 
         return await response.Content.ReadAsStreamAsync();

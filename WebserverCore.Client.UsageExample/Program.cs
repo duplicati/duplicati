@@ -75,7 +75,7 @@ class Program
             Console.WriteLine($"✓ Signin token issued: {signinTokenResult.Token[..10]}...");
 
             // Issue a single operation token
-            var operationToken = await client.IssueTokenV1Async("export", CancellationToken.None);
+            var operationToken = await client.IssueTokenV1Async("websocket", null, CancellationToken.None);
             Console.WriteLine($"✓ Operation token issued: {operationToken.Token[..10]}...");
 
             await client.AuthenticateAsync();
@@ -130,9 +130,8 @@ class Program
                 Console.WriteLine($"    Sources: {string.Join(", ", backupDetails.Backup.Sources ?? [])}");
 
 
-                var exportToken = await client.IssueTokenV1Async("export", CancellationToken.None);
                 // Export backup configuration
-                var exportedBackup = await client.ExportBackupV1Async(backup.Backup.ID, true, "random", exportToken.Token, CancellationToken.None);
+                var exportedBackup = await client.ExportBackupV1Async(backup.Backup.ID, true, "random", CancellationToken.None);
                 Console.WriteLine($"    ✓ Backup configuration exported the stream is {exportedBackup.Length} bytes long");
 
                 // Export as command line
@@ -350,8 +349,7 @@ class Program
             Console.WriteLine($"Export operations for backup: {firstBackup.Backup.Name}");
 
             // Export backup configuration
-            var exportToken = await client.IssueTokenV1Async("export", CancellationToken.None);
-            var exportedConfig = await client.ExportBackupV1Async(firstBackup.Backup.ID, true, "random", exportToken.Token, CancellationToken.None);
+            var exportedConfig = await client.ExportBackupV1Async(firstBackup.Backup.ID, true, "random", CancellationToken.None);
             Console.WriteLine($"✓ Exported backup configuration: {exportedConfig}");
 
             // Export as command line

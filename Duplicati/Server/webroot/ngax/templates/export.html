@@ -45,16 +45,10 @@
                 {{CommandLine}}
             </div>
 
-            <div ng-show="DownloadURL != null">
-                <div translate>If the backup file was not downloaded automatically, <a href="{{DownloadURL}}" target="_blank">right click and choose &quot;Save as …&quot;</a>.</div>
-            </div>
-
             <div class="buttons">
                 <a href="#" class="submit" translate>Done</a>
             </div>
         </div>
 
     </form>
-
-    <iframe style="display:none" ng-src="{{DownloadURL}}"></iframe>
 </div>
