@@ -31,7 +31,29 @@ namespace Duplicati.WebserverCore.Abstractions;
 public interface IProgressStateProviderService
 {
     /// <summary>
-    /// Handler for progress state generation.
+    /// Handler for progress state generation of the task that started last.
+    /// It is not cleared when the task completes, so it keeps the last progress of that task.
     /// </summary>
     Func<Server.Serialization.Interface.IProgressEventData>? GenerateProgressState { get; set; }
+
+    /// <summary>
+    /// Registers the progress of a running task, and makes it the one <see cref="GenerateProgressState"/> reports.
+    /// </summary>
+    /// <param name="taskId">The ID of the task</param>
+    /// <param name="generator">The handler that reports the progress of the task</param>
+    void AddTaskProgress(long taskId, Func<Server.Serialization.Interface.IProgressEventData> generator);
+
+    /// <summary>
+    /// Removes the progress of a task that has finished. <see cref="GenerateProgressState"/> is left as it is.
+    /// </summary>
+    /// <param name="taskId">The ID of the task</param>
+    /// <returns>The handler that reported the progress of the task, or null if the task had none</returns>
+    Func<Server.Serialization.Interface.IProgressEventData>? RemoveTaskProgress(long taskId);
+
+    /// <summary>
+    /// Gets the progress of a running task.
+    /// </summary>
+    /// <param name="taskId">The ID of the task</param>
+    /// <returns>The progress of the task, or null if the task is not running or reports no progress</returns>
+    Server.Serialization.Interface.IProgressEventData? GetTaskProgress(long taskId);
 }

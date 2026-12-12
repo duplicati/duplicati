@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Dto;
 
@@ -38,9 +39,15 @@ public class SystemStatusService(
     /// <inheritdoc />
     public SystemStatusDto GetSystemStatus()
     {
-        // The progress generator is not cleared when a task completes, so only report it for a running task
         var running = queueRunnerService.GetActiveTasks();
-        var progress = running.Count == 0 ? null : progressStateProviderService.GenerateProgressState?.Invoke();
+        var taskProgress = running
+            .Select(x => progressStateProviderService.GetTaskProgress(x.TaskID))
+            .OfType<IProgressEventData>()
+            .ToList();
+
+        // The progress generator is not cleared when a task completes, so only report it for a running task
+        var progress = taskProgress.FirstOrDefault()
+            ?? (running.Count == 0 ? null : progressStateProviderService.GenerateProgressState?.Invoke());
         if (progress != null && !running.Any(x => x.TaskID == progress.TaskID))
             progress = null;
 
@@ -50,7 +57,8 @@ public class SystemStatusService(
             Machine: systemResourceSampler.SampleMachine(),
             Processes: systemResourceSampler.SampleProcesses(),
             Queue: taskQueueService.GetTaskQueueDetails(),
-            Progress: progress
+            Progress: progress,
+            TaskProgress: taskProgress
         );
     }
 }

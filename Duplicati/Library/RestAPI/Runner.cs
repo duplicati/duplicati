@@ -1083,7 +1083,7 @@ namespace Duplicati.Server
                 try
                 {
                     var sink = new MessageSink(task.TaskID, null);
-                    progressStateProviderService.GenerateProgressState = sink.Copy;
+                    progressStateProviderService.AddTaskProgress(task.TaskID, sink.Copy);
                     eventPollNotify.SignalNewEvent();
                     eventPollNotify.SignalProgressUpdate(sink.Copy);
 
@@ -1114,6 +1114,7 @@ namespace Duplicati.Server
                 }
                 finally
                 {
+                    progressStateProviderService.RemoveTaskProgress(task.TaskID);
                     eventPollNotify.SignalProgressUpdate(null);
                     data.TaskFinished = DateTime.UtcNow;
                 }
@@ -1138,7 +1139,7 @@ namespace Duplicati.Server
                 // but do not report progress updates.
                 if (fromQueue)
                 {
-                    progressStateProviderService.GenerateProgressState = () => sink.Copy();
+                    progressStateProviderService.AddTaskProgress(data.TaskID, sink.Copy);
                     eventPollNotify.SignalNewEvent();
                     eventPollNotify.SignalProgressUpdate(sink.Copy);
 
@@ -1494,7 +1495,9 @@ namespace Duplicati.Server
             {
                 data.SetController(null);
                 data.TaskFinished = DateTime.UtcNow;
-                eventPollNotify.SignalProgressUpdate(progressStateProviderService?.GenerateProgressState);
+                // Report the last progress of this task; a task that did not run from the queue has none of its own
+                var lastProgress = progressStateProviderService?.RemoveTaskProgress(data.TaskID) ?? progressStateProviderService?.GenerateProgressState;
+                eventPollNotify.SignalProgressUpdate(lastProgress);
             }
         }
 
