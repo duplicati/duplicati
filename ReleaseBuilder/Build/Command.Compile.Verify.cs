@@ -282,7 +282,7 @@ public static partial class Command
             { "Microsoft.Extensions.Logging.Abstractions", new Version(10, 0, 0, 0) },
             { "Microsoft.Extensions.Options", new Version(10, 0, 0, 0) },
             { "Microsoft.Extensions.Primitives", new Version(10, 0, 0, 0) },
-            { "System.IO.Hashing", new Version(10, 0, 0, 3) }
+            { "System.IO.Hashing", new Version(10, 0, 0, 16) }
         };
 
         /// <summary>
