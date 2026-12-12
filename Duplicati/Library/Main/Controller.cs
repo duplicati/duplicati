@@ -1688,9 +1688,11 @@ namespace Duplicati.Library.Main
             }
 
             // The prefix-based source providers (e.g. %HYPERV%) contribute their options
-            // when one of the sources is theirs
+            // when one of the sources is theirs. An operation without sources, such as a restore
+            // or a compact, cannot tell which providers the job uses, and the server passes the
+            // options of the job to every operation, so the options of all of them are accepted there
             foreach (var module in Library.SourceProviders.SourceProviderModules.BuiltInPrefixSourceProviderModules)
-                if (module.SupportedCommands != null && (paths ?? []).Any(module.MatchesSource))
+                if (module.SupportedCommands != null && (paths == null || paths.Any(module.MatchesSource)))
                     sourceProviderOptions.AddRange(module.SupportedCommands);
 
             //Figure out what options are supported by the restore destination provider, if the restore target is remote
