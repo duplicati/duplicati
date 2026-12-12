@@ -161,6 +161,15 @@ public static class WindowsShimLoader
         => LoadWithReflection<IDisposable>("SeBackupPrivilegeScope");
 
     /// <summary>
+    /// Creates a scope like <see cref="NewSeBackupPrivilegeScope"/> for another privilege,
+    /// so the scopes can be tested without the backup privilege
+    /// </summary>
+    /// <param name="privilegeName">The name of the privilege, such as "Shutdown"</param>
+    /// <returns>A disposable instance</returns>
+    internal static IDisposable NewPrivilegeScope(string privilegeName)
+        => LoadWithReflection<IDisposable>("SeBackupPrivilegeScope", privilegeName);
+
+    /// <summary>
     /// Creates a new PowerModeProvider that can notify of suspend/resume events
     /// </summary>
     /// <returns>A new PowerModeProvider</returns>

@@ -69,7 +69,24 @@ namespace Duplicati.Library.Common.IO
             /// <returns>True on success, false otherwise</returns>
             [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Auto, SetLastError = true)]
             public static extern bool DefineDosDevice(DDD_Flags flags, string devicename, string targetpath);
+
+            /// <summary>
+            /// Gets the path that a device name is defined as
+            /// </summary>
+            /// <param name="devicename">The device name, such as "D:"</param>
+            /// <param name="targetpath">Receives the path</param>
+            /// <param name="max">The size of the buffer</param>
+            /// <returns>The number of characters stored, or zero if the name is not defined</returns>
+            [System.Runtime.InteropServices.DllImport("kernel32", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+            public static extern uint QueryDosDevice(string devicename, System.Text.StringBuilder targetpath, int max);
         }
+
+        /// <summary>
+        /// The lock that makes picking a free drive letter and defining it one step. A letter that
+        /// is defined again points to the new path, so two snapshots that are mapped at the same
+        /// time must not pick the same letter.
+        /// </summary>
+        private static readonly object m_pickLock = new object();
 
         /// <summary>
         /// The drive the path is mapped to
@@ -106,36 +123,44 @@ namespace Duplicati.Library.Common.IO
         /// <param name="notifyShell">True to notify the shell of the change, false otherwise</param>
         public DefineDosDevice(string path, string drive, bool notifyShell)
         {
-            if (string.IsNullOrEmpty(drive))
+            // Picking a free letter and defining it is one step, so the letter cannot be taken in between
+            lock (m_pickLock)
             {
-                List<char> drives = new List<char>("DEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
-                foreach (DriveInfo di in DriveInfo.GetDrives())
+                if (string.IsNullOrEmpty(drive))
                 {
-                    if ((di.RootDirectory.FullName.Length == 2 && di.RootDirectory.FullName[1] == ':') || ((di.RootDirectory.FullName.Length == 3 && di.RootDirectory.FullName.EndsWith(":\\", StringComparison.Ordinal))))
+                    List<char> drives = new List<char>("DEFGHIJKLMNOPQRSTUVWXYZ".ToCharArray());
+                    foreach (DriveInfo di in DriveInfo.GetDrives())
                     {
-                        int i = drives.IndexOf(di.RootDirectory.FullName[0]);
-                        if (i >= 0)
-                            drives.RemoveAt(i);
+                        if ((di.RootDirectory.FullName.Length == 2 && di.RootDirectory.FullName[1] == ':') || ((di.RootDirectory.FullName.Length == 3 && di.RootDirectory.FullName.EndsWith(":\\", StringComparison.Ordinal))))
+                        {
+                            int i = drives.IndexOf(di.RootDirectory.FullName[0]);
+                            if (i >= 0)
+                                drives.RemoveAt(i);
+                        }
                     }
+
+                    // A letter that another mapping has defined is not always listed as a drive
+                    var target = new System.Text.StringBuilder(1024);
+                    drives.RemoveAll(x => Win32API.QueryDosDevice(x.ToString() + ':', target, target.Capacity) != 0);
+
+                    if (drives.Count == 0)
+                        throw new IOException("No drive letters available");
+                    drive = drives[0].ToString() + ':';
                 }
 
-                if (drives.Count == 0)
-                    throw new IOException("No drive letters available");
-                drive = drives[0].ToString() + ':';
+                while (drive.EndsWith("\\", StringComparison.Ordinal))
+                    drive = drive.Substring(0, drive.Length - 1);
+
+                if (!drive.EndsWith(":", StringComparison.Ordinal))
+                    throw new ArgumentException("The drive specification must end with a colon.", nameof(drive));
+
+                Win32API.DDD_Flags flags = 0;
+                if (!notifyShell)
+                    flags |= Win32API.DDD_Flags.DDD_NO_BROADCAST_SYSTEM;
+
+                if (!Win32API.DefineDosDevice(flags, drive, path))
+                    throw new System.ComponentModel.Win32Exception();
             }
-
-            while (drive.EndsWith("\\", StringComparison.Ordinal))
-                drive = drive.Substring(0, drive.Length - 1);
-
-            if (!drive.EndsWith(":", StringComparison.Ordinal))
-                throw new ArgumentException("The drive specification must end with a colon.", nameof(drive));
-
-            Win32API.DDD_Flags flags = 0;
-            if (!notifyShell)
-                flags |= Win32API.DDD_Flags.DDD_NO_BROADCAST_SYSTEM;
-
-            if (!Win32API.DefineDosDevice(flags, drive, path))
-                throw new System.ComponentModel.Win32Exception();
 
             m_drive = drive;
             m_targetPath = path;
