@@ -39,12 +39,12 @@ namespace Duplicati.Library.UsageReporter
         /// <summary>
         /// The primary input channel for new report messages
         /// </summary>
-        private static IWriteChannel<ReportItem> _eventChannel;
+        private static IWriteChannel<ReportItem>? _eventChannel;
 
         /// <summary>
         /// The task to await before shutdown
         /// </summary>
-        private static Task ShutdownTask;
+        private static Task? ShutdownTask;
 
         /// <summary>
         /// Reports an event, information by default
@@ -52,7 +52,7 @@ namespace Duplicati.Library.UsageReporter
         /// <param name="key">The event name</param>
         /// <param name="data">The event data</param>
         /// <param name="type">The event type</param>
-        public static void Report(string key, string data = null, ReportType type = ReportType.Information)
+        public static void Report(string key, string? data = null, ReportType type = ReportType.Information)
         {
             if (_eventChannel != null && type >= MaxReportLevel)
                 try { _eventChannel.WriteNoWait(new ReportItem(type, null, key, SensitiveDataFilter.RedactPaths(data))); }

@@ -40,7 +40,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <param name="failException">The exception, if any</param>
         /// <param name="loglines">The log lines to serialize.</param>
         /// <param name="additional">Additional parameters to include</param>
-        public string Serialize(object result, Exception failException, IEnumerable<string> loglines, Dictionary<string, string> additional)
+        public string Serialize(object? result, Exception? failException, IEnumerable<string>? loglines, Dictionary<string, string>? additional)
         {
             StringBuilder sb = new StringBuilder();
 
@@ -61,7 +61,7 @@ namespace Duplicati.Library.ResultSerialization
 
                 while (resultEnumerator.MoveNext())
                 {
-                    object current = resultEnumerator.Current;
+                    object? current = resultEnumerator.Current;
                     if (current == null)
                     {
                         continue;
@@ -69,8 +69,8 @@ namespace Duplicati.Library.ResultSerialization
 
                     if (current.GetType().IsGenericType && !current.GetType().IsGenericTypeDefinition && current.GetType().GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
                     {
-                        object key = current.GetType().GetProperty("Key").GetValue(current, null);
-                        object value = current.GetType().GetProperty("Value").GetValue(current, null);
+                        object? key = current.GetType().GetProperty("Key")?.GetValue(current, null);
+                        object? value = current.GetType().GetProperty("Value")?.GetValue(current, null);
                         sb.AppendFormat("{0}: {1}", key, value).AppendLine();
                     }
                     else
@@ -85,7 +85,7 @@ namespace Duplicati.Library.ResultSerialization
 
                 for (int i = array.GetLowerBound(0); i <= array.GetUpperBound(0); i++)
                 {
-                    object c = array.GetValue(i);
+                    object? c = array.GetValue(i);
 
                     if (c == null)
                     {
@@ -94,8 +94,8 @@ namespace Duplicati.Library.ResultSerialization
 
                     if (c.GetType().IsGenericType && !c.GetType().IsGenericTypeDefinition && c.GetType().GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
                     {
-                        object key = c.GetType().GetProperty("Key").GetValue(c, null);
-                        object value = c.GetType().GetProperty("Value").GetValue(c, null);
+                        object? key = c.GetType().GetProperty("Key")?.GetValue(c, null);
+                        object? value = c.GetType().GetProperty("Value")?.GetValue(c, null);
                         sb.AppendFormat("{0}: {1}", key, value).AppendLine();
                     }
                     else
