@@ -964,6 +964,18 @@ namespace Duplicati.Library.Main.Database.Local
             /// The maximum number of small files to trigger compaction.
             /// </summary>
             private readonly long m_maxsmallfilecount;
+            /// <summary>
+            /// The volumes compacted to bring the block volumes within <see cref="m_sizetarget"/>.
+            /// </summary>
+            private readonly IEnumerable<VolumeUsage> m_sizevolumes;
+            /// <summary>
+            /// The largest size the block volumes should take, or 0 for no limit.
+            /// </summary>
+            private readonly long m_sizetarget;
+            /// <summary>
+            /// The size of all block volumes.
+            /// </summary>
+            private readonly long m_storedsize;
 
             /// <summary>
             /// Initializes a new instance of the <see cref="CompactReport"/> class.
@@ -973,7 +985,8 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="smallfilesize">The size of small files to trigger compaction.</param>
             /// <param name="maxsmallfilecount">The maximum number of small files to trigger compaction.</param>
             /// <param name="report">The report data containing volume usage information.</param>
-            public CompactReport(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, IEnumerable<VolumeUsage> report)
+            /// <param name="sizetarget">The largest size the block volumes should take, or 0 for no limit.</param>
+            public CompactReport(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, IEnumerable<VolumeUsage> report, long sizetarget = 0)
             {
                 m_report = report;
 
@@ -991,6 +1004,14 @@ namespace Duplicati.Library.Main.Database.Local
                 m_wastedspace = m_wastevolumes.Select(x => x.WastedSize).Sum();
                 m_smallspace = m_smallvolumes.Select(x => x.CompressedSize).Sum();
                 m_smallvolumecount = m_smallvolumes.Count();
+
+                m_sizetarget = sizetarget;
+                m_storedsize = m_report.Select(x => x.CompressedSize).Sum();
+                var names = SelectVolumesToFitSize(
+                    m_report.Except(m_cleandelete).Select(x => (x.Name, x.DataSize, x.WastedSize, x.CompressedSize)),
+                    m_storedsize - m_cleandelete.Select(x => x.CompressedSize).Sum(),
+                    sizetarget).ToHashSet();
+                m_sizevolumes = m_report.Where(x => names.Contains(x.Name)).ToArray();
             }
 
             /// <summary>
@@ -1011,6 +1032,8 @@ namespace Duplicati.Library.Main.Database.Local
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting because there are {0} in small volumes and the volume size is {1}", Library.Utility.Utility.FormatSizeString(m_smallspace), Library.Utility.Utility.FormatSizeString(m_volsize));
                 else if (m_smallvolumecount > m_maxsmallfilecount)
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting because there are {0} small volumes and the maximum is {1}", m_smallvolumecount, m_maxsmallfilecount);
+                else if (m_sizevolumes.Any())
+                    Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting {0} volume(s) because the block volumes take {1}, more than the {2} that fits within --{3}", m_sizevolumes.Count(), Library.Utility.Utility.FormatSizeString(m_storedsize), Library.Utility.Utility.FormatSizeString(m_sizetarget), "keep-size");
                 else
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting not required");
             }
@@ -1033,7 +1056,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 get
                 {
-                    return (((m_wastedspace / (float)m_fullsize) * 100) >= m_wastethreshold && m_wastevolumes.Count() >= 2) || m_smallspace > m_volsize || m_smallvolumecount > m_maxsmallfilecount;
+                    return (((m_wastedspace / (float)m_fullsize) * 100) >= m_wastethreshold && m_wastevolumes.Count() >= 2) || m_smallspace > m_volsize || m_smallvolumecount > m_maxsmallfilecount || m_sizevolumes.Any();
                 }
             }
 
@@ -1055,7 +1078,7 @@ namespace Duplicati.Library.Main.Database.Local
                     //The order matters, we compact old volumes together first,
                     // as we anticipate old data will stay around, where never data
                     // is more likely to be discarded again
-                    return m_wastevolumes.Union(m_smallvolumes).Select(x => x.Name).Distinct();
+                    return m_wastevolumes.Union(m_smallvolumes).Union(m_sizevolumes).Select(x => x.Name).Distinct();
                 }
             }
         }
@@ -1069,7 +1092,8 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="maxsmallfilecount">The maximum number of small files to trigger compaction.</param>
         /// <param name="token">A cancellation token to cancel the operation.</param>
         /// <returns>A task that when awaited contains an instance of <see cref="ICompactReport"/>.</returns>
-        public async Task<ICompactReport> GetCompactReportAsync(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, CancellationToken token)
+        /// <param name="sizetarget">The largest size the block volumes should take, or 0 for no limit. Volumes with unused data are compacted until they fit.</param>
+        public async Task<ICompactReport> GetCompactReportAsync(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, CancellationToken token, long sizetarget = 0)
         {
             return new CompactReport(
                 volsize,
@@ -1078,8 +1102,37 @@ namespace Duplicati.Library.Main.Database.Local
                 maxsmallfilecount,
                 await GetWastedSpaceReportAsync(token)
                     .ToListAsync(cancellationToken: token)
-                    .ConfigureAwait(false)
+                    .ConfigureAwait(false),
+                sizetarget
             );
+        }
+
+        /// <summary>
+        /// Picks the volumes to compact so the block volumes fit within a size, those that free the most first.
+        /// Compacting a volume frees the share of its size that holds unused data.
+        /// </summary>
+        /// <param name="volumes">The volumes that are not fully unused.</param>
+        /// <param name="storedSize">The size the block volumes take once the fully unused ones are deleted.</param>
+        /// <param name="sizeTarget">The largest size the block volumes should take, or 0 for no limit.</param>
+        /// <returns>The names of the volumes to compact.</returns>
+        internal static IEnumerable<string> SelectVolumesToFitSize(IEnumerable<(string Name, long DataSize, long WastedSize, long CompressedSize)> volumes, long storedSize, long sizeTarget)
+        {
+            if (sizeTarget <= 0 || storedSize <= sizeTarget)
+                yield break;
+
+            var excess = storedSize - sizeTarget;
+            var candidates = volumes
+                .Where(x => x.WastedSize > 0 && x.DataSize > 0)
+                .Select(x => (x.Name, Freed: (long)(x.CompressedSize * Math.Min(1.0, x.WastedSize / (double)x.DataSize))))
+                .OrderByDescending(x => x.Freed);
+
+            foreach (var (name, freed) in candidates)
+            {
+                if (excess <= 0)
+                    yield break;
+                excess -= freed;
+                yield return name;
+            }
         }
 
         /// <summary>

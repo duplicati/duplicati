@@ -97,6 +97,39 @@ namespace Duplicati.UnitTest
 
         private const long FileSize = 1024 * 1024;
 
+        [Test]
+        [Category("Delete")]
+        public void TheVolumesThatFreeTheMostAreCompactedUntilTheRestFit()
+        {
+            // Name, data, unused data, size; compacting frees the unused share of the size
+            var volumes = new[]
+            {
+                ("a", 100L, 10L, 100L),
+                ("b", 100L, 50L, 100L),
+                ("c", 100L, 0L, 100L),
+                ("d", 100L, 30L, 100L),
+            };
+
+            CollectionAssert.AreEqual(new[] { "b" }, LocalDeleteDatabase.SelectVolumesToFitSize(volumes, 400, 360).ToArray());
+            CollectionAssert.AreEqual(new[] { "b", "d" }, LocalDeleteDatabase.SelectVolumesToFitSize(volumes, 400, 340).ToArray());
+            CollectionAssert.AreEqual(new[] { "b", "d", "a" }, LocalDeleteDatabase.SelectVolumesToFitSize(volumes, 400, 100).ToArray(), "A volume without unused data frees nothing");
+            CollectionAssert.IsEmpty(LocalDeleteDatabase.SelectVolumesToFitSize(volumes, 400, 400), "Nothing is compacted when the volumes fit");
+            CollectionAssert.IsEmpty(LocalDeleteDatabase.SelectVolumesToFitSize(volumes, 400, 0), "Nothing is compacted without a limit");
+        }
+
+        [Test]
+        [Category("Delete")]
+        public void TheBlockVolumeTargetLeavesRoomForIndexesAndFilelists()
+        {
+            // The index volumes are a tenth of the block volumes, and each version has a 10 byte filelist
+            var versions = Versions(3);
+            var estimate = Estimate(versions, _ => 100, 10, blockVolumes: 300, indexVolumes: 30);
+            var left = versions.Skip(1).Select(x => x.Time.ToUniversalTime());
+
+            Assert.That(KeepSizeRemover.GetBlockVolumeSizeTarget(estimate, left, 240), Is.EqualTo(199), "(240 - 2 * 10) / 1.1, rounded down so the limit is not passed");
+            Assert.That(KeepSizeRemover.GetBlockVolumeSizeTarget(estimate, left, 15), Is.EqualTo(1), "A limit below the filelists still compacts what it can");
+        }
+
         private Dictionary<string, string> Options(string keepSize = null)
         {
             var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
@@ -105,9 +138,16 @@ namespace Duplicati.UnitTest
             return options;
         }
 
-        private async Task BackUpAsync(int seed, Dictionary<string, string> options, bool changeLargeFile = true)
+        private async Task BackUpAsync(int seed, Dictionary<string, string> options, bool changeLargeFile = true, bool withSharedFile = false)
         {
             Directory.CreateDirectory(DATAFOLDER);
+            if (withSharedFile)
+            {
+                // A file every later version keeps, so it shares a volume with data that is deleted
+                var shared = new byte[FileSize];
+                new Random(1000).NextBytes(shared);
+                File.WriteAllBytes(Path.Combine(DATAFOLDER, "c.bin"), shared);
+            }
             if (changeLargeFile)
             {
                 var data = new byte[FileSize];
@@ -158,6 +198,23 @@ namespace Duplicati.UnitTest
             await BackUpAsync(3, Options("1536KB"), changeLargeFile: false);
 
             Assert.That(await CountVersionsAsync(), Is.EqualTo(3));
+        }
+    
+        [Test]
+        [Category("Delete")]
+        public async Task TheSpaceOfDeletedVersionsIsFreedToTheSizeAsync()
+        {
+            // The first version stores a.bin and c.bin in one volume. Deleting it leaves that volume
+            // half unused, which the default threshold does not compact on its own, as it needs two
+            // volumes with unused data
+            await BackUpAsync(1, Options(), withSharedFile: true);
+            await BackUpAsync(2, Options());
+            await BackUpAsync(3, Options("3584KB"));
+
+            Assert.That(await CountVersionsAsync(), Is.EqualTo(2));
+
+            var destination = Directory.GetFiles(TARGETFOLDER).Sum(x => new FileInfo(x).Length);
+            Assert.That(destination, Is.LessThanOrEqualTo((long)(3.5 * FileSize)), "The unused data of the deleted version should be compacted away");
         }
     }
 }
