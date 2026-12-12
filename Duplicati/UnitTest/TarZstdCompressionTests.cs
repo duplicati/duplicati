@@ -74,7 +74,7 @@ namespace Duplicati.UnitTest
                 archiveStream.Position = 0;
                 var archive = format == "zstd" ? (ICompression)new FileArchiveTarZstd(archiveStream, ArchiveMode.Read, options) : new FileArchiveTarGzip(archiveStream, ArchiveMode.Read, options);
                 Assert.That(Directory.GetFiles(tempdir), Has.Length.EqualTo(1), "the decompressed content is in the temporary folder of Duplicati");
-                Assert.That(archive.ListFiles(null), Is.EqualTo(new[] { "test.txt" }));
+                Assert.That(archive.ListFiles(null!), Is.EqualTo(new[] { "test.txt" }));
 
                 archive.Dispose();
                 Assert.That(Directory.GetFiles(tempdir), Is.Empty, "the temporary file is deleted with the archive");

@@ -39,7 +39,6 @@ using Duplicati.WebserverCore.Abstractions;
 using System.Text.Json;
 using Duplicati.Library.Common.IO;
 
-#nullable enable
 
 namespace Duplicati.Server.Database
 {
@@ -306,13 +305,14 @@ namespace Duplicati.Server.Database
 
         public ServerSettings ApplicationSettings { get; private set; }
 
-        internal IDictionary<string, string?> GetMetadata(long id)
+        internal IDictionary<string, string> GetMetadata(long id)
         {
             lock (m_lock)
                 return ReadFromDb(
-                    (rd) => new KeyValuePair<string, string?>(
+                    (rd) => new KeyValuePair<string, string>(
                         ConvertToString(rd, 0) ?? "",
-                        ConvertToString(rd, 1)
+                        // NOT NULL in the database
+                        ConvertToString(rd, 1) ?? ""
                     ),
                     cmd => cmd.SetCommandAndParameters(@"SELECT ""Name"", ""Value"" FROM ""Metadata"" WHERE ""BackupID"" = @Id")
                         .SetParameterValue("@Id", id)
@@ -513,13 +513,14 @@ namespace Duplicati.Server.Database
         }
 
 
-        internal string?[] GetSources(long id)
+        internal string[] GetSources(long id)
         {
             lock (m_lock)
                 return ReadFromDb(
                     (rd) =>
                     {
-                        var s = ConvertToString(rd, 0);
+                        // NOT NULL in the database
+                        var s = ConvertToString(rd, 0) ?? "";
                         return EncryptedFieldHelper.IsEncryptedString(s)
                             ? EncryptedFieldHelper.Decrypt(s, m_key)
                             : s;
@@ -616,10 +617,10 @@ namespace Duplicati.Server.Database
                     (rd) => new Backup
                     {
                         ID = ConvertToInt64(rd, 0).ToString(),
-                        Name = ConvertToString(rd, 1),
+                        Name = ConvertToString(rd, 1) ?? "", // NOT NULL in the database
                         Description = ConvertToString(rd, 2),
                         Tags = (ConvertToString(rd, 3) ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
-                        TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 4), m_key),
+                        TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 4) ?? "", m_key), // NOT NULL in the database
                         DBPath = ResolveDbPath(ConvertToString(rd, 5)),
                         OperationType = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 6), Serialization.OperationType.Backup),
                         Enabled = ConvertToBoolean(rd, 7),
@@ -1343,11 +1344,11 @@ namespace Duplicati.Server.Database
                         (rd) => (IBackup)new Backup()
                         {
                             ID = ConvertToInt64(rd, 0).ToString(),
-                            Name = ConvertToString(rd, 1),
+                            Name = ConvertToString(rd, 1) ?? "", // NOT NULL in the database
                             ExternalID = ConvertToString(rd, 2),
                             Description = ConvertToString(rd, 3),
                             Tags = (ConvertToString(rd, 4) ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
-                            TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 5), m_key),
+                            TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 5) ?? "", m_key), // NOT NULL in the database
                             DBPath = ResolveDbPath(ConvertToString(rd, 6)),
                             OperationType = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 7), Serialization.OperationType.Backup),
                             Enabled = ConvertToBoolean(rd, 8),

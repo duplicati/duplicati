@@ -284,7 +284,7 @@ public class SchedulerPostponeUntilDestinationConnectedTests
 
         // The scheduler thread has stopped, so it cannot read the backup as enabled just before it is
         // disabled and then find the destination connected
-        var edited = (Backup)(_connection.GetBackup(disabled.ID) ?? throw new Exception("Backup not found"));
+        var edited = (Backup)(_connection.GetBackup(disabled.ID!) ?? throw new Exception("Backup not found"));
         edited.Enabled = false;
         // Passing the schedule keeps it, as saving a backup without one removes its schedule
         _connection.AddOrUpdateBackupAndSchedule(edited, disabledSchedule);

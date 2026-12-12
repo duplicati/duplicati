@@ -99,7 +99,7 @@ public class RemoteControlRestoreTestCommandTests
             Tags = []
         };
         _connection.AddOrUpdateBackupAndSchedule(backup, null);
-        return backup.ID;
+        return backup.ID!;
     }
 
     private async Task<ControlResponseMessage> SendRestoreTestAsync(string? backupIds)
@@ -233,7 +233,7 @@ public class RemoteControlRestoreTestCommandTests
             ExternalID = externalId
         };
         _connection.AddOrUpdateBackupAndSchedule(backup, null);
-        return backup.ID;
+        return backup.ID!;
     }
 
     private async Task<ControlResponseMessage> SendUpdateSettingsAsync(Dictionary<string, string?> parameters)

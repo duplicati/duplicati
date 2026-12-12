@@ -337,7 +337,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="operationname">The full name of the operation.</param>
         /// <param name="remoteurl">The remote backend url.</param>
         /// <param name="localpath">The local path, if required.</param>
-        public void OnStart(string operationname, ref string remoteurl, ref string[] localpath)
+        public void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
         {
             m_operationName = operationname;
             m_remoteUrl = remoteurl;
@@ -348,7 +348,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="result">The result object.</param>
         /// <param name="exception">The exception that stopped the operation, or null.</param>
-        public void OnFinish(IBasicResults result, Exception? exception)
+        public void OnFinish(IBasicResults? result, Exception? exception)
         {
             // Completion is handled by the IReportModule lifecycle; nothing to do here.
         }
@@ -386,7 +386,7 @@ namespace Duplicati.Library.Modules.Builtin
         }
 
         /// <inheritdoc />
-        public async Task OnOperationCompletedAsync(IBasicResults result, Exception? exception, CancellationToken cancellationToken)
+        public async Task OnOperationCompletedAsync(IBasicResults? result, Exception? exception, CancellationToken cancellationToken)
         {
             if (!IsActive)
                 return;

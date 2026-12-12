@@ -53,7 +53,7 @@ public class GetApiKeyModule : IWebModule
     ];
 
     /// <inheritdoc/>
-    public async Task<IDictionary<string, string>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
+    public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         options.TryGetValue("filen-operation", out var operation);
         if (operation != "GetApiKey")
@@ -72,10 +72,10 @@ public class GetApiKeyModule : IWebModule
 
         var backend = new FilenBackend(url, newOpts);
         var apiKey = await backend.GetApiKey(cancellationToken).ConfigureAwait(false);
-        return new Dictionary<string, string> { { "api-key", apiKey ?? string.Empty } };
+        return new Dictionary<string, string?> { { "api-key", apiKey ?? string.Empty } };
     }
 
     /// <inheritdoc/>
-    public IDictionary<string, IDictionary<string, string>> GetLookups()
-        => new Dictionary<string, IDictionary<string, string>>();
+    public IDictionary<string, IDictionary<string, string?>> GetLookups()
+        => new Dictionary<string, IDictionary<string, string?>>();
 }

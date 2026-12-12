@@ -2359,10 +2359,11 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 yield return new Interface.USNJournalDataEntry
                 {
-                    Volume = rd.ConvertValueToString(0),
+                    // Both columns are NOT NULL
+                    Volume = rd.ConvertValueToString(0) ?? "",
                     JournalId = rd.ConvertValueToInt64(1),
                     NextUsn = rd.ConvertValueToInt64(2),
-                    ConfigHash = rd.ConvertValueToString(3)
+                    ConfigHash = rd.ConvertValueToString(3) ?? ""
                 };
             }
         }

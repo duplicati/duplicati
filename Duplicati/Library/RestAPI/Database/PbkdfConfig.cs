@@ -22,7 +22,6 @@
 using System;
 using System.Security.Cryptography;
 
-#nullable enable
 
 namespace Duplicati.Server;
 

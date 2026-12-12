@@ -38,6 +38,6 @@ namespace Duplicati.Library.Interface
         /// </summary>
         /// <param name="result">The result object containing backup operation results</param>
         /// <param name="exception">Any exception that occurred during backup, or null</param>
-        void OnFinishBackup(IBasicResults result, Exception exception);
+        void OnFinishBackup(IBasicResults result, Exception? exception);
     }
 }

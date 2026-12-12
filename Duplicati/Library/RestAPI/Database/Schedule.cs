@@ -28,13 +28,13 @@ namespace Duplicati.Server.Database
     public class Schedule : ISchedule
     {
         public long ID { get; set; }
-        public string[] Tags { get; set; }
+        public string[]? Tags { get; set; }
         public DateTime Time { get; set; }
-        public string Repeat { get; set; }
+        public string? Repeat { get; set; }
         public DateTime LastRun { get; set; }
-        public string Rule { get; set; }
+        public string? Rule { get; set; }
 
-        public DayOfWeek[] AllowedDays
+        public DayOfWeek[]? AllowedDays
         {
             get
             {

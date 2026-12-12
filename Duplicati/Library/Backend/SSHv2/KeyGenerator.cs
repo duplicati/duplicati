@@ -117,9 +117,9 @@ namespace Duplicati.Library.Backend
             }
         }
 
-        private static IDictionary<string, string> OutputKey(byte[] private_key, byte[] public_key, string pem_template, string key_name, string username)
+        private static IDictionary<string, string?> OutputKey(byte[] private_key, byte[] public_key, string pem_template, string key_name, string? username)
         {
-            var res = new Dictionary<string, string>();
+            var res = new Dictionary<string, string?>();
 
             var b64_raw = Convert.ToBase64String(private_key);
             var sb = new StringBuilder();
@@ -143,7 +143,7 @@ namespace Duplicati.Library.Backend
         }
 
         #region IWebModule implementation
-        public Task<IDictionary<string, string>> Execute(IDictionary<string, string> options, CancellationToken cancellationToken)
+        public Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
         {
             if (!options.TryGetValue(KEY_TYPE_NAME, out var keytype))
                 keytype = DEFAULT_KEYTYPE;
