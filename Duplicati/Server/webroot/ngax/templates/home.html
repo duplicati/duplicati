@@ -95,6 +95,9 @@
                         <span ng-show="item.Backup.Metadata == null || (item.Backup.OperationType == 'Sync' ? item.Backup.Metadata.LastSyncFinished : item.Backup.Metadata.LastBackupFinished) == null">{{'Never' | translate}} - </span><a href class="action-link" ng-hide="isActiveTask(item.Backup.ID) || isQueuedTask(item.Backup.ID)" ng-click="doRun(item.Backup.ID)" translate>Run now</a>
                         <span ng-show="isActiveTask(item.Backup.ID)" translate>Running</span>
                         <span ng-show="!isActiveTask(item.Backup.ID) && isQueuedTask(item.Backup.ID)" translate>Queued to run</span>
+                        <span ng-show="!isActiveTask(item.Backup.ID) && canMoveQueuedTask(item.Backup.ID, -1)"> - <a href class="action-link queue-move-up" ng-click="moveQueuedTask(item.Backup.ID, -1)" translate>Move up</a></span>
+                        <span ng-show="!isActiveTask(item.Backup.ID) && canMoveQueuedTask(item.Backup.ID, 1)"> - <a href class="action-link queue-move-down" ng-click="moveQueuedTask(item.Backup.ID, 1)" translate>Move down</a></span>
+                        <span ng-show="!isActiveTask(item.Backup.ID) && canRemoveQueuedTask(item.Backup.ID)"> - <a href class="action-link queue-remove" ng-click="removeQueuedTask(item.Backup.ID)" translate>Remove from queue</a></span>
                     </dd>
 
                     <div ng-hide="item.Backup.Metadata == null || item.Backup.Metadata.NextScheduledRun == null">
