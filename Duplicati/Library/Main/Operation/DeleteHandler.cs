@@ -217,6 +217,14 @@ namespace Duplicati.Library.Main.Operation
                 var count = lst.Length;
                 if (!m_options.Dryrun)
                 {
+                    // The statistics were collected from the remote listing before the delete,
+                    // and the server shows the number of versions from them
+                    m_result.BackendWriter.BackupListCount = await db
+                        .FilesetTimesAsync(m_result.TaskControl.ProgressToken)
+                        .CountAsync(m_result.TaskControl.ProgressToken)
+                        .ConfigureAwait(false);
+                    m_result.BackendWriter.KnownFilesets = Math.Max(0, m_result.BackendWriter.KnownFilesets - count);
+
                     if (count == 0)
                         Logging.Log.WriteInformationMessage(LOGTAG, "DeleteResults", "No remote filesets were deleted");
                     else
