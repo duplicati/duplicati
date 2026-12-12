@@ -44,7 +44,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <param name="format">The format to get a serializer for</param>
         /// <param name="templatePathOrName">For Template format: path to custom template file, embedded template name, or null for default</param>
         /// <returns>A serializer for the format</returns>
-        public static IResultFormatSerializer GetSerializer(ResultExportFormat format, string templatePathOrName)
+        public static IResultFormatSerializer GetSerializer(ResultExportFormat format, string? templatePathOrName)
         {
             switch (format)
             {
@@ -62,7 +62,7 @@ namespace Duplicati.Library.ResultSerialization
         /// <summary>
         /// Gets a template serializer with the specified template configuration
         /// </summary>
-        private static TemplateFormatSerializer GetTemplateSerializer(string templatePathOrName)
+        private static TemplateFormatSerializer GetTemplateSerializer(string? templatePathOrName)
         {
             if (string.IsNullOrEmpty(templatePathOrName))
                 return new TemplateFormatSerializer();

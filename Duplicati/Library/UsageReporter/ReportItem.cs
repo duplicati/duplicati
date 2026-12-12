@@ -38,16 +38,16 @@ namespace Duplicati.Library.UsageReporter
         [JsonProperty("count", NullValueHandling = NullValueHandling.Ignore)]
         public long? Count { get; set; }
         [JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
-        public string EventName { get; set; }
+        public string? EventName { get; set; }
         [JsonProperty("data", NullValueHandling = NullValueHandling.Ignore)]
-        public string Data { get; set; }
+        public string? Data { get; set; }
 
         public ReportItem()
         {
             this.TimeStamp = (long)(DateTime.UtcNow - Library.Utility.Utility.EPOCH).TotalSeconds;
         }
 
-        public ReportItem(ReportType type, long? count, string eventname, string data)
+        public ReportItem(ReportType type, long? count, string? eventname, string? data)
             : this()
         {
             this.Type = type;
