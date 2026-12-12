@@ -85,7 +85,7 @@ namespace Duplicati.Library.SQLiteHelper
         /// <summary>
         /// Where the upgrades that run in this call tree report how far they are
         /// </summary>
-        private static readonly AsyncLocal<Action<float>> progressReporter = new AsyncLocal<Action<float>>();
+        private static readonly AsyncLocal<Action<float>?> progressReporter = new AsyncLocal<Action<float>?>();
 
         /// <summary>
         /// Reports how far the upgrades that run in this call tree are, until the returned value is disposed.
@@ -109,13 +109,13 @@ namespace Duplicati.Library.SQLiteHelper
             /// <summary>
             /// The reporter to put back
             /// </summary>
-            private readonly Action<float> m_previous;
+            private readonly Action<float>? m_previous;
 
             /// <summary>
             /// Creates a scope that puts back the given reporter
             /// </summary>
             /// <param name="previous">The reporter to put back</param>
-            public ProgressScope(Action<float> previous)
+            public ProgressScope(Action<float>? previous)
                 => m_previous = previous;
 
             /// <inheritdoc />
@@ -167,8 +167,7 @@ namespace Duplicati.Library.SQLiteHelper
             var literal = m.Groups["LITERAL"].Value.Trim();
 
             // find variable and convert literal to correct type
-            IComparable varVal;
-            if (!vars.TryGetValue(variable, out varVal))
+            if (!vars.TryGetValue(variable, out var varVal))
                 throw new KeyNotFoundException(string.Format("Unknown variable '{0}' used in condition.", variable));
 
             IComparable litVal;
@@ -341,7 +340,7 @@ namespace Duplicati.Library.SQLiteHelper
             {
                 versionParam.Value = v;
                 updateParam.Value = scripts.GetUpgradeScript(v);
-                downgradeParam.Value = (object)scripts.GetDowngradeScript(v) ?? DBNull.Value;
+                downgradeParam.Value = (object?)scripts.GetDowngradeScript(v) ?? DBNull.Value;
                 cmd.ExecuteNonQuery();
             }
 
@@ -462,16 +461,15 @@ namespace Duplicati.Library.SQLiteHelper
                     throw new Duplicati.Library.Interface.UserInformationException(Strings.DatabaseUpgrader.DatabaseFormatError(ex.Message), "DatabaseFormatError", ex);
                 }
 
-                Dictionary<string, IComparable> preparserVars = null;
+                // Only filled in when the database needs an upgrade, which is when it is used
+                var preparserVars = new Dictionary<string, IComparable>(StringComparer.OrdinalIgnoreCase);
 
                 if (dbversion > versions.Count)
                     throw new Duplicati.Library.Interface.UserInformationException(Strings.DatabaseUpgrader.InvalidVersionError(dbversion, versions.Count, System.IO.Path.GetDirectoryName(sourcefile)), "DatabaseVersionNotSupportedError");
                 else if (dbversion < versions.Count) // will need action, collect vars for preparser
                 {
-                    preparserVars = new Dictionary<string, IComparable>(StringComparer.OrdinalIgnoreCase);
                     cmd.CommandText = "SELECT sqlite_version()";
-                    System.Version sqliteversion;
-                    if (Version.TryParse(cmd.ExecuteScalar().ToString(), out sqliteversion))
+                    if (Version.TryParse(cmd.ExecuteScalar()?.ToString(), out var sqliteversion))
                         preparserVars["sqlite_version"] = sqliteversion;
 
                     preparserVars["db_version"] = dbversion;
@@ -493,7 +491,8 @@ namespace Duplicati.Library.SQLiteHelper
                     // causing the upgrades to fail. This scheme adds up to 15 seconds
                     // delay, making room for multiple rapid upgrade calls
                     var backupfile = string.Empty;
-                    var backupfolder = System.IO.Path.GetDirectoryName(sourcefile);
+                    var backupfolder = System.IO.Path.GetDirectoryName(sourcefile)
+                        ?? throw new ArgumentException("The database is not in a folder", nameof(sourcefile));
                     if (!System.IO.Directory.Exists(backupfolder))
                         System.IO.Directory.CreateDirectory(backupfolder);
 
@@ -555,15 +554,9 @@ namespace Duplicati.Library.SQLiteHelper
 
                         for (int i = dbversion; i < versions.Count; i++)
                         {
-                            IDbSchemaUpgrade dbCodeUpgrade;
-
                             // The versions in the registry are 1-based, the loop index is zero based.
-                            bool hookFound = DbUpgradesRegistry.CodeChanges.TryGetValue(i + 1, out dbCodeUpgrade);
-
-                            if (hookFound)
-                            {
-                                dbCodeUpgrade.BeforeSql(connection);
-                            }
+                            var dbCodeUpgrade = DbUpgradesRegistry.CodeChanges.TryGetValue(i + 1, out var hook) ? hook : null;
+                            dbCodeUpgrade?.BeforeSql(connection);
 
                             //TODO: Find a better way to split SQL statements, as there may be embedded semicolons
                             //in the SQL, like "UPDATE x WHERE y = ';';"
@@ -580,10 +573,7 @@ namespace Duplicati.Library.SQLiteHelper
                                 report?.Invoke((i - dbversion + (j + 1f) / statements.Count) / steps);
                             }
 
-                            if (hookFound)
-                            {
-                                dbCodeUpgrade.AfterSql(connection);
-                            }
+                            dbCodeUpgrade?.AfterSql(connection);
 
                             // after upgrade, db_version should have changed to i + 1. If logic changes, just requery.
                             preparserVars["db_version"] = i + 1;
@@ -653,7 +643,8 @@ namespace Duplicati.Library.SQLiteHelper
 
             try
             {
-                foreach (var file in System.IO.Directory.EnumerateFiles(folder, "*.sqlite"))
+                // A missing folder throws here, and is reported below
+                foreach (var file in System.IO.Directory.EnumerateFiles(folder ?? string.Empty, "*.sqlite"))
                 {
                     var name = System.IO.Path.GetFileName(file);
                     var match = pattern.Match(name);
@@ -715,7 +706,7 @@ namespace Duplicati.Library.SQLiteHelper
         /// </summary>
         /// <param name="version">The version</param>
         /// <returns>The script, or <c>null</c> if there is none</returns>
-        public string GetDowngradeScript(int version)
+        public string? GetDowngradeScript(int version)
         {
             var files = Downgrades.Where(x => x.Version == version).ToList();
             return files.Count == 0 ? null : string.Concat(files.Select(x => x.Content));
