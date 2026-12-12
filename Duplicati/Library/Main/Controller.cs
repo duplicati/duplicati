@@ -854,7 +854,7 @@ namespace Duplicati.Library.Main
             using (Logging.Log.StartScope(logTarget, null))
             {
                 using var httpListener = m_options.LogHttpRequests || m_options.LogSocketData >= 0
-                    ? new NetworkTrafficLogger(m_options.LogHttpRequests, m_options.LogSocketData)
+                    ? NetworkTrafficLogger.Start(m_options.LogHttpRequests, m_options.LogSocketData)
                     : null;
 
                 try
