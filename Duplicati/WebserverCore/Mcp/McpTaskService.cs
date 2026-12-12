@@ -110,11 +110,9 @@ public class McpTaskService(Connection connection, ITaskQueueService taskQueueSe
         // A task only moves forward: from the queue, to running, to the result cache.
         // Reading in that order finds a task that moves on between the reads.
         var queued = queueRunnerService.GetCurrentTasks();
-        var current = queueRunnerService.GetCurrentTask();
+        var running = queueRunnerService.GetActiveTasks().FirstOrDefault(x => x.TaskID == taskId);
 
-        return current != null && current.TaskID == taskId
-            ? current
-            : queued.FirstOrDefault(x => x.TaskID == taskId);
+        return running ?? queued.FirstOrDefault(x => x.TaskID == taskId);
     }
 
     /// <summary>
