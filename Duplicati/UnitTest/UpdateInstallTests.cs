@@ -1061,7 +1061,10 @@ namespace Duplicati.UnitTest
         public void OemKeyUnixPermissionsAndOwnershipAreEnforced()
         {
             if (OperatingSystem.IsWindows())
+            {
                 Assert.Ignore("Unix permission and owner checks apply on Linux and macOS only");
+                return;
+            }
 
             using var tmp = new Library.Utility.TempFolder();
             var installDir = CreateSafeOemDir(tmp);
