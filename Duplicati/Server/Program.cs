@@ -1725,7 +1725,7 @@ namespace Duplicati.Server
         /// This event handler updates the trayicon menu with the current state of the runner.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"></exception>
-        private static void LiveControl_StateChanged(IQueueRunnerService queueRunnerService, Connection connection, EventPollNotify eventPollNotify, ISchedulerService schedulerService, LiveControls.LiveControlEvent e)
+        internal static void LiveControl_StateChanged(IQueueRunnerService queueRunnerService, Connection connection, EventPollNotify eventPollNotify, ISchedulerService schedulerService, LiveControls.LiveControlEvent e)
         {
             var appSettings = connection.ApplicationSettings;
             switch (e.State)
@@ -1733,7 +1733,8 @@ namespace Duplicati.Server
                 case LiveControls.LiveControlState.Paused:
                     {
                         queueRunnerService.Pause();
-                        queueRunnerService.GetCurrentTask()?.PauseAsync(e.TransfersPaused).Await();
+                        foreach (var task in queueRunnerService.GetActiveTasks())
+                            task.PauseAsync(e.TransfersPaused).Await();
                         // A pause for a suspend ends when the system resumes, and has no expiration
                         // of its own. Stored, it would be read at the next start as a pause with no
                         // end, so a restart before the resume would leave the server paused.
@@ -1743,7 +1744,8 @@ namespace Duplicati.Server
                 case LiveControls.LiveControlState.Running:
                     {
                         queueRunnerService.Resume();
-                        queueRunnerService.GetCurrentTask()?.ResumeAsync().Await();
+                        foreach (var task in queueRunnerService.GetActiveTasks())
+                            task.ResumeAsync().Await();
                         schedulerService?.Reschedule();
                         appSettings.PausedUntil = null;
                         break;

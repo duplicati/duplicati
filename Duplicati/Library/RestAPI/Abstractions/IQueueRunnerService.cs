@@ -64,6 +64,13 @@ public interface IQueueRunnerService
     /// </summary>
     /// <returns>The currently executing task, or null if no task is executing</returns>
     IQueuedTask? GetCurrentTask();
+    /// <summary>
+    /// Returns the tasks that the queue runs now. The queue runs one task at a time, so the list
+    /// has at most one task. Tasks started with <see cref="RunImmediatelyAsync"/> are not included.
+    /// </summary>
+    /// <returns>The running tasks, which is empty if no task is running</returns>
+    IReadOnlyList<IQueuedTask> GetActiveTasks()
+        => GetCurrentTask() is { } task ? [task] : [];
 
     /// <summary>
     /// Gets the cached task results for a given task ID
