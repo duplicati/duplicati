@@ -41,6 +41,10 @@ public class RestoreDownloadFile : IEndpointV1
             if (singleOperationToken.Operation != RestoreDownload.TokenOperation)
                 throw new UnauthorizedException("Invalid operation");
 
+            // The token is issued for one file, and does not work for another
+            if (singleOperationToken.ResourceId != id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                throw new UnauthorizedException("The token is not for this file");
+
             if (connection.ApplicationSettings.DisableRestoreDownload)
                 throw new ForbiddenException("Restore to the browser is disabled on this server");
 

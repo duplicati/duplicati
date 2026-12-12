@@ -32,7 +32,8 @@ public interface IJWTTokenProvider
     /// <param name="Expiration">The time the token expires.</param>
     /// <param name="UserId">The user ID the token is for.</param>    
     /// <param name="Operation">The operation the token is for.</param>
-    public record SingleOperationToken(DateTimeOffset ValidFrom, DateTimeOffset Expiration, string UserId, string Operation);
+    /// <param name="ResourceId">The id of the one item the token works for, or <c>null</c> if the operation has no item.</param>
+    public record SingleOperationToken(DateTimeOffset ValidFrom, DateTimeOffset Expiration, string UserId, string Operation, string? ResourceId);
     /// <summary>
     /// Represents a JWT token that can be used to sign in, instead of using a password.
     /// </summary>
@@ -71,8 +72,9 @@ public interface IJWTTokenProvider
     /// </summary>
     /// <param name="userId">The user ID the token is for.</param>
     /// <param name="operation">The operation the token is for.</param>
+    /// <param name="resourceId">The id of the one item the token works for, such as a file to download, or <c>null</c> if the operation has no item.</param>
     /// <returns>The JWT token.</returns>
-    string CreateSingleOperationToken(string userId, string operation);
+    string CreateSingleOperationToken(string userId, string operation, string? resourceId);
     /// <summary>
     /// Creates a JWT token that can be used to sign in, instead of using a password.
     /// </summary>
