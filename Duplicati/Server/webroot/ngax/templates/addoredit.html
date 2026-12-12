@@ -325,7 +325,7 @@
                         <option value="custom" translate>Custom backup retention</option>
                     </select>
 
-                    <div ng-show="KeepType == ''" class="hint" translate>
+                    <div ng-show="KeepType == '' && !LimitBackupSize" class="hint" translate>
                         Nothing will be deleted. The backup size will grow with each change.
                     </div>
 
@@ -358,6 +358,17 @@
                     </div>
                     <div class="hint" ng-show="KeepType == 'time'" translate>
                         If at least one newer backup is found, all backups older than this date are deleted.
+                    </div>
+
+                    <div class="retention-options">
+                        <input id="limit-backup-size" type="checkbox" class="simple-checkbox" ng-model="LimitBackupSize" />
+                        <label for="limit-backup-size" translate>Limit the size to:</label>
+                        <input type="number" class="number" parse-size-number="uppercase" id="keepSizeNumber" ng-model="Options['--keep-size']" ng-disabled="!LimitBackupSize" />
+                        <select parse-size-multiplier="uppercase" id="keepSizeMultiplier" ng-model="Options['--keep-size']" ng-disabled="!LimitBackupSize" ng-options="item.value.toUpperCase() as item.name for item in AppUtils.fileSizeMultipliers">
+                        </select>
+                    </div>
+                    <div class="hint" ng-show="LimitBackupSize" translate>
+                        When the backups take more space than this, the oldest are deleted, out of those the retention above keeps. The space is estimated from the local database, and the newest backup is always kept.
                     </div>
 
                 </div>
