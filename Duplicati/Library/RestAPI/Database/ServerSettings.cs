@@ -153,6 +153,7 @@ namespace Duplicati.Server.Database
             public const string MCP_TOKENS = "mcp-tokens";
             public const string USE_OUT_OF_PROCESS_CONTROLLER = "use-out-of-process-controller";
             public const string POST_QUEUE_PROCESSING_SCRIPT = "post-queue-processing-script";
+            public const string MAX_CONCURRENT_TASKS = "max-concurrent-tasks";
 
             // UI support settings
             public const string SHOWN_WELCOME_PAGE_V1 = "shown-welcome-page-v1";
@@ -1080,6 +1081,24 @@ namespace Duplicati.Server.Database
         {
             get => Utility.ParseBool(settings[CONST.ENABLE_FOLDER_STATUS_SERVICE], false);
             set => SetAndSaveSetting(CONST.ENABLE_FOLDER_STATUS_SERVICE, value.ToString());
+        }
+
+        /// <summary>
+        /// The number of queued tasks that run at the same time when nothing is set
+        /// </summary>
+        public const int DEFAULT_MAX_CONCURRENT_TASKS = 1;
+
+        /// <summary>
+        /// Gets or sets the number of queued tasks that may run at the same time.
+        /// Tasks for the same backup or the same local database never run at the same time.
+        /// A value that is not a positive number counts as the default.
+        /// </summary>
+        public int MaxConcurrentTasks
+        {
+            get => int.TryParse(settings.GetValueOrDefault(CONST.MAX_CONCURRENT_TASKS), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var value) && value > 0
+                ? value
+                : DEFAULT_MAX_CONCURRENT_TASKS;
+            set => SetAndSaveSetting(CONST.MAX_CONCURRENT_TASKS, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
         }
 
         /// <summary>

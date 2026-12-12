@@ -503,6 +503,8 @@ namespace Duplicati.Server.Database
                 // If throttle options were changed, update now
                 foreach (var task in provider?.GetRequiredService<IQueueRunnerService>()?.GetActiveTasks() ?? [])
                     _ = task.UpdateThrottleSpeedsAsync(ApplicationSettings.UploadSpeedLimit, ApplicationSettings.DownloadSpeedLimit);
+                // If more tasks may run at a time, start them now
+                provider?.GetRequiredService<IQueueRunnerService>()?.StartWaitingTasks();
                 provider?.GetRequiredService<LiveControls>()?.UpdatePowerModeProvider();
             }
 
