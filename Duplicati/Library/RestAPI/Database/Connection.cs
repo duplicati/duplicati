@@ -405,6 +405,18 @@ namespace Duplicati.Server.Database
                 : value.Length > 3 && value.All(c => c == '*');
 
         /// <summary>
+        /// Replaces the value of an option that holds a secret with the password placeholder.
+        /// An empty value is kept, as there is no secret to hide and no stored value to restore.
+        /// </summary>
+        /// <param name="name">The name of the option, with or without leading dashes.</param>
+        /// <param name="value">The value of the option.</param>
+        /// <returns>The placeholder if the option holds a secret; otherwise the value.</returns>
+        public static string? MaskPasswordOption(string? name, string? value)
+            => !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(value) && PasswordFieldNames.Contains(name)
+                ? PASSWORD_PLACEHOLDER
+                : value;
+
+        /// <summary>
         /// Regular expression to match a URL password mask (3 or more asterisks or %2A)
         /// </summary>
         private static Regex UrlPasswordMaskRegex = new Regex(@"(\*|%2A){3,}", RegexOptions.Compiled | RegexOptions.IgnoreCase);
