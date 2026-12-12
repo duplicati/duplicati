@@ -204,8 +204,9 @@ namespace Duplicati.Library.Main.Operation.Common
         /// </summary>
         /// <param name="sources">The sources to check</param>
         /// <param name="options">The options to update</param>
+        /// <param name="log">True to log that the option was enabled, which is for when an operation is about to run; false when the options are only being looked up</param>
         /// <returns>True if the option was enabled; false otherwise</returns>
-        public static bool EnableMetadataStorageIfRequiredBySources(IEnumerable<string>? sources, IDictionary<string, string?> options)
+        public static bool EnableMetadataStorageIfRequiredBySources(IEnumerable<string>? sources, IDictionary<string, string?> options, bool log)
         {
             if (sources == null || options.ContainsKey(StoreMetadataContentInDatabaseOption))
                 return false;
@@ -214,7 +215,8 @@ namespace Duplicati.Library.Main.Operation.Common
             if (provider == null)
                 return false;
 
-            Log.WriteInformationMessage(LOGTAG, "AutoEnableMetadataStorage", "The source provider \"{0}\" requires metadata to be stored in the database, automatically enabling the option --{1}", provider, StoreMetadataContentInDatabaseOption);
+            if (log)
+                Log.WriteInformationMessage(LOGTAG, "AutoEnableMetadataStorage", "The source provider \"{0}\" requires metadata to be stored in the database, automatically enabling the option --{1}", provider, StoreMetadataContentInDatabaseOption);
             options[StoreMetadataContentInDatabaseOption] = "true";
             return true;
         }
@@ -226,8 +228,9 @@ namespace Duplicati.Library.Main.Operation.Common
         /// </summary>
         /// <param name="sources">The sources to check</param>
         /// <param name="options">The options to update</param>
+        /// <param name="log">True to log that the option was set, which is for when an operation is about to run; false when the options are only being looked up</param>
         /// <returns>True if the option was set; false otherwise</returns>
-        public static bool EnableCaseSensitiveFiltersIfRequiredBySources(IEnumerable<string>? sources, IDictionary<string, string?> options)
+        public static bool EnableCaseSensitiveFiltersIfRequiredBySources(IEnumerable<string>? sources, IDictionary<string, string?> options, bool log)
         {
             if (sources == null || options.ContainsKey(Options.FILTER_CASE_SENSITIVITY_OPTION))
                 return false;
@@ -237,7 +240,8 @@ namespace Duplicati.Library.Main.Operation.Common
                 return false;
 
             var value = nameof(Options.FilterCaseSensitivityMode.Sensitive).ToLowerInvariant();
-            Log.WriteInformationMessage(LOGTAG, "AutoEnableCaseSensitiveFilters", "The source provider \"{0}\" names its items with case-sensitive paths, automatically setting the option --{1}={2}", provider, Options.FILTER_CASE_SENSITIVITY_OPTION, value);
+            if (log)
+                Log.WriteInformationMessage(LOGTAG, "AutoEnableCaseSensitiveFilters", "The source provider \"{0}\" names its items with case-sensitive paths, automatically setting the option --{1}={2}", provider, Options.FILTER_CASE_SENSITIVITY_OPTION, value);
             options[Options.FILTER_CASE_SENSITIVITY_OPTION] = value;
             return true;
         }

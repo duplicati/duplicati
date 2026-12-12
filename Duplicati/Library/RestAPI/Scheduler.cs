@@ -555,7 +555,7 @@ namespace Duplicati.Server
                     continue;
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
-                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 options.TryGetValue(NOTIFY_BEFORE_SCHEDULED_RUN_OPTION, out var value);
                 if (string.IsNullOrWhiteSpace(value))
                     continue;
@@ -690,7 +690,7 @@ namespace Duplicati.Server
             }
 
             var options = Server.Runner.GetCommonOptions(m_dataConnection);
-            Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+            Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
             if (Utility.ParseBoolOption(options, DISABLE_ON_BATTERY_OPTION) &&
                 (m_getPowerSource() ==
                  Library.Utility.Power.PowerSupply.Source.Battery))
@@ -915,7 +915,7 @@ namespace Duplicati.Server
                     continue;
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
-                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, option))
                     continue;
 
@@ -958,7 +958,7 @@ namespace Duplicati.Server
                     continue;
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
-                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, DISABLE_ON_BATTERY_OPTION) || !Utility.ParseBoolOption(options, RUN_SKIPPED_ON_AC_POWER_OPTION))
                     continue;
 
@@ -1013,7 +1013,7 @@ namespace Duplicati.Server
                 }
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
-                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION) || !DestinationAvailability.IsLocalFolder(entry.TargetURL))
                 {
                     m_postponedUntilConnected.Remove(id);
@@ -1065,7 +1065,7 @@ namespace Duplicati.Server
                     continue;
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
-                Server.Runner.ApplyOptions(m_dataConnection, entry, options, out var _);
+                Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, RUN_WHEN_DESTINATION_CONNECTED_OPTION))
                     continue;
 

@@ -359,6 +359,9 @@ internal partial class APIHelper : IDisposable
         var detailedMessage = $"{message} (HTTP {(int)statusCode} {statusCode}) - Request URI: {response.RequestMessage?.RequestUri}";
         if (response?.Headers?.TryGetValues("Location", out var location) == true)
             detailedMessage += $" - Location: {location.First()}";
+        // The request id is what Microsoft support needs to look up why a request was refused
+        if (response?.Headers?.TryGetValues("request-id", out var requestId) == true)
+            detailedMessage += $" - Request id: {requestId.First()}";
         var ex = new HttpRequestException(detailedMessage, inner: null, statusCode);
 
         // Expose the machine-readable Graph error code so callers can react to specific
@@ -414,16 +417,17 @@ internal partial class APIHelper : IDisposable
             && httpEx.Message.Contains("app-only", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Determines whether the exception is a bad request from the To Do API.
-    /// The To Do endpoints answer requests made with an application token with a bare
-    /// HTTP 400 "Invalid request" for every user, so a bad request on a list call is
-    /// treated as "To Do is not available for this authentication".
+    /// Determines whether the exception indicates that the user has no To Do data to list.
+    /// The To Do data lives in the Exchange Online mailbox, and for a user without one the
+    /// task list listing is answered with a plain HTTP 404 "Item not found", which does not
+    /// carry the mailbox error codes that <see cref="IsMailboxNotEnabled"/> looks for.
     /// </summary>
     /// <param name="ex">The exception to inspect.</param>
-    /// <returns><c>true</c> if the exception is a bad request from the To Do API; otherwise <c>false</c>.</returns>
-    internal static bool IsTodoBadRequest(Exception ex)
-        => ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest } httpEx
-            && httpEx.Message.Contains("/todo/", StringComparison.OrdinalIgnoreCase);
+    /// <returns><c>true</c> if the exception indicates that To Do is unavailable for the user; otherwise <c>false</c>.</returns>
+    internal static bool IsTodoNotAvailable(Exception ex)
+        => IsMailboxNotEnabled(ex)
+            || (ex is HttpRequestException { StatusCode: HttpStatusCode.NotFound } httpEx
+                && httpEx.Message.Contains("/todo/lists", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Determines whether the exception indicates that SharePoint has locked the site.
@@ -491,10 +495,11 @@ internal partial class APIHelper : IDisposable
     /// </summary>
     /// <typeparam name="T">The type of items in the page</typeparam>
     /// <param name="url">The URL to fetch the page from</param>
+    /// <param name="prefer">The Prefer header value, or null to send none</param>
     /// <param name="shouldRetry">A callback to determine if a request should be retried</param>
     /// <param name="ct">The cancellation token</param>
     /// <returns>>The page of results</returns>
-    public async Task<GraphPage<T>?> GetGraphPageAsync<T>(string url, Func<HttpResponseMessage, bool?>? shouldRetry, CancellationToken ct)
+    public async Task<GraphPage<T>?> GetGraphPageAsync<T>(string url, string? prefer, Func<HttpResponseMessage, bool?>? shouldRetry, CancellationToken ct)
     {
         async Task<HttpRequestMessage> requestFactory(CancellationToken ct)
         {
@@ -502,6 +507,8 @@ internal partial class APIHelper : IDisposable
             req.Headers.Authorization = await GetAuthenticationHeaderAsync(false, ct).ConfigureAwait(false);
             req.Headers.Accept.Clear();
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            if (!string.IsNullOrWhiteSpace(prefer))
+                req.Headers.TryAddWithoutValidation("Prefer", prefer);
             return req;
         }
 
@@ -521,7 +528,7 @@ internal partial class APIHelper : IDisposable
     /// <param name="ct">The cancellation token</param>
     /// <returns>An asynchronous enumerable of all items</returns>
     public IAsyncEnumerable<T> GetAllGraphItemsAsync<T>(string initialUrl, CancellationToken ct)
-        => GetAllGraphItemsAsync<T>(initialUrl, null, ct);
+        => GetAllGraphItemsAsync<T>(initialUrl, null, null, ct);
 
     /// <summary>
     /// Gets all Graph API results from a paged endpoint as an asynchronous enumerable.
@@ -531,7 +538,19 @@ internal partial class APIHelper : IDisposable
     /// <param name="shouldRetry">A callback to determine if a request should be retried</param>
     /// <param name="ct">The cancellation token</param>
     /// <returns>An asynchronous enumerable of all items</returns>
-    public async IAsyncEnumerable<T> GetAllGraphItemsAsync<T>(string initialUrl, Func<HttpResponseMessage, bool?>? shouldRetry, [EnumeratorCancellation] CancellationToken ct)
+    public IAsyncEnumerable<T> GetAllGraphItemsAsync<T>(string initialUrl, Func<HttpResponseMessage, bool?>? shouldRetry, CancellationToken ct)
+        => GetAllGraphItemsAsync<T>(initialUrl, null, shouldRetry, ct);
+
+    /// <summary>
+    /// Gets all Graph API results from a paged endpoint as an asynchronous enumerable.
+    /// </summary>
+    /// <typeparam name="T">The type of items in the page</typeparam>
+    /// <param name="initialUrl">The initial URL to fetch results from</param>
+    /// <param name="prefer">The Prefer header value sent with each page request, or null to send none</param>
+    /// <param name="shouldRetry">A callback to determine if a request should be retried</param>
+    /// <param name="ct">The cancellation token</param>
+    /// <returns>An asynchronous enumerable of all items</returns>
+    public async IAsyncEnumerable<T> GetAllGraphItemsAsync<T>(string initialUrl, string? prefer, Func<HttpResponseMessage, bool?>? shouldRetry, [EnumeratorCancellation] CancellationToken ct)
     {
         var next = initialUrl;
         long? previousSkip = TryGetSkipValue(initialUrl);
@@ -539,7 +558,7 @@ internal partial class APIHelper : IDisposable
         {
             ct.ThrowIfCancellationRequested();
 
-            var page = await GetGraphPageAsync<T>(next, shouldRetry, ct).ConfigureAwait(false);
+            var page = await GetGraphPageAsync<T>(next, prefer, shouldRetry, ct).ConfigureAwait(false);
 
             // If page is null, the shouldRetry callback indicated we should treat this as empty results
             // (e.g., 503 when OneDrive is not provisioned for a user)

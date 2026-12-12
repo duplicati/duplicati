@@ -269,8 +269,8 @@ internal class UserTypeSourceEntry(SourceProvider provider, string path, GraphUs
     {
         var taskLists = EnumerationHelper.EndOnError(
             provider.TodoApi.ListUserTaskListsAsync(user.Id, cancellationToken),
-            APIHelper.IsTodoBadRequest,
-            ex => LogApiRejectedOnce("TodoRejected", "To Do lists cannot be listed with the application token, so To Do is skipped for all users", ex),
+            APIHelper.IsTodoNotAvailable,
+            ex => LogMailboxNotEnabled("To Do", ex),
             cancellationToken);
 
         await foreach (var taskList in taskLists.ConfigureAwait(false))
