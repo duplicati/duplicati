@@ -20,4 +20,8 @@
     <ProjectReference Include="..\Main\Duplicati.Library.Main.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Duplicati.UnitTest" />
+  </ItemGroup>
+
 </Project>
