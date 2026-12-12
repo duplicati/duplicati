@@ -113,7 +113,7 @@ namespace Duplicati.Library.Main.Operation
                 if (kept.Count > 1)
                 {
                     var estimate = await db.EstimateKeptSizeAsync(kept.Select(x => x.Time), m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-                    var overLimit = KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize).ToList();
+                    var overLimit = KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize, m_options.QuotaWarningThreshold).ToList();
                     versionsToDelete.AddRange(overLimit);
 
                     // The estimate leaves out data that is no longer used, which takes space until a compact removes it
@@ -377,8 +377,9 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="kept">The versions kept by the other options.</param>
         /// <param name="estimate">The space the data of the kept versions takes, by the newest version that uses it.</param>
         /// <param name="limit">The largest space the versions left should take.</param>
+        /// <param name="warningThreshold">A percentage: warn when the room the newest version leaves under the limit is less than this part of its size. Zero does not warn.</param>
         /// <returns>The versions to delete.</returns>
-        public static IEnumerable<IListResultFileset> GetFilesetsToDelete(IEnumerable<IListResultFileset> kept, LocalDeleteDatabase.KeptSizeEstimate estimate, long limit)
+        public static IEnumerable<IListResultFileset> GetFilesetsToDelete(IEnumerable<IListResultFileset> kept, LocalDeleteDatabase.KeptSizeEstimate estimate, long limit, int warningThreshold = 0)
         {
             var newestFirst = kept.OrderByDescending(x => x.Time).ToList();
             if (newestFirst.Count == 0)
@@ -392,12 +393,15 @@ namespace Duplicati.Library.Main.Operation
             long data = 0;
             long filelists = 0;
             long sizeOfKeepCount = 0;
+            long sizeOfNewest = 0;
             for (var n = 1; n <= newestFirst.Count; n++)
             {
                 var time = newestFirst[n - 1].Time.ToUniversalTime();
                 data += estimate.DataByNewestUse.GetValueOrDefault(time);
                 filelists += estimate.FilelistSizes.GetValueOrDefault(time);
                 var size = data + (long)(data * indexRatio) + filelists;
+                if (n == 1)
+                    sizeOfNewest = size;
 
                 if (n == 1 || size <= limit)
                 {
@@ -410,6 +414,8 @@ namespace Duplicati.Library.Main.Operation
 
             if (sizeOfKeepCount > limit)
                 Logging.Log.WriteWarningMessage(LOGTAG_SIZE, "NewestVersionOverSizeLimit", null, "The newest version takes an estimated {0}, which is more than the limit of {1} set with --{2}", Library.Utility.Utility.FormatSizeString(sizeOfKeepCount), Library.Utility.Utility.FormatSizeString(limit), "keep-size");
+            else if (limit - sizeOfNewest < warningThreshold / 100.0 * sizeOfNewest)
+                Logging.Log.WriteWarningMessage(LOGTAG_SIZE, "NewestVersionNearSizeLimit", null, "The newest version takes an estimated {0}, close to the limit of {1} set with --{2}; if it grows past the limit, no older version can be kept", Library.Utility.Utility.FormatSizeString(sizeOfNewest), Library.Utility.Utility.FormatSizeString(limit), "keep-size");
 
             var toDelete = newestFirst.Skip(keepCount).ToList();
             if (toDelete.Count > 0)
