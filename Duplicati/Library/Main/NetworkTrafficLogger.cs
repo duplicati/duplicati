@@ -24,6 +24,7 @@
 using System;
 using System.Diagnostics.Tracing;
 using System.Text;
+using System.Threading;
 
 namespace Duplicati.Library.Main;
 
@@ -31,6 +32,8 @@ namespace Duplicati.Library.Main;
 /// Listener for HTTP diagnostics events
 /// This listener captures events from System.Net.Http and System.Net.Sockets
 /// and forwards them to the Duplicati logging system.
+/// A listener gets the events of the whole process, so it only logs the events of the
+/// operation that created it, and not those of other operations or of the server.
 /// </summary>
 /// <param name="enableHttpLogging">If true, enables logging of HTTP events.</param>
 /// <param name="socketDataBytes">The number of bytes of socket data to log, or -1 to disable logging of socket data.</param>
@@ -45,6 +48,47 @@ internal sealed class NetworkTrafficLogger(bool enableHttpLogging, int socketDat
     /// </summary>
     private static readonly string LogTagSocket = Logging.Log.LogTagFromType<NetworkTrafficLogger>() + ".Socket";
 
+    /// <summary>
+    /// The listener of the operation that the current code runs in
+    /// </summary>
+    private static readonly AsyncLocal<NetworkTrafficLogger?> CurrentListener = new();
+
+    /// <summary>
+    /// The listener of the operation before this one was started
+    /// </summary>
+    private NetworkTrafficLogger? m_previousListener;
+
+    /// <summary>
+    /// Whether the listener has been disposed
+    /// </summary>
+    private int m_disposed;
+
+    /// <summary>
+    /// Creates a listener for the current operation
+    /// </summary>
+    /// <param name="enableHttpLogging">If true, enables logging of HTTP events.</param>
+    /// <param name="socketDataBytes">The number of bytes of socket data to log, or -1 to disable logging of socket data.</param>
+    /// <returns>The listener, which stops listening when it is disposed</returns>
+    public static NetworkTrafficLogger Start(bool enableHttpLogging, int socketDataBytes)
+    {
+        var listener = new NetworkTrafficLogger(enableHttpLogging, socketDataBytes)
+        {
+            m_previousListener = CurrentListener.Value
+        };
+
+        // Set in this synchronous method, so the value is kept by the caller and the code it runs
+        CurrentListener.Value = listener;
+        return listener;
+    }
+
+    /// <inheritdoc/>
+    public override void Dispose()
+    {
+        if (Interlocked.Exchange(ref m_disposed, 1) == 0 && CurrentListener.Value == this)
+            CurrentListener.Value = m_previousListener;
+        base.Dispose();
+    }
+
     /// <inheritdoc/>
     protected override void OnEventSourceCreated(EventSource eventSource)
     {
@@ -55,6 +99,10 @@ internal sealed class NetworkTrafficLogger(bool enableHttpLogging, int socketDat
     /// <inheritdoc/>
     protected override void OnEventWritten(EventWrittenEventArgs eventData)
     {
+        // The events are written on the code that sends the request, so this is the operation of the request
+        if (CurrentListener.Value != this)
+            return;
+
         if (enableHttpLogging && eventData.EventSource.Name == "System.Net.Http")
         {
             Logging.Log.WriteVerboseMessage(LogTagHttp, eventData.EventName, FormatPayload(eventData));
