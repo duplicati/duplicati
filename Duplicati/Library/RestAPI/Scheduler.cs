@@ -207,6 +207,24 @@ namespace Duplicati.Server
         private Dictionary<Runner.IRunnerData, Tuple<ISchedule, DateTime, DateTime>> m_updateTasks;
 
         /// <summary>
+        /// The runs that one pass of a schedule queued for several backups. The schedule is set
+        /// when the last of them has finished, as they can finish in any order when tasks run together.
+        /// </summary>
+        /// <param name="LastJob">The run that holds the times to set on the schedule</param>
+        private sealed record ScheduleGroup(Runner.IRunnerData LastJob)
+        {
+            /// <summary>
+            /// The number of runs that have not finished
+            /// </summary>
+            public int Remaining { get; set; }
+        }
+
+        /// <summary>
+        /// The group of each queued run that belongs to a group, guarded by <see cref="m_lock"/>
+        /// </summary>
+        private readonly Dictionary<Runner.IRunnerData, ScheduleGroup> m_jobGroups = new();
+
+        /// <summary>
         /// The time of the scheduled run that a notification was shown for, by backup ID,
         /// so each run is announced once. Only used by the scheduler thread.
         /// </summary>
@@ -626,13 +644,35 @@ namespace Duplicati.Server
         public sealed class RunNoLongerScheduledException(string backupId)
             : Exception($"The scheduled run of backup {backupId} was skipped, as the backup is no longer scheduled");
 
+        /// <summary>
+        /// Counts a run of a group as finished
+        /// </summary>
+        /// <param name="task">The run</param>
+        /// <param name="saveFor">The run whose times are set on the schedule now: the run itself when
+        /// it has no group, the last run of the group when every run of it has finished, or null</param>
+        /// <returns>True if the run belonged to a group</returns>
+        private bool FinishGroupRun(Runner.IRunnerData task, out Runner.IRunnerData? saveFor)
+        {
+            saveFor = task;
+            if (!m_jobGroups.Remove(task, out var group))
+                return false;
+
+            group.Remaining--;
+            saveFor = group.Remaining > 0 ? null : group.LastJob;
+            return true;
+        }
+
         private Task OnCompletedAsync(Runner.IRunnerData task)
         {
             Tuple<ISchedule, DateTime, DateTime>? t = null;
             lock (m_lock)
             {
-                if (task != null && m_updateTasks.TryGetValue(task, out t))
-                    m_updateTasks.Remove(task);
+                if (task != null)
+                {
+                    FinishGroupRun(task, out var saveFor);
+                    if (saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
+                        m_updateTasks.Remove(saveFor);
+                }
             }
 
             if (t != null)
@@ -654,8 +694,22 @@ namespace Duplicati.Server
             // if the schedule of the backup was removed meanwhile, the run is no longer wanted
             if (task.BackupID != null && !IsScheduled(task.BackupID))
             {
+                Tuple<ISchedule, DateTime, DateTime>? t = null;
                 lock (m_lock)
+                {
+                    // This run does not set the schedule, but the group it belongs to may now be done
                     m_updateTasks.Remove(task);
+                    if (FinishGroupRun(task, out var saveFor) && saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
+                        m_updateTasks.Remove(saveFor);
+                }
+
+                if (t != null)
+                {
+                    t.Item1.Time = t.Item2;
+                    t.Item1.LastRun = t.Item3;
+                    m_dataConnection.AddOrUpdateSchedule(t.Item1);
+                }
+
                 throw new RunNoLongerScheduledException(task.BackupID);
             }
 
@@ -1274,6 +1328,14 @@ namespace Duplicati.Server
                                     // The actual last run time will be updated when the StartingWork event is raised.
                                     m_updateTasks[lastJob] =
                                         new Tuple<ISchedule, DateTime, DateTime>(sc, start, DateTime.UtcNow);
+
+                                    // Runs for several backups can finish in any order when tasks run together
+                                    if (jobsToRun.Count > 1)
+                                    {
+                                        var group = new ScheduleGroup(lastJob) { Remaining = jobsToRun.Count };
+                                        foreach (var job in jobsToRun)
+                                            m_jobGroups[job] = group;
+                                    }
                                 }
                             }
 
