@@ -20,7 +20,11 @@
 // DEALINGS IN THE SOFTWARE.
 using System.Net.WebSockets;
 using System.Text;
+using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
+using Duplicati.WebserverCore.Mcp;
+using Microsoft.AspNetCore.Cors.Infrastructure;
+using Microsoft.Extensions.Options;
 
 namespace Duplicati.WebserverCore.Middlewares;
 
@@ -41,6 +45,17 @@ public static class WebsocketExtensions
             }
             else
             {
+                var hostnameValidator = context.RequestServices.GetRequiredService<IHostnameValidator>();
+                var corsPolicy = context.RequestServices.GetService<IOptions<CorsOptions>>()?.Value.GetPolicy(DuplicatiWebserver.CorsPolicyName);
+                var rejection = McpServerSetup.GetRejection(context.Request, hostnameValidator, PreSharedKeyFilter.PreSharedKey, corsPolicy);
+                if (rejection != null)
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    context.Response.ContentType = "text/plain";
+                    await context.Response.WriteAsync(rejection);
+                    return;
+                }
+
                 if (context.User.Identity?.IsAuthenticated == false)
                 {
                     if (context.WebSockets.IsWebSocketRequest)
