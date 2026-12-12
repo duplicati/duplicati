@@ -1,0 +1,181 @@
+// Copyright (C) 2026, The Duplicati Team
+// https://duplicati.com, hello@duplicati.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the "Software"),
+// to deal in the Software without restriction, including without limitation
+// the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+// OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+// DEALINGS IN THE SOFTWARE.
+
+#nullable enable
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Duplicati.Library.AutoUpdater;
+using Duplicati.Library.Interface;
+using Duplicati.Library.RestAPI;
+using Duplicati.Library.RestAPI.Database;
+using Duplicati.Library.SQLiteHelper;
+using Duplicati.Server;
+using Duplicati.Server.Database;
+using Duplicati.Server.Serialization.Interface;
+using Duplicati.WebserverCore.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using NUnit.Framework;
+using Program = Duplicati.Server.Program;
+
+namespace Duplicati.UnitTest;
+
+/// <summary>
+/// Tests that the controls meant for every running task reach each of them, so they keep working
+/// once more than one task can run at a time
+/// </summary>
+[TestFixture]
+public class ActiveTasksTests
+{
+    /// <summary>
+    /// A task that records the controls it gets
+    /// </summary>
+    private sealed class RecordingTask(long taskId) : IQueuedTask
+    {
+        public ConcurrentQueue<string> Calls { get; } = new();
+        public long TaskID => taskId;
+        public string? BackupID => taskId.ToString();
+        public Duplicati.Server.Serialization.DuplicatiOperation Operation => Duplicati.Server.Serialization.DuplicatiOperation.BackupOrSync;
+        public Func<Task>? OnStarting { get; set; }
+        public Func<Exception?, Task>? OnFinished { get; set; }
+        public DateTime? TaskStarted { get; set; }
+        public DateTime? TaskFinished { get; set; }
+
+        public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed)
+        {
+            Calls.Enqueue($"throttle {uploadSpeed}");
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync() => Task.CompletedTask;
+        public Task AbortAsync() => Task.CompletedTask;
+
+        public Task PauseAsync(bool alsoTransfers)
+        {
+            Calls.Enqueue("pause");
+            return Task.CompletedTask;
+        }
+
+        public Task ResumeAsync()
+        {
+            Calls.Enqueue("resume");
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// A queue that runs the given tasks at once. The current task is the first of them,
+    /// as code that only knows of one task would see it.
+    /// </summary>
+    private sealed class TwoTaskQueueRunnerService(params IQueuedTask[] active) : IQueueRunnerService
+    {
+        public IReadOnlyList<IQueuedTask> GetActiveTasks() => active;
+        public IQueuedTask? GetCurrentTask() => active.Length == 0 ? null : active[0];
+        public List<IQueuedTask> GetCurrentTasks() => new();
+        public bool GetIsActive() => active.Length > 0;
+        public CachedTaskResult? GetCachedTaskResults(long taskID) => null;
+        public long AddTask(IQueuedTask task) => 0;
+        public long AddTask(IQueuedTask task, bool skipQueue) => 0;
+        public void Terminate(bool wait) { }
+        public void Resume() { }
+        public void Pause() { }
+        public IList<Tuple<long, string?>> GetQueueWithIds() => new List<Tuple<long, string?>>();
+        public void CancelCurrentTaskLockWait(long taskID) { }
+        public Task<IList<IQueuedTask>> RemoveWaitingTasksAsync() => Task.FromResult<IList<IQueuedTask>>([]);
+        public Task<bool> RemoveWaitingTaskAsync(long taskId) => Task.FromResult(false);
+        public bool MoveWaitingTask(long taskId, int position) => false;
+        public Task<IBasicResults?> RunImmediatelyAsync(IQueuedTask task) => Task.FromResult<IBasicResults?>(null);
+    }
+
+    private string _tempDataFolder = null!;
+    private Connection _connection = null!;
+
+    [SetUp]
+    public async Task SetUpAsync()
+    {
+        _tempDataFolder = Path.Combine(Path.GetTempPath(), $"duplicati-active-tasks-test-{Guid.NewGuid()}");
+        Directory.CreateDirectory(_tempDataFolder);
+
+        var databasePath = Path.Combine(_tempDataFolder, DataFolderManager.SERVER_DATABASE_FILENAME);
+        var dbConnection = await SQLiteLoader.LoadConnectionAsync(databasePath);
+        DatabaseUpgrader.UpgradeDatabase(dbConnection, databasePath, typeof(DatabaseSchemaMarker));
+        _connection = new Connection(dbConnection, true, null, _tempDataFolder, () => { });
+    }
+
+    [TearDown]
+    public void TearDown()
+    {
+        _connection?.Dispose();
+        try
+        {
+            if (Directory.Exists(_tempDataFolder))
+                Directory.Delete(_tempDataFolder, true);
+        }
+        catch
+        {
+        }
+    }
+
+    [Test]
+    public void ANewSpeedLimitReachesEveryRunningTask()
+    {
+        var first = new RecordingTask(1);
+        var second = new RecordingTask(2);
+        _connection.SetServiceProvider(new ServiceCollection()
+            .AddSingleton<INotificationUpdateService>(new NotificationUpdateService())
+            .AddSingleton(new EventPollNotify())
+            .AddSingleton<IQueueRunnerService>(new TwoTaskQueueRunnerService(first, second))
+            .AddSingleton(new LiveControls(_connection))
+            .BuildServiceProvider());
+
+        _connection.ApplicationSettings.UploadSpeedLimit = "1MB";
+
+        Assert.That(first.Calls, Does.Contain("throttle 1MB"), "The first task should get the new limit.");
+        Assert.That(second.Calls, Does.Contain("throttle 1MB"), "The second task should get the new limit.");
+    }
+
+    [Test]
+    public void APauseAndAResumeReachEveryRunningTask()
+    {
+        var first = new RecordingTask(1);
+        var second = new RecordingTask(2);
+        var queue = new TwoTaskQueueRunnerService(first, second);
+
+        Program.LiveControl_StateChanged(queue, _connection, new EventPollNotify(), null!, new LiveControls.LiveControlEvent
+        {
+            State = LiveControls.LiveControlState.Paused,
+            TransfersPaused = true,
+            WaitTimeExpiration = DateTime.UtcNow.AddMinutes(5)
+        });
+        Program.LiveControl_StateChanged(queue, _connection, new EventPollNotify(), null!, new LiveControls.LiveControlEvent
+        {
+            State = LiveControls.LiveControlState.Running,
+            TransfersPaused = false,
+            WaitTimeExpiration = DateTime.UtcNow
+        });
+
+        Assert.That(first.Calls, Is.EqualTo(new[] { "pause", "resume" }), "The first task should be paused and resumed.");
+        Assert.That(second.Calls, Is.EqualTo(new[] { "pause", "resume" }), "The second task should be paused and resumed.");
+    }
+}
