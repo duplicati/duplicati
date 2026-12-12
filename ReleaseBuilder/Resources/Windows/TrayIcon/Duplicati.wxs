@@ -196,13 +196,13 @@
 
 <?if $(var.BuildEnv) = "Windows" ?>
           <!-- Copies preload.json from the folder of the MSI when
-               INSTALL_PRELOAD=true, and removes it on uninstall. wixl cannot
-               parse CopyFile, so wixl builds get the same MoveFile and
-               RemoveFile rows from InstallTables.sql instead. -->
+               INSTALL_PRELOAD=true. wixl cannot parse CopyFile, so wixl builds
+               get the same MoveFile row from InstallTables.sql instead. The
+               file is removed on uninstall by DeletePreloadJson, not by a
+               RemoveFile row, so an upgrade does not touch it. -->
           <Component Id="PreloadJsonComponent" Guid="7E7A7711-0177-4436-BCA9-56C95A33759B">
             <CreateFolder />
             <CopyFile Id="CopyPreloadJson" SourceProperty="PRELOAD_SOURCE" SourceName="preload.json" DestinationProperty="INSTALLLOCATION" DestinationName="preload.json" />
-            <RemoveFile Id="RemovePreloadJson" Name="preload.json" On="uninstall" />
           </Component>
 <?endif?>
 
@@ -438,6 +438,21 @@
            RemoveExistingProducts, ClearUpgradeSentinel -->
       <RemoveExistingProducts After="WriteUpgradeSentinel" />
 
+      <!-- preload.json is not a file of the package: MoveFiles copies it when
+           INSTALL_PRELOAD=true, and nothing else touches it, so an upgrade
+           leaves it, its permissions and its timestamps as they are.
+           MoveFiles does not replace a file that was edited after it was
+           created, so ReplacePreloadJson deletes the one in the install folder
+           right before MoveFiles (3800), when there is a preload.json next to
+           the MSI to copy. DeletePreloadJson deletes the file when the product
+           is removed, and not when it is removed by an upgrade
+           (UPGRADINGPRODUCTCODE), after RemoveFiles (3500) and before
+           RemoveFolders (3600), so the folder can be removed. Both run cmd.exe
+           and do not need a script engine. -->
+      <Custom Action="SetPreloadCommandTool" Sequence="1514">1</Custom>
+      <Custom Action="DeletePreloadJson" Sequence="3501">REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+      <Custom Action="ReplacePreloadJson" Sequence="3799">INSTALL_PRELOAD="true" AND NOT Installed</Custom>
+
       <!-- Set NOHOSTEDSERVERARG so the shortcut Arguments column expands to
            the no-hosted-server flag when the service feature is installed
            after this run, and to empty otherwise. The Shortcut.Arguments
@@ -619,6 +634,29 @@
     <Binary Id="SilentRunScript"                 SourceFile="SilentRun.js" />
     <Binary Id="SetInitPasswordScript"           SourceFile="SetInitPassword.js" />
     <Binary Id="ManageCertSentinelScript"        SourceFile="ManageCertSentinel.js" />
+
+    <!-- cmd.exe deletes preload.json; see the InstallExecuteSequence. As for
+         SetServiceRecovery, the path of the tool is in a property, and a
+         failure does not fail the install. -->
+    <CustomAction Id="SetPreloadCommandTool"
+              Property="PreloadCommandTool"
+              Value="[SystemFolder]cmd.exe"
+              Execute="immediate"
+              Return="check" />
+
+    <CustomAction Id="ReplacePreloadJson"
+              Property="PreloadCommandTool"
+              ExeCommand="/c if exist &quot;[PRELOAD_SOURCE]preload.json&quot; del /f /q /a &quot;[INSTALLLOCATION]preload.json&quot;"
+              Execute="deferred"
+              Impersonate="no"
+              Return="ignore" />
+
+    <CustomAction Id="DeletePreloadJson"
+              Property="PreloadCommandTool"
+              ExeCommand="/c del /f /q /a &quot;[INSTALLLOCATION]preload.json&quot;"
+              Execute="deferred"
+              Impersonate="no"
+              Return="ignore" />
 
     <!-- Type-51 SetProperty custom actions used to populate NOHOSTEDSERVERARG
          in the InstallExecuteSequence (just before CreateShortcuts) based on

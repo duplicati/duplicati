@@ -41,14 +41,6 @@ CREATE TABLE `MoveFile` (`FileKey` CHAR(72) NOT NULL, `Component_` CHAR(72) NOT 
 INSERT INTO `MoveFile` (`FileKey`, `Component_`, `SourceName`, `DestName`, `SourceFolder`, `DestFolder`, `Options`) VALUES ('CopyPreloadJson', 'Duplicati.GUI.TrayIcon.exe', 'preload.json', 'preload.json', 'PRELOAD_SOURCE', 'INSTALLLOCATION', 0)
 
 -- ---------------------------------------------------------------------------
--- RemoveFile: removes preload.json from INSTALLLOCATION on uninstall
--- (InstallMode=2 = msidbRemoveFileInstallModeOnRemove). The RemoveFile
--- table is already created by wixl so we only INSERT here. Replaces the
--- WiX <RemoveFile> element under the preload component.
--- ---------------------------------------------------------------------------
-INSERT INTO `RemoveFile` (`FileKey`, `Component_`, `FileName`, `DirProperty`, `InstallMode`) VALUES ('RemovePreloadJson', 'Duplicati.GUI.TrayIcon.exe', 'preload.json', 'INSTALLLOCATION', 2)
-
--- ---------------------------------------------------------------------------
 -- InstallExecuteSequence: schedule the standard ResolveSource and MoveFiles
 -- actions so the MoveFile row above is actually processed. wixl does not
 -- auto-insert these standard actions because their respective tables are
