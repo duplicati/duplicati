@@ -133,7 +133,7 @@ public partial class Auth : IEndpointV1
         group.MapPost("auth/refresh/logout", ([FromServices] ILoginProvider loginProvider, [FromServices] IHttpContextAccessor httpContextAccessor, [FromBody] Dto.RefreshTokenInputDto? input) =>
             PerformLogout(loginProvider, httpContextAccessor, input));
 
-        group.MapPost("auth/issuetoken/{operation}", ([FromServices] Connection connection, [FromServices] IJWTTokenProvider tokenProvider, [FromRoute] string operation, [FromQuery] long? id) =>
+        group.MapPost("auth/issuetoken/{operation}", ([FromServices] Connection connection, [FromServices] IJWTTokenProvider tokenProvider, [FromServices] IHttpContextAccessor httpContextAccessor, [FromRoute] string operation, [FromQuery] long? id) =>
         {
             string? resourceId;
             switch (operation)
@@ -153,7 +153,7 @@ public partial class Auth : IEndpointV1
                 default:
                     throw new BadRequestException("Invalid operation");
             }
-            var singleOperationToken = tokenProvider.CreateSingleOperationToken("web-api", operation, resourceId);
+            var singleOperationToken = CreateSingleOperationToken(tokenProvider, httpContextAccessor.HttpContext?.User, operation, resourceId);
             return new Dto.SingleOperationTokenOutputDto(singleOperationToken);
         }).RequireAuthorization();
 
@@ -188,9 +188,29 @@ public partial class Auth : IEndpointV1
             {
                 authorized = true,
                 message = "Authorized",
-                socketToken = tokenProvider.CreateSingleOperationToken("web-api", "websocket", null),
+                socketToken = CreateSingleOperationToken(tokenProvider, user, "websocket", null),
             });
         });
+    }
+
+    /// <summary>
+    /// The user ID of a single operation token that is not issued to a login with a token family
+    /// </summary>
+    private const string SingleOperationTokenUserId = "web-api";
+
+    /// <summary>
+    /// Creates a single operation token that is tied to the login of the request, so the token
+    /// and what it gives access to stops working when that login is revoked
+    /// </summary>
+    /// <param name="tokenProvider">The token provider</param>
+    /// <param name="user">The user of the request asking for the token</param>
+    /// <param name="operation">The operation the token is for</param>
+    /// <param name="resourceId">The id of the one item the token works for, or <c>null</c> if the operation has no item</param>
+    /// <returns>The single operation token</returns>
+    private static string CreateSingleOperationToken(IJWTTokenProvider tokenProvider, System.Security.Claims.ClaimsPrincipal? user, string operation, string? resourceId)
+    {
+        var tokenFamily = tokenProvider.GetTokenFamily(user);
+        return tokenProvider.CreateSingleOperationToken(tokenFamily?.UserId ?? SingleOperationTokenUserId, operation, resourceId, tokenFamily?.TokenFamilyId);
     }
 
     /// <summary>
