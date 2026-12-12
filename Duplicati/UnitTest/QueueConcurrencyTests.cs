@@ -76,7 +76,16 @@ public class QueueConcurrencyTests
         public Func<Exception?, Task>? OnFinished { get; set; }
         public DateTime? TaskStarted { get; set; }
         public DateTime? TaskFinished { get; set; }
-        public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed) => Task.CompletedTask;
+        public int ThrottleShares { get; set; } = 1;
+        /// <summary>
+        /// The shares and the server's upload limit at each update of the speed limits
+        /// </summary>
+        public System.Collections.Concurrent.ConcurrentQueue<(int Shares, string? Upload)> ThrottleUpdates { get; } = new();
+        public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed)
+        {
+            ThrottleUpdates.Enqueue((ThrottleShares, uploadSpeed));
+            return Task.CompletedTask;
+        }
         public Task StopAsync() => Task.CompletedTask;
         public Task AbortAsync() => Task.CompletedTask;
         public Task PauseAsync(bool alsoTransfers) => Task.CompletedTask;
@@ -256,6 +265,43 @@ public class QueueConcurrencyTests
         second.Release.SetResult();
         await terminate.WaitAsync(Timeout);
         Assert.That(((IQueueRunnerService)_queue).GetActiveTasks(), Is.Empty);
+    }
+
+    /// <summary>
+    /// Waits until a condition holds
+    /// </summary>
+    private static async Task WaitUntilAsync(Func<bool> condition, string message)
+    {
+        var deadline = DateTime.UtcNow + Timeout;
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+                Assert.Fail(message);
+            await Task.Delay(20);
+        }
+    }
+
+    [Test]
+    public async Task TheRunningTasksShareTheServerSpeedLimitsAsync()
+    {
+        _connection.ApplicationSettings.UpdateSettings(new()
+        {
+            [Duplicati.Server.Database.ServerSettings.CONST.MAX_CONCURRENT_TASKS] = "2",
+            [Duplicati.Server.Database.ServerSettings.CONST.UPLOAD_SPEED_LIMIT] = "10KB"
+        }, false);
+        var first = new GateTask("1");
+        var second = new GateTask("2");
+        _queue.AddTask(first);
+        _queue.AddTask(second);
+        await Task.WhenAll(first.Started.Task, second.Started.Task).WaitAsync(Timeout);
+
+        await WaitUntilAsync(() => first.ThrottleUpdates.Contains((2, "10KB")) && second.ThrottleUpdates.Contains((2, "10KB")),
+            "Both tasks should get half of the server's limits while they run together.");
+
+        first.Release.SetResult();
+        await WaitUntilAsync(() => second.ThrottleShares == 1 && second.ThrottleUpdates.Contains((1, "10KB")),
+            "The task left running should get all of the server's limits again.");
+        ReleaseAll(second);
     }
 
     [TestCase("0")]

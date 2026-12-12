@@ -304,15 +304,12 @@ public class QueueRunnerService(
     {
         lock (_lock)
         {
-            if (_isTerminated || _isPaused)
-                return;
-
-            var maxConcurrentTasks = GetMaxConcurrentTasks();
+            var maxConcurrentTasks = _isTerminated || _isPaused ? 0 : GetMaxConcurrentTasks();
             while (_running.Count < maxConcurrentTasks)
             {
                 var index = FindStartableTask();
                 if (index < 0)
-                    return;
+                    break;
 
                 var nextTask = _tasks[index];
                 _tasks.RemoveAt(index);
@@ -320,6 +317,42 @@ public class QueueRunnerService(
                 _running.Add(running);
                 running.Task = Task.Run(() => RunTaskAsync(running), CancellationToken.None);
             }
+        }
+
+        ShareSpeedLimits();
+    }
+
+    /// <summary>
+    /// Shares the server's speed limits equally between the running tasks. A task that has not
+    /// started its operation yet takes its share when it does.
+    /// </summary>
+    private void ShareSpeedLimits()
+    {
+        List<IQueuedTask> running;
+        lock (_lock)
+            running = _running.Select(x => x.QueuedTask).ToList();
+
+        var settings = connection?.ApplicationSettings;
+        foreach (var task in running)
+        {
+            task.ThrottleShares = running.Count;
+            if (settings != null)
+                _ = UpdateThrottleSpeedsAsync(task, settings.UploadSpeedLimit, settings.DownloadSpeedLimit);
+        }
+    }
+
+    /// <summary>
+    /// Updates the speed limits of a task, and logs a failure
+    /// </summary>
+    private async Task UpdateThrottleSpeedsAsync(IQueuedTask task, string? uploadSpeed, string? downloadSpeed)
+    {
+        try
+        {
+            await task.UpdateThrottleSpeedsAsync(uploadSpeed, downloadSpeed).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Library.Logging.Log.WriteWarningMessage(LOGTAG, "UpdateThrottleSpeedsFailed", ex, "Failed to update the speed limits of task {0}", task.TaskID);
         }
     }
 

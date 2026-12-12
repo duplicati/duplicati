@@ -198,6 +198,15 @@ namespace Duplicati.Server
             public long OriginalUploadSpeed { get; set; }
             public long OriginalDownloadSpeed { get; set; }
 
+            private int m_throttleShares = 1;
+
+            /// <inheritdoc/>
+            public int ThrottleShares
+            {
+                get => Volatile.Read(ref m_throttleShares);
+                set => Volatile.Write(ref m_throttleShares, Math.Max(1, value));
+            }
+
             public async Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed)
             {
                 var controller = this.Controller;
@@ -228,6 +237,16 @@ namespace Duplicati.Server
                 catch (Exception ex)
                 {
                     Library.Logging.Log.WriteErrorMessage(LOGTAG, "ParseDownloadLimitError", ex, "Failed to parse download limit: {0}", downloadSpeed);
+                }
+
+                // The running tasks share the server's limits equally
+                var shares = ThrottleShares;
+                if (shares > 1)
+                {
+                    if (server_upload_throttle > 0 && server_upload_throttle != long.MaxValue)
+                        server_upload_throttle = Math.Max(1, server_upload_throttle / shares);
+                    if (server_download_throttle > 0 && server_download_throttle != long.MaxValue)
+                        server_download_throttle = Math.Max(1, server_download_throttle / shares);
                 }
 
                 var upload_throttle = Math.Min(job_upload_throttle, server_upload_throttle);
