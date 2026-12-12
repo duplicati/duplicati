@@ -2134,11 +2134,6 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
                     taskJsonFile?.Dispose();
                 }
 
-                if (title == "Conduct needs analysis")
-                {
-                    Console.WriteLine("Debug");
-                }
-
                 var newTask = await PlannerApi.CreatePlannerTaskAsync(
                     planId,
                     bucketId,

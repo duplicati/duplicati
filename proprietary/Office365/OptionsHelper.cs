@@ -49,9 +49,8 @@ internal static class OptionsHelper
     /// <summary>
     /// User types that are excluded by default.
     /// To Do and OneNote are opt-in as they are not commonly backed up. Note that the
-    /// OneNote API stopped accepting application tokens on March 31st 2025, and the To Do
-    /// API rejects application tokens with a bad request; both are reported once per run
-    /// and skipped when the API refuses the token.
+    /// OneNote API stopped accepting application tokens on March 31st 2025; this is
+    /// reported once per run and OneNote is skipped when the API refuses the token.
     /// </summary>
     private static readonly Office365UserType[] DEFAULT_EXCLUDED_USER_TYPES =
     [

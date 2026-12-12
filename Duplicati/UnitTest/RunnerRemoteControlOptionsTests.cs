@@ -91,7 +91,7 @@ public class RunnerRemoteControlOptionsTests
         };
 
     private Dictionary<string, string?> Apply(IBackup backup)
-        => Runner.ApplyOptions(_connection, backup, Runner.GetCommonOptions(_connection), out _);
+        => Runner.ApplyOptions(_connection, backup, Runner.GetCommonOptions(_connection), false, out _);
 
     private static HashSet<string> SplitList(string? value)
         => new((value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), StringComparer.OrdinalIgnoreCase);

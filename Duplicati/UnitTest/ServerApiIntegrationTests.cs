@@ -3003,7 +3003,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             // The options the task runs with: the backup's settings, then the task's own options, as Runner does
             var backup = connection.GetBackup(backupId)!;
-            var options = Runner.ApplyOptions(connection, backup, Runner.GetCommonOptions(connection), out _);
+            var options = Runner.ApplyOptions(connection, backup, Runner.GetCommonOptions(connection), false, out _);
             foreach (var option in task.ExtraOptions!)
                 options[option.Key] = option.Value;
 

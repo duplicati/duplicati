@@ -426,6 +426,12 @@ partial class SourceProvider
             return provider.GetAllGraphItemsAsync<GraphTeamMember>(url, ct);
         }
 
+        /// <summary>
+        /// The Prefer header that makes Graph v1.0 report enum members added after the first release.
+        /// Without it, the membership type of a shared channel is reported as "unknownFutureValue".
+        /// </summary>
+        private const string PREFER_UNKNOWN_ENUM_MEMBERS = "include-unknown-enum-members";
+
         internal IAsyncEnumerable<GraphChannel> ListTeamChannelsAsync(string groupId, CancellationToken ct)
         {
             var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
@@ -436,7 +442,7 @@ partial class SourceProvider
                 $"{baseUrl}/v1.0/teams/{team}/channels" +
                 $"?$select={Uri.EscapeDataString(select)}";
 
-            return provider.GetAllGraphItemsAsync<GraphChannel>(url, ct);
+            return provider.GetAllGraphItemsAsync<GraphChannel>(url, PREFER_UNKNOWN_ENUM_MEMBERS, null, ct);
         }
 
         internal Task<Stream> GetTeamChannelStreamAsync(string groupId, string channelId, CancellationToken ct)
@@ -450,7 +456,7 @@ partial class SourceProvider
                 $"{baseUrl}/v1.0/teams/{team}/channels/{channel}" +
                 $"?$select={Uri.EscapeDataString(select)}";
 
-            return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
+            return provider.GetGraphItemAsStreamAsync(url, "application/json", PREFER_UNKNOWN_ENUM_MEMBERS, ct);
         }
 
         internal IAsyncEnumerable<GraphChannelMessage> ListChannelMessagesAsync(string groupId, string channelId, CancellationToken ct)
@@ -500,10 +506,29 @@ partial class SourceProvider
                 "attachments,mentions,reactions";
 
             var url =
-                $"{baseUrl}/v1.0/teams/{team}/channels/{channel}/messages/{msg}" +
-                $"?$select={Uri.EscapeDataString(select)}";
+                $"{baseUrl}/v1.0/teams/{team}/channels/{channel}/messages/{msg}";
 
-            return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
+            return GetMessageStreamWithSelectFallbackAsync(url, select, ct);
+        }
+
+        /// <summary>
+        /// Fetches a channel message or reply with the selected properties, and without
+        /// the selection if that returns no content. Graph answers with an empty
+        /// <c>200 OK</c> when <c>attachments</c> is selected for a message that has an
+        /// attachment, and the attachments are only returned when nothing is selected.
+        /// </summary>
+        /// <param name="url">The URL of the message, without query options</param>
+        /// <param name="select">The properties to select</param>
+        /// <param name="ct">The cancellation token</param>
+        /// <returns>The message as a stream</returns>
+        private async Task<Stream> GetMessageStreamWithSelectFallbackAsync(string url, string select, CancellationToken ct)
+        {
+            var stream = await provider.GetGraphItemAsStreamAsync($"{url}?$select={Uri.EscapeDataString(select)}", "application/json", ct).ConfigureAwait(false);
+            if (stream.Length > 0)
+                return stream;
+
+            await stream.DisposeAsync().ConfigureAwait(false);
+            return await provider.GetGraphItemAsStreamAsync(url, "application/json", ct).ConfigureAwait(false);
         }
 
         internal Task<Stream> GetChannelMessageReplyStreamAsync(
@@ -524,10 +549,9 @@ partial class SourceProvider
                 "attachments,mentions,reactions";
 
             var url =
-                $"{baseUrl}/v1.0/teams/{team}/channels/{channel}/messages/{msg}/replies/{reply}" +
-                $"?$select={Uri.EscapeDataString(select)}";
+                $"{baseUrl}/v1.0/teams/{team}/channels/{channel}/messages/{msg}/replies/{reply}";
 
-            return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
+            return GetMessageStreamWithSelectFallbackAsync(url, select, ct);
         }
 
         internal IAsyncEnumerable<GraphTeamsTab> ListChannelTabsAsync(string groupId, string channelId, CancellationToken ct)

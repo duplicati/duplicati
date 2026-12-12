@@ -222,15 +222,15 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new CaseTwinProvider());
 
         var options = new Dictionary<string, string?>();
-        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(["/localfolder/", TwinSource], options), Is.True);
+        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(["/localfolder/", TwinSource], options, false), Is.True);
         Assert.That(options[OPTION], Is.EqualTo("sensitive"));
 
         options = new Dictionary<string, string?> { [OPTION] = "insensitive" };
-        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources([TwinSource], options), Is.False);
+        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources([TwinSource], options, false), Is.False);
         Assert.That(options[OPTION], Is.EqualTo("insensitive"));
 
         options = new Dictionary<string, string?>();
-        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(["/localfolder/"], options), Is.False);
+        Assert.That(SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(["/localfolder/"], options, false), Is.False);
         Assert.That(options.ContainsKey(OPTION), Is.False);
     }
 

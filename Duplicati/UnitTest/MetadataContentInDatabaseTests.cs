@@ -241,7 +241,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
 
         var options = new Dictionary<string, string?>();
         var enabled = Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(
-            ["/localfolder/", "@/testremote|test-metadata-requiring://source"], options);
+            ["/localfolder/", "@/testremote|test-metadata-requiring://source"], options, false);
 
         Assert.That(enabled, Is.True);
         Assert.That(options["store-metadata-content-in-database"], Is.EqualTo("true"));
@@ -257,7 +257,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
             ["store-metadata-content-in-database"] = "false"
         };
         var enabled = Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(
-            ["@/testremote|test-metadata-requiring://source"], options);
+            ["@/testremote|test-metadata-requiring://source"], options, false);
 
         Assert.That(enabled, Is.False);
         Assert.That(options["store-metadata-content-in-database"], Is.EqualTo("false"));
@@ -270,7 +270,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
 
         var options = new Dictionary<string, string?>();
         var enabled = Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(
-            ["/localfolder/", "@/testremote|file:///somefolder", "@/testremote|unknown-scheme://source"], options);
+            ["/localfolder/", "@/testremote|file:///somefolder", "@/testremote|unknown-scheme://source"], options, false);
 
         Assert.That(enabled, Is.False);
         Assert.That(options, Does.Not.ContainKey("store-metadata-content-in-database"));
@@ -283,7 +283,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
         // on Windows; elsewhere the sources are skipped, so there is nothing to store
         var options = new Dictionary<string, string?>();
         var enabled = Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(
-            ["%HYPERV%", @"%MSSQL%\srv"], options);
+            ["%HYPERV%", @"%MSSQL%\srv"], options, false);
 
         Assert.That(enabled, Is.EqualTo(OperatingSystem.IsWindows()));
         Assert.That(options.ContainsKey("store-metadata-content-in-database"), Is.EqualTo(OperatingSystem.IsWindows()));

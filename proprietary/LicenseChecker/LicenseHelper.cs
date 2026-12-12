@@ -185,6 +185,15 @@ public static class LicenseHelper
 
     private static Dictionary<string, int> UnlicensedSeats = new Dictionary<string, int>
     {
+#if DEBUG
+        { DuplicatiLicenseFeatures.Office365Users, 100 },
+        { DuplicatiLicenseFeatures.Office365Groups, 100 },
+        { DuplicatiLicenseFeatures.Office365Sites, 100 },
+        { DuplicatiLicenseFeatures.GoogleWorkspaceUsers, 100 },
+        { DuplicatiLicenseFeatures.GoogleWorkspaceGroups, 100 },
+        { DuplicatiLicenseFeatures.GoogleWorkspaceSharedDrives, 100 },
+        { DuplicatiLicenseFeatures.GoogleWorkspaceSites, 100 }
+#else
         { DuplicatiLicenseFeatures.Office365Users, 5 },
         { DuplicatiLicenseFeatures.Office365Groups, 5 },
         { DuplicatiLicenseFeatures.Office365Sites, 5 },
@@ -192,6 +201,7 @@ public static class LicenseHelper
         { DuplicatiLicenseFeatures.GoogleWorkspaceGroups, 5 },
         { DuplicatiLicenseFeatures.GoogleWorkspaceSharedDrives, 5 },
         { DuplicatiLicenseFeatures.GoogleWorkspaceSites, 5 }
+#endif
     };
 
     private static int GetDefaultSeats(string feature)

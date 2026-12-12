@@ -44,4 +44,20 @@ internal class TaskListTaskSourceEntry(SourceProvider provider, string path, Gra
         yield return new TaskListTaskSubitemsSourceEntry(provider, this.Path, user, taskList, task, TaskListTaskType.LinkedResources);
 
     }
+
+    /// <summary>
+    /// Gets the metadata used to display the task folder.
+    /// The folder has no <c>o365:Type</c> on purpose: the task is restored from its
+    /// <c>content.json</c> entry, and a typed folder would make restore see the task twice.
+    /// </summary>
+    public override Task<Dictionary<string, string?>> GetMinorMetadata(CancellationToken cancellationToken)
+        => Task.FromResult(new Dictionary<string, string?>
+            {
+                { "o365:v", "1" },
+                { "o365:Name", task.Title ?? "" },
+                { "o365:Status", task.Status ?? "" },
+                { "o365:Importance", task.Importance ?? "" }
+            }
+            .Where(kv => !string.IsNullOrEmpty(kv.Value))
+            .ToDictionary(kv => kv.Key, kv => kv.Value));
 }
