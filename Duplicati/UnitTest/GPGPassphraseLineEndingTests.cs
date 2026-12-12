@@ -136,9 +136,9 @@ public class GPGPassphraseLineEndingTests
     private (int ExitCode, byte[] Output, string Error) Gpg(string arguments, string passphraseLine, byte[] data)
         => Run(m_gpg, "--batch --pinentry-mode loopback --passphrase-fd 0 " + arguments, Encoding.UTF8.GetBytes(passphraseLine).Concat(data).ToArray());
 
-    private GPGEncryption Module(string passphrase, Dictionary<string, string>? options = null)
+    private GPGEncryption Module(string passphrase, Dictionary<string, string?>? options = null)
     {
-        var all = new Dictionary<string, string> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
+        var all = new Dictionary<string, string?> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
         foreach (var o in options ?? [])
             all[o.Key] = o.Value;
         return new GPGEncryption(passphrase, all);
@@ -224,7 +224,7 @@ public class GPGPassphraseLineEndingTests
         var (added, _, addError) = Gpg($"--quick-add-key {fingerprint} rsa2048 encr never", "keypass\n", []);
         Assert.That(added, Is.EqualTo(0), addError);
 
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             ["gpg-encryption-recipient"] = "t@example.invalid",
             ["gpg-decryption-switches"] = "--pinentry-mode loopback",
