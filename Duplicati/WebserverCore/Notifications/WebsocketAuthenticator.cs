@@ -33,6 +33,7 @@ public class WebsocketAuthenticator(
     JsonSerializerSettings jsonSettings,
     IWebsocketAccessor websocketAccessor,
     IJWTTokenProvider jWTTokenProvider,
+    ITokenFamilyStore tokenFamilyStore,
     PreAuthTokenConfig config) : IWebsocketAuthenticator
 {
     private const int APIVersion = 1;
@@ -150,8 +151,16 @@ public class WebsocketAuthenticator(
             {
             }
             // Validate the token against the allowed tokens
-            isValid = isValid || config.AllowedTokens.Contains(message.Token) ||
-                      jWTTokenProvider.ReadAccessToken(message.Token) != null;
+            isValid = isValid || config.AllowedTokens.Contains(message.Token);
+            if (!isValid)
+            {
+                var accessToken = jWTTokenProvider.ReadAccessToken(message.Token);
+                if (accessToken != null)
+                {
+                    isValid = accessToken.TokenFamilyId == jWTTokenProvider.TemporaryFamilyId
+                        || await tokenFamilyStore.GetTokenFamilyAsync(accessToken.UserId, accessToken.TokenFamilyId, CancellationToken.None) != null;
+                }
+            }
         }
         catch (Exception ex)
         {
