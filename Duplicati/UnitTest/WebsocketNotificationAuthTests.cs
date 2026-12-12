@@ -90,7 +90,7 @@ public class WebsocketNotificationAuthTests
         public void AddLegacyStatus(string message) { }
     }
 
-    private sealed class StubTokenFamilyStore(bool exists, bool throwWhenMissing = true) : ITokenFamilyStore
+    private sealed class StubTokenFamilyStore(bool exists, bool throwWhenMissing) : ITokenFamilyStore
     {
         public Task<ITokenFamilyStore.TokenFamily> CreateTokenFamilyAsync(string userId, CancellationToken ct) => throw new NotSupportedException();
         public Task<ITokenFamilyStore.TokenFamily> GetTokenFamilyAsync(string userId, string familyId, CancellationToken ct)
@@ -149,7 +149,7 @@ public class WebsocketNotificationAuthTests
         var provider = CreateTokenProvider();
         var activeToken = provider.CreateAccessToken("server", "family-active");
         var accessor = new StubWebsocketAccessor();
-        var activeAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: true), new PreAuthTokenConfig(new HashSet<string>()));
+        var activeAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: true, throwWhenMissing: true), new PreAuthTokenConfig(new HashSet<string>()));
         var ws1 = new FakeWebSocket();
 
         await activeAuth.HandleClientMessageAsync(ws1, JsonConvert.SerializeObject(new { Version = 1, Token = activeToken }));
@@ -158,7 +158,7 @@ public class WebsocketNotificationAuthTests
 
         // TemporaryFamilyId bypasses store lookup (matching HTTP ValidateAccessTokenAsync)
         var tempToken = provider.CreateAccessToken("server", ((IJWTTokenProvider)provider).TemporaryFamilyId);
-        var tempAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: false), new PreAuthTokenConfig(new HashSet<string>()));
+        var tempAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: false, throwWhenMissing: true), new PreAuthTokenConfig(new HashSet<string>()));
         var ws2 = new FakeWebSocket();
 
         await tempAuth.HandleClientMessageAsync(ws2, JsonConvert.SerializeObject(new { Version = 1, Token = tempToken }));
@@ -174,45 +174,45 @@ public class WebsocketNotificationAuthTests
         // Non-browser client without Origin header is allowed on valid host
         var ctxNoOrigin = new DefaultHttpContext();
         ctxNoOrigin.Request.Host = new HostString("localhost", 8200);
-        Assert.That(McpServerSetup.GetRejection(ctxNoOrigin.Request, validator, null), Is.Null);
+        Assert.That(McpServerSetup.GetRejection(ctxNoOrigin.Request, validator, null, null), Is.Null);
 
         // Disallowed or empty Host is rejected
         var ctxBadHost = new DefaultHttpContext();
         ctxBadHost.Request.Host = new HostString("evil.example", 8200);
-        Assert.That(McpServerSetup.GetRejection(ctxBadHost.Request, validator, null), Is.EqualTo("Invalid hostname"));
+        Assert.That(McpServerSetup.GetRejection(ctxBadHost.Request, validator, null, null), Is.EqualTo("Invalid hostname"));
 
         var ctxEmptyHost = new DefaultHttpContext();
         ctxEmptyHost.Request.Host = new HostString("");
-        Assert.That(McpServerSetup.GetRejection(ctxEmptyHost.Request, validator, null), Is.EqualTo("Invalid hostname"));
+        Assert.That(McpServerSetup.GetRejection(ctxEmptyHost.Request, validator, null, null), Is.EqualTo("Invalid hostname"));
 
         // Disallowed Origin is rejected
         var ctxBadOrigin = new DefaultHttpContext();
         ctxBadOrigin.Request.Host = new HostString("localhost", 8200);
         ctxBadOrigin.Request.Headers["Origin"] = "https://evil.example";
-        Assert.That(McpServerSetup.GetRejection(ctxBadOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxBadOrigin.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         // Allowed Origin passes
         var ctxGoodOrigin = new DefaultHttpContext();
         ctxGoodOrigin.Request.Host = new HostString("localhost", 8200);
         ctxGoodOrigin.Request.Headers["Origin"] = "http://localhost:8200";
-        Assert.That(McpServerSetup.GetRejection(ctxGoodOrigin.Request, validator, null), Is.Null);
+        Assert.That(McpServerSetup.GetRejection(ctxGoodOrigin.Request, validator, null, null), Is.Null);
 
         // Non-HTTP(S) schemes must be rejected even when their host is allowed
         var ctxFileLocalhostOrigin = new DefaultHttpContext();
         ctxFileLocalhostOrigin.Request.Host = new HostString("localhost", 8200);
         ctxFileLocalhostOrigin.Request.Headers["Origin"] = "file://localhost/etc/passwd";
-        Assert.That(McpServerSetup.GetRejection(ctxFileLocalhostOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxFileLocalhostOrigin.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         // Empty, whitespace, "null", file://, and multiple Origin headers containing an evil origin must all be rejected
         var ctxEmptyOrigin = new DefaultHttpContext();
         ctxEmptyOrigin.Request.Host = new HostString("localhost", 8200);
         ctxEmptyOrigin.Request.Headers["Origin"] = "";
-        Assert.That(McpServerSetup.GetRejection(ctxEmptyOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxEmptyOrigin.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         var ctxWhitespaceOrigin = new DefaultHttpContext();
         ctxWhitespaceOrigin.Request.Host = new HostString("localhost", 8200);
         ctxWhitespaceOrigin.Request.Headers["Origin"] = "   ";
-        Assert.That(McpServerSetup.GetRejection(ctxWhitespaceOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxWhitespaceOrigin.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         // Wildcard CORS (--webservice-cors-origins=*) and AllowAnyOrigin() accept HTTP(S) origins,
         // while still rejecting "null" and non-HTTP(S) origins
@@ -242,7 +242,7 @@ public class WebsocketNotificationAuthTests
         var ctxMultiOrigin = new DefaultHttpContext();
         ctxMultiOrigin.Request.Host = new HostString("localhost", 8200);
         ctxMultiOrigin.Request.Headers["Origin"] = new StringValues(["http://localhost:8200", "https://evil.example"]);
-        Assert.That(McpServerSetup.GetRejection(ctxMultiOrigin.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxMultiOrigin.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         // Configured CORS origin (--webservice-cors-origins) is allowed even when its host is not in allowed hostnames
         var corsPolicy = new CorsPolicyBuilder().WithOrigins("https://ui.example.com").Build();
@@ -250,26 +250,55 @@ public class WebsocketNotificationAuthTests
         ctxCorsAllowed.Request.Host = new HostString("localhost", 8200);
         ctxCorsAllowed.Request.Headers["Origin"] = "https://ui.example.com";
         Assert.That(McpServerSetup.GetRejection(ctxCorsAllowed.Request, validator, null, corsPolicy), Is.Null);
-        Assert.That(McpServerSetup.GetRejection(ctxCorsAllowed.Request, validator, null), Is.EqualTo("Invalid origin"));
+        Assert.That(McpServerSetup.GetRejection(ctxCorsAllowed.Request, validator, null, null), Is.EqualTo("Invalid origin"));
 
         var ctxCorsDenied = new DefaultHttpContext();
         ctxCorsDenied.Request.Host = new HostString("localhost", 8200);
         ctxCorsDenied.Request.Headers["Origin"] = "https://other.example.com";
         Assert.That(McpServerSetup.GetRejection(ctxCorsDenied.Request, validator, null, corsPolicy), Is.EqualTo("Invalid origin"));
 
+        // A reverse proxy that replaces the Host header reports the public host name in X-Forwarded-Host,
+        // and an Origin with that host name is accepted
+        var ctxForwardedHost = new DefaultHttpContext();
+        ctxForwardedHost.Request.Host = new HostString("localhost", 8200);
+        ctxForwardedHost.Request.Headers["Origin"] = "https://backup.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.EqualTo("Invalid origin"));
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "backup.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.Null);
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "BACKUP.example.com:8443";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.Null);
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "outer.example.com, backup.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.Null);
+
+        // The forwarded host only vouches for an Origin with the same host name and an HTTP(S) scheme
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "other.example.com";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.EqualTo("Invalid origin"));
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.EqualTo("Invalid origin"));
+        ctxForwardedHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "backup.example.com";
+        ctxForwardedHost.Request.Headers["Origin"] = "file://backup.example.com/etc/passwd";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedHost.Request, validator, null, null), Is.EqualTo("Invalid origin"));
+
+        // The forwarded host does not replace the check of the Host header
+        var ctxForwardedBadHost = new DefaultHttpContext();
+        ctxForwardedBadHost.Request.Host = new HostString("evil.example", 8200);
+        ctxForwardedBadHost.Request.Headers["Origin"] = "https://evil.example";
+        ctxForwardedBadHost.Request.Headers[McpServerSetup.ForwardedHostHeader] = "evil.example";
+        Assert.That(McpServerSetup.GetRejection(ctxForwardedBadHost.Request, validator, null, null), Is.EqualTo("Invalid hostname"));
+
         // When PreSharedKey is configured (Agent mode), missing/wrong key is rejected
         var ctxMissingPsk = new DefaultHttpContext();
         ctxMissingPsk.Request.Host = new HostString("localhost", 8200);
-        Assert.That(McpServerSetup.GetRejection(ctxMissingPsk.Request, validator, "secret-psk"), Is.EqualTo("Invalid PreSharedKey"));
+        Assert.That(McpServerSetup.GetRejection(ctxMissingPsk.Request, validator, "secret-psk", null), Is.EqualTo("Invalid PreSharedKey"));
 
         var ctxWrongPsk = new DefaultHttpContext();
         ctxWrongPsk.Request.Host = new HostString("localhost", 8200);
         ctxWrongPsk.Request.Headers[PreSharedKeyFilter.HeaderName] = "wrong-psk";
-        Assert.That(McpServerSetup.GetRejection(ctxWrongPsk.Request, validator, "secret-psk"), Is.EqualTo("Invalid PreSharedKey"));
+        Assert.That(McpServerSetup.GetRejection(ctxWrongPsk.Request, validator, "secret-psk", null), Is.EqualTo("Invalid PreSharedKey"));
 
         var ctxValidPsk = new DefaultHttpContext();
         ctxValidPsk.Request.Host = new HostString("localhost", 8200);
         ctxValidPsk.Request.Headers[PreSharedKeyFilter.HeaderName] = "secret-psk";
-        Assert.That(McpServerSetup.GetRejection(ctxValidPsk.Request, validator, "secret-psk"), Is.Null);
+        Assert.That(McpServerSetup.GetRejection(ctxValidPsk.Request, validator, "secret-psk", null), Is.Null);
     }
 }

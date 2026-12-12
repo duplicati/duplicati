@@ -167,7 +167,8 @@ public static class McpServerSetup
                     return;
                 }
 
-                var rejection = GetRejection(context.Request, context.RequestServices.GetRequiredService<IHostnameValidator>(), PreSharedKeyFilter.PreSharedKey);
+                // The MCP endpoint is not used from web pages on other origins, so the CORS policy is not applied
+                var rejection = GetRejection(context.Request, context.RequestServices.GetRequiredService<IHostnameValidator>(), PreSharedKeyFilter.PreSharedKey, null);
                 if (rejection != null)
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -193,18 +194,32 @@ public static class McpServerSetup
         });
 
     /// <summary>
+    /// The header a reverse proxy uses to report the host name the client connected to
+    /// </summary>
+    public const string ForwardedHostHeader = "X-Forwarded-Host";
+
+    /// <summary>
     /// Checks the parts of a request that protect a local server from requests made by a web page:
     /// the host name, the origin, and the pre-shared key when one is configured
     /// </summary>
     /// <param name="request">The request</param>
     /// <param name="hostnameValidator">The validator of host names</param>
     /// <param name="preSharedKey">The pre-shared key that requests must carry, or <c>null</c> if none is configured</param>
-    /// <param name="corsPolicy">An optional CORS policy whose allowed origins are also accepted</param>
+    /// <param name="corsPolicy">The CORS policy whose allowed origins are also accepted, or <c>null</c> to accept none</param>
     /// <returns>The reason the request is rejected, or <c>null</c> if it is acceptable</returns>
-    public static string? GetRejection(HttpRequest request, IHostnameValidator hostnameValidator, string? preSharedKey, CorsPolicy? corsPolicy = null)
+    public static string? GetRejection(HttpRequest request, IHostnameValidator hostnameValidator, string? preSharedKey, CorsPolicy? corsPolicy)
     {
         if (!hostnameValidator.IsValidHostname(request.Host.Host))
             return "Invalid hostname";
+
+        // A reverse proxy that replaces the Host header reports the host name the browser used here.
+        // A web page cannot set this header on a websocket request, and can only set it on other
+        // requests to another origin after a preflight request, which carries the origin without it.
+        var forwardedHosts = request.Headers[ForwardedHostHeader]
+            .SelectMany(x => (x ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Select(x => new HostString(x).Host)
+            .Where(x => !string.IsNullOrEmpty(x))
+            .ToList();
 
         // A browser adds the origin of the page making the request; other clients send none
         foreach (var origin in request.Headers.Origin)
@@ -216,8 +231,9 @@ public static class McpServerSetup
 
             var isHttpOrigin = originUri.Scheme == Uri.UriSchemeHttp || originUri.Scheme == Uri.UriSchemeHttps;
             var isAllowedByHost = isHttpOrigin && hostnameValidator.IsValidHostname(originUri.Host);
+            var isAllowedByForwardedHost = isHttpOrigin && forwardedHosts.Contains(originUri.Host, StringComparer.OrdinalIgnoreCase);
             var isAllowedByCors = corsPolicy != null && ((isHttpOrigin && corsPolicy.AllowAnyOrigin) || corsPolicy.IsOriginAllowed(origin));
-            if (!isAllowedByHost && !isAllowedByCors)
+            if (!isAllowedByHost && !isAllowedByForwardedHost && !isAllowedByCors)
                 return "Invalid origin";
         }
 

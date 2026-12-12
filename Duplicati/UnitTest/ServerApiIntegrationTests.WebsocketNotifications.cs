@@ -69,6 +69,16 @@ public partial class ServerApiIntegrationTests
                 Assert.That(badHostWs.HttpStatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
             }
 
+            // An origin behind a reverse proxy that replaces the Host header and reports the public host name is accepted
+            using (var forwardedHostWs = new ClientWebSocket())
+            {
+                forwardedHostWs.Options.SetRequestHeader("Origin", "https://backup.example.com");
+                forwardedHostWs.Options.SetRequestHeader("X-Forwarded-Host", "backup.example.com");
+                await forwardedHostWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+                Assert.That(forwardedHostWs.State, Is.EqualTo(WebSocketState.Open));
+                await forwardedHostWs.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", cts.Token).ConfigureAwait(false);
+            }
+
             // Same-host origin is accepted
             using (var sameOriginWs = new ClientWebSocket())
             {
