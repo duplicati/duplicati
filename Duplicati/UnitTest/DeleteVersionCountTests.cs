@@ -23,6 +23,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
@@ -31,8 +32,9 @@ using NUnit.Framework;
 namespace Duplicati.UnitTest;
 
 /// <summary>
-/// The server shows the number of versions from the statistics of the last operation.
-/// Deleting versions counted them before it deleted any (issue #8294).
+/// The server shows the number of versions, and the size and number of files at the
+/// destination, from the statistics of the last operation. Deleting versions collected
+/// them before it deleted any (issue #8294).
 /// </summary>
 [TestFixture]
 public class DeleteVersionCountTests : BasicSetupHelper
@@ -56,6 +58,16 @@ public class DeleteVersionCountTests : BasicSetupHelper
     private static IParsedBackendStatistics Statistics(IDeleteResults result)
         => (IParsedBackendStatistics)result.BackendStatistics;
 
+    /// <summary>
+    /// Checks that the size and the number of files match what the destination holds
+    /// </summary>
+    private void AssertDestinationStatistics(IDeleteResults result)
+    {
+        var files = Directory.GetFiles(TARGETFOLDER);
+        Assert.That(Statistics(result).KnownFileCount, Is.EqualTo(files.Length));
+        Assert.That(Statistics(result).KnownFileSize, Is.EqualTo(files.Sum(x => new FileInfo(x).Length)));
+    }
+
     [Test]
     [Category("Targeted")]
     [TestCase(true)]
@@ -73,6 +85,7 @@ public class DeleteVersionCountTests : BasicSetupHelper
         Assert.That(Directory.GetFiles(TARGETFOLDER, "*.dlist.*"), Has.Length.EqualTo(1));
         Assert.That(Statistics(result).BackupListCount, Is.EqualTo(1));
         Assert.That(Statistics(result).KnownFilesets, Is.EqualTo(1));
+        AssertDestinationStatistics(result);
     }
 
     [Test]
@@ -90,5 +103,6 @@ public class DeleteVersionCountTests : BasicSetupHelper
         Assert.That(Directory.GetFiles(TARGETFOLDER, "*.dlist.*"), Has.Length.EqualTo(3));
         Assert.That(Statistics(result).BackupListCount, Is.EqualTo(3));
         Assert.That(Statistics(result).KnownFilesets, Is.EqualTo(3));
+        AssertDestinationStatistics(result);
     }
 }

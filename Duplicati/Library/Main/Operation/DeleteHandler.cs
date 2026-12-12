@@ -57,6 +57,11 @@ namespace Duplicati.Library.Main.Operation
             m_compactProgressRange = compactProgressRange;
         }
 
+        /// <summary>
+        /// Set when the delete removed or uploaded files at the destination
+        /// </summary>
+        private bool m_destinationChanged;
+
         public async Task RunAsync(IBackendManager backendManager)
         {
             if (!System.IO.File.Exists(m_options.Dbpath))
@@ -72,6 +77,12 @@ namespace Duplicati.Library.Main.Operation
             // When run on its own, nothing else reports progress, so the compact may use the whole range
             m_compactProgressRange ??= (0f, 1f);
             await DoRunAsync(db, false, false, backendManager).ConfigureAwait(false);
+
+            // The statistics of the destination come from the remote listing before the delete,
+            // and the server shows the size, the number of files and the number of versions from
+            // them. List the destination again once it has changed, as a backup does.
+            if (m_destinationChanged && !m_options.Dryrun)
+                await FilelistProcessor.VerifyRemoteListAsync(backendManager, m_options, db, m_result.BackendWriter, latestVolumesOnly: true, verifyMode: FilelistProcessor.VerifyMode.VerifyStrict, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
             if (!m_options.Dryrun)
                 await db.Transaction
@@ -217,13 +228,7 @@ namespace Duplicati.Library.Main.Operation
                 var count = lst.Length;
                 if (!m_options.Dryrun)
                 {
-                    // The statistics were collected from the remote listing before the delete,
-                    // and the server shows the number of versions from them
-                    m_result.BackendWriter.BackupListCount = await db
-                        .FilesetTimesAsync(m_result.TaskControl.ProgressToken)
-                        .CountAsync(m_result.TaskControl.ProgressToken)
-                        .ConfigureAwait(false);
-                    m_result.BackendWriter.KnownFilesets = Math.Max(0, m_result.BackendWriter.KnownFilesets - count);
+                    m_destinationChanged |= count > 0;
 
                     if (count == 0)
                         Logging.Log.WriteInformationMessage(LOGTAG, "DeleteResults", "No remote filesets were deleted");
@@ -245,6 +250,7 @@ namespace Duplicati.Library.Main.Operation
 
             if (!m_options.NoAutoCompact && (forceCompact || versionsToDelete.Count > 0 || overSizeTarget))
             {
+                m_destinationChanged |= !m_options.Dryrun;
                 m_result.CompactResults = new CompactResults(m_result);
                 await new CompactHandler(m_options, (CompactResults)m_result.CompactResults, m_compactProgressRange) { SizeTarget = sizeTarget }
                     .DoCompactAsync(db, true, backendManager).ConfigureAwait(false);
