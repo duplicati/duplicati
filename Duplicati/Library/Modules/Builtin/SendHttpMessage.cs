@@ -170,15 +170,15 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The HTTP text report URLs
         /// </summary>
-        private List<SendRequestType> m_report_targets;
+        private List<SendRequestType>? m_report_targets;
         /// <summary>
         /// The message parameter name
         /// </summary>
-        private string m_messageParameterName;
+        private string m_messageParameterName = DEFAULT_MESSAGE_PARAMETER_NAME;
         /// <summary>
         /// The message parameter name
         /// </summary>
-        private string m_extraParameters;
+        private string? m_extraParameters;
         /// <summary>
         /// The extra request headers, empty for none
         /// </summary>
@@ -192,7 +192,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// Specific hashes to be accepted by the certificate validator
         /// </summary>
-        private string[] m_acceptSpecificCertificates;
+        private string[]? m_acceptSpecificCertificates;
 
         /// <summary>
         /// Option to ignore certificate revocation check failures
@@ -287,7 +287,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// This method is the interception where the module can interact with the execution environment and modify the settings.
         /// </summary>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions)
+        protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions)
         {
             var reportTargets = new List<SendRequestType>();
 
@@ -323,15 +323,14 @@ namespace Duplicati.Library.Modules.Builtin
 
             m_report_targets = reportTargets.DistinctBy(x => (x.Url, x.Verb, x.Format)).ToList();
 
-            commandlineOptions.TryGetValue(OPTION_MESSAGE_PARAMETER_NAME, out m_messageParameterName);
-            if (string.IsNullOrEmpty(m_messageParameterName))
-                m_messageParameterName = DEFAULT_MESSAGE_PARAMETER_NAME;
+            commandlineOptions.TryGetValue(OPTION_MESSAGE_PARAMETER_NAME, out var messageParameterName);
+            m_messageParameterName = string.IsNullOrEmpty(messageParameterName) ? DEFAULT_MESSAGE_PARAMETER_NAME : messageParameterName;
 
             commandlineOptions.TryGetValue(OPTION_EXTRA_PARAMETERS, out m_extraParameters);
             commandlineOptions.TryGetValue(OPTION_HEADERS, out var headers);
             m_headers = ParseHeaders(headers);
             m_acceptAnyCertificate = Utility.Utility.ParseBoolOption(commandlineOptions.AsReadOnly(), OPTION_ACCEPT_ANY_CERTIFICATE);
-            m_acceptSpecificCertificates = commandlineOptions.ContainsKey(OPTION_ACCEPT_SPECIFIED_CERTIFICATE) ? commandlineOptions[OPTION_ACCEPT_SPECIFIED_CERTIFICATE].Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries) : null;
+            m_acceptSpecificCertificates = commandlineOptions.ContainsKey(OPTION_ACCEPT_SPECIFIED_CERTIFICATE) ? commandlineOptions[OPTION_ACCEPT_SPECIFIED_CERTIFICATE]?.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries) : null;
             m_ignoreRevocationFailure = Utility.Utility.ParseBoolOption(commandlineOptions.AsReadOnly(), OPTION_IGNORE_REVOCATION_FAILURE);
 
             m_retries = Utility.Utility.ParseIntOption(commandlineOptions.AsReadOnly(), OPTION_SEND_HTTP_RETRIES, DEFAULT_RETRIES);
@@ -347,7 +346,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="value">The option value</param>
         /// <returns>The headers, empty if none or if the value cannot be read</returns>
-        internal static Dictionary<string, string> ParseHeaders(string value)
+        internal static Dictionary<string, string> ParseHeaders(string? value)
         {
             if (string.IsNullOrWhiteSpace(value))
                 return new();
@@ -381,7 +380,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="subject">The subject.</param>
         /// <param name="body">The body.</param>
         /// <returns>The exception if any.</returns>
-        private async Task<Exception> SendMessage(HttpClient client, SendRequestType target, string subject, string body)
+        private async Task<Exception?> SendMessage(HttpClient client, SendRequestType target, string subject, string body)
         {
             byte[] data;
             MediaTypeHeaderValue contenttype;
@@ -409,7 +408,7 @@ namespace Duplicati.Library.Modules.Builtin
             // HttpClient ignores the user and password in a URL, so send them as Basic authentication,
             // and keep them out of the request and the log
             var uri = new Uri(target.Url);
-            AuthenticationHeaderValue authorization = null;
+            AuthenticationHeaderValue? authorization = null;
             if (!string.IsNullOrEmpty(uri.UserInfo))
             {
                 var userinfo = uri.UserInfo.Split(new[] { ':' }, 2);
@@ -419,7 +418,7 @@ namespace Duplicati.Library.Modules.Builtin
             }
 
             var displayUrl = uri.ToString();
-            Exception lastEx = null;
+            Exception? lastEx = null;
 
             await RetryHelper.Retry(async () =>
             {
@@ -470,9 +469,9 @@ namespace Duplicati.Library.Modules.Builtin
             return lastEx;
         }
 
-        private Dictionary<ResultExportFormat, string> m_cachedBodyResults;
+        private Dictionary<ResultExportFormat, string>? m_cachedBodyResults;
 
-        protected override string ReplaceTemplate(string input, object result, Exception exception, bool subjectline)
+        protected override string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline)
         {
             // No need to do the expansion as we throw away the result
             if (subjectline)
@@ -504,7 +503,7 @@ namespace Duplicati.Library.Modules.Builtin
             using var client = HttpClientHelper.CreateClient(httpHandler);
             // Explicitly keeping the default 100s timeout
 
-            Exception ex = null;
+            Exception? ex = null;
 
             // Send to every target, and report the first failure once all have been tried
             foreach (var target in m_report_targets)
@@ -512,7 +511,7 @@ namespace Duplicati.Library.Modules.Builtin
                 if (!m_cachedBodyResults.TryGetValue(target.Format, out var result))
                     continue;
 
-                Exception targetEx;
+                Exception? targetEx;
                 try
                 {
                     // The retry helper throws the last failure once the retries are used up

@@ -111,7 +111,7 @@ namespace Duplicati.Library.Snapshots.Windows
                 return;
             }
 
-            string[] arrInstalledInstances = null;
+            string[]? arrInstalledInstances = null;
 
             var installed = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Microsoft SQL Server", "InstalledInstances", "");
             if (installed is string s)

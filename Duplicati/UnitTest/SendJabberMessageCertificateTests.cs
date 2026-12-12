@@ -107,7 +107,7 @@ public class SendJabberMessageCertificateTests
     /// </summary>
     /// <param name="extraOptions">The options to add, given the certificate of the server</param>
     /// <returns>True if the client accepted the server's certificate</returns>
-    private static async Task<bool> SendReportAsync(Func<X509Certificate2, Dictionary<string, string>> extraOptions)
+    private static async Task<bool> SendReportAsync(Func<X509Certificate2, Dictionary<string, string?>> extraOptions)
     {
         using var certificate = CreateServerCertificate();
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -117,7 +117,7 @@ public class SendJabberMessageCertificateTests
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             var server = ServeOneClientAsync(listener, certificate);
 
-            var options = new Dictionary<string, string>(extraOptions(certificate))
+            var options = new Dictionary<string, string?>(extraOptions(certificate))
             {
                 ["send-xmpp-to"] = "someone@127.0.0.1",
                 ["send-xmpp-username"] = $"duplicati@127.0.0.1:{port}",

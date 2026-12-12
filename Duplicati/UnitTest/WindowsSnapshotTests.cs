@@ -260,5 +260,17 @@ namespace Duplicati.UnitTest
                     Assert.AreEqual(1, provider.DisposeCalls);
             });
         }
+
+        [Test]
+        public void ExcludeWritersOptionWithoutAValueIsAccepted()
+        {
+            var provider = new FakeSnapshotProvider();
+            var options = new Dictionary<string, string> { ["vss-exclude-writers"] = null };
+
+            Assert.DoesNotThrow(() =>
+            {
+                using (new WindowsSnapshot(Sources, Array.Empty<string>(), options, false, (_, _, _) => provider)) { }
+            });
+        }
     }
 }

@@ -106,7 +106,7 @@ public class SendMailCertificateOptionsTests
     /// </summary>
     /// <param name="extraOptions">The options to add, given the certificate of the server</param>
     /// <returns>True if the server got the report</returns>
-    private static async Task<bool> SendReportAsync(Func<X509Certificate2, Dictionary<string, string>> extraOptions)
+    private static async Task<bool> SendReportAsync(Func<X509Certificate2, Dictionary<string, string?>> extraOptions)
     {
         using var certificate = CreateServerCertificate();
         var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -116,7 +116,7 @@ public class SendMailCertificateOptionsTests
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             var server = ServeOneMailAsync(listener, certificate);
 
-            var options = new Dictionary<string, string>(extraOptions(certificate))
+            var options = new Dictionary<string, string?>(extraOptions(certificate))
             {
                 ["send-mail-to"] = "someone@example.com",
                 ["send-mail-from"] = "duplicati@example.com",

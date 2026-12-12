@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -170,7 +169,7 @@ namespace Duplicati.Library.Snapshots
         /// </summary>
         /// <param name="localPath">The file or folder to examine</param>
         /// <returns>The symlink target</returns>
-        public abstract string GetSymlinkTarget(string localPath);
+        public abstract string? GetSymlinkTarget(string localPath);
 
         /// <summary>
         /// Gets the attributes for the given file or folder

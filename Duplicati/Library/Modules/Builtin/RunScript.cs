@@ -80,27 +80,27 @@ namespace Duplicati.Library.Modules.Builtin
 
         private const string DEFAULT_TIMEOUT = "60s";
 
-        private string m_requiredScript = null;
-        private string m_startScript = null;
-        private string m_finishScript = null;
-        private string m_finishBackupScript = null;
+        private string? m_requiredScript = null;
+        private string? m_startScript = null;
+        private string? m_finishScript = null;
+        private string? m_finishBackupScript = null;
         private int m_timeout = 0;
         private bool m_enableArguments = false;
 
-        private string m_operationName;
-        private string m_remoteurl;
-        private string[] m_localpath;
-        private IDictionary<string, string> m_options;
-        private IResultFormatSerializer resultFormatSerializer;
+        private string? m_operationName;
+        private string? m_remoteurl;
+        private string[]? m_localpath;
+        private IDictionary<string, string?> m_options = null!; // Set by Configure
+        private IResultFormatSerializer resultFormatSerializer = null!; // Set by Configure
 
         /// <summary>
         /// The log scope that should be disposed
         /// </summary>
-        private IDisposable m_logscope;
+        private IDisposable? m_logscope;
         /// <summary>
         /// The log storage
         /// </summary>
-        private FileBackedStringList m_logstorage;
+        private FileBackedStringList m_logstorage = null!; // Set by Configure
 
         /// <summary>
         /// Gets the priority of the module, used to determine the order in which modules are executed.
@@ -112,7 +112,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// Configures the module with the provided command line options.
         /// </summary>
         /// <param name="commandlineOptions">The command line options dictionary.</param>
-        public void Configure(IDictionary<string, string> commandlineOptions)
+        public void Configure(IDictionary<string, string?> commandlineOptions)
         {
             commandlineOptions.TryGetValue(STARTUP_OPTION, out m_startScript);
             commandlineOptions.TryGetValue(REQUIRED_OPTION, out m_requiredScript);
@@ -217,17 +217,20 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="operationname">The name of the operation.</param>
         /// <param name="remoteurl">The remote URL.</param>
         /// <param name="localpath">The local paths.</param>
-        public void OnStart(string operationname, ref string remoteurl, ref string[] localpath)
+        public void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
         {
+            string? url = remoteurl;
             if (!string.IsNullOrEmpty(m_requiredScript))
-                Execute(m_requiredScript, "BEFORE", operationname, ref remoteurl, ref localpath, m_timeout, true, m_enableArguments, m_options, null, null);
+                Execute(m_requiredScript, "BEFORE", operationname, ref url, ref localpath, m_timeout, true, m_enableArguments, m_options, null, null);
 
             if (!string.IsNullOrEmpty(m_startScript))
-                Execute(m_startScript, "BEFORE", operationname, ref remoteurl, ref localpath, m_timeout, false, m_enableArguments, m_options, null, null);
+                Execute(m_startScript, "BEFORE", operationname, ref url, ref localpath, m_timeout, false, m_enableArguments, m_options, null, null);
 
             // Save options that might be set by a --run-script-before script so that the OnFinish method
             // references the same values.
             m_operationName = operationname;
+            // A script only replaces the URL with a value it printed
+            remoteurl = url ?? remoteurl;
             m_remoteurl = remoteurl;
             m_localpath = localpath;
         }
@@ -237,7 +240,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="result">The results of the operation.</param>
         /// <param name="exception">Any exception that occurred.</param>
-        public void OnFinish(IBasicResults result, Exception exception)
+        public void OnFinish(IBasicResults? result, Exception? exception)
         {
             // Dispose the current log scope
             if (m_logscope != null)
@@ -251,7 +254,7 @@ namespace Duplicati.Library.Modules.Builtin
                 return;
 
             ParsedResultType level;
-            OperationAbortException oae = exception as OperationAbortException;
+            OperationAbortException? oae = exception as OperationAbortException;
             if (oae != null)
             {
                 switch (oae.AbortReason)
@@ -290,7 +293,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="result">The result object containing backup operation results</param>
         /// <param name="exception">Any exception that occurred during backup, or null</param>
-        public void OnFinishBackup(IBasicResults result, Exception exception)
+        public void OnFinishBackup(IBasicResults result, Exception? exception)
         {
             if (string.IsNullOrEmpty(m_finishBackupScript))
                 return;
@@ -343,12 +346,12 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="datafile">The data file.</param>
         /// <param name="level">The parsed result level.</param>
         /// <returns>The environment variables to set for the script.</returns>
-        internal static Dictionary<string, string> BuildEnvironment(string eventname, string operationname, string remoteurl, string[] localpath, IDictionary<string, string> options, string datafile, ParsedResultType? level)
+        internal static Dictionary<string, string?> BuildEnvironment(string eventname, string? operationname, string? remoteurl, string[]? localpath, IDictionary<string, string?> options, string? datafile, ParsedResultType? level)
         {
             var reducedReporting = Utility.Utility.ParseBoolOption(options.AsReadOnly(), Logging.ReducedReportFormat.OPTION_REDUCED_REPORTING);
-            var env = new Dictionary<string, string>();
+            var env = new Dictionary<string, string?>();
 
-            foreach (KeyValuePair<string, string> kv in options)
+            foreach (KeyValuePair<string, string?> kv in options)
             {
                 if (reducedReporting
                     && !ReportHelper.EXTRA_TEMPLATE_KEYS.Contains(kv.Key)
@@ -413,7 +416,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="options">The options dictionary.</param>
         /// <param name="datafile">The data file.</param>
         /// <param name="level">The parsed result level.</param>
-        private static void Execute(string scriptpath, string eventname, string operationname, ref string remoteurl, ref string[] localpath, int timeout, bool requiredScript, bool enableArguments, IDictionary<string, string> options, string datafile, ParsedResultType? level)
+        private static void Execute(string scriptpath, string eventname, string? operationname, ref string? remoteurl, ref string[]? localpath, int timeout, bool requiredScript, bool enableArguments, IDictionary<string, string?> options, string? datafile, ParsedResultType? level)
         {
             try
             {
@@ -450,10 +453,10 @@ namespace Duplicati.Library.Modules.Builtin
                 foreach (var kv in BuildEnvironment(eventname, operationname, remoteurl, localpath, options, datafile, level))
                     psi.EnvironmentVariables[kv.Key] = kv.Value;
 
-                string stderr = null;
-                string stdout = null;
+                string? stderr = null;
+                string? stdout = null;
 
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("The script was not started"))
                 {
                     var cs = new ConsoleDataHandler(p);
 
@@ -616,8 +619,8 @@ namespace Duplicati.Library.Modules.Builtin
             }
 
             private readonly Task m_task;
-            public string StandardOutput { get; private set; }
-            public string StandardError { get; private set; }
+            public string StandardOutput { get; private set; } = "";
+            public string StandardError { get; private set; } = "";
             public void WaitForCompletion()
             {
                 // NOTE: This is ugly, but there is a race where "HasExited" is set,
