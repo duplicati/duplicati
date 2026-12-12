@@ -53,7 +53,7 @@ namespace Duplicati.Library.Utility.Power
                     UseShellExecute = false
                 };
 
-                var pi = System.Diagnostics.Process.Start(psi);
+                var pi = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("pmset did not start");
                 pi.WaitForExit(1000);
                 if (pi.HasExited)
                 {
@@ -90,7 +90,7 @@ namespace Duplicati.Library.Utility.Power
                     UseShellExecute = false
                 };
 
-                var pi = System.Diagnostics.Process.Start(psi);
+                var pi = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("pmset did not start");
                 pi.WaitForExit(1000);
                 if (pi.HasExited)
                 {
