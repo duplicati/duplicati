@@ -155,6 +155,19 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
         };
 
     /// <summary>
+    /// Returns the string representation of the OS used in package type ids.
+    /// </summary>
+    /// <param name="os">The operating system</param>
+    /// <returns>The operating system id-string for package type ids</returns>
+    /// <remarks>This differs from the .Net RID for MacOS, which uses <c>osx</c></remarks>
+    private static string PackageOSToString(OSType os)
+        => os switch
+        {
+            OSType.MacOS => "macos",
+            _ => OSToString(os)
+        };
+
+    /// <summary>
     /// Returns a string representation of the CPU architecture
     /// </summary>
     /// <param name="arch">The architecture</param>
@@ -212,6 +225,11 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     public string OSString => OSToString(OS);
 
     /// <summary>
+    /// Gets the id string for the operating system used in package type ids
+    /// </summary>
+    public string PackageOSString => PackageOSToString(OS);
+
+    /// <summary>
     /// Gets the RID string for the CPU architecture
     /// </summary>
     public string ArchString => ArchToString(Arch);
@@ -227,9 +245,12 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     public string PackageString => PackageToString(Package);
 
     /// <summary>
-    /// String map of operating system RIDs
+    /// String map of operating system ids; accepts both the package type ids and the legacy RID-based ids
     /// </summary>
-    private static Dictionary<string, OSType> OSTypeParse = Enum.GetValues<OSType>().ToDictionary(OSToString, x => x, StringComparer.OrdinalIgnoreCase);
+    private static Dictionary<string, OSType> OSTypeParse = Enum.GetValues<OSType>()
+        .SelectMany(x => new[] { (Key: PackageOSToString(x), Value: x), (Key: OSToString(x), Value: x) })
+        .DistinctBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
     /// <summary>
     /// String map of architecture RIDs
     /// </summary>
@@ -256,7 +277,7 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     /// <summary>
     /// The package string for the updater
     /// </summary>
-    public string PackageTargetString => $"{BuildTargetString}.{PackageString}";
+    public string PackageTargetString => $"{PackageOSString}-{ArchString}-{InterfaceString}.{PackageString}";
 
     /// <summary>
     /// Parses a string representation of a package target
