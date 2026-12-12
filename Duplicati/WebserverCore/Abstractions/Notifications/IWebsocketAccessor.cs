@@ -81,6 +81,28 @@ public interface IWebsocketAccessor
     /// </summary>
     /// <param name="newConnection">The new WebSocket connection to add.</param>
     /// <param name="subscribeToLegacyStatus">If true, the connection will subscribe to legacy status updates.</param>
+    /// <param name="tokenFamily">The token family of the login the connection was authenticated with, or <c>null</c> if it is not tied to a token family.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus);
+    Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus, IJWTTokenProvider.TokenFamilyReference? tokenFamily);
+
+    /// <summary>
+    /// Closes the connections that were authenticated with a token family that has been revoked.
+    /// </summary>
+    /// <param name="userId">The user ID the token family belongs to.</param>
+    /// <param name="tokenFamilyId">The revoked token family.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    Task CloseConnectionsForTokenFamilyAsync(string userId, string tokenFamilyId);
+
+    /// <summary>
+    /// Closes the connections that were authenticated with any token family of a user, after all of them have been revoked.
+    /// </summary>
+    /// <param name="userId">The user ID the token families belong to.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    Task CloseConnectionsForUserAsync(string userId);
+
+    /// <summary>
+    /// Closes the connections that were authenticated with any token family, after all of them have been revoked.
+    /// </summary>
+    /// <returns>A task representing the asynchronous operation.</returns>
+    Task CloseConnectionsForAllTokenFamiliesAsync();
 }

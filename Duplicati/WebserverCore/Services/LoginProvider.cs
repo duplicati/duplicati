@@ -21,12 +21,13 @@
 using Duplicati.Library.Logging;
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Abstractions.Notifications;
 using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Services;
 
-public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle, ISigninTokenUseTracker signinTokenUseTracker) : ILoginProvider
+public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle, ISigninTokenUseTracker signinTokenUseTracker, IWebsocketAccessor websocketAccessor) : ILoginProvider
 {
     private static readonly string LOGTAG = Log.LogTagFromType<LoginProvider>();
 
@@ -68,6 +69,7 @@ public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvid
         {
             Log.WriteWarningMessage(LOGTAG, "TokenFamilyReuse", null, $"Invalid refresh token counter: {tokenFamily.Counter} != {refreshToken.Counter}");
             await repo.InvalidateTokenFamilyAsync(tokenFamily.UserId, tokenFamily.Id, ct);
+            await websocketAccessor.CloseConnectionsForTokenFamilyAsync(tokenFamily.UserId, tokenFamily.Id);
             throw new UnauthorizedException("Token family re-use detected");
         }
 
@@ -102,13 +104,20 @@ public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvid
     {
         var token = tokenProvider.ReadRefreshToken(refreshTokenString, nonce);
         await repo.InvalidateTokenFamilyAsync(token.UserId, token.TokenFamilyId, ct);
+        await websocketAccessor.CloseConnectionsForTokenFamilyAsync(token.UserId, token.TokenFamilyId);
     }
 
     public async Task PerformCompleteLogoutAsync(string userId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(userId))
+        {
             await repo.InvalidateAllTokensAsync(ct);
+            await websocketAccessor.CloseConnectionsForAllTokenFamiliesAsync();
+        }
         else
+        {
             await repo.InvalidateAllTokenFamiliesAsync(userId, ct);
+            await websocketAccessor.CloseConnectionsForUserAsync(userId);
+        }
     }
 }

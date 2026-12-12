@@ -80,14 +80,16 @@ public class WebsocketNotificationAuthTests
     private sealed class StubWebsocketAccessor : IWebsocketAccessor
     {
         public int AddedCount { get; private set; }
-        public Task AddConnectionAsync(WebSocket newConnection, bool isAuthenticated)
+        public IJWTTokenProvider.TokenFamilyReference? LastTokenFamily { get; private set; }
+        public Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus, IJWTTokenProvider.TokenFamilyReference? tokenFamily)
         {
             AddedCount++;
+            LastTokenFamily = tokenFamily;
             return Task.CompletedTask;
         }
-        public Task ClearAllAsync() => Task.CompletedTask;
-        public Task Send<T>(T data) => Task.CompletedTask;
-        public void AddLegacyStatus(string message) { }
+        public Task CloseConnectionsForTokenFamilyAsync(string userId, string tokenFamilyId) => Task.CompletedTask;
+        public Task CloseConnectionsForUserAsync(string userId) => Task.CompletedTask;
+        public Task CloseConnectionsForAllTokenFamiliesAsync() => Task.CompletedTask;
     }
 
     private sealed class StubTokenFamilyStore(bool exists, bool throwWhenMissing) : ITokenFamilyStore
@@ -155,6 +157,8 @@ public class WebsocketNotificationAuthTests
         await activeAuth.HandleClientMessageAsync(ws1, JsonConvert.SerializeObject(new { Version = 1, Token = activeToken }));
         Assert.That(ws1.ClosedStatus, Is.Null);
         Assert.That(accessor.AddedCount, Is.EqualTo(1));
+        // The connection is tied to the token family, so it can be closed when the family is revoked
+        Assert.That(accessor.LastTokenFamily, Is.EqualTo(new IJWTTokenProvider.TokenFamilyReference("server", "family-active")));
 
         // TemporaryFamilyId bypasses store lookup (matching HTTP ValidateAccessTokenAsync)
         var tempToken = provider.CreateAccessToken("server", ((IJWTTokenProvider)provider).TemporaryFamilyId);
@@ -163,6 +167,52 @@ public class WebsocketNotificationAuthTests
 
         await tempAuth.HandleClientMessageAsync(ws2, JsonConvert.SerializeObject(new { Version = 1, Token = tempToken }));
         Assert.That(ws2.ClosedStatus, Is.Null);
+        Assert.That(accessor.AddedCount, Is.EqualTo(2));
+        // A temporary token has no token family to revoke
+        Assert.That(accessor.LastTokenFamily, Is.Null);
+    }
+
+    [Test]
+    public async Task WebsocketTokenIsTiedToTheTokenFamilyItWasIssuedTo()
+    {
+        var provider = CreateTokenProvider();
+        var accessor = new StubWebsocketAccessor();
+
+        // A websocket token issued to a login ties the connection to the token family of that login
+        var familyToken = provider.CreateSingleOperationToken("server", "websocket", null, "family-active");
+        Assert.That(provider.ReadSingleOperationToken(familyToken).TokenFamilyId, Is.EqualTo("family-active"));
+        var activeAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: true, throwWhenMissing: true), new PreAuthTokenConfig(new HashSet<string>()));
+        var ws1 = new FakeWebSocket();
+        await activeAuth.HandleClientMessageAsync(ws1, JsonConvert.SerializeObject(new { Version = 1, Token = familyToken }));
+        Assert.That(ws1.ClosedStatus, Is.Null);
+        Assert.That(accessor.AddedCount, Is.EqualTo(1));
+        Assert.That(accessor.LastTokenFamily, Is.EqualTo(new IJWTTokenProvider.TokenFamilyReference("server", "family-active")));
+
+        // The token is refused once the login it was issued to has been revoked
+        foreach (var throwWhenMissing in new[] { true, false })
+        {
+            var revokedAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: false, throwWhenMissing: throwWhenMissing), new PreAuthTokenConfig(new HashSet<string>()));
+            var wsRevoked = new FakeWebSocket();
+            await revokedAuth.HandleClientMessageAsync(wsRevoked, JsonConvert.SerializeObject(new { Version = 1, Token = familyToken }));
+            Assert.That(wsRevoked.ClosedStatus, Is.EqualTo((WebSocketCloseStatus)4401));
+            Assert.That(accessor.AddedCount, Is.EqualTo(1));
+        }
+
+        // A websocket token that was not issued to a login with a token family is accepted without one
+        var plainToken = provider.CreateSingleOperationToken("web-api", "websocket", null, null);
+        Assert.That(provider.ReadSingleOperationToken(plainToken).TokenFamilyId, Is.Null);
+        var plainAuth = new WebsocketAuthenticator(new JsonSerializerSettings(), accessor, provider, new StubTokenFamilyStore(exists: false, throwWhenMissing: true), new PreAuthTokenConfig(new HashSet<string>()));
+        var ws2 = new FakeWebSocket();
+        await plainAuth.HandleClientMessageAsync(ws2, JsonConvert.SerializeObject(new { Version = 1, Token = plainToken }));
+        Assert.That(ws2.ClosedStatus, Is.Null);
+        Assert.That(accessor.AddedCount, Is.EqualTo(2));
+        Assert.That(accessor.LastTokenFamily, Is.Null);
+
+        // A token for another operation does not open a websocket, with or without a token family
+        var otherToken = provider.CreateSingleOperationToken("server", "bugreport", "1", "family-active");
+        var ws3 = new FakeWebSocket();
+        await activeAuth.HandleClientMessageAsync(ws3, JsonConvert.SerializeObject(new { Version = 1, Token = otherToken }));
+        Assert.That(ws3.ClosedStatus, Is.EqualTo((WebSocketCloseStatus)4401));
         Assert.That(accessor.AddedCount, Is.EqualTo(2));
     }
 

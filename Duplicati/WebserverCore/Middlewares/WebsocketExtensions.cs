@@ -73,7 +73,8 @@ public static class WebsocketExtensions
                 if (context.WebSockets.IsWebSocketRequest)
                 {
                     using var webSocket = await context.WebSockets.AcceptWebSocketAsync();
-                    await context.RequestServices.GetRequiredService<IWebsocketAccessor>().AddConnectionAsync(webSocket, true);
+                    var tokenFamily = context.RequestServices.GetRequiredService<IJWTTokenProvider>().GetTokenFamily(context.User);
+                    await context.RequestServices.GetRequiredService<IWebsocketAccessor>().AddConnectionAsync(webSocket, true, tokenFamily);
                 }
                 else
                 {
