@@ -46,6 +46,16 @@ public class KeepRemoteConnection : IDisposable
     private const int PROTOCOL_VERSION = 2;
 
     /// <summary>
+    /// The status code returned for a command whose envelope is missing a message ID
+    /// </summary>
+    private const int BadRequestStatusCode = 400;
+
+    /// <summary>
+    /// The status code returned for a command whose message ID has already been processed on this connection
+    /// </summary>
+    private const int ConflictStatusCode = 409;
+
+    /// <summary>
     /// The status code returned for a command whose payload is not end-to-end encrypted
     /// </summary>
     private const int UpgradeRequiredStatusCode = 426;
@@ -80,9 +90,15 @@ public class KeepRemoteConnection : IDisposable
     private static readonly TimeSpan CertificateRefreshInterval = TimeSpan.FromDays(7);
 
     /// <summary>
-    /// The client key to use for signing messages
+    /// The per-connection client key used for transport and payload decryption (rotated per <see cref="KeepRemoteConnection"/> instance)
     /// </summary>
-    private static readonly RSA ClientKey = RSA.Create(2048);
+    private readonly ClientKeyHolder _clientKey = new();
+    private int _disposed;
+
+    /// <summary>
+    /// Bounded replay-protection tracker for processed command message IDs on this connection
+    /// </summary>
+    private readonly BoundedMessageIdTracker _processedCommandIds = new(8192);
 
     /// <summary>
     /// The default identity, shared by all agent connections in the process
@@ -395,8 +411,8 @@ public class KeepRemoteConnection : IDisposable
 
     private async Task OnMessageAsync(Websocket.Client.ResponseMessage msg, PeriodicRefresher certificateRefreshHelper, PeriodicRefresher reconnectHelper)
     {
-        // Ignore messages if we are in an error state
-        if (_state == ConnectionState.Error)
+        // Ignore messages if we are in an error state or already disposed
+        if (_state == ConnectionState.Error || Volatile.Read(ref _disposed) != 0)
             return;
 
         _lastMessageReceived = DateTimeOffset.UtcNow;
@@ -464,11 +480,14 @@ public class KeepRemoteConnection : IDisposable
                         { "update-channel", UpdaterManager.CurrentChannel.ToString() }
                     });
 
+                if (!_clientKey.TryUse(key => key.ExportRSAPublicKeyPem(), out var publicKeyPem))
+                    return;
+
                 SendEnvelope(
                     welcomeEnvelope.RespondWith(
                         new AuthMessage(
                             _token,
-                            ClientKey.ExportRSAPublicKeyPem(),
+                            publicKeyPem,
                             UpdaterManager.SelfVersion?.Version ?? "0.0.0.0",
                             PROTOCOL_VERSION,
                             metadata
@@ -485,7 +504,8 @@ public class KeepRemoteConnection : IDisposable
                 throw new ProtocolViolationException("No valid server certificate");
             }
 
-            var envelope = TransportHelper.ParseFromEncryptedMessage(msg.Text, ClientKey);
+            if (!_clientKey.TryUse(key => TransportHelper.ParseFromEncryptedMessage(msg.Text, key), out var envelope))
+                return;
             if (_state == ConnectionState.WelcomeReceived)
             {
                 if (envelope.GetMessageType() != MessageType.Auth)
@@ -538,6 +558,9 @@ public class KeepRemoteConnection : IDisposable
         }
         catch (Exception ex)
         {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+
             SetState(ConnectionState.Error);
             SafeLog.Write(LogMessageType.Error, LogTag, "WebsocketMessage", ex, "Failed to process message");
 
@@ -549,32 +572,91 @@ public class KeepRemoteConnection : IDisposable
 
     /// <summary>
     /// Unwraps an end-to-end encrypted command and hands it to the command handler, with the response
-    /// encrypted to the portal's reply key. A command that is not encrypted is refused with an error response
-    /// the portal can read, so an outdated portal shows the reason instead of timing out.
+    /// encrypted to the portal's reply key. Commands that are missing a message ID, not encrypted, or
+    /// replayed are refused with an error response the portal can read instead of timing out.
     /// </summary>
     /// <param name="envelope">The command envelope</param>
-    private async Task HandleCommandAsync(EnvelopedMessage envelope)
+    private Task HandleCommandAsync(EnvelopedMessage envelope)
+        => HandleCommandAsync(envelope, _clientKey, _processedCommandIds, e => SendEnvelope(e), _onMessage);
+
+    /// <summary>
+    /// Sends a plain-text error response envelope for a refused command so the portal reports a reason instead of timing out.
+    /// </summary>
+    /// <param name="sendEnvelope">Callback used to send the response envelope</param>
+    /// <param name="envelope">The refused command envelope to respond to</param>
+    /// <param name="statusCode">The HTTP-style status code for the error response</param>
+    /// <param name="message">The plain-text error reason</param>
+    private static void SendCommandErrorResponse(
+        Func<EnvelopedMessage, bool> sendEnvelope,
+        EnvelopedMessage envelope,
+        int statusCode,
+        string message)
+        => sendEnvelope(envelope.RespondWith(new CommandResponseMessage(
+            statusCode,
+            Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(message)),
+            new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } })));
+
+    /// <summary>
+    /// Decrypts, replay-checks, and dispatches a command envelope using the provided key holder, replay tracker, and callbacks.
+    /// </summary>
+    /// <param name="envelope">The command envelope</param>
+    /// <param name="clientKey">The per-connection client key holder</param>
+    /// <param name="processedCommandIds">The bounded replay tracker for processed command IDs</param>
+    /// <param name="sendEnvelope">Callback used to send response envelopes</param>
+    /// <param name="onMessage">Callback invoked for accepted commands</param>
+    internal static async Task HandleCommandAsync(
+        EnvelopedMessage envelope,
+        ClientKeyHolder clientKey,
+        BoundedMessageIdTracker processedCommandIds,
+        Func<EnvelopedMessage, bool> sendEnvelope,
+        Func<CommandMessage, Task> onMessage)
     {
+        if (string.IsNullOrWhiteSpace(envelope.MessageId))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandMissingMessageId", null, "Refusing command without message ID from {0}", envelope.From);
+            SendCommandErrorResponse(sendEnvelope, envelope, BadRequestStatusCode, "Command message ID is required.");
+            return;
+        }
+
         CommandRequestMessage request;
         Jwk replyKey;
         try
         {
-            request = CommandPayloadEncryption.DecryptRequest(envelope.Payload, ClientKey, envelope.MessageId, out replyKey);
+            if (!clientKey.TryUse(key =>
+            {
+                var req = CommandPayloadEncryption.DecryptRequest(envelope.Payload, key, envelope.MessageId, out var rk);
+                return (req, rk);
+            }, out var decrypted))
+                return;
+
+            (request, replyKey) = decrypted;
         }
         catch (CommandPayloadException ex)
         {
             // The payload is not logged, it may be plain text with data that should not be logged
             SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandRefused", null, "Refusing command {0} from {1}: {2}", envelope.MessageId, envelope.From, ex.Message);
-            SendEnvelope(envelope.RespondWith(new CommandResponseMessage(
-                UpgradeRequiredStatusCode,
-                Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"This client requires end-to-end encrypted commands (protocol version {PROTOCOL_VERSION}): {ex.Message}")),
-                new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } })));
+            SendCommandErrorResponse(sendEnvelope, envelope, UpgradeRequiredStatusCode, $"This client requires end-to-end encrypted commands (protocol version {PROTOCOL_VERSION}): {ex.Message}");
             return;
         }
 
-        await _onMessage(new CommandMessage(
+        if (!processedCommandIds.TryAdd(envelope.MessageId))
+        {
+            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketCommandReplayed", null, "Refusing replayed command {0} from {1}", envelope.MessageId, envelope.From);
+            // The request was decrypted, so the refusal is encrypted to the reply key like any other response;
+            // a portal only accepts an encrypted response to an encrypted request
+            sendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(
+                envelope.MessageId,
+                new CommandResponseMessage(
+                    ConflictStatusCode,
+                    Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"Duplicate command message ID: {envelope.MessageId}")),
+                    new Dictionary<string, string> { { "Content-Type", "text/plain; charset=utf-8" } }),
+                replyKey)));
+            return;
+        }
+
+        await onMessage(new CommandMessage(
             request,
-            response => SendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, response, replyKey)))
+            response => sendEnvelope(envelope.RespondWith(CommandPayloadEncryption.EncryptResponse(envelope.MessageId, response, replyKey)))
         ));
     }
 
@@ -834,9 +916,154 @@ public class KeepRemoteConnection : IDisposable
     /// </inheritdoc>
     public void Dispose()
     {
-        _cancellationTokenSource.Cancel();
-        _client.Dispose();
-        _cancellationTokenSource.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        DisposeResources(_cancellationTokenSource, _client, _clientKey);
+    }
+
+    /// <summary>
+    /// Releases the connection resources, guaranteeing the per-connection key holder is disposed even if
+    /// cancellation callbacks or closing the websocket throw.
+    /// </summary>
+    /// <param name="cancellationTokenSource">The connection cancellation token source</param>
+    /// <param name="client">The underlying websocket client</param>
+    /// <param name="clientKey">The per-connection client key holder</param>
+    internal static void DisposeResources(CancellationTokenSource cancellationTokenSource, IDisposable client, ClientKeyHolder clientKey)
+    {
+        try
+        {
+            cancellationTokenSource.Cancel();
+        }
+        finally
+        {
+            try
+            {
+                client.Dispose();
+            }
+            finally
+            {
+                try
+                {
+                    cancellationTokenSource.Dispose();
+                }
+                finally
+                {
+                    clientKey.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Synchronizes access to and idempotent disposal of the per-connection <see cref="RSA"/> key so concurrent
+    /// message handlers run in parallel and <see cref="Dispose"/> defers disposing the key until all in-flight operations finish.
+    /// </summary>
+    internal sealed class ClientKeyHolder : IDisposable
+    {
+        private const long DisposedBit = 1L << 62;
+        private readonly RSA _key = CreateInitializedKey();
+        private long _state;
+
+        private static RSA CreateInitializedKey()
+        {
+            var key = RSA.Create(2048);
+            try
+            {
+                // Materialize the RSA keypair upfront so concurrent first-time TryUse calls do not race on lazy keygen.
+                _ = key.ExportParameters(false);
+                return key;
+            }
+            catch
+            {
+                key.Dispose();
+                throw;
+            }
+        }
+
+        public bool TryUse<T>(Func<RSA, T> operation, out T result)
+        {
+            var state = Volatile.Read(ref _state);
+            while (true)
+            {
+                if ((state & DisposedBit) != 0)
+                {
+                    result = default!;
+                    return false;
+                }
+
+                var observed = Interlocked.CompareExchange(ref _state, state + 1, state);
+                if (observed == state)
+                    break;
+                state = observed;
+            }
+
+            try
+            {
+                result = operation(_key);
+                return true;
+            }
+            finally
+            {
+                if (Interlocked.Decrement(ref _state) == DisposedBit)
+                    _key.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            var state = Volatile.Read(ref _state);
+            while (true)
+            {
+                if ((state & DisposedBit) != 0)
+                    return;
+
+                var observed = Interlocked.CompareExchange(ref _state, state | DisposedBit, state);
+                if (observed == state)
+                {
+                    if (state == 0)
+                        _key.Dispose();
+                    return;
+                }
+
+                state = observed;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Thread-safe bounded FIFO set of seen message IDs to reject replayed commands without unbounded memory growth
+    /// </summary>
+    internal sealed class BoundedMessageIdTracker
+    {
+        private readonly int _maxEntries;
+        private readonly object _lock = new();
+        private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
+        private readonly Queue<string> _order = new();
+
+        public BoundedMessageIdTracker(int maxEntries)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(maxEntries, 0);
+            _maxEntries = maxEntries;
+        }
+
+        public bool TryAdd(string? messageId)
+        {
+            if (string.IsNullOrWhiteSpace(messageId))
+                return false;
+
+            lock (_lock)
+            {
+                if (!_seen.Add(messageId))
+                    return false;
+
+                _order.Enqueue(messageId);
+                while (_order.Count > _maxEntries)
+                    _seen.Remove(_order.Dequeue());
+
+                return true;
+            }
+        }
     }
 
     /// <summary>

@@ -71,34 +71,16 @@ internal static class TransportHelper
     }
 
     /// <summary>
-    /// Parses a signed message using the provided public key
-    /// </summary>
-    /// <param name="message">The signed message to parse</param>
-    /// <param name="publicKey">The public key to verify with</param>
-    /// <returns>The parsed message</returns>
-    public static EnvelopedMessage ParseFromSignedMessage(string message, RSA publicKey)
-        => ParsedFromEncodedMessage(message, publicKey, false);
-
-    /// <summary>
     /// Parses an encrypted message using the provided key
     /// </summary>
     /// <param name="message">The encrypted message to parse</param>
     /// <param name="privateKey">The private key to decrypt with</param>
     /// <returns>The parsed message</returns>
     public static EnvelopedMessage ParseFromEncryptedMessage(string message, RSA privateKey)
-        => ParsedFromEncodedMessage(message, privateKey, true);
-
-    /// <summary>
-    /// Parses an encrypted message using the provided key
-    /// </summary>
-    /// <param name="message">The encrypted message to parse</param>
-    /// <param name="key">The key to decrypt or verify with</param>
-    /// <returns>The parsed message</returns>
-    private static EnvelopedMessage ParsedFromEncodedMessage(string message, RSA key, bool isPrivateKey)
     {
         try
         {
-            return EnvelopedMessage.ForceParse(JWT.Decode(message, new Jwk(key, isPrivateKey)));
+            return EnvelopedMessage.ForceParse(JWT.Decode(message, new Jwk(privateKey, true), JweAlgorithm.RSA_OAEP_256, JweEncryption.A256CBC_HS512));
         }
         catch (Exception ex)
         {

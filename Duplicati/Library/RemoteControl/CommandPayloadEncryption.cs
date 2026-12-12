@@ -125,6 +125,9 @@ public static class CommandPayloadEncryption
     /// <exception cref="CommandPayloadException">The payload is not encrypted, cannot be decrypted, is malformed, or is bound to another message</exception>
     public static CommandRequestMessage DecryptRequest(string? payload, RSA privateKey, string expectedMessageId, out Jwk replyKey)
     {
+        if (string.IsNullOrWhiteSpace(expectedMessageId))
+            throw new CommandPayloadException("The command message id is missing");
+
         if (!TryParseWrapper(payload, out var wrapper))
             throw new CommandPayloadException("The command payload is not end-to-end encrypted");
 
@@ -187,6 +190,9 @@ public static class CommandPayloadEncryption
     /// <exception cref="CommandPayloadException">The payload is not encrypted, cannot be decrypted, is malformed, or is bound to another message</exception>
     public static CommandResponseMessage DecryptResponse(string? payload, RSA replyPrivateKey, string expectedMessageId)
     {
+        if (string.IsNullOrWhiteSpace(expectedMessageId))
+            throw new CommandPayloadException("The command message id is missing");
+
         if (!TryParseWrapper(payload, out var wrapper))
             throw new CommandPayloadException("The command payload is not end-to-end encrypted");
 
