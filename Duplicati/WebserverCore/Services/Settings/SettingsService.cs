@@ -94,11 +94,43 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
         foreach (var key in GUARDED_OUTPUT)
             dict.Remove(key);
 
+        // The global options that hold a secret are not returned to the client
+        foreach (var key in dict.Keys.Where(IsGlobalOption).ToList())
+            dict[key] = Connection.MaskPasswordOption(key, dict[key])!;
+
         // Replace boolean mapped values, emit even if they are guarded
         foreach (var kvp in booleanMap)
             dict[kvp.Key] = kvp.Value;
 
         return dict;
+    }
+
+    /// <summary>
+    /// Checks if a setting is a global option, which is applied to every backup
+    /// </summary>
+    /// <param name="key">The name of the setting</param>
+    /// <returns><c>true</c> if the setting is a global option; otherwise <c>false</c></returns>
+    private static bool IsGlobalOption(string key)
+        => key.StartsWith("--", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Checks if a value sent for a global option is the placeholder that was returned in
+    /// place of the stored secret, which means that the client did not change the option.
+    /// A placeholder for an option that is not stored cannot be restored, so it is rejected.
+    /// </summary>
+    /// <param name="key">The name of the global option</param>
+    /// <param name="value">The value sent by the client</param>
+    /// <param name="isStored">Whether the option has a stored value</param>
+    /// <returns><c>true</c> if the stored value is to be kept; otherwise <c>false</c></returns>
+    private static bool KeepsStoredSecret(string key, string? value, bool isStored)
+    {
+        if (!Connection.IsPasswordPlaceholder(value))
+            return false;
+
+        if (!isStored)
+            throw new BadRequestException($"The stored value for {key} was not found, please enter it again");
+
+        return true;
     }
 
     /// <summary>
@@ -146,6 +178,8 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
             foreach (var g in globalsettings)
                 if (g.Value == null)
                     existing.Remove(g.Key);
+                else if (KeepsStoredSecret(g.Key, g.Value.ToString(), existing.ContainsKey(g.Key)))
+                    continue;
                 else
                 {
                     if (existing.ContainsKey(g.Key))
@@ -170,8 +204,8 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
         if (GUARDED_OUTPUT.Any(x => string.Equals(x, key, StringComparison.OrdinalIgnoreCase)))
             throw new NotFoundException("Key not found");
 
-        if (key.StartsWith("--", StringComparison.Ordinal))
-            return connection.Settings.FirstOrDefault(x => string.Equals(key, x.Name, StringComparison.OrdinalIgnoreCase))?.Value;
+        if (IsGlobalOption(key))
+            return Connection.MaskPasswordOption(key, connection.Settings.FirstOrDefault(x => string.Equals(key, x.Name, StringComparison.OrdinalIgnoreCase))?.Value);
 
         return connection.GetSettings(Connection.SERVER_SETTINGS_ID).FirstOrDefault(x => string.Equals(key, x.Name, StringComparison.OrdinalIgnoreCase))?.Value;
     }
@@ -198,6 +232,9 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
             var settings = connection.Settings.ToList();
 
             var prop = settings.FirstOrDefault(x => string.Equals(key, x.Name, StringComparison.OrdinalIgnoreCase));
+            if (KeepsStoredSecret(key, value, prop != null))
+                return;
+
             if (prop == null)
                 settings.Add(prop = new Server.Database.Setting() { Name = key, Value = value });
             else
