@@ -47,7 +47,7 @@ public static class SQLiteRC4Decrypter
     /// </summary>
     /// <param name="commandlineOptions">The commandline options</param>
     /// <returns>The password to use for decryption</returns>
-    public static string? GetEncryptionPassword(Dictionary<string, string> commandlineOptions)
+    public static string? GetEncryptionPassword(Dictionary<string, string?> commandlineOptions)
     {
         var dbPassword = Environment.GetEnvironmentVariable("DUPLICATI_DB_KEY");
         if (string.IsNullOrEmpty(dbPassword))

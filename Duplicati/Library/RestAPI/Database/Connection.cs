@@ -94,9 +94,9 @@ namespace Duplicati.Server.Database
 
         public static IReadOnlySet<string> PasswordFieldNames => _encryptedFields;
 
-        private Action m_startOrStopUsageReporter;
+        private Action? m_startOrStopUsageReporter;
 
-        public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action startOrStopUsageReporter)
+        public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action? startOrStopUsageReporter)
         {
             m_dataFolder = dataFolder;
             m_encryptSensitiveFields = !disableFieldEncryption;
@@ -230,7 +230,7 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void SetPreloadSettingsIfChanged(Dictionary<string, string> newsettings)
+        public void SetPreloadSettingsIfChanged(Dictionary<string, string?> newsettings)
         {
             if (newsettings == null || newsettings.Count == 0)
                 return;

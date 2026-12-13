@@ -319,7 +319,7 @@ public static class HttpsCommand
         if (!File.Exists(databasePath) && !autoCreateDatabase)
             throw new UserInformationException($"Database not found: {databasePath}", "DatabaseNotFound");
 
-        var opts = new Dictionary<string, string>();
+        var opts = new Dictionary<string, string?>();
 
         // Add settings encryption key if provided
         if (!string.IsNullOrWhiteSpace(settingsEncryptionKey))

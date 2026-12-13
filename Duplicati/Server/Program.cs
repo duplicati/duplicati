@@ -160,24 +160,24 @@ namespace Duplicati.Server
         /// <summary>
         /// The single instance
         /// </summary>
-        public static SingleInstance ApplicationInstance = null;
+        public static SingleInstance? ApplicationInstance = null;
 
         /// <summary>
         /// The controller interface for pause/resume and throttle options
         /// </summary>
-        public static LiveControls LiveControl { get => DuplicatiWebserver.Provider.GetRequiredService<LiveControls>(); }
+        public static LiveControls LiveControl { get => (DuplicatiWebserver ?? throw new InvalidOperationException("The server is not started")).Provider.GetRequiredService<LiveControls>(); }
 
         /// <summary>
         /// Duplicati webserver instance
         /// </summary>
-        public static DuplicatiWebserver DuplicatiWebserver { get; set; }
+        public static DuplicatiWebserver? DuplicatiWebserver { get; set; }
 
         /// <summary>
         /// Callback to shutdown the modern webserver
         /// </summary>
         private static void ShutdownModernWebserver()
         {
-            DuplicatiWebserver.StopAsync().Await();
+            DuplicatiWebserver?.StopAsync().Await();
         }
 
         /// <summary>
@@ -188,12 +188,12 @@ namespace Duplicati.Server
         /// <summary>
         /// Timer for purging temp files and log data
         /// </summary>
-        private static System.Threading.Timer PurgeTempFilesTimer = null;
+        private static System.Threading.Timer? PurgeTempFilesTimer = null;
 
         /// <summary>
         /// Timer for checking certificate renewal
         /// </summary>
-        private static System.Threading.Timer CertificateRenewalTimer = null;
+        private static System.Threading.Timer? CertificateRenewalTimer = null;
 
         /// <summary>
         /// The main entry point for the application.
@@ -209,14 +209,14 @@ namespace Duplicati.Server
         /// <param name="applicationSettings"> The application settings</param>
         /// <param name="_args"> The command line arguments</param>
         [STAThread]
-        public static int Main(IApplicationSettings applicationSettings, string[] _args)
+        public static int Main(IApplicationSettings? applicationSettings, string[] _args)
             => Main(applicationSettings, _args, CancellationToken.None);
 
         /// <summary>
         /// Runs the server until the host requests shutdown.
         /// </summary>
         [STAThread]
-        public static int Main(IApplicationSettings applicationSettings, string[] _args, CancellationToken cancellationToken)
+        public static int Main(IApplicationSettings? applicationSettings, string[] _args, CancellationToken cancellationToken)
         {
             // Reset the started event and clear any stale webserver reference so that
             // waiters (e.g. the agent's remote-control callbacks) do not observe a
@@ -247,9 +247,9 @@ namespace Duplicati.Server
                 return ShowHelp(writeToConsoleOnException);
             }
 
-            if (commandlineOptions.ContainsKey("tempdir") && !string.IsNullOrEmpty(commandlineOptions["tempdir"]))
+            if (commandlineOptions.TryGetValue("tempdir", out var tempdir) && !string.IsNullOrEmpty(tempdir))
             {
-                SystemContextSettings.DefaultTempPath = commandlineOptions["tempdir"];
+                SystemContextSettings.DefaultTempPath = tempdir;
             }
 
             ApplyForcedLocale(commandlineOptions, logMessageToConsole);
@@ -262,9 +262,8 @@ namespace Duplicati.Server
             var parameterFileOption = PARAMETERS_FILE_OPTION_EXTRAS.Prepend(PARAMETERS_FILE_OPTION)
                 .FirstOrDefault(x => commandlineOptions.ContainsKey(x));
 
-            if (parameterFileOption != null && !string.IsNullOrEmpty(commandlineOptions[parameterFileOption]))
+            if (parameterFileOption != null && commandlineOptions.TryGetValue(parameterFileOption, out var filename) && !string.IsNullOrEmpty(filename))
             {
-                string filename = commandlineOptions[parameterFileOption];
                 commandlineOptions.Remove(parameterFileOption);
                 ReadOptionsFromFile(filename, ref filter, args, commandlineOptions);
             }
@@ -276,21 +275,21 @@ namespace Duplicati.Server
             CommandLineArgumentValidator.ValidateArguments(SupportedCommands, commandlineOptions, KnownDuplicateOptions, ValidationIgnoredOptions);
 
             // Unload any modules that are not allowed
-            Library.DynamicLoader.BackendLoader.OnlyAllowBackends(commandlineOptions.GetValueOrDefault(ALLOWED_BACKEND_MODULES));
-            Library.DynamicLoader.EncryptionLoader.OnlyAllowModules(commandlineOptions.GetValueOrDefault(ALLOWED_ENCRYPTION_MODULES));
-            Library.DynamicLoader.CompressionLoader.OnlyAllowModules(commandlineOptions.GetValueOrDefault(ALLOWED_COMPRESSION_MODULES));
+            Library.DynamicLoader.BackendLoader.OnlyAllowBackends(commandlineOptions.GetValueOrDefault(ALLOWED_BACKEND_MODULES) ?? "");
+            Library.DynamicLoader.EncryptionLoader.OnlyAllowModules(commandlineOptions.GetValueOrDefault(ALLOWED_ENCRYPTION_MODULES) ?? "");
+            Library.DynamicLoader.CompressionLoader.OnlyAllowModules(commandlineOptions.GetValueOrDefault(ALLOWED_COMPRESSION_MODULES) ?? "");
 
 
             var crashed = false;
             var terminated = false;
             // Set when the webserver stops with an exception after it was started
             var webserverFailed = false;
-            IQueueRunnerService queueRunner = null;
-            UpdatePollThread updatePollThread = null;
-            EventPollNotify eventPollNotify = null;
-            ISchedulerService scheduler = null;
-            IChangeTrackingService changeTracking = null;
-            Action<Exception> updaterErrorHandler = null;
+            IQueueRunnerService? queueRunner = null;
+            UpdatePollThread? updatePollThread = null;
+            EventPollNotify? eventPollNotify = null;
+            ISchedulerService? scheduler = null;
+            IChangeTrackingService? changeTracking = null;
+            Action<Exception>? updaterErrorHandler = null;
             try
             {
                 // Every HTTP connection of the server, and of the controller processes it starts, uses this proxy
@@ -528,7 +527,7 @@ namespace Duplicati.Server
         /// <param name="logWriteHandler">The log write handler</param>
         /// <param name="applicationSettings">The application settings</param>
         /// <returns></returns>
-        private static async Task<DuplicatiWebserver> StartWebServerAsync(IReadOnlyDictionary<string, string> options, Connection connection, ILogWriteHandler logWriteHandler, IApplicationSettings applicationSettings)
+        private static async Task<DuplicatiWebserver> StartWebServerAsync(IReadOnlyDictionary<string, string?> options, Connection connection, ILogWriteHandler logWriteHandler, IApplicationSettings applicationSettings)
         {
             var server = await WebServerLoader.TryRunServerAsync(options, connection, async parsedOptions =>
             {
@@ -567,7 +566,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="commandlineOptions">The commandline options</param>
         /// <param name="logMessageToConsole">The method used to report problems before logging is configured</param>
-        public static void ApplyForcedLocale(Dictionary<string, string> commandlineOptions, Action<string> logMessageToConsole)
+        public static void ApplyForcedLocale(Dictionary<string, string?> commandlineOptions, Action<string> logMessageToConsole)
         {
             if (!commandlineOptions.TryGetValue(FORCE_LOCALE_OPTION, out var localestring))
                 return;
@@ -585,7 +584,7 @@ namespace Duplicati.Server
             }
             catch (Exception ex)
             {
-                logMessageToConsole(Strings.Program.FailedForceLocaleError(FORCE_LOCALE_OPTION, localestring, ex.Message));
+                logMessageToConsole(Strings.Program.FailedForceLocaleError(FORCE_LOCALE_OPTION, localestring ?? "", ex.Message));
             }
         }
 
@@ -595,7 +594,7 @@ namespace Duplicati.Server
         /// <param name="options">The commandline options</param>
         /// <param name="applicationSettings">The application settings, for the data folder</param>
         /// <returns>The settings</returns>
-        private static ChangeTrackingSettings ParseChangeTrackingSettings(IReadOnlyDictionary<string, string> options, IApplicationSettings applicationSettings)
+        private static ChangeTrackingSettings ParseChangeTrackingSettings(IReadOnlyDictionary<string, string?> options, IApplicationSettings applicationSettings)
             => new ChangeTrackingSettings(
                 !Library.Utility.Utility.ParseBoolOption(options, DISABLE_FILE_WATCHER_OPTION),
                 System.IO.Path.Combine(applicationSettings.DataFolder, ChangeTrackingSettings.DATABASE_FILENAME),
@@ -610,7 +609,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The connection to use</param>
         /// <param name="commandlineOptions">The commandline options</param>
-        private static void SetPurgeTempFilesTimer(Connection connection, Dictionary<string, string> commandlineOptions)
+        private static void SetPurgeTempFilesTimer(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             var lastPurge = new DateTime(0);
 
@@ -638,7 +637,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The connection to use</param>
         /// <param name="commandlineOptions">The commandline options</param>
-        internal static void PurgeTempFiles(Connection connection, Dictionary<string, string> commandlineOptions)
+        internal static void PurgeTempFiles(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             try
             {
@@ -663,7 +662,7 @@ namespace Duplicati.Server
                     connection.LogError(null, $"Failed to delete temp file: {path}", ex);
                 });
 
-                if (!commandlineOptions.TryGetValue("log-retention", out string pts))
+                if (!commandlineOptions.TryGetValue("log-retention", out var pts))
                 {
                     pts = DEFAULT_LOG_RETENTION;
                 }
@@ -794,7 +793,7 @@ namespace Duplicati.Server
         /// <param name="connection">The connection to use</param>
         /// <param name="commandlineOptions">The commandline options</param>
         /// <returns>The exit code, or null if no exit is required</returns>
-        private static int? AdjustApplicationSettings(Connection connection, Dictionary<string, string> commandlineOptions)
+        private static int? AdjustApplicationSettings(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             // This clears the JWT config, and a new will be generated, invalidating all existing tokens
             if (Library.Utility.Utility.ParseBoolOption(commandlineOptions, WebServerLoader.OPTION_WEBSERVICE_RESET_JWT_CONFIG))
@@ -830,7 +829,8 @@ namespace Duplicati.Server
 
             if (commandlineOptions.ContainsKey(WebServerLoader.OPTION_WEBSERVICE_PASSWORD))
             {
-                var password = commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_PASSWORD];
+                // Without a value, the password does not match and cannot be set, as with an empty one
+                var password = commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_PASSWORD] ?? "";
                 // Only invalidate tokens if the password differs, so passing the same password on every start keeps sessions alive
                 var passwordChanged = !connection.ApplicationSettings.VerifyWebserverPassword(password);
                 connection.ApplicationSettings.SetWebserverPassword(password);
@@ -859,13 +859,13 @@ namespace Duplicati.Server
             else if (commandlineOptions.ContainsKey(WebServerLoader.OPTION_WEBSERVICE_ALLOWEDHOSTNAMES_ALT))
                 connection.ApplicationSettings.SetAllowedHostnames(commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_ALLOWEDHOSTNAMES_ALT]);
 
-            if (commandlineOptions.ContainsKey(WebServerLoader.OPTION_WEBSERVICE_TIMEZONE) && !string.IsNullOrEmpty(commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_TIMEZONE]))
+            if (commandlineOptions.TryGetValue(WebServerLoader.OPTION_WEBSERVICE_TIMEZONE, out var timezoneName) && !string.IsNullOrEmpty(timezoneName))
             {
                 // FindTimeZone reports an unknown timezone by returning null, not by
                 // throwing; assigning the null would silently clear the stored setting
-                var timezone = TimeZoneHelper.FindTimeZone(commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_TIMEZONE]);
+                var timezone = TimeZoneHelper.FindTimeZone(timezoneName);
                 if (timezone == null)
-                    throw new UserInformationException(Strings.Program.InvalidTimezone(commandlineOptions[WebServerLoader.OPTION_WEBSERVICE_TIMEZONE]), "InvalidTimeZone");
+                    throw new UserInformationException(Strings.Program.InvalidTimezone(timezoneName), "InvalidTimeZone");
                 connection.ApplicationSettings.Timezone = timezone;
             }
 
@@ -877,7 +877,7 @@ namespace Duplicati.Server
                 }
                 catch (Exception ex) when (ex is FormatException || ex is OverflowException)
                 {
-                    throw new UserInformationException(Strings.Program.InvalidPauseSchedule(pauseSchedule, ex.Message), "InvalidPauseSchedule");
+                    throw new UserInformationException(Strings.Program.InvalidPauseSchedule(pauseSchedule ?? "", ex.Message), "InvalidPauseSchedule");
                 }
                 connection.ApplicationSettings.PauseSchedule = string.IsNullOrWhiteSpace(pauseSchedule) ? null : pauseSchedule;
             }
@@ -910,7 +910,7 @@ namespace Duplicati.Server
         /// <param name="connection">The connection</param>
         /// <param name="applicationSettings">The application settings</param>
         /// <param name="commandlineOptions">The commandline options</param>
-        private static void EmitWarningsForConfigurationIssues(Connection connection, IApplicationSettings applicationSettings, Dictionary<string, string> commandlineOptions)
+        private static void EmitWarningsForConfigurationIssues(Connection connection, IApplicationSettings applicationSettings, Dictionary<string, string?> commandlineOptions)
         {
             // First, remove any pending notifications, if the issue is resolved
             if (connection.IsEncryptingFields)
@@ -1222,7 +1222,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The database connection</param>
         /// <param name="commandlineOptions">The commandline options</param>
-        private static void CheckTempDirFreeSpace(Connection connection, Dictionary<string, string> commandlineOptions)
+        private static void CheckTempDirFreeSpace(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             const string TEMPDIR_WARNING_ACTION = "config:issue:tempdir-low-space";
 
@@ -1279,7 +1279,7 @@ namespace Duplicati.Server
         /// <param name="connection">The database connection</param>
         /// <param name="commandlineOptions">The commandline options</param>
         /// <returns>The maximum volume size in bytes</returns>
-        private static long GetMaxVolumeSize(Connection connection, Dictionary<string, string> commandlineOptions)
+        private static long GetMaxVolumeSize(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             const string DEFAULT_VOLUME_SIZE = "50mb";
             long maxVolumeSize = 0;
@@ -1319,7 +1319,7 @@ namespace Duplicati.Server
                 try
                 {
                     // Get settings for this backup
-                    var backupId = long.Parse(backup.ID);
+                    var backupId = long.Parse(backup.ID!); // A stored backup has an ID
                     var settings = connection.GetSettings(backupId);
 
                     // Look for dblock-size setting
@@ -1381,7 +1381,7 @@ namespace Duplicati.Server
         /// Applies environment variables by converting them to commandline options
         /// </summary>
         /// <param name="commandlineOptions">The commandline options</param>
-        private static void ApplyEnvironmentVariables(Dictionary<string, string> commandlineOptions)
+        private static void ApplyEnvironmentVariables(Dictionary<string, string?> commandlineOptions)
         {
             foreach (var key in SupportedCommands.SelectMany(x => (x.Aliases ?? []).Prepend(x.Name)).Distinct())
             {
@@ -1407,7 +1407,7 @@ namespace Duplicati.Server
         /// <param name="commandlineOptions">The commandline options</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>A task that represents the asynchronous operation</returns>
-        private static async Task ApplySecretProviderAsync(IApplicationSettings applicationSettings, Dictionary<string, string> commandlineOptions, CancellationToken cancellationToken)
+        private static async Task ApplySecretProviderAsync(IApplicationSettings applicationSettings, Dictionary<string, string?> commandlineOptions, CancellationToken cancellationToken)
             => applicationSettings.SecretProvider = await SecretProviderHelper.ApplySecretProviderAsync([], [], commandlineOptions, applicationSettings.SecretProvider, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
@@ -1435,7 +1435,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="commandlineOptions">The commandline options</param>
         /// <returns>The destination and its log level, or null if syslog is not used or cannot be set up</returns>
-        internal static (SyslogLogDestination Destination, LogMessageType Level)? CreateSyslogDestination(Dictionary<string, string> commandlineOptions)
+        internal static (SyslogLogDestination Destination, LogMessageType Level)? CreateSyslogDestination(Dictionary<string, string?> commandlineOptions)
         {
             if (!commandlineOptions.TryGetValue(SYSLOG_OPTION, out var target) || string.IsNullOrWhiteSpace(target))
                 return null;
@@ -1455,28 +1455,29 @@ namespace Duplicati.Server
             }
         }
 
-        private static IDisposable ConfigureLogging(ILogWriteHandler logWriteHandler, Dictionary<string, string> commandlineOptions)
+        private static IDisposable ConfigureLogging(ILogWriteHandler logWriteHandler, Dictionary<string, string?> commandlineOptions)
         {
             IDisposable logScope;
             //Log various information in the logfile
             if (DEBUG_MODE && !commandlineOptions.ContainsKey(LOG_FILE_OPTION))
             {
-                var prefix = System.Reflection.Assembly.GetEntryAssembly().GetName().Name.StartsWith("Duplicati.Server") ? "server" : "trayicon";
-                commandlineOptions[LOG_FILE_OPTION] = System.IO.Path.Combine(StartupPath, $"Duplicati-{prefix}.debug.log");
+                var prefix = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name?.StartsWith("Duplicati.Server") == true ? "server" : "trayicon";
+                var debuglog = System.IO.Path.Combine(StartupPath, $"Duplicati-{prefix}.debug.log");
+                commandlineOptions[LOG_FILE_OPTION] = debuglog;
                 commandlineOptions[LOG_LEVEL_OPTION] = Duplicati.Library.Logging.LogMessageType.Profiling.ToString();
-                if (System.IO.File.Exists(commandlineOptions[LOG_FILE_OPTION]))
-                    System.IO.File.Delete(commandlineOptions[LOG_FILE_OPTION]);
+                if (System.IO.File.Exists(debuglog))
+                    System.IO.File.Delete(debuglog);
             }
 
             logScope = Log.StartScope(logWriteHandler, null);
 
-            if (commandlineOptions.ContainsKey(LOG_FILE_OPTION))
+            if (commandlineOptions.TryGetValue(LOG_FILE_OPTION, out var logfile) && logfile != null)
             {
                 var loglevel = Library.Logging.LogMessageType.Warning;
                 if (commandlineOptions.ContainsKey(LOG_LEVEL_OPTION))
                     Enum.TryParse(commandlineOptions[LOG_LEVEL_OPTION], true, out loglevel);
 
-                logWriteHandler.SetServerFile(commandlineOptions[LOG_FILE_OPTION], loglevel);
+                logWriteHandler.SetServerFile(logfile, loglevel);
             }
 
             if (Library.Utility.Utility.ParseBoolOption(commandlineOptions, LOG_CONSOLE_OPTION))
@@ -1556,7 +1557,7 @@ namespace Duplicati.Server
         /// <param name="silentConsole">Whether to suppress console output</param>
         /// <param name="changeDbEncryption">Whether to change the database encryption state if the arguments require it</param>
         /// <returns>The database connection</returns>
-        public static Connection GetDatabaseConnection(IApplicationSettings applicationSettings, Dictionary<string, string> commandlineOptions, bool silentConsole, bool changeDbEncryption)
+        public static Connection GetDatabaseConnection(IApplicationSettings applicationSettings, Dictionary<string, string?> commandlineOptions, bool silentConsole, bool changeDbEncryption)
         {
             // Emit a warning if the database is stored in the Windows folder
             if (Util.IsPathUnderWindowsFolder(applicationSettings.DataFolder))
@@ -1564,7 +1565,7 @@ namespace Duplicati.Server
 
             CrashlogHelper.DefaultLogDir = applicationSettings.DataFolder;
 
-            var sqliteVersion = new Version(Duplicati.Library.SQLiteHelper.SQLiteLoader.SQLiteVersion);
+            var sqliteVersion = new Version(Duplicati.Library.SQLiteHelper.SQLiteLoader.SQLiteVersion ?? throw new Exception("The SQLite version is not known"));
             if (sqliteVersion < new Version(3, 6, 3))
             {
                 //The official Mono SQLite provider is also broken with less than 3.6.3
@@ -1588,7 +1589,8 @@ namespace Duplicati.Server
                 // This creates and locks down a missing folder, and verifies (rejecting an
                 // insecure, non-canonical folder unless the user has opted out) an existing one,
                 // guarding against the database being written into an unprotected directory.
-                DataFolderManager.PrepareSecureDataFolder(System.IO.Path.GetDirectoryName(databasePath), createIfMissing: true);
+                // The database path is combined from the data folder, so it has a folder
+                DataFolderManager.PrepareSecureDataFolder(System.IO.Path.GetDirectoryName(databasePath)!, createIfMissing: true);
 
                 // Attempt to open the database, removing any encryption present
                 Library.SQLiteHelper.SQLiteLoader.OpenDatabaseAsync(con, databasePath, Library.SQLiteHelper.SQLiteRC4Decrypter.GetEncryptionPassword(commandlineOptions)).Await();
@@ -1637,7 +1639,7 @@ namespace Duplicati.Server
             // If we are supposed to have an encryption key, but do not, try to get it from the (default) secret provider
             if (!hasValidEncryptionKey && defaultSecretProvider != null)
             {
-                string encryptionKey = null;
+                string? encryptionKey = null;
                 try
                 {
                     encryptionKey = defaultSecretProvider.ResolveSecretAsync(DATABASE_SECRET_VALUE_NAME, CancellationToken.None).Await();
@@ -1787,7 +1789,7 @@ namespace Duplicati.Server
         {
             var rd = new System.IO.StreamReader(Console.OpenStandardInput());
             var wr = new System.IO.StreamWriter(Console.OpenStandardOutput());
-            string line;
+            string? line;
             while ((line = rd.ReadLine()) != null)
             {
                 if (string.Equals("shutdown", line, StringComparison.OrdinalIgnoreCase))
@@ -1809,7 +1811,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The database connection.</param>
         /// <param name="commandlineOptions">The commandline options.</param>
-        private static void HandleConfigureHttps(Connection connection, Dictionary<string, string> commandlineOptions)
+        private static void HandleConfigureHttps(Connection connection, Dictionary<string, string?> commandlineOptions)
         {
             var hostnames = commandlineOptions.GetValueOrDefault(WebServerLoader.OPTION_CONFIGURE_HTTPS_HOSTNAMES);
 
@@ -1820,7 +1822,7 @@ namespace Duplicati.Server
             var caKey = connection.ApplicationSettings.ServerCACertificateKey;
             var caPassword = connection.ApplicationSettings.ServerCACertificatePassword;
 
-            CACertificateData caData = null;
+            CACertificateData? caData = null;
             if (!string.IsNullOrEmpty(caCert) && !string.IsNullOrEmpty(caKey) && !string.IsNullOrEmpty(caPassword))
             {
                 caData = new CACertificateData
@@ -1846,7 +1848,7 @@ namespace Duplicati.Server
                 if (result.CACertificate != null && result.ServerCertificate != null)
                 {
                     // New CA + server certificate generated
-                    var settings = new Dictionary<string, string>
+                    var settings = new Dictionary<string, string?>
                     {
                         [Database.ServerSettings.CONST.SERVER_CA_CERTIFICATE] = result.CACertificate.CACertificate,
                         [Database.ServerSettings.CONST.SERVER_CA_CERTIFICATE_KEY] = result.CACertificate.CAKey,
@@ -1865,7 +1867,7 @@ namespace Duplicati.Server
                 else if (result.ServerCertificate != null)
                 {
                     // Server certificate renewed using existing CA
-                    var settings = new Dictionary<string, string>
+                    var settings = new Dictionary<string, string?>
                     {
                         [Database.ServerSettings.CONST.SERVER_SSL_CERTIFICATE] = result.ServerCertificate.ServerCertificate,
                         [Database.ServerSettings.CONST.SERVER_SSL_CERTIFICATEPASSWORD] = result.ServerCertificate.Password,
@@ -1900,7 +1902,7 @@ namespace Duplicati.Server
             var caKey = connection.ApplicationSettings.ServerCACertificateKey;
             var caPassword = connection.ApplicationSettings.ServerCACertificatePassword;
 
-            CACertificateData caData = null;
+            CACertificateData? caData = null;
             if (!string.IsNullOrEmpty(caCert) && !string.IsNullOrEmpty(caKey) && !string.IsNullOrEmpty(caPassword))
             {
                 caData = new CACertificateData
@@ -1917,7 +1919,7 @@ namespace Duplicati.Server
             // If renewed, store the new certificate in database
             if (result.Renewed && result.RenewedCertificate != null)
             {
-                var settings = new Dictionary<string, string>
+                var settings = new Dictionary<string, string?>
                 {
                     [Database.ServerSettings.CONST.SERVER_SSL_CERTIFICATE] = result.RenewedCertificate.ServerCertificate,
                     [Database.ServerSettings.CONST.SERVER_SSL_CERTIFICATEPASSWORD] = result.RenewedCertificate.Password,
@@ -1993,7 +1995,7 @@ namespace Duplicati.Server
         /// This call will invoke the DataFolderManager and read the installid/machineid, which are not yet created.
         /// Keeping this as a property ensures we delay-load this instead of statically initialize it.
         /// </remarks>
-        private static IReadOnlyList<ICommandLineArgument> SECRET_PROVIDER_OPTIONS => new Options(new Dictionary<string, string>())
+        private static IReadOnlyList<ICommandLineArgument> SECRET_PROVIDER_OPTIONS => new Options(new Dictionary<string, string?>())
             .SupportedCommands.Where(x => x.Name.StartsWith("secret-provider") || x.Name == SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION).ToList();
 
         /// <summary>
@@ -2064,7 +2066,7 @@ namespace Duplicati.Server
             new CommandLineArgument(DataFolderManager.SERVER_DATAFOLDER_OPTION, CommandLineArgument.ArgumentType.Path, Strings.Program.ServerdatafolderShort, Strings.Program.ServerdatafolderLong(DataFolderManager.DATAFOLDER_ENV_NAME), DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly)),
             new CommandLineArgument(DataFolderManager.ALLOW_INSECURE_DATAFOLDER_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.AllowInsecureDatafolderShort, Strings.Program.AllowInsecureDatafolderLong, false.ToString()),
             new CommandLineArgument(DISABLE_DB_ENCRYPTION_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisabledbencryptionShort, Strings.Program.DisabledbencryptionLong),
-            new CommandLineArgument(DISABLE_DEFAULT_SECRET_PROVIDER_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisabledefaultsecretproviderShort, Strings.Program.DisabledefaultsecretproviderLong, "false", null, null, Strings.Program.DisabledefaultsecretproviderDeprecated(SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION, Enum.GetName(SecretProviderHelper.DisableSecretProviderMode.Default))),
+            new CommandLineArgument(DISABLE_DEFAULT_SECRET_PROVIDER_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisabledefaultsecretproviderShort, Strings.Program.DisabledefaultsecretproviderLong, "false", null, null, Strings.Program.DisabledefaultsecretproviderDeprecated(SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION, nameof(SecretProviderHelper.DisableSecretProviderMode.Default))),
             new CommandLineArgument(REQUIRE_DB_ENCRYPTION_KEY_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.RequiredbencryptionShort, Strings.Program.RequiredbencryptionLong),
             new CommandLineArgument(SETTINGS_ENCRYPTION_KEY_OPTION, CommandLineArgument.ArgumentType.Password, Strings.Program.SettingsencryptionkeyShort, Strings.Program.SettingsencryptionkeyLong(EncryptedFieldHelper.ENVIROMENT_VARIABLE_NAME)),
             new CommandLineArgument(REGISTER_REMOTE_CONTROL_OPTION, CommandLineArgument.ArgumentType.String, Strings.Program.RegisterRemoteControlShort, Strings.Program.RegisterRemoteControlLong),
@@ -2090,22 +2092,24 @@ namespace Duplicati.Server
         /// <param name="cargs">The commandline arguments</param>
         /// <param name="options">The options</param>
         /// <returns>True if successful</returns>
-        private static void ReadOptionsFromFile(string filename, ref IFilter filter, List<string> cargs, Dictionary<string, string> options)
+        private static void ReadOptionsFromFile(string filename, ref IFilter? filter, List<string> cargs, Dictionary<string, string?> options)
         {
             try
             {
                 var fargs = new List<string>(Library.Utility.Utility.ReadFileWithDefaultEncoding(Environment.ExpandEnvironmentVariables(filename)).Replace("\r\n", "\n").Replace("\r", "\n").Split(new String[] { "\n" }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
                 var newsource = new List<string>();
-                string newtarget = null;
-                string prependfilter = null;
-                string appendfilter = null;
-                string replacefilter = null;
+                string? newtarget = null;
+                string? prependfilter = null;
+                string? appendfilter = null;
+                string? replacefilter = null;
 
                 var tmpparsed = FilterCollector.ExtractOptions(fargs, (key, value) =>
                 {
                     if (key.Equals("source", StringComparison.OrdinalIgnoreCase))
                     {
-                        newsource.Add(value);
+                        // A --source without a value names no path
+                        if (value != null)
+                            newsource.Add(value);
                         return false;
                     }
                     else if (key.Equals("target", StringComparison.OrdinalIgnoreCase))
@@ -2137,7 +2141,7 @@ namespace Duplicati.Server
 
                 // If the user specifies parameters-file, all filters must be in the file.
                 // Allowing to specify some filters on the command line could result in wrong filter ordering
-                if (!filter.Empty && !newfilter.Empty)
+                if (filter != null && !filter.Empty && !newfilter.Empty)
                     throw new UserInformationException(Strings.Program.FiltersCannotBeUsedWithFileError2, "FiltersCannotBeUsedOnCommandLineAndInParameterFile");
 
                 if (!newfilter.Empty)

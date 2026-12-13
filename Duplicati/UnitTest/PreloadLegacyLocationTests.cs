@@ -92,7 +92,7 @@ public class PreloadLegacyLocationTests
     {
         dataFolder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(dataFolder);
-        var options = new Dictionary<string, string> { { "disable-default-secret-provider", "true" } };
+        var options = new Dictionary<string, string?> { { "disable-default-secret-provider", "true" } };
         connection = Program.GetDatabaseConnection(new TestApplicationSettings(dataFolder), options, true, false);
     }
 

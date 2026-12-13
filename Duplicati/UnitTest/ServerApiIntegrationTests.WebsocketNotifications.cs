@@ -212,7 +212,7 @@ public partial class ServerApiIntegrationTests
                 await socket.ReceiveAsync(new ArraySegment<byte>(new byte[64 * 1024]), cts.Token).ConfigureAwait(false);
 
             // Without this limit, the web server waits 30 seconds for the open connections
-            var stopped = ServerProgram.DuplicatiWebserver.StopAsync().WaitAsync(TimeSpan.FromSeconds(15), cts.Token);
+            var stopped = ServerProgram.DuplicatiWebserver!.StopAsync().WaitAsync(TimeSpan.FromSeconds(15), cts.Token);
             if (answersClose)
             {
                 Assert.That(await ReadWebsocketCloseStatusAsync(socket, cts.Token).ConfigureAwait(false), Is.EqualTo(WebSocketCloseStatus.EndpointUnavailable));

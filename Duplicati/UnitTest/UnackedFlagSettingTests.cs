@@ -95,7 +95,7 @@ public class UnackedFlagSettingTests
         dataFolder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
         Directory.CreateDirectory(dataFolder);
 
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             // Prevent interference from a default secret provider on the test machine
             { "disable-default-secret-provider", "true" }

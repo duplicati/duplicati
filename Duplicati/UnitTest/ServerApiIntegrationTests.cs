@@ -62,6 +62,12 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         Converters = { new JsonStringEnumConverter() }
     };
 
+    /// <summary>
+    /// The webserver of the server started by the test
+    /// </summary>
+    private static Duplicati.WebserverCore.DuplicatiWebserver Webserver
+        => ServerProgram.DuplicatiWebserver ?? throw new InvalidOperationException("The server is not started");
+
     [Test]
     [Category("Integration")]
     public async Task SavingAJobWithAnEmptyTargetIsABadRequest_Async()
@@ -542,7 +548,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         await WithAuthenticatedServerAsync(_ => Task.CompletedTask).ConfigureAwait(false);
 
         // Once the webserver has terminated, its service provider and client factory are disposed
-        await ServerProgram.DuplicatiWebserver.TerminationTask.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        await Webserver.TerminationTask.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
 
         Assert.DoesNotThrow(() => HttpClientHelper.CreateClient().Dispose(),
             "The helper must not keep using the client factory of a stopped server");
@@ -1015,7 +1021,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             }
 
             // The real check, pointed at a closed port so it fails without reaching the update server
-            var poller = (UpdatePollThread)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(UpdatePollThread))!;
+            var poller = (UpdatePollThread)Webserver.Provider.GetService(typeof(UpdatePollThread))!;
             var url = $"http://127.0.0.1:{GetFreeTcpPort()}/latest.manifest";
             poller.CheckForUpdate = channel => (UpdaterManager.CheckForUpdate(channel, [url], out var error), error);
 
@@ -1615,7 +1621,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 extraSettings: [new BackupAndScheduleInputDto.SettingInputDto { Name = "number-of-retries", Value = "0" }]).ConfigureAwait(false);
             await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
 
-            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var provider = Webserver.Provider;
             var eventPollNotify = (EventPollNotify)provider.GetService(typeof(EventPollNotify))!;
             var queueRunner = (IQueueRunnerService)provider.GetService(typeof(IQueueRunnerService))!;
             var taskQueue = (ITaskQueueService)provider.GetService(typeof(ITaskQueueService))!;
@@ -1680,7 +1686,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         {
             var backupId = await CreateBackupAsync(httpClient, "integration-passphrase").ConfigureAwait(false);
 
-            var eventPollNotify = (EventPollNotify)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(EventPollNotify))!;
+            var eventPollNotify = (EventPollNotify)Webserver.Provider.GetService(typeof(EventPollNotify))!;
             IProgressEventData? last = null;
             void OnProgressUpdate(object? sender, Func<IProgressEventData>? progress)
             {
@@ -1724,7 +1730,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var backupId = await CreateBackupAsync(httpClient, backupPassphrase,
                 extraSettings: [new BackupAndScheduleInputDto.SettingInputDto { Name = "not-a-real-option", Value = "true" }]).ConfigureAwait(false);
 
-            var connection = (Duplicati.Server.Database.Connection)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
+            var connection = (Duplicati.Server.Database.Connection)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
             var otherNotifications = connection.GetNotifications().Count(n => n.BackupID != backupId);
 
             for (var i = 0; i < 3; i++)
@@ -1756,7 +1762,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         {
             var backupId = await CreateBackupAsync(httpClient, backupPassphrase,
                 extraSettings: [new BackupAndScheduleInputDto.SettingInputDto { Name = "store-task-config", Value = "Self" }]).ConfigureAwait(false);
-            var connection = (Duplicati.Server.Database.Connection)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
+            var connection = (Duplicati.Server.Database.Connection)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
 
             void AssertNoWarningForTheOption(string operation)
             {
@@ -1828,7 +1834,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 await RestoreAndVerifyAsync(httpClient, backupId, backupPassphrase, this.RESTOREFOLDER, "Sample content").ConfigureAwait(false);
 
                 // The internal option is not warned about as unsupported
-                var connection = (Duplicati.Server.Database.Connection)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
+                var connection = (Duplicati.Server.Database.Connection)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
                 var notifications = connection.GetNotifications().Where(n => n.BackupID == backupId).ToList();
                 Assert.That(notifications, Is.Empty, string.Join(" | ", notifications.Select(n => $"{n.Type} {n.Title}: {n.Message}")));
             }).ConfigureAwait(false);
@@ -1890,7 +1896,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var backupId = await CreateBackupAsync(httpClient, "integration-passphrase").ConfigureAwait(false);
             await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
 
-            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var provider = Webserver.Provider;
             var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
             var tracker = (Duplicati.WebserverCore.Abstractions.IDatabaseLockTracker)provider.GetService(typeof(Duplicati.WebserverCore.Abstractions.IDatabaseLockTracker))!;
             var held = tracker.TryAcquire(Duplicati.Server.Runner.GetEffectiveDBPath(connection.GetBackup(backupId)!));
@@ -1926,7 +1932,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         {
             var backupId = await CreateBackupAsync(httpClient, "integration-passphrase").ConfigureAwait(false);
 
-            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var provider = Webserver.Provider;
             var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
             var tracker = (IDatabaseLockTracker)provider.GetService(typeof(IDatabaseLockTracker))!;
             var queue = (IQueueRunnerService)provider.GetService(typeof(IQueueRunnerService))!;
@@ -2059,7 +2065,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
         await WithAuthenticatedServerAsync(async httpClient =>
         {
-            var queueRunner = (IQueueRunnerService)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(IQueueRunnerService))!;
+            var queueRunner = (IQueueRunnerService)Webserver.Provider.GetService(typeof(IQueueRunnerService))!;
             (await httpClient.PostAsync("/api/v1/serverstate/pause", null).ConfigureAwait(false)).EnsureSuccessStatusCode();
 
             var backup = new BackupAndScheduleInputDto.BackupInputDto
@@ -2117,7 +2123,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
     /// </summary>
     private static async Task WaitForTaskResultAsync(long taskId)
     {
-        var queueRunner = (IQueueRunnerService)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(IQueueRunnerService))!;
+        var queueRunner = (IQueueRunnerService)Webserver.Provider.GetService(typeof(IQueueRunnerService))!;
         var stopwatch = Stopwatch.StartNew();
         while (queueRunner.GetCurrentTask()?.TaskID == taskId)
         {
@@ -2167,7 +2173,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         // The default interface binds localhost on both IPv4 and IPv6, as the tray icon does
         await WithAuthenticatedServerAsync(httpClient =>
         {
-            Assert.That(ServerProgram.DuplicatiWebserver.Port, Is.EqualTo(next), "The server did not move on to the next port");
+            Assert.That(Webserver.Port, Is.EqualTo(next), "The server did not move on to the next port");
             return Task.CompletedTask;
         }, ports: $"{refused},{next}", listenInterface: "loopback").ConfigureAwait(false);
     }
@@ -2641,7 +2647,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     private static void RegisterNotifications(int count)
     {
-        var connection = (Duplicati.Server.Database.Connection?)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))
+        var connection = (Duplicati.Server.Database.Connection?)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))
             ?? throw new InvalidOperationException("The server has no database connection");
         for (var i = 0; i < count; i++)
             connection.RegisterNotification(Duplicati.Server.Serialization.NotificationType.Warning, $"Warning {i}", $"Message {i}",
@@ -2665,7 +2671,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         await WithAuthenticatedServerAsync(async httpClient =>
         {
             using var client = new HttpClient(new HttpClientHandler { UseCookies = false }) { BaseAddress = httpClient.BaseAddress };
-            var connection = (Duplicati.Server.Database.Connection?)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))
+            var connection = (Duplicati.Server.Database.Connection?)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))
                 ?? throw new InvalidOperationException("The server has no database connection");
 
             var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { password = "integration-test-password", rememberMe = true }, JsonOptions).ConfigureAwait(false);
@@ -2722,7 +2728,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var passwords = await Duplicati.GUI.TrayIcon.PasswordStorageHelper.CreateAsync($"{httpClient.BaseAddress}", true, "integration-test-password",
                 Duplicati.GUI.TrayIcon.Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>()).ConfigureAwait(false);
             using var tray = new Duplicati.GUI.TrayIcon.HttpServerConnection(null, Duplicati.GUI.TrayIcon.Program.PasswordSource.SuppliedPassword,
-                false, "", false, new Dictionary<string, string>(), passwords);
+                false, "", false, new Dictionary<string, string?>(), passwords);
 
             var paused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             tray.OnStatusUpdated = status =>
@@ -2948,7 +2954,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
     {
         await WithAuthenticatedServerAsync(httpClient =>
         {
-            var loggerFactory = (Microsoft.Extensions.Logging.ILoggerFactory)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory))!;
+            var loggerFactory = (Microsoft.Extensions.Logging.ILoggerFactory)Webserver.Provider.GetService(typeof(Microsoft.Extensions.Logging.ILoggerFactory))!;
             var logger = loggerFactory.CreateLogger("Microsoft.AspNetCore.Diagnostics.ExceptionHandlerMiddleware");
             Assert.That(logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Error), Is.False);
             return Task.CompletedTask;
@@ -3004,9 +3010,9 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             // The server does not close its database when it stops, as a process that stops exits,
             // so the test closes it to be able to remove the data folder
-            serverConnection = (Duplicati.Server.Database.Connection?)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection));
+            serverConnection = (Duplicati.Server.Database.Connection?)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection));
 
-            var port = ServerProgram.DuplicatiWebserver.Port;
+            var port = Webserver.Port;
             var baseUri = new Uri($"http://127.0.0.1:{port}");
 
             using var httpClient = new HttpClient { BaseAddress = baseUri };
@@ -3073,7 +3079,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
     {
         await WithAuthenticatedServerAsync(async httpClient =>
         {
-            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var provider = Webserver.Provider;
             var queueRunner = (IQueueRunnerService)provider.GetService(typeof(IQueueRunnerService))!;
             var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
 

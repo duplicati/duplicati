@@ -284,7 +284,7 @@ public partial class ServerApiIntegrationTests
             })).ConfigureAwait(false);
             Assert.That(putCs.IsSuccessStatusCode, Is.True, await putCs.Content.ReadAsStringAsync().ConfigureAwait(false));
 
-            var serverConnection = (Duplicati.Server.Database.Connection?)Duplicati.Server.Program.DuplicatiWebserver.Provider
+            var serverConnection = (Duplicati.Server.Database.Connection?)Webserver.Provider
                 .GetService(typeof(Duplicati.Server.Database.Connection));
             Assert.That(serverConnection, Is.Not.Null);
 

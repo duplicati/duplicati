@@ -93,12 +93,12 @@ namespace Duplicati.Server
         /// <summary>
         /// When the user tries to launch the application the second time, this event is raised
         /// </summary>
-        public event SecondInstanceDelegate SecondInstanceDetected;
+        public event SecondInstanceDelegate? SecondInstanceDetected;
 
         /// <summary>
         /// The file that is locked to prevent other access
         /// </summary>
-        private IDisposable m_file;
+        private IDisposable? m_file;
 
         /// <summary>
         /// The folder where control files are placed
@@ -113,7 +113,7 @@ namespace Duplicati.Server
         /// <summary>
         /// The watcher that allows interprocess communication
         /// </summary>
-        private System.IO.FileSystemWatcher m_filewatcher;
+        private System.IO.FileSystemWatcher? m_filewatcher;
 
         /// <summary>
         /// Gets a value indicating if this is the first instance of the application
@@ -137,7 +137,7 @@ namespace Duplicati.Server
             m_lockfilename = System.IO.Path.Combine(m_controldir, CONTROL_FILE);
             m_file = null;
 
-            System.IO.Stream temp_fs = null;
+            System.IO.Stream? temp_fs = null;
 
             try
             {
@@ -232,7 +232,7 @@ namespace Duplicati.Server
             //Retry 5 times if the other process is slow on releasing the file lock
             int retrycount = 5;
             //Indicator and holder of arguments passed
-            string[] commandline = null;
+            string[]? commandline = null;
 
             //HACK: Linux has some locking issues
             //The problem is that there is no atomic open-and-lock operation, so the other process
@@ -256,7 +256,7 @@ namespace Duplicati.Server
                     {
                         while (!sr.EndOfStream)
                         {
-                            args.Add(sr.ReadLine());
+                            args.Add(sr.ReadLine()!); // Not at the end of the stream
                         }
                     }
 

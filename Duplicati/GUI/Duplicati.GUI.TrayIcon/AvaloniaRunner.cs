@@ -258,7 +258,7 @@ namespace Duplicati.GUI.TrayIcon
             }
         }
 
-        protected override IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem> subitems)
+        protected override IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem>? subitems)
         {
             return new AvaloniaMenuItem(this, text, icon, callback, subitems);
         }
@@ -420,7 +420,7 @@ namespace Duplicati.GUI.TrayIcon
         private NativeMenuItem? nativeMenuItem;
         private readonly AvaloniaRunner parent;
 
-        public AvaloniaMenuItem(AvaloniaRunner parent, string text, MenuIcons icon, Action callback, IList<IMenuItem> subitems)
+        public AvaloniaMenuItem(AvaloniaRunner parent, string text, MenuIcons icon, Action callback, IList<IMenuItem>? subitems)
         {
             if (subitems != null && subitems.Count > 0)
                 throw new NotImplementedException("So far not needed.");
