@@ -16,7 +16,7 @@ body {
 h1,
 h2 {
     font-weight: 300;
-    color: @hColor;
+    color: var(--heading-color);
 }
 
 h1 {
@@ -100,7 +100,7 @@ a {
 
 .button {
     display: block;
-    background: @lColor;
+    background: var(--link-color);
     color: white !important;
     padding: 5px 15px;
     float: right;
@@ -115,7 +115,7 @@ a {
 }
 
 .button:hover {
-    background: @lColorDark10;
+    background: var(--link-color-dark-10);
 }
 
 .step3 source-folder-picker, #folder-path-picker, #restore-file-picker {
@@ -164,7 +164,7 @@ wait-area {
 
     div .horizontal-rule {
         width: 100%;
-        border-bottom: 1px solid @border;
+        border-bottom: 1px solid var(--border-color);
         margin: 5px 0;
     }
 
@@ -174,7 +174,7 @@ wait-area {
     }
 
     .title {
-        color: @hColorDark10;
+        color: var(--heading-color-dark-10);
         font-weight: bold;
         font-size: 30px;
     }
@@ -183,12 +183,12 @@ wait-area {
         display: block;
 
         .key {
-            color: @hColor;
+            color: var(--heading-color);
             font-weight: bold;
         }
 
         .value {
-            color: @tColor;
+            color: var(--text-color);
         }
 
         .expanded {
@@ -198,7 +198,7 @@ wait-area {
     }
 
     .one {
-        border-right: 1px solid @border;
+        border-right: 1px solid var(--border-color);
         grid-column: 1;
         grid-row: 1;
     }
@@ -210,7 +210,7 @@ wait-area {
 
     .wide {
         grid-column: span 2;
-        border-top: 1px solid @border;
+        border-top: 1px solid var(--border-color);
         padding-top: 10px;
     }
 
@@ -263,15 +263,15 @@ ul.tabs {
     > li {
         display: inline;
         margin-right: 10px;
-        border: 1px solid @lColor;
+        border: 1px solid var(--link-color);
         padding: 5px;
 
         &.active {
-            background-color: @lColor;
+            background-color: var(--link-color);
             color: white;
 
             > a {
-                background-color: @lColor;
+                background-color: var(--link-color);
                 color: white;
             }
 
@@ -329,9 +329,9 @@ ul.tabs {
     .button {
         text-align: center;
         margin-right: 10px;
-        border: 1px solid @lColor;
+        border: 1px solid var(--link-color);
         padding: 5px;
-        background-color: @lColor;
+        background-color: var(--link-color);
         color: white;
         cursor: pointer;
     }
@@ -368,8 +368,8 @@ ul.notification {
 
 .notification {
     .title {
-        border: 1px solid @lColor;
-        background-color: @lColor;
+        border: 1px solid var(--link-color);
+        background-color: var(--link-color);
         border-radius: 5px 5px 0 0;
         padding: 2px;
         padding-left: 5px;
@@ -383,7 +383,7 @@ ul.notification {
 
     .content {
         background-color: white;
-        border: 1px solid @lColor;
+        border: 1px solid var(--link-color);
         border-radius: 0 0 5px 5px;
         padding: 2px;
         padding-left: 5px;
@@ -490,7 +490,7 @@ ul.notification {
     /* Anchor link to remove an option */
     .delete-item {
         display: block;
-        background: @lColor;
+        background: var(--link-color);
         color: white !important;
         padding: 5px 15px;
         float: right;
@@ -656,7 +656,7 @@ div.captcha {
 }
 
 body {
-    color: @tColor;
+    color: var(--text-color);
 
     .container {
         min-height: 100%;
@@ -664,7 +664,7 @@ body {
 
         .header {
             line-height: 70px;
-            background: @headerBg;
+            background: var(--header-bg);
             overflow: hidden;
             height: 70px;
             position: fixed;
@@ -674,12 +674,12 @@ body {
             z-index: 100;
 
             a {
-                color: @lColor;
+                color: var(--link-color);
             }
 
             a:hover,
             a.active {
-                color: @tColorDark25;
+                color: var(--text-color-dark-25);
             }
 
             button {
@@ -703,11 +703,11 @@ body {
 
             .state {
                 float: left;
-                color: @hColorDark10;
+                color: var(--heading-color-dark-10);
                 width: 595px;
                 padding: 13px 15px;
                 margin: 10px 20px;
-                border: 1px @hColorDark10 solid;
+                border: 1px var(--heading-color-dark-10) solid;
                 font-weight: 300;
                 font-size: 18px;
                 overflow: hidden;
@@ -788,7 +788,7 @@ body {
                     top: 0;
                     bottom: 0;
                     left: 0;
-                    background: @hColorFade25;
+                    background: var(--heading-color-fade-25);
                     z-index: 5;
                 }
 
@@ -932,7 +932,7 @@ body {
             padding-bottom: 70px;
 
             a {
-                color: @lColor;
+                color: var(--link-color);
             }
 
             .mainmenu {
@@ -1052,7 +1052,7 @@ body {
                         }
 
                         > a.home.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1065,7 +1065,7 @@ body {
                         }
 
                         > a.add.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1078,7 +1078,7 @@ body {
                         }
 
                         > a.restore.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1091,7 +1091,7 @@ body {
                         }
 
                         > a.resume.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1104,7 +1104,7 @@ body {
                         }
 
                         > a.settings.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1117,7 +1117,7 @@ body {
                         }
 
                         > a.about.active {
-                            background: @lColorLight15 url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
+                            background: var(--link-color-light-15) url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1130,7 +1130,7 @@ body {
                         }
 
                         > a.add:hover {
-                            background: @lColor url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1143,7 +1143,7 @@ body {
                         }
 
                         > a.restore:hover {
-                            background: @lColor url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1156,7 +1156,7 @@ body {
                         }
 
                         > a.resume:hover {
-                            background: @lColor url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1169,7 +1169,7 @@ body {
                         }
 
                         > a.settings:hover {
-                            background: @lColor url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1182,7 +1182,7 @@ body {
                         }
 
                         > a.logout:hover {
-                            background: @lColor url('../img/mainmenu/over/logout.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/logout.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1195,7 +1195,7 @@ body {
                         }
 
                         > a.home:hover {
-                            background: @lColor url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1208,7 +1208,7 @@ body {
                         }
 
                         > a.about:hover {
-                            background: @lColor url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
+                            background: var(--link-color) url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1224,7 +1224,7 @@ body {
                     li.hr-top {
                         padding-top: 25px;
                         margin-top: 25px;
-                        border-top: 1px @headerBg solid;
+                        border-top: 1px var(--header-bg) solid;
                     }
                 }
             }
@@ -1237,14 +1237,14 @@ body {
                 display: none;
                 position: absolute;
                 background: white;
-                border: 1px @headerBg solid;
+                border: 1px var(--header-bg) solid;
                 box-shadow: 0 4px 8px rgb(0 0 0 / 30%);
                 z-index: 200;
                 padding: 5px;
 
                 li {
                     a {
-                        color: @lColor;
+                        color: var(--link-color);
                         font-size: 15px;
                         font-weight: 400;
                         display: block;
@@ -1257,7 +1257,7 @@ body {
                     }
 
                     a:hover {
-                        background: @lColor;
+                        background: var(--link-color);
                         color: white;
                     }
                 }
@@ -1371,7 +1371,7 @@ body {
                             p {
                                 display: inline;
                                 margin-right: 10px;
-                                color: @lColor;
+                                color: var(--link-color);
                                 cursor: pointer;
                             }
 
@@ -1380,14 +1380,14 @@ body {
                                 margin-right: 10px;
                                 margin-bottom: 0;
                                 padding: 5px 8px;
-                                color: @tColor;
+                                color: var(--text-color);
                                 cursor: pointer;
                                 clear: none;
                             }
 
                             dt.active,
                             dt:hover {
-                                /* background: @lColor; */
+                                /* background: var(--link-color); */
 
                                 /* color: white; */
                             }
@@ -1470,16 +1470,16 @@ body {
                             }
 
                             &.active {
-                                color: @lColor;
+                                color: var(--link-color);
 
                                 span {
-                                    border-color: @lColor;
-                                    background: @lColor;
+                                    border-color: var(--link-color);
+                                    background: var(--link-color);
                                     color: white;
                                 }
 
                                 h2 {
-                                    color: @lColor;
+                                    color: var(--link-color);
                                 }
                             }
                         }
@@ -1503,7 +1503,7 @@ body {
                         }
 
                         li.active {
-                            color: @lColor;
+                            color: var(--link-color);
                         }
                     }
 
@@ -1523,11 +1523,11 @@ body {
                                 a {
                                     float: left;
                                     margin-left: 20px;
-                                    color: @tColor;
+                                    color: var(--text-color);
 
                                     i {
                                         border: 2px solid;
-                                        border-color: @tColor;
+                                        border-color: var(--text-color);
                                         border-radius: 2px;
                                         font-size: 18px;
                                         height: 18px;
@@ -1537,11 +1537,11 @@ body {
                                 }
 
                                 a.inactive {
-                                    color: @tColorLight20;
+                                    color: var(--text-color-light-20);
                                     cursor: default;
 
                                     i {
-                                        border-color: @tColorLight20;
+                                        border-color: var(--text-color-light-20);
                                     }
                                 }
 
@@ -1569,11 +1569,11 @@ body {
                         .box.filters {
                             .input.link {
                                 a {
-                                    color: @tColor;
+                                    color: var(--text-color);
 
                                     i {
                                         border: 2px solid;
-                                        border-color: @tColor;
+                                        border-color: var(--text-color);
                                         border-radius: 2px;
                                         font-size: 18px;
                                         height: 18px;
@@ -1685,7 +1685,7 @@ body {
                             }
 
                             .advanced-toggle {
-                                color: @tColor;
+                                color: var(--text-color);
                                 line-height: normal;
                                 margin-top: 16px;
                                 clear: both;
@@ -1693,7 +1693,7 @@ body {
 
                                 i.fa {
                                     border: 2px solid;
-                                    border-color: @tColor;
+                                    border-color: var(--text-color);
                                     border-radius: 2px;
                                     font-size: 18px;
                                     height: 18px;
@@ -1738,7 +1738,7 @@ body {
                                     }
 
                                     li.strength.good {
-                                        color: @lColor;
+                                        color: var(--link-color);
                                     }
                                 }
                             }
@@ -1913,7 +1913,7 @@ body {
                     ul.entries {
                         li {
                             padding: 10px 0;
-                            border-bottom: 1px solid @border;
+                            border-bottom: 1px solid var(--border-color);
                         }
                     }
 
@@ -1944,7 +1944,7 @@ body {
         }
 
         .footer {
-            background: @headerBg;
+            background: var(--header-bg);
             min-height: 70px;
             line-height: 70px;
             overflow: hidden;
@@ -1953,7 +1953,7 @@ body {
             width: 100%;
 
             a {
-                color: @lColor;
+                color: var(--link-color);
             }
 
             .about-footer {
@@ -2014,7 +2014,7 @@ body {
         max-width: 400px;
 
         a {
-            color: @lColor;
+            color: var(--link-color);
             font-size: 20px;
             line-height: 40px;
         }
@@ -2043,7 +2043,7 @@ span.info {
     font-size: 10px;
     font-weight: 500;
     display: inline-block;
-    background: @lColor;
+    background: var(--link-color);
     border-radius: 50%;
     width: 15px;
     height: 15px;
@@ -2142,7 +2142,7 @@ div.modal-dialog {
             padding: 10px 12px;
             border: 1px #d8d8d8 solid;
             border-radius: 2px;
-            color: @tColor;
+            color: var(--text-color);
             font-size: 16px;
             font-weight: 300;
         }
@@ -2253,7 +2253,7 @@ div.modal-dialog {
             clear: both;
             margin-left: 30px;
             padding-top: 5px;
-            color: @tColorLight15;
+            color: var(--text-color-light-15);
         }
     }
 }
@@ -2601,10 +2601,10 @@ div.modal-dialog {
     }
 
     .disabled {
-        color: @tColorLight25;
+        color: var(--text-color-light-25);
 
         input, select {
-            color: @tColorLight25;
+            color: var(--text-color-light-25);
         }
     }
 }
@@ -2654,7 +2654,7 @@ div.modal-dialog {
                     position: relative;
                     height: 40px;
                     line-height: 40px;
-                    color: @tColor;
+                    color: var(--text-color);
                     float: right;
                     top: 10px;
                     padding-left: 20px;
@@ -2673,7 +2673,7 @@ div.modal-dialog {
                 .menubutton.active {
                     background-image: url('../img/menu_active.png');
                     background-size: 39px 39px;
-                    color: @lColor;
+                    color: var(--link-color);
 
                     @media (resolution >= 192dpi), (resolution >= 1.25dppx) {
                         background-image: url('../img/menu_active_2x.png');
