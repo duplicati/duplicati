@@ -98,15 +98,21 @@ public class StalledUploadTests
         Assert.That(source.CanRead, Is.True, "The source belongs to the caller");
     }
 
+    /// <summary>
+    /// The reads take longer than the timeout in all, while each wait is far shorter than it, so
+    /// a busy test run that delays a wait by seconds does not make the gap look like a stall
+    /// </summary>
     [Test]
     public async Task AnUploadThatIsReadSlowlyIsNotCutOff()
     {
-        using var source = new MemoryStream(new byte[8]);
-        var ex = await WaitGuardedAsync(Utility.WithUploadTimeout(source, Idle, Completion, CancellationToken.None, async (s, ct) =>
+        var idle = TimeSpan.FromSeconds(5);
+        const int Reads = 60;
+        using var source = new MemoryStream(new byte[Reads]);
+        var ex = await WaitGuardedAsync(Utility.WithUploadTimeout(source, idle, Completion, CancellationToken.None, async (s, ct) =>
         {
-            for (var i = 0; i < 8; i++)
+            for (var i = 0; i < Reads; i++)
             {
-                await Task.Delay(400, ct);
+                await Task.Delay(100, ct);
                 await s.ReadExactlyAsync(new byte[1], ct);
             }
         }));
