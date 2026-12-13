@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -55,7 +53,7 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
 
         public BucketBackend() { }
 
-        public BucketBackend(string url, Dictionary<string, string> options) : base(url, options) => m_url = url;
+        public BucketBackend(string url, Dictionary<string, string?> options) : base(url, options) => m_url = url;
 
         string IBackend.ProtocolKey => "synctestbucket";
 
@@ -101,7 +99,7 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
 
     private async Task<ISyncResults> SyncAsync(params (string Key, string Value)[] extra)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",

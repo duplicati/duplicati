@@ -11,8 +11,6 @@ using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 public partial class DiskImageUnitTests : BasicSetupHelper
 {
 

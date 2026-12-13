@@ -31,8 +31,6 @@ using NUnit.Framework;
 using uplink.NET.Interfaces;
 using uplink.NET.Models;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

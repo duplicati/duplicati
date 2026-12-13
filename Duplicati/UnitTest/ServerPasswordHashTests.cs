@@ -34,8 +34,6 @@ using Duplicati.Server.Database;
 using Duplicati.Server.Serialization.Interface;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

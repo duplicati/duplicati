@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System.Collections.Generic;
 using System.Linq;
 using Duplicati.Library.Logging;

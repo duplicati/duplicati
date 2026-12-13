@@ -27,8 +27,6 @@ using Duplicati.Library.SourceProvider.DiskImage;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.Helpers;
 
 /// <summary>

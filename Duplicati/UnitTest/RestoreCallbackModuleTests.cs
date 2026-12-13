@@ -35,8 +35,6 @@ using Duplicati.Library.Main.Operation.Restore;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>
@@ -312,7 +310,7 @@ namespace Duplicati.UnitTest
 
             // Neither operation shares a source, a local database, a backup destination,
             // a restore destination, or a log. Both explicitly include folder metadata.
-            async Task<(string Backend, Dictionary<string, string> Options, string Destination)> PrepareAsync(string name, int workers)
+            async Task<(string Backend, Dictionary<string, string?> Options, string Destination, string DbPath)> PrepareAsync(string name, int workers)
             {
                 var root = Path.Combine(RESTOREFOLDER, name);
                 var source = Path.Combine(root, "source");
@@ -324,9 +322,10 @@ namespace Duplicati.UnitTest
                 Directory.CreateDirectory(destination);
                 File.WriteAllText(Path.Combine(nested, "content.txt"), name);
 
-                var options = new Dictionary<string, string>(TestOptions)
+                var dbPath = Path.Combine(root, "backup.sqlite");
+                var options = new Dictionary<string, string?>(TestOptions)
                 {
-                    ["dbpath"] = Path.Combine(root, "backup.sqlite"),
+                    ["dbpath"] = dbPath,
                     ["log-file"] = Path.Combine(root, "operation.log"),
                     ["skip-metadata"] = "false",
                 };
@@ -337,15 +336,15 @@ namespace Duplicati.UnitTest
                 options["restore-legacy"] = "false";
                 options["restore-file-processors"] = workers.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 options["enable-module"] = RecordingRestoreCallbackModule.KEY;
-                return ("file://" + backend, options, destination);
+                return ("file://" + backend, options, destination, dbPath);
             }
 
             var first = await PrepareAsync("first", 1);
             var second = await PrepareAsync("second", 2);
             var firstGate = new RestoreGate();
             var secondGate = new RestoreGate();
-            RestoreGates[first.Options["dbpath"]] = firstGate;
-            RestoreGates[second.Options["dbpath"]] = secondGate;
+            RestoreGates[first.DbPath] = firstGate;
+            RestoreGates[second.DbPath] = secondGate;
             using var firstController = new Controller(first.Backend, first.Options, null);
             using var secondController = new Controller(second.Backend, second.Options, null);
             var firstRestore = firstController.RestoreAsync(["*"]);
@@ -377,8 +376,8 @@ namespace Duplicati.UnitTest
                 }
                 finally
                 {
-                    RestoreGates.TryRemove(first.Options["dbpath"], out _);
-                    RestoreGates.TryRemove(second.Options["dbpath"], out _);
+                    RestoreGates.TryRemove(first.DbPath, out _);
+                    RestoreGates.TryRemove(second.DbPath, out _);
                 }
             }
 

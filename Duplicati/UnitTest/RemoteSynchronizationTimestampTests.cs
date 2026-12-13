@@ -23,8 +23,6 @@ using System;
 using Duplicati.Library.Main.Operation.Sync;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

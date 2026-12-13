@@ -34,8 +34,6 @@ using Backup = Duplicati.Server.Database.Backup;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>

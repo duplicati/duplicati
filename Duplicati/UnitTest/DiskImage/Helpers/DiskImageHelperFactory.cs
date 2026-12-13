@@ -22,8 +22,6 @@
 using System;
 using System.Runtime.InteropServices;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.Helpers;
 
 /// <summary>

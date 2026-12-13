@@ -31,8 +31,6 @@ using Duplicati.Library.SourceProvider.DiskImage;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.Helpers;
 
 /// <summary>

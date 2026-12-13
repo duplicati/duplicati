@@ -27,8 +27,6 @@ using System.Security.Cryptography.X509Certificates;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

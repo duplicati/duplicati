@@ -33,8 +33,6 @@ using ZstdSharp;
 using Duplicati.Library.Compression.TarZstdCompression;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     [Category("Compression")]

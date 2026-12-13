@@ -36,8 +36,6 @@ using Duplicati.Library.SourceProvider.DiskImage.Partition;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
 /// <summary>

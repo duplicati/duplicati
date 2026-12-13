@@ -10,8 +10,6 @@ using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 // This class holds all of the general setup and teardown code for the DiskImage unit tests, including creating and initializing the test disk images used by multiple tests. This ensures that all tests have a consistent environment and reduces code duplication across test classes.
 
 [TestFixture]

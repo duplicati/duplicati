@@ -46,8 +46,6 @@ using Docker.DotNet;
 
 namespace Duplicati.UnitTest;
 
-#nullable enable
-
 [TestFixture]
 public class SecretProviderSetSecretTests
 {

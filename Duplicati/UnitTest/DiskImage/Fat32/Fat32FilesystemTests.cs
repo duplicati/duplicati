@@ -33,8 +33,6 @@ using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.Fat32;
 
 /// <summary>

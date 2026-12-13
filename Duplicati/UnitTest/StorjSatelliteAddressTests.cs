@@ -22,8 +22,6 @@
 using Duplicati.Library.Backend.Storj;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

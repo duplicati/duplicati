@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System;
 using System.Net.Http.Headers;
 using System.Threading;

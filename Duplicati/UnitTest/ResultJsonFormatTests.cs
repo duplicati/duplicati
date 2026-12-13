@@ -29,8 +29,6 @@ using Duplicati.Library.Main;
 using Duplicati.Library.ResultSerialization;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

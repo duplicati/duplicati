@@ -36,8 +36,6 @@ using Duplicati.UnitTest.DiskImage.Fat32;
 using Duplicati.UnitTest.DiskImage.Ntfs;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
 /// <summary>

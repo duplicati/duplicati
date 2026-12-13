@@ -29,8 +29,6 @@ using Duplicati.Library.Utility;
 using NUnit.Framework;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     [TestFixture]

@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.Versioning;

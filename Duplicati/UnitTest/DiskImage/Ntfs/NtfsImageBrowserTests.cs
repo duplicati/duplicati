@@ -35,8 +35,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace Duplicati.UnitTest.DiskImage.Ntfs;
 
-#nullable enable
-
 /// <summary>
 /// Tests listing and reading files from a backed up NTFS partition, using a
 /// small synthetic volume that is served block by block.

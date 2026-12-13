@@ -27,8 +27,6 @@ using Duplicati.Library.Backend.TencentCOS;
 using NUnit.Framework;
 using uplink.NET.Models;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

@@ -28,8 +28,6 @@ using Microsoft.Data.Sqlite;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using System.Threading.Tasks;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     public class CompactBlockVolumeIdConstraintTests : BasicSetupHelper

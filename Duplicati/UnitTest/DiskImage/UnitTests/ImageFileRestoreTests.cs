@@ -23,8 +23,6 @@ using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 /// <summary>
 /// Tests for restoring disk images to raw image files. These tests need no
 /// privileges, as they never touch a physical disk.

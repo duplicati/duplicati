@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System.IO;
 using System.Linq;
 using NUnit.Framework;

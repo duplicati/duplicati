@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -178,10 +176,10 @@ public class MySQLSourceContainerTests : BasicSetupHelper
         => $"mysql://?{MySQLOptions.HostOption}={server.Hostname}&{MySQLOptions.PortOption}={server.GetMappedPublicPort(MySQLOptions.DefaultPort)}&{MySQLOptions.DatabaseOption}={database}"
             + $"&{MySQLOptions.UsernameOption}=root&{MySQLOptions.PasswordOption}={Password}&{MySQLOptions.SslModeOption}={MySQLOptions.SslModeRequired}";
 
-    private async Task RestoreAsync(IContainer server, string client, Dictionary<string, string> options, string database, int version)
+    private async Task RestoreAsync(IContainer server, string client, Dictionary<string, string?> options, string database, int version)
     {
         await RunSqlAsync(server, client, null, $"CREATE DATABASE {database} CHARACTER SET utf8mb4;");
-        var restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = "@" + SourceUrl(server, database), ["version"] = version.ToString() };
+        var restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = "@" + SourceUrl(server, database), ["version"] = version.ToString() };
         using var c = new Controller("file://" + TARGETFOLDER, restoreOptions, null);
         TestUtils.AssertResults(await c.RestoreAsync(["*"]));
     }

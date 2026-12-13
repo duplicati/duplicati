@@ -23,8 +23,6 @@ using System.Collections.Generic;
 using Duplicati.Library.SourceProvider.Builtin.PostgreSQL;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

@@ -26,8 +26,6 @@ using System.Text.RegularExpressions;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

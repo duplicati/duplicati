@@ -30,8 +30,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.Builtin.PostgreSQL;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>
