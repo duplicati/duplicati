@@ -34,6 +34,10 @@ public class WebsocketAccessor : IWebsocketAccessor
     private static readonly string LOGTAG = Log.LogTagFromType<WebsocketAccessor>();
     private readonly ConcurrentDictionary<WebSocket, ConcurrentDictionary<SubscriptionService, string>> _subscribers = new();
     private readonly ConcurrentBag<WebSocket> _connections = new();
+    /// <summary>
+    /// The token family each connection was authenticated with; connections not tied to a token family are not listed
+    /// </summary>
+    private readonly ConcurrentDictionary<WebSocket, IJWTTokenProvider.TokenFamilyReference> _tokenFamilies = new();
     private readonly JsonSerializerSettings _jsonSettings;
     private readonly IStatusService _statusService;
     private readonly ITaskQueueService _taskQueueService;
@@ -50,6 +54,11 @@ public class WebsocketAccessor : IWebsocketAccessor
     private int _systemStatusLoopRunning;
 
     private const int APIVersion = 1;
+
+    /// <summary>
+    /// The time to wait for the close message to be sent when closing a connection
+    /// </summary>
+    private static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
 
 
     private record WebSocketRequest(int Version, string Id, string Action, string? Service);
@@ -107,12 +116,14 @@ public class WebsocketAccessor : IWebsocketAccessor
         };
     }
 
-    public async Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus)
+    public async Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus, IJWTTokenProvider.TokenFamilyReference? tokenFamily)
     {
         var subscribed = new ConcurrentDictionary<SubscriptionService, string>();
         if (subscribeToLegacyStatus)
             subscribed.TryAdd(SubscriptionService.LegacyStatus, "");
         _subscribers.TryAdd(newConnection, subscribed);
+        if (tokenFamily != null)
+            _tokenFamilies[newConnection] = tokenFamily;
 
         _connections.Add(newConnection);
         if (subscribeToLegacyStatus)
@@ -165,6 +176,10 @@ public class WebsocketAccessor : IWebsocketAccessor
         if (openConnections.Count == _connections.Count)
             return;
 
+        foreach (var c in _tokenFamilies.Keys)
+            if (!openConnections.Contains(c))
+                _tokenFamilies.TryRemove(c, out _);
+
         _connections.Clear();
         foreach (var connection in openConnections)
             if (!_connections.Contains(connection))
@@ -179,17 +194,49 @@ public class WebsocketAccessor : IWebsocketAccessor
     /// <summary>
     /// Closes all open connections, signalling the clients that they are no longer authenticated
     /// </summary>
-    private async Task CloseAllConnectionsAsync()
+    private Task CloseAllConnectionsAsync()
+        => CloseConnectionsAsync(GetConnections().ToList());
+
+    /// <inheritdoc />
+    public Task CloseConnectionsForTokenFamilyAsync(string userId, string tokenFamilyId)
+        => CloseTokenFamilyConnectionsAsync(x => x.UserId == userId && x.TokenFamilyId == tokenFamilyId);
+
+    /// <inheritdoc />
+    public Task CloseConnectionsForUserAsync(string userId)
+        => CloseTokenFamilyConnectionsAsync(x => x.UserId == userId);
+
+    /// <inheritdoc />
+    public Task CloseConnectionsForAllTokenFamiliesAsync()
+        => CloseTokenFamilyConnectionsAsync(_ => true);
+
+    /// <summary>
+    /// Closes the open connections that were authenticated with a matching token family
+    /// </summary>
+    /// <param name="isRevoked">Returns <c>true</c> for a token family that has been revoked</param>
+    private Task CloseTokenFamilyConnectionsAsync(Func<IJWTTokenProvider.TokenFamilyReference, bool> isRevoked)
+        => CloseConnectionsAsync(_tokenFamilies.Where(x => isRevoked(x.Value)).Select(x => x.Key).ToList());
+
+    /// <summary>
+    /// Closes the connections, signalling the clients that they are no longer authenticated
+    /// </summary>
+    /// <param name="connections">The connections to close</param>
+    private async Task CloseConnectionsAsync(IReadOnlyList<WebSocket> connections)
     {
-        foreach (var connection in GetConnections().ToList())
+        foreach (var connection in connections)
         {
+            if (connection.State != WebSocketState.Open)
+                continue;
+
             try
             {
-                await connection.CloseAsync((WebSocketCloseStatus)4401, "Authentication was revoked", CancellationToken.None);
+                // Only the close message is sent, as waiting for the reply would let a client
+                // that does not answer hold up the caller, such as a logout request
+                using var timeout = new CancellationTokenSource(CloseTimeout);
+                await connection.CloseOutputAsync((WebSocketCloseStatus)4401, "Authentication was revoked", timeout.Token);
             }
             catch (Exception ex)
             {
-                Log.WriteVerboseMessage(LOGTAG, "WebsocketCloseFailed", ex, "Failed to close websocket connection after authentication reset");
+                Log.WriteVerboseMessage(LOGTAG, "WebsocketCloseFailed", ex, "Failed to close websocket connection after authentication was revoked");
             }
         }
 

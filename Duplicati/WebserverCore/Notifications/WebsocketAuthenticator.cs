@@ -140,25 +140,43 @@ public class WebsocketAuthenticator(
         }
 
         var isValid = false;
+        // The token family of the login the connection belongs to, if any,
+        // so the connection can be closed when that login is revoked
+        IJWTTokenProvider.TokenFamilyReference? tokenFamily = null;
         Exception? exception = null;
         try
         {
+            IJWTTokenProvider.SingleOperationToken? singleOperationToken = null;
             try
             {
-                isValid = jWTTokenProvider.ReadSingleOperationToken(message.Token).Operation == "websocket";
+                singleOperationToken = jWTTokenProvider.ReadSingleOperationToken(message.Token);
             }
             catch
             {
             }
+
+            if (singleOperationToken != null && singleOperationToken.Operation == "websocket")
+            {
+                // A token issued to a login is only valid while that login is
+                if (singleOperationToken.TokenFamilyId == null)
+                    isValid = true;
+                else
+                    tokenFamily = await GetActiveTokenFamilyAsync(singleOperationToken.UserId, singleOperationToken.TokenFamilyId);
+            }
+
             // Validate the token against the allowed tokens
-            isValid = isValid || config.AllowedTokens.Contains(message.Token);
+            isValid = isValid || tokenFamily != null || config.AllowedTokens.Contains(message.Token);
             if (!isValid)
             {
                 var accessToken = jWTTokenProvider.ReadAccessToken(message.Token);
                 if (accessToken != null)
                 {
-                    isValid = accessToken.TokenFamilyId == jWTTokenProvider.TemporaryFamilyId
-                        || await tokenFamilyStore.GetTokenFamilyAsync(accessToken.UserId, accessToken.TokenFamilyId, CancellationToken.None) != null;
+                    if (accessToken.TokenFamilyId == jWTTokenProvider.TemporaryFamilyId)
+                        isValid = true;
+                    else
+                        tokenFamily = await GetActiveTokenFamilyAsync(accessToken.UserId, accessToken.TokenFamilyId);
+
+                    isValid = isValid || tokenFamily != null;
                 }
             }
         }
@@ -176,7 +194,17 @@ public class WebsocketAuthenticator(
 
         Log.WriteVerboseMessage(LOGTAG, "WebsocketAuthenticated", $"WebSocket connection authenticated with token");
         await SendRequestReplyAsync(socket, "Authenticated successfully", true);
-        await websocketAccessor.AddConnectionAsync(socket, false);
-
+        await websocketAccessor.AddConnectionAsync(socket, false, tokenFamily);
     }
+
+    /// <summary>
+    /// Looks up a token family that has not been revoked
+    /// </summary>
+    /// <param name="userId">The user ID the token family belongs to</param>
+    /// <param name="tokenFamilyId">The token family ID</param>
+    /// <returns>The token family, or <c>null</c> if it has been revoked</returns>
+    private async Task<IJWTTokenProvider.TokenFamilyReference?> GetActiveTokenFamilyAsync(string userId, string tokenFamilyId)
+        => await tokenFamilyStore.GetTokenFamilyAsync(userId, tokenFamilyId, CancellationToken.None) != null
+            ? new IJWTTokenProvider.TokenFamilyReference(userId, tokenFamilyId)
+            : null;
 }

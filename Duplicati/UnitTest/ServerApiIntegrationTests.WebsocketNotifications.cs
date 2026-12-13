@@ -23,10 +23,16 @@
 
 using System;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
 using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Server;
+using Duplicati.WebserverCore.Dto;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -105,5 +111,141 @@ public partial class ServerApiIntegrationTests
                 await noOriginWs.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", cts.Token).ConfigureAwait(false);
             }
         }, null, "127.0.0.1", [$"--{WebServerLoader.OPTION_WEBSERVICE_CORS_ORIGINS}={allowedCorsOrigin}"]).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Logging out revokes the token family of the login, which closes the websockets that were
+    /// opened with that login, but not the websockets of another login
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    [Category("Websocket")]
+    public async Task NotificationsWebsocketIsClosedWhenItsLoginIsRevoked_Async()
+    {
+        await WithAuthenticatedServerAsync(async otherLoginClient =>
+        {
+            var address = otherLoginClient.BaseAddress!;
+            var wsUri = new Uri($"ws://{address.Authority}/notifications");
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+
+            // The login that is revoked; the client keeps the refresh token cookie that the logout needs
+            using var httpClient = new HttpClient { BaseAddress = address };
+            var login = await httpClient.PostAsJsonAsync("/api/v1/auth/login", new { password = "integration-test-password", rememberMe = true }, JsonOptions, cts.Token).ConfigureAwait(false);
+            login.EnsureSuccessStatusCode();
+            var tokens = (await login.Content.ReadFromJsonAsync<AccessTokenOutputDto>(JsonOptions, cts.Token).ConfigureAwait(false))!;
+            httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+
+            // A websocket that is authenticated by the upgrade request, as a client that is not a browser does
+            using var headerWs = new ClientWebSocket();
+            headerWs.Options.SetRequestHeader("Authorization", $"Bearer {tokens.AccessToken}");
+            await headerWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+
+            // A websocket that is authenticated with a websocket token, as a browser does
+            var issued = await httpClient.PostAsync("/api/v1/auth/issuetoken/websocket", null, cts.Token).ConfigureAwait(false);
+            issued.EnsureSuccessStatusCode();
+            var socketToken = (await issued.Content.ReadFromJsonAsync<SingleOperationTokenOutputDto>(JsonOptions, cts.Token).ConfigureAwait(false))!.Token;
+            using var tokenWs = new ClientWebSocket();
+            await tokenWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+            await AuthenticateWebsocketAsync(tokenWs, socketToken, cts.Token).ConfigureAwait(false);
+
+            // A websocket that is authenticated with the access token itself
+            using var accessTokenWs = new ClientWebSocket();
+            await accessTokenWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+            await AuthenticateWebsocketAsync(accessTokenWs, tokens.AccessToken, cts.Token).ConfigureAwait(false);
+
+            // A websocket of another login, which is not revoked
+            var otherIssued = await otherLoginClient.PostAsync("/api/v1/auth/issuetoken/websocket", null, cts.Token).ConfigureAwait(false);
+            otherIssued.EnsureSuccessStatusCode();
+            var otherSocketToken = (await otherIssued.Content.ReadFromJsonAsync<SingleOperationTokenOutputDto>(JsonOptions, cts.Token).ConfigureAwait(false))!.Token;
+            using var otherWs = new ClientWebSocket();
+            await otherWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+            await AuthenticateWebsocketAsync(otherWs, otherSocketToken, cts.Token).ConfigureAwait(false);
+
+            var logout = await httpClient.PostAsJsonAsync("/api/v1/auth/refresh/logout", new { nonce = tokens.RefreshNonce }, JsonOptions, cts.Token).ConfigureAwait(false);
+            logout.EnsureSuccessStatusCode();
+
+            foreach (var revokedWs in new[] { headerWs, tokenWs, accessTokenWs })
+                Assert.That(await ReadWebsocketCloseStatusAsync(revokedWs, cts.Token).ConfigureAwait(false), Is.EqualTo((WebSocketCloseStatus)4401));
+
+            // The websocket token issued before the logout no longer opens a websocket
+            using var lateWs = new ClientWebSocket();
+            await lateWs.ConnectAsync(wsUri, cts.Token).ConfigureAwait(false);
+            await SendWebsocketTextAsync(lateWs, JsonSerializer.Serialize(new { Version = 1, Token = socketToken }), cts.Token).ConfigureAwait(false);
+            Assert.That(await ReadWebsocketCloseStatusAsync(lateWs, cts.Token).ConfigureAwait(false), Is.EqualTo((WebSocketCloseStatus)4401));
+
+            // The websocket of the other login still answers
+            await SendWebsocketTextAsync(otherWs, JsonSerializer.Serialize(new { Version = 1, Id = "after-logout", Action = "ping" }), cts.Token).ConfigureAwait(false);
+            using var pong = await ReadWebsocketReplyAsync(otherWs, cts.Token).ConfigureAwait(false);
+            Assert.That(GetWebsocketProperty(pong.RootElement, "Id")?.GetString(), Is.EqualTo("after-logout"));
+            Assert.That(GetWebsocketProperty(pong.RootElement, "Success")?.GetBoolean(), Is.True);
+            Assert.That(otherWs.State, Is.EqualTo(WebSocketState.Open));
+            await otherWs.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", cts.Token).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Authenticates a websocket by sending a token as the first message
+    /// </summary>
+    private static async Task AuthenticateWebsocketAsync(ClientWebSocket socket, string token, CancellationToken cancellationToken)
+    {
+        await SendWebsocketTextAsync(socket, JsonSerializer.Serialize(new { Version = 1, Token = token }), cancellationToken).ConfigureAwait(false);
+        using var reply = await ReadWebsocketReplyAsync(socket, cancellationToken).ConfigureAwait(false);
+        Assert.That(GetWebsocketProperty(reply.RootElement, "Success")?.GetBoolean(), Is.True, reply.RootElement.GetRawText());
+    }
+
+    /// <summary>
+    /// Gets a property of a websocket message, regardless of the casing the server writes it with
+    /// </summary>
+    private static JsonElement? GetWebsocketProperty(JsonElement message, string name)
+    {
+        if (message.ValueKind == JsonValueKind.Object)
+            foreach (var property in message.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return property.Value;
+
+        return null;
+    }
+
+    private static Task SendWebsocketTextAsync(ClientWebSocket socket, string message, CancellationToken cancellationToken)
+        => socket.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, cancellationToken);
+
+    /// <summary>
+    /// Reads websocket messages until a reply to a request arrives, skipping events
+    /// </summary>
+    private static async Task<JsonDocument> ReadWebsocketReplyAsync(ClientWebSocket socket, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var count = 0;
+            WebSocketReceiveResult result;
+            do
+            {
+                result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer, count, buffer.Length - count), cancellationToken).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                    Assert.Fail($"The websocket was closed with {(int?)result.CloseStatus}: {result.CloseStatusDescription}");
+                count += result.Count;
+            } while (!result.EndOfMessage);
+
+            var document = JsonDocument.Parse(buffer.AsMemory(0, count));
+            if (GetWebsocketProperty(document.RootElement, "Success") != null)
+                return document;
+
+            document.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Reads websocket messages until the server closes the websocket
+    /// </summary>
+    private static async Task<WebSocketCloseStatus?> ReadWebsocketCloseStatusAsync(ClientWebSocket socket, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken).ConfigureAwait(false);
+            if (result.MessageType == WebSocketMessageType.Close)
+                return result.CloseStatus;
+        }
     }
 }
