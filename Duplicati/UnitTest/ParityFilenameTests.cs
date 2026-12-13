@@ -55,7 +55,7 @@ namespace Duplicati.UnitTest
 
             var parsed = VolumeBase.ParseFilename(parityname);
             Assert.IsNotNull(parsed);
-            Assert.IsTrue(parsed.IsParity);
+            Assert.IsTrue(parsed!.IsParity); // Asserted not null above
             Assert.AreEqual("par2", parsed.ParityModule);
             Assert.AreEqual(RemoteVolumeType.Blocks, parsed.FileType);
             Assert.AreEqual("duplicati", parsed.Prefix);
@@ -73,7 +73,7 @@ namespace Duplicati.UnitTest
 
             var parsed = VolumeBase.ParseFilename(parityname);
             Assert.IsNotNull(parsed);
-            Assert.IsTrue(parsed.IsParity);
+            Assert.IsTrue(parsed!.IsParity); // Asserted not null above
             Assert.AreEqual(RemoteVolumeType.Files, parsed.FileType);
             Assert.AreEqual("zip", parsed.CompressionModule);
             Assert.IsNull(parsed.EncryptionModule);
@@ -87,7 +87,7 @@ namespace Duplicati.UnitTest
 
             var parsed = VolumeBase.ParseFilename(dataname);
             Assert.IsNotNull(parsed);
-            Assert.IsFalse(parsed.IsParity);
+            Assert.IsFalse(parsed!.IsParity); // Asserted not null above
             Assert.IsNull(parsed.ParityModule);
             Assert.AreEqual("aes", parsed.EncryptionModule);
         }
@@ -103,7 +103,8 @@ namespace Duplicati.UnitTest
             var parityParsed = VolumeBase.ParseFilename(parityname);
 
             // The parity file carries the same identifying information as its data volume
-            Assert.AreEqual(dataParsed.FileType, parityParsed.FileType);
+            // Both names were generated above, so both parse
+            Assert.AreEqual(dataParsed!.FileType, parityParsed!.FileType);
             Assert.AreEqual(dataParsed.Prefix, parityParsed.Prefix);
             Assert.AreEqual(dataParsed.Guid, parityParsed.Guid);
             Assert.AreEqual(dataParsed.CompressionModule, parityParsed.CompressionModule);

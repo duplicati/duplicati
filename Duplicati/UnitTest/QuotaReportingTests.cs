@@ -198,7 +198,8 @@ namespace Duplicati.UnitTest
             using (var c = new Controller(FullTarget, testopts, null))
             {
                 var results = await c.BackupAsync([DATAFOLDER]);
-                var stats = (Library.Interface.IParsedBackendStatistics)results.BackendStatistics;
+                // A backup always reports backend statistics
+                var stats = (Library.Interface.IParsedBackendStatistics)results.BackendStatistics!;
 
                 Assert.That(stats.AssignedQuotaSpace, Is.EqualTo(100 * 1024 * 1024L),
                     "The manual quota was not recorded on the result");

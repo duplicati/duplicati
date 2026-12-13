@@ -587,9 +587,9 @@ namespace Duplicati.UnitTest
         /// </summary>
         /// <param name="db">The database connection</param>
         /// <returns>The rows by version</returns>
-        private static async Task<Dictionary<int, (string UpdateScript, string DowngradeScript, int WriterVersion)>> ReadSchemaScriptRowsAsync(SqliteConnection db)
+        private static async Task<Dictionary<int, (string UpdateScript, string? DowngradeScript, int WriterVersion)>> ReadSchemaScriptRowsAsync(SqliteConnection db)
         {
-            var result = new Dictionary<int, (string UpdateScript, string DowngradeScript, int WriterVersion)>();
+            var result = new Dictionary<int, (string UpdateScript, string? DowngradeScript, int WriterVersion)>();
             using var cmd = db.CreateCommand();
             cmd.CommandText = @"SELECT ""Version"", ""UpdateScript"", ""DowngradeScript"", ""WriterVersion"" FROM ""SchemaScript""";
             using var rd = await cmd.ExecuteReaderAsync();

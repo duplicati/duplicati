@@ -74,9 +74,9 @@ public class NestedSourceExclusionTests : BasicSetupHelper
     /// <param name="filter">The filter to apply</param>
     /// <param name="extraOptions">Options to set on top of the test options, if any</param>
     /// <returns>The file names, without their folders.</returns>
-    private async Task<string[]> BackupAndListAsync(string[] sources, IFilter filter, Dictionary<string, string> extraOptions = null)
+    private async Task<string[]> BackupAndListAsync(string[] sources, IFilter? filter, Dictionary<string, string?>? extraOptions = null)
     {
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
         if (extraOptions != null)
             foreach (var kv in extraOptions)
                 options[kv.Key] = kv.Value;
@@ -225,7 +225,7 @@ public class NestedSourceExclusionTests : BasicSetupHelper
     }
 
     /// <summary>The option that excludes hidden files and folders</summary>
-    private static Dictionary<string, string> ExcludeHidden
+    private static Dictionary<string, string?> ExcludeHidden
         => new() { ["exclude-files-attributes"] = "hidden" };
 
     /// <summary>
@@ -489,7 +489,7 @@ public class NestedSourceExclusionTests : BasicSetupHelper
     /// <returns>The warnings, and the file names without their folders.</returns>
     private async Task<(string[] Warnings, string[] Files)> BackupWithWarningsAndListAsync(string[] sources)
     {
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
         string[] warnings;
 
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -506,7 +506,7 @@ public class NestedSourceExclusionTests : BasicSetupHelper
             return (warnings, r.Files
                 .Select(x => x.Path)
                 .Where(x => !x.EndsWith(Util.DirectorySeparatorString, StringComparison.Ordinal))
-                .Select(Path.GetFileName)
+                .Select(x => Path.GetFileName(x))
                 .ToArray()!);
         }
     }

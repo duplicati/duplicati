@@ -102,7 +102,7 @@ namespace Duplicati.UnitTest
             Assert.Ignore("This test requires DEBUG to be defined");
 #endif
             // Choose a dblock size that is small enough so that more than one volume is needed.
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
 
@@ -139,10 +139,11 @@ namespace Duplicati.UnitTest
                 var remoteFiles = await c.ListRemoteAsync();
                 foreach (var file in remoteFiles.Files)
                 {
-                    IParsedVolume volume = VolumeBase.ParseFilename(file);
+                    IParsedVolume? volume = VolumeBase.ParseFilename(file);
                     if (volume != null && volume.FileType == RemoteVolumeType.Files)
                     {
-                        string dlistFile = Path.Combine(this.TARGETFOLDER, volume.File.Name);
+                        // ParseFilename(IFileEntry) keeps the entry it parsed
+                        string dlistFile = Path.Combine(this.TARGETFOLDER, volume.File!.Name);
                         filelistFiles.Add(dlistFile);
                         VolumeBase.FilesetData filesetData = VolumeReaderBase.GetFilesetData(volume.CompressionModule, dlistFile, new Options(options));
                         map[volume.Time] = filesetData.IsFullBackup ? BackupType.FULL_BACKUP : BackupType.PARTIAL_BACKUP;
@@ -223,7 +224,7 @@ namespace Duplicati.UnitTest
 #endif
 
             // Choose a dblock size that is small enough so that more than one volume is needed.
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["disable-file-scanner"] = "true",
@@ -313,7 +314,7 @@ namespace Duplicati.UnitTest
 #endif
 
             // Choose a dblock size that is small enough so that more than one volume is needed.
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["disable-file-scanner"] = "true",
@@ -402,7 +403,7 @@ namespace Duplicati.UnitTest
 #endif
 
             // Choose a dblock size that is small enough so that more than one volume is needed.
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["no-local-db"] = "true",
@@ -436,7 +437,7 @@ namespace Duplicati.UnitTest
             Assert.Ignore("This test requires DEBUG to be defined");
 #endif
 
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 // Choose a dblock size that is small enough so that more than one volume is needed.
                 ["dblock-size"] = "10mb",
@@ -570,7 +571,7 @@ namespace Duplicati.UnitTest
             Assert.Ignore("This test requires DEBUG to be defined");
 #endif
 
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 // Choose a dblock size that is small enough so that more than one volume is needed.
                 ["dblock-size"] = "10mb",
@@ -605,7 +606,7 @@ namespace Duplicati.UnitTest
             }
 
             // Restore files from the partial backup set.
-            Dictionary<string, string> restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = this.RESTOREFOLDER };
+            Dictionary<string, string?> restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = this.RESTOREFOLDER };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             {
                 var lastResults = await c.ListAsync("*");
@@ -668,7 +669,7 @@ namespace Duplicati.UnitTest
             // The following full backup then finds no changes, but it must still create a
             // version, or the latest version stays partial. The partial backup is simulated
             // by marking the only version as partial, so the test does not depend on timing.
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
@@ -710,7 +711,7 @@ namespace Duplicati.UnitTest
 #endif
 
             // Choose a dblock size that is small enough so that more than one volume is needed.
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["disable-synthetic-filelist"] = "true",
@@ -776,7 +777,7 @@ namespace Duplicati.UnitTest
             }
 
             // Restore from the backup that followed the interruption.
-            Dictionary<string, string> restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = this.RESTOREFOLDER };
+            Dictionary<string, string?> restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = this.RESTOREFOLDER };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             {
                 var lastResults = await c.ListAsync("*");
@@ -874,7 +875,8 @@ namespace Duplicati.UnitTest
                 }
                 catch (TestUtils.TestVerificationException e)
                 {
-                    using var db = await LocalDatabase.CreateLocalDatabaseAsync(testopts["dbpath"], "test", true, null, CancellationToken.None).ConfigureAwait(false);
+                    // The test options always set dbpath
+                    using var db = await LocalDatabase.CreateLocalDatabaseAsync(testopts["dbpath"]!, "test", true, null, CancellationToken.None).ConfigureAwait(false);
                     using var cmd = db.Connection.CreateCommand();
 
                     var sb = new StringBuilder();
@@ -1325,9 +1327,10 @@ namespace Duplicati.UnitTest
             /// </summary>
             public bool UploadedSyntheticFilelist { get; private set; }
 
-            public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+            public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
             {
-                if (action == BackendActionType.Put && type == BackendEventType.Started && path.Contains(".dlist."))
+                // Put events always name the remote file
+                if (action == BackendActionType.Put && type == BackendEventType.Started && path!.Contains(".dlist."))
                     this.StartedFilelists.Add(path);
             }
 
@@ -1356,15 +1359,15 @@ namespace Duplicati.UnitTest
         {
             public List<string> StartedFiles { get; } = new List<string>();
             public List<string> CompletedFiles { get; } = new List<string>();
-            public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+            public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
             {
                 if (action == BackendActionType.Put && type == BackendEventType.Started)
                 {
-                    this.StartedFiles.Add(path);
+                    this.StartedFiles.Add(path!); // Put events always name the remote file
                 }
                 if (action == BackendActionType.Put && type == BackendEventType.Completed)
                 {
-                    this.CompletedFiles.Add(path);
+                    this.CompletedFiles.Add(path!); // Put events always name the remote file
                 }
             }
 
@@ -1448,7 +1451,8 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(7 * 2 + 1, sink.CompletedFiles.Count); // 7 completed (dblock + dindex) + 1 dlist
                 Assert.AreEqual(7 * 2 + 2, sink.StartedFiles.Count); // 1 retry
                 Assert.AreEqual(sink.CompletedFiles.Count(x => x.Contains(".dblock.")), sink.CompletedFiles.Count(x => x.Contains(".dindex.")));
-                Assert.AreEqual(1, res.BackendStatistics.RetryAttempts);
+                // Backup results always carry backend statistics
+                Assert.AreEqual(1, res.BackendStatistics!.RetryAttempts);
             }
 
             uploadCount = 0;
@@ -1468,7 +1472,8 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(7 * 2 + 1, sink.CompletedFiles.Count); // 7 completed (dblock + dindex) + 1 dlist
                 Assert.AreEqual(7 * 2 + 2, sink.StartedFiles.Count); // 1 retry
                 Assert.AreEqual(sink.CompletedFiles.Count(x => x.Contains(".dblock.")), sink.CompletedFiles.Count(x => x.Contains(".dindex.")));
-                Assert.AreEqual(1, res.BackendStatistics.RetryAttempts);
+                // Backup results always carry backend statistics
+                Assert.AreEqual(1, res.BackendStatistics!.RetryAttempts);
             }
 
             ModifySourceFiles();
@@ -1507,7 +1512,7 @@ namespace Duplicati.UnitTest
         [Category("Disruption")]
         public async Task AbortedBackupIsNotReportedAsFatalAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["dblock-size"] = "10mb" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["dblock-size"] = "10mb" };
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
@@ -1515,7 +1520,7 @@ namespace Duplicati.UnitTest
             this.ModifySourceFiles();
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
-                IBackupResults results = null;
+                IBackupResults? results = null;
                 var startedTcs = new TaskCompletionSource<bool>();
                 c.OnOperationStarted += r =>
                 {
@@ -1546,7 +1551,8 @@ namespace Duplicati.UnitTest
                 }
 
                 Assert.IsNotNull(results, "OnOperationStarted never fired, so there is no result to inspect");
-                Assert.AreNotEqual(ParsedResultType.Fatal, results.ParsedResult,
+                // Asserted not null above
+                Assert.AreNotEqual(ParsedResultType.Fatal, results!.ParsedResult,
                     "An abort the user asked for was reported as a fatal failure");
                 Assert.IsTrue(results.Interrupted,
                     "An aborted backup was not marked as interrupted, so its partial numbers are recorded as the new truth");
@@ -1561,7 +1567,7 @@ namespace Duplicati.UnitTest
         [Category("Disruption")]
         public async Task StoppedBackupIsMarkedInterruptedAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["dblock-size"] = "10mb" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["dblock-size"] = "10mb" };
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
@@ -1590,7 +1596,7 @@ namespace Duplicati.UnitTest
         [Category("Disruption")]
         public async Task UnrequestedCancellationIsStillFatalAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["number-of-retries"] = "0"
@@ -1619,7 +1625,7 @@ namespace Duplicati.UnitTest
             try
             {
                 using var c = new Controller(failtarget, options, null);
-                IBackupResults results = null;
+                IBackupResults? results = null;
                 c.OnOperationStarted += r => results = (IBackupResults)r;
 
                 try
@@ -1634,7 +1640,8 @@ namespace Duplicati.UnitTest
                 }
 
                 Assert.IsNotNull(results, "OnOperationStarted never fired, so there is no result to inspect");
-                Assert.AreEqual(ParsedResultType.Fatal, results.ParsedResult,
+                // Asserted not null above
+                Assert.AreEqual(ParsedResultType.Fatal, results!.ParsedResult,
                     "A cancellation that nobody requested was not reported as a failure");
                 Assert.IsFalse(results.Interrupted,
                     "A cancellation that nobody requested was reported as a requested interruption");

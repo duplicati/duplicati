@@ -77,7 +77,8 @@ namespace Duplicati.UnitTest
 
             string[] Paths(string id) => sink.Entries
                 .Where(x => x.Id == id)
-                .Select(x => x.Arguments.Single()?.ToString() ?? "")
+                // Deleted-entry messages always carry the path as their argument
+                .Select(x => x.Arguments!.Single()?.ToString() ?? "")
                 .OrderBy(x => x)
                 .ToArray();
 
@@ -104,7 +105,7 @@ namespace Duplicati.UnitTest
             // The log level alone does not include the verbose messages, but the filter picks out the deleted files
             var logfile = Path.Combine(BASEFOLDER, "deleted-entries.log");
             File.Delete(logfile);
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["log-file"] = logfile,
                 ["log-file-log-level"] = nameof(LogMessageType.Warning),

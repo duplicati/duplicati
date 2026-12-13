@@ -230,7 +230,7 @@ namespace Duplicati.UnitTest
             return filenames;
         }
 
-        private async Task RunCommandsAsync(int blocksize, int basedatasize = 0, Action<Dictionary<string, string>> modifyOptions = null)
+        private async Task RunCommandsAsync(int blocksize, int basedatasize = 0, Action<Dictionary<string, string?>>? modifyOptions = null)
         {
             var testopts = TestOptions;
             testopts["blocksize"] = blocksize.ToString() + "b";
@@ -239,10 +239,11 @@ namespace Duplicati.UnitTest
             var useRpcController = testopts.ContainsKey("rpc-controller");
             testopts.Remove("rpc-controller");
 
-            async Task<IController> CreateControllerAsync(string url, Dictionary<string, string> options, IMessageSink messageSink)
+            async Task<IController> CreateControllerAsync(string url, Dictionary<string, string?> options, IMessageSink? messageSink)
             {
                 if (useRpcController)
-                    return await Library.Main.IPC.ControllerRpcProxy.CreateProxyAsync(url, options, messageSink);
+                    // The tests pass a null sink on purpose, as they do to the Controller
+                    return await Library.Main.IPC.ControllerRpcProxy.CreateProxyAsync(url, options, messageSink!);
                 return new Controller(url, options, messageSink);
             }
 

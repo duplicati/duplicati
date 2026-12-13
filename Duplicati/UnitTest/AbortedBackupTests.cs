@@ -50,14 +50,16 @@ namespace Duplicati.UnitTest
         /// <summary>The number of uploads that have entered the backend and not yet left it</summary>
         public static int PutsInFlight;
 
-        private IStreamingBackend m_backend;
+        // Set by the URL constructor; the parameterless one is only used to read metadata
+        private IStreamingBackend m_backend = null!;
 
         public StallingBackend() { }
 
-        public StallingBackend(string url, Dictionary<string, string> options)
+        public StallingBackend(string url, Dictionary<string, string?> options)
         {
             var u = new Library.Utility.RelaxedUri(url).SetScheme("file").ToString();
-            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options);
+            m_backend = (IStreamingBackend)(Library.DynamicLoader.BackendLoader.GetBackend(u, options)
+                ?? throw new InvalidOperationException("The file backend could not be loaded"));
         }
 
         private static async Task StallAsync(string remotename, CancellationToken cancelToken)
@@ -107,7 +109,8 @@ namespace Duplicati.UnitTest
         public string DisplayName => "Stalling test backend";
         public string ProtocolKey => Key;
         public IList<ICommandLineArgument> SupportedCommands
-            => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+            // The file backend is built in, so its commands are always found
+            => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList();
         public string Description => "A testing backend whose uploads stall until cancelled";
         public bool SupportsStreaming => m_backend?.SupportsStreaming ?? false;
         public void Dispose() => m_backend?.Dispose();
@@ -143,7 +146,7 @@ namespace Duplicati.UnitTest
             StallingBackend.PutsInFlight = 0;
             StallingBackend.Stall = true;
 
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "100kb",
                 ["blocksize"] = "4kb",
@@ -211,7 +214,7 @@ namespace Duplicati.UnitTest
             StallingBackend.PutsInFlight = 0;
             StallingBackend.Stall = true;
 
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "100kb",
                 ["blocksize"] = "4kb",
@@ -279,7 +282,7 @@ namespace Duplicati.UnitTest
                 File.WriteAllBytes(Path.Combine(this.DATAFOLDER, $"file{i}"), data);
             }
 
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = "4kb",
                 ["dblock-size"] = "1mb",

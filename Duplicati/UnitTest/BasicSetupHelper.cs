@@ -40,7 +40,8 @@ namespace Duplicati.UnitTest
         protected static readonly string BASEFOLDER = Path.GetFullPath(
             string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("UNITTEST_BASEFOLDER"))
             ? "duplicati_testdata"
-            : Environment.GetEnvironmentVariable("UNITTEST_BASEFOLDER")
+            // Checked not to be null or whitespace just above
+            : Environment.GetEnvironmentVariable("UNITTEST_BASEFOLDER")!
             );
 
         /// <summary>
@@ -80,7 +81,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         /// <param name="msg">The string to write.</param>
         /// <param name="args">The passed arguments.</param>
-        public static void ProgressWriteLine(string msg, params object[] args)
+        public static void ProgressWriteLine(string msg, params object?[] args)
         {
             if (!DEBUG_OUTPUT)
                 TestContext.Progress.WriteLine(msg, args);
@@ -109,7 +110,7 @@ namespace Duplicati.UnitTest
             var timer = new Timer();
 
             timer.Interval = 2000;
-            timer.Elapsed += delegate (object obj, ElapsedEventArgs e)
+            timer.Elapsed += delegate (object? obj, ElapsedEventArgs e)
             {
                 var nogc = GC.GetTotalMemory(false) / 1000 / 1000;
                 var yesgc = GC.GetTotalMemory(true) / 1000 / 1000;
@@ -133,7 +134,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The values of <see cref="TempEnvironmentVariables"/> when the current test started
         /// </summary>
-        private Dictionary<string, string> savedTempEnvironment;
+        private Dictionary<string, string?>? savedTempEnvironment;
 
         [SetUp]
         public void BasicHelperSetUp()
@@ -243,12 +244,12 @@ namespace Duplicati.UnitTest
             }
         }
 
-        internal static string CleanupLogFile(string logfile, bool retain, int retainedLogCount)
+        internal static string? CleanupLogFile(string logfile, bool retain, int retainedLogCount)
         {
             if (!File.Exists(logfile))
                 return null;
 
-            string archivePath = null;
+            string? archivePath = null;
             try
             {
                 if (!retain)
@@ -261,7 +262,8 @@ namespace Duplicati.UnitTest
                 using (var gzip = new GZipStream(destination, CompressionMode.Compress))
                     source.CopyTo(gzip);
 
-                var logDirectory = Path.GetDirectoryName(logfile);
+                var logDirectory = Path.GetDirectoryName(logfile)
+                    ?? throw new InvalidOperationException("The log file has no folder");
                 var logPattern = $"{Path.GetFileName(logfile)}.*.gz";
                 foreach (var expiredArchive in Directory.GetFiles(logDirectory, logPattern)
                     .OrderByDescending(x => x, StringComparer.Ordinal)
@@ -276,7 +278,7 @@ namespace Duplicati.UnitTest
             }
         }
 
-        protected virtual Dictionary<string, string> TestOptions
+        protected virtual Dictionary<string, string?> TestOptions
         {
             get
             {
@@ -337,7 +339,8 @@ namespace Duplicati.UnitTest
                         {
                             // Not every directory is recorded separately,
                             // so create directories if needed
-                            systemIO.DirectoryCreate(new PathString(systemIO.PathGetDirectoryName(destination)));
+                            // destination is a full path below destinationDirectoryName, so it has a folder
+                            systemIO.DirectoryCreate(new PathString(systemIO.PathGetDirectoryName(destination)!));
                             // Extract file to temporary file, then move to
                             // the (possibly) long path destination
                             var tempFile = Path.GetTempFileName();

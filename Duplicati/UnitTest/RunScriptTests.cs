@@ -51,7 +51,7 @@ namespace Duplicati.UnitTest
                 $"echo {expectedMessage}>\"{expectedFile}\""
             };
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-after"] = CreateScript(exitCode, null, null, 0, customCommands);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -97,7 +97,7 @@ namespace Duplicati.UnitTest
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["run-script-before"] = CreateScript(scriptExitCode),
                 ["run-script-timeout"] = "5s",
@@ -122,7 +122,7 @@ namespace Duplicati.UnitTest
         public async Task RunScriptBeforeAsync()
         {
             var blocksize = 10 * 1024;
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             options["blocksize"] = blocksize.ToString() + "b";
             options["run-script-timeout"] = "5s";
 
@@ -272,7 +272,7 @@ namespace Duplicati.UnitTest
         [Category("Border")]
         public async Task RunScriptReportsRunningPhaseAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = CreateScript(0);
             options["run-script-post-backup"] = CreateScript(0);
             options["run-script-after"] = CreateScript(0);
@@ -316,7 +316,7 @@ namespace Duplicati.UnitTest
                 customCommands.Add($"echo $DUPLICATI__PARSED_RESULT>\"{parsedResultFile}\"");
             }
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = this.CreateScript(exitCode);
             options["run-script-after"] = this.CreateScript(0, null, null, 0, customCommands);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -405,7 +405,7 @@ namespace Duplicati.UnitTest
                 $"echo --remoteurl = \"{customTargetFolder}\""
             };
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = CreateScript(0, null, null, 0, customCommands);
             using (var c = new Library.Main.Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -437,7 +437,7 @@ namespace Duplicati.UnitTest
                 $"echo --localpath=\"{customSourceFolder}\""
             };
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = CreateScript(0, null, null, 0, customCommands);
             using (var c = new Library.Main.Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -451,7 +451,7 @@ namespace Duplicati.UnitTest
             {
                 // Restore to a specific folder so we don't mess up original, 
                 // or just restore exactly since it's a test environment.
-                var restoreOptions = new Dictionary<string, string>(this.TestOptions);
+                var restoreOptions = new Dictionary<string, string?>(this.TestOptions);
                 restoreOptions["restore-path"] = this.RESTOREFOLDER;
                 var c2 = new Library.Main.Controller("file://" + this.TARGETFOLDER, restoreOptions, null);
                 var restoreResults = await c2.RestoreAsync(new[] { expectedFile });
@@ -482,7 +482,7 @@ namespace Duplicati.UnitTest
                 $"echo --localpath=\"{customSourceFolder}\""
             };
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = CreateScript(0, null, null, 0, customCommands);
             using (var c = new Library.Main.Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -536,7 +536,7 @@ namespace Duplicati.UnitTest
                 customCommandsPostBackup.Add($"echo \"$DUPLICATI__filter\">\"{parsedResultFilePostBackup}\"");
             }
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-before"] = CreateScript(0, null, null, 0, customCommandsBefore);
             options["run-script-after"] = CreateScript(0, null, null, 0, customCommandsAfter);
             options["run-script-post-backup"] = CreateScript(0, null, null, 0, customCommandsPostBackup);
@@ -587,7 +587,7 @@ namespace Duplicati.UnitTest
                 customCommandsPostBackup.Add($"echo \"$DUPLICATI__filter\">\"{parsedResultFilePostBackup}\"");
             }
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-after"] = CreateScript(0, null, null, 0, customCommandsAfter);
             options["run-script-post-backup"] = CreateScript(0, null, null, 0, customCommandsPostBackup);
 
@@ -624,7 +624,7 @@ namespace Duplicati.UnitTest
 
             File.WriteAllText(Path.Combine(DATAFOLDER, "patient John Doe.txt"), "data");
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 [scriptOption] = CreateScript(0, null, null, 0, new List<string> { copyCommand }),
                 ["run-script-result-output-format"] = format,
@@ -664,7 +664,7 @@ namespace Duplicati.UnitTest
             var script = CreateScript(0, null, null, 0, new List<string> { AppendBackupSourcesCommand(seen) });
 
             // A backup that is not started by the server has its sources as the local path
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["run-script-before"] = script,
                 ["run-script-after"] = script
@@ -704,7 +704,7 @@ namespace Duplicati.UnitTest
             var seen = Path.Combine(RESTOREFOLDER, "backup-sources.txt");
             File.WriteAllText(Path.Combine(DATAFOLDER, "sample.txt"), "data");
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["run-script-before"] = CreateScript(0, null, null, 0, new List<string> { AppendBackupSourcesCommand(seen) }),
                 ["reduced-reporting"] = "true",
@@ -765,7 +765,7 @@ namespace Duplicati.UnitTest
             using var listener = new System.Net.HttpListener();
             listener.Prefixes.Add($"http://localhost:{port}/");
             listener.Start();
-            var received = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var received = new System.Collections.Concurrent.ConcurrentQueue<string?>();
             // Stop() aborts the pending wait before IsListening turns false, so a flag set beforehand marks the abort as expected
             var stopping = false;
             var serve = Task.Run(async () =>
@@ -782,7 +782,7 @@ namespace Duplicati.UnitTest
                 }
             });
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options[scriptOption] = CreateScript(exitCode);
             options["send-http-url"] = $"http://localhost:{port}/report";
             options["send-http-level"] = "all";
@@ -817,7 +817,7 @@ namespace Duplicati.UnitTest
                 "exit 2"
             });
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["run-script-timeout"] = "60s";
             if (withArguments)
             {
@@ -846,17 +846,17 @@ namespace Duplicati.UnitTest
         [Category("Border")]
         public void OutputOfFailedRequiredScriptIsReported()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["run-script-before-required"] = CreateScript(3, "network is down", "LOG:INFO trying to connect")
             };
 
-            var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            var log = new System.Collections.Concurrent.ConcurrentQueue<string?>();
             using (Library.Logging.Log.StartScope(entry => log.Enqueue(entry.FormattedMessage)))
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var ex = Assert.CatchAsync<UserInformationException>(async () => await c.BackupAsync(new[] { this.DATAFOLDER }));
-                Assert.AreEqual("RunScriptInvalidExitCode", ex.HelpID);
+                Assert.AreEqual("RunScriptInvalidExitCode", ex!.HelpID);
                 Assert.That(ex.Message, Does.Contain("network is down"));
             }
 
@@ -864,7 +864,7 @@ namespace Duplicati.UnitTest
             Assert.That(log, Has.Some.Contains("network is down"), "The error output should be logged");
         }
 
-        private string CreateScript(int exitcode, string stderr = null, string stdout = null, int sleeptime = 0, List<string> customCommands = null)
+        private string CreateScript(int exitcode, string? stderr = null, string? stdout = null, int sleeptime = 0, List<string>? customCommands = null)
         {
             var id = Guid.NewGuid().ToString("N").Substring(0, 6);
             if (OperatingSystem.IsWindows())

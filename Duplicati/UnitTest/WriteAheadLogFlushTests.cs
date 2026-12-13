@@ -40,7 +40,7 @@ namespace Duplicati.UnitTest
     {
         private string DBFILE_LOG => DBFILE + "-wal";
 
-        private async Task BackupAsync(Dictionary<string, string> options)
+        private async Task BackupAsync(Dictionary<string, string?> options)
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
@@ -51,7 +51,7 @@ namespace Duplicati.UnitTest
         [Category("Repair")]
         public async Task FlushEmptiesTheLogAnOpenConnectionLeftBehind_Async()
         {
-            await BackupAsync(new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" }).ConfigureAwait(false);
+            await BackupAsync(new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" }).ConfigureAwait(false);
 
             // A connection that stays open, as the log is removed when the last connection closes
             using var writer = await SQLiteLoader.LoadConnectionAsync(DBFILE).ConfigureAwait(false);
@@ -84,7 +84,7 @@ namespace Duplicati.UnitTest
         [Category("Repair")]
         public async Task RepairAfterAFlushLeavesTheBackupIntact_Async()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             await BackupAsync(options).ConfigureAwait(false);
 
             // Without a database the repair recreates it, and then runs its checks on the recreated database

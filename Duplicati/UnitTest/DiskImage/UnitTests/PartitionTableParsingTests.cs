@@ -543,7 +543,7 @@ public class PartitionTableSparseLookupTests
         }
 
         var url = $"diskimage://{imagePath}/part_gpt_2";
-        using (var provider = new RestoreProvider(url, new Dictionary<string, string> { ["overwrite"] = "true" }, RestoreTargetKind.ImageFile))
+        using (var provider = new RestoreProvider(url, new Dictionary<string, string?> { ["overwrite"] = "true" }, RestoreTargetKind.ImageFile))
         {
             var ex = Assert.ThrowsAsync<UserInformationException>(async () => await provider.Initialize(CancellationToken.None));
             Assert.AreEqual("DiskRestorePartitionNotFound", ex!.HelpID);
@@ -551,7 +551,7 @@ public class PartitionTableSparseLookupTests
 
         // Verify slot 3 resolves properly and its data was untouched
         var validUrl = $"diskimage://{imagePath}/part_gpt_3";
-        using (var provider = new RestoreProvider(validUrl, new Dictionary<string, string> { ["overwrite"] = "true" }, RestoreTargetKind.ImageFile))
+        using (var provider = new RestoreProvider(validUrl, new Dictionary<string, string?> { ["overwrite"] = "true" }, RestoreTargetKind.ImageFile))
         {
             await provider.Initialize(CancellationToken.None);
         }

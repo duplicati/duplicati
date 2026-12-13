@@ -209,7 +209,8 @@ namespace Duplicati.UnitTest
             var f = datafolders.Skip(datafolders.Count() / 2).First();
 
             ProgressWriteLine("Renaming folder {0}", Path.GetFileName(f));
-            systemIO.DirectoryMove(new PathString(f), new PathString(Path.Combine(Path.GetDirectoryName(f), Path.GetFileName(f) + "-renamed")));
+            // f is a folder inside DATAFOLDER, so it has a parent
+            systemIO.DirectoryMove(new PathString(f), new PathString(Path.Combine(Path.GetDirectoryName(f)!, Path.GetFileName(f) + "-renamed")));
 
             ProgressWriteLine("Running backup with renamed folder...");
             using (new Library.Logging.Timer(LOGTAG, "BackupWithRenamedFolder", "Backup with renamed folder"))

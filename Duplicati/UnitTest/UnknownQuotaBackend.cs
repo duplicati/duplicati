@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
         {
         }
 
-        public UnknownQuotaBackend(string url, Dictionary<string, string> options)
+        public UnknownQuotaBackend(string url, Dictionary<string, string?> options)
             : base(url, options)
         {
         }

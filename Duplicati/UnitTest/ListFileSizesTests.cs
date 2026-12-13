@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
 
         private string Item(string name) => Path.Combine(Source, name);
 
-        private async Task BackUpTwoVersionsAsync(Dictionary<string, string> options)
+        private async Task BackUpTwoVersionsAsync(Dictionary<string, string?> options)
         {
             Directory.CreateDirectory(Path.Combine(Source, "sub"));
             File.WriteAllBytes(Item("a.txt"), new byte[10]);
@@ -66,13 +66,14 @@ namespace Duplicati.UnitTest
         private static Dictionary<string, long[]> SizesByPath(Duplicati.Library.Interface.IListResults result)
         {
             Assert.AreEqual(2, result.Filesets.Count(), "There should be two versions");
-            return result.Files.ToDictionary(x => x.Path, x => x.Sizes.Order().ToArray());
+            // A list of files over versions reports a size for each version
+            return result.Files.ToDictionary(x => x.Path, x => x.Sizes!.Order().ToArray());
         }
 
         [Test]
         public async Task EachFileHasItsSizeInEachVersion()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["all-versions"] = "true" };
             await BackUpTwoVersionsAsync(options);
 
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
@@ -88,7 +89,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task EachEntryOfAFolderHasItsSizeInEachVersion()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["all-versions"] = "true" };
             await BackUpTwoVersionsAsync(options);
 
             options["list-folder-contents"] = "true";

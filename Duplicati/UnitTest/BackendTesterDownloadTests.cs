@@ -42,8 +42,8 @@ namespace Duplicati.UnitTest
         private static readonly byte[] DummyContent = [5, 6, 7, 8];
         private static readonly byte[] OtherContent = [9, 9, 9, 9];
 
-        private string m_file;
-        private SHA256 m_sha;
+        private string m_file = null!; // Set in SetUp
+        private SHA256 m_sha = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -70,7 +70,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Runs the download loop with a download that writes the given contents in turn
         /// </summary>
-        private (Program.DownloadedContent Content, int Downloads) Download(int verificationRetries, Exception error, params byte[][] contents)
+        private (Program.DownloadedContent Content, int Downloads) Download(int verificationRetries, Exception? error, params byte[][] contents)
         {
             var downloads = 0;
             var content = Program.DownloadUntilNotDummyFile(() =>

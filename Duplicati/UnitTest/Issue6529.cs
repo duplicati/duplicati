@@ -61,7 +61,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(testFile2, "Modified content 2");
 
             // Step 3: Do backup with --changed-files pointing only to the modified file
-            var changedFilesOptions = new Dictionary<string, string>(TestOptions)
+            var changedFilesOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["changed-files"] = testFile2
             };
@@ -116,7 +116,7 @@ namespace Duplicati.UnitTest
             File.Delete(testFile2);
 
             // Step 3: Do backup with --changed-files and --deleted-files
-            var changedFilesOptions = new Dictionary<string, string>(TestOptions)
+            var changedFilesOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["changed-files"] = testFile1, // Just to trigger the changed-files path
                 ["deleted-files"] = testFile2
@@ -160,7 +160,7 @@ namespace Duplicati.UnitTest
                 // Modify file
                 File.WriteAllText(testFile1, $"Modified content {i}");
 
-                var changedFilesOptions = new Dictionary<string, string>(TestOptions)
+                var changedFilesOptions = new Dictionary<string, string?>(TestOptions)
                 {
                     ["changed-files"] = testFile1
                 };

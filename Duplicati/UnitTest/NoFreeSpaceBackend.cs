@@ -56,7 +56,7 @@ namespace Duplicati.UnitTest
         {
         }
 
-        public NoFreeSpaceBackend(string url, Dictionary<string, string> options)
+        public NoFreeSpaceBackend(string url, Dictionary<string, string?> options)
         {
             if (!string.IsNullOrEmpty(m_folder) && !Directory.Exists(m_folder))
                 Directory.CreateDirectory(m_folder);

@@ -50,7 +50,7 @@ namespace Duplicati.UnitTest
             Directory.SetLastWriteTimeUtc(this.Folder, FolderTime);
         }
 
-        private async Task<string[]> BackUpAndListAsync(Dictionary<string, string> options)
+        private async Task<string[]> BackUpAndListAsync(Dictionary<string, string?> options)
         {
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.ChosenFile }));
@@ -69,7 +69,7 @@ namespace Duplicati.UnitTest
         public async Task TheFolderOfAChosenFileIsRecordedAndRestoredAsync(bool excludeEmptyFolders)
         {
             CreateSource();
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["exclude-empty-folders"] = excludeEmptyFolders.ToString()
             };
@@ -93,7 +93,7 @@ namespace Duplicati.UnitTest
         public async Task AFolderExcludedByAFilterIsNotRecordedAsync()
         {
             CreateSource();
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var filter = new Library.Utility.FilterExpression("-" + Library.Common.IO.Util.AppendDirSeparator(this.Folder));
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -111,7 +111,7 @@ namespace Duplicati.UnitTest
         public async Task AFolderThatIsAlsoChosenIsRecordedOnceAsync()
         {
             CreateSource();
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var folder = Library.Common.IO.Util.AppendDirSeparator(this.Folder);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))

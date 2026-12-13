@@ -65,7 +65,7 @@ namespace Duplicati.UnitTest
             }
 
             // Backup all files
-            Dictionary<string, string> restoreOptions = new(this.TestOptions)
+            Dictionary<string, string?> restoreOptions = new(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["allow-restore-outside-target-directory"] = "true" // For this test, we restore symlinks that point outside the restore target 
@@ -87,7 +87,7 @@ namespace Duplicati.UnitTest
                 // Verify that symlink was restored
                 var restoreSymlinkDir = systemIO.PathCombine(this.RESTOREFOLDER, symlinkDirName);
                 Assert.That(systemIO.IsSymlink(restoreSymlinkDir), Is.True);
-                var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir)));
+                var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir))!); // Asserted to be a symlink above
                 var symlinkTargetFullPath = systemIO.PathGetFullPath(targetDir);
                 Assert.That(restoredSymlinkFullPath, Is.EqualTo(symlinkTargetFullPath));
             }
@@ -134,12 +134,12 @@ namespace Duplicati.UnitTest
             }
 
             // Backup all files with given symlink policy
-            Dictionary<string, string> restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["allow-restore-outside-target-directory"] = "true" // For this test, we restore symlinks that point outside the restore target
             };
-            Dictionary<string, string> backupOptions = new Dictionary<string, string>(this.TestOptions) { ["symlink-policy"] = symlinkPolicy.ToString() };
+            Dictionary<string, string?> backupOptions = new Dictionary<string, string?>(this.TestOptions) { ["symlink-policy"] = symlinkPolicy.ToString() };
             using (Controller c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
             {
                 var backupResults = await c.BackupAsync(new[] { this.DATAFOLDER });
@@ -160,7 +160,7 @@ namespace Duplicati.UnitTest
                     case Options.SymlinkStrategy.Store:
                         // Restore should contain an actual symlink to the original target
                         Assert.That(systemIO.IsSymlink(restoreSymlinkDir), Is.True);
-                        var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir)));
+                        var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir))!); // Asserted to be a symlink above
                         var symlinkTargetFullPath = systemIO.PathGetFullPath(targetDir);
                         Assert.That(restoredSymlinkFullPath, Is.EqualTo(symlinkTargetFullPath));
                         break;
@@ -216,7 +216,7 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(0, backupResults.Warnings.Count());
             }
 
-            Dictionary<string, string> restoreOptions = new(this.TestOptions)
+            Dictionary<string, string?> restoreOptions = new(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 // The stored target is in the source folder, which is outside the restore target
@@ -237,7 +237,7 @@ namespace Duplicati.UnitTest
 
                 var restored = systemIO.PathCombine(this.RESTOREFOLDER, symlinkDirName);
                 Assert.That(systemIO.IsSymlink(restored), Is.True, "the restored path is not a symlink");
-                Assert.That(systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restored))),
+                Assert.That(systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restored))!), // Asserted to be a symlink above
                     Is.EqualTo(systemIO.PathGetFullPath(targetDir)));
             }
         }

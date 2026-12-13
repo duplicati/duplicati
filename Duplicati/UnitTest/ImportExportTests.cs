@@ -39,7 +39,7 @@ namespace Duplicati.UnitTest
 {
     public class ImportExportTests : BasicSetupHelper
     {
-        private string serverDatafolder;
+        private string serverDatafolder = null!; // Set in OneTimeSetUp
 
         [OneTimeSetUp]
         public void Setup()
@@ -83,7 +83,7 @@ namespace Duplicati.UnitTest
         [TestCase(false)]
         public void ExportToJSONEncoding(bool removePasswords)
         {
-            Dictionary<string, string> advancedOptions = new Dictionary<string, string> { { "server-datafolder", this.serverDatafolder } };
+            Dictionary<string, string?> advancedOptions = new Dictionary<string, string?> { { "server-datafolder", this.serverDatafolder } };
 
             string usernameKey = "auth-username";
             string passwordKey = "auth-password";
@@ -110,14 +110,15 @@ namespace Duplicati.UnitTest
 
             byte[] jsonByteArray;
             using (var con = Program.GetDatabaseConnection(new ApplicationSettings(), advancedOptions, true, false))
-                jsonByteArray = BackupImportExportHandler.ExportToJSON(con, backup, null);
+                jsonByteArray = BackupImportExportHandler.ExportToJSON(con, backup, null!); // No passphrase on purpose: an unencrypted export
 
             // The username should not have the '%40' converted to '@' since the import code
             // cannot handle it (see issue #3619).
             string json = System.Text.Encoding.Default.GetString(jsonByteArray);
             Assert.That(json, Does.Not.Contain("user@email.com"));
 
-            ImportExportStructure importedConfiguration = Serializer.Deserialize<ImportExportStructure>(new StreamReader(new MemoryStream(jsonByteArray)));
+            ImportExportStructure importedConfiguration = Serializer.Deserialize<ImportExportStructure>(new StreamReader(new MemoryStream(jsonByteArray)))
+                ?? throw new InvalidOperationException("The export did not deserialize");
             Assert.AreEqual(backup.Description, importedConfiguration.Backup.Description);
             Assert.AreEqual(backup.Name, importedConfiguration.Backup.Name);
             Assert.AreEqual(backup.TargetURL, importedConfiguration.Backup.TargetURL);
@@ -128,7 +129,7 @@ namespace Duplicati.UnitTest
         public async Task RoundTripAsync()
         {
             var metadata = new Dictionary<string, string> { { "SourceFilesCount", "1" } };
-            var advancedOptions = new Dictionary<string, string> { { "server-datafolder", this.serverDatafolder } };
+            var advancedOptions = new Dictionary<string, string?> { { "server-datafolder", this.serverDatafolder } };
 
             var dbpath = Path.Combine(this.serverDatafolder, Library.AutoUpdater.DataFolderManager.SERVER_DATABASE_FILENAME);
             if (File.Exists(dbpath))
@@ -142,17 +143,17 @@ namespace Duplicati.UnitTest
             {
                 // Unencrypted file, don't import metadata.
                 string unencryptedWithoutMetadata = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
-                File.WriteAllBytes(unencryptedWithoutMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("unencrypted without metadata", "user", "password", metadata), null));
-                BackupImportExportHandler.ImportBackup(connection, unencryptedWithoutMetadata, false, () => null);
+                File.WriteAllBytes(unencryptedWithoutMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("unencrypted without metadata", "user", "password", metadata), null!)); // No passphrase on purpose: an unencrypted export
+                BackupImportExportHandler.ImportBackup(connection, unencryptedWithoutMetadata, false, () => null!); // An unencrypted file asks for no password
                 Assert.AreEqual(1, connection.Backups.Length);
-                Assert.AreEqual(0, connection.Backups[0].Metadata.Count);
+                Assert.AreEqual(0, connection.Backups[0].Metadata!.Count); // An imported backup always has a metadata dictionary
 
                 // Unencrypted file, import metadata.
                 string unencryptedWithMetadata = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
-                File.WriteAllBytes(unencryptedWithMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("unencrypted with metadata", "user", "password", metadata), null));
-                BackupImportExportHandler.ImportBackup(connection, unencryptedWithMetadata, true, () => null);
+                File.WriteAllBytes(unencryptedWithMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("unencrypted with metadata", "user", "password", metadata), null!)); // No passphrase on purpose: an unencrypted export
+                BackupImportExportHandler.ImportBackup(connection, unencryptedWithMetadata, true, () => null!); // An unencrypted file asks for no password
                 Assert.AreEqual(2, connection.Backups.Length);
-                Assert.AreEqual(metadata.Count, connection.Backups[1].Metadata.Count);
+                Assert.AreEqual(metadata.Count, connection.Backups[1].Metadata!.Count); // An imported backup always has a metadata dictionary
 
                 // Encrypted file, don't import metadata.
                 string encryptedWithoutMetadata = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
@@ -160,14 +161,14 @@ namespace Duplicati.UnitTest
                 File.WriteAllBytes(encryptedWithoutMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("encrypted without metadata", "user", "password", metadata), passphrase));
                 BackupImportExportHandler.ImportBackup(connection, encryptedWithoutMetadata, false, () => passphrase);
                 Assert.AreEqual(3, connection.Backups.Length);
-                Assert.AreEqual(0, connection.Backups[2].Metadata.Count);
+                Assert.AreEqual(0, connection.Backups[2].Metadata!.Count); // An imported backup always has a metadata dictionary
 
                 // Encrypted file, import metadata.
                 string encryptedWithMetadata = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
                 File.WriteAllBytes(encryptedWithMetadata, BackupImportExportHandler.ExportToJSON(connection, this.CreateBackup("encrypted with metadata", "user", "password", metadata), passphrase));
                 BackupImportExportHandler.ImportBackup(connection, encryptedWithMetadata, true, () => passphrase);
                 Assert.AreEqual(4, connection.Backups.Length);
-                Assert.AreEqual(metadata.Count, connection.Backups[3].Metadata.Count);
+                Assert.AreEqual(metadata.Count, connection.Backups[3].Metadata!.Count); // An imported backup always has a metadata dictionary
 
                 // Encrypted file, incorrect passphrase.
                 Assert.Throws(Is.InstanceOf<Exception>(), () => BackupImportExportHandler.ImportBackup(connection, encryptedWithMetadata, true, () => passphrase + " "));

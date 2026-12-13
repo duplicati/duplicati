@@ -64,7 +64,7 @@ public class DownloadVerificationRetryTests : BasicSetupHelper
         {
         }
 
-        public WrongContentBackend(string url, Dictionary<string, string> options)
+        public WrongContentBackend(string url, Dictionary<string, string?> options)
             : base(url, options)
         {
         }

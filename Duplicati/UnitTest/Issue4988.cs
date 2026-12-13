@@ -74,8 +74,9 @@ public class Issue4988 : BasicSetupHelper
             // Delete one of the blocks from inside the archive
             var blockFileToDelete = Directory.GetFiles(tf).FirstOrDefault(x => !x.EndsWith($"{Path.DirectorySeparatorChar}manifest"));
             Assert.IsNotNull(blockFileToDelete, "Expected at least one block inside dblock");
-            File.Delete(blockFileToDelete);
-            blockName = Library.Utility.Utility.Base64UrlToBase64Plain(Path.GetFileName(blockFileToDelete));
+            // Asserted not null above
+            File.Delete(blockFileToDelete!);
+            blockName = Library.Utility.Utility.Base64UrlToBase64Plain(Path.GetFileName(blockFileToDelete!)); // Asserted not null above
 
             // Recreate the dblock archive with missing block
             File.Delete(dblockPath);
@@ -91,14 +92,17 @@ public class Issue4988 : BasicSetupHelper
             var contentFile = Directory.GetFiles(Path.Combine(tf, "vol")).FirstOrDefault(x => x.EndsWith($"{Path.DirectorySeparatorChar}{dblockName}"));
             Assert.IsNotNull(contentFile, "Expected to find the block inside dindex");
 
-            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(contentFile));
+            // contentFile is asserted not null above
+            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(contentFile!))
+                ?? throw new InvalidOperationException("Failed to parse the dindex content");
             Assert.That(data.VolumeHash, Is.EqualTo(originalDblockHash), "Expected to find the original hash in dindex");
             data.VolumeHash = CalculateFileHash(dblockPath, opts.FileHashAlgorithm); ;
             data.VolumeSize = new FileInfo(dblockPath).Length;
 
             Assert.IsTrue(data.Blocks.Any(x => x.Hash == blockName), "Expected to find the block inside dindex");
             data.Blocks = data.Blocks.Where(x => x.Hash != blockName).ToList(); // Remove the block reference
-            File.WriteAllText(contentFile, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = false }));
+            // contentFile is asserted not null above
+            File.WriteAllText(contentFile!, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = false }));
 
             // Recreate the dindex archive with modified content
             File.Delete(dindexPath);
@@ -133,10 +137,10 @@ public class Issue4988 : BasicSetupHelper
     public class DblockIndex
     {
         [JsonPropertyName("blocks")]
-        public List<BlockInfo> Blocks { get; set; }
+        public List<BlockInfo> Blocks { get; set; } = null!; // Set by the deserializer
 
         [JsonPropertyName("volumehash")]
-        public string VolumeHash { get; set; }
+        public string VolumeHash { get; set; } = null!; // Set by the deserializer
 
         [JsonPropertyName("volumesize")]
         public long VolumeSize { get; set; }
@@ -145,7 +149,7 @@ public class Issue4988 : BasicSetupHelper
     public class BlockInfo
     {
         [JsonPropertyName("hash")]
-        public string Hash { get; set; }
+        public string Hash { get; set; } = null!; // Set by the deserializer
 
         [JsonPropertyName("size")]
         public long Size { get; set; }

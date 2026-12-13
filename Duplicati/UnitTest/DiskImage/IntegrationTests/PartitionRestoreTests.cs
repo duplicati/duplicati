@@ -126,7 +126,7 @@ public class PartitionRestoreTests : DiskImageTests
             var restoredEnd = target.StartOffset + untouched.Size;
             // (macOS may round the partition size to a whole block; then there is no rest)
             var tailLength = (MiB - untouched.Size % MiB) % MiB;
-            string tailBefore = null;
+            string? tailBefore = null;
             if (tailLength > 0)
             {
                 WriteMarker(imagePath, restoredEnd, (int)tailLength);
@@ -238,7 +238,7 @@ public class PartitionRestoreTests : DiskImageTests
     /// </summary>
     private Task<IRestoreResults> RunImageRestoreAsync(string restorePath, string[] paths)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         options["restore-path"] = restorePath;
         options["overwrite"] = "true";
         options["restore-file-processors"] = "1";

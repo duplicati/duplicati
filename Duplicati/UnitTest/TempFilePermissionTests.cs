@@ -120,7 +120,7 @@ namespace Duplicati.UnitTest
         {
             var expected = new HashSet<SecurityIdentifier>
             {
-                WindowsIdentity.GetCurrent().User,
+                WindowsIdentity.GetCurrent().User!, // A signed-in Windows user always has a SID
                 new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
                 new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)
             };

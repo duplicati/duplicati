@@ -47,9 +47,9 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     /// blockset and a blockset with blocklist hashes are present.
     /// </summary>
     /// <returns>The options the backup ran with.</returns>
-    private async Task<Dictionary<string, string>> BackupAsync()
+    private async Task<Dictionary<string, string?>> BackupAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
 
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "small.txt"), "some data");
 
@@ -69,7 +69,7 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     /// Runs the consistency check the way the backup does.
     /// </summary>
     /// <param name="options">The options the backup ran with.</param>
-    private async Task VerifyAsync(Dictionary<string, string> options)
+    private async Task VerifyAsync(Dictionary<string, string?> options)
     {
         var opts = new Options(options);
         await using var db = await LocalDatabase.CreateLocalDatabaseAsync(this.DBFILE, "verify", true, null, CancellationToken.None);
@@ -114,7 +114,8 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     {
         var options = await BackupAsync();
 
-        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        // TestOptions always sets dbpath
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
         await using (var cmd = con.CreateCommand())
         {
             var id = MultiBlockBlocksetId(cmd);
@@ -138,7 +139,8 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     {
         var options = await BackupAsync();
 
-        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        // TestOptions always sets dbpath
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
         await using (var cmd = con.CreateCommand())
         {
             var id = MultiBlockBlocksetId(cmd);
@@ -168,7 +170,8 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     {
         var options = await BackupAsync();
 
-        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        // TestOptions always sets dbpath
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
         await using (var cmd = con.CreateCommand())
         {
             var id = MultiBlockBlocksetId(cmd);
@@ -199,7 +202,8 @@ public class ConsistencyCheckQueriesTests : BasicSetupHelper
     {
         var options = await BackupAsync();
 
-        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        // TestOptions always sets dbpath
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
         await using (var cmd = con.CreateCommand())
         {
             var singles = cmd.ExecuteScalarInt64(@"

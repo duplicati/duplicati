@@ -100,7 +100,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(dirPath);
             CreateAlternateDataStream(dirPath, "dirstream", "dir hidden content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true",
                 ["restore-legacy"] = useLegacyRestore.ToString()
@@ -110,7 +110,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
             // Restore without disabling ADS restore
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -147,7 +147,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(filePath, "main content");
             CreateAlternateDataStream(filePath, "hiddenstream", "hidden content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true"
             };
@@ -156,7 +156,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
             // Restore with ADS restore disabled
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER,
                 ["disable-ads-restore"] = "true"
@@ -233,13 +233,13 @@ namespace Duplicati.UnitTest
             File.WriteAllText(filePath, "main content");
             CreateAlternateDataStream(filePath, "hiddenstream", "hidden content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions);
+            var backupOptions = new Dictionary<string, string?>(TestOptions);
             // enable-ads-backup is not set (defaults to false)
 
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -267,7 +267,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(dirPath);
             CreateAlternateDataStream(dirPath, "hiddenstream", "hidden content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true"
             };
@@ -275,7 +275,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -305,7 +305,7 @@ namespace Duplicati.UnitTest
 
             await File.WriteAllTextAsync(Path.Combine(DATAFOLDER, "onefile.txt"), "content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true"
             };
@@ -313,7 +313,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER,
                 ["disable-ads-restore"] = "true"
@@ -341,7 +341,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(dirPath);
             CreateAlternateDataStream(dirPath, "hiddenstream", "hidden content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true"
             };
@@ -349,7 +349,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER,
                 ["restore-legacy"] = "true"
@@ -380,7 +380,7 @@ namespace Duplicati.UnitTest
 
             await File.WriteAllTextAsync(Path.Combine(DATAFOLDER, "onefile.txt"), "content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions)
+            var backupOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["enable-ads-backup"] = "true"
             };
@@ -388,7 +388,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER,
                 ["disable-ads-restore"] = "true",
@@ -419,13 +419,13 @@ namespace Duplicati.UnitTest
 
             await File.WriteAllTextAsync(Path.Combine(DATAFOLDER, "onefile.txt"), "content");
 
-            var backupOptions = new Dictionary<string, string>(TestOptions);
+            var backupOptions = new Dictionary<string, string?>(TestOptions);
             // enable-ads-backup is not set (defaults to false)
 
             using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };

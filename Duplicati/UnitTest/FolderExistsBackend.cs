@@ -52,7 +52,7 @@ namespace Duplicati.UnitTest
         }
 
         // ReSharper disable once UnusedMember.Global
-        public FolderExistsBackend(string url, Dictionary<string, string> options)
+        public FolderExistsBackend(string url, Dictionary<string, string?> options)
         {
         }
 

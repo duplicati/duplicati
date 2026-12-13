@@ -87,12 +87,12 @@ namespace Duplicati.UnitTest
             directories.Add(normalDir);
 
             // Backup all files.
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Restore all files.
-            var restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = this.RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = this.RESTOREFOLDER };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             {
                 TestUtils.AssertResults(await c.RestoreAsync(null));
@@ -199,7 +199,7 @@ namespace Duplicati.UnitTest
             filter = FilterExpression.Combine(filter, new FilterExpression(fileWithDot, false));
             filter = FilterExpression.Combine(filter, new FilterExpression(fileWithSpace, false));
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }, filter));
 
@@ -227,11 +227,11 @@ namespace Duplicati.UnitTest
             byte[] fileBytes = { 0, 1, 2 };
             TestUtils.WriteFile(filePath, fileBytes);
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
                 TestUtils.AssertResults(await c.RestoreAsync(new[] { filePath }));
 
@@ -267,7 +267,7 @@ namespace Duplicati.UnitTest
             byte[] fileBytes = [0, 1, 2];
             TestUtils.WriteFile(filePath, fileBytes);
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var r = await c.BackupAsync(new[] { this.DATAFOLDER });
@@ -275,7 +275,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(r);
             }
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
 
             // Restore just the file.
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))

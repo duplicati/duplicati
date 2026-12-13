@@ -105,7 +105,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(sources[2]);
             File.WriteAllText(Path.Combine(sources[2], "c.txt"), "c");
 
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(sources));
 
@@ -145,7 +145,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(source, "a.txt"), "a");
             File.WriteAllText(Path.Combine(source, "sub", "s.txt"), "s");
 
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([source]));
 
@@ -170,7 +170,7 @@ namespace Duplicati.UnitTest
                 File.WriteAllText(Path.Combine(source, "f.txt"), "f");
             }
 
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(sources));
 

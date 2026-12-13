@@ -64,7 +64,8 @@ namespace Duplicati.UnitTest
             var seconddlistfile = Directory.GetFiles(TARGETFOLDER, "*dlist*").FirstOrDefault(x => x != firstdlistfile);
 
             // Corrupt the second dlist file
-            using (var fs = File.OpenWrite(seconddlistfile))
+            // The second backup made a second dlist file
+            using (var fs = File.OpenWrite(seconddlistfile!))
             {
                 fs.Seek(fs.Length / 2, SeekOrigin.End);
                 fs.WriteByte(42);
@@ -96,7 +97,8 @@ namespace Duplicati.UnitTest
                 }
             });
 
-            Assert.That(uix.Message, Does.Contain("database was attempted repaired"));
+            // CatchAsync fails the test if nothing was thrown
+            Assert.That(uix!.Message, Does.Contain("database was attempted repaired"));
         }
     }
 }

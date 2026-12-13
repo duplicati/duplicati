@@ -99,13 +99,14 @@ namespace Duplicati.UnitTest
             }
         }
 
-        public static Dictionary<string, string> DefaultOptions
+        public static Dictionary<string, string?> DefaultOptions
         {
             get
             {
-                var opts = new Dictionary<string, string>();
+                var opts = new Dictionary<string, string?>();
 
-                string auth_password = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "unittest_authpassword.txt");
+                // The test assembly is loaded from a file, so it has a directory
+                string auth_password = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "unittest_authpassword.txt");
                 if (System.IO.File.Exists(auth_password))
                     opts["auth-password"] = File.ReadAllText(auth_password).Trim();
 
@@ -137,9 +138,10 @@ namespace Duplicati.UnitTest
             }
         }
 
-        public static string GetDefaultTarget(string other = null)
+        public static string GetDefaultTarget(string? other = null)
         {
-            string alttarget = System.IO.Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "unittest_target.txt");
+            // The test assembly is loaded from a file, so it has a directory
+            string alttarget = System.IO.Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location)!, "unittest_target.txt");
 
             if (File.Exists(alttarget))
                 return File.ReadAllText(alttarget).Trim();
@@ -259,7 +261,7 @@ namespace Duplicati.UnitTest
         /// <param name="actualFile">The actual file.</param>
         /// <param name="verifymetadata">True to also compare file metadata.</param>
         /// <param name="contextMessage">Context information to include in an assert message.</param>
-        public static void AssertFilesAreEqual(string expectedFile, string actualFile, bool verifymetadata, string contextMessage)
+        public static void AssertFilesAreEqual(string expectedFile, string actualFile, bool verifymetadata, string? contextMessage)
         {
             using (var expectedFileStream = SystemIO.IO_OS.FileOpenRead(new PathString(expectedFile)))
             using (var actualFileStream = SystemIO.IO_OS.FileOpenRead(new PathString(actualFile)))
@@ -306,9 +308,9 @@ namespace Duplicati.UnitTest
             }
         }
 
-        public static Dictionary<string, string> Expand(this Dictionary<string, string> self, object extra)
+        public static Dictionary<string, string?> Expand(this Dictionary<string, string?> self, object extra)
         {
-            var res = new Dictionary<string, string>(self);
+            var res = new Dictionary<string, string?>(self);
             foreach (var n in extra.GetType().GetFields())
             {
                 var name = n.Name.Replace('_', '-');
@@ -356,7 +358,8 @@ namespace Duplicati.UnitTest
             // Use dynamic property access for MainOperation, because it is only exposed in internal classes
             var operationProperty = results.GetType().GetProperty("MainOperation", typeof(Library.Interface.OperationMode));
             if (operationProperty != null)
-                operation = ((Library.Interface.OperationMode)operationProperty.GetValue(results)).ToString();
+                // MainOperation is a non-nullable enum property, so the boxed value is never null
+                operation = ((Library.Interface.OperationMode)operationProperty.GetValue(results)!).ToString();
 
             if (results is ITestResults testResults)
             {
@@ -402,7 +405,7 @@ namespace Duplicati.UnitTest
             }
         }
 
-        public static string DumpTable(IDbCommand cmd, string table, string where = null)
+        public static string DumpTable(IDbCommand cmd, string table, string? where = null)
         {
             var sb = new StringBuilder();
             cmd.CommandText = $"SELECT * FROM {table}";

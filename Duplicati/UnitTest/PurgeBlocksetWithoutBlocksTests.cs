@@ -43,7 +43,7 @@ public class PurgeBlocksetWithoutBlocksTests : BasicSetupHelper
     [Category("Targeted")]
     public async Task PurgeBrokenFilesRemovesAFileWhoseBlocksetHasNoBlocksAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
 
         File.WriteAllText(Path.Combine(DATAFOLDER, "small.txt"), "some data");
 
@@ -58,7 +58,7 @@ public class PurgeBlocksetWithoutBlocksTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         // Remove the blocks of the large file, as the reports in the issue had them
-        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // TestOptions always sets dbpath
         await using (var cmd = con.CreateCommand())
         {
             var id = cmd.ExecuteScalarInt64(@"
@@ -98,7 +98,7 @@ public class PurgeBlocksetWithoutBlocksTests : BasicSetupHelper
         }
 
         // The file was purged from the old version and backed up again in the new one
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER }, null))
             TestUtils.AssertResults(await c.RestoreAsync([largePath]));
         Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, "large.bin")), Is.EqualTo(large));
     }

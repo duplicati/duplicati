@@ -171,9 +171,9 @@ public class RestoreTestDiskImageTests : DiskImageTests
     /// <param name="recreateDatabase">If <c>true</c>, the test recreates the database from the remote files.</param>
     /// <param name="maxDownload">The download budget in bytes, or 0 for none.</param>
     /// <param name="filter">The filter limiting the tested files, or <c>null</c> for none.</param>
-    private async Task<IRestoreTestResults> RunRestoreTestAsync(RestoreTestDiskImageMode mode, RestoreTestMode fileMode, bool recreateDatabase, long maxDownload, IFilter filter)
+    private async Task<IRestoreTestResults> RunRestoreTestAsync(RestoreTestDiskImageMode mode, RestoreTestMode fileMode, bool recreateDatabase, long maxDownload, IFilter? filter)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-test-diskimage"] = mode.ToString(),
             ["restore-test-mode"] = fileMode.ToString(),

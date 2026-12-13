@@ -70,9 +70,9 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
     /// Creates a backup containing a regular file and an empty file, so that the shared empty-file
     /// blockset exists, and returns the options used.
     /// </summary>
-    private async Task<Dictionary<string, string>> BackupWithEmptyFileAsync()
+    private async Task<Dictionary<string, string?>> BackupWithEmptyFileAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
         WriteFileWithDistinctMetadata("a.txt", "some data", 1);
         WriteFileWithDistinctMetadata("empty.txt", string.Empty, 2);
 
@@ -215,7 +215,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
 
         long emptyBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -237,7 +237,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             Assert.That(res.Warnings.Count(), Is.EqualTo(0));
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             Assert.That(CountBlocksetEntries(cmd, emptyBlocksetId), Is.EqualTo(0), "Blocks should have been stripped from the shared empty blockset");
 
@@ -253,7 +253,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var opts = new Options(options);
 
         long orphanBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             // A blockset ID that does not exist; the rowid may be handed out again by a later insert,
@@ -274,7 +274,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             Assert.That(res.Warnings.Count(), Is.EqualTo(0));
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(CountBlocksetEntries(cmd, orphanBlocksetId), Is.EqualTo(0), "Orphaned blockset entries should have been removed");
@@ -300,7 +300,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         long emptyBlocksetId;
         long corruptBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -336,7 +336,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             await db.Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(CountBlocksetEntries(cmd, emptyBlocksetId), Is.EqualTo(0), "Blocks should have been stripped from the shared empty blockset");
@@ -348,7 +348,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             Assert.ThrowsAsync<DatabaseInconsistencyException>(() => c.RepairAsync());
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             Assert.That(CountBlocksetEntries(cmd, corruptBlocksetId), Is.GreaterThan(0), "The falsely zero-length blockset must keep its blocks");
     }
@@ -363,7 +363,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         long emptyBlocksetId;
         long orphanBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -381,7 +381,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             await db.Transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(CountBlocksetEntries(cmd, emptyBlocksetId), Is.EqualTo(1), "A dry-run must not strip blocks");
@@ -397,7 +397,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var opts = new Options(options);
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             await PointMetadataAtSharedEmptyBlocksetAsync(cmd, "a.txt", GetSharedEmptyBlocksetId(cmd, emptyFileHash));
 
@@ -422,7 +422,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         long metadataId;
         long emptyBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -443,7 +443,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             Assert.That(res.PurgeResults?.RewrittenFileLists, Is.EqualTo(1), "The filelist must be rewritten, or the replacement is not persisted");
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(GetMetadataBlocksetId(cmd, metadataId), Is.Not.EqualTo(emptyBlocksetId), "The metadata should point at a restorable blockset");
@@ -476,7 +476,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var opts = new Options(options);
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             await PointMetadataAtSharedEmptyBlocksetAsync(cmd, "a.txt", GetSharedEmptyBlocksetId(cmd, emptyFileHash));
 
@@ -512,7 +512,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         long metadataId;
         long emptyBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -528,7 +528,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         // Only version 0 gets a new filelist, so repointing the shared row would leave version 1
         // referencing the old metadata, and a later recreate would reintroduce the damage
-        var scopedOptions = new Dictionary<string, string>(options) { ["version"] = "0" };
+        var scopedOptions = new Dictionary<string, string?>(options) { ["version"] = "0" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, scopedOptions, null))
         {
             var res = await c.PurgeBrokenFilesAsync(null);
@@ -541,7 +541,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             Assert.That(res.PurgeResults?.RemovedFileCount, Is.EqualTo(1), "The affected file should have been removed from the selected version");
         }
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             Assert.That(GetMetadataBlocksetId(cmd, metadataId), Is.EqualTo(emptyBlocksetId), "The shared metadata row must not have been repointed");
 
@@ -551,7 +551,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             Assert.That(newest.Any(x => x.EndsWith("a.txt")), Is.False, "The affected file should be gone from the purged version");
         }
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(options) { ["version"] = "1" }, null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(options) { ["version"] = "1" }, null))
         {
             var older = (await c.ListAsync("*")).Files.Select(x => x.Path).ToArray();
             Assert.That(older.Count(x => x.EndsWith("a.txt")), Is.EqualTo(1), "The unselected version should be untouched");
@@ -565,9 +565,9 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var options = await BackupWithEmptyFileAsync();
         var opts = new Options(options);
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
-        var emptyMetadata = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string>(), opts);
+        var emptyMetadata = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string?>(), opts);
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             await PointMetadataAtSharedEmptyBlocksetAsync(cmd, "a.txt", GetSharedEmptyBlocksetId(cmd, emptyFileHash));
 
@@ -583,7 +583,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         // The empty metadata blob is not part of a normal backup, so it has to be stored now
         Assert.That(Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").Length, Is.EqualTo(dblocksBefore + 1), "The empty metadata blob should have been stored in a new block volume");
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             GetStoredMetadataBlocksetId(cmd, emptyMetadata);
@@ -599,7 +599,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.RepairAsync());
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(CountZeroLengthMetadata(cmd), Is.EqualTo(0), "The recreated database must not have zero-length metadata");
@@ -622,7 +622,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var options = await BackupWithEmptyFileAsync();
         var opts = new Options(options);
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
-        var emptyMetadata = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string>(), opts);
+        var emptyMetadata = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string?>(), opts);
 
         // A second version that keeps the unchanged file, and therefore shares its metadata row
         Thread.Sleep(2000);
@@ -631,7 +631,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
         long metadataId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             metadataId = await PointMetadataAtSharedEmptyBlocksetAsync(cmd, "a.txt", GetSharedEmptyBlocksetId(cmd, emptyFileHash));
@@ -658,7 +658,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.RepairAsync());
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             Assert.That(CountZeroLengthMetadata(cmd), Is.EqualTo(0), "The recreated database must not have zero-length metadata");
@@ -679,7 +679,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
 
         long metadataId;
         long emptyBlocksetId;
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
         {
             emptyBlocksetId = GetSharedEmptyBlocksetId(cmd, emptyFileHash);
@@ -689,7 +689,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         var remoteBefore = Directory.GetFiles(this.TARGETFOLDER).OrderBy(x => x).ToArray();
         var databaseBefore = File.ReadAllBytes(this.DBFILE);
 
-        var dryrunOptions = new Dictionary<string, string>(options) { ["dry-run"] = "true" };
+        var dryrunOptions = new Dictionary<string, string?>(options) { ["dry-run"] = "true" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, dryrunOptions, null))
         {
             var res = await c.PurgeBrokenFilesAsync(null);
@@ -704,7 +704,7 @@ public class ZeroLengthMetadataTests : BasicSetupHelper
         Assert.That(Directory.GetFiles(this.TARGETFOLDER).OrderBy(x => x).ToArray(), Is.EqualTo(remoteBefore), "A dry-run must not change the destination");
         Assert.That(File.ReadAllBytes(this.DBFILE), Is.EqualTo(databaseBefore), "A dry-run must not change the database");
 
-        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+        using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!)) // The test options always set dbpath
         using (var cmd = con.CreateCommand())
             Assert.That(GetMetadataBlocksetId(cmd, metadataId), Is.EqualTo(emptyBlocksetId), "A dry-run must not repoint the metadata");
     }

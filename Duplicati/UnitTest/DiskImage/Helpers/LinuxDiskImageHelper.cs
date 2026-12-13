@@ -47,7 +47,7 @@ internal class LinuxDiskImageHelper : IDiskImageHelper
     /// <summary>
     /// Maps image paths to their associated loop devices.
     /// </summary>
-    private readonly Dictionary<string, string> _imageToLoopDevice = new();
+    private readonly Dictionary<string, string?> _imageToLoopDevice = new();
 
     /// <summary>
     /// Tracks any mount directories that were automatically created for cleanup.

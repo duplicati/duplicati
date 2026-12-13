@@ -101,7 +101,7 @@ public class PreloadSettingsDataFolderArgsTests
     public void APortableModeArgumentIsReadAsOnTheCommandLine(string[] args, string expected)
     {
         var variables = PreloadSettingsLoader.GetEarlyOptionVariables(args);
-        Assert.That(variables, Is.EqualTo(new Dictionary<string, string> { [PortableVariable] = expected }));
+        Assert.That(variables, Is.EqualTo(new Dictionary<string, string?> { [PortableVariable] = expected }));
     }
 
     [Test]
@@ -110,7 +110,7 @@ public class PreloadSettingsDataFolderArgsTests
         var variables = PreloadSettingsLoader.GetEarlyOptionVariables(
             ["--portable-mode", "--allow-insecure-datafolder", "--server-datafolder=\"C:\\data\"", "--settings-encryption-key=secret", "--read-config-from-db"]);
 
-        Assert.That(variables, Is.EqualTo(new Dictionary<string, string>
+        Assert.That(variables, Is.EqualTo(new Dictionary<string, string?>
         {
             [PortableVariable] = "true",
             [Util.AllowInsecureDatafolderEnvVar] = "true",

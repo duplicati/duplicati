@@ -39,12 +39,12 @@ namespace Duplicati.UnitTest
         [TestCase(false)]
         public async Task ADryRunDoesNotStoreTheLabel_Async(bool dryrun)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false));
 
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options)
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options)
             {
                 ["version"] = "0",
                 ["version-name"] = "before the upgrade",

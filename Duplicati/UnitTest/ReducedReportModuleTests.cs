@@ -74,14 +74,14 @@ namespace Duplicati.UnitTest
             protected override string ResultTemplateOptionName => "test-result-template";
             protected override string ExtraDataOptionName => "test-extra-parameters";
 
-            protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions) => true;
+            protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions) => true;
             protected override void SendMessage(string subject, string body) => Sent.Add((subject, body));
         }
 
         /// <summary>
         /// Runs a backup-shaped operation through a module that logs a warning with a path and fails with a path in the exception
         /// </summary>
-        private static (string Subject, string Body) RunReport(Dictionary<string, string> options)
+        private static (string Subject, string Body) RunReport(Dictionary<string, string?> options)
         {
             var module = new RecordingReportModule();
             module.Configure(options);
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void JsonReportIsReduced()
         {
-            var (_, body) = RunReport(new Dictionary<string, string>
+            var (_, body) = RunReport(new Dictionary<string, string?>
             {
                 ["reduced-reporting"] = "true",
                 ["test-result-format"] = "Json",
@@ -131,7 +131,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void TextReportIsReduced()
         {
-            var (subject, body) = RunReport(new Dictionary<string, string>
+            var (subject, body) = RunReport(new Dictionary<string, string?>
             {
                 ["reduced-reporting"] = "true",
                 ["test-result-format"] = "Duplicati",
@@ -153,7 +153,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void FullReportStillCarriesTextWhenNotReduced()
         {
-            var (_, body) = RunReport(new Dictionary<string, string>
+            var (_, body) = RunReport(new Dictionary<string, string?>
             {
                 ["test-result-format"] = "Json",
                 ["allow-paths-in-log-messages"] = "true"
@@ -168,7 +168,7 @@ namespace Duplicati.UnitTest
         public void ReducedLogLinesHaveNoTruncationMarker()
         {
             var module = new RecordingReportModule();
-            module.Configure(new Dictionary<string, string>
+            module.Configure(new Dictionary<string, string?>
             {
                 ["reduced-reporting"] = "true",
                 ["test-result-format"] = "Json",
@@ -206,7 +206,7 @@ namespace Duplicati.UnitTest
         private static CapturingHttpReportStatus CreateStatusModule(bool reduced)
         {
             var module = new CapturingHttpReportStatus();
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["http-report-status-url"] = "http://localhost/example",
                 ["http-report-status-max-log-lines"] = "20"
@@ -232,7 +232,8 @@ namespace Duplicati.UnitTest
             Assert.That(completed.Progress?.CurrentFilename, Is.Null);
             Assert.That(completed.LogEntries, Is.EqualTo(1), "counters are kept");
             Assert.That(completed.RecentLogLines, Has.Count.EqualTo(1));
-            Assert.That(completed.RecentLogLines[0], Does.Match(LogLineRule));
+            // The count assertion above fails on null
+            Assert.That(completed.RecentLogLines![0], Does.Match(LogLineRule));
             Assert.That(completed.RecentLogLines[0], Does.EndWith("[Warning-Duplicati.Tag-PermissionDenied] [ex:System.UnauthorizedAccessException]"));
 
             var serialized = JsonSerializer.Serialize(module.Reports);
@@ -263,7 +264,7 @@ namespace Duplicati.UnitTest
         public async Task StatusReportModuleOptionCannotSwitchOffGlobalReducedReportingAsync()
         {
             using var module = new CapturingHttpReportStatus();
-            module.Configure(new Dictionary<string, string>
+            module.Configure(new Dictionary<string, string?>
             {
                 ["http-report-status-url"] = "http://localhost/example",
                 ["reduced-reporting"] = "true",
@@ -288,7 +289,7 @@ namespace Duplicati.UnitTest
         public void StatusReportModuleOptionSwitchesReducedReportingOn()
         {
             using var module = new CapturingHttpReportStatus();
-            module.Configure(new Dictionary<string, string>
+            module.Configure(new Dictionary<string, string?>
             {
                 ["http-report-status-url"] = "http://localhost/example",
                 ["http-report-status-reduced-reporting"] = "true"
@@ -300,7 +301,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void RunScriptEnvironmentIsReduced()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["reduced-reporting"] = "true",
                 ["backup-name"] = "Nightly",
@@ -328,7 +329,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void RunScriptEnvironmentIsFullWhenNotReduced()
         {
-            var options = new Dictionary<string, string> { ["passphrase"] = "hunter2" };
+            var options = new Dictionary<string, string?> { ["passphrase"] = "hunter2" };
             var env = RunScript.BuildEnvironment("BEFORE", "Backup", "file:///target", new[] { SecretPath }, options, null, null);
 
             Assert.That(env["DUPLICATI__REMOTEURL"], Is.EqualTo("file:///target"));
@@ -351,8 +352,9 @@ namespace Duplicati.UnitTest
             await module.OnOperationCompletedAsync(null!, thrown, CancellationToken.None);
 
             var completed = module.Reports.Last();
-            Assert.That(completed.RecentLogLines.Single(), Does.Match(LogLineRule));
-            Assert.That(completed.RecentLogLines.Single(), Does.Contain("[ex:System.IO.IOException] [st:Duplicati.UnitTest.ReducedReportModuleTests."));
+            // The module always records the log line it was given
+            Assert.That(completed.RecentLogLines!.Single(), Does.Match(LogLineRule));
+            Assert.That(completed.RecentLogLines!.Single(), Does.Contain("[ex:System.IO.IOException] [st:Duplicati.UnitTest.ReducedReportModuleTests."));
             Assert.That(completed.ErrorMessage, Does.StartWith("System.IO.IOException [st:Duplicati.UnitTest.ReducedReportModuleTests."));
             Assert.That(JsonSerializer.Serialize(module.Reports), Does.Not.Contain("John Doe"));
         }

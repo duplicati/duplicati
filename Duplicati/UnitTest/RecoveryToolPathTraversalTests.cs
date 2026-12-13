@@ -34,7 +34,7 @@ namespace Duplicati.UnitTest
 {
     public class RecoveryToolPathTraversalTests : BasicSetupHelper
     {
-        private string originalCurrentDirectory;
+        private string originalCurrentDirectory = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -67,7 +67,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(subDir, "file1.txt"), "data1");
             File.WriteAllText(Path.Combine(subDir, "file2.txt"), "data2");
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["no-encryption"] = "true";
             options.Remove("passphrase");
 
@@ -87,7 +87,8 @@ namespace Duplicati.UnitTest
             ZipFile.ExtractToDirectory(dlistPath, tempDir);
             File.Delete(dlistPath);
 
-            var filelistPath = Directory.GetFiles(tempDir, "*filelist*").FirstOrDefault();
+            // A dlist volume always holds a filelist
+            var filelistPath = Directory.GetFiles(tempDir, "*filelist*").FirstOrDefault()!;
             var json = File.ReadAllText(filelistPath);
             // Replace ONLY ONE file with traversal, keep the other.
             var sep = Path.DirectorySeparatorChar;

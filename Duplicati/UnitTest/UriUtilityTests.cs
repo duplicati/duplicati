@@ -288,7 +288,7 @@ namespace Duplicati.UnitTest
             Assert.AreEqual("true", uri.QueryParameters["use-move-for-put"]);
             Assert.IsFalse(uri.ToString().Contains("%3F"), "The query string must not be encoded");
             Assert.IsFalse(uri.ToString().Contains("%3D"), "The query string must not be encoded");
-            Assert.IsFalse(uri.Query.Contains("%"), "The query string must not be encoded");
+            Assert.IsFalse(uri.Query!.Contains("%"), "The query string must not be encoded"); // Asserted equal to a value above
             Assert.IsFalse(uri.Path.Contains("use-move-for-put"), "The query must not be part of the path");
 
             // The query survives being written out and parsed again

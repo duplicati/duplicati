@@ -50,7 +50,7 @@ namespace Duplicati.UnitTest
         /// Runs a backup with the given extra options and returns the result together with the
         /// results written to the job log.
         /// </summary>
-        private async Task<(IBackupResults Result, List<JObject> Logged)> BackupAndReadResultLogAsync(Dictionary<string, string> extra)
+        private async Task<(IBackupResults Result, List<JObject> Logged)> BackupAndReadResultLogAsync(Dictionary<string, string?> extra)
         {
             var testopts = TestOptions.Expand(new { no_encryption = true });
             foreach (var kv in extra)
@@ -85,7 +85,7 @@ namespace Duplicati.UnitTest
         public async Task AFailedReportIsShownInTheJobLogAsync()
         {
             // Nothing listens on the discard port, so the connection is refused
-            var (result, logged) = await BackupAndReadResultLogAsync(new Dictionary<string, string>
+            var (result, logged) = await BackupAndReadResultLogAsync(new Dictionary<string, string?>
             {
                 ["send-http-json-urls"] = "http://127.0.0.1:9/",
                 ["send-http-retries"] = "1",
@@ -116,7 +116,7 @@ namespace Duplicati.UnitTest
             using var cts = new CancellationTokenSource();
             var server = AnswerOkAsync(listener, cts.Token);
 
-            var (result, logged) = await BackupAndReadResultLogAsync(new Dictionary<string, string>
+            var (result, logged) = await BackupAndReadResultLogAsync(new Dictionary<string, string?>
             {
                 ["send-http-json-urls"] = $"http://127.0.0.1:{port}/",
                 ["send-http-retries"] = "1",

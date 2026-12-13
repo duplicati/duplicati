@@ -229,9 +229,9 @@ namespace Duplicati.UnitTest
                 new
                 {
                     RefreshToken = EncryptedFieldHelper.Encrypt("dummy-refresh-token", encryptionKey),
-                    RefreshNonce = (string)null,
+                    RefreshNonce = (string?)null,
                     HostUrl = new Uri("http://127.0.0.1:8200/"),
-                    ServerDatafolder = (string)null
+                    ServerDatafolder = (string?)null
                 }
             };
             File.WriteAllText(settingsFile.Name, JsonSerializer.Serialize(persistedSettings));

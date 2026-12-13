@@ -33,14 +33,17 @@ public class Issue6339 : BasicSetupHelper
 {
     public class DblockIndex
     {
-        [JsonPropertyName("blocks")] public System.Collections.Generic.List<BlockInfo> Blocks { get; set; }
-        [JsonPropertyName("volumehash")] public string VolumeHash { get; set; }
+        // Set by the JSON deserializer
+        [JsonPropertyName("blocks")] public System.Collections.Generic.List<BlockInfo> Blocks { get; set; } = null!;
+        // Set by the JSON deserializer
+        [JsonPropertyName("volumehash")] public string VolumeHash { get; set; } = null!;
         [JsonPropertyName("volumesize")] public long VolumeSize { get; set; }
     }
 
     public class BlockInfo
     {
-        [JsonPropertyName("hash")] public string Hash { get; set; }
+        // Set by the JSON deserializer
+        [JsonPropertyName("hash")] public string Hash { get; set; } = null!;
         [JsonPropertyName("size")] public long Size { get; set; }
     }
 
@@ -68,7 +71,8 @@ public class Issue6339 : BasicSetupHelper
         {
             ZipFileExtractToDirectory(dindex, tf);
             var volFile = Directory.GetFiles(Path.Combine(tf, "vol"), "*", SearchOption.TopDirectoryOnly).First();
-            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(volFile));
+            // A vol entry always holds a JSON object
+            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(volFile))!;
             dataBlocks = data.Blocks.Count;
             Assert.That(data.Blocks.Count, Is.GreaterThanOrEqualTo(3), "Expected original index to contain all blocks");
         }
@@ -91,7 +95,8 @@ public class Issue6339 : BasicSetupHelper
         {
             ZipFileExtractToDirectory(newIndex, tf);
             var volFile = Directory.GetFiles(Path.Combine(tf, "vol"), "*", SearchOption.TopDirectoryOnly).First();
-            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(volFile));
+            // A vol entry always holds a JSON object
+            var data = JsonSerializer.Deserialize<DblockIndex>(File.ReadAllText(volFile))!;
             Assert.That(data.Blocks.Count, Is.EqualTo(dataBlocks), "Expected repaired index to contain all blocks");
         }
 

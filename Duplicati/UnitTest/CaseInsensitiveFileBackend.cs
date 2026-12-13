@@ -43,17 +43,19 @@ namespace Duplicati.UnitTest
         /// </summary>
         public const string Key = "cifile";
 
-        private IStreamingBackend m_backend;
+        // Set by the URL constructor; the parameterless one is only used to read metadata
+        private IStreamingBackend m_backend = null!;
 
         public CaseInsensitiveFileBackend()
         {
         }
 
         // ReSharper disable once UnusedMember.Global
-        public CaseInsensitiveFileBackend(string url, Dictionary<string, string> options)
+        public CaseInsensitiveFileBackend(string url, Dictionary<string, string?> options)
         {
             var wrappedUrl = new Library.Utility.RelaxedUri(url).SetScheme("file").ToString();
-            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options);
+            // The built-in file backend is always registered
+            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options)!;
         }
 
         /// <summary>
@@ -105,10 +107,12 @@ namespace Duplicati.UnitTest
             get
             {
                 if (m_backend == null)
-                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList(); }
+                    // A null result throws in ToList and falls through, as before
+                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList(); }
                     catch { }
 
-                return m_backend.SupportedCommands;
+                // Reached with no backend only when the lookup above failed; the exception is intended
+                return m_backend!.SupportedCommands;
             }
         }
 
@@ -121,7 +125,7 @@ namespace Duplicati.UnitTest
         {
             if (m_backend != null)
                 try { m_backend.Dispose(); }
-                finally { m_backend = null; }
+                finally { m_backend = null!; } // Cleared on dispose
         }
         #endregion
     }

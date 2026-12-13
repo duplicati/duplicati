@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
         [Category("Vacuum")]
         public async Task VacuumDatabaseAsync()
         {
-            var opts = new Dictionary<string, string>(TestOptions);
+            var opts = new Dictionary<string, string?>(TestOptions);
 
             using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={DBFILE};Pooling=false"))
             {
@@ -84,7 +84,7 @@ namespace Duplicati.UnitTest
         {
             File.WriteAllBytes(Path.Combine(DATAFOLDER, "file.txt"), new byte[] { 1 });
 
-            var opts = new Dictionary<string, string>(TestOptions).Expand(new
+            var opts = new Dictionary<string, string?>(TestOptions).Expand(new
             {
                 auto_vacuum = vacuum,
             });
@@ -127,14 +127,14 @@ namespace Duplicati.UnitTest
             // A missing source gives a warning with its path, which has spaces in it
             var missing = Path.Combine(DATAFOLDER, "My Secret Plans", "salary list.txt");
 
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             {
                 var backup = await c.BackupAsync(new[] { DATAFOLDER, missing });
                 Assert.That(backup.Warnings.Any(w => w.Contains("SourceIsMissing")), Is.True);
             }
 
             var basepath = Path.Combine(BASEFOLDER, Path.GetRandomFileName());
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
                 TestUtils.AssertResults(await c.CreateLogDatabaseAsync(basepath));
 
             var dbcopy = Path.Combine(BASEFOLDER, Path.GetRandomFileName());
@@ -202,7 +202,7 @@ namespace Duplicati.UnitTest
             var unreadable = Path.Combine(hidden, "payroll.txt");
             File.WriteAllBytes(unreadable, new byte[] { 2 });
 
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             {
                 // Locked on Windows, without permissions elsewhere
                 var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(unreadable);
@@ -222,7 +222,7 @@ namespace Duplicati.UnitTest
             }
 
             // The restore test stores the paths it verified
-            var testOptions = new Dictionary<string, string>(TestOptions)
+            var testOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-test-mode"] = "Full",
                 ["restore-test-temp-path"] = RESTOREFOLDER
@@ -231,7 +231,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.RestoreTestAsync());
 
             var basepath = Path.Combine(BASEFOLDER, Path.GetRandomFileName());
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
                 TestUtils.AssertResults(await c.CreateLogDatabaseAsync(basepath));
 
             var dbcopy = Path.Combine(BASEFOLDER, Path.GetRandomFileName());

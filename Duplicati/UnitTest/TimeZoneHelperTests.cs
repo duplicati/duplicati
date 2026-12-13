@@ -66,7 +66,7 @@ public class TimeZoneHelperTests : BasicSetupHelper
     [Category("TimeZoneHelper")]
     public void CheckTestSystemTimeZonesAreCorrect()
     {
-        var timeZone = TimeZoneHelper.FindTimeZone(CETName);
+        var timeZone = TimeZoneHelper.FindTimeZone(CETName)!; // CETName is a zone that exists on every test system
         var localTime = new DateTimeOffset(2024, 3, 31, 1, 59, 59, timeZone.BaseUtcOffset);
 
         // Check that the system time is correct
@@ -78,7 +78,7 @@ public class TimeZoneHelperTests : BasicSetupHelper
     [Category("TimeZoneHelper")]
     public void CheckRepeatScheduleIsStableOverDSTForward()
     {
-        var timeZone = TimeZoneHelper.FindTimeZone(CETName);
+        var timeZone = TimeZoneHelper.FindTimeZone(CETName)!; // CETName is a zone that exists on every test system
         var localTime = new DateTimeOffset(2024, 3, 30, 14, 0, 0, timeZone.BaseUtcOffset);
         var localTimeOfDay = localTime.TimeOfDay;
 
@@ -109,7 +109,7 @@ public class TimeZoneHelperTests : BasicSetupHelper
     [Category("TimeZoneHelper")]
     public void CheckRepeatScheduleIsStableOverDSTBackward()
     {
-        var timeZone = TimeZoneHelper.FindTimeZone(CETName);
+        var timeZone = TimeZoneHelper.FindTimeZone(CETName)!; // CETName is a zone that exists on every test system
         var dstOffset = timeZone.GetUtcOffset(new DateTimeOffset(2024, 10, 26, 14, 0, 0, timeZone.BaseUtcOffset));
         var localTime = new DateTimeOffset(2024, 10, 26, 14, 0, 0, dstOffset);
         var crossTime = new DateTimeOffset(2024, 10, 27, 2, 59, 59, dstOffset);

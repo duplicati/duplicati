@@ -303,7 +303,7 @@ public class Office365DeltaTests
         var provider = CreateProvider(handler, null);
 
         var names = await provider.UserEmailApi.GetWellKnownMailFolderNamesAsync("u1", CancellationToken.None);
-        Assert.That(names, Is.EqualTo(new Dictionary<string, string> { ["f1"] = "inbox", ["f2"] = "sentitems" }), "A folder the mailbox does not have is left out");
+        Assert.That(names, Is.EqualTo(new Dictionary<string, string?> { ["f1"] = "inbox", ["f2"] = "sentitems" }), "A folder the mailbox does not have is left out");
 
         var inbox = new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, names);
         Assert.That((await inbox.GetMinorMetadata(CancellationToken.None))["o365:WellKnownName"], Is.EqualTo("inbox"));
@@ -350,7 +350,7 @@ public class Office365DeltaTests
         var entries = await CollectAsync(entry, false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(FolderPath, "m1"), D(FolderPath, "m2"), D(FolderPath, "m3") }));
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = MailState("tok1") }));
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [MailKey] = MailState("tok1") }));
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "m9", "content.eml")), Is.True, "A full walk examines everything");
         Assert.That(handler.CountRequests("/messages/delta"), Is.EqualTo(1));
     }
@@ -514,7 +514,7 @@ public class Office365DeltaTests
             await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false);
 
         Assert.That(messages.Any(x => x.Id == "MailDeltaTokenMissing" && x.Level == LogMessageType.Warning), Is.True);
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "The folder is recorded without a token, so its parent still knows it and the next backup lists it in full");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [MailKey] = "" }), "The folder is recorded without a token, so its parent still knows it and the next backup lists it in full");
     }
 
     [Test]
@@ -528,7 +528,7 @@ public class Office365DeltaTests
 
         Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false));
 
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "A failed walk without a previous token records the folder, so a later deletion of it is noticed");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [MailKey] = "" }), "A failed walk without a previous token records the folder, so a later deletion of it is noticed");
     }
 
     [Test]
@@ -587,7 +587,7 @@ public class Office365DeltaTests
         Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new UserMailboxFolderSourceEntry(provider, User, FolderPath, MailFolder, MailFolder.ParentFolderId, NoWellKnownFolders), false));
 
         Assert.That(provider.WasPathEnumerated(F(FolderPath, "m1", "content.eml")), Is.False, "This run still carries the folder forward");
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MailKey] = "" }), "After repeated failures the token is dropped, so the next backup lists the folder in full instead of carrying stale content forward forever");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [MailKey] = "" }), "After repeated failures the token is dropped, so the next backup lists the folder in full instead of carrying stale content forward forever");
     }
 
     [Test]
@@ -994,7 +994,7 @@ public class Office365DeltaTests
         Assert.ThrowsAsync<HttpRequestException>(async () => await CollectAsync(new DriveSourceEntry(provider, SitePath, Drive), true));
 
         Assert.That(provider.WasPathEnumerated(F(DrivePath, "F1", "B")), Is.False, "This run still carries the drive forward");
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [DriveKey] = "" }), "After repeated failures the state is dropped, so the next backup walks the drive in full instead of carrying stale content forward forever");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [DriveKey] = "" }), "After repeated failures the state is dropped, so the next backup walks the drive in full instead of carrying stale content forward forever");
     }
 
     [Test]

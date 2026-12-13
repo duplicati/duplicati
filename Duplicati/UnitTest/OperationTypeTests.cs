@@ -121,7 +121,8 @@ public class OperationTypeTests
     private IBackup LoadFull(string name)
     {
         var listed = _connection.Backups.Single(b => b.Name == name);
-        return _connection.GetBackup(listed.ID) ?? throw new Exception($"Backup '{name}' not found");
+        // A backup listed from the database has an ID
+        return _connection.GetBackup(listed.ID!) ?? throw new Exception($"Backup '{name}' not found");
     }
 
     /// <summary>

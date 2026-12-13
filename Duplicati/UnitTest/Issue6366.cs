@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest
             }
 
             // Create multiple backup versions
-            string firstDblockFile = null;
+            string? firstDblockFile = null;
             for (int version = 0; version < numberOfVersions; version++)
             {
                 // Modify some files to create new versions
@@ -128,7 +128,7 @@ namespace Duplicati.UnitTest
             }
 
             // Create multiple backup versions
-            string dblockToDelete = null;
+            string? dblockToDelete = null;
             for (int version = 0; version < numberOfVersions; version++)
             {
                 // Modify ALL files to create new versions with unique content
@@ -176,7 +176,8 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(0, brk.Warnings.Count());
 
                 Assert.IsNotNull(brk.PurgeResults);
-                Assert.AreEqual(-1, brk.PurgeResults.RemovedFileSize);
+                // Asserted not null above
+                Assert.AreEqual(-1, brk.PurgeResults!.RemovedFileSize);
             }
         }
     }

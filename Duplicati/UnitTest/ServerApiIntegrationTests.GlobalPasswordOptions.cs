@@ -57,7 +57,7 @@ public partial class ServerApiIntegrationTests
                 return content;
             }
 
-            Task<HttpResponseMessage> PatchAsync(Dictionary<string, string> values)
+            Task<HttpResponseMessage> PatchAsync(Dictionary<string, string?> values)
                 => httpClient.PatchAsJsonAsync("/api/v1/serversettings", values);
 
             (await PatchAsync(new() { ["--send-mail-password"] = mailPassword, ["--number-of-retries"] = "7" }).ConfigureAwait(false)).EnsureSuccessStatusCode();

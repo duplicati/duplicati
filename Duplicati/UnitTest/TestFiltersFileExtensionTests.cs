@@ -77,7 +77,8 @@ namespace Duplicati.UnitTest
             results.AddFileExtension("README", 5);
 
             var json = JsonSerializer.Serialize(TestFilterResultsDto.FromResults(results), RpcJsonOptions.Options);
-            var wrapper = new TestFilterResultsWrapper(JsonSerializer.Deserialize<TestFilterResultsDto>(json, RpcJsonOptions.Options));
+            // The JSON was just serialized from a non-null DTO
+            var wrapper = new TestFilterResultsWrapper(JsonSerializer.Deserialize<TestFilterResultsDto>(json, RpcJsonOptions.Options)!);
 
             CollectionAssert.AreEqual(
                 new[] { (".etl", 1L, 1000L), ("", 1L, 5L) },

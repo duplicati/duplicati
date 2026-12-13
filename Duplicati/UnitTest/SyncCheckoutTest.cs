@@ -84,9 +84,10 @@ public class SyncCheckoutTest
     /// <param name="folders">The folders to sync. Folder at index 0 is the base; all others are incrementals.</param>
     /// <param name="options">The base options dictionary (the test will adjust sync-specific options).</param>
     /// <param name="target">The target destination for the syncs. When null a local file:// target is used.</param>
-    public static async Task RunTestAsync(string[] folders, Dictionary<string, string> options, string target)
+    public static async Task RunTestAsync(string[] folders, Dictionary<string, string?> options, string? target)
     {
-        string tempdir = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "tempdir_sync");
+        // The test assembly is always loaded from a file in a folder
+        string tempdir = Path.Combine(Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!, "tempdir_sync");
         string logfilename = Path.Combine(tempdir, string.Format("unittest-sync-{0}.log", Library.Utility.Utility.SerializeDateTime(DateTime.Now)));
 
         try
@@ -148,7 +149,7 @@ public class SyncCheckoutTest
             {
                 options["dbpath"] = Path.Combine(tempdir, "unittest_sync.sqlite");
                 if (File.Exists(options["dbpath"]))
-                    File.Delete(options["dbpath"]);
+                    File.Delete(options["dbpath"]!); // Set on the line above
 
                 // When no target was supplied, use a distinct local file:// target so the
                 // destination tree is separate from the working source folder.
@@ -157,7 +158,7 @@ public class SyncCheckoutTest
 
                 // A dedicated target directory so the destination tree is distinct from
                 // the working source folder. Each version's verification reads from here.
-                string targetDir;
+                string? targetDir;
                 var isFileTarget = target.StartsWith("file://", StringComparison.Ordinal);
                 if (isFileTarget)
                 {
@@ -171,10 +172,11 @@ public class SyncCheckoutTest
                     targetDir = null;
                     // For non-file backends, clean up any existing files on the remote first.
                     BasicSetupHelper.ProgressWriteLine("Removing old sync target contents");
-                    var tmp = new Dictionary<string, string>(options) { ["force"] = "" };
+                    var tmp = new Dictionary<string, string?>(options) { ["force"] = "" };
                     try
                     {
-                        using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, tmp))
+                        // The target URL is for a registered backend
+                        using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, tmp)!)
                             foreach (var f in bk.ListAsync(System.Threading.CancellationToken.None).ToBlockingEnumerable())
                                 if (!f.IsFolder)
                                     await bk.DeleteAsync(f.Name, System.Threading.CancellationToken.None);
@@ -219,13 +221,14 @@ public class SyncCheckoutTest
     /// <summary>
     /// Runs a single sync pass of the given source against the target.
     /// </summary>
-    private static async Task RunSyncAsync(Library.Utility.TempFolder source, string target, Dictionary<string, string> options, string sourcename)
+    private static async Task RunSyncAsync(Library.Utility.TempFolder source, string target, Dictionary<string, string?> options, string sourcename)
     {
         BasicSetupHelper.ProgressWriteLine("Syncing the copy: " + sourcename);
         using (new Timer(LOGTAG, "SyncRun", "Sync of " + sourcename))
         using (var console = new CommandLine.ConsoleOutput(Console.Out, options))
         using (var i = new Duplicati.Library.Main.Controller(target, options, console))
-            Log.WriteInformationMessage(LOGTAG, "SyncOutput", (await i.SyncAsync(new[] { (string)source }, null)).ToString());
+            // The results object always formats to a string
+            Log.WriteInformationMessage(LOGTAG, "SyncOutput", (await i.SyncAsync(new[] { (string)source }, null)).ToString()!);
     }
 
     /// <summary>
@@ -239,7 +242,7 @@ public class SyncCheckoutTest
     /// from file presence, and deletes are scoped to folders the run still visits),
     /// so the assertion is a presence+content check, not a full-tree equivalence.
     /// </summary>
-    private static void VerifyTargetMirrorsSource(string sourceVersionName, string source, string target, string targetDir)
+    private static void VerifyTargetMirrorsSource(string sourceVersionName, string source, string target, string? targetDir)
     {
         using (new Timer(LOGTAG, "SyncVerify", "Verification of sync of " + sourceVersionName))
         {
@@ -313,7 +316,8 @@ public class SyncCheckoutTest
             .ToDictionary(p => p, p => new FileInfo(Path.Combine(source, p.Replace('/', Path.DirectorySeparatorChar))).Length);
 
         Dictionary<string, long> remote;
-        using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, new Dictionary<string, string>()))
+        // The target was already used for the sync, so its backend is registered
+        using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, new Dictionary<string, string?>())!)
         {
             remote = bk.ListAsync(System.Threading.CancellationToken.None)
                 .ToBlockingEnumerable()

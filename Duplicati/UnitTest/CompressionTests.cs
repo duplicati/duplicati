@@ -40,23 +40,28 @@ namespace Duplicati.UnitTest
             var data = new byte[200_000];
             new Random(1).NextBytes(data.AsSpan(0, 100_000));
 
-            var methods = Library.DynamicLoader.CompressionLoader.GetSupportedCommands("zip").Single(x => x.Name == "zip-compression-method").ValidValues;
+            // The zip module is built in and always has its commands
+            var methods = Library.DynamicLoader.CompressionLoader.GetSupportedCommands("zip")!.Single(x => x.Name == "zip-compression-method").ValidValues;
             Assert.That(methods, Does.Contain("Deflate"));
             Assert.Multiple(() =>
             {
-                foreach (var method in methods)
+                // Asserted above to contain values
+                foreach (var method in methods!)
                     Assert.That(() =>
                     {
-                        var opts = new Dictionary<string, string> { ["zip-compression-method"] = method };
+                        var opts = new Dictionary<string, string?> { ["zip-compression-method"] = method };
                         using var stream = new MemoryStream();
-                        using (var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Write, opts))
+                        // The zip module is built in, so it is always found
+                        using (var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Write, opts)!)
                         using (var entry = zip.CreateFile("sample", Library.Interface.CompressionHint.Compressible, DateTime.Now))
                             entry.Write(data, 0, data.Length);
 
                         using var written = new MemoryStream(stream.ToArray());
-                        using var reader = Library.DynamicLoader.CompressionLoader.GetModule("zip", written, Library.Interface.ArchiveMode.Read, []);
+                        // The zip module is built in, so it is always found
+                        using var reader = Library.DynamicLoader.CompressionLoader.GetModule("zip", written, Library.Interface.ArchiveMode.Read, [])!;
                         using var contents = new MemoryStream();
-                        using (var entry = reader.OpenRead("sample"))
+                        // The file was written just above
+                        using (var entry = reader.OpenRead("sample")!)
                             entry.CopyTo(contents);
                         return contents.ToArray();
                     }, Is.EqualTo(data), method);
@@ -72,7 +77,7 @@ namespace Duplicati.UnitTest
             using (var tf0 = new MemoryStream())
             using (var tf1 = new MemoryStream())
             {
-                var opts = new Dictionary<string, string>();
+                var opts = new Dictionary<string, string?>();
                 opts["zip-compression-level"] = "9";
 
                 if (module == "zip-sc")
@@ -86,11 +91,13 @@ namespace Duplicati.UnitTest
                     opts["zip-compression-library"] = "BuiltIn";
                 }
 
-                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, tf0, Library.Interface.ArchiveMode.Write, opts))
+                // The zip module is built in, so it is always found
+                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, tf0, Library.Interface.ArchiveMode.Write, opts)!)
                 using (var fs0 = z0.CreateFile("sample", Library.Interface.CompressionHint.Noncompressible, DateTime.Now))
                     fs0.Write(new byte[TESTSIZE], 0, TESTSIZE);
 
-                using (var z1 = Library.DynamicLoader.CompressionLoader.GetModule(module, tf1, Library.Interface.ArchiveMode.Write, opts))
+                // The zip module is built in, so it is always found
+                using (var z1 = Library.DynamicLoader.CompressionLoader.GetModule(module, tf1, Library.Interface.ArchiveMode.Write, opts)!)
                 using (var fs1 = z1.CreateFile("sample", Library.Interface.CompressionHint.Compressible, DateTime.Now))
                     fs1.Write(new byte[TESTSIZE], 0, TESTSIZE);
 
@@ -117,7 +124,7 @@ namespace Duplicati.UnitTest
 
             using (var stream = new MemoryStream())
             {
-                var opts = new Dictionary<string, string>();
+                var opts = new Dictionary<string, string?>();
                 opts["zip-compression-level"] = "9";
 
                 if (module == "zip-sc")
@@ -132,7 +139,8 @@ namespace Duplicati.UnitTest
                 }
 
                 // Compress test streams
-                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Write, opts))
+                // The zip module is built in, so it is always found
+                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Write, opts)!)
                 {
                     // Add two files to the archive
                     using (var fs1 = z0.CreateFile("sample1", Library.Interface.CompressionHint.Compressible, DateTime.Now))
@@ -144,7 +152,8 @@ namespace Duplicati.UnitTest
 
                 Console.WriteLine("Compression rate for module {0}: {1:0.00}%", module, 100.0 * stream.Length / (TESTSIZE * 2));
                 // Decompress
-                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Read, opts))
+                // The zip module is built in, so it is always found
+                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Read, opts)!)
                 {
                     // Get files list
                     var files = z0.ListFiles(null);
@@ -153,7 +162,8 @@ namespace Duplicati.UnitTest
                     // Read second file
                     using (var fd = z0.OpenRead(files[1]))
                     {
-                        var match = CompareStreamToContent(fd, testset2);
+                        // The name comes from the listing, so the file exists
+                        var match = CompareStreamToContent(fd!, testset2);
                         if (!match)
                             throw new Exception("Decompressed file sample2 contents do not match the source file.");
                     }
@@ -161,7 +171,8 @@ namespace Duplicati.UnitTest
                     // Read first file
                     using (var fd = z0.OpenRead(files[0]))
                     {
-                        var match = CompareStreamToContent(fd, testset1);
+                        // The name comes from the listing, so the file exists
+                        var match = CompareStreamToContent(fd!, testset1);
                         if (!match)
                             throw new Exception("Decompressed file sample1 contents do not match the source file.");
                     }
@@ -198,13 +209,14 @@ namespace Duplicati.UnitTest
             using (var entry = archive.CreateEntry("vol\\block").Open())
                 entry.Write(content);
 
-            var opts = new Dictionary<string, string>
+            var opts = new Dictionary<string, string?>
             {
                 ["zip-compression-library"] = module == "zip-sc" ? "SharpCompress" : "BuiltIn"
             };
 
             stream.Position = 0;
-            using var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Read, opts);
+            // The zip module is built in, so it is always found
+            using var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Read, opts)!;
             Assert.That(zip.FileExists("vol/block"), Is.True, "The file should be found by its forward slash name");
 
             using var read = zip.OpenRead("vol/block");
@@ -232,13 +244,14 @@ namespace Duplicati.UnitTest
                     entry.WriteByte(2);
             }
 
-            var opts = new Dictionary<string, string>
+            var opts = new Dictionary<string, string?>
             {
                 ["zip-compression-library"] = module == "zip-sc" ? "SharpCompress" : "BuiltIn"
             };
 
             stream.Position = 0;
-            using var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Read, opts);
+            // The zip module is built in, so it is always found
+            using var zip = Library.DynamicLoader.CompressionLoader.GetModule("zip", stream, Library.Interface.ArchiveMode.Read, opts)!;
             using var read = zip.OpenRead("sample");
             Assert.That(read!.ReadByte(), Is.EqualTo(2), "The last entry for the name should be read");
         }
@@ -259,7 +272,7 @@ namespace Duplicati.UnitTest
 #else
             using (var stream = new MemoryStream())
             {
-                var opts = new Dictionary<string, string>();
+                var opts = new Dictionary<string, string?>();
                 opts["zip-compression-level"] = "9";
                 opts["unittest-mode"] = "true";
 
@@ -275,7 +288,8 @@ namespace Duplicati.UnitTest
                 }
 
                 // Build archive with duplicate entries
-                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Write, opts))
+                // The zip module is built in, so it is always found
+                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Write, opts)!)
                 {
                     // Add two identical files to the archive
                     using (var fs = z0.CreateFile("sample", Library.Interface.CompressionHint.Compressible, DateTime.Now))
@@ -296,7 +310,8 @@ namespace Duplicati.UnitTest
                 var logMessages = new List<LogEntry>();
                 using (var rootscope = Library.Logging.Log.StartIsolatingScope(true))
                 using (var scope = Library.Logging.Log.StartScope(logMessages.Add))
-                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Read, opts))
+                // The zip module is built in, so it is always found
+                using (var z0 = Library.DynamicLoader.CompressionLoader.GetModule(module, stream, Library.Interface.ArchiveMode.Read, opts)!)
                 {
                     // Get files list
                     var files = z0.ListFiles(null);

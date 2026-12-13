@@ -54,7 +54,7 @@ namespace Duplicati.UnitTest
         private static string ServiceAccountJson()
         {
             using var rsa = RSA.Create(2048);
-            return JsonSerializer.Serialize(new Dictionary<string, string>
+            return JsonSerializer.Serialize(new Dictionary<string, string?>
             {
                 ["type"] = "service_account",
                 ["project_id"] = "duplicati-unit-test",
@@ -71,7 +71,7 @@ namespace Duplicati.UnitTest
         /// it. The options have never been documented as taking one.
         /// </summary>
         private static string UserCredentialJson()
-            => JsonSerializer.Serialize(new Dictionary<string, string>
+            => JsonSerializer.Serialize(new Dictionary<string, string?>
             {
                 ["type"] = "authorized_user",
                 ["client_id"] = "000000000000-duplicati.apps.googleusercontent.com",

@@ -56,10 +56,10 @@ public class RestoreSymlinkOutsideTargetTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([source]));
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["restore-legacy"] = legacyRestore ? "true" : "false",

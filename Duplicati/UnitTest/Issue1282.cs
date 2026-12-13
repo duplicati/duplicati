@@ -49,9 +49,10 @@ public class Issue1282 : BasicSetupHelper
             _backend = (IStreamingBackend)BackendLoader.Backends.First(x => x.ProtocolKey == "file");
         }
 
-        public CaseChangingBackend(string url, Dictionary<string, string> options)
+        public CaseChangingBackend(string url, Dictionary<string, string?> options)
         {
-            _backend = (IStreamingBackend)BackendLoader.GetBackend("file" + url.Substring(Key.Length), options);
+            // The file backend is built in, so the loader always finds it
+            _backend = (IStreamingBackend)BackendLoader.GetBackend("file" + url.Substring(Key.Length), options)!;
         }
 
         public string DisplayName => "Case-changing test backend";
@@ -118,7 +119,8 @@ public class Issue1282 : BasicSetupHelper
         using (var controller = new Library.Main.Controller(target, options, null))
         {
             var error = Assert.ThrowsAsync<RemoteListVerificationException>(async () => await controller.TestAsync(1));
-            Assert.AreEqual("MissingRemoteFiles", error.HelpID);
+            // ThrowsAsync fails the test when nothing is thrown, so error is set
+            Assert.AreEqual("MissingRemoteFiles", error!.HelpID);
         }
 
         options["case-insensitive-remote"] = "true";
@@ -129,7 +131,8 @@ public class Issue1282 : BasicSetupHelper
         using (var controller = new Library.Main.Controller(target, options, null))
         {
             var error = Assert.ThrowsAsync<RemoteListVerificationException>(async () => await controller.TestAsync(1));
-            Assert.AreEqual("DuplicateRemoteFiles", error.HelpID);
+            // ThrowsAsync fails the test when nothing is thrown, so error is set
+            Assert.AreEqual("DuplicateRemoteFiles", error!.HelpID);
         }
     }
 }

@@ -40,7 +40,7 @@ namespace Duplicati.UnitTest
         [Category("Repair")]
         public async Task ADryRunRecreateWithoutADatabaseCompletes_Async()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false));
@@ -48,7 +48,7 @@ namespace Duplicati.UnitTest
             File.Delete(DBFILE);
             var remoteFiles = Directory.GetFiles(TARGETFOLDER);
 
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["dry-run"] = "true" }, null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["dry-run"] = "true" }, null))
                 TestUtils.AssertResults(await c.RepairAsync().ConfigureAwait(false));
 
             Assert.That(File.Exists(DBFILE), Is.False, "The dry run should not write the database");

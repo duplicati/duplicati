@@ -53,15 +53,15 @@ public partial class ServerApiIntegrationTests
         await WithAuthenticatedServerAsync(async httpClient =>
         {
             const string schedule = "Mon-Fri 08:00-18:00;Sat,Sun 10:00-12:00";
-            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["pause-schedule"] = schedule }).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["pause-schedule"] = schedule }).ConfigureAwait(false)).EnsureSuccessStatusCode();
             Assert.That(await ReadPauseScheduleAsync(httpClient).ConfigureAwait(false), Is.EqualTo(schedule));
 
-            using var rejected = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["pause-schedule"] = "Mon 25:00-26:00" }).ConfigureAwait(false);
+            using var rejected = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["pause-schedule"] = "Mon 25:00-26:00" }).ConfigureAwait(false);
             Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(await rejected.Content.ReadAsStringAsync().ConfigureAwait(false), Does.Contain("The pause schedule is not valid"));
             Assert.That(await ReadPauseScheduleAsync(httpClient).ConfigureAwait(false), Is.EqualTo(schedule), "A schedule that is not valid should not be stored");
 
-            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["pause-schedule"] = "" }).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["pause-schedule"] = "" }).ConfigureAwait(false)).EnsureSuccessStatusCode();
             Assert.That(await ReadPauseScheduleAsync(httpClient).ConfigureAwait(false), Is.Null.Or.Empty);
         }).ConfigureAwait(false);
     }

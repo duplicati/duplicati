@@ -50,7 +50,7 @@ namespace Duplicati.UnitTest
             SystemIO.IO_OS.CreateSymlink(new PathString(symlinkPath), new PathString(outsideTarget), true);
 
             // 4. Restore
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions);
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions);
             restoreOptions["restore-path"] = restoreTarget;
             restoreOptions["overwrite"] = "true";
             restoreOptions["restore-legacy"] = legacyRestore.ToString();
@@ -117,7 +117,7 @@ namespace Duplicati.UnitTest
 
             // 3. Restore to a new location
             var restoreTarget = this.RESTOREFOLDER;
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions);
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions);
             restoreOptions["restore-path"] = restoreTarget;
             restoreOptions["skip-metadata"] = "false";
 
@@ -153,7 +153,7 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(sourceFolder, "file.txt");
             File.WriteAllText(filePath, "data");
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             options["no-encryption"] = "true";
             options.Remove("passphrase");
 
@@ -178,12 +178,12 @@ namespace Duplicati.UnitTest
             var filelistPath = Directory.GetFiles(tempDir, "*filelist*").FirstOrDefault();
             Assert.IsNotNull(filelistPath);
 
-            var json = File.ReadAllText(filelistPath);
+            var json = File.ReadAllText(filelistPath!); // Asserted not null above
             // Replace path with relative path traversal
             // We replace "file.txt" with "../evil.txt"
             // This creates a path like "/path/to/source/../evil.txt" which contains traversal
             json = json.Replace("file.txt", "../evil.txt");
-            File.WriteAllText(filelistPath, json);
+            File.WriteAllText(filelistPath!, json); // Asserted not null above
 
             // Re-zip
             ZipFile.CreateFromDirectory(tempDir, dlistPath);

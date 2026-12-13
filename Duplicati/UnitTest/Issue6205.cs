@@ -45,7 +45,7 @@ namespace Duplicati.UnitTest
         [Category("Targeted")]
         public async Task RepairOnEmptyDestinationDoesNotLeavePartialDatabase()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true"
             };
@@ -63,12 +63,12 @@ namespace Duplicati.UnitTest
 
             // Simulate "all files deleted on the remote": empty the destination and drop the
             // local database so the next repair goes through the recreate-from-remote path.
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!); // TestOptions always sets dbpath
             foreach (var f in Directory.GetFiles(this.TARGETFOLDER))
                 File.Delete(f);
 
             // Repair now has to recreate the database from an empty destination, which fails.
-            Exception repairFailure = null;
+            Exception? repairFailure = null;
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 try

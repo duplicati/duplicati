@@ -46,17 +46,20 @@ namespace Duplicati.UnitTest
             public IList<ICommandLineArgument> SupportedCommands => backend.SupportedCommands;
             private readonly IStreamingBackend backend;
 
-            public static string RealKey { get; set; }
-            public static Func<IAsyncEnumerable<IFileEntry>, IAsyncEnumerable<IFileEntry>> ListModifier { get; set; }
+            // Set by the test before the backend is used
+            public static string RealKey { get; set; } = null!;
+            // Set by the test before the backend is used
+            public static Func<IAsyncEnumerable<IFileEntry>, IAsyncEnumerable<IFileEntry>> ListModifier { get; set; } = null!;
 
             public ArchiveEnabledBackend()
             {
                 backend = (IStreamingBackend)BackendLoader.Backends.First(x => x.ProtocolKey == RealKey);
             }
 
-            public ArchiveEnabledBackend(string url, Dictionary<string, string> opts)
+            public ArchiveEnabledBackend(string url, Dictionary<string, string?> opts)
             {
-                backend = (IStreamingBackend)BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts);
+                backend = (IStreamingBackend?)BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts)
+                    ?? throw new InvalidOperationException("Backend not found");
             }
 
             public Task CreateFolderAsync(CancellationToken cancellationToken)

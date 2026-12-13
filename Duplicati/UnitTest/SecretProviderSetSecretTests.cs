@@ -191,7 +191,7 @@ public class SecretProviderSetSecretTests
             var current = await client.GetSecretValueAsync(new GetSecretValueRequest { SecretId = containerSecretId }).ConfigureAwait(false);
             var values = string.IsNullOrWhiteSpace(current.SecretString)
                 ? null
-                : JsonSerializer.Deserialize<Dictionary<string, string>>(current.SecretString);
+                : JsonSerializer.Deserialize<Dictionary<string, string?>>(current.SecretString);
 
             if (values == null || !values.Remove(key))
                 return;
@@ -624,7 +624,7 @@ public class SecretProviderSetSecretTests
                 var mountConfig = new
                 {
                     type = "kv",
-                    options = new Dictionary<string, string>
+                    options = new Dictionary<string, string?>
                     {
                         ["version"] = "2"
                     }

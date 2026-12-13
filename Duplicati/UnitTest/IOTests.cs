@@ -175,7 +175,7 @@ namespace Duplicati.UnitTest
             }
 
             var testCasesWherePrefixIsApplied =
-                new Dictionary<string, string>()
+                new Dictionary<string, string?>()
                 {
                     // Fully qualified paths with no relative components, with both kinds of slashes
                     { @"C:\", @"\\?\C:\" },
@@ -322,7 +322,7 @@ namespace Duplicati.UnitTest
             }
 
             var testCasesWherePathGetFullGivesDifferentResultsThanDotNet =
-                new Dictionary<string, string>()
+                new Dictionary<string, string?>()
                 {
                     // Fully qualified paths with no relative components, but with problematic names, with both kinds of slashes
                     { @"C:\temp.", @"C:\temp." },

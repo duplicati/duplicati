@@ -34,7 +34,7 @@ namespace Duplicati.UnitTest
         public void ExampleHelpShowsGoogleDriveBackupWithAuthIdUrl()
         {
             using var writer = new StringWriter();
-            Duplicati.CommandLine.Help.PrintUsage(writer, "example", new Dictionary<string, string>());
+            Duplicati.CommandLine.Help.PrintUsage(writer, "example", new Dictionary<string, string?>());
             var output = writer.ToString();
 
             Assert.That(output, Does.Match(@"\bbackup\s+googledrive://Backups/MyComputer(?=\s|$)"));

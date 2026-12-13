@@ -44,17 +44,20 @@ namespace Duplicati.UnitTest
             public IList<ICommandLineArgument> SupportedCommands => backend.SupportedCommands;
             private readonly IStreamingBackend backend;
 
-            public static string RealKey { get; set; }
-            public static Func<IEnumerable<IFileEntry>, IEnumerable<IFileEntry>> Sorter { get; set; }
+            // Set by the test before the backend is used
+            public static string RealKey { get; set; } = null!;
+            // Set by the test before the backend is used
+            public static Func<IEnumerable<IFileEntry>, IEnumerable<IFileEntry>> Sorter { get; set; } = null!;
 
             public ListSortingBackend()
             {
                 backend = (IStreamingBackend)BackendLoader.Backends.First(x => x.ProtocolKey == RealKey);
             }
 
-            public ListSortingBackend(string url, Dictionary<string, string> opts)
+            public ListSortingBackend(string url, Dictionary<string, string?> opts)
             {
-                backend = (IStreamingBackend)BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts);
+                backend = (IStreamingBackend?)BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts)
+                    ?? throw new InvalidOperationException("Backend not found");
             }
 
             public Task CreateFolderAsync(CancellationToken cancellationToken)
@@ -120,7 +123,7 @@ namespace Duplicati.UnitTest
 
                 using (var writer = new Library.Main.Volumes.IndexVolumeWriter(opts))
                 using (var fs = File.OpenRead(indexfilename))
-                using (var cmp = CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Read, testopts))
+                using (var cmp = CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Read, testopts) ?? throw new InvalidOperationException("Compression module not found"))
                 using (var reader = new Library.Main.Volumes.IndexVolumeReader(cmp, opts, opts.BlockhashSize))
                 {
                     foreach (var v in reader.Volumes)
@@ -220,7 +223,7 @@ namespace Duplicati.UnitTest
 
                 using (var writer = new Library.Main.Volumes.IndexVolumeWriter(opts))
                 using (var fs = File.OpenRead(indexfilename))
-                using (var cmp = CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Read, testopts))
+                using (var cmp = CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Read, testopts) ?? throw new InvalidOperationException("Compression module not found"))
                 using (var reader = new Library.Main.Volumes.IndexVolumeReader(cmp, opts, opts.BlockhashSize))
                 {
                     foreach (var v in reader.Volumes)

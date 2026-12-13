@@ -16,8 +16,8 @@ namespace Duplicati.UnitTest;
 [TestFixture]
 public class SyncHandlerTests : BasicSetupHelper
 {
-    private string targetDir;
-    private string backendUrl;
+    private string targetDir = null!; // Set in SetUp
+    private string backendUrl = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -53,7 +53,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "subfolder"));
         File.WriteAllText(Path.Combine(dataFolder, "subfolder", "file3.txt"), "File 3 content");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -105,7 +105,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllBytes(Path.Combine(dataFolder, "empty.md"), Array.Empty<byte>());
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off"
@@ -137,10 +137,10 @@ public class SyncHandlerTests : BasicSetupHelper
     {
         public System.Collections.Concurrent.ConcurrentQueue<(string Path, long Size)> Started { get; } = new();
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
         {
             if (action == BackendActionType.Put && type == BackendEventType.Started)
-                Started.Enqueue((path, size));
+                Started.Enqueue((path!, size));
         }
 
         public void SetBackendProgress(IBackendProgress progress) { }
@@ -163,7 +163,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello World");
         File.WriteAllBytes(Path.Combine(dataFolder, "file2.bin"), new byte[12345]);
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -207,7 +207,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "subfolder"));
         File.WriteAllText(Path.Combine(dataFolder, "subfolder", "file3.txt"), "File 3 content");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -293,7 +293,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -331,7 +331,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello");
         File.WriteAllText(Path.Combine(dataFolder, "file2.txt"), "World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -380,7 +380,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello");
         File.WriteAllText(Path.Combine(dataFolder, "file2.txt"), "World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off"
@@ -432,7 +432,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello");
 
         var dbPath = Path.Combine(BASEFOLDER, $"sync-release-{Guid.NewGuid():N}.sqlite");
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -459,7 +459,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hash content");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -515,7 +515,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(localTarget);
         var localBackendUrl = "file://" + localTarget.Replace("\\", "/");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -592,7 +592,7 @@ public class SyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello");
         File.WriteAllText(Path.Combine(dataFolder, "sub", "file2.txt"), "World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -650,7 +650,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         // Supply a passphrase and leave encryption enabled (no "no-encryption" flag).
         // The sync path must reject this rather than encrypt the upload.
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["passphrase"] = "should-be-rejected",
             ["snapshot-policy"] = "off",
@@ -661,7 +661,8 @@ public class SyncHandlerTests : BasicSetupHelper
         var ex = Assert.Throws<Duplicati.Library.Interface.UserInformationException>(
             () => c.SyncAsync(new[] { dataFolder }, null).GetAwaiter().GetResult(),
             "A sync operation with encryption enabled must throw UserInformationException.");
-        StringAssert.IsMatch("encryption", (ex.Message ?? string.Empty).ToLowerInvariant(),
+        // Assert.Throws fails the test if nothing was thrown
+        StringAssert.IsMatch("encryption", (ex!.Message ?? string.Empty).ToLowerInvariant(),
             "The error message should mention that encryption must be disabled for sync.");
 
         // Nothing should have been mirrored: the run failed before any upload.
@@ -773,7 +774,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         var dataset = WriteSyncDataset(dataFolder, 1024);
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -820,7 +821,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         var dataset = WriteSyncDataset(dataFolder, 1024);
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -876,7 +877,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         var dataset = WriteSyncDataset(dataFolder, 1024);
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -909,7 +910,7 @@ public class SyncHandlerTests : BasicSetupHelper
         }
 
         // Without --sync-then-delete, a subsequent local delete must NOT propagate.
-        var noDeleteOpts = new Dictionary<string, string>(opts) { ["sync-then-delete"] = "false" };
+        var noDeleteOpts = new Dictionary<string, string?>(opts) { ["sync-then-delete"] = "false" };
         var survivingRel = "l1/file.txt";
         File.Delete(Path.Combine(dataFolder, survivingRel.Replace('/', Path.DirectorySeparatorChar)));
 
@@ -937,7 +938,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         var dataset = WriteSyncDataset(dataFolder, 1024);
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -995,7 +996,7 @@ public class SyncHandlerTests : BasicSetupHelper
         // (it has a direct child); a folder with zero direct children is skipped.
         Directory.CreateDirectory(Path.Combine(dataFolder, "should_be_empty"));
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1048,7 +1049,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(targetDir2, "subfolder"));
         var backendUrl2 = "file://" + targetDir2.Replace("\\", "/");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1149,7 +1150,7 @@ public class SyncHandlerTests : BasicSetupHelper
     /// </summary>
     /// <param name="stateMode">How the sync determines the remote state</param>
     /// <returns>The source folder and the options for the sync</returns>
-    private (string DataFolder, Dictionary<string, string> Options) SetupMissingDestination(string stateMode)
+    private (string DataFolder, Dictionary<string, string?> Options) SetupMissingDestination(string stateMode)
     {
         Directory.CreateDirectory(Path.Combine(DATAFOLDER, "subfolder"));
         File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "Hello World");
@@ -1158,7 +1159,7 @@ public class SyncHandlerTests : BasicSetupHelper
 
         targetDir = Path.Combine(BASEFOLDER, "missing-" + Guid.NewGuid().ToString("N"), "target");
         backendUrl = "file://" + targetDir.Replace("\\", "/");
-        return (DATAFOLDER, new Dictionary<string, string>
+        return (DATAFOLDER, new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1197,10 +1198,10 @@ public class SyncHandlerTests : BasicSetupHelper
         var dbPath2 = Path.Combine(BASEFOLDER, $"sync-nolog2-{Guid.NewGuid():N}.sqlite");
         var config = System.Text.Json.JsonSerializer.Serialize(new
         {
-            destinations = new[] { new Dictionary<string, string> { ["url"] = backendUrl2, ["sync-database-path"] = dbPath2 } }
+            destinations = new[] { new Dictionary<string, string?> { ["url"] = backendUrl2, ["sync-database-path"] = dbPath2 } }
         });
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1284,7 +1285,7 @@ public class SyncHandlerTests : BasicSetupHelper
         // UseRemoteState lists each remote folder fresh and sync-then-delete removes
         // remote files no longer present locally, so the second run exercises both
         // the update and the delete paths on every destination.
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1374,7 +1375,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "kept", "gonetoo"));
         File.WriteAllText(Path.Combine(dataFolder, "kept", "gonetoo", "c.txt"), "c");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1384,7 +1385,7 @@ public class SyncHandlerTests : BasicSetupHelper
         };
         var url = "file://" + target.Replace("\\", "/");
 
-        async Task<Library.Interface.ISyncResults> RunAsync(Dictionary<string, string> o)
+        async Task<Library.Interface.ISyncResults> RunAsync(Dictionary<string, string?> o)
         {
             using var c = new Controller(url, o, null);
             var res = await c.SyncAsync(new[] { dataFolder }, null);
@@ -1399,7 +1400,7 @@ public class SyncHandlerTests : BasicSetupHelper
         // Without --sync-then-delete a removed folder stays on the destination.
         Directory.Delete(Path.Combine(dataFolder, "gone"), true);
         Directory.Delete(Path.Combine(dataFolder, "kept", "gonetoo"), true);
-        await RunAsync(new Dictionary<string, string>(opts) { [Options.SYNC_THEN_DELETE_OPTION] = "false" });
+        await RunAsync(new Dictionary<string, string?>(opts) { [Options.SYNC_THEN_DELETE_OPTION] = "false" });
         Assert.IsTrue(Directory.Exists(Path.Combine(target, "gone")), "Without the option the folder is kept");
 
         var res = await RunAsync(opts);
@@ -1504,7 +1505,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(localTarget);
         var localBackendUrl = "file://" + localTarget.Replace("\\", "/");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1564,7 +1565,7 @@ public class SyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(localTarget);
         var localBackendUrl = "file://" + localTarget.Replace("\\", "/");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1614,8 +1615,8 @@ public class SyncHandlerTests : BasicSetupHelper
 [TestFixture]
 public class TrailingSlashFolderSyncHandlerTests : BasicSetupHelper
 {
-    private string targetDir;
-    private string backendUrl;
+    private string targetDir = null!; // Set in SetUp
+    private string backendUrl = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -1655,7 +1656,7 @@ public class TrailingSlashFolderSyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello");
         File.WriteAllText(Path.Combine(dataFolder, "sub", "file2.txt"), "World");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1700,8 +1701,8 @@ public class TrailingSlashFolderSyncHandlerTests : BasicSetupHelper
 [Category("Sync")]
 public class NonFolderSyncHandlerTests : BasicSetupHelper
 {
-    private string targetDir;
-    private string backendUrl;
+    private string targetDir = null!; // Set in SetUp
+    private string backendUrl = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -1742,7 +1743,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "subfolder"));
         File.WriteAllText(Path.Combine(dataFolder, "subfolder", "file3.txt"), "File 3 content");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1780,7 +1781,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "subfolder"));
         File.WriteAllText(Path.Combine(dataFolder, "subfolder", "file3.txt"), "File 3 content");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1835,7 +1836,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         Directory.CreateDirectory(Path.Combine(dataFolder, "subfolder"));
         File.WriteAllText(Path.Combine(dataFolder, "subfolder", "file3.txt"), "File 3 content");
 
-        var deleteOpts = new Dictionary<string, string>
+        var deleteOpts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1868,7 +1869,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         // Recreate file2.txt locally and sync it back, then verify no-delete leaves it.
         File.WriteAllText(Path.Combine(dataFolder, "file2.txt"), "World again");
 
-        var noDeleteOpts = new Dictionary<string, string>(deleteOpts)
+        var noDeleteOpts = new Dictionary<string, string?>(deleteOpts)
         {
             ["sync-then-delete"] = "false",
         };
@@ -1902,7 +1903,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "gone", "a.txt"), "a");
         File.WriteAllText(Path.Combine(dataFolder, "gone", "inner", "b.txt"), "b");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1943,7 +1944,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "gone", "a.txt"), "a");
         File.WriteAllText(Path.Combine(dataFolder, "gone", "inner", "b.txt"), "bb");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -1951,7 +1952,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
             [Options.SYNC_THEN_DELETE_OPTION] = "true",
         };
 
-        async Task<Library.Interface.ISyncResults> RunAsync(Dictionary<string, string> o)
+        async Task<Library.Interface.ISyncResults> RunAsync(Dictionary<string, string?> o)
         {
             using var c = new Controller(backendUrl, o, null);
             var res = await c.SyncAsync(new[] { dataFolder }, null);
@@ -1964,7 +1965,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         Directory.Delete(Path.Combine(dataFolder, "gone"), true);
 
         // A dry run lists the folder to say what a real run would delete
-        var res = await RunAsync(new Dictionary<string, string>(opts) { ["dry-run"] = "true" });
+        var res = await RunAsync(new Dictionary<string, string?>(opts) { ["dry-run"] = "true" });
         Assert.AreEqual(2, res.FilesDeleted);
         Assert.AreEqual(3, res.SizeOfDeletedFiles);
         Assert.AreEqual(0, res.FoldersDeleted);
@@ -1998,7 +1999,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "same.txt"), "unchanged");
         File.WriteAllText(Path.Combine(dataFolder, "sub", "deep.txt"), "deep");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -2015,7 +2016,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
             Assert.AreEqual(2, res.FilesUploaded, "Without links every file is uploaded into each snapshot");
         }
 
-        var snapshots = Directory.GetDirectories(targetDir).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        var snapshots = Directory.GetDirectories(targetDir).Select(x => Path.GetFileName(x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
         Assert.AreEqual(2, snapshots.Length, string.Join(", ", snapshots));
         Assert.AreEqual(snapshots[1], File.ReadAllText(Path.Combine(targetDir, "duplicati-latest-snapshot.txt")).Trim());
         foreach (var snapshot in snapshots)
@@ -2042,7 +2043,7 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
 [Category("Sync")]
 public class LocalSyncDatabaseTests
 {
-    private string m_dbPath;
+    private string m_dbPath = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -2561,9 +2562,9 @@ public class LocalSyncDatabaseTests
 [Category("Sync")]
 public class CaseInsensitiveDestinationSyncTests : BasicSetupHelper
 {
-    private string targetDir;
-    private string backendUrl;
-    private string syncDbPath;
+    private string targetDir = null!; // Set in SetUp
+    private string backendUrl = null!; // Set in SetUp
+    private string syncDbPath = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -2599,9 +2600,9 @@ public class CaseInsensitiveDestinationSyncTests : BasicSetupHelper
     private List<string> RemoteNames()
         => Directory.EnumerateFiles(targetDir).Select(x => Path.GetFileName(x)).OrderBy(x => x, StringComparer.Ordinal).ToList();
 
-    private Dictionary<string, string> Options(string stateMode = null)
+    private Dictionary<string, string?> Options(string? stateMode = null)
     {
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -2614,7 +2615,7 @@ public class CaseInsensitiveDestinationSyncTests : BasicSetupHelper
         return opts;
     }
 
-    private async Task<Library.Interface.ISyncResults> SyncAsync(Dictionary<string, string> opts, string dataFolder)
+    private async Task<Library.Interface.ISyncResults> SyncAsync(Dictionary<string, string?> opts, string dataFolder)
     {
         using var c = new Controller(backendUrl, opts, null);
         return await c.SyncAsync(new[] { dataFolder }, null);
@@ -2717,10 +2718,10 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
     /// </summary>
     private static readonly System.Text.RegularExpressions.Regex SnapshotNamePattern = new(@"^\d{4}-\d{2}-\d{2}T\d{6}Z$");
 
-    private string targetDir;
-    private string dataFolder;
-    private string dbPath;
-    private string backendUrl;
+    private string targetDir = null!; // Set in SetUp
+    private string dataFolder = null!; // Set in SetUp
+    private string dbPath = null!; // Set in SetUp
+    private string backendUrl = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -2746,8 +2747,8 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
             try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { }
     }
 
-    private Dictionary<string, string> SnapshotOptions(int keep, string stateMode)
-        => new Dictionary<string, string>
+    private Dictionary<string, string?> SnapshotOptions(int keep, string stateMode)
+        => new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -2757,7 +2758,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
             [Options.SYNC_KEEP_SNAPSHOTS_OPTION] = keep.ToString(),
         };
 
-    private async Task<Library.Interface.ISyncResults> SyncAsync(Dictionary<string, string> opts)
+    private async Task<Library.Interface.ISyncResults> SyncAsync(Dictionary<string, string?> opts)
     {
         using var c = new Controller(backendUrl, opts, null);
         var res = await c.SyncAsync(new[] { dataFolder }, null);
@@ -2767,7 +2768,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
     }
 
     private string[] SnapshotFolders()
-        => Directory.GetDirectories(targetDir).Select(Path.GetFileName).Where(x => SnapshotNamePattern.IsMatch(x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+        => Directory.GetDirectories(targetDir).Select(x => Path.GetFileName(x)).Where(x => SnapshotNamePattern.IsMatch(x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
 
     private string Marker()
         => File.ReadAllText(Path.Combine(targetDir, "duplicati-latest-snapshot.txt")).Trim();
@@ -2924,7 +2925,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
             olderTime = versions[1].Time;
         }
 
-        var olderOpts = new Dictionary<string, string>(opts) { ["time"] = Library.Utility.Utility.SerializeDateTime(olderTime) };
+        var olderOpts = new Dictionary<string, string?>(opts) { ["time"] = Library.Utility.Utility.SerializeDateTime(olderTime) };
         using (var c = new Controller(backendUrl, olderOpts, null))
         {
             var root = await c.ListSyncFolderAsync(new[] { dataFolder }, null, 0, 0);
@@ -2940,7 +2941,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         var restoreFolder = Path.Combine(BASEFOLDER, "snapshot_restore");
         if (Directory.Exists(restoreFolder))
             Directory.Delete(restoreFolder, true);
-        var restoreOpts = new Dictionary<string, string>(olderOpts) { ["restore-path"] = restoreFolder, ["overwrite"] = "true" };
+        var restoreOpts = new Dictionary<string, string?>(olderOpts) { ["restore-path"] = restoreFolder, ["overwrite"] = "true" };
         using (var c = new Controller(backendUrl, restoreOpts, null))
         {
             var res = await c.SyncRestoreAsync(new[] { dataFolder }, new[] { keepFolder + "*" }, null);
@@ -2975,7 +2976,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         string FolderOf(params string[] names) => Library.Common.IO.Util.AppendDirSeparator(Path.Combine([dataFolder, .. names]));
         foreach (var file in new[] { "index.txt", "skipped.txt", Path.Combine("uploads", "logo.png"), Path.Combine("uploads", "2025", "photo.txt"), Path.Combine("uploads-old", "kept.txt") })
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file)));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file))!);
             File.WriteAllText(Path.Combine(dataFolder, file), file);
         }
 
@@ -2983,12 +2984,12 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         opts.Remove(Options.SYNC_SNAPSHOT_FOLDERS_OPTION);
         await SyncAsync(opts);
 
-        async Task<string[]> RestoreAsync(string[] paths, params string[] filters)
+        async Task<string[]> RestoreAsync(string[]? paths, params string[] filters)
         {
             var restoreFolder = Path.Combine(BASEFOLDER, "filtered_restore");
             if (Directory.Exists(restoreFolder))
                 Directory.Delete(restoreFolder, true);
-            using (var c = new Controller(backendUrl, new Dictionary<string, string>(opts) { ["restore-path"] = restoreFolder }, null))
+            using (var c = new Controller(backendUrl, new Dictionary<string, string?>(opts) { ["restore-path"] = restoreFolder }, null))
                 await c.SyncRestoreAsync(new[] { dataFolder }, paths, Library.Utility.FilterExpression.Deserialize(filters));
             return Directory.GetFileSystemEntries(restoreFolder, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(restoreFolder, x)).ToArray();
         }
@@ -3014,7 +3015,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
     {
         foreach (var file in new[] { "plain.txt", "filelink.txt", "dangling.txt", Path.Combine("folderlink", "evil.txt"), Path.Combine("insidelink", "ok.txt") })
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file)));
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file))!);
             File.WriteAllText(Path.Combine(dataFolder, file), "restored");
         }
         Directory.CreateDirectory(Path.Combine(dataFolder, "folderlink", "empty"));
@@ -3046,7 +3047,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        var restoreOpts = new Dictionary<string, string>(opts)
+        var restoreOpts = new Dictionary<string, string?>(opts)
         {
             ["restore-path"] = restoreFolder,
             ["overwrite"] = "true",
@@ -3081,7 +3082,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         var restoreFolder = Path.Combine(BASEFOLDER, "mirror_restore");
         if (Directory.Exists(restoreFolder))
             Directory.Delete(restoreFolder, true);
-        using (var c = new Controller(backendUrl, new Dictionary<string, string>(opts) { ["restore-path"] = restoreFolder }, null))
+        using (var c = new Controller(backendUrl, new Dictionary<string, string?>(opts) { ["restore-path"] = restoreFolder }, null))
             await c.SyncRestoreAsync(new[] { dataFolder }, null, null);
         Assert.AreEqual("mirror", File.ReadAllText(Path.Combine(restoreFolder, "file.txt")));
     }
@@ -3111,8 +3112,8 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         Assert.IsTrue(Directory.Exists(Path.Combine(targetDir, "not-a-snapshot")), "Folders that are not snapshots are left alone");
     }
 
-    private Dictionary<string, string> MirrorOptions(string stateMode, bool delete)
-        => new Dictionary<string, string>
+    private Dictionary<string, string?> MirrorOptions(string stateMode, bool delete)
+        => new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -3205,9 +3206,9 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
 [TestFixture]
 public class SyncHandlerTargetTests : BasicSetupHelper
 {
-    private string dataFolder;
-    private string targetDir;
-    private string targetDir2;
+    private string dataFolder = null!; // Set in SetUp
+    private string targetDir = null!; // Set in SetUp
+    private string targetDir2 = null!; // Set in SetUp
 
     [SetUp]
     public void Setup()
@@ -3230,9 +3231,9 @@ public class SyncHandlerTargetTests : BasicSetupHelper
 
     private static string Url(string scheme, string folder) => $"{scheme}://" + folder.Replace("\\", "/");
 
-    private Dictionary<string, string> Options(Action<Dictionary<string, string>> configure = null)
+    private Dictionary<string, string?> Options(Action<Dictionary<string, string?>>? configure = null)
     {
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -3247,7 +3248,7 @@ public class SyncHandlerTargetTests : BasicSetupHelper
     private static string SecondTarget(string url)
         => System.Text.Json.JsonSerializer.Serialize(new { destinations = new[] { new { url } } });
 
-    private async Task<Library.Interface.ISyncResults> SyncAsync(string url, Dictionary<string, string> opts, Library.Utility.IFilter filter = null)
+    private async Task<Library.Interface.ISyncResults> SyncAsync(string url, Dictionary<string, string?> opts, Library.Utility.IFilter? filter = null)
     {
         using var c = new Controller(url, opts, null);
         return await c.SyncAsync([dataFolder], filter);
@@ -3318,7 +3319,8 @@ public class SyncHandlerTargetTests : BasicSetupHelper
     public void TestMaxDepthMustNotBeNegative()
     {
         var ex = Assert.CatchAsync(async () => await SyncAsync(Url("file", targetDir), Options(o => o["sync-max-depth"] = "-1")));
-        StringAssert.Contains("sync-max-depth", ex.Message);
+        // CatchAsync fails the test if nothing was thrown
+        StringAssert.Contains("sync-max-depth", ex!.Message);
     }
 
     [Test]
@@ -3491,7 +3493,7 @@ public class SyncHandlerTargetTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(dataFolder, "keep.txt"), "keep");
         File.WriteAllText(Path.Combine(dataFolder, "gone", "a.txt"), "a");
 
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
@@ -3586,13 +3588,15 @@ public class SyncHandlerTargetTests : BasicSetupHelper
         /// </summary>
         public const string BigName = "big";
 
-        private readonly IBackend m_backend;
+        // Set by the constructor with a url; the empty one is only used to read the backend's description
+        private readonly IBackend m_backend = null!;
 
         public StuckFolderBackend() { }
 
-        public StuckFolderBackend(string url, Dictionary<string, string> options)
+        public StuckFolderBackend(string url, Dictionary<string, string?> options)
         {
-            m_backend = Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options);
+            // The file backend is built in, so it is always found
+            m_backend = Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options)!;
         }
 
         public string DisplayName => "Stuck folder test backend";
@@ -3601,11 +3605,12 @@ public class SyncHandlerTargetTests : BasicSetupHelper
         public bool SupportsStreaming => (m_backend as IStreamingBackend)?.SupportsStreaming ?? false;
         public bool HasCaseSensitivePaths => ((IFolderEnabledBackend)m_backend).HasCaseSensitivePaths;
         public IList<ICommandLineArgument> SupportedCommands
-            => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+            // The file backend is built in, so its commands are always found
+            => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList();
 
         public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancelToken) => m_backend.ListAsync(cancelToken);
-        public IAsyncEnumerable<IFileEntry> ListAsync(string path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).ListAsync(path, cancelToken);
-        public Task<IFileEntry> GetEntryAsync(string path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).GetEntryAsync(path, cancelToken);
+        public IAsyncEnumerable<IFileEntry> ListAsync(string? path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).ListAsync(path, cancelToken);
+        public Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).GetEntryAsync(path, cancelToken);
         public Task PutAsync(string remotename, string filename, CancellationToken cancelToken) => m_backend.PutAsync(remotename, filename, cancelToken);
         public Task PutAsync(string remotename, Stream stream, CancellationToken cancelToken) => ((IStreamingBackend)m_backend).PutAsync(remotename, stream, cancelToken);
         public Task GetAsync(string remotename, string filename, CancellationToken cancelToken) => m_backend.GetAsync(remotename, filename, cancelToken);

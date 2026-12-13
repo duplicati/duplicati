@@ -204,11 +204,12 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Parses a dlist file and returns all file entries (not folders/symlinks).
         /// </summary>
-        private static List<(string Path, string Hash, long Size, string Metahash, long Metasize)> ParseDlistFile(string dlistPath, Dictionary<string, string> options)
+        private static List<(string Path, string? Hash, long Size, string? Metahash, long Metasize)> ParseDlistFile(string dlistPath, Dictionary<string, string?> options)
         {
-            var result = new List<(string, string, long, string, long)>();
+            var result = new List<(string, string?, long, string?, long)>();
             var parsed = VolumeBase.ParseFilename(Path.GetFileName(dlistPath));
-            using (var rd = new FilesetVolumeReader(parsed.CompressionModule, dlistPath, new Options(options)))
+            // The dlist files are found by their Duplicati name, so the name always parses
+            using (var rd = new FilesetVolumeReader(parsed!.CompressionModule, dlistPath, new Options(options)))
             {
                 foreach (var f in rd.Files)
                 {
@@ -228,7 +229,7 @@ namespace Duplicati.UnitTest
         public async Task SyntheticFilelistShouldIncludeMetadataAsync()
         {
             // Use no-encryption so we can read the dlist files directly
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "1mb",
@@ -342,7 +343,7 @@ namespace Duplicati.UnitTest
         [Category("ExcludedFromCLI")]
         public async Task SyntheticFilelistShouldPassTestOperationAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "1mb",
@@ -393,7 +394,7 @@ namespace Duplicati.UnitTest
             }
 
             // Run test with full remote verification to catch missing metadata
-            var testOptions = new Dictionary<string, string>(options)
+            var testOptions = new Dictionary<string, string?>(options)
             {
                 ["full-remote-verification"] = "true",
                 ["backup-test-samples"] = "1",
@@ -438,7 +439,7 @@ namespace Duplicati.UnitTest
         [Category("ExcludedFromCLI")]
         public async Task SyntheticFilelistWithMultipleInterruptedBackupsAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "1mb",
@@ -590,7 +591,7 @@ namespace Duplicati.UnitTest
 
             // The original symptom from the forum: full remote verification
             // hits the NOT NULL constraint on Filelist.Metahash.
-            var testOptions = new Dictionary<string, string>(options)
+            var testOptions = new Dictionary<string, string?>(options)
             {
                 ["full-remote-verification"] = "true",
                 ["backup-test-samples"] = "100",
@@ -617,7 +618,7 @@ namespace Duplicati.UnitTest
         [Category("ExcludedFromCLI")]
         public async Task SyntheticFilelistAfterDeletingOldVersionsAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "1mb",
@@ -674,7 +675,7 @@ namespace Duplicati.UnitTest
                 Assert.That(filesets.Count, Is.GreaterThanOrEqualTo(1), "Should have at least one complete fileset to delete");
             }
 
-            var deleteOptions = new Dictionary<string, string>(options)
+            var deleteOptions = new Dictionary<string, string?>(options)
             {
                 ["version"] = "0",
                 ["allow-full-removal"] = "true",
@@ -719,7 +720,7 @@ namespace Duplicati.UnitTest
             }
 
             // 7. Run Test with full remote verification to catch any deeper inconsistency.
-            var testOptions = new Dictionary<string, string>(options)
+            var testOptions = new Dictionary<string, string?>(options)
             {
                 ["full-remote-verification"] = "true",
                 ["backup-test-samples"] = "1",

@@ -246,7 +246,7 @@ public class SyntheticFilelistScalingTests : BasicSetupHelper
         var layout = new Layout(previous, previous / 10, previous / 2 - previous / 10, paths - previous);
         await TestContext.Progress.WriteLineAsync($"Paths: {layout.Paths}, completed version: {layout.Previous}, interrupted version: {layout.Interrupted} ({layout.Changed} changed, {layout.Unchanged} unchanged, {layout.Added} added)");
 
-        var options = new Options(new Dictionary<string, string>(this.TestOptions));
+        var options = new Options(new Dictionary<string, string?>(this.TestOptions));
         var previousTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var interruptedTime = new DateTime(2020, 1, 2, 0, 0, 0, DateTimeKind.Utc);
         var syntheticTime = interruptedTime.AddSeconds(1);

@@ -551,7 +551,7 @@ public partial class ServerApiIntegrationTests
             using (var response = await PostMcpAsync(tokenClient, true, null).ConfigureAwait(false))
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-            var change = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["server-passphrase"] = "new-integration-test-password" }).ConfigureAwait(false);
+            var change = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["server-passphrase"] = "new-integration-test-password" }).ConfigureAwait(false);
             change.EnsureSuccessStatusCode();
             await AuthenticateAsync(httpClient, "new-integration-test-password").ConfigureAwait(false);
 
@@ -770,7 +770,7 @@ public partial class ServerApiIntegrationTests
     /// <returns>An awaitable task</returns>
     private static async Task SetMcpServerEnabledAsync(HttpClient httpClient, bool enabled)
     {
-        using var response = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["enable-mcp-server"] = enabled ? "True" : "False" }).ConfigureAwait(false);
+        using var response = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["enable-mcp-server"] = enabled ? "True" : "False" }).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
     }
 

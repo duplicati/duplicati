@@ -54,7 +54,7 @@ namespace Duplicati.UnitTest
         [Category("Repair")]
         public async Task ADryRunRepairDoesNotRemoveADuplicatePath_Async()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false));
@@ -71,7 +71,7 @@ namespace Duplicati.UnitTest
             var fileLookup = await CountAsync("FileLookup").ConfigureAwait(false);
             var filesetEntries = await CountAsync("FilesetEntry").ConfigureAwait(false);
 
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["dry-run"] = "true" }, null))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["dry-run"] = "true" }, null))
             {
                 var results = await c.RepairAsync().ConfigureAwait(false);
                 Assert.That(results.Errors, Is.Empty, "The dry run should report what it would repair, not fail");

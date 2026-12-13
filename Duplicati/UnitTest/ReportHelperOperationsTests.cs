@@ -68,14 +68,14 @@ namespace Duplicati.UnitTest
             protected override string ResultTemplateOptionName => "test-result-template";
             protected override string ExtraDataOptionName => "test-extra-parameters";
 
-            protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions) => true;
+            protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions) => true;
             protected override void SendMessage(string subject, string body) => Sent.Add((subject, body));
         }
 
         /// <summary>
         /// Runs a module through a full operation and reports if a message was sent
         /// </summary>
-        private static bool SendsReportFor(string operationName, Dictionary<string, string> options)
+        private static bool SendsReportFor(string operationName, Dictionary<string, string?> options)
         {
             var module = new RecordingReportModule();
             module.Configure(options);
@@ -91,7 +91,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void DefaultOnlySendsForBackup()
         {
-            var options = new Dictionary<string, string>();
+            var options = new Dictionary<string, string?>();
             Assert.IsTrue(SendsReportFor("Backup", options));
             Assert.IsFalse(SendsReportFor("RestoreTest", options));
             Assert.IsFalse(SendsReportFor("Restore", options));
@@ -100,7 +100,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void ListedOperationsSendCaseInsensitive()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "backup,restoretest"
             };
@@ -114,7 +114,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void ListedOperationsReplaceTheDefault()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "RestoreTest"
             };
@@ -126,7 +126,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void EmptyOperationListUsesTheDefault()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "  "
             };
@@ -138,7 +138,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void AnyOperationOverridesTheList()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_ANY_OPERATION] = "true",
                 [RecordingReportModule.OPTION_OPERATIONS] = "RestoreTest"
@@ -152,7 +152,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void OnlyUnknownOperationNamesUsesTheDefault()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "not-an-operation"
             };
@@ -164,8 +164,8 @@ namespace Duplicati.UnitTest
         [Test]
         public void UnknownOperationNameOnlySendsWithAnyOperation()
         {
-            Assert.IsFalse(SendsReportFor("CustomOperation", new Dictionary<string, string>()));
-            Assert.IsTrue(SendsReportFor("CustomOperation", new Dictionary<string, string>
+            Assert.IsFalse(SendsReportFor("CustomOperation", new Dictionary<string, string?>()));
+            Assert.IsTrue(SendsReportFor("CustomOperation", new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_ANY_OPERATION] = "true"
             }));
@@ -175,7 +175,7 @@ namespace Duplicati.UnitTest
         public void LevelFilterAppliesToNonBackupOperations()
         {
             // The simulated failure reports as Fatal
-            var errorOnly = new Dictionary<string, string>
+            var errorOnly = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "Sync,Backup",
                 [RecordingReportModule.OPTION_LEVEL] = "Success,Warning"
@@ -184,7 +184,7 @@ namespace Duplicati.UnitTest
             Assert.IsFalse(SendsReportFor("Backup", errorOnly));
             Assert.IsFalse(SendsReportFor("Sync", errorOnly));
 
-            var fatal = new Dictionary<string, string>
+            var fatal = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_OPERATIONS] = "Sync,Backup",
                 [RecordingReportModule.OPTION_LEVEL] = "Error,Fatal"
@@ -197,7 +197,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void LevelFilterAppliesWithAnyOperation()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_ANY_OPERATION] = "true",
                 [RecordingReportModule.OPTION_LEVEL] = "Success"
@@ -224,7 +224,8 @@ namespace Duplicati.UnitTest
                 Assert.IsNotNull(argument, $"{module.Key} is missing the {optionName} option");
                 Assert.AreEqual(nameof(OperationMode.Backup), argument!.DefaultValue, $"{optionName} should default to backups only");
                 Assert.AreEqual(CommandLineArgument.ArgumentType.Flags, argument.Type, $"{optionName} should be a multi-select option");
-                CollectionAssert.AreEquivalent(Enum.GetNames(typeof(OperationMode)), argument.ValidValues, $"{optionName} should list the operation names");
+                // Flags options always list their valid values
+                CollectionAssert.AreEquivalent(Enum.GetNames(typeof(OperationMode)), argument.ValidValues!, $"{optionName} should list the operation names");
             }
         }
     }

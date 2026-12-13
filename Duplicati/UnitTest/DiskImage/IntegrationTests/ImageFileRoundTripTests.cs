@@ -49,7 +49,7 @@ public class ImageFileRoundTripTests : DiskImageTests
     /// <returns>The restore results.</returns>
     private Task<IRestoreResults> RunImageFileRestoreAsync(string imagePath)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         options["restore-path"] = $"@diskimage-file://{imagePath}";
         options["restore-file-processors"] = "1";
 

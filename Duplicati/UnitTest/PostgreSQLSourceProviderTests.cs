@@ -48,7 +48,7 @@ public class PostgreSQLSourceProviderTests
     private static readonly string[] RecordedDumps = ["pg14.dump", "pg15.dump", "pg16.dump", "pg17.dump", "pg18.dump", "pg19.dump"];
 
     /// <summary>The archive format each version of pg_dump writes</summary>
-    private static readonly Dictionary<string, string> ArchiveVersions = new()
+    private static readonly Dictionary<string, string?> ArchiveVersions = new()
     {
         ["pg14.dump"] = "1.14.0",
         ["pg15.dump"] = "1.14.0",

@@ -43,7 +43,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(syncTarget);
             var syncUrl = "file://" + syncTarget.Replace('\\', '/');
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["remote-sync-json-config"] = $@"{{""destinations"": [{{""url"": ""{syncUrl}""}}]}}"

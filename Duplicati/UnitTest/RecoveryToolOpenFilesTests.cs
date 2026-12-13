@@ -48,7 +48,7 @@ namespace Duplicati.UnitTest
         [DllImport("libc", SetLastError = true)]
         private static extern int setrlimit(int resource, ref RLimit limit);
 
-        private string originalCurrentDirectory;
+        private string originalCurrentDirectory = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -83,7 +83,7 @@ namespace Duplicati.UnitTest
             }
 
             // Small volumes give more archives than the open files allowed below
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["blocksize"] = "10kb",

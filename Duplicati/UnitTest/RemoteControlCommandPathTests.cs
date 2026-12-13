@@ -44,7 +44,8 @@ namespace Duplicati.UnitTest
         public void LocalPathsAreAccepted(string path, string expected)
         {
             Assert.That(KeepRemoteConnection.CommandMessage.TryGetLocalTarget(BaseAddress, path, out var target), Is.True);
-            Assert.That(target.AbsoluteUri, Is.EqualTo(expected));
+            // Asserted above that a target was returned
+            Assert.That(target!.AbsoluteUri, Is.EqualTo(expected));
         }
 
         [Test]
@@ -109,7 +110,7 @@ namespace Duplicati.UnitTest
 
         private sealed class CapturingHandler : HttpMessageHandler
         {
-            public HttpRequestMessage Request;
+            public HttpRequestMessage? Request;
 
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
@@ -124,9 +125,10 @@ namespace Duplicati.UnitTest
             using var client = new HttpClient(handler) { BaseAddress = BaseAddress };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "local-token");
 
-            CommandResponseMessage response = null;
+            CommandResponseMessage? response = null;
             await new KeepRemoteConnection.CommandMessage(message, r => { response = r; return true; }).HandleAsync(client);
-            return (handler, response);
+            // HandleAsync always answers through the callback
+            return (handler, response!);
         }
 
         [Test]
@@ -143,12 +145,15 @@ namespace Duplicati.UnitTest
             }));
 
             Assert.That(response.StatusCode, Is.EqualTo(200));
-            Assert.That(handler.Request.RequestUri, Is.EqualTo(new Uri(BaseAddress, "/api/v1/backups")));
-            Assert.That(handler.Request.Headers.Authorization.ToString(), Is.EqualTo("Bearer local-token"));
+            // A local path is forwarded, so the handler saw the request
+            Assert.That(handler.Request!.RequestUri, Is.EqualTo(new Uri(BaseAddress, "/api/v1/backups")));
+            // The client sets a default Authorization header
+            Assert.That(handler.Request.Headers.Authorization!.ToString(), Is.EqualTo("Bearer local-token"));
             Assert.That(handler.Request.Headers.Host, Is.Null);
             Assert.That(handler.Request.Headers.Contains("X-Real-IP"), Is.False);
             Assert.That(handler.Request.Headers.Accept.ToString(), Is.EqualTo("application/json"));
-            Assert.That(handler.Request.Content.Headers.ContentType.MediaType, Is.EqualTo("application/json"));
+            // The message has a body with a content-type header
+            Assert.That(handler.Request.Content!.Headers.ContentType!.MediaType, Is.EqualTo("application/json"));
         }
 
         [Test]

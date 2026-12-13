@@ -49,13 +49,14 @@ namespace Duplicati.UnitTest
 
             private readonly IStreamingBackend m_backend;
 
-            public TraversingListBackend() { }
+            public TraversingListBackend() { m_backend = null!; } // Only created this way to read the backend description
 
             // ReSharper disable once UnusedMember.Global
-            public TraversingListBackend(string url, Dictionary<string, string> options)
+            public TraversingListBackend(string url, Dictionary<string, string?> options)
             {
                 var u = new Library.Utility.RelaxedUri(url).SetScheme("file").ToString();
-                m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options);
+                m_backend = (IStreamingBackend?)Library.DynamicLoader.BackendLoader.GetBackend(u, options)
+                    ?? throw new System.InvalidOperationException("Backend not found");
             }
 
             private static string Unwrap(string remotename)
@@ -75,7 +76,7 @@ namespace Duplicati.UnitTest
             public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => m_backend.GetDNSNamesAsync(cancelToken);
             public string DisplayName => "Traversing list backend";
             public string ProtocolKey => Key;
-            public IList<ICommandLineArgument> SupportedCommands => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+            public IList<ICommandLineArgument> SupportedCommands => m_backend?.SupportedCommands ?? (Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://") ?? throw new System.InvalidOperationException("Backend not found")).ToList();
             public string Description => "A testing backend that reports dlist filenames with a relative path component";
             public bool SupportsStreaming => m_backend?.SupportsStreaming ?? false;
             public void Dispose() => m_backend?.Dispose();
@@ -87,7 +88,7 @@ namespace Duplicati.UnitTest
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, "a"), "some data");
 
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             options["no-encryption"] = "true";
             options.Remove("passphrase");
 

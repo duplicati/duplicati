@@ -44,9 +44,9 @@ namespace Duplicati.UnitTest
         [Category("Parity")]
         public static void GetModuleReturnsPar2Instance()
         {
-            var module = ParityLoader.GetModule("par2", new Dictionary<string, string>());
+            var module = ParityLoader.GetModule("par2", new Dictionary<string, string?>());
             Assert.IsNotNull(module);
-            Assert.AreEqual("par2", module.FilenameExtension);
+            Assert.AreEqual("par2", module!.FilenameExtension); // Asserted not null above
             Assert.IsNotEmpty(module.DisplayName);
             Assert.IsNotEmpty(module.Description);
         }
@@ -55,7 +55,7 @@ namespace Duplicati.UnitTest
         [Category("Parity")]
         public static void GetModuleReturnsNullForUnknownKey()
         {
-            Assert.IsNull(ParityLoader.GetModule("not-a-parity-module", new Dictionary<string, string>()));
+            Assert.IsNull(ParityLoader.GetModule("not-a-parity-module", new Dictionary<string, string?>()));
         }
 
         [Test]
@@ -64,7 +64,7 @@ namespace Duplicati.UnitTest
         {
             var commands = ParityLoader.GetSupportedCommands("par2");
             Assert.IsNotNull(commands);
-            Assert.IsTrue(commands.Any(c => c.Name == "par2-program-path"));
+            Assert.IsTrue(commands!.Any(c => c.Name == "par2-program-path")); // Asserted not null above
         }
     }
 }

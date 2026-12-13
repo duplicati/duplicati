@@ -49,6 +49,7 @@ public class RunnerSyncMetadataTests
 
     private static readonly DateTime Begin = new DateTime(2026, 9, 1, 10, 0, 0, DateTimeKind.Utc);
 
+    // Sets Metadata, so the tests read it with !
     private static Backup CreateBackup(Dictionary<string, string> metadata)
         => new Backup
         {
@@ -110,7 +111,7 @@ public class RunnerSyncMetadataTests
     {
         var backup = CreateBackup(new Dictionary<string, string>());
         Runner.UpdateMetadataLastSync(backup, CreateResults(Begin, false));
-        var completed = new Dictionary<string, string>(backup.Metadata!);
+        var completed = new Dictionary<string, string?>(backup.Metadata!);
 
         var interrupted = CreateResults(Begin.AddDays(1), true);
         interrupted.SourceFiles = 3;

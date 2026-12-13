@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
 
             // Step 2: Delete DB and Backup A again (Backup 2)
             // This forces A to be uploaded to a new dblock (dblock2)
-            File.Delete(testopts["dbpath"]);
+            File.Delete(testopts["dbpath"]!); // The test options always set dbpath
 
             foreach (var f in Directory.GetFiles(TARGETFOLDER))
                 File.Delete(f);
@@ -53,7 +53,7 @@ namespace Duplicati.UnitTest
             }
 
             // Step 3: Prepare for Recreate
-            File.Delete(testopts["dbpath"]);
+            File.Delete(testopts["dbpath"]!); // The test options always set dbpath
 
             // Restore dindex1. Rename it to ensure it is processed FIRST.
             var dindex1RestorePath = Path.Combine(TARGETFOLDER, "duplicati-00000000000000000000000000000000.dindex.zip");
@@ -92,7 +92,7 @@ namespace Duplicati.UnitTest
                     FROM DeletedBlock
                     WHERE VolumeID IN (SELECT ID FROM RemoteVolume WHERE State = 'Temporary')
                 ";
-                var tempCount = (long)await command.ExecuteScalarAsync();
+                var tempCount = (long)(await command.ExecuteScalarAsync())!; // COUNT(*) always returns a row
 
                 // With the fix (and apparently even without it in this environment), this should be 0
                 Assert.AreEqual(0, tempCount, "Should not have DeletedBlock entries pointing to Temporary volumes");
@@ -102,7 +102,7 @@ namespace Duplicati.UnitTest
                     FROM DeletedBlock
                     WHERE VolumeID NOT IN (SELECT ID FROM RemoteVolume)
                 ";
-                var invalidCount = (long)await command.ExecuteScalarAsync();
+                var invalidCount = (long)(await command.ExecuteScalarAsync())!; // COUNT(*) always returns a row
                 Assert.AreEqual(0, invalidCount, "Should not have DeletedBlock entries with invalid VolumeID references");
             }
         }

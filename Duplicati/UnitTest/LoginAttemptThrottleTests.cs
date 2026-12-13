@@ -160,7 +160,7 @@ public class LoginAttemptThrottleTests
         // and the third would then wait for the lock instead of being rejected, with nothing left
         // to release the first: the test hung.
         var first = Task.Run(() => throttle.VerifyAsync(() => { holding.Set(); release.Wait(); return true; }, CancellationToken.None));
-        Task<bool> second = null;
+        Task<bool>? second = null;
         try
         {
             Assert.IsTrue(holding.Wait(TimeSpan.FromSeconds(10)), "The first attempt did not take the lock");

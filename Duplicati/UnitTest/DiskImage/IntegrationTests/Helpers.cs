@@ -20,7 +20,7 @@ public partial class DiskImageTests : BasicSetupHelper
     /// <returns>The backup results.</returns>
     protected Task<IBackupResults> RunBackupAsync(string physicalDrivePath, bool treatFilesystemAsUnknown = false)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         options["enable-module"] = "diskimage";
         options["concurrency-fileprocessors"] = "1";
 
@@ -41,7 +41,7 @@ public partial class DiskImageTests : BasicSetupHelper
     /// <returns>The restore results.</returns>
     protected Task<IRestoreResults> RunRestoreAsync(string restoreDrivePath)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         options["restore-path"] = $"@diskimage://{restoreDrivePath}";
         options["overwrite"] = "true";
         options["restore-file-processors"] = "1";
@@ -117,7 +117,7 @@ public partial class DiskImageTests : BasicSetupHelper
     /// <param name="target">The backup target URL.</param>
     /// <param name="options">The options to use when accessing the backup.</param>
     /// <param name="partitions">The expected partitions and their sizes.</param>
-    protected async Task VerifyGeometryMetadataAsync(string target, Dictionary<string, string> options, (FileSystemType, long)[] partitions)
+    protected async Task VerifyGeometryMetadataAsync(string target, Dictionary<string, string?> options, (FileSystemType, long)[] partitions)
     {
         await TestContext.Progress.WriteLineAsync("Verifying geometry metadata...");
 
@@ -133,7 +133,7 @@ public partial class DiskImageTests : BasicSetupHelper
             var geometryPath = Path.Combine(RESTOREFOLDER, $"geometry.json");
             try
             {
-                var restoreOptions = new Dictionary<string, string>(options)
+                var restoreOptions = new Dictionary<string, string?>(options)
                 {
                     ["restore-path"] = RESTOREFOLDER,
                     ["overwrite"] = "true"

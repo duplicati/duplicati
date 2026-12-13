@@ -39,7 +39,7 @@ namespace Duplicati.UnitTest
             public DateTime Time { get; }
             public long FileCount { get; }
             public long FileSizes { get; }
-            public string Label { get; }
+            public string? Label { get; }
 
             public Fileset(int version, int backupType, DateTime time)
             {
@@ -50,7 +50,7 @@ namespace Duplicati.UnitTest
                 this.FileSizes = 0;
             }
 
-            public bool Equals(Fileset other)
+            public bool Equals(Fileset? other)
             {
                 if (ReferenceEquals(null, other))
                 {
@@ -83,7 +83,7 @@ namespace Duplicati.UnitTest
             IListResultFileset[] expectedFilesetsToRemove = { filesets[0] };
 
             Random random = new Random();
-            Options options = new Options(new Dictionary<string, string> { { "keep-time", $"{(int)timeSpan.TotalSeconds}s" } });
+            Options options = new Options(new Dictionary<string, string?> { { "keep-time", $"{(int)timeSpan.TotalSeconds}s" } });
             KeepTimeRemover remover = new KeepTimeRemover(options);
             IListResultFileset[] filesetsToRemove = remover.GetFilesetsToDelete(filesets.OrderBy(x => random.Next())).ToArray();
             CollectionAssert.AreEquivalent(expectedFilesetsToRemove, filesetsToRemove);
@@ -112,7 +112,7 @@ namespace Duplicati.UnitTest
                 new Fileset(5, BackupType.PARTIAL_BACKUP, new DateTime(2000, 1, 6)),
             };
 
-            Options options = new Options(new Dictionary<string, string> { { "keep-versions", "2" } });
+            Options options = new Options(new Dictionary<string, string?> { { "keep-versions", "2" } });
             IListResultFileset[] expectedFilesetsToRemove =
             {
                 filesets[0], // Delete; third oldest full backup.
@@ -131,7 +131,7 @@ namespace Duplicati.UnitTest
         [Category("DeleteHandler")]
         public void RetentionPolicyRemover()
         {
-            Options options = new Options(new Dictionary<string, string> { { "retention-policy", "1W:U,3M:1D,1Y:1W,U:1M" } });
+            Options options = new Options(new Dictionary<string, string?> { { "retention-policy", "1W:U,3M:1D,1Y:1W,U:1M" } });
 
             DateTime now = DateTime.Now;
             IListResultFileset[] filesets =
@@ -207,7 +207,7 @@ namespace Duplicati.UnitTest
         [TestCase(false, new long[0])]
         public void RetentionPolicyCanDeletePartialBackupsBetweenFullBackups(bool deletePartials, long[] expectedVersionsToRemove)
         {
-            Options options = new Options(new Dictionary<string, string>
+            Options options = new Options(new Dictionary<string, string?>
             {
                 { "retention-policy", "1W:U,1Y:1M" },
                 { "retention-policy-delete-partials", deletePartials ? "true" : "false" }
@@ -246,7 +246,7 @@ namespace Duplicati.UnitTest
         [TestCase(true)]
         public void RetentionPolicyAllowsATimeToleranceOnTheInterval(bool disableTimeTolerance)
         {
-            Options options = new Options(new Dictionary<string, string>
+            Options options = new Options(new Dictionary<string, string?>
             {
                 { "retention-policy", "1Y:1W" },
                 { "disable-time-tolerance", disableTimeTolerance ? "true" : "false" }
@@ -282,7 +282,7 @@ namespace Duplicati.UnitTest
         [TestCase(10, new int[0])]
         public void RetentionPolicyKeepsMinimumVersions(int minimumVersions, int[] expectedVersionsToRemove)
         {
-            Options options = new Options(new Dictionary<string, string>
+            Options options = new Options(new Dictionary<string, string?>
             {
                 { "retention-policy", "1W:U" },
                 { "retention-policy-minimum-versions", minimumVersions.ToString() }
@@ -318,7 +318,7 @@ namespace Duplicati.UnitTest
                 new Fileset(4, BackupType.FULL_BACKUP, new DateTime(2000, 1, 5))
             };
 
-            Options options = new Options(new Dictionary<string, string> { { "version", "0,3,4" } });
+            Options options = new Options(new Dictionary<string, string?> { { "version", "0,3,4" } });
             IListResultFileset[] expectedFilesetsToRemove =
             {
                 filesets[0],

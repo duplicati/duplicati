@@ -228,7 +228,7 @@ public class GoogleDeltaTests
         var entries = await CollectAsync(GmailEntry(provider), true);
 
         Assert.That(entries.Where(x => !x.IsFolder).Select(x => x.Path).Where(x => x.EndsWith(".eml")), Is.EquivalentTo(new[] { F(GmailPath, "INBOX", "m1.eml"), F(GmailPath, "INBOX", "m2.eml"), F(GmailPath, "SENT", "m2.eml") }));
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [GmailKey] = "100" }));
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [GmailKey] = "100" }));
         Assert.That(handler.Requests.FindIndex(x => x.Contains("/profile")), Is.LessThan(handler.Requests.FindIndex(x => x.Contains("/messages?"))), "The history id is taken before the listing");
         Assert.That(provider.WasPathEnumerated(F(GmailPath, "INBOX", "m9.eml")), Is.True, "A full walk examines everything");
         Assert.That(provider.IsIncrementallyEnumeratedFolder(D(GmailPath, "INBOX")), Is.False);
@@ -335,7 +335,7 @@ public class GoogleDeltaTests
 
         Assert.ThrowsAsync<Google.GoogleApiException>(() => CollectAsync(GmailEntry(provider), true));
 
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [GmailKey] = "100", ["failures:" + GmailKey] = "1" }), "The failed walk holds the mailbox at the previous id");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [GmailKey] = "100", ["failures:" + GmailKey] = "1" }), "The failed walk holds the mailbox at the previous id");
         Assert.That(provider.WasPathEnumerated(F(GmailPath, "INBOX", "m1.eml")), Is.False, "The labels were marked incremental before the history was read, so the mailbox is carried forward unchanged");
         Assert.That(provider.WasPathEnumerated(F(GmailPath, "OLD", "m1.eml")), Is.True, "A label that is no longer listed is still dropped");
     }
@@ -374,7 +374,7 @@ public class GoogleDeltaTests
 
         Assert.ThrowsAsync<Google.GoogleApiException>(() => CollectAsync(GmailEntry(provider), true));
 
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [GmailKey] = "" }), "After repeated failures the mailbox is listed in full next time");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [GmailKey] = "" }), "After repeated failures the mailbox is listed in full next time");
     }
 
     [Test]
@@ -1060,7 +1060,7 @@ public class GoogleDeltaTests
 
         Assert.ThrowsAsync<Google.GoogleApiException>(() => CollectAsync(MyDrive(provider), true));
 
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [MyDriveKey] = "" }), "A token taken before an incomplete listing is not stored");
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [MyDriveKey] = "" }), "A token taken before an incomplete listing is not stored");
     }
 
     [Test]
@@ -1155,7 +1155,7 @@ public class GoogleDeltaTests
         var entries = await CollectAsync(Calendar(provider), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { F(CalendarPath, "metadata.json"), D(CalendarPath, "e1"), D(CalendarPath, "e2") }));
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [CalendarKey] = "cal-tok-1" }));
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [CalendarKey] = "cal-tok-1" }));
         Assert.That(handler.Requests.First(), Does.Not.Contain("syncToken"));
         Assert.That(provider.WasPathEnumerated(F(CalendarPath, "e9", "event.ics")), Is.True);
     }
@@ -1238,7 +1238,7 @@ public class GoogleDeltaTests
         var entries = await CollectAsync(Contacts(provider), false);
 
         Assert.That(entries.Select(x => x.Path), Is.EqualTo(new[] { D(ContactsPath, "c1"), D(ContactsPath, "c2") }));
-        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string> { [ContactsKey] = "ppl-tok-1" }));
+        Assert.That(provider.ExportChangeTrackingState(), Is.EqualTo(new Dictionary<string, string?> { [ContactsKey] = "ppl-tok-1" }));
         Assert.That(handler.Requests.Single(), Does.Contain("requestSyncToken=true").And.Not.Contain("syncToken=ppl"));
     }
 

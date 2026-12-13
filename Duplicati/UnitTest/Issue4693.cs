@@ -81,7 +81,8 @@ namespace Duplicati.UnitTest
             {
                 var res = await c.BackupAsync([DATAFOLDER]);
                 TestUtils.AssertResults(res);
-                Assert.That(res.CompactResults.DeletedFileCount, Is.GreaterThan(0), "Compact was not run");
+                // Compact runs as part of this backup; a missing result fails the test here as before
+                Assert.That(res.CompactResults!.DeletedFileCount, Is.GreaterThan(0), "Compact was not run");
             }
 
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))

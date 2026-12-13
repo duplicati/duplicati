@@ -43,7 +43,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         private static Par2Parity RequirePar2()
         {
-            var parity = new Par2Parity(new Dictionary<string, string> { { "parity-redundancy-level", "10" } });
+            var parity = new Par2Parity(new Dictionary<string, string?> { { "parity-redundancy-level", "10" } });
             if (!parity.IsAvailable)
             {
                 parity.Dispose();

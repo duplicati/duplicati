@@ -437,7 +437,7 @@ namespace Duplicati.UnitTest
 
             // At this point, with keep-versions=2, the first backup should be deleted
             // Without soft-delete, the files should be gone completely
-            var allFiles = Directory.GetFiles(this.TARGETFOLDER).Select(Path.GetFileName).ToArray();
+            var allFiles = Directory.GetFiles(this.TARGETFOLDER).Select(f => Path.GetFileName(f)).ToArray();
 
             // Check that no files have a "deleted-" prefix (since we didn't use soft-delete)
             var softDeletedFiles = allFiles.Where(f => f.StartsWith("deleted-")).ToArray();
@@ -549,13 +549,15 @@ namespace Duplicati.UnitTest
 
         public NoRenameBackend()
         {
+            m_backend = null!; // Only created this way to read the backend description
         }
 
         // ReSharper disable once UnusedMember.Global
-        public NoRenameBackend(string url, Dictionary<string, string> options)
+        public NoRenameBackend(string url, Dictionary<string, string?> options)
         {
             var u = new Library.Utility.RelaxedUri(url).SetScheme(WrappedBackend).ToString();
-            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options);
+            m_backend = (IStreamingBackend?)Library.DynamicLoader.BackendLoader.GetBackend(u, options)
+                ?? throw new System.InvalidOperationException("Backend not found");
         }
 
         #region IStreamingBackend implementation
@@ -612,10 +614,11 @@ namespace Duplicati.UnitTest
             get
             {
                 if (m_backend == null)
-                    try { return Duplicati.Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://").ToList(); }
+                    try { return (Duplicati.Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://") ?? throw new System.InvalidOperationException("Backend not found")).ToList(); }
                     catch { }
 
-                return m_backend.SupportedCommands;
+                // Null only if the lookup above failed; that throws here as before
+                return m_backend!.SupportedCommands;
             }
         }
 
@@ -629,7 +632,7 @@ namespace Duplicati.UnitTest
         {
             if (m_backend != null)
                 try { m_backend.Dispose(); }
-                finally { m_backend = null; }
+                finally { m_backend = null!; } // Not used after Dispose
         }
         #endregion
     }

@@ -87,7 +87,7 @@ namespace Duplicati.UnitTest
         public async Task ABackupWithTooLittleTemporarySpaceLowersTheCompressorsAndWarnsAsync()
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "some data");
-            var options = new Dictionary<string, string>(TestOptions) { ["dblock-size"] = "1000TB" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["dblock-size"] = "1000TB" };
             options.Remove("concurrency-compressors");
 
             using var c = new Controller("file://" + TARGETFOLDER, options, null);

@@ -94,7 +94,7 @@ public class Issue6909
 
         Assert.That(method, Is.Not.Null, "SourceFileEntryFilterAsync not found via reflection");
 
-        var hardlinkmap = new Dictionary<string, string>();
+        var hardlinkmap = new Dictionary<string, string?>();
         var mixinqueue = new Queue<ISourceProviderEntry>();
 
         // The filter keeps the warnings for entries that cannot be examined in a private class
