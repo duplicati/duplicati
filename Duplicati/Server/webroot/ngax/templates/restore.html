@@ -65,7 +65,7 @@
             </div>
 
             <div class="resizable filepicker">
-                <restore-file-picker id="restore_file_picker" ng-sources="Paths" ng-backup-id="BackupID" ng-timestamp="filesetStamps[RestoreVersion + '']" treedata="treedata" ng-selected="Selected" ng-search-filter="SearchFilter" ng-search-mode="InSearchMode" ng-version="RestoreVersion"></restore-file-picker>
+                <restore-file-picker id="restore-file-picker" ng-sources="Paths" ng-backup-id="BackupID" ng-timestamp="filesetStamps[RestoreVersion + '']" treedata="treedata" ng-selected="Selected" ng-search-filter="SearchFilter" ng-search-mode="InSearchMode" ng-version="RestoreVersion"></restore-file-picker>
             </div>
             <!-- <div ng-repeat="value in Selected" >{{value}}</div> -->
             <div class="buttons">
@@ -110,9 +110,9 @@
                     <a href ng-click="HideFolderBrowser = true" style="float: right; margin-right: 10px;" translate>Manually type path</a>
                 </div>
 
-                <label for="folder_path_picker" translate>Folder path</label>
+                <label for="folder-path-picker" translate>Folder path</label>
                 <div class="resizable filepicker" style="clear: both;">
-                    <destination-folder-picker id="folder_path_picker" ng-model="RestorePath" ng-show-hidden="ShowHiddenFolders" ng-hide-user-node="false"></destination-folder-picker>
+                    <destination-folder-picker id="folder-path-picker" ng-model="RestorePath" ng-show-hidden="ShowHiddenFolders" ng-hide-user-node="false"></destination-folder-picker>
                 </div>
             </div>
 

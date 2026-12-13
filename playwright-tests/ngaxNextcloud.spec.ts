@@ -107,7 +107,7 @@ test("ngax keeps other WebDAV urls in the WebDAV form", async ({ page }) => {
     const saved = await editDestination(page, stored);
 
     await expect(page.locator("#type")).toHaveValue("webdav");
-    await expect(page.locator("#generic_server")).toBeVisible();
+    await expect(page.locator("#generic-server")).toBeVisible();
 
     await save(page, saved);
     expect(saved.backup.TargetURL).toBe(stored);
