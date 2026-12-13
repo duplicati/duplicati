@@ -31,11 +31,11 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The backup ID
         /// </summary>
-        string ID { get; set; }
+        string? ID { get; set; }
         /// <summary>
         /// An external ID for tracking the backup, or null if not set
         /// </summary>
-        string ExternalID { get; set; }
+        string? ExternalID { get; set; }
         /// <summary>
         /// The backup name
         /// </summary>
@@ -43,11 +43,11 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The backup description
         /// </summary>
-        string Description { get; set; }
+        string? Description { get; set; }
         /// <summary>
         /// The backup tags
         /// </summary>
-        string[] Tags { get; set; }
+        string[]? Tags { get; set; }
         /// <summary>
         /// The backup target url
         /// </summary>
@@ -71,7 +71,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// When set, this backup is queued each time the other backup finishes a run
         /// with an outcome that matches <see cref="RunAfterCondition"/>.
         /// </summary>
-        string RunAfterBackupID { get; set; }
+        string? RunAfterBackupID { get; set; }
         /// <summary>
         /// The outcome the run of <see cref="RunAfterBackupID"/> must have for this backup to be queued.
         /// </summary>
@@ -79,12 +79,12 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The path to the local database
         /// </summary>
-        string DBPath { get; }
+        string? DBPath { get; }
 
         /// <summary>
         /// The backup source folders and files
         /// </summary>
-        string[] Sources { get; set; }
+        string[]? Sources { get; set; }
 
         /// <summary>
         /// The backup settings
@@ -99,7 +99,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The backup metadata
         /// </summary>
-        IDictionary<string, string> Metadata { get; set; }
+        IDictionary<string, string>? Metadata { get; set; }
 
         /// <summary>
         /// Gets a value indicating if this instance is not persisted to the database

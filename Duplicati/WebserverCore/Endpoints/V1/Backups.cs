@@ -36,7 +36,7 @@ public class Backups : IEndpointV1
             => connection.TemporaryBackups.Select(x =>
             {
                 x.MaskSensitiveInformation();
-                return new Dto.TemporaryBackupDto(x.ID, x.Name, x.TargetURL);
+                return new Dto.TemporaryBackupDto(x.ID!, x.Name, x.TargetURL); // A registered temporary backup has an ID
             }).ToArray())
             .RequireAuthorization();
 

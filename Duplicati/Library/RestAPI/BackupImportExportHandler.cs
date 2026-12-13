@@ -76,7 +76,7 @@ public static class BackupImportExportHandler
 
     public static Server.Serializable.ImportExportStructure LoadConfiguration(string filename, bool importMetadata, Func<string> getPassword)
     {
-        Server.Serializable.ImportExportStructure ipx;
+        Server.Serializable.ImportExportStructure? ipx;
 
         var buf = new byte[3];
         using (var fs = System.IO.File.OpenRead(filename))
@@ -98,7 +98,7 @@ public static class BackupImportExportHandler
             }
         }
 
-        if (ipx.Backup == null)
+        if (ipx?.Backup == null)
             throw new Exception("No backup found in document");
 
         if (ipx.Backup.Metadata == null)

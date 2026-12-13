@@ -594,9 +594,9 @@ namespace Duplicati.Server
                 catch
                 {
                     // The value is not logged, as option values can hold secrets; the warning is written once per run
-                    if (!m_announcedRuns.TryGetValue(entry.ID, out var warned) || warned != nextRun)
+                    if (!m_announcedRuns.TryGetValue(entry.ID!, out var warned) || warned != nextRun) // A stored backup has an ID
                     {
-                        m_announcedRuns[entry.ID] = nextRun;
+                        m_announcedRuns[entry.ID!] = nextRun; // A stored backup has an ID
                         Library.Logging.Log.WriteWarningMessage(LOGTAG,
                             "InvalidNotifyBeforeScheduledRun", null,
                             "Ignoring the notify-before-scheduled-run option for backup {0} because its value is not a valid timespan.",
@@ -616,9 +616,9 @@ namespace Duplicati.Server
                     continue;
                 }
 
-                if (m_announcedRuns.TryGetValue(entry.ID, out var announced) && announced == nextRun)
+                if (m_announcedRuns.TryGetValue(entry.ID!, out var announced) && announced == nextRun) // A stored backup has an ID
                     continue;
-                m_announcedRuns[entry.ID] = nextRun;
+                m_announcedRuns[entry.ID!] = nextRun; // A stored backup has an ID
 
                 var localTime = TimeZoneInfo.ConvertTimeFromUtc(nextRun, timeZoneInfo);
                 // A notification for an earlier run of the same backup is replaced, so they do not pile up
@@ -762,7 +762,7 @@ namespace Duplicati.Server
                     "Scheduled backup disabled while on battery power.");
                 // The set is only used by the scheduler thread, so only scheduled runs are recorded
                 if (scheduledRun && Utility.ParseBoolOption(options, RUN_SKIPPED_ON_AC_POWER_OPTION))
-                    m_skippedOnBattery.Add(entry.ID);
+                    m_skippedOnBattery.Add(entry.ID!); // A stored backup has an ID
                 return null;
             }
 
@@ -796,7 +796,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedUntilDestinationConnected",
                     "Postponing scheduled run of backup {0} until its destination is connected.", entry.Name);
-                m_postponedUntilConnected.Add(entry.ID);
+                m_postponedUntilConnected.Add(entry.ID!); // A stored backup has an ID
                 return null;
             }
 
@@ -804,10 +804,10 @@ namespace Duplicati.Server
             // postponed while offline or postponed until the destination is connected
             if (scheduledRun)
             {
-                m_skippedOnBattery.Remove(entry.ID);
-                m_postponedUntilConnected.Remove(entry.ID);
-                m_postponedOnMetered.Remove(entry.ID);
-                m_postponedWhileOffline.Remove(entry.ID);
+                m_skippedOnBattery.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedOnMetered.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedWhileOffline.Remove(entry.ID!); // A stored backup has an ID
             }
 
             return Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, taskOptions);
@@ -914,7 +914,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedWhileOffline",
                     "Postponing scheduled run of backup {0} until the computer is connected to a network.", entry.Name);
-                m_postponedWhileOffline.Add(entry.ID);
+                m_postponedWhileOffline.Add(entry.ID!); // A stored backup has an ID
                 return true;
             }
 
@@ -923,7 +923,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedOnMeteredConnection",
                     "Postponing scheduled run of backup {0} until the connection is no longer metered.", entry.Name);
-                m_postponedOnMetered.Add(entry.ID);
+                m_postponedOnMetered.Add(entry.ID!); // A stored backup has an ID
                 return true;
             }
 
@@ -1121,7 +1121,7 @@ namespace Duplicati.Server
                     continue;
 
                 // The list does not hold the settings of the backups
-                var entry = m_dataConnection.GetBackup(listed.ID);
+                var entry = m_dataConnection.GetBackup(listed.ID!); // A stored backup has an ID
                 if (entry == null)
                     continue;
 
@@ -1130,7 +1130,7 @@ namespace Duplicati.Server
                 if (!Utility.ParseBoolOption(options, RUN_WHEN_DESTINATION_CONNECTED_OPTION))
                     continue;
 
-                watched.Add(entry.ID);
+                watched.Add(entry.ID!); // A stored backup has an ID
                 bool available;
                 try
                 {
@@ -1142,8 +1142,8 @@ namespace Duplicati.Server
                     available = false;
                 }
 
-                var wasAvailable = m_destinationAvailable.TryGetValue(entry.ID, out var before) ? before : (bool?)null;
-                m_destinationAvailable[entry.ID] = available;
+                var wasAvailable = m_destinationAvailable.TryGetValue(entry.ID!, out var before) ? before : (bool?)null; // A stored backup has an ID
+                m_destinationAvailable[entry.ID!] = available; // A stored backup has an ID
                 if (!available || wasAvailable != false || queued.Contains(entry.ID))
                     continue;
 
@@ -1161,7 +1161,7 @@ namespace Duplicati.Server
                 queued.Add(entry.ID);
 
                 // This run replaces a scheduled run that was postponed until the destination is connected
-                m_postponedUntilConnected.Remove(entry.ID);
+                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again

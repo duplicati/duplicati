@@ -73,7 +73,7 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
     public Abstractions.ServerSettings GetSettings()
         => new Abstractions.ServerSettings(connection.ApplicationSettings);
 
-    public Dictionary<string, string> GetSettingsMasked()
+    public Dictionary<string, string?> GetSettingsMasked()
     {
         // Join server settings and global settings
         var dict =
@@ -96,7 +96,7 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
 
         // The global options that hold a secret are not returned to the client
         foreach (var key in dict.Keys.Where(IsGlobalOption).ToList())
-            dict[key] = Connection.MaskPasswordOption(key, dict[key])!;
+            dict[key] = Connection.MaskPasswordOption(key, dict[key]);
 
         // Replace boolean mapped values, emit even if they are guarded
         foreach (var kvp in booleanMap)

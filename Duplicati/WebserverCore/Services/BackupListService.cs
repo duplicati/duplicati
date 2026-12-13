@@ -448,7 +448,7 @@ public class BackupListService(Connection connection) : IBackupListService
             n.MaskSensitiveInformation();
             return new
             {
-                IsUnencryptedOrPassphraseStored = connection.IsUnencryptedOrPassphraseStored(long.Parse(n.ID)),
+                IsUnencryptedOrPassphraseStored = connection.IsUnencryptedOrPassphraseStored(long.Parse(n.ID!)), // A stored backup has an ID
                 Backup = n,
                 Schedule = schedules.FirstOrDefault(x => x.Tags != null && x.Tags.Contains("ID=" + n.ID))
             };
@@ -458,7 +458,7 @@ public class BackupListService(Connection connection) : IBackupListService
         {
             Backup = new Dto.BackupDto()
             {
-                ID = x.Backup.ID,
+                ID = x.Backup.ID!, // A stored backup has an ID
                 ExternalID = x.Backup.ExternalID,
                 Name = x.Backup.Name,
                 Description = x.Backup.Description,

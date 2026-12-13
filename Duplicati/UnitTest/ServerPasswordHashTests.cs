@@ -116,7 +116,7 @@ public class ServerPasswordHashTests
     /// </summary>
     private PbkdfConfig ReadStoredHash()
         => JsonSerializer.Deserialize<PbkdfConfig>(
-            _connection.GetSettings(Connection.SERVER_SETTINGS_ID).Single(x => x.Name == ServerSettings.CONST.PBKDF_CONFIG).Value)!;
+            _connection.GetSettings(Connection.SERVER_SETTINGS_ID).Single(x => x.Name == ServerSettings.CONST.PBKDF_CONFIG).Value ?? "")!;
 
     [Test]
     public void NewPasswordIsHashedWithTheCurrentIterations()

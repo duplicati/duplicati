@@ -65,7 +65,7 @@ public static class RestoreTestQueueing
         var queued = new HashSet<string>(StringComparer.Ordinal);
         foreach (var listed in connection.Backups.Where(x => !x.IsTemporary))
         {
-            var backup = connection.GetBackup(listed.ID);
+            var backup = connection.GetBackup(listed.ID!); // A stored backup has an ID
             if (backup == null)
                 continue;
 
@@ -73,7 +73,7 @@ public static class RestoreTestQueueing
             if (!requested.Contains(reportedId))
                 continue;
 
-            if (!pending.Contains(backup.ID))
+            if (!pending.Contains(backup.ID!)) // A stored backup has an ID
                 queueRunnerService.AddTask(Runner.CreateTask(DuplicatiOperation.RestoreTest, backup));
 
             queued.Add(reportedId);

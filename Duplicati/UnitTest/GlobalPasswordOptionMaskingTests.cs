@@ -93,7 +93,7 @@ public class GlobalPasswordOptionMaskingTests : BasicSetupHelper
         return connection;
     }
 
-    private static Dictionary<string, string> StoredGlobalOptions(Connection connection)
+    private static Dictionary<string, string?> StoredGlobalOptions(Connection connection)
         => connection.Settings.ToDictionary(x => x.Name, x => x.Value);
 
     [Test]

@@ -103,7 +103,7 @@ public class Schedules : IEndpointV1
     /// Checks if a schedule runs backups by their tags, rather than belonging to one backup
     /// </summary>
     private static bool IsGroupSchedule(ISchedule schedule)
-        => schedule.Tags.Length > 0 && !schedule.Tags.Any(x => x.StartsWith(BackupTagPrefix, StringComparison.Ordinal));
+        => schedule.Tags is { Length: > 0 } tags && !tags.Any(x => x.StartsWith(BackupTagPrefix, StringComparison.Ordinal));
 
     private static ISchedule GetGroupSchedule(Connection connection, long id)
     {
@@ -146,11 +146,11 @@ public class Schedules : IEndpointV1
         => new()
         {
             ID = schedule.ID,
-            Tags = schedule.Tags,
+            Tags = schedule.Tags ?? [],
             Time = schedule.Time,
             Repeat = schedule.Repeat,
             LastRun = schedule.LastRun,
             AllowedDays = schedule.AllowedDays,
-            BackupIDs = connection.GetBackupIDsForTags(schedule.Tags).Select(x => x.ToString()).ToArray()
+            BackupIDs = connection.GetBackupIDsForTags(schedule.Tags ?? []).Select(x => x.ToString()).ToArray()
         };
 }

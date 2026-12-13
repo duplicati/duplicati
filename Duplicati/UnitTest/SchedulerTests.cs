@@ -46,12 +46,12 @@ namespace Duplicati.UnitTest
         private sealed class FakeSchedule : ISchedule
         {
             public long ID { get; set; }
-            public string[] Tags { get; set; } = [];
+            public string[]? Tags { get; set; } = [];
             public DateTime Time { get; set; }
-            public string Repeat { get; set; } = "1D";
+            public string? Repeat { get; set; } = "1D";
             public DateTime LastRun { get; set; }
-            public string Rule { get; set; } = "";
-            public DayOfWeek[] AllowedDays { get; set; } = [];
+            public string? Rule { get; set; } = "";
+            public DayOfWeek[]? AllowedDays { get; set; } = [];
         }
 
         private static FakeSchedule MakeSchedule()

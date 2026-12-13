@@ -40,15 +40,15 @@ public sealed record GroupScheduleDto
     /// <summary>
     /// How often the schedule repeats
     /// </summary>
-    public required string Repeat { get; init; }
+    public required string? Repeat { get; init; }
     /// <summary>
     /// The time the schedule last ran
     /// </summary>
     public required DateTime LastRun { get; init; }
     /// <summary>
-    /// The days the schedule is allowed to run
+    /// The days the schedule is allowed to run, or null when no days are chosen
     /// </summary>
-    public required DayOfWeek[] AllowedDays { get; init; }
+    public required DayOfWeek[]? AllowedDays { get; init; }
     /// <summary>
     /// The IDs of the backups that have one of the tags, in the order the schedule queues them
     /// </summary>

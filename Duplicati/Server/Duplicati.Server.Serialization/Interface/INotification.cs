@@ -51,7 +51,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The ID of the backup that the notification belongs to
         /// </summary>
-        string BackupID { get; }
+        string? BackupID { get; }
         /// <summary>
         /// The action for the notification
         /// </summary>
@@ -64,15 +64,15 @@ namespace Duplicati.Server.Serialization.Interface
         /// The ID of the log entry that relates to this message, if any
         /// </summary>
         /// <value>The log entry identifier.</value>
-        string LogEntryID { get; }
+        string? LogEntryID { get; }
         /// <summary>
         /// The ID of the event that triggered this notification
         /// </summary>
-        string MessageID { get; }
+        string? MessageID { get; }
         /// <summary>
         /// The logtag of the error or event that triggered this notification
         /// </summary>
-        string MessageLogTag { get; }
+        string? MessageLogTag { get; }
     }
 }
 

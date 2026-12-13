@@ -273,7 +273,7 @@ namespace Duplicati.Server.Database
         public void UnregisterTemporaryBackup(IBackup backup)
         {
             lock (m_lock)
-                m_temporaryBackups.Remove(backup.ID);
+                m_temporaryBackups.Remove(backup.ID!); // A registered temporary backup has an ID
             OnBackupChanged(backup.ID);
         }
 
@@ -572,7 +572,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="tags">The tags of the schedule; a single <c>ID=&lt;n&gt;</c> tag names one backup</param>
         /// <returns>The backup IDs</returns>
-        public long[] GetBackupIDsForTags(string[] tags)
+        public long[] GetBackupIDsForTags(string[]? tags)
         {
             if (tags == null || tags.Length == 0)
                 return new long[0];
@@ -1133,7 +1133,7 @@ namespace Duplicati.Server.Database
                         {
                             if (UrlContainsPasswordPlaceholder(n.TargetURL))
                                 throw new Exception("Attempted to save a backup with the password placeholder");
-                            if (update && long.Parse(n.ID) <= 0)
+                            if (update && long.Parse(n.ID!) <= 0) // Only a backup with an ID is updated
                                 throw new Exception("Invalid update, cannot update application settings through update method");
 
                             cmd.SetParameterValue("@Name", n.Name)
@@ -1165,7 +1165,7 @@ namespace Duplicati.Server.Database
                     if (id <= 0)
                         throw new Exception("Invalid addition, cannot update application settings through update method");
 
-                    SetSources(item.Sources, id, tr);
+                    SetSources(item.Sources ?? throw new ArgumentException("The backup has no sources"), id, tr);
                     SetSettings(item.Settings, id, tr);
                     SetFilters(item.Filters, id, tr);
                     // Don't update the metadata if no new content is given
@@ -1314,7 +1314,7 @@ namespace Duplicati.Server.Database
             if (backup.IsTemporary)
                 UnregisterTemporaryBackup(backup);
             else
-                DeleteBackup(long.Parse(backup.ID));
+                DeleteBackup(long.Parse(backup.ID!)); // A stored backup has an ID
         }
 
         public void DeleteSchedule(long ID)
@@ -1360,7 +1360,7 @@ namespace Duplicati.Server.Database
                         .ToArray();
 
                     foreach (var n in lst)
-                        n.Metadata = GetMetadata(long.Parse(n.ID));
+                        n.Metadata = GetMetadata(long.Parse(n.ID!)); // A stored backup has an ID
 
 
                     return lst;
@@ -2056,7 +2056,7 @@ namespace Duplicati.Server.Database
         /// <param name="fieldValue">The field value</param>
         /// <param name="key">The encryption key</param>
         /// <returns>The encrypted string or the original value</returns>
-        private static string? EncryptSensitiveFields(string fieldName, string fieldValue, EncryptedFieldHelper.KeyInstance? key)
+        private static string? EncryptSensitiveFields(string fieldName, string? fieldValue, EncryptedFieldHelper.KeyInstance? key)
         {
             if (fieldValue != null)
                 return _encryptedFields.Contains(fieldName)

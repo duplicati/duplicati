@@ -121,7 +121,7 @@ public class BackupGet : IEndpointV1
             },
             new Dto.BackupDto()
             {
-                ID = bk.ID,
+                ID = bk.ID!, // A stored backup has an ID
                 ExternalID = bk.ExternalID,
                 Name = bk.Name,
                 Sources = bk.Sources,
@@ -235,7 +235,7 @@ public class BackupGet : IEndpointV1
     private static async Task<CombinedLogOutputDto> ExecuteGetCombinedLog(Connection connection, IDatabaseLockTracker databaseLockTracker, IBackup bk, long? offset, long pagesize)
     {
         var size = (int)Math.Max(10, Math.Min(500, pagesize));
-        var backupId = long.Parse(bk.ID);
+        var backupId = long.Parse(bk.ID!); // A stored backup has an ID
 
         // The server database is shared, so each read takes the lock of the connection
         List<CombinedLogEntryDto> ReadServer(long? before, long? at, int? limit)
@@ -429,7 +429,7 @@ public class BackupGet : IEndpointV1
     }
 
     private static Dto.IsDbUsedElsewhereDto ExecuteGetIsdbUsedElsewhere(IBackup bk)
-        => new Dto.IsDbUsedElsewhereDto(Library.Main.CLIDatabaseLocator.IsDatabasePathInUse(bk.DBPath));
+        => new Dto.IsDbUsedElsewhereDto(Library.Main.CLIDatabaseLocator.IsDatabasePathInUse(bk.DBPath!)); // A stored backup has a database path
 
     internal static Dto.IsBackupActiveDto ExecuteGetIsActive(IQueueRunnerService queueRunnerService, IBackup bk)
     {

@@ -55,7 +55,7 @@ namespace Duplicati.WebserverCore.Dto
         /// <summary>
         /// Gets or sets the backup ID of the notification.
         /// </summary>
-        public required string BackupID { get; set; }
+        public required string? BackupID { get; set; }
 
         /// <summary>
         /// Gets or sets the action of the notification.
@@ -70,17 +70,17 @@ namespace Duplicati.WebserverCore.Dto
         /// <summary>
         /// Gets or sets the log entry ID of the notification.
         /// </summary>
-        public required string LogEntryID { get; set; }
+        public required string? LogEntryID { get; set; }
 
         /// <summary>
         /// Gets or sets the message ID of the notification.
         /// </summary>
-        public required string MessageID { get; set; }
+        public required string? MessageID { get; set; }
 
         /// <summary>
         /// Gets or sets the message log tag of the notification.
         /// </summary>
-        public required string MessageLogTag { get; set; }
+        public required string? MessageLogTag { get; set; }
 
         /// <summary>
         /// Converts an INotification entity to a NotificationDto.
