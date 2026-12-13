@@ -35,14 +35,14 @@ namespace Duplicati.Service
         private readonly System.Threading.Thread m_thread;
         private volatile bool m_terminate = false;
         private volatile bool m_softstop = false;
-        private System.Diagnostics.Process m_process;
-        private readonly Action m_onStartedAction;
-        private readonly Action<int?> m_onStoppedAction;
+        private System.Diagnostics.Process? m_process;
+        private readonly Action? m_onStartedAction;
+        private readonly Action<int?>? m_onStoppedAction;
         private readonly Action<string, bool> m_reportMessage;
         private readonly string[] m_secretArgs;
 
         private readonly object m_writelock = new object();
-        private BlockingCollection<string> m_stdoutLines;
+        private BlockingCollection<string>? m_stdoutLines;
         private readonly string[] m_cmdargs;
         private readonly PackageHelper.NamedExecutable m_executable;
 
@@ -51,16 +51,16 @@ namespace Duplicati.Service
 
         private readonly bool m_inProcess;
         private readonly CancellationTokenSource m_inProcessStopCts = new();
-        private readonly Func<CancellationToken, int> m_inProcessRunOverride;
+        private readonly Func<CancellationToken, int>? m_inProcessRunOverride;
 
         public Runner(
             PackageHelper.NamedExecutable executable,
             string[] cmdargs,
             bool inProcess,
-            Action onStartedAction = null,
-            Action<int?> onStoppedAction = null,
-            Action<string, bool> logMessage = null,
-            string[] secretArgs = null
+            Action? onStartedAction = null,
+            Action<int?>? onStoppedAction = null,
+            Action<string, bool>? logMessage = null,
+            string[]? secretArgs = null
         )
             : this(executable, cmdargs, inProcess, onStartedAction, onStoppedAction, logMessage, secretArgs, null)
         {
@@ -70,11 +70,11 @@ namespace Duplicati.Service
             PackageHelper.NamedExecutable executable,
             string[] cmdargs,
             bool inProcess,
-            Action onStartedAction,
-            Action<int?> onStoppedAction,
-            Action<string, bool> logMessage,
-            string[] secretArgs,
-            Func<CancellationToken, int> inProcessRunOverride
+            Action? onStartedAction,
+            Action<int?>? onStoppedAction,
+            Action<string, bool>? logMessage,
+            string[]? secretArgs,
+            Func<CancellationToken, int>? inProcessRunOverride
         )
         {
             // Secret arguments, such as a password, are passed to an in-process run only, and are not logged.
@@ -85,12 +85,10 @@ namespace Duplicati.Service
             m_inProcess = inProcess;
             m_onStartedAction = onStartedAction;
             m_onStoppedAction = onStoppedAction;
-            m_reportMessage = logMessage;
+            m_reportMessage = logMessage ?? ((x, y) => Console.WriteLine(x));
             m_secretArgs = secretArgs ?? [];
             m_executable = executable;
             m_inProcessRunOverride = inProcessRunOverride;
-            if (m_reportMessage == null)
-                m_reportMessage = (x, y) => Console.WriteLine(x);
 
             m_cmdargs = cmdargs;
             m_thread = new System.Threading.Thread(m_inProcess ? RunInProcess : RunSpawned);
@@ -156,7 +154,7 @@ namespace Duplicati.Service
 
         private void RunSpawned()
         {
-            var path = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
+            var path = System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? "";
             var exec = System.IO.Path.Combine(path, PackageHelper.GetExecutableName(m_executable));
             // Preserve order, but ensure the ping-pong-keepalive is set
             var cmdargs = (m_cmdargs ?? [])
@@ -200,7 +198,7 @@ namespace Duplicati.Service
 
                         if (!m_terminate)
                         {
-                            m_process = System.Diagnostics.Process.Start(pr);
+                            m_process = System.Diagnostics.Process.Start(pr) ?? throw new InvalidOperationException($"Failed to start {exec}");
                             StartStdoutReader(m_process);
                         }
 
@@ -211,20 +209,21 @@ namespace Duplicati.Service
                         }
                         firstRun = false;
 
-                        while (!m_process.HasExited)
+                        var process = m_process ?? throw new InvalidOperationException("The server process is not started");
+                        while (!process.HasExited)
                         {
-                            m_process.WaitForExit(WAIT_POLL_TIME);
-                            if (!m_process.HasExited)
+                            process.WaitForExit(WAIT_POLL_TIME);
+                            if (!process.HasExited)
                             {
                                 if (m_terminate)
-                                    m_process.Kill();
+                                    process.Kill();
                                 else
                                     PingProcess();
                             }
                         }
 
-                        if (m_process.ExitCode != 0)
-                            m_reportMessage(string.Format("Process has exited with code {0}", m_process.ExitCode), true);
+                        if (process.ExitCode != 0)
+                            m_reportMessage(string.Format("Process has exited with code {0}", process.ExitCode), true);
                         else if (!m_terminate)
                             m_reportMessage("Process has exited without an error code", true);
                     }
@@ -266,7 +265,7 @@ namespace Duplicati.Service
             {
                 try
                 {
-                    string line;
+                    string? line;
                     while ((line = reader.ReadLine()) != null)
                     {
                         if (string.Equals(line.Trim(), HostEnvironment.ServiceWrapperUpdatePendingLine, StringComparison.OrdinalIgnoreCase))
@@ -297,13 +296,14 @@ namespace Duplicati.Service
 
         private void PingProcess()
         {
-            var lines = m_stdoutLines;
+            var process = m_process ?? throw new InvalidOperationException("The server process is not started");
+            var lines = m_stdoutLines ?? throw new InvalidOperationException("The server process is not started");
             for (var n = 0; n < 5; n++)
             {
                 lock (m_writelock)
                 {
-                    m_process.StandardInput.WriteLine("ping");
-                    m_process.StandardInput.Flush();
+                    process.StandardInput.WriteLine("ping");
+                    process.StandardInput.Flush();
                 }
 
                 try
@@ -319,7 +319,7 @@ namespace Duplicati.Service
             }
 
             // Not responding, stop it
-            m_process.Kill();
+            process.Kill();
             throw new Exception("Process timed out!");
         }
 
