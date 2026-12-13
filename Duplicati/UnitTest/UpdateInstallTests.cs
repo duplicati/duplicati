@@ -131,6 +131,39 @@ namespace Duplicati.UnitTest
             Assert.IsFalse(UpdateInstallSupport.Evaluate("win-x64-gui.deb", service, true, false, true).Supported);
         }
 
+        [Test]
+        public void RestartNeedsNoUpdateChecksOrRoot()
+        {
+            var headless = MakeHost(SupervisorKind.None, false, null, null);
+            // A restart installs nothing, so a root package on a headless host can be restarted
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", headless, helperExists: true).Supported);
+            // A development build has no package, but the running program can still be started again
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("debug", headless, helperExists: true).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("win-x64-gui.msi", MakeHost(SupervisorKind.WindowsService, false, null, null), helperExists: true).Supported);
+        }
+
+        [TestCase("linux-x64-gui.docker")]
+        [TestCase("linux-arm64-gui.spk")]
+        [TestCase("linux-x64-gui.qpkg")]
+        public void RestartIsLeftToTheExternalSupervisor(string packageTypeId)
+        {
+            var support = UpdateInstallSupport.EvaluateRestart(packageTypeId, MakeHost(SupervisorKind.None, true, null, null), helperExists: true);
+            Assert.IsFalse(support.Supported);
+            Assert.IsFalse(string.IsNullOrWhiteSpace(support.Reason));
+        }
+
+        [Test]
+        public void RestartPreconditionsAreChecked()
+        {
+            var host = MakeHost(SupervisorKind.None, true, null, null);
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host, helperExists: false).Supported, "no helper");
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.appimage", host, true).Supported, "appimage without a path");
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host with { ProcessPath = "" }, true).Supported, "nothing to start again");
+
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, null, null), true).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, "/usr/bin/systemd-run", null), true).Supported);
+        }
+
         [TestCase("/system.slice/duplicati.service", "duplicati.service", false)]
         [TestCase("/user.slice/user-1000.slice/user@1000.service/app.slice/duplicati.service", "duplicati.service", true)]
         [TestCase("/user.slice/user-1000.slice/session-2.scope", null, false)]
@@ -662,6 +695,124 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(helperTask.Wait(TimeSpan.FromSeconds(30)));
             Assert.IsNull(helperTask.Result);
             return reply.Reason ?? "";
+        }
+
+        /// <summary>
+        /// Creates a restart job; there is no package
+        /// </summary>
+        private static HelperJob MakeRestartJob(string root, HelperRestart restart)
+            => new HelperJob
+            {
+                InstallDir = root + Path.DirectorySeparatorChar,
+                TargetVersion = "2.2.0.99",
+                CurrentVersion = "2.2.0.99",
+                Restart = restart,
+                RestartOnly = true,
+                ResultFile = Path.Combine(root, "restart-result.json"),
+                MarkerFolder = root,
+                WaitForStartTimeoutSeconds = 30,
+            };
+
+        /// <summary>
+        /// Drives the handshake with a job the helper should accept, and returns what the helper will perform
+        /// </summary>
+        private static (HelperJob Job, IInstaller Installer) AcceptedJobFor(HelperJob job)
+        {
+            var pipeName = "dup-test-" + Guid.NewGuid().ToString("N").Substring(0, 8);
+            using var pipe = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            using var log = new HelperLog();
+            var session = new HelperSession(log);
+            var helperTask = Task.Run(() => session.Handshake(pipeName, "x"));
+
+            pipe.WaitForConnectionAsync().Wait(TimeSpan.FromSeconds(30));
+            using var reader = new StreamReader(pipe, Encoding.UTF8, false, 4096, leaveOpen: true);
+            using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+            reader.ReadLine();
+
+            var serverJob = JsonSerializer.Deserialize<UpdateJob>(JsonSerializer.Serialize(job, HelperJsonContext.Default.UpdateJob))!;
+            writer.WriteLine(JsonSerializer.Serialize(new HelperMessage { Type = UpdateHelperProtocol.TypeJob, ProtocolVersion = UpdateHelperProtocol.ProtocolVersion, Pid = Environment.ProcessId, Job = serverJob }));
+
+            var reply = JsonSerializer.Deserialize<HelperMessage>(reader.ReadLine()!)!;
+            Assert.AreEqual(UpdateHelperProtocol.TypeReady, reply.Type, reply.Reason ?? "");
+            writer.WriteLine(JsonSerializer.Serialize(new HelperMessage { Type = UpdateHelperProtocol.TypeGo, ProtocolVersion = UpdateHelperProtocol.ProtocolVersion, Pid = Environment.ProcessId }));
+
+            Assert.IsTrue(helperTask.Wait(TimeSpan.FromSeconds(30)));
+            Assert.IsNotNull(helperTask.Result, "the helper should have accepted the job");
+            return helperTask.Result!.Value;
+        }
+
+        [Test]
+        public void HelperAcceptsARestartJobWithoutAPackage()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var job = MakeRestartJob(tmp, new HelperRestart { Kind = HelperProtocol.RestartSpawn, Executable = "/opt/duplicati/duplicati-server" });
+
+            var accepted = AcceptedJobFor(job);
+            Assert.IsTrue(accepted.Job.RestartOnly);
+            Assert.IsInstanceOf<RestartOnlyInstaller>(accepted.Installer, "a restart must not get a package installer");
+        }
+
+        [Test]
+        public void HelperRefusesARestartJobWithNothingToStart()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var reason = AbortReasonFor(MakeRestartJob(tmp, new HelperRestart { Kind = HelperProtocol.RestartNone }));
+            StringAssert.Contains("how to start", reason);
+        }
+
+        /// <summary>
+        /// Performs a restart whose new instance exits with an error: the helper reports the failed start,
+        /// and nothing in the install folder is touched
+        /// </summary>
+        [Test]
+        public void HelperRestartReportsAFailedStartWithoutInstalling()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = CreateInstallDir(tmp, "duplicati", "old");
+            var (exe, args) = OperatingSystem.IsWindows()
+                ? (Path.Combine(Environment.SystemDirectory, "cmd.exe"), new[] { "/c", "exit 3" })
+                : ("/bin/sh", new[] { "-c", "exit 3" });
+            var job = MakeRestartJob(tmp, new HelperRestart { Kind = HelperProtocol.RestartSpawn, Executable = exe, Arguments = args });
+
+            using var log = new HelperLog();
+            var ok = new HelperSession(log).Perform(job, new RestartOnlyInstaller(), DateTime.UtcNow);
+
+            Assert.IsFalse(ok);
+            var result = PendingInstallStore.ReadResult(job.ResultFile);
+            Assert.IsNotNull(result);
+            Assert.AreEqual("start", result!.Stage);
+            StringAssert.Contains("exited with code 3", result.Error ?? "");
+            Assert.IsFalse(result.RolledBack);
+            Assert.AreEqual("old", File.ReadAllText(Path.Combine(installDir, "duplicati-server")));
+        }
+
+        [Test]
+        public void RestartJobCarriesNoPackageAndKeepsTheTrayIcon()
+        {
+            var host = MakeHost(SupervisorKind.WindowsService, false, null, null);
+            var request = UpdateLaunchRequest.ForRestart("2.2.0.99", "win-x64-gui.msi", host, "C:\\Program Files\\Duplicati 2", "helper.exe", "C:\\data\\updates", false, () => null);
+            var job = UpdateHelperLauncher.CreateJob(request, "C:\\data\\updates\\helper-1");
+
+            Assert.IsTrue(job.RestartOnly);
+            Assert.AreEqual("", job.PackagePath);
+            Assert.AreEqual("", job.SignedManifest);
+            Assert.AreEqual("2.2.0.99", job.TargetVersion);
+            Assert.AreEqual(job.CurrentVersion, job.TargetVersion);
+            // An MSI install closes the tray icon in service mode; a restart replaces no files
+            Assert.IsEmpty(job.TerminateProcessNames);
+            Assert.AreEqual(HelperProtocol.RestartWindowsService, job.Restart.Kind);
+            Assert.AreEqual("Duplicati", job.Restart.WindowsServiceName);
+            CollectionAssert.AreEqual(new[] { Environment.ProcessId }, job.WaitPids);
+        }
+
+        [Test]
+        public void PendingRestartRecordRoundTrips()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            PendingInstallStore.Write(tmp, new PendingInstallRecord { TargetVersion = "2.2.0.99", PreviousVersion = "2.2.0.99", RestartOnly = true });
+            var read = PendingInstallStore.Read(tmp);
+            Assert.IsNotNull(read);
+            Assert.IsTrue(read!.RestartOnly);
         }
 
         [Test]

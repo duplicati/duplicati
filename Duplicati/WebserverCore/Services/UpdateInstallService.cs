@@ -66,6 +66,7 @@ public class UpdateInstallService : IUpdateInstallService
     private CancellationTokenSource? _cts;
     private readonly Lazy<HostEnvironment> _host;
     private readonly Lazy<UpdateInstallSupport> _support;
+    private readonly Lazy<UpdateInstallSupport> _restartSupport;
     /// <summary>
     /// The version whose install last failed, and when; guarded by <see cref="_lock"/>
     /// </summary>
@@ -103,6 +104,7 @@ public class UpdateInstallService : IUpdateInstallService
         _support = support != null
             ? new Lazy<UpdateInstallSupport>(() => support)
             : new Lazy<UpdateInstallSupport>(() => UpdateInstallSupport.Evaluate(_host.Value));
+        _restartSupport = new Lazy<UpdateInstallSupport>(() => UpdateInstallSupport.EvaluateRestart(_host.Value));
         _runInstall = runInstall ?? RunInstallAsync;
         _idlePollInterval = idlePollInterval ?? DefaultIdlePollInterval;
         _updatePollThread.UpdateFound += OnUpdateFound;
@@ -110,6 +112,7 @@ public class UpdateInstallService : IUpdateInstallService
 
     public HostEnvironment Host => _host.Value;
     public UpdateInstallSupport Support => _support.Value;
+    public UpdateInstallSupport RestartSupport => _restartSupport.Value;
     public bool InProgress { get; private set; }
 
     public void BeginInstall()
@@ -320,6 +323,108 @@ public class UpdateInstallService : IUpdateInstallService
         {
             lock (_lock)
                 _waitingForIdleVersion = null;
+        }
+    }
+
+    public void BeginRestart()
+    {
+        CancellationTokenSource cts;
+        lock (_lock)
+        {
+            if (InProgress)
+                throw new ConflictException("An update install or restart is already in progress");
+            if (!RestartSupport.Supported)
+                throw new ConflictException(RestartSupport.Reason ?? "Restarting is not supported");
+            // Running tasks would be stopped, and waiting tasks are only kept in memory
+            if (IsBusy())
+                throw new ConflictException("A task is running or waiting; wait for the queue to be empty before restarting");
+
+            cts = _cts = new CancellationTokenSource();
+            InProgress = true;
+        }
+
+        Log.WriteInformationMessage(LOGTAG, "ServerRestartStarted", "Restarting the server; host: {0}", Host.Describe());
+        Task.Run(() => RunRestartAsync(cts.Token));
+    }
+
+    private async Task RunRestartAsync(CancellationToken token)
+    {
+        var paused = false;
+        var exiting = false;
+
+        try
+        {
+            var updatesFolder = PendingInstallStore.GetUpdatesFolder(DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ReadWritePermissionSet));
+
+            // Keep new tasks from starting while the helper is prepared
+            if (!_liveControls.IsPaused)
+            {
+                _liveControls.Pause(false);
+                paused = true;
+            }
+
+            var request = UpdateLaunchRequest.ForRestart(
+                version: UpdaterManager.SelfVersion.Version ?? "",
+                packageTypeId: UpdaterManager.PackageTypeId ?? "",
+                host: Host,
+                installDir: UpdaterManager.INSTALLATIONDIR,
+                helperSourcePath: UpdateInstallSupport.HelperPath,
+                updatesFolder: updatesFolder,
+                portableMode: DataFolderManager.PORTABLE_MODE,
+                finalCheck: () =>
+                {
+                    if (token.IsCancellationRequested)
+                        return "The restart was cancelled";
+                    if (IsBusy())
+                        return "A task started while the restart was being prepared";
+                    return null;
+                });
+
+            var launched = await UpdateHelperLauncher.LaunchAsync(request, m => Log.WriteInformationMessage(LOGTAG, "UpdateHelper", m), token).ConfigureAwait(false);
+
+            // The pause is stored, and the new instance would start paused. It only has to keep
+            // tasks from starting until this process exits, so only the stored value is cleared.
+            if (paused)
+                _connection.ApplicationSettings.PausedUntil = null;
+
+            _connection.RegisterNotification(
+                NotificationType.Information,
+                "Restarting",
+                "Duplicati is restarting",
+                null, null, "server:restarting", null, "ServerRestarting", null,
+                (self, all) => all.FirstOrDefault(x => x.Action == "server:restarting") ?? self);
+
+            exiting = true;
+            await StopHostAsync(launched, updatesFolder).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            Log.WriteInformationMessage(LOGTAG, "ServerRestartCancelled", "The restart was cancelled");
+            DismissRestartingNotification();
+            RegisterRestartFailure("The restart was cancelled");
+            exiting = false;
+        }
+        catch (Exception ex)
+        {
+            Log.WriteWarningMessage(LOGTAG, "ServerRestartFailed", ex, "The restart failed: {0}", ex.Message);
+            DismissRestartingNotification();
+            RegisterRestartFailure(ex.Message);
+            exiting = false;
+        }
+        finally
+        {
+            if (!exiting)
+            {
+                if (paused)
+                    _liveControls.Resume();
+
+                lock (_lock)
+                {
+                    InProgress = false;
+                    _cts?.Dispose();
+                    _cts = null;
+                }
+            }
         }
     }
 
@@ -545,7 +650,27 @@ public class UpdateInstallService : IUpdateInstallService
                 var currentVersion = UpdaterManager.SelfVersion.Version ?? "";
                 var result = await UpdateInstallCompletion.CompleteAsync(updatesFolder, record, currentVersion, m => Log.WriteInformationMessage(LOGTAG, "UpdateInstallCompletion", m), _applicationSettings.ApplicationExit).ConfigureAwait(false);
 
-                if (result.Success)
+                if (record.RestartOnly)
+                {
+                    // The notification was stored by the previous instance and is no longer true
+                    DismissRestartingNotification();
+                    if (result.Success)
+                    {
+                        Log.WriteInformationMessage(LOGTAG, "ServerRestarted", "The server was restarted");
+                        _connection.RegisterNotification(
+                            NotificationType.Information,
+                            "Restarted",
+                            "Duplicati was restarted",
+                            null, null, "server:restarted", null, "ServerRestarted", null,
+                            (self, all) => all.FirstOrDefault(x => x.Action == "server:restarted") ?? self);
+                    }
+                    else
+                    {
+                        Log.WriteWarningMessage(LOGTAG, "ServerRestartFailed", null, "The restart failed in stage {0}: {1}", result.Stage, result.Error);
+                        RegisterRestartFailure($"{result.Error} (stage: {result.Stage}); the log is in {result.LogFile}");
+                    }
+                }
+                else if (result.Success)
                 {
                     Log.WriteInformationMessage(LOGTAG, "UpdateInstalled", "Updated to {0}", currentVersion);
                     _connection.RegisterNotification(
@@ -588,6 +713,20 @@ public class UpdateInstallService : IUpdateInstallService
 
     private void SetState(UpdatePollerStates state, double progress)
         => _updatePollThread.SetExternalInstallState(state, progress);
+
+    private void DismissRestartingNotification()
+    {
+        foreach (var notification in _connection.GetNotifications().Where(x => x.Action == "server:restarting"))
+            _connection.DismissNotification(notification.ID);
+    }
+
+    private void RegisterRestartFailure(string message)
+        => _connection.RegisterNotification(
+            NotificationType.Error,
+            "Restart failed",
+            message,
+            null, null, "server:restart-failed", null, "ServerRestartFailed", null,
+            (self, all) => all.FirstOrDefault(x => x.Action == "server:restart-failed") ?? self);
 
     private void RegisterFailure(string message)
         => _connection.RegisterNotification(
