@@ -296,11 +296,11 @@ namespace Duplicati.UnitTest
             File.WriteAllText(file1, "content-1");
             File.WriteAllText(file2, "content-2");
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions);
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = "false",
@@ -342,11 +342,11 @@ namespace Duplicati.UnitTest
             var file1 = Path.Combine(this.DATAFOLDER, "legacy-file.txt");
             File.WriteAllText(file1, "legacy-content");
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions);
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = "true",
@@ -372,11 +372,11 @@ namespace Duplicati.UnitTest
             var file1 = Path.Combine(this.DATAFOLDER, "nopriority.txt");
             File.WriteAllText(file1, "no-priority-content");
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions);
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = "false",

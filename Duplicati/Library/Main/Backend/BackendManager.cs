@@ -389,7 +389,7 @@ internal partial class BackendManager : IBackendManager
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>A temporary file with the contents of the remote file</returns>
-    public async Task<TempFile> GetAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken)
+    public async Task<TempFile> GetAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken)
     {
         var op = new GetOperation(remotename, size, context, cancelToken)
         {
@@ -411,7 +411,7 @@ internal partial class BackendManager : IBackendManager
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>A temporary file with the contents of the remote file</returns>
-    public async Task<TempFile> GetDirectAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken)
+    public async Task<TempFile> GetDirectAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken)
     {
         var op = new GetOperation(remotename, size, context, cancelToken)
         {
@@ -460,7 +460,7 @@ internal partial class BackendManager : IBackendManager
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>A tuple containing the temporary file, the hash of the file, and the size of the file</returns>
-    public async Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken)
+    public async Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken)
     {
         var op = new GetOperation(remotename, size, context, cancelToken)
         {

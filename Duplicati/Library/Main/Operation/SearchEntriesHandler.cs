@@ -48,7 +48,7 @@ internal static class SearchEntriesHandler
     /// <param name="returnExtendedData">Whether to include extended data</param>
     /// <param name="searchMetadata">Whether to also search in metadata JSON</param>
     /// <returns>A task representing the asynchronous operation</returns>
-    public static async Task RunAsync(Options options, SearchFilesResults result, string[] paths, IFilter filter, bool caseSensitive, long offset, long limit, bool returnExtendedData, bool searchMetadata)
+    public static async Task RunAsync(Options options, SearchFilesResults result, string[]? paths, IFilter? filter, bool caseSensitive, long offset, long limit, bool returnExtendedData, bool searchMetadata)
     {
         if (!System.IO.File.Exists(options.Dbpath))
             throw new UserInformationException("No local database found, this operation requires a local database", "NoLocalDatabase");

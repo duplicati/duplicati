@@ -42,9 +42,9 @@ public class DeleteVersionCountTests : BasicSetupHelper
     /// <summary>
     /// Makes three versions, changing a file each time
     /// </summary>
-    private async Task<Dictionary<string, string>> BackupThreeVersionsAsync()
+    private async Task<Dictionary<string, string?>> BackupThreeVersionsAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         for (var n = 0; n < 3; n++)
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), $"version {n}");

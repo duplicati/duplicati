@@ -217,7 +217,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="versions">An array of versions to filter filesets by.</param>
             /// <param name="token">A cancellation token to cancel the operation.</param>
             /// <returns>A task that when awaited contains a new instance of <see cref="FileSets"/>.</returns>
-            public static async Task<FileSets> CreateAsync(LocalListDatabase owner, DateTime time, long[] versions, CancellationToken token)
+            public static async Task<FileSets> CreateAsync(LocalListDatabase owner, DateTime time, long[]? versions, CancellationToken token)
             {
                 var fs = new FileSets
                 {
@@ -1005,7 +1005,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="time">The time to filter filesets by.</param>
         /// <param name="versions">An array of versions to filter filesets by.</param>
         /// <returns>A task that when awaited returns a new instance of <see cref="FileSets"/>.</returns>
-        public async Task<IFileSets> SelectFileSetsAsync(DateTime time, long[] versions, CancellationToken token)
+        public async Task<IFileSets> SelectFileSetsAsync(DateTime time, long[]? versions, CancellationToken token)
         {
             return await FileSets.CreateAsync(this, time, versions, token)
                 .ConfigureAwait(false);
@@ -1673,7 +1673,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="limit">The limit for pagination.</param>
         /// <param name="token"> A cancellation token to cancel the operation.</param>
         /// <returns>A task that when awaited returns all matching file versions ordered by path and then version time.</returns>
-        public async Task<IPaginatedResults<ISearchFileVersion>> SearchEntriesAsync(IEnumerable<string>? pathprefixes, IFilter filter, bool caseSensitive, long[]? filesetIds, bool searchMetadata, long offset, long limit, CancellationToken token)
+        public async Task<IPaginatedResults<ISearchFileVersion>> SearchEntriesAsync(IEnumerable<string>? pathprefixes, IFilter? filter, bool caseSensitive, long[]? filesetIds, bool searchMetadata, long offset, long limit, CancellationToken token)
         {
             if (offset != 0 && limit <= 0)
                 throw new ArgumentException("Cannot use offset without limit specified.", nameof(offset));

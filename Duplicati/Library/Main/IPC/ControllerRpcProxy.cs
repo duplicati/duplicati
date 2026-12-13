@@ -549,7 +549,7 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
     /// <summary>
     /// Called by the RPC server for backend events
     /// </summary>
-    public Task OnBackendEventAsync(BackendActionType action, BackendEventType type, string path, long size)
+    public Task OnBackendEventAsync(BackendActionType action, BackendEventType type, string? path, long size)
     {
         _messageSink?.BackendEvent(action, type, path, size);
         return Task.CompletedTask;
@@ -763,7 +763,7 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         => await InvokeAsync<ITestFilterResults>(nameof(IController.TestFilterAsync), paths, filter).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IListChangesResults> ListChangesAsync(string baseVersion, string targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
+    public async Task<IListChangesResults> ListChangesAsync(string? baseVersion, string? targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
         => await InvokeAsync<IListChangesResults>(nameof(IController.ListChangesAsync), baseVersion, targetVersion, filterstrings, filter).ConfigureAwait(false);
 
     /// <inheritdoc />
@@ -1038,7 +1038,7 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
             countingfiles = _countingFiles;
         }
 
-        public void UpdateFile(out string filename, out long filesize, out long fileoffset, out bool filecomplete)
+        public void UpdateFile(out string? filename, out long filesize, out long fileoffset, out bool filecomplete)
         {
             filename = _currentFilename ?? string.Empty;
             filesize = _currentFileSize;

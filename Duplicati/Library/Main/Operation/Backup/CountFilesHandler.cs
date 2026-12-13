@@ -33,7 +33,7 @@ namespace Duplicati.Library.Main.Operation.Backup
     {
         public static async Task RunAsync(
             ISourceProvider sources,
-            UsnJournalService journalService,
+            UsnJournalService? journalService,
             BackupResults result,
             Options options,
             IFilter filter,

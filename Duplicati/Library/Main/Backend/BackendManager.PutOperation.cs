@@ -459,7 +459,8 @@ partial class BackendManager
         /// <param name="cancelToken">The cancellation token</param>
         private async Task RenameFileAfterErrorAsync(long Size, CancellationToken cancelToken)
         {
-            var p = VolumeBase.ParseFilename(RemoteFilename);
+            var p = VolumeBase.ParseFilename(RemoteFilename)
+                ?? throw new InvalidOperationException($"The file {RemoteFilename} is not a volume and cannot be renamed");
             var guid = VolumeWriterBase.GenerateGuid();
             var time = p.Time.Ticks == 0 ? p.Time : p.Time.AddSeconds(1);
             var newname = VolumeBase.GenerateFilename(p.FileType, p.Prefix, guid, time, p.CompressionModule, p.EncryptionModule);

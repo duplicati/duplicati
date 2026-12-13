@@ -27,10 +27,14 @@ namespace Duplicati.Library.Main.Volumes
 {
     public abstract class VolumeWriterBase : VolumeBase, IDisposable
     {
+        // Cleared by Close and Dispose; the volume is not written after that
         protected ICompression m_compression;
+        // Cleared on dispose; a disposed volume is not used
         protected Library.Utility.TempFile m_localfile;
+        // Cleared by Close and Dispose; the volume is not written after that
         protected Stream m_localFileStream;
-        protected string m_volumename;
+        // Set by ResetRemoteFilename; cleared on dispose, and a disposed volume is not used
+        protected string m_volumename = null!;
         public string LocalFilename { get { return m_localfile; } }
         public string RemoteFilename { get { return m_volumename; } }
         public Library.Utility.TempFile TempFile { get { return m_localfile; } }
@@ -98,7 +102,8 @@ namespace Duplicati.Library.Main.Volumes
                 IsEncrypted = true;
             }
 
-            m_compression = DynamicLoader.CompressionLoader.GetModule(options.CompressionModule, m_localFileStream, ArchiveMode.Write, options.RawOptions);
+            m_compression = DynamicLoader.CompressionLoader.GetModule(options.CompressionModule, m_localFileStream, ArchiveMode.Write, options.RawOptions)
+                ?? throw new InvalidOperationException($"Unsupported compression module: {options.CompressionModule}");
 
             if (m_compression == null)
                 throw new UserInformationException(string.Format("Unsupported compression module: {0}", options.CompressionModule), "UnsupportedCompressionModule");
@@ -152,31 +157,31 @@ namespace Duplicati.Library.Main.Volumes
         {
             if (m_compression != null)
                 try { m_compression.Dispose(); }
-                finally { m_compression = null; }
+                finally { m_compression = null!; }
 
             if (m_localFileStream != null)
                 try { m_localFileStream.Dispose(); }
-                finally { m_localFileStream = null; }
+                finally { m_localFileStream = null!; }
 
             if (m_localfile != null)
             {
                 m_localfile.Protected = false;
                 try { m_localfile.Dispose(); }
-                finally { m_localfile = null; }
+                finally { m_localfile = null!; }
             }
 
-            m_volumename = null;
+            m_volumename = null!;
         }
 
         public virtual void Close()
         {
             if (m_compression != null)
                 try { m_compression.Dispose(); }
-                finally { m_compression = null; }
+                finally { m_compression = null!; }
 
             if (m_localFileStream != null)
                 try { m_localFileStream.Dispose(); }
-                finally { m_localFileStream = null; }
+                finally { m_localFileStream = null!; }
         }
 
         public long Filesize { get { return m_compression.Size + m_compression.FlushBufferSize; } }

@@ -184,7 +184,7 @@ internal interface IBackendManager : IDisposable
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data. Disable for the test/verification flow so damaged files are reported.</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>The file, hash, and size</returns>
-    Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken);
+    Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken);
 
     /// <summary>
     /// Gets a file from the backend
@@ -195,7 +195,7 @@ internal interface IBackendManager : IDisposable
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data. Disable for the test/verification flow so damaged files are reported.</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>The downloaded file</returns>
-    Task<TempFile> GetAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken);
+    Task<TempFile> GetAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken);
 
     /// <summary>
     /// Gets a file from the backend without decrypting it
@@ -206,7 +206,7 @@ internal interface IBackendManager : IDisposable
     /// <param name="allowParityRepair">Whether a failed download may be repaired using parity data. Disable for the test/verification flow so damaged files are reported.</param>
     /// <param name="cancelToken">The cancellation token</param>
     /// <returns>The downloaded file</returns>
-    Task<TempFile> GetDirectAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken);
+    Task<TempFile> GetDirectAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken);
 
     /// <summary>
     /// Performs a download of the files specified, with pre-fetch to overlap the download and processing

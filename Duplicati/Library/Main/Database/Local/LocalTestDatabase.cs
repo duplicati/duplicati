@@ -488,7 +488,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="time">The timestamp of the file entry.</param>
             /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
             /// <returns>A task that completes when the file entry has been added.</returns>
-            Task AddAsync(string path, long size, string hash, long metasize, string metahash, IEnumerable<string> blocklistHashes, FilelistEntryType type, DateTime time, CancellationToken token);
+            Task AddAsync(string path, long size, string? hash, long metasize, string? metahash, IEnumerable<string>? blocklistHashes, FilelistEntryType type, DateTime time, CancellationToken token);
 
             /// <summary>
             /// Asynchronously compares the file list with remote volumes and yields differences.
@@ -562,7 +562,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <summary>
             /// The entries that are not yet inserted
             /// </summary>
-            private readonly List<(string Path, long Seq, long Size, string? Hash, long Metasize, string Metahash)> m_pending = new(BATCH_SIZE);
+            private readonly List<(string Path, long Seq, long Size, string? Hash, long Metasize, string? Metahash)> m_pending = new(BATCH_SIZE);
 
             /// <summary>
             /// The command that inserts <see cref="BATCH_SIZE"/> entries, made when first needed
@@ -600,7 +600,7 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             /// <inheritdoc/>
-            public async Task AddAsync(string path, long size, string hash, long metasize, string metahash, IEnumerable<string> blocklistHashes, FilelistEntryType type, DateTime time, CancellationToken token)
+            public async Task AddAsync(string path, long size, string? hash, long metasize, string? metahash, IEnumerable<string>? blocklistHashes, FilelistEntryType type, DateTime time, CancellationToken token)
             {
                 // A list has an entry for each file in the backup, and a statement for each of them
                 // takes most of the time, so the entries are inserted many at a time
@@ -819,7 +819,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="length">The length of the block link in bytes.</param>
             /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
             /// <returns>A task that completes when the block link has been added.</returns>
-            Task AddBlockLinkAsync(string filename, string hash, long length, CancellationToken token);
+            Task AddBlockLinkAsync(string filename, string? hash, long length, CancellationToken token);
 
             /// <summary>
             /// Asynchronously compares the index list with remote volumes and yields differences.
@@ -902,7 +902,7 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             /// <inheritdoc/>
-            public async Task AddBlockLinkAsync(string filename, string hash, long length, CancellationToken token)
+            public async Task AddBlockLinkAsync(string filename, string? hash, long length, CancellationToken token)
             {
                 await m_insertCommand
                     .SetTransaction(m_db.Transaction)

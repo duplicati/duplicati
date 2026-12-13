@@ -45,7 +45,7 @@ public class DisableFileScannerProgressTests : BasicSetupHelper
     {
         public IOperationProgress? Progress { get; private set; }
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) => Progress = progress;
         public void WriteMessage(LogEntry entry) { }
@@ -58,7 +58,7 @@ public class DisableFileScannerProgressTests : BasicSetupHelper
     /// </summary>
     private async Task<(long Count, long Size)> BackupAndReadTotalsAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["disable-file-scanner"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["disable-file-scanner"] = "true" };
         var sink = new ProgressSink();
         (long Count, long Size)? totals = null;
         using (var c = new Controller("file://" + TARGETFOLDER, options, sink))

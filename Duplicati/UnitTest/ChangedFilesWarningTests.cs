@@ -53,9 +53,9 @@ public class ChangedFilesWarningTests : BasicSetupHelper
             Directory.CreateDirectory(Path.Combine(DATAFOLDER, $"folder{i}"));
     }
 
-    private Dictionary<string, string> GetOptions(string? threshold)
+    private Dictionary<string, string?> GetOptions(string? threshold)
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true", ["keep-missing-sources"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true", ["keep-missing-sources"] = "true" };
         if (threshold != null)
             options["changed-files-warning-threshold"] = threshold;
         return options;

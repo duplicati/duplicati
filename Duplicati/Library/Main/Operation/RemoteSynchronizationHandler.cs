@@ -280,10 +280,10 @@ internal class RemoteSynchronizationHandler : IDisposable
     {
         public bool ReportedQuotaError { get => statistics.ReportedQuotaError; set => statistics.ReportedQuotaError = value; }
         public bool ReportedQuotaWarning { get => statistics.ReportedQuotaWarning; set => statistics.ReportedQuotaWarning = value; }
-        public Action<long> UploadCompleted { get => statistics.UploadCompleted; set => statistics.UploadCompleted = value; }
+        public Action<long>? UploadCompleted { get => statistics.UploadCompleted; set => statistics.UploadCompleted = value; }
         public OperationMode MainOperation => statistics.MainOperation;
         public IBackendProgressUpdater BackendProgressUpdater => progress;
-        public void SendEvent(BackendActionType action, BackendEventType type, string path, long size, bool updateProgress = true)
+        public void SendEvent(BackendActionType action, BackendEventType type, string? path, long size, bool updateProgress = true)
             => statistics.SendEvent(action, type, path, size, updateProgress);
 
         public long UnknownFileSize { get => statistics.UnknownFileSize; set => statistics.UnknownFileSize = value; }

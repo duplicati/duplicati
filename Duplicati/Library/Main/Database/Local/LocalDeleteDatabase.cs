@@ -1363,7 +1363,7 @@ namespace Duplicati.Library.Main.Database.Local
                     }
 
                     var v = new RemoteVolume(
-                        rd.ConvertValueToString(1),
+                        rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                         rd.ConvertValueToString(2),
                         rd.ConvertValueToInt64(3)
                     );

@@ -91,7 +91,7 @@ public class UnpairedSurrogateBackupTests : BasicSetupHelper
 
     private async Task RestoreAndCompareAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER, ["restore-permissions"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER, ["restore-permissions"] = "true" };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
         {
             var results = await c.RestoreAsync(null);
@@ -129,7 +129,7 @@ public class UnpairedSurrogateBackupTests : BasicSetupHelper
         CreateFiles();
         await BackupAsync();
 
-        var options = new Dictionary<string, string>(TestOptions) { ["restore-test-sample-count"] = "100", ["restore-test-compare-source"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["restore-test-sample-count"] = "100", ["restore-test-compare-source"] = "true" };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.RestoreTestAsync();
         Assert.That(results.Errors, Is.Empty);

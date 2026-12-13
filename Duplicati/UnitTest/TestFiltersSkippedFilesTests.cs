@@ -45,9 +45,9 @@ public class TestFiltersSkippedFilesTests : BasicSetupHelper
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "large.txt"), new byte[8000]);
     }
 
-    private async Task<ITestFilterResults> TestFiltersAsync(Dictionary<string, string> extraOptions)
+    private async Task<ITestFilterResults> TestFiltersAsync(Dictionary<string, string?> extraOptions)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions)
             options[option.Key] = option.Value;
 
@@ -103,7 +103,7 @@ public class TestFiltersSkippedFilesTests : BasicSetupHelper
 
     private sealed class SilentSink : IMessageSink
     {
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) { }
         public void WriteMessage(Library.Logging.LogEntry entry) { }

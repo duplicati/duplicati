@@ -103,7 +103,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The options used for the backup, using small volumes so the data spans several dblock files
         /// </summary>
-        private Dictionary<string, string> BackupOptions => new Dictionary<string, string>(TestOptions)
+        private Dictionary<string, string?> BackupOptions => new Dictionary<string, string?>(TestOptions)
         {
             ["dblock-size"] = "100kb"
         };
@@ -112,7 +112,7 @@ namespace Duplicati.UnitTest
         /// The options used for the restore test
         /// </summary>
         /// <param name="mode">The sampling mode</param>
-        private Dictionary<string, string> RestoreTestOptions(string mode = "Full") => new Dictionary<string, string>(BackupOptions)
+        private Dictionary<string, string?> RestoreTestOptions(string mode = "Full") => new Dictionary<string, string?>(BackupOptions)
         {
             ["restore-test-mode"] = mode,
             ["restore-test-temp-path"] = SCRATCHFOLDER,
@@ -128,7 +128,7 @@ namespace Duplicati.UnitTest
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        private async Task<IRestoreTestResults> RunRestoreTestAsync(Dictionary<string, string> options, Library.Utility.IFilter? filter = null)
+        private async Task<IRestoreTestResults> RunRestoreTestAsync(Dictionary<string, string?> options, Library.Utility.IFilter? filter = null)
         {
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
             return await c.RestoreTestAsync(filter);
@@ -140,7 +140,7 @@ namespace Duplicati.UnitTest
         /// <param name="options">The options to pass</param>
         /// <param name="output">The captured console output</param>
         /// <returns>The exit code</returns>
-        private int RunCli(Dictionary<string, string> options, out string output)
+        private int RunCli(Dictionary<string, string?> options, out string output)
         {
             var args = new List<string> { "restore-test", "file://" + TARGETFOLDER };
             args.AddRange(options.Select(kv => $"--{kv.Key}={kv.Value}"));
@@ -267,7 +267,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync([source]));
 
             var destination = Path.Combine(SCRATCHFOLDER, "restore");
-            var options = new Dictionary<string, string>(BackupOptions) { ["restore-path"] = destination };
+            var options = new Dictionary<string, string?>(BackupOptions) { ["restore-path"] = destination };
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.RestoreAsync(["*"]));
 
@@ -302,7 +302,7 @@ namespace Duplicati.UnitTest
             // A parent segment in a path from the backup does not lead out of the restore folder
             var traversal = Assert.Throws<UserInformationException>(() =>
                 Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}..{sep}outside{sep}file.txt"));
-            Assert.AreEqual("RestorePathTraversal", traversal.HelpID);
+            Assert.AreEqual("RestorePathTraversal", traversal?.HelpID);
 
             // A link below the restore folder does not lead out of it either
             try
@@ -316,7 +316,7 @@ namespace Duplicati.UnitTest
 
             var linked = Assert.Throws<UserInformationException>(() =>
                 Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}link{sep}file.txt"));
-            Assert.AreEqual("RestorePathTraversal", linked.HelpID);
+            Assert.AreEqual("RestorePathTraversal", linked?.HelpID);
         }
 
         [Test]

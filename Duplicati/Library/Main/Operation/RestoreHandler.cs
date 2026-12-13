@@ -166,7 +166,7 @@ namespace Duplicati.Library.Main.Operation
             return (filelist) => FilterNumberedFilelist(filelist, time, versions, singleTimeMatch);
         }
 
-        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[] versions, bool singleTimeMatch = false)
+        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[]? versions, bool singleTimeMatch = false)
         {
             if (time.Kind == DateTimeKind.Unspecified)
                 throw new Exception("Unspecified datetime instance, must be either local or UTC");
@@ -200,7 +200,7 @@ namespace Duplicati.Library.Main.Operation
                 return numbers;
         }
 
-        public async Task RunAsync(string[] paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
+        public async Task RunAsync(string[]? paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_Begin);
             m_backendUrl = backendUrl;

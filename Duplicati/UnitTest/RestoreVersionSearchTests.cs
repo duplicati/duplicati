@@ -75,7 +75,7 @@ public class RestoreVersionSearchTests : BasicSetupHelper
             first = false;
 
             change();
-            using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+            using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
         }
     }
@@ -85,7 +85,7 @@ public class RestoreVersionSearchTests : BasicSetupHelper
     /// </summary>
     private async Task RestoreAsync(bool legacy, params string[] paths)
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-legacy"] = legacy.ToString(),
             ["restore-path"] = this.RESTOREFOLDER

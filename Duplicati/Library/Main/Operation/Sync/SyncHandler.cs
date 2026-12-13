@@ -127,7 +127,7 @@ internal class SyncHandler
     /// <param name="onTargetStarted">Invoked with the index of the destination and the number of destinations when the work moves to another destination</param>
     /// <param name="ct">The cancellation token</param>
     /// <returns>The counters of the run</returns>
-    public async Task<SyncRunSummary> RunAsync(ISourceProvider sourceProvider, string[] sources, IReadOnlyList<SyncTarget> targets, IFilter filter, int? maxDepth, bool reportPhases, Action<int, int>? onTargetStarted, CancellationToken ct)
+    public async Task<SyncRunSummary> RunAsync(ISourceProvider sourceProvider, string[] sources, IReadOnlyList<SyncTarget> targets, IFilter? filter, int? maxDepth, bool reportPhases, Action<int, int>? onTargetStarted, CancellationToken ct)
     {
         m_sources = sources;
         if (maxDepth < 0)
@@ -472,7 +472,7 @@ internal class SyncHandler
         FolderWorkItem current,
         RunContext run,
         int? maxDepth,
-        IFilter filter,
+        IFilter? filter,
         FileAttributes fileAttributeFilter,
         Options.SymlinkStrategy symlinkPolicy,
         Options.HardlinkStrategy hardlinkPolicy,

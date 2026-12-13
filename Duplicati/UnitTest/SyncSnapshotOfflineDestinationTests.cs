@@ -43,7 +43,7 @@ public class SyncSnapshotOfflineDestinationTests : BasicSetupHelper
 
     private async Task<ISyncResults> SyncAsync(params string[] sources)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",

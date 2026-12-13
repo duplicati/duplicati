@@ -69,7 +69,7 @@ internal static class CountFilesHandler
         string[] sourcePaths,
         IOperationProgressUpdater progress,
         FileAttributes fileAttributeFilter,
-        Library.Utility.IFilter filter,
+        Library.Utility.IFilter? filter,
         Options.SymlinkStrategy symlinkPolicy,
         Options.HardlinkStrategy hardlinkPolicy,
         bool disableBackupExclusionXattr,

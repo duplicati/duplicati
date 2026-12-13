@@ -783,7 +783,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="expectedmetablocklisthashes">The expected number of blocklist hashes for the metadataset.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that returns the ID of the added or existing metadataset.</returns>
-        public async Task<long> AddMetadatasetAsync(string metahash, long metahashsize, IEnumerable<string> metablocklisthashes, long expectedmetablocklisthashes, CancellationToken token)
+        public async Task<long> AddMetadatasetAsync(string? metahash, long metahashsize, IEnumerable<string>? metablocklisthashes, long expectedmetablocklisthashes, CancellationToken token)
         {
             var metadataid = -1L;
             if (metahash == null)
@@ -822,7 +822,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="expectedblocklisthashes">The expected number of blocklist hashes for the blockset.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that returns the ID of the added or existing blockset.</returns>
-        public async Task<long> AddBlocksetAsync(string fullhash, long size, IEnumerable<string> blocklisthashes, long expectedblocklisthashes, CancellationToken token)
+        public async Task<long> AddBlocksetAsync(string? fullhash, long size, IEnumerable<string>? blocklisthashes, long expectedblocklisthashes, CancellationToken token)
         {
             var blocksetid = await m_findBlocksetCommand
                 .SetTransaction(m_rtr)
@@ -949,7 +949,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="blocksize">The size of the small block in bytes.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that completes when the small blockset link has been added.</returns>
-        public async Task AddSmallBlocksetLinkAsync(string filehash, string blockhash, long blocksize, CancellationToken token)
+        public async Task AddSmallBlocksetLinkAsync(string? filehash, string? blockhash, long blocksize, CancellationToken token)
         {
             await m_insertSmallBlockset
                 .SetTransaction(m_rtr)
@@ -1164,7 +1164,7 @@ namespace Duplicati.Library.Main.Database.Local
                 if (m_proccessedVolumes.TryAdd(volumeID, volumeID))
                 {
                     yield return new RemoteVolume(
-                        rd.ConvertValueToString(0),
+                        rd.ConvertValueToString(0) ?? throw new Exception("Unexpected null value for volume name"),
                         rd.ConvertValueToString(1),
                         rd.ConvertValueToInt64(2, -1)
                     );

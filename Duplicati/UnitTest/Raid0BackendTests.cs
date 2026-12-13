@@ -44,7 +44,7 @@ public class Raid0BackendTests : BasicSetupHelper
     private string Second => Path.Combine(TARGETFOLDER, "second");
 
     /// <summary>The options that make a RAID 0 of the two folders</summary>
-    private Dictionary<string, string> RaidOptions(Dictionary<string, string> options)
+    private Dictionary<string, string?> RaidOptions(Dictionary<string, string?> options)
         => new(options)
         {
             [Raid0Backend.DESTINATION_OPTION_PREFIX + 1] = "file://" + First,
@@ -52,8 +52,8 @@ public class Raid0BackendTests : BasicSetupHelper
         };
 
     /// <summary>Creates the backend through the loader, as an operation does</summary>
-    private IBackend CreateBackend(Dictionary<string, string>? options = null)
-        => BackendLoader.GetBackend("raid0://", RaidOptions(options ?? new Dictionary<string, string>()).ToDictionary(x => x.Key, x => (string?)x.Value))!;
+    private IBackend CreateBackend(Dictionary<string, string?>? options = null)
+        => BackendLoader.GetBackend("raid0://", RaidOptions(options ?? new Dictionary<string, string?>()))!;
 
     private static async Task<List<string>> Names(IBackend backend)
     {
@@ -178,7 +178,7 @@ public class Raid0BackendTests : BasicSetupHelper
     [TestCase(".bin")]
     public async Task AFileIsStreamedToAndFromItsDestinationAsync(string? suffix)
     {
-        var options = new Dictionary<string, string>();
+        var options = new Dictionary<string, string?>();
         if (suffix != null)
             options["remote-filename-suffix"] = suffix;
         using var backend = CreateBackend(options);
@@ -264,7 +264,7 @@ public class Raid0BackendTests : BasicSetupHelper
     [Test]
     public async Task TheRemoteNameSuffixIsAddedOnceAsync()
     {
-        using var backend = CreateBackend(new Dictionary<string, string> { ["remote-filename-suffix"] = ".bin" });
+        using var backend = CreateBackend(new Dictionary<string, string?> { ["remote-filename-suffix"] = ".bin" });
         await backend.CreateFolderAsync(CancellationToken.None);
         await backend.PutAsync("x", WriteSource("x"), CancellationToken.None);
 

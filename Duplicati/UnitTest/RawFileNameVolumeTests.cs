@@ -123,6 +123,22 @@ public class RawFileNameVolumeTests
     }
 
     [Test]
+    public void AnEmptyManifestIsIgnoredWhenManifestsAreNotRead()
+    {
+        var options = new Options(new Dictionary<string, string?>() { ["dont-read-manifests"] = "true" });
+        using var file = new TempFile();
+        WriteDlist(options, NewFormPath, file, false);
+        using (var zip = ZipFile.Open(file, ZipArchiveMode.Update))
+        {
+            zip.GetEntry("manifest")!.Delete();
+            using var writer = new StreamWriter(zip.CreateEntry("manifest").Open());
+            writer.Write("null");
+        }
+
+        Assert.That(ReadPaths(options, file), Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void OnlyADlistIsMarked()
     {
         var options = new Options(new Dictionary<string, string?>());

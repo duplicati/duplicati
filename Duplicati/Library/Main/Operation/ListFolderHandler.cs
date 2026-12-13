@@ -46,7 +46,7 @@ internal static class ListFolderHandler
     /// <param name="extendedData">Whether to include extended data</param>
     /// <param name="pageRoots">Whether the offset and limit apply to the roots when no folder is given; without it, all the roots are returned</param>
     /// <returns>A task representing the asynchronous operation</returns>
-    public static async Task RunAsync(Options options, ListFolderResults result, string[] folders, long offset, long limit, bool extendedData, bool pageRoots = false)
+    public static async Task RunAsync(Options options, ListFolderResults result, string[]? folders, long offset, long limit, bool extendedData, bool pageRoots = false)
     {
         if (!System.IO.File.Exists(options.Dbpath) || options.NoLocalDb)
             throw new UserInformationException("No local database found, this operation requires a local database", "NoLocalDatabase");

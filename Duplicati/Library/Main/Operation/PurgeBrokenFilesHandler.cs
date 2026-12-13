@@ -46,7 +46,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter filter)
+        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter? filter)
         {
             if (!System.IO.File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
@@ -120,7 +120,7 @@ namespace Duplicati.Library.Main.Operation
                     }
                 }
 
-                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string>(), m_options);
+                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string?>(), m_options);
                 // The volumes that are missing cannot supply blocks, so a blockset that depends on them
                 // is no more restorable than the metadata we are replacing.
                 var unavailableVolumeIds = (missing ?? []).Select(x => x.ID).ToArray();

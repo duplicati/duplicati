@@ -166,7 +166,8 @@ namespace Duplicati.Library.Main.Operation.Restore
 
             var remotefiles = await RecreateDatabaseHandler.ListRemoteVolumesAsync(backendManager, m_options, token).ConfigureAwait(false);
             var filelist = SelectFilelist(remotefiles, time, versions);
-            Logging.Log.WriteInformationMessage(LOGTAG, "DirectRestoreStarted", "Building the restore database from filelist {0}", filelist.File.Name);
+            // Parsed from a listed file, so the file is set
+            Logging.Log.WriteInformationMessage(LOGTAG, "DirectRestoreStarted", "Building the restore database from filelist {0}", filelist.File!.Name);
 
             using (new Logging.Timer(LOGTAG, "DirectRestoreFilelist", "Read filelist"))
                 await LoadFilelistAsync(backendManager, db, filelist, filter, token).ConfigureAwait(false);
@@ -195,13 +196,14 @@ namespace Duplicati.Library.Main.Operation.Restore
             }
 
             var blocklistCount = m_blocklists.Count;
+            // Parsed from a listed file, so the file is set
             var dblocks = remotefiles
                 .Where(x => x.FileType == RemoteVolumeType.Blocks)
-                .GroupBy(x => x.File.Name, StringComparer.Ordinal)
+                .GroupBy(x => x.File!.Name, StringComparer.Ordinal)
                 .ToDictionary(x => x.Key, x => x.First(), StringComparer.Ordinal);
             var indexfiles = remotefiles
                 .Where(x => x.FileType == RemoteVolumeType.Index)
-                .Select(x => (IRemoteVolume)new RemoteVolume(x.File, null))
+                .Select(x => (IRemoteVolume)new RemoteVolume(x.File!, null))
                 .ToList();
 
             // A block is mapped to its volume by the index file of that volume, but what makes the
@@ -297,7 +299,8 @@ namespace Duplicati.Library.Main.Operation.Restore
                 if (!m_stopped && m_blocklistVolumes.Count > 0)
                     using (new Logging.Timer(LOGTAG, "DirectRestoreBlocklistVolumes", "Read blocklists from block volumes"))
                     {
-                        var volumes = m_blocklistVolumes.Values.Distinct(StringComparer.Ordinal).Select(x => (IRemoteVolume)new RemoteVolume(dblocks[x].File, null)).ToList();
+                        // Parsed from a listed file, so the file is set
+                        var volumes = m_blocklistVolumes.Values.Distinct(StringComparer.Ordinal).Select(x => (IRemoteVolume)new RemoteVolume(dblocks[x].File!, null)).ToList();
                         Logging.Log.WriteInformationMessage(LOGTAG, "DirectRestoreBlocklistVolumes", "The index files have no copy of {0} blocklists, reading them from {1} block volumes", m_blocklistVolumes.Count, volumes.Count);
 
                         volumesScanned += await ReadVolumesAsync(backendManager, db, volumes, false, blocksize, hashsize, 0.65f, 0.75f, token).ConfigureAwait(false);
@@ -309,7 +312,8 @@ namespace Duplicati.Library.Main.Operation.Restore
                 // everything is found. Without any index files, that is each of the block volumes
                 if (!m_stopped && Seeking)
                 {
-                    var volumes = dblocks.Values.Where(x => !m_describedVolumes.Contains(x.File.Name)).Select(x => (IRemoteVolume)new RemoteVolume(x.File, null)).ToList();
+                    // Parsed from a listed file, so the file is set
+                    var volumes = dblocks.Values.Where(x => !m_describedVolumes.Contains(x.File!.Name)).Select(x => (IRemoteVolume)new RemoteVolume(x.File!, null)).ToList();
                     if (volumes.Count > 0)
                         using (new Logging.Timer(LOGTAG, "DirectRestoreUnindexedVolumes", "Read block volumes without an index file"))
                         {
@@ -481,8 +485,9 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <returns>A task that completes when the filelist is recorded.</returns>
         private async Task LoadFilelistAsync(IBackendManager backendManager, LocalDirectRestoreDatabase db, IParsedVolume filelist, IFilter? filter, CancellationToken token)
         {
+            // Parsed from a listed file, so the file is set
             var volumeId = await db
-                .RegisterRemoteVolumeAsync(filelist.File.Name, filelist.FileType, filelist.File.Size, RemoteVolumeState.Uploaded, token)
+                .RegisterRemoteVolumeAsync(filelist.File!.Name, filelist.FileType, filelist.File!.Size, RemoteVolumeState.Uploaded, token)
                 .ConfigureAwait(false);
 
             // The hash algorithm is not known before the manifest is read, so the file is downloaded
@@ -640,7 +645,8 @@ namespace Duplicati.Library.Main.Operation.Restore
 
                 m_describedVolumes.Add(filename);
                 if (found.Count > 0)
-                    await AssignVolumeAsync(db, found, filename, remote.File.Size, volume.Length, volume.Hash, token).ConfigureAwait(false);
+                    // Parsed from a listed file, so the file is set
+                    await AssignVolumeAsync(db, found, filename, remote.File!.Size, volume.Length, volume.Hash, token).ConfigureAwait(false);
 
                 if (!Seeking)
                     return;

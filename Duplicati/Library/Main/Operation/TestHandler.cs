@@ -107,7 +107,8 @@ namespace Duplicati.Library.Main.Operation
                             res = await TestVolumeInternalsAsync(db, vol, tf, m_options, m_options.FullBlockVerification ? 1.0 : 0.2, m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false);
 
-                        var parsedInfo = VolumeBase.ParseFilename(vol.Name);
+                        // The name of a known volume parses
+                        var parsedInfo = VolumeBase.ParseFilename(vol.Name)!;
                         if (parsedInfo.FileType == RemoteVolumeType.Index)
                         {
                             if (res.Value.Any(x => x.Key == TestEntryStatus.Extra))
@@ -276,7 +277,8 @@ namespace Duplicati.Library.Main.Operation
         public static async Task<KeyValuePair<string, IEnumerable<KeyValuePair<TestEntryStatus, string>>>> TestVolumeInternalsAsync(LocalTestDatabase db, IRemoteVolume vol, string tf, Options options, double sample_percent, CancellationToken cancellationToken)
         {
             var hashsize = HashFactory.HashSizeBytes(options.BlockHashAlgorithm);
-            var parsedInfo = Volumes.VolumeBase.ParseFilename(vol.Name);
+            // The name of a known volume parses
+            var parsedInfo = Volumes.VolumeBase.ParseFilename(vol.Name)!;
             sample_percent = Math.Min(1, Math.Max(sample_percent, 0.01));
 
             switch (parsedInfo.FileType)
@@ -296,7 +298,7 @@ namespace Duplicati.Library.Main.Operation
                     }
 
                 case RemoteVolumeType.Index:
-                    var blocklinks = new List<Tuple<string, string, long>>();
+                    var blocklinks = new List<Tuple<string, string?, long>>();
                     var combined = new List<KeyValuePair<Duplicati.Library.Interface.TestEntryStatus, string>>();
 
                     //Compare with db and see that all hashes and volumes are listed
@@ -304,7 +306,7 @@ namespace Duplicati.Library.Main.Operation
                     {
                         foreach (var v in rd.Volumes)
                         {
-                            blocklinks.Add(new Tuple<string, string, long>(v.Filename, v.Hash, v.Length));
+                            blocklinks.Add(new Tuple<string, string?, long>(v.Filename, v.Hash, v.Length));
                             await using (var bl = await db.CreateBlocklistAsync(v.Filename, cancellationToken).ConfigureAwait(false))
                             {
                                 foreach (var h in v.Blocks)
@@ -407,7 +409,8 @@ namespace Duplicati.Library.Main.Operation
             }
 
             Logging.Log.WriteWarningMessage(LOGTAG, "UnexpectedFileType", null, LC.L("Unexpected file type {0} for {1}", parsedInfo.FileType, vol.Name));
-            return new KeyValuePair<string, IEnumerable<KeyValuePair<TestEntryStatus, string>>>(vol.Name, null);
+            // The callers take null as a volume that was not tested
+            return new KeyValuePair<string, IEnumerable<KeyValuePair<TestEntryStatus, string>>>(vol.Name, null!);
         }
 
         private async Task ReplaceFaultyIndexFilesAsync(List<IRemoteVolume> faultyIndexFiles, IBackendManager backendManager, LocalTestDatabase db, CancellationToken cancellationToken)
@@ -424,7 +427,7 @@ namespace Duplicati.Library.Main.Operation
                     return;
                 }
 
-                IndexVolumeWriter newEntry = null;
+                IndexVolumeWriter? newEntry = null;
                 try
                 {
                     var w = newEntry = new IndexVolumeWriter(m_options);

@@ -107,7 +107,7 @@ public class DownloadVerificationRetryTests : BasicSetupHelper
     /// <summary>
     /// Makes a backup and returns the name of its block volume.
     /// </summary>
-    private async Task<string> MakeBackupAsync(Dictionary<string, string> options)
+    private async Task<string> MakeBackupAsync(Dictionary<string, string?> options)
     {
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "file.bin"), Enumerable.Range(0, 100_000).Select(x => (byte)(x * 7)).ToArray());
 
@@ -124,7 +124,7 @@ public class DownloadVerificationRetryTests : BasicSetupHelper
     /// <summary>
     /// Verifies all remote files and returns the error, if the operation failed.
     /// </summary>
-    private static async Task<(ITestResults? Results, Exception? Error)> VerifyAllAsync(Dictionary<string, string> options)
+    private static async Task<(ITestResults? Results, Exception? Error)> VerifyAllAsync(Dictionary<string, string?> options)
     {
         using var c = new Controller("wrongcontent://destination", options, null);
         try
