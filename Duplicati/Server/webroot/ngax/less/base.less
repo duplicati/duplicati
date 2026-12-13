@@ -128,7 +128,7 @@ a {
 }
 
 .button:hover {
-    background: darken(@lColor, 10%);
+    background: @lColorDark10;
 }
 
 .step3 source-folder-picker, #folder-path-picker, #restore-file-picker {
@@ -187,7 +187,7 @@ wait-area {
     }
 
     .title {
-        color: darken(@hColor, 10%);
+        color: @hColorDark10;
         font-weight: bold;
         font-size: 30px;
     }
@@ -680,7 +680,7 @@ body {
 
             a:hover,
             a.active {
-                color: darken(@tColor, 25%);
+                color: @tColorDark25;
             }
 
             button {
@@ -704,11 +704,11 @@ body {
 
             .state {
                 float: left;
-                color: darken(@hColor, 10%);
+                color: @hColorDark10;
                 width: 595px;
                 padding: 13px 15px;
                 margin: 10px 20px;
-                border: 1px darken(@hColor, 10%) solid;
+                border: 1px @hColorDark10 solid;
                 font-weight: 300;
                 font-size: 18px;
                 overflow: hidden;
@@ -789,7 +789,7 @@ body {
                     top: 0;
                     bottom: 0;
                     left: 0;
-                    background: fade(@hColor, 25%);
+                    background: @hColorFade25;
                     z-index: 5;
                 }
 
@@ -1015,7 +1015,7 @@ body {
                         }
 
                         > a.home.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/home.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1028,7 +1028,7 @@ body {
                         }
 
                         > a.add.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/add.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1041,7 +1041,7 @@ body {
                         }
 
                         > a.restore.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/restore.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1054,7 +1054,7 @@ body {
                         }
 
                         > a.resume.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/resume.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1067,7 +1067,7 @@ body {
                         }
 
                         > a.settings.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/settings.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1080,7 +1080,7 @@ body {
                         }
 
                         > a.about.active {
-                            background: lighten(@lColor, 15%) url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
+                            background: @lColorLight15 url('../img/mainmenu/over/about.png') no-repeat 8px 7px;
                             background-size: 27px 26px;
 
                             @media only screen and (resolution >= 192dpi), only screen and (resolution >= 1.25dppx) {
@@ -1478,11 +1478,11 @@ body {
                                 }
 
                                 a.inactive {
-                                    color: lighten(@tColor, 20%);
+                                    color: @tColorLight20;
                                     cursor: default;
 
                                     i {
-                                        border-color: lighten(@tColor, 20%);
+                                        border-color: @tColorLight20;
                                     }
                                 }
 
@@ -2195,7 +2195,7 @@ div.modal-dialog {
             clear: both;
             margin-left: 30px;
             padding-top: 5px;
-            color: lighten(@tColor, 15%);
+            color: @tColorLight15;
         }
     }
 }
@@ -2543,10 +2543,10 @@ div.modal-dialog {
     }
 
     .disabled {
-        color: lighten(@tColor, 25%);
+        color: @tColorLight25;
 
         input, select {
-            color: lighten(@tColor, 25%);
+            color: @tColorLight25;
         }
     }
 }

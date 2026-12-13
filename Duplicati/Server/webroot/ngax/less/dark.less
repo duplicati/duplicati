@@ -23,7 +23,7 @@ body #mainmenu {
 }
 
 body .header a.hover, body .header a.active {
-    color: lighten(@tColor, 25%);
+    color: @tColorLight25;
 }
 
 body .state {
@@ -31,8 +31,8 @@ body .state {
 }
 
 body .container .header .state {
-    color: lighten(@hColor, 10%);
-    border: 1px lighten(@hColor, 10%) solid;
+    color: @hColorLight10;
+    border: 1px @hColorLight10 solid;
 }
 
 body form.styled input, body form.styled textarea, body form.styled select, body form.styled .input.select select {
@@ -69,5 +69,19 @@ body .step3 source-folder-picker, body #folder-path-picker, body #restore-file-p
 }
 
 .restorewizard, .addwizard form.styled div.subtext {
-            color: darken(@tColor, 15%);
+            color: @tColorDark15;
 }
+
+/* Shades of the colors above, as computed by the Less color functions */
+@lColorDark10: #216b96; /* darken(@lColor, 10%) */
+@lColorDark20: #184d6c; /* darken(@lColor, 20%) */
+@lColorDark25: #133e57; /* darken(@lColor, 25%) */
+@lColorLight15: #5bacdb; /* lighten(@lColor, 15%) */
+@hColorDark10: #3f6001; /* darken(@hColor, 10%) */
+@hColorLight10: #81c601; /* lighten(@hColor, 10%) */
+@hColorFade25: rgba(96, 147, 1, 0.25); /* fade(@hColor, 25%) */
+@tColorDark15: #8a8a8a; /* darken(@tColor, 15%) */
+@tColorDark25: #707070; /* darken(@tColor, 25%) */
+@tColorLight15: #d6d6d6; /* lighten(@tColor, 15%) */
+@tColorLight20: #e3e3e3; /* lighten(@tColor, 20%) */
+@tColorLight25: #f0f0f0; /* lighten(@tColor, 25%) */
