@@ -85,6 +85,47 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEquivalent(versions.Take(2), KeepSizeRemover.GetFilesetsToDelete(versions, estimate, 239).ToArray());
         }
 
+        private static List<Library.Logging.LogEntry> WarningsOf(Action action)
+        {
+            var messages = new List<Library.Logging.LogEntry>();
+            using (Library.Logging.Log.StartIsolatingScope(true))
+            using (Library.Logging.Log.StartScope(messages.Add))
+                action();
+            return messages.Where(x => x.Level == Library.Logging.LogMessageType.Warning).ToList();
+        }
+
+        [Test]
+        [Category("Delete")]
+        public void ANewestVersionCloseToTheLimitWarns()
+        {
+            // The newest version takes 110, which leaves 5 under the limit: less than 10% of 110
+            var versions = Versions(3);
+            var warnings = WarningsOf(() => KeepSizeRemover.GetFilesetsToDelete(versions, Estimate(versions, _ => 100, 10), 115, 10).ToArray());
+
+            Assert.That(warnings.Select(x => x.Id), Is.EqualTo(new[] { "NewestVersionNearSizeLimit" }));
+        }
+
+        [Test]
+        [Category("Delete")]
+        public void ANewestVersionWithRoomUnderTheLimitDoesNotWarn()
+        {
+            // The newest version takes 110, which leaves 11 under the limit: 10% of 110
+            var versions = Versions(3);
+            var warnings = WarningsOf(() => KeepSizeRemover.GetFilesetsToDelete(versions, Estimate(versions, _ => 100, 10), 121, 10).ToArray());
+
+            Assert.That(warnings, Is.Empty);
+        }
+
+        [Test]
+        [Category("Delete")]
+        public void ANewestVersionOverTheLimitOnlyWarnsThatItIsOver()
+        {
+            var versions = Versions(3);
+            var warnings = WarningsOf(() => KeepSizeRemover.GetFilesetsToDelete(versions, Estimate(versions, _ => 100, 10), 50, 10).ToArray());
+
+            Assert.That(warnings.Select(x => x.Id), Is.EqualTo(new[] { "NewestVersionOverSizeLimit" }));
+        }
+
         [Test]
         [Category("Delete")]
         public void TheNewestVersionIsKeptOverTheLimit()
@@ -215,6 +256,22 @@ namespace Duplicati.UnitTest
 
             var destination = Directory.GetFiles(TARGETFOLDER).Sum(x => new FileInfo(x).Length);
             Assert.That(destination, Is.LessThanOrEqualTo((long)(3.5 * FileSize)), "The unused data of the deleted version should be compacted away");
+        }
+
+        [Test]
+        [Category("Delete")]
+        public async Task ABackupWarnsWhenTheNewestVersionAlmostFillsTheSizeAsync()
+        {
+            // The newest version takes a little over 1 MiB, which leaves less than the default 10% under the limit
+            await BackUpAsync(1, Options());
+            await BackUpAsync(2, Options());
+            File.WriteAllText(Path.Combine(DATAFOLDER, "b.txt"), "version 3");
+
+            using var c = new Controller("file://" + TARGETFOLDER, Options("1100KB"), null);
+            var results = await c.BackupAsync([DATAFOLDER]);
+
+            Assert.That(results.Errors, Is.Empty);
+            Assert.That(results.Warnings.Where(x => x.Contains("close to the limit")).Count(), Is.EqualTo(1), string.Join(Environment.NewLine, results.Warnings));
         }
     }
 }
