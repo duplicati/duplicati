@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using System.Collections.Concurrent;
 using System.Threading;
 using Duplicati.Library.Interface;
 
@@ -106,11 +105,6 @@ namespace Duplicati.Library.Utility
         private static readonly AsyncLocal<T> _settings = new AsyncLocal<T>();
 
         /// <summary>
-        /// The instances that are currently active
-        /// </summary>
-        private static readonly ConcurrentDictionary<T, object?> _instances = new ConcurrentDictionary<T, object?>();
-
-        /// <summary>
         /// Disposable class for setting call context settings
         /// </summary>
         /// <typeparam name="T">The type of the settings</typeparam>
@@ -138,7 +132,6 @@ namespace Duplicati.Library.Utility
             {
                 _settings.Value = m_current = current;
                 this.m_prev = prev;
-                _instances.TryAdd(current, null);
             }
 
             /// <inheritdoc/>
@@ -150,7 +143,6 @@ namespace Duplicati.Library.Utility
                 m_disposed = true;
                 if (_settings.Value.Equals(m_current))
                     _settings.Value = m_prev;
-                _instances.TryRemove(m_current, out _);
             }
         }
 
