@@ -234,6 +234,9 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
         if (!$scope.ExcludeLargeFiles)
             delete opts['--skip-files-larger-than'];
 
+        if (!$scope.LimitBackupSize)
+            delete opts['--keep-size'];
+
         var encryptionEnabled = true;
         if ((opts['encryption-module'] || '').length == 0) {
             opts['--no-encryption'] = 'true';
@@ -338,6 +341,13 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
 
         if ($scope.KeepType == 'smart')
             opts['retention-policy'] = SMART_RETENTION;
+
+        if (opts['--keep-size'] != null && !(AppUtils.parseSizeString(opts['--keep-size']) > 0))
+        {
+            DialogService.dialog(gettextCatalog.getString('Invalid backup size'), gettextCatalog.getString('You must enter a positive size for the space the backups may take'));
+            $scope.CurrentStep = 4;
+            return;
+        }
 
 
         result.Backup.Settings = [];
@@ -564,6 +574,10 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
         if ($scope.ExcludeLargeFiles)
             $scope.Options['--skip-files-larger-than'] = extopts['--skip-files-larger-than'];
 
+        $scope.LimitBackupSize = (extopts['--keep-size'] || '').trim().length > 0;
+        if ($scope.LimitBackupSize)
+            $scope.Options['--keep-size'] = extopts['--keep-size'].toUpperCase();
+
         var exclattr = (extopts['--exclude-files-attributes'] || '').split(',');
         var dispattr = [];
         var dispmap = {};
@@ -616,7 +630,7 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
                 $scope.KeepType = 'custom';
         }
 
-        var delopts = ['--skip-files-larger-than', '--no-encryption'];
+        var delopts = ['--skip-files-larger-than', '--keep-size', '--no-encryption'];
         for(var n in delopts)
             delete extopts[delopts[n]];
 
@@ -728,6 +742,10 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
             $scope.ExcludeFileSize =  AppUtils.parseSizeString(value);
         }
     }, true);
+    $scope.$watch('LimitBackupSize', function(enabled) {
+        if (enabled && $scope.Options != null && ($scope.Options['--keep-size'] || '').trim().length == 0)
+            $scope.Options['--keep-size'] = '100GB';
+    });
     $scope.$watch("Schedule.AllowedDays", checkAllowedDaysConfig, true);
 
     if ($routeParams.backupid == null) {
