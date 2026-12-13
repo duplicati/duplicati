@@ -322,7 +322,8 @@ namespace Duplicati.Library.Snapshots
 
             public void CreateSnapshotVolume()
             {
-                var output = ExecuteCommand("create-apfs-snapshot.sh", $"\"{m_name}\" \"{DeviceName}\" \"{System.IO.Path.GetTempPath()}\"", 0);
+                // Snapshots made in the same second are the same snapshot, so tasks that run at the same time take turns
+                var output = MacOS.ApfsSnapshotPacer.Run(() => ExecuteCommand("create-apfs-snapshot.sh", $"\"{m_name}\" \"{DeviceName}\" \"{System.IO.Path.GetTempPath()}\"", 0));
 
                 var lines = output.Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
                 var tmpDirLine = lines.FirstOrDefault(l => l.StartsWith("tmpdir="));
