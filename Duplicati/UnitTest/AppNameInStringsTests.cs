@@ -230,7 +230,7 @@ public class AppNameInStringsTests
         foreach (var topic in new[] { "changelog", "system-info", "logging", "filters", "errorlevel" })
         {
             using var writer = new StringWriter();
-            CommandLine.Help.PrintUsage(writer, topic, new Dictionary<string, string>());
+            CommandLine.Help.PrintUsage(writer, topic, new Dictionary<string, string?>());
             var output = writer.ToString();
 
             Assert.That(output, Does.Not.Contain("%APP_NAME%"), topic);
