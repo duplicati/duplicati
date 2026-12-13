@@ -28,8 +28,6 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Database.Local
 {
     /// <summary>

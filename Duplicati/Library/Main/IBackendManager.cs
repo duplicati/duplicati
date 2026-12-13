@@ -29,8 +29,6 @@ using Duplicati.Library.Main.Volumes;
 using Duplicati.Library.Utility;
 using IFileEntry = Duplicati.Library.Interface.IFileEntry;
 
-#nullable enable
-
 namespace Duplicati.Library.Main;
 
 /// <summary>

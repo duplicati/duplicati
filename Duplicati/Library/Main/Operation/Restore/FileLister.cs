@@ -32,8 +32,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Common.IO;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 

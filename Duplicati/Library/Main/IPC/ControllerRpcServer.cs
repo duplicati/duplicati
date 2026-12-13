@@ -28,8 +28,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.IPC.Dto;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>

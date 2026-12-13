@@ -33,8 +33,6 @@ using Duplicati.Library.Snapshots;
 using Duplicati.Library.SourceProvider;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Common
 {
     /// <summary>

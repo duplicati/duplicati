@@ -26,8 +26,6 @@ using Duplicati.Library.Utility;
 using Duplicati.Library.Interface;
 using Duplicati.StreamUtil;
 
-#nullable enable
-
 namespace Duplicati.Library.Main;
 
 /// <summary>

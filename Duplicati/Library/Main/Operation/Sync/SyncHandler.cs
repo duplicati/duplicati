@@ -11,8 +11,6 @@ using Duplicati.Library.Utility;
 using Duplicati.Library.Main.Operation.Backup;
 using Duplicati.Library.Main.Operation.Common;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Sync;
 
 /// <summary>

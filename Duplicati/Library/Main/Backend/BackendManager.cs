@@ -14,8 +14,6 @@ using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 /// <summary>
 /// The backend manager
 /// </summary>

@@ -26,8 +26,6 @@ using Duplicati.Library.Main.IPC.Dto;
 using PolyType;
 using StreamJsonRpc;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>

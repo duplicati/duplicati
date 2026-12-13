@@ -34,8 +34,6 @@ using Duplicati.Library.Utility;
 using StreamJsonRpc;
 using StreamJsonRpc.Protocol;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>

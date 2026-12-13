@@ -10,8 +10,6 @@ using Newtonsoft.Json;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 partial class BackendManager
 {
     /// <summary>
