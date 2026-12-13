@@ -577,18 +577,17 @@ namespace Duplicati.Server.Database
                 {
                     var sb = new StringBuilder();
 
-                    foreach (var t in tags)
+                    // Setting the command clears the parameters, so they are named and set after it
+                    for (var i = 0; i < tags.Length; i++)
                     {
                         if (sb.Length != 0)
                             sb.Append(" OR ");
-                        sb.Append(@" (',' || ""Tags"" || ',' LIKE '%,' || ? || ',%') ");
-
-                        var p = cmd.CreateParameter();
-                        p.Value = t;
-                        cmd.Parameters.Add(p);
+                        sb.Append($@" (',' || ""Tags"" || ',' LIKE '%,' || @Tag{i} || ',%') ");
                     }
 
                     cmd.SetCommandAndParameters(@"SELECT ""ID"" FROM ""Backup"" WHERE " + sb);
+                    for (var i = 0; i < tags.Length; i++)
+                        cmd.SetParameterValue($"@Tag{i}", tags[i]);
 
                     return Read(cmd, (rd) => ConvertToInt64(rd, 0)).ToArray();
                 }
