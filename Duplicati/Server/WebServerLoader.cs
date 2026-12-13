@@ -28,8 +28,6 @@ using Duplicati.Server.Database;
 using Microsoft.AspNetCore.Connections;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Server;
 
 /// <summary>
