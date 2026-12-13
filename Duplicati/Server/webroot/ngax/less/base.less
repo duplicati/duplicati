@@ -13,8 +13,6 @@
 }
 
 .flex(@grow: 0; @shrink: 1; @basis: auto) {
-    -webkit-box-flex: @grow @shrink @basis;
-    -moz-box-flex: @grow @shrink @basis;
     flex: @grow @shrink @basis;
 }
 
@@ -2041,12 +2039,8 @@ div.modal-dialog {
     z-index: 5001;
     .flexbox;
 
-    -webkit-box-pack: center;
-    -moz-box-pack: center;
     -ms-flex-pack: center;
     justify-content: center;
-    -webkit-box-align: center;
-    -moz-box-align: center;
     -ms-flex-align: center;
     align-items: center;
 
