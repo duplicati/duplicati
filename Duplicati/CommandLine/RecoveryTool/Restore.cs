@@ -34,7 +34,7 @@ namespace Duplicati.CommandLine.RecoveryTool
     {
         private static readonly ISystemIO systemIO = SystemIO.IO_OS;
 
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count != 2 && args.Count != 3)
             {
@@ -87,7 +87,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             options.TryGetValue("file-hash-algorithm", out var filehash_str);
             var offset = 0L;
             if (options.TryGetValue("offset", out var offset_str))
-                offset = long.Parse(offset_str);
+                offset = long.Parse(offset_str ?? "");
 
 
             long blocksize = string.IsNullOrWhiteSpace(blocksize_str) ? 0 : Library.Utility.Sizeparser.ParseSize(blocksize_str);
@@ -121,7 +121,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                 Console.WriteLine("Building lookup table for file hashes");
                 // Source OS can have different directory separator
-                string sourceDirsep = null;
+                string? sourceDirsep = null;
                 using (HashLookupHelper lookup = new HashLookupHelper(ixfile, mru, (int)blocksize, blockhasher.HashSize / 8, useIndexMap))
                 {
                     var filecount = 0L;
@@ -181,8 +181,9 @@ namespace Duplicati.CommandLine.RecoveryTool
                             var countsAtStart = (errorCount, restoredCount, fileErrors, totalSize);
                             try
                             {
-                                if (!systemIO.DirectoryExists(new PathString(systemIO.PathGetDirectoryName(targetfile))))
-                                    systemIO.DirectoryCreate(new PathString(systemIO.PathGetDirectoryName(targetfile)));
+                                var targetfolder = systemIO.PathGetDirectoryName(targetfile);
+                                if (targetfolder != null && !systemIO.DirectoryExists(new PathString(targetfolder)))
+                                    systemIO.DirectoryCreate(new PathString(targetfolder));
 
                                 Console.Write($"{i} ({Utility.FormatSizeString(totalSize)}): {targetfile} ({Utility.FormatSizeString(f.Size)})");
                                 totalSize += f.Size;
@@ -195,7 +196,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                                         {
                                             if (f.Size > 0)
                                                 // The block has a hash of its own, which is only the hash of the file if the algorithm is the same
-                                                lookup.WriteHash(sw, string.IsNullOrWhiteSpace(f.Blockhash) ? f.Hash : f.Blockhash, buffer);
+                                                lookup.WriteHash(sw, string.IsNullOrWhiteSpace(f.Blockhash) ? f.Hash! : f.Blockhash, buffer); // A file entry has a hash
                                         }
                                         else
                                         {
@@ -393,7 +394,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             return false;
         }
 
-        public static string MapToRestorePath(string path, string prefixpath, string restorepath, string sourceDirsep)
+        public static string MapToRestorePath(string path, string prefixpath, string? restorepath, string? sourceDirsep)
         {
             if (sourceDirsep != null && sourceDirsep != Util.DirectorySeparatorString && sourceDirsep != Util.AltDirectorySeparatorString)
             {
@@ -433,7 +434,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             private Stream m_indexfile;
             private readonly List<string> m_lookup = new List<string>();
             private readonly List<long> m_offsets = new List<long>();
-            private readonly Dictionary<string, string> m_indexMap;
+            private readonly Dictionary<string, string>? m_indexMap;
             // A line has the hash of a block and the name of its volume
             private readonly byte[] m_linebuf = new byte[1024];
             private readonly byte[] m_newline = Environment.NewLine.Select(x => (byte)x).ToArray();
@@ -460,7 +461,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 {
                     // Build index ....
                     var hashes = 0L;
-                    string prev = null;
+                    string? prev = null;
                     m_indexfile.Position = 0;
                     foreach (var n in AllFileLines())
                     {
@@ -501,7 +502,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 }
             }
 
-            private string ReadNextLine()
+            private string? ReadNextLine()
             {
                 var p = m_indexfile.Position;
                 var max = m_indexfile.Read(m_linebuf, 0, m_linebuf.Length);
@@ -605,7 +606,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             {
                 if (m_indexfile != null)
                     m_indexfile.Dispose();
-                m_indexfile = null;
+                m_indexfile = null!; // Disposed
             }
         }
 
@@ -626,11 +627,11 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             public DateTime GetLastWriteTime(string file) => throw new NotImplementedException();
 
-            public string[] ListFiles(string prefix) => throw new NotImplementedException();
+            public string[] ListFiles(string? prefix) => throw new NotImplementedException();
 
-            public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix) => throw new NotImplementedException();
+            public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix) => throw new NotImplementedException();
 
-            public Stream OpenRead(string file) => m_zip.GetEntry(file).Open();
+            public Stream? OpenRead(string file) => m_zip.GetEntry(file)?.Open();
         }
 
         private class CompressedFileMRUCache : IDisposable
@@ -638,7 +639,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             private Dictionary<string, Library.Interface.IArchiveReader> m_lookup = new Dictionary<string, Library.Interface.IArchiveReader>();
             private Dictionary<string, Stream> m_streams = new Dictionary<string, Stream>();
             private List<string> m_mru = new List<string>();
-            private readonly Dictionary<string, string> m_options;
+            private readonly Dictionary<string, string?> m_options;
             private readonly bool m_useWrappedZip;
 
             private int MAX_OPEN_ARCHIVES = 200;
@@ -648,12 +649,12 @@ namespace Duplicati.CommandLine.RecoveryTool
             /// </summary>
             public int MaxOpenArchives => MAX_OPEN_ARCHIVES;
 
-            public CompressedFileMRUCache(Dictionary<string, string> options)
+            public CompressedFileMRUCache(Dictionary<string, string?> options)
             {
                 m_options = options;
                 m_useWrappedZip = !Library.Utility.Utility.ParseBoolOption(options, "disable-wrapped-zip");
                 if (options.TryGetValue("max-open-archives", out var maxopenarchives))
-                    MAX_OPEN_ARCHIVES = int.Parse(maxopenarchives);
+                    MAX_OPEN_ARCHIVES = int.Parse(maxopenarchives ?? "");
             }
 
             public Stream ReadBlock(string filename, string hash)
@@ -684,7 +685,8 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                 CloseOldest(MAX_OPEN_ARCHIVES);
 
-                return cf.OpenRead(Library.Utility.Utility.Base64PlainToBase64Url(hash));
+                return cf.OpenRead(Library.Utility.Utility.Base64PlainToBase64Url(hash))
+                    ?? throw new Exception(string.Format("Unable to locate block with hash {0} in {1}", hash, filename));
             }
 
             /// <summary>
@@ -732,9 +734,10 @@ namespace Duplicati.CommandLine.RecoveryTool
                     try { v.Dispose(); }
                     catch { }
 
-                m_lookup = null;
-                m_streams = null;
-                m_mru = null;
+                // Disposed
+                m_lookup = null!;
+                m_streams = null!;
+                m_mru = null!;
             }
 
             #endregion

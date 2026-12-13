@@ -31,7 +31,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 {
     public static class Download
     {
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count != 3)
             {
@@ -65,7 +65,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 var downloaded = 0;
                 var errors = 0;
                 var needspass = 0;
-                string passphrase;
+                string? passphrase;
                 options.TryGetValue("passphrase", out passphrase);
 
                 foreach (var file in lst)
@@ -136,7 +136,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                             if (p.EncryptionModule != null)
                             {
                                 Console.Write(" - decrypting ...");
-                                using (var m = Library.DynamicLoader.EncryptionLoader.GetModule(p.EncryptionModule, passphrase, options))
+                                using (var m = ModuleHelper.GetEncryptionModule(p.EncryptionModule, passphrase, options))
                                 using (var tf2 = new Library.Utility.TempFile())
                                 {
                                     m.Decrypt(tf, tf2);

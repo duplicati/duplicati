@@ -29,7 +29,7 @@ namespace Duplicati.CommandLine.RecoveryTool
     {
         private const string RESOURCE_NAME = "help.txt";
 
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count >= 1 && !string.Equals("help", args[0]))
             {
@@ -38,7 +38,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 return 100;
             }
 
-            using var s = new System.IO.StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(Help), RESOURCE_NAME));
+            using var s = new System.IO.StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(Help), RESOURCE_NAME) ?? throw new InvalidOperationException("The help text resource is missing"));
             Console.Write(s.ReadToEnd()
                 .Replace("%CLI_EXE%", PackageHelper.GetExecutableName(PackageHelper.NamedExecutable.CommandLine))
                 .Replace("%RECOVERY_EXE%", PackageHelper.GetExecutableName(PackageHelper.NamedExecutable.RecoveryTool))
