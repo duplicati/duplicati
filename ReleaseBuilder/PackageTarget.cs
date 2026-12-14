@@ -280,6 +280,19 @@ public record PackageTarget(OSType OS, ArchType Arch, InterfaceType Interface, P
     public string PackageTargetString => $"{PackageOSString}-{ArchString}-{InterfaceString}.{PackageString}";
 
     /// <summary>
+    /// The package string that releases before the <c>macos</c> package type ids used; based on the RID
+    /// </summary>
+    public string LegacyPackageTargetString => $"{BuildTargetString}.{PackageString}";
+
+    /// <summary>
+    /// The package type ids to list this package under in the update manifest.
+    /// Clients released before the <c>macos</c> package type ids compare the ids exactly,
+    /// so a MacOS package is also listed under the legacy id for them to find it.
+    /// </summary>
+    public IEnumerable<string> ManifestPackageTypeIds
+        => new[] { PackageTargetString, LegacyPackageTargetString }.Distinct(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Parses a string representation of a package target
     /// </summary>
     /// <param name="id">The id to parse</param>
