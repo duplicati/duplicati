@@ -35,6 +35,11 @@ namespace Duplicati.Library.Snapshots
     public abstract class SnapshotBase : ISnapshotService
     {
         /// <summary>
+        /// The log tag for this class
+        /// </summary>
+        private static readonly string LOGTAG = Logging.Log.LogTagFromType<SnapshotBase>();
+
+        /// <summary>
         /// Releases unmanaged resources and performs other cleanup operations before the
         /// <see cref="SnapshotBase"/> is reclaimed by garbage collection.
         /// </summary>
@@ -99,6 +104,8 @@ namespace Duplicati.Library.Snapshots
                     var entry = GetFilesystemEntry(f, false);
                     if (entry != null)
                         yield return entry;
+                    else
+                        WarnIfNameIsNotDecodable(f);
                 }
 
                 foreach (var d in ListFolders(source.Path))
@@ -106,8 +113,22 @@ namespace Duplicati.Library.Snapshots
                     var entry = GetFilesystemEntry(Util.AppendDirSeparator(d), true);
                     if (entry != null)
                         yield return entry;
+                    else
+                        WarnIfNameIsNotDecodable(d);
                 }
             }
+        }
+
+        /// <summary>
+        /// Warns about a listed entry that does not exist because its name could not be decoded.
+        /// The runtime replaces name bytes that are not valid UTF-8 with U+FFFD, so the path no
+        /// longer matches the entry on disk, which would otherwise be left out without a trace.
+        /// </summary>
+        /// <param name="path">The listed path</param>
+        private static void WarnIfNameIsNotDecodable(string path)
+        {
+            if (path.Contains('\uFFFD'))
+                Logging.Log.WriteWarningMessage(LOGTAG, "UndecodableName", null, "Cannot back up {0}, its name is probably not valid UTF-8", path);
         }
 
         /// <summary>
