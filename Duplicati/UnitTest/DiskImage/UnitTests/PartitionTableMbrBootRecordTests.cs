@@ -20,10 +20,16 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.SourceProvider.DiskImage;
+using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
+using Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
@@ -156,5 +162,79 @@ public class PartitionTableMbrBootRecordTests
         var old = GeometryMetadata.FromJson(CreateBootIdentityMetadata(PartitionTableType.MBR).ToJson())!;
         Assert.IsNull(old.PartitionTable!.BootCode);
         Assert.IsNull(old.Partitions![0].Bootable);
+    }
+
+    [Test]
+    public async Task Test_DiskSourceEntry_MBR_RecordsBootRecord_Async()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        var bootCode = new byte[PartitionTableSynthesizer.MbrBootCodeSize];
+        for (var i = 0; i < bootCode.Length; i++)
+            bootCode[i] = (byte)(i * 7 + 1);
+        metadata.PartitionTable!.BootCode = bootCode;
+        metadata.Partitions![0].Bootable = true;
+        metadata.Partitions.Add(new PartitionGeometry
+        {
+            Number = 2,
+            Type = PartitionType.Primary,
+            FilesystemType = FileSystemType.FAT32,
+            StartOffset = 512 * 2048 + 20 * MiB,
+            Size = 20 * MiB,
+            TableType = PartitionTableType.MBR
+        });
+
+        var backedUp = await BackUpGeometryAsync(metadata, PartitionTableSynthesizer.SynthesizeMBR(metadata));
+
+        Assert.AreEqual(PartitionTableType.MBR, backedUp.PartitionTable!.Type);
+        CollectionAssert.AreEqual(bootCode, backedUp.PartitionTable.BootCode, "The backup should record the boot code and disk signature.");
+        Assert.AreEqual(2, backedUp.Partitions!.Count);
+        Assert.AreEqual(true, backedUp.Partitions.Single(p => p.StartOffset == 512 * 2048).Bootable, "The active partition should be recorded as bootable.");
+        Assert.AreEqual(false, backedUp.Partitions.Single(p => p.StartOffset != 512 * 2048).Bootable, "The other partition should be recorded as not bootable.");
+    }
+
+    /// <summary>
+    /// Writes a partition table to a raw image file and backs the image up with
+    /// <see cref="DiskSourceEntry"/>, as a full disk backup does.
+    /// </summary>
+    /// <param name="metadata">The geometry of the disk to write.</param>
+    /// <param name="table">The partition table to write at the start of the disk.</param>
+    /// <returns>The geometry metadata the backup emits as geometry.json.</returns>
+    private static async Task<GeometryMetadata> BackUpGeometryAsync(GeometryMetadata metadata, byte[] table)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"duplicati-bootid-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "disk.img");
+            using (var disk = new ImageFile(path, path, createNew: true, sparse: true, format: ImageFormat.Raw))
+            {
+                Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None), "The image should be created.");
+                disk.ApplyGeometry(metadata.Disk!.Size, metadata.Disk.SectorSize);
+                await disk.WriteBytesAsync(0, table, CancellationToken.None);
+                if (metadata.PartitionTable!.Type == PartitionTableType.GPT)
+                    await PartitionTableSynthesizer.WriteSecondaryGPTAsync(disk, metadata, table, CancellationToken.None);
+            }
+
+            using var image = new ImageFile(path, path, createNew: false, sparse: true, format: null);
+            Assert.IsNull(await image.InitializeAsync(false, CancellationToken.None), "The image should open.");
+            var provider = new SourceProvider($"diskimage://{path}", string.Empty, new Dictionary<string, string?>());
+
+            await foreach (var entry in new DiskSourceEntry(provider, image, string.Empty).Enumerate(CancellationToken.None))
+            {
+                if (entry is not GeometrySourceEntry geometry)
+                    continue;
+
+                using var stream = await geometry.OpenRead(CancellationToken.None);
+                using var reader = new StreamReader(stream);
+                return GeometryMetadata.FromJson(await reader.ReadToEndAsync())!;
+            }
+
+            NUnit.Framework.Assert.Fail("The backup should emit geometry.json.");
+            return null!;
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 }
