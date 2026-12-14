@@ -129,6 +129,28 @@ public class ZeroSkippingRawDiskTests
         Assert.IsTrue(inner.Disposed);
     }
 
+    [TestCase(null, false)]
+    [TestCase("false", false)]
+    [TestCase("true", true)]
+    public void Test_RestoreProvider_WrapsTargetDisk_OnlyWithSkipZeroBlocksOption(string? value, bool wrapped)
+    {
+        var options = new Dictionary<string, string?>();
+        if (value != null)
+            options[OptionsHelper.DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION] = value;
+
+        // The device is only opened in Initialize, so any device path will do
+        var device = OperatingSystem.IsWindows() ? @"\\.\PhysicalDrive99" : "/dev/duplicati-test";
+        using var provider = new Duplicati.Library.SourceProvider.DiskImage.RestoreProvider($"diskimage://{device}", options);
+        var disk = new MemoryRawDisk(DiskSize, SectorSize);
+
+        var target = provider.WrapTargetDisk(disk);
+
+        if (wrapped)
+            Assert.IsInstanceOf<ZeroSkippingRawDisk>(target);
+        else
+            Assert.AreSame(disk, target);
+    }
+
     [Test]
     public void Test_SkipZeroBlocksOption_IsListed()
     {

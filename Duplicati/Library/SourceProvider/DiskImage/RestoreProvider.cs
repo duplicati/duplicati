@@ -328,6 +328,14 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
     /// <inheritdoc />
     public string TargetDestination => _restorePath;
 
+    /// <summary>
+    /// Wraps a physical target disk as the restore options ask for.
+    /// </summary>
+    /// <param name="disk">The physical target disk.</param>
+    /// <returns>The disk the restore writes to.</returns>
+    internal IRawDisk WrapTargetDisk(IRawDisk disk)
+        => _skipZeroBlocks ? new ZeroSkippingRawDisk(disk) : disk;
+
     /// <inheritdoc />
     public async Task Initialize(CancellationToken cancel)
     {
@@ -361,8 +369,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             else
                 throw new PlatformNotSupportedException(Strings.PlatformNotSupported);
 
-            if (_skipZeroBlocks)
-                _targetDisk = new ZeroSkippingRawDisk(_targetDisk);
+            _targetDisk = WrapTargetDisk(_targetDisk);
 
             if (_autoUnmount)
                 if (!await _targetDisk.AutoUnmountAsync(cancel).ConfigureAwait(false))
