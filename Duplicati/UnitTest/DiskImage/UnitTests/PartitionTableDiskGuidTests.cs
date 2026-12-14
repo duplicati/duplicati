@@ -20,10 +20,15 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.SourceProvider.DiskImage;
+using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
+using Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
@@ -111,5 +116,64 @@ public class PartitionTableDiskGuidTests
 
         // Metadata written by earlier versions has no disk GUID.
         Assert.IsNull(GeometryMetadata.FromJson(CreateBootIdentityMetadata(PartitionTableType.GPT).ToJson())!.PartitionTable!.DiskGuid);
+    }
+
+    [Test]
+    public async Task Test_DiskSourceEntry_GPT_RecordsDiskGuid_Async()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.GPT);
+        var diskGuid = Guid.Parse("a52f0bbb-f6f0-4c7a-b70c-d1e03a777312");
+        metadata.PartitionTable!.DiskGuid = diskGuid;
+
+        var backedUp = await BackUpGeometryAsync(metadata, PartitionTableSynthesizer.SynthesizeGPT(metadata));
+
+        Assert.AreEqual(PartitionTableType.GPT, backedUp.PartitionTable!.Type);
+        Assert.AreEqual(diskGuid, backedUp.PartitionTable.DiskGuid, "The backup should record the disk GUID of the source disk.");
+    }
+
+    /// <summary>
+    /// Writes a partition table to a raw image file and backs the image up with
+    /// <see cref="DiskSourceEntry"/>, as a full disk backup does.
+    /// </summary>
+    /// <param name="metadata">The geometry of the disk to write.</param>
+    /// <param name="table">The partition table to write at the start of the disk.</param>
+    /// <returns>The geometry metadata the backup emits as geometry.json.</returns>
+    private static async Task<GeometryMetadata> BackUpGeometryAsync(GeometryMetadata metadata, byte[] table)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"duplicati-bootid-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "disk.img");
+            using (var disk = new ImageFile(path, path, createNew: true, sparse: true, format: ImageFormat.Raw))
+            {
+                Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None), "The image should be created.");
+                disk.ApplyGeometry(metadata.Disk!.Size, metadata.Disk.SectorSize);
+                await disk.WriteBytesAsync(0, table, CancellationToken.None);
+                if (metadata.PartitionTable!.Type == PartitionTableType.GPT)
+                    await PartitionTableSynthesizer.WriteSecondaryGPTAsync(disk, metadata, table, CancellationToken.None);
+            }
+
+            using var image = new ImageFile(path, path, createNew: false, sparse: true, format: null);
+            Assert.IsNull(await image.InitializeAsync(false, CancellationToken.None), "The image should open.");
+            var provider = new SourceProvider($"diskimage://{path}", string.Empty, new Dictionary<string, string?>());
+
+            await foreach (var entry in new DiskSourceEntry(provider, image, string.Empty).Enumerate(CancellationToken.None))
+            {
+                if (entry is not GeometrySourceEntry geometry)
+                    continue;
+
+                using var stream = await geometry.OpenRead(CancellationToken.None);
+                using var reader = new StreamReader(stream);
+                return GeometryMetadata.FromJson(await reader.ReadToEndAsync())!;
+            }
+
+            NUnit.Framework.Assert.Fail("The backup should emit geometry.json.");
+            return null!;
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 }
