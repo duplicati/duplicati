@@ -53,14 +53,14 @@ namespace Duplicati.UnitTest
         /// last line of <c>Duplicati/Library/Main/Database/Local/Database schema/Schema.sql</c>
         /// and must be kept in sync if the schema is bumped.
         /// </summary>
-        private const int EXPECTED_LATEST_SCHEMA_VERSION = 23;
+        private const int EXPECTED_LATEST_SCHEMA_VERSION = 24;
 
         /// <summary>
         /// The most recent numbered upgrade script in the LocalDatabase schema
-        /// resources, e.g. <c>23. Add BlocklistHash hash index.sql</c>. This is the
+        /// resources, e.g. <c>24. Write raw file names.sql</c>. This is the
         /// last upgrade the upgrader should be able to discover and apply.
         /// </summary>
-        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 23;
+        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 24;
 
         /// <summary>
         /// Calling <c>UpgradeDatabase</c> on a fresh (empty) database should load the
@@ -93,11 +93,11 @@ namespace Duplicati.UnitTest
         /// must discover the numbered upgrade scripts embedded in the schema assembly and
         /// apply the missing ones in order until the database reaches the latest version.
         ///
-        /// This simulates a database left at version <c>EXPECTED_LATEST_SCHEMA_VERSION - 1</c>
-        /// by loading the current schema, removing the artifact introduced by the final
+        /// This simulates a database left at version <c>EXPECTED_LATEST_SCHEMA_VERSION - 2</c>
+        /// by loading the current schema, removing the artifact introduced by the index
         /// upgrade script (so that re-applying it is valid), and pinning the Version row
-        /// one below the latest. The upgrader should then locate and run that last upgrade
-        /// script and bump the recorded version to <c>EXPECTED_LATEST_SCHEMA_VERSION</c>.
+        /// two below the latest. The upgrader should then locate and run the last two upgrade
+        /// scripts and bump the recorded version to <c>EXPECTED_LATEST_SCHEMA_VERSION</c>.
         /// </summary>
         [Test]
         public async Task UpgradeDatabase_OnOldVersion_AppliesNumberedUpgradeScriptsAsync()
@@ -107,37 +107,36 @@ namespace Duplicati.UnitTest
             using (var db = await SQLiteLoader.LoadConnectionAsync(dbfile))
             using (var cmd = db.CreateCommand())
             {
-                // Load the current schema, then rewind it to look like the previous
-                // version: drop the index the most recent upgrade script introduces.
+                // Load the current schema, then rewind it to look like version 22.
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-                // The final upgrade script ("23. Add BlocklistHash hash index.sql") creates
-                // the "BlocklistHashHashIndex" index. Remove that index to simulate the
-                // pre-upgrade (version 22) state so the upgrader has an outstanding upgrade
-                // to apply.
+                // The upgrade script "23. Add BlocklistHash hash index.sql" creates the
+                // "BlocklistHashHashIndex" index, and version 24 changes only paths on Linux.
+                // Remove that index and go back to version 22 so the upgrader has both
+                // outstanding upgrades to apply.
                 cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
                 await cmd.ExecuteNonQueryAsync();
 
-                // Pin the recorded version one below the latest so the upgrader has work to do.
+                // Pin the recorded version two below the latest so the upgrader has work to do.
                 cmd.CommandText = @"UPDATE ""Version"" SET ""Version"" = @ver";
-                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
+                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 2);
                 await cmd.ExecuteNonQueryAsync();
                 await db.CloseAsync();
             }
 
             using (var db = await SQLiteLoader.LoadConnectionAsync(dbfile))
             {
-                // dbversion == (latest - 1) < versions.Count, so the final upgrade runs.
+                // dbversion == (latest - 2) < versions.Count, so the last two upgrades run.
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
                 var version = await ReadVersionAsync(db);
                 Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, version,
                     "Upgrader should apply the outstanding upgrade script and reach the latest version.");
 
-                // The index added by the final upgrade script must now exist again,
+                // The index added by the index upgrade script must now exist again,
                 // proving the upgrade script was actually executed and not just skipped.
                 Assert.IsTrue(await IndexExistsAsync(db, "BlocklistHashHashIndex"),
-                    "The BlocklistHashHashIndex index (added by the final upgrade script) should exist after the upgrade.");
+                    "The BlocklistHashHashIndex index (added by upgrade script 23) should exist after the upgrade.");
             }
         }
 
@@ -270,13 +269,13 @@ namespace Duplicati.UnitTest
 
             DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-            // Drop the index the most recent upgrade script introduces, so that
-            // re-applying that script is valid.
+            // Drop the index upgrade script 23 introduces, so that re-applying that
+            // script is valid, and go back to version 22. Version 24 changes only paths.
             cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
             await cmd.ExecuteNonQueryAsync();
 
             cmd.CommandText = @"UPDATE ""Version"" SET ""Version"" = @ver";
-            cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
+            cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 2);
             await cmd.ExecuteNonQueryAsync();
             await db.CloseAsync();
         }
@@ -390,7 +389,7 @@ namespace Duplicati.UnitTest
                     DROP INDEX ""BlocklistHashHashIndex"";
                     UPDATE ""Version"" SET ""Version"" = @ver;
                 ";
-                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
+                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 2);
                 await cmd.ExecuteNonQueryAsync();
             }
 
@@ -511,13 +510,13 @@ namespace Duplicati.UnitTest
             using (var db = await SQLiteLoader.LoadConnectionAsync(dbfile))
             using (var cmd = db.CreateCommand())
             {
-                // Two versions behind, where the last upgrade fails because the table of its index is missing
+                // Three versions behind, where upgrade 23 fails because the table of its index is missing
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
                 cmd.CommandText = @"
                     DROP TABLE ""SourceProviderState"";
                     DROP TABLE ""BlocklistHash"";
                     UPDATE ""Version"" SET ""Version"" = @ver;";
-                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 2);
+                cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 3);
                 await cmd.ExecuteNonQueryAsync();
                 await db.CloseAsync();
             }
@@ -531,7 +530,7 @@ namespace Duplicati.UnitTest
 
                 SqliteConnection.ClearAllPools();
                 using var check = await SQLiteLoader.LoadConnectionAsync(dbfile);
-                Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION - 2, await ReadVersionAsync(check));
+                Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION - 3, await ReadVersionAsync(check));
                 Assert.IsFalse(await TableExistsAsync(check, "SourceProviderState"), "The upgrade before the one that failed was kept");
             }
             finally

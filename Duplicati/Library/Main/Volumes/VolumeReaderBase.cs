@@ -114,20 +114,34 @@ namespace Duplicati.Library.Main.Volumes
             }
         }
 
+        /// <summary>
+        /// <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
+        /// </summary>
+        protected bool HasRawFileNames { get; private set; }
+
         private void ReadManifests(Options options)
         {
-            if (options.DontReadManifests) return;
-
             using (var s = m_compression.OpenRead(MANIFEST_FILENAME))
             {
                 if (s == null)
                 {
+                    if (options.DontReadManifests) return;
                     throw new InvalidManifestException("No manifest file found in volume");
                 }
 
                 using (var fs = new StreamReader(s, ENCODING))
                 {
-                    ManifestData.VerifyManifest(fs.ReadToEnd(), m_blocksize, options.BlockHashAlgorithm, options.FileHashAlgorithm);
+                    var manifest = fs.ReadToEnd();
+                    if (options.DontReadManifests)
+                    {
+                        // The form of the paths is still needed to read them right
+                        try { HasRawFileNames = ManifestData.HasRawFileNames(manifest); }
+                        catch (JsonException) { }
+                        return;
+                    }
+
+                    ManifestData.VerifyManifest(manifest, m_blocksize, options.BlockHashAlgorithm, options.FileHashAlgorithm);
+                    HasRawFileNames = ManifestData.HasRawFileNames(manifest);
                 }
             }
         }

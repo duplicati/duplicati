@@ -63,17 +63,23 @@ namespace Duplicati.Library.Common.IO
 
         public void DirectoryCreate(PathString path)
         {
-            Directory.CreateDirectory(NormalizePath(path.Path));
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.CreateDirectory(NormalizePath(path.Path));
+            else
+                Directory.CreateDirectory(NormalizePath(path.Path));
         }
 
         public void DirectoryDelete(PathString path, bool recursive)
         {
-            Directory.Delete(NormalizePath(path.Path), recursive);
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.DeleteDirectory(NormalizePath(path.Path), recursive);
+            else
+                Directory.Delete(NormalizePath(path.Path), recursive);
         }
 
         public bool DirectoryExists(PathString path)
         {
-            return Directory.Exists(NormalizePath(path.Path));
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.DirectoryExists(NormalizePath(path.Path)) : Directory.Exists(NormalizePath(path.Path));
         }
 
         public void DirectoryMove(PathString sourceDirName, PathString destDirName)
@@ -83,7 +89,10 @@ namespace Duplicati.Library.Common.IO
 
         public void FileDelete(PathString path)
         {
-            File.Delete(path.Path);
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.DeleteFile(path.Path);
+            else
+                File.Delete(path.Path);
         }
 
         public void FileCreateHardLink(PathString existingPath, PathString newPath)
@@ -91,7 +100,10 @@ namespace Duplicati.Library.Common.IO
 
         public void FileSetLastWriteTimeUtc(PathString path, DateTime time)
         {
-            File.SetLastWriteTimeUtc(path.Path, time);
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.SetLastWriteTimeUtc(path.Path, time);
+            else
+                File.SetLastWriteTimeUtc(path.Path, time);
         }
 
         public void FileSetCreationTimeUtc(PathString path, DateTime time)
@@ -99,31 +111,39 @@ namespace Duplicati.Library.Common.IO
             // Only macOS lets the creation time be set. Elsewhere .NET sets the last write time
             // instead, which would overwrite the one that is restored.
             if (OperatingSystem.IsMacOS())
-                File.SetCreationTimeUtc(path.Path, time);
+            {
+                if (RawPathIO.IsRaw(path.Path))
+                    RawPathIO.SetCreationTimeUtc(path.Path, time);
+                else
+                    File.SetCreationTimeUtc(path.Path, time);
+            }
         }
 
         public DateTime FileGetLastWriteTimeUtc(PathString path)
         {
-            return File.GetLastWriteTimeUtc(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.GetLastWriteTimeUtc(path.Path) : File.GetLastWriteTimeUtc(path.Path);
         }
 
         public DateTime FileGetCreationTimeUtc(PathString path)
         {
-            return File.GetCreationTimeUtc(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.GetCreationTimeUtc(path.Path) : File.GetCreationTimeUtc(path.Path);
         }
 
         public bool FileExists(PathString path)
         {
-            return File.Exists(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.FileExists(path.Path) : File.Exists(path.Path);
         }
 
         public FileStream FileOpenRead(PathString path)
         {
-            return File.OpenRead(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.OpenRead(path.Path) : File.OpenRead(path.Path);
         }
 
         public FileStream FileOpenReadWrite(PathString path)
         {
+            if (RawPathIO.IsRaw(path.Path))
+                return RawPathIO.OpenReadWrite(path.Path);
+
             return File.Exists(path.Path)
                 ? File.Open(path.Path, FileMode.Open, FileAccess.ReadWrite)
                 : File.Create(path.Path);
@@ -131,22 +151,25 @@ namespace Duplicati.Library.Common.IO
 
         public FileStream FileOpenWrite(PathString path)
         {
-            return File.OpenWrite(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.OpenWrite(path.Path) : File.OpenWrite(path.Path);
         }
 
         public FileStream FileCreate(PathString path)
         {
-            return File.Create(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.Create(path.Path) : File.Create(path.Path);
         }
 
         public FileAttributes GetFileAttributes(PathString path)
         {
-            return File.GetAttributes(NormalizePath(path.Path));
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.GetAttributes(NormalizePath(path.Path)) : File.GetAttributes(NormalizePath(path.Path));
         }
 
         public void SetFileAttributes(PathString path, FileAttributes attributes)
         {
-            File.SetAttributes(path.Path, attributes);
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.SetAttributes(path.Path, attributes);
+            else
+                File.SetAttributes(path.Path, attributes);
         }
 
         public void CreateSymlink(PathString symlinkfile, PathString target, bool asDir)
@@ -166,6 +189,11 @@ namespace Duplicati.Library.Common.IO
 
         public IEnumerable<string> EnumerateFileSystemEntries(PathString path)
         {
+            if (RawPathIO.IsRaw(path.Path))
+            {
+                var (folders, files) = RawPathIO.List(path.Path);
+                return folders.Concat(files);
+            }
             return Directory.EnumerateFileSystemEntries(path.Path);
         }
 
@@ -217,24 +245,35 @@ namespace Duplicati.Library.Common.IO
 
         public void DirectorySetLastWriteTimeUtc(PathString path, DateTime time)
         {
-            Directory.SetLastWriteTimeUtc(NormalizePath(path.Path), time);
+            if (RawPathIO.IsRaw(path.Path))
+                RawPathIO.SetLastWriteTimeUtc(NormalizePath(path.Path), time);
+            else
+                Directory.SetLastWriteTimeUtc(NormalizePath(path.Path), time);
         }
 
         public void DirectorySetCreationTimeUtc(PathString path, DateTime time)
         {
             // See FileSetCreationTimeUtc
             if (OperatingSystem.IsMacOS())
-                Directory.SetCreationTimeUtc(NormalizePath(path.Path), time);
+            {
+                if (RawPathIO.IsRaw(path.Path))
+                    RawPathIO.SetCreationTimeUtc(NormalizePath(path.Path), time);
+                else
+                    Directory.SetCreationTimeUtc(NormalizePath(path.Path), time);
+            }
         }
 
         public void FileMove(PathString source, PathString target)
         {
-            File.Move(source.Path, target.Path);
+            if (RawPathIO.IsRaw(source.Path) || RawPathIO.IsRaw(target.Path))
+                RawPathIO.Move(source.Path, target.Path);
+            else
+                File.Move(source.Path, target.Path);
         }
 
         public long FileLength(PathString path)
         {
-            return new FileInfo(path.Path).Length;
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.Length(path.Path) : new FileInfo(path.Path).Length;
         }
 
         public Dictionary<string, string> GetMetadata(PathString file, bool isSymlink, bool followSymlink)
@@ -361,12 +400,12 @@ namespace Duplicati.Library.Common.IO
 
         public string[] GetDirectories(PathString path)
         {
-            return Directory.GetDirectories(path.Path);
+            return RawPathIO.GetDirectories(path.Path);
         }
 
         public string[] GetFiles(PathString path)
         {
-            return Directory.GetFiles(path.Path);
+            return RawPathIO.GetFiles(path.Path);
         }
 
         public string[] GetFiles(PathString path, string searchPattern)
@@ -376,12 +415,12 @@ namespace Duplicati.Library.Common.IO
 
         public DateTime GetCreationTimeUtc(PathString path)
         {
-            return File.GetCreationTimeUtc(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.GetCreationTimeUtc(path.Path) : File.GetCreationTimeUtc(path.Path);
         }
 
         public DateTime GetLastWriteTimeUtc(PathString path)
         {
-            return File.GetLastWriteTimeUtc(path.Path);
+            return RawPathIO.IsRaw(path.Path) ? RawPathIO.GetLastWriteTimeUtc(path.Path) : File.GetLastWriteTimeUtc(path.Path);
         }
 
         public IEnumerable<string> EnumerateDirectories(PathString path)

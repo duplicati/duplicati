@@ -109,6 +109,38 @@ namespace Duplicati.Library.Snapshots
         /// </summary>
         /// <param name="localPath">The file or folder to examine</param>
         /// <returns>The symlink target</returns>
+        /// <inheritdoc/>
+        protected override IEnumerable<string> ListFolders(string localFolderPath)
+            => RawPathIO.GetDirectories(localFolderPath);
+
+        /// <inheritdoc/>
+        protected override IEnumerable<string> ListFiles(string localFolderPath)
+            => RawPathIO.GetFiles(localFolderPath);
+
+        /// <inheritdoc/>
+        public override DateTime GetLastWriteTimeUtc(string localPath)
+            => RawPathIO.IsRaw(localPath) ? RawPathIO.GetLastWriteTimeUtc(localPath) : base.GetLastWriteTimeUtc(localPath);
+
+        /// <inheritdoc/>
+        public override DateTime GetCreationTimeUtc(string localPath)
+            => RawPathIO.IsRaw(localPath) ? RawPathIO.GetCreationTimeUtc(localPath) : base.GetCreationTimeUtc(localPath);
+
+        /// <inheritdoc/>
+        public override long GetFileSize(string localPath)
+            => RawPathIO.IsRaw(localPath) ? RawPathIO.Length(localPath) : base.GetFileSize(localPath);
+
+        /// <inheritdoc/>
+        public override FileAttributes GetAttributes(string localPath)
+            => RawPathIO.IsRaw(localPath) ? RawPathIO.GetAttributes(ConvertToSnapshotPath(localPath)) : base.GetAttributes(localPath);
+
+        /// <inheritdoc/>
+        public override bool FileExists(string localFilePath)
+            => RawPathIO.IsRaw(localFilePath) ? RawPathIO.FileExists(ConvertToSnapshotPath(localFilePath)) : base.FileExists(localFilePath);
+
+        /// <inheritdoc/>
+        public override bool DirectoryExists(string localFolderPath)
+            => RawPathIO.IsRaw(localFolderPath) ? RawPathIO.DirectoryExists(ConvertToSnapshotPath(localFolderPath)) : base.DirectoryExists(localFolderPath);
+
         public override string GetSymlinkTarget(string localPath)
         {
             return SystemIO.IO_OS.GetSymlinkTarget(new PathString(localPath));
@@ -181,6 +213,10 @@ namespace Duplicati.Library.Snapshots
         /// <returns></returns>
         public override Stream OpenRead(string localPath)
         {
+            // A name that is not valid UTF-8 is opened with its bytes. That takes no advisory lock.
+            if (RawPathIO.IsRaw(localPath))
+                return RawPathIO.OpenRead(localPath);
+
             if (m_ignoreAdvisoryLocks)
             {
                 var filePtr = PInvoke.fopen(localPath, "r");

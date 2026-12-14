@@ -366,7 +366,7 @@ namespace Duplicati.Library.Snapshots
         {
             var snap = FindSnapshotByLocalPath(localFolderPath);
 
-            var tmp = System.IO.Directory.GetDirectories(snap.ConvertToSnapshotPath(localFolderPath));
+            var tmp = RawPathIO.GetDirectories(snap.ConvertToSnapshotPath(localFolderPath));
             for (var i = 0; i < tmp.Length; i++)
                 tmp[i] = snap.ConvertToLocalPath(tmp[i]);
 
@@ -384,7 +384,7 @@ namespace Duplicati.Library.Snapshots
         {
             var snap = FindSnapshotByLocalPath(localFolderPath);
 
-            var tmp = System.IO.Directory.GetFiles(snap.ConvertToSnapshotPath(localFolderPath));
+            var tmp = RawPathIO.GetFiles(snap.ConvertToSnapshotPath(localFolderPath));
             for (var i = 0; i < tmp.Length; i++)
                 tmp[i] = snap.ConvertToLocalPath(tmp[i]);
             return tmp;
@@ -447,7 +447,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The last write time of the file</returns>
         public override DateTime GetLastWriteTimeUtc(string localPath)
         {
-            return System.IO.File.GetLastWriteTimeUtc(ConvertToSnapshotPath(localPath));
+            return SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -457,7 +457,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The last write time of the file</returns>
         public override DateTime GetCreationTimeUtc(string localPath)
         {
-            return System.IO.File.GetLastWriteTimeUtc(ConvertToSnapshotPath(localPath));
+            return SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -467,7 +467,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>An open filestream that can be read</returns>
         public override System.IO.Stream OpenRead(string localPath)
         {
-            return System.IO.File.OpenRead(ConvertToSnapshotPath(localPath));
+            return SystemIO.IO_OS.FileOpenRead(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -477,7 +477,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The length of the file</returns>
         public override long GetFileSize(string localPath)
         {
-            return new System.IO.FileInfo(ConvertToSnapshotPath(localPath)).Length;
+            return SystemIO.IO_OS.FileLength(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -487,7 +487,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         public override System.IO.FileAttributes GetAttributes(string localPath)
         {
-            return System.IO.File.GetAttributes(ConvertToSnapshotPath(localPath));
+            return SystemIO.IO_OS.GetFileAttributes(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -534,7 +534,7 @@ namespace Duplicati.Library.Snapshots
             }
             catch
             {
-                if (!System.IO.File.Exists(SystemIOLinux.NormalizePath(localPath)))
+                if (!SystemIO.IO_OS.FileExists(new PathString(SystemIOLinux.NormalizePath(localPath))))
                     return false;
 
                 throw;
@@ -557,6 +557,14 @@ namespace Duplicati.Library.Snapshots
         }
 
         /// <inheritdoc />
+        /// <inheritdoc/>
+        public override bool FileExists(string localFilePath)
+            => SystemIO.IO_OS.FileExists(new PathString(ConvertToSnapshotPath(localFilePath)));
+
+        /// <inheritdoc/>
+        public override bool DirectoryExists(string localFolderPath)
+            => SystemIO.IO_OS.DirectoryExists(new PathString(ConvertToSnapshotPath(localFolderPath)));
+
         public override string ConvertToLocalPath(string snapshotPath)
         {
             return FindSnapshotBySnapshotPath(snapshotPath).ConvertToLocalPath(snapshotPath);

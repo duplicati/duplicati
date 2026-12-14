@@ -67,6 +67,11 @@ namespace Duplicati.Library.Main.Volumes
             public const string ENCODING = "utf8";
             public const long VERSION = 2;
 
+            /// <summary>
+            /// The value of <see cref="PathEncoding"/> for names written as in <see cref="Library.Common.IO.RawFileName"/>
+            /// </summary>
+            public const long RAW_PATH_ENCODING = 1;
+
             public long Version;
             public string Created;
             public string Encoding;
@@ -74,6 +79,16 @@ namespace Duplicati.Library.Main.Volumes
             public string BlockHash;
             public string FileHash;
             public string AppVersion;
+
+            /// <summary>
+            /// The form of the paths in the volume. <see cref="RAW_PATH_ENCODING"/> when a byte of a
+            /// name that is not valid UTF-8 is written as in <see cref="Library.Common.IO.RawFileName"/>,
+            /// which a backup does on Linux and macOS. Absent in volumes from other systems and older versions,
+            /// where a character in the range of those bytes is a real character of the name.
+            /// Older versions ignore the field, so they can still read the volume.
+            /// </summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public long? PathEncoding;
 
             public static string GetManifestInstance(long blocksize, string blockhash, string filehash)
             {
@@ -85,9 +100,18 @@ namespace Duplicati.Library.Main.Volumes
                     Created = Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow),
                     BlockHash = blockhash,
                     FileHash = filehash,
-                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()
+                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(),
+                    PathEncoding = Library.Common.IO.RawFileName.IsInUse ? RAW_PATH_ENCODING : null
                 });
             }
+
+            /// <summary>
+            /// Returns <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
+            /// </summary>
+            /// <param name="manifest">The manifest</param>
+            /// <returns><c>true</c> if the paths are in that form</returns>
+            public static bool HasRawFileNames(string manifest)
+                => JsonConvert.DeserializeObject<ManifestData>(manifest)?.PathEncoding == RAW_PATH_ENCODING;
 
             public static void VerifyManifest(string manifest, long blocksize, string blockhash, string filehash)
             {

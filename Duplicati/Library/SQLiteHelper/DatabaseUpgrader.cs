@@ -556,7 +556,7 @@ namespace Duplicati.Library.SQLiteHelper
                         {
                             // The versions in the registry are 1-based, the loop index is zero based.
                             var dbCodeUpgrade = DbUpgradesRegistry.CodeChanges.TryGetValue(i + 1, out var hook) ? hook : null;
-                            dbCodeUpgrade?.BeforeSql(connection);
+                            dbCodeUpgrade?.BeforeSql(connection, transaction);
 
                             //TODO: Find a better way to split SQL statements, as there may be embedded semicolons
                             //in the SQL, like "UPDATE x WHERE y = ';';"
@@ -573,7 +573,7 @@ namespace Duplicati.Library.SQLiteHelper
                                 report?.Invoke((i - dbversion + (j + 1f) / statements.Count) / steps);
                             }
 
-                            dbCodeUpgrade?.AfterSql(connection);
+                            dbCodeUpgrade?.AfterSql(connection, transaction);
 
                             // after upgrade, db_version should have changed to i + 1. If logic changes, just requery.
                             preparserVars["db_version"] = i + 1;
