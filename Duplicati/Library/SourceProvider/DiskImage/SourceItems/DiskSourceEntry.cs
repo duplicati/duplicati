@@ -103,11 +103,25 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 MbrSize = table.TableType == PartitionTableType.MBR ? 512 : 0
             };
 
+            // Start offsets of the MBR partitions marked active (bootable)
+            IReadOnlySet<long>? activeMbrStartOffsets = null;
+
             // Get the actual partition table data size
             try
             {
                 using var tableData = await table.GetPartitionTableDataAsync(cancellationToken);
                 geometryMetadata.PartitionTable.Size = tableData.Length;
+
+                // Keep the boot code, disk signature and active partition, so a
+                // whole-disk restore writes them back (see PartitionTableSynthesizer).
+                if (table.TableType == PartitionTableType.MBR && tableData.Length >= PartitionTableSynthesizer.MbrSectorSize)
+                {
+                    var mbr = new byte[PartitionTableSynthesizer.MbrSectorSize];
+                    tableData.Position = 0;
+                    await tableData.ReadExactlyAsync(mbr, cancellationToken).ConfigureAwait(false);
+                    geometryMetadata.PartitionTable.BootCode = mbr[..PartitionTableSynthesizer.MbrBootCodeSize];
+                    activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
+                }
             }
             catch
             {
@@ -136,7 +150,8 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                     Name = partition.Name,
                     FilesystemType = partition.FilesystemType,
                     VolumeGuid = partition.VolumeGuid,
-                    TableType = partition.PartitionTable.TableType
+                    TableType = partition.PartitionTable.TableType,
+                    Bootable = activeMbrStartOffsets?.Contains(partition.StartOffset)
                 });
 
                 // Create partition source entry which will add filesystem geometry
