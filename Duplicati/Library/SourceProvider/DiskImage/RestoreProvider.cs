@@ -108,6 +108,11 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
     private readonly bool _imageSparse;
 
     /// <summary>
+    /// Whether all-zero writes to regions of a target disk that already read as zero are skipped (disk targets only).
+    /// </summary>
+    private readonly bool _skipZeroBlocks;
+
+    /// <summary>
     /// The format requested for the image file, or <c>null</c> to choose it from
     /// the file extension (new images) or the file content (existing images).
     /// </summary>
@@ -298,6 +303,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
         _autoUnmount = Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_RESTORE_AUTO_UNMOUNT_OPTION);
         _hasSetOverwriteOption = Utility.Utility.ParseBoolOption(options, "overwrite");
         _imageSparse = !Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_RESTORE_IMAGE_PREALLOCATE_OPTION);
+        _skipZeroBlocks = Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION);
         _imageFormat = targetKind == RestoreTargetKind.ImageFile ? ParseImageFormat(options) : null;
         _dryRun = Utility.Utility.ParseBoolOption(options, "dry-run") || Utility.Utility.ParseBoolOption(options, "dryrun");
         _restoreLegacy = Utility.Utility.ParseBoolOption(options, "restore-legacy");
@@ -354,6 +360,9 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                 _targetDisk = new Linux(_devicePath);
             else
                 throw new PlatformNotSupportedException(Strings.PlatformNotSupported);
+
+            if (_skipZeroBlocks)
+                _targetDisk = new ZeroSkippingRawDisk(_targetDisk);
 
             if (_autoUnmount)
                 if (!await _targetDisk.AutoUnmountAsync(cancel).ConfigureAwait(false))
@@ -1809,6 +1818,9 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                 Log.WriteWarningMessage(LOGTAG, "ImageFileDiscardFailed", ex, $"Failed to remove the empty image file for '{_devicePath}'.");
             }
         }
+
+        if (_targetDisk is ZeroSkippingRawDisk zeroSkipping && zeroSkipping.SkippedBytes > 0)
+            Log.WriteInformationMessage(LOGTAG, "ZeroBlocksSkipped", $"Skipped writing {zeroSkipping.SkippedBytes} bytes of zero blocks that were already zero on {_devicePath}.");
 
         _targetDisk?.Dispose();
 
