@@ -38,6 +38,7 @@ namespace Duplicati.UnitTest;
 /// On Linux a file or folder name is a byte string. When it is not valid UTF-8 the runtime
 /// lists it with U+FFFD in place of the bad bytes, and that path does not exist, so the
 /// entry was left out of the backup without a warning while the backup reported success.
+/// The warning is only given for entries that the filters would include.
 /// </summary>
 public class UndecodableNameTests : BasicSetupHelper
 {
@@ -79,6 +80,16 @@ public class UndecodableNameTests : BasicSetupHelper
     private static byte[] RawPath(string folder, byte[] name)
         => Encoding.UTF8.GetBytes(folder.TrimEnd('/') + "/").Concat(name).Append((byte)0).ToArray();
 
+    /// <summary>Creates the file and folder with Latin-1 names, and a normal file</summary>
+    private void CreateUndecodableEntries()
+    {
+        var fd = creat(RawPath(this.DATAFOLDER, FileName), Convert.ToUInt32("644", 8));
+        Assert.That(fd, Is.GreaterThanOrEqualTo(0), "creat failed: " + Marshal.GetLastPInvokeError());
+        close(fd);
+        Assert.That(mkdir(RawPath(this.DATAFOLDER, FolderName), Convert.ToUInt32("755", 8)), Is.EqualTo(0), "mkdir failed: " + Marshal.GetLastPInvokeError());
+        File.WriteAllText(Path.Combine(this.DATAFOLDER, "plain.txt"), "plain");
+    }
+
     [Test]
     [Category("Targeted")]
     public async Task EntriesWithUndecodableNamesAreReportedAsWarnings()
@@ -86,11 +97,7 @@ public class UndecodableNameTests : BasicSetupHelper
         if (!OperatingSystem.IsLinux())
             Assert.Ignore("Only Linux allows names that are not valid UTF-8");
 
-        var fd = creat(RawPath(this.DATAFOLDER, FileName), Convert.ToUInt32("644", 8));
-        Assert.That(fd, Is.GreaterThanOrEqualTo(0), "creat failed: " + Marshal.GetLastPInvokeError());
-        close(fd);
-        Assert.That(mkdir(RawPath(this.DATAFOLDER, FolderName), Convert.ToUInt32("755", 8)), Is.EqualTo(0), "mkdir failed: " + Marshal.GetLastPInvokeError());
-        File.WriteAllText(Path.Combine(this.DATAFOLDER, "plain.txt"), "plain");
+        CreateUndecodableEntries();
 
         IBackupResults results;
         using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
@@ -100,6 +107,26 @@ public class UndecodableNameTests : BasicSetupHelper
         Assert.That(warnings, Has.Count.EqualTo(2), "Warnings: " + string.Join(Environment.NewLine, results.Warnings));
         Assert.That(warnings, Has.Some.Contains("M\uFFFDller.txt"));
         Assert.That(warnings, Has.Some.Contains("Fotos Sch\uFFFDneberg"));
+        Assert.That(results.AddedFiles, Is.EqualTo(1), "The plain file should still be backed up");
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task EntriesWithUndecodableNamesThatAreExcludedDoNotWarn()
+    {
+        if (!OperatingSystem.IsLinux())
+            Assert.Ignore("Only Linux allows names that are not valid UTF-8");
+
+        CreateUndecodableEntries();
+
+        // The patterns match the listed names, which have U+FFFD in place of the bad bytes
+        var exclude = new Library.Utility.FilterExpression(["*ller.txt", "*/Fotos Sch*/"], false);
+
+        IBackupResults results;
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            results = await c.BackupAsync([this.DATAFOLDER], exclude);
+
+        Assert.That(results.Warnings.Where(w => w.Contains("UndecodableName")), Is.Empty, "Warnings: " + string.Join(Environment.NewLine, results.Warnings));
         Assert.That(results.AddedFiles, Is.EqualTo(1), "The plain file should still be backed up");
     }
 }
