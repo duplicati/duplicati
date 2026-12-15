@@ -52,7 +52,7 @@ namespace Duplicati.License
         {
             var res = new List<LicenseEntry>();
 
-            var folders = SystemIO.IO_OS.GetDirectories(basefolder);
+            var folders = SystemIO.IO_OS.GetDirectories(new PathString(basefolder));
             Array.Sort(folders);
 
             foreach (string folder in folders)

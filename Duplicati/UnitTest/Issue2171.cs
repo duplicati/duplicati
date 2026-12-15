@@ -32,6 +32,7 @@ using Duplicati.Library.Main;
 using Duplicati.Library.Snapshots;
 using Microsoft.Win32.SafeHandles;
 using NUnit.Framework;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest;
 
@@ -97,7 +98,7 @@ public class Issue2171 : BasicSetupHelper
         CreateSource();
 
         var link = Path.Combine(DATAFOLDER, "absolute");
-        Assert.That(systemIO.GetSymlinkTarget(link), Is.EqualTo("/usr/bin/python3"));
+        Assert.That(systemIO.GetSymlinkTarget(new PathString(link)), Is.EqualTo("/usr/bin/python3"));
         Assert.That(systemIO.IsSymlink(link), Is.True);
         Assert.That(systemIO.IsSymlink(Path.Combine(DATAFOLDER, "real.txt")), Is.False);
     }
@@ -154,7 +155,7 @@ public class Issue2171 : BasicSetupHelper
             Assert.That(restoreResults.Warnings, Is.Empty);
         }
 
-        Assert.That(systemIO.GetSymlinkTarget(Path.Combine(RESTOREFOLDER, "absolute")), Is.EqualTo("/usr/bin/python3"));
-        Assert.That(systemIO.GetSymlinkTarget(Path.Combine(RESTOREFOLDER, "dangling")), Is.EqualTo("nonexistent"));
+        Assert.That(systemIO.GetSymlinkTarget(new PathString(Path.Combine(RESTOREFOLDER, "absolute"))), Is.EqualTo("/usr/bin/python3"));
+        Assert.That(systemIO.GetSymlinkTarget(new PathString(Path.Combine(RESTOREFOLDER, "dangling"))), Is.EqualTo("nonexistent"));
     }
 }

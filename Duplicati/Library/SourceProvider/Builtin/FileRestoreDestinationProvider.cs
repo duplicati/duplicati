@@ -66,8 +66,8 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
-        var currentAttr = SystemIO.IO_OS.GetFileAttributes(path);
-        SystemIO.IO_OS.SetFileAttributes(path, currentAttr & ~FileAttributes.ReadOnly);
+        var currentAttr = SystemIO.IO_OS.GetFileAttributes(new PathString(path));
+        SystemIO.IO_OS.SetFileAttributes(new PathString(path), currentAttr & ~FileAttributes.ReadOnly);
     }
 
     /// <inheritdoc />
@@ -75,10 +75,10 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Folder, cancel).ConfigureAwait(false);
-        if (SystemIO.IO_OS.DirectoryExists(path))
+        if (SystemIO.IO_OS.DirectoryExists(new PathString(path)))
             return false;
 
-        SystemIO.IO_OS.DirectoryCreate(path);
+        SystemIO.IO_OS.DirectoryCreate(new PathString(path));
         return true;
     }
 
@@ -87,7 +87,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
-        SystemIO.IO_OS.FileDelete(path);
+        SystemIO.IO_OS.FileDelete(new PathString(path));
     }
 
     /// <inheritdoc />
@@ -98,7 +98,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         // A move takes the place of a link, it does not write through it
         await VerifyNoLinkInPlaceOfEntry(sourcePath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         await VerifyNoLinkInPlaceOfEntry(targetPath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
-        SystemIO.IO_OS.FileMove(sourcePath, targetPath);
+        SystemIO.IO_OS.FileMove(new PathString(sourcePath), new PathString(targetPath));
     }
 
     /// <inheritdoc />
@@ -106,7 +106,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
-        SystemIO.IO_OS.DirectoryDelete(path, true);
+        SystemIO.IO_OS.DirectoryDelete(new PathString(path), true);
     }
 
     /// <inheritdoc />
@@ -118,21 +118,21 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     public Task<bool> FileExists(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        return Task.FromResult(SystemIO.IO_OS.FileExists(path));
+        return Task.FromResult(SystemIO.IO_OS.FileExists(new PathString(path)));
     }
 
     /// <inheritdoc />
     public Task<long> GetFileLength(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        return Task.FromResult(SystemIO.IO_OS.FileLength(path));
+        return Task.FromResult(SystemIO.IO_OS.FileLength(new PathString(path)));
     }
 
     /// <inheritdoc />
     public Task<bool> HasReadOnlyAttribute(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        var currentAttr = SystemIO.IO_OS.GetFileAttributes(path);
+        var currentAttr = SystemIO.IO_OS.GetFileAttributes(new PathString(path));
         return Task.FromResult(currentAttr.HasFlag(FileAttributes.ReadOnly));
     }
 
@@ -146,13 +146,13 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
 
     /// <inheritdoc />
     public Task Test(CancellationToken cancellationToken)
-        => SystemIO.IO_OS.DirectoryExists(mountedPath) ? Task.CompletedTask : throw new Exception($"The path {mountedPath} does not exist");
+        => SystemIO.IO_OS.DirectoryExists(new PathString(mountedPath)) ? Task.CompletedTask : throw new Exception($"The path {mountedPath} does not exist");
 
     /// <inheritdoc />
     public Task<Stream> OpenRead(string path, CancellationToken cancel)
     {
         VerifyPath(path);
-        return Task.FromResult<Stream>(SystemIO.IO_OS.FileOpenRead(path));
+        return Task.FromResult<Stream>(SystemIO.IO_OS.FileOpenRead(new PathString(path)));
     }
 
     /// <inheritdoc />
@@ -160,7 +160,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
-        return SystemIO.IO_OS.FileOpenReadWrite(path);
+        return SystemIO.IO_OS.FileOpenReadWrite(new PathString(path));
     }
 
     /// <inheritdoc />
@@ -168,7 +168,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
-        return SystemIO.IO_OS.FileOpenWrite(path);
+        return SystemIO.IO_OS.FileOpenWrite(new PathString(path));
     }
 
     /// <summary>
@@ -210,7 +210,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             FileAttributes attributes;
             try
             {
-                attributes = SystemIO.IO_OS.GetFileAttributes(part);
+                attributes = SystemIO.IO_OS.GetFileAttributes(new PathString(part));
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -313,8 +313,8 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             // that is there already is replaced. Anything else is data: a file is replaced
             // only with --overwrite and otherwise kept, and a folder only when it is empty,
             // as a restore does not remove files that are not in the backup.
-            var isFile = SystemIO.IO_OS.FileExists(targetpath);
-            var isFolder = !isFile && SystemIO.IO_OS.DirectoryExists(targetpath);
+            var isFile = SystemIO.IO_OS.FileExists(new PathString(targetpath));
+            var isFolder = !isFile && SystemIO.IO_OS.DirectoryExists(new PathString(targetpath));
             var isLink = (isFile || isFolder) && SystemIO.IO_OS.IsSymlink(targetpath);
 
             // A junction is made as a junction, not as a symbolic link. Elsewhere there are
@@ -328,7 +328,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             // Making it again would leave its path missing for a moment, and anything that is
             // restored below it at that moment, such as the files of a source that is itself
             // a link, would fail.
-            if (isLink && isRightKind && string.Equals(SystemIO.IO_OS.GetSymlinkTarget(targetpath), k, StringComparison.Ordinal))
+            if (isLink && isRightKind && string.Equals(SystemIO.IO_OS.GetSymlinkTarget(new PathString(targetpath)), k, StringComparison.Ordinal))
             {
                 Logging.Log.WriteVerboseMessage(LOGTAG, "SymlinkAlreadyInPlace", "The symbolic link {0} -> {1} is already in place", path, k);
             }
@@ -336,7 +336,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             {
                 if (isFile || isFolder)
                 {
-                    if (!isLink && isFolder && SystemIO.IO_OS.EnumerateFileSystemEntries(targetpath).Any())
+                    if (!isLink && isFolder && SystemIO.IO_OS.EnumerateFileSystemEntries(new PathString(targetpath)).Any())
                     {
                         // When this restore put entries below the link, the folder holds what was
                         // restored, as when the link's target is not on this machine. That is the
@@ -360,25 +360,25 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
                         // not put the link in its place
                         if (!isLink && OperatingSystem.IsWindows())
                         {
-                            var attributes = SystemIO.IO_OS.GetFileAttributes(targetpath);
+                            var attributes = SystemIO.IO_OS.GetFileAttributes(new PathString(targetpath));
                             if (attributes.HasFlag(FileAttributes.ReadOnly))
-                                SystemIO.IO_OS.SetFileAttributes(targetpath, attributes & ~FileAttributes.ReadOnly);
+                                SystemIO.IO_OS.SetFileAttributes(new PathString(targetpath), attributes & ~FileAttributes.ReadOnly);
                         }
-                        SystemIO.IO_OS.FileDelete(targetpath);
+                        SystemIO.IO_OS.FileDelete(new PathString(targetpath));
                     }
                     else
-                        SystemIO.IO_OS.DirectoryDelete(targetpath, true);
+                        SystemIO.IO_OS.DirectoryDelete(new PathString(targetpath), true);
                 }
                 if (makeJunction && OperatingSystem.IsWindows())
                     new SystemIOWindows().CreateJunction(targetpath, k);
                 else
-                    SystemIO.IO_OS.CreateSymlink(targetpath, k, isDirTarget);
+                    SystemIO.IO_OS.CreateSymlink(new PathString(targetpath), new PathString(k), isDirTarget);
                 wrote_something = true;
             }
         }
         // If the target is a folder, make sure we create it first
-        else if (isDirTarget && !SystemIO.IO_OS.DirectoryExists(targetpath))
-            SystemIO.IO_OS.DirectoryCreate(targetpath);
+        else if (isDirTarget && !SystemIO.IO_OS.DirectoryExists(new PathString(targetpath)))
+            SystemIO.IO_OS.DirectoryCreate(new PathString(targetpath));
 
         // Do not apply metadata to symlinks unless --restore-symlink-metadata is set. What is applied is set on
         // the link itself; outside Windows the permissions and the file attributes of a link are skipped,
@@ -392,7 +392,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
                     .Where(x => x.Value != null && (x.Key == "unix:uid-gid-perm" || x.Key == "unix:owner-name" || x.Key == "unix:group-name"))
                     .ToDictionary(x => x.Key, x => x.Value!);
                 if (owner.Count > 0)
-                    SystemIO.IO_OS.SetMetadata(path, owner, restorePermissions);
+                    SystemIO.IO_OS.SetMetadata(new PathString(path), owner, restorePermissions);
             }
 
             Logging.Log.WriteVerboseMessage(LOGTAG, "no-symlink-metadata-restored", "Not applying metadata to symlink: {0}", targetpath);
@@ -405,10 +405,10 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         {
             try
             {
-                var currentAttr = SystemIO.IO_OS.GetFileAttributes(targetpath);
+                var currentAttr = SystemIO.IO_OS.GetFileAttributes(new PathString(targetpath));
                 if (currentAttr.HasFlag(FileAttributes.ReadOnly))
                 {
-                    SystemIO.IO_OS.SetFileAttributes(targetpath, currentAttr & ~FileAttributes.ReadOnly);
+                    SystemIO.IO_OS.SetFileAttributes(new PathString(targetpath), currentAttr & ~FileAttributes.ReadOnly);
                     clearedReadOnly = true;
                 }
             }
@@ -428,7 +428,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         {
             if (permissionsApplied)
                 return;
-            SystemIO.IO_OS.SetMetadata(path, metadata, restorePermissions);
+            SystemIO.IO_OS.SetMetadata(new PathString(path), metadata, restorePermissions);
             permissionsApplied = true;
         }
 
@@ -451,18 +451,18 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         {
             var time = new DateTime(t, DateTimeKind.Utc);
             if (isDirTarget)
-                SetTimestampWithRetry(() => SystemIO.IO_OS.DirectorySetLastWriteTimeUtc(targetpath, time));
+                SetTimestampWithRetry(() => SystemIO.IO_OS.DirectorySetLastWriteTimeUtc(new PathString(targetpath), time));
             else
-                SetTimestampWithRetry(() => SystemIO.IO_OS.FileSetLastWriteTimeUtc(targetpath, time));
+                SetTimestampWithRetry(() => SystemIO.IO_OS.FileSetLastWriteTimeUtc(new PathString(targetpath), time));
         }
 
         if (metadata.TryGetValue("CoreCreatetime", out k) && long.TryParse(k, out t))
         {
             var time = new DateTime(t, DateTimeKind.Utc);
             if (isDirTarget)
-                SetTimestampWithRetry(() => SystemIO.IO_OS.DirectorySetCreationTimeUtc(targetpath, time));
+                SetTimestampWithRetry(() => SystemIO.IO_OS.DirectorySetCreationTimeUtc(new PathString(targetpath), time));
             else
-                SetTimestampWithRetry(() => SystemIO.IO_OS.FileSetCreationTimeUtc(targetpath, time));
+                SetTimestampWithRetry(() => SystemIO.IO_OS.FileSetCreationTimeUtc(new PathString(targetpath), time));
         }
 
         // Outside Windows the read-only attribute is set with chmod, which follows a symbolic link,
@@ -471,12 +471,12 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             && (OperatingSystem.IsWindows() || !SystemIO.IO_OS.IsSymlink(targetpath)))
         {
             // Apply the stored attributes, which also restores the read-only attribute if it was set.
-            SystemIO.IO_OS.SetFileAttributes(targetpath, fa);
+            SystemIO.IO_OS.SetFileAttributes(new PathString(targetpath), fa);
         }
         else if (clearedReadOnly)
         {
             // No attributes were stored, but we cleared read-only above, so restore it.
-            SystemIO.IO_OS.SetFileAttributes(targetpath, SystemIO.IO_OS.GetFileAttributes(targetpath) | FileAttributes.ReadOnly);
+            SystemIO.IO_OS.SetFileAttributes(new PathString(targetpath), SystemIO.IO_OS.GetFileAttributes(new PathString(targetpath)) | FileAttributes.ReadOnly);
         }
 
         // Apply permissions last (if not already applied by the timestamp fallback above) so the

@@ -57,7 +57,7 @@ internal static class RootIdentity
             if (OperatingSystem.IsWindows())
                 return Windows.Get(folder);
             if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-                return PosixFile.GetInodeTargetID(folder);
+                return PosixFile.GetInodeTargetID(new PathString(folder));
             return null;
         }
         catch

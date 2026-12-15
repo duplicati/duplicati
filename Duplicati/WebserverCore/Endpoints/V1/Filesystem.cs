@@ -25,6 +25,7 @@ using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using PathString = Duplicati.Library.Common.IO.PathString;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -309,7 +310,7 @@ public class Filesystem : IEndpointV1
         List<string> entries;
         try
         {
-            entries = SystemIO.IO_OS.EnumerateFileSystemEntries(entrypath).ToList();
+            entries = SystemIO.IO_OS.EnumerateFileSystemEntries(new PathString(entrypath)).ToList();
         }
         catch (UnauthorizedAccessException)
         {
@@ -321,14 +322,14 @@ public class Filesystem : IEndpointV1
 
         foreach (var s in entries
             // Group directories first
-            .OrderByDescending(f => SystemIO.IO_OS.GetFileAttributes(f) & FileAttributes.Directory)
+            .OrderByDescending(f => SystemIO.IO_OS.GetFileAttributes(new PathString(f)) & FileAttributes.Directory)
             // Sort both groups (directories and files) alphabetically
             .ThenBy(f => f))
         {
             Dto.TreeNodeDto? tn = null;
             try
             {
-                var attr = SystemIO.IO_OS.GetFileAttributes(s);
+                var attr = SystemIO.IO_OS.GetFileAttributes(new PathString(s));
                 var isSymlink = SystemIO.IO_OS.IsSymlink(s, attr);
                 var isFolder = attr.HasFlag(FileAttributes.Directory);
                 var isFile = !isFolder;
@@ -370,7 +371,7 @@ public class Filesystem : IEndpointV1
                     // resolvedpath is the path of the entry when it is listed below a special folder
                     // such as %HOME%, and is not needed otherwise, so the link target has its own field
                     resolvedpath = null,
-                    symlinkTarget = isSymlink ? SystemIO.IO_OS.GetSymlinkTarget(s) : null
+                    symlinkTarget = isSymlink ? SystemIO.IO_OS.GetSymlinkTarget(new PathString(s)) : null
                 };
             }
             catch
