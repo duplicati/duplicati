@@ -25,7 +25,7 @@ using Duplicati.Library.AutoUpdater;
 namespace Duplicati.WebserverCore.Abstractions;
 
 /// <summary>
-/// Drives the automatic installation of a detected update
+/// Drives the automatic installation of a detected update, and restarts of the server through the same helper
 /// </summary>
 public interface IUpdateInstallService
 {
@@ -40,7 +40,12 @@ public interface IUpdateInstallService
     UpdateInstallSupport Support { get; }
 
     /// <summary>
-    /// True while an install is in progress
+    /// Whether the server can be restarted on this installation
+    /// </summary>
+    UpdateInstallSupport RestartSupport { get; }
+
+    /// <summary>
+    /// True while an install or a restart is in progress
     /// </summary>
     bool InProgress { get; }
 
@@ -51,12 +56,18 @@ public interface IUpdateInstallService
     void BeginInstall();
 
     /// <summary>
-    /// Cancels an install that has not yet handed control to the helper
+    /// Starts restarting the server: the helper waits for this process to exit and starts it again.
+    /// Throws a conflict exception if a task is running or waiting, or an install or restart is already in progress.
+    /// </summary>
+    void BeginRestart();
+
+    /// <summary>
+    /// Cancels an install or restart that has not yet handed control to the helper
     /// </summary>
     void CancelInstall();
 
     /// <summary>
-    /// Completes an install started by a previous instance, if one is pending; runs in the background
+    /// Completes an install or restart started by a previous instance, if one is pending; runs in the background
     /// </summary>
     void CompletePendingInstall();
 

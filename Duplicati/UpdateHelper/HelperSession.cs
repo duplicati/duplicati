@@ -109,15 +109,28 @@ internal sealed class HelperSession(HelperLog log)
         if (!string.IsNullOrWhiteSpace(job.LogFile))
             log.Redirect(job.LogFile);
 
-        log.Write($"Job: install {job.TargetVersion} over {job.CurrentVersion} ({job.PackageTypeId}) in {job.InstallDir}, restart kind {job.Restart.Kind}");
-
-        var problem = PackageVerifier.Verify(log, job);
+        string? problem;
         IInstaller? installer = null;
-        if (problem == null)
+        if (job.RestartOnly)
         {
-            installer = InstallerFactory.Create(log, job.PackageTypeId);
-            if (installer == null)
-                problem = $"Package format is not supported: {job.PackageTypeId}";
+            // Nothing is installed, so there is no package to verify
+            log.Write($"Job: restart {job.CurrentVersion} in {job.InstallDir}, restart kind {job.Restart.Kind}");
+            problem = job.Restart.Kind == UpdateHelperProtocol.RestartNone
+                ? "A restart job must say how to start the application"
+                : null;
+            installer = new RestartOnlyInstaller();
+        }
+        else
+        {
+            log.Write($"Job: install {job.TargetVersion} over {job.CurrentVersion} ({job.PackageTypeId}) in {job.InstallDir}, restart kind {job.Restart.Kind}");
+
+            problem = PackageVerifier.Verify(log, job);
+            if (problem == null)
+            {
+                installer = InstallerFactory.Create(log, job.PackageTypeId);
+                if (installer == null)
+                    problem = $"Package format is not supported: {job.PackageTypeId}";
+            }
         }
 
         if (problem == null)
@@ -181,14 +194,17 @@ internal sealed class HelperSession(HelperLog log)
                 if (!Restarter.WaitForWindowsServiceStopped(log, job.Restart.WindowsServiceName, TimeSpan.FromMinutes(2)))
                     throw new TimeoutException("The Windows service did not stop in time; nothing was changed");
 
-            // The package sat on disk while the old instance exited; make sure it is still the verified file
-            var changed = PackageVerifier.Verify(log, job);
-            if (changed != null)
-                throw new InvalidOperationException($"The package changed after it was verified; nothing was changed: {changed}");
+            if (!job.RestartOnly)
+            {
+                // The package sat on disk while the old instance exited; make sure it is still the verified file
+                var changed = PackageVerifier.Verify(log, job);
+                if (changed != null)
+                    throw new InvalidOperationException($"The package changed after it was verified; nothing was changed: {changed}");
 
-            stage = "install";
-            log.Write("Installing");
-            installer.Install(job);
+                stage = "install";
+                log.Write("Installing");
+                installer.Install(job);
+            }
 
             stage = "restart";
             // Only the process the helper starts, or one of its descendants, may report that it started.
@@ -230,7 +246,7 @@ internal sealed class HelperSession(HelperLog log)
             }
 
             result.Success = true;
-            log.Write("Update completed");
+            log.Write(job.RestartOnly ? "Restart completed" : "Update completed");
         }
         catch (Exception ex)
         {

@@ -206,7 +206,8 @@ namespace Duplicati.Library.AutoUpdater
                 UpdatesFolder: updatesFolder,
                 MsiProperties: WindowsMsiProperties.Derive(host, UpdaterManager.INSTALLATIONDIR),
                 PortableMode: DataFolderManager.PORTABLE_MODE,
-                FinalCheck: () => IsServerRunning(dataFolder) ? ServerRunningMessage : null);
+                FinalCheck: () => IsServerRunning(dataFolder) ? ServerRunningMessage : null,
+                RestartOnly: false);
 
             try
             {

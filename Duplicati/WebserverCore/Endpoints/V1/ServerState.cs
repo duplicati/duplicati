@@ -44,6 +44,9 @@ public class ServerState : IEndpointV1
             ([FromServices] IStatusService statusService, [FromServices] LiveControls liveControls) =>
                 ExecuteResume(liveControls)).RequireAuthorization();
 
+        group.MapPost("/serverstate/restart",
+            ([FromServices] IUpdateInstallService updateInstallService) => updateInstallService.BeginRestart()).RequireAuthorization();
+
         group.MapGet("/serverstate/queue-completion-action",
             async ([FromServices] IQueueCompletionActionService queueCompletionActionService, CancellationToken cancellationToken) =>
                 new QueueCompletionActionDto(

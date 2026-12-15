@@ -56,8 +56,10 @@ internal sealed class FakeUpdateInstallService : IUpdateInstallService
     public int ConsoleRequests { get; private set; }
 
     public HostEnvironment Host => throw new NotSupportedException();
+    public UpdateInstallSupport RestartSupport => throw new NotSupportedException();
     public bool InProgress => false;
     public void BeginInstall() => throw new NotSupportedException();
+    public void BeginRestart() => throw new NotSupportedException();
     public void CancelInstall() => throw new NotSupportedException();
     public void CompletePendingInstall() => throw new NotSupportedException();
 
