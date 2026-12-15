@@ -23,7 +23,6 @@ using Duplicati.Library.Logging;
 using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization;
-using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
 
 namespace Duplicati.WebserverCore.Services;
@@ -56,10 +55,9 @@ public static class RestoreTestQueueing
         if (requested.Count == 0)
             return [];
 
-        // The running task has left the queue, so it is added to the queued ones
+        // The running tasks have left the queue, so they are added to the queued ones
         var pending = queueRunnerService.GetCurrentTasks()
-            .Append(queueRunnerService.GetCurrentTask())
-            .OfType<IQueuedTask>()
+            .Concat(queueRunnerService.GetActiveTasks())
             .Where(x => x.Operation == DuplicatiOperation.RestoreTest && x.BackupID != null)
             .Select(x => x.BackupID!)
             .ToHashSet();

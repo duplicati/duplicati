@@ -36,6 +36,8 @@ using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Endpoints.V1.Backup;
+using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Services;
 using Microsoft.Extensions.DependencyInjection;
 using NUnit.Framework;
@@ -229,5 +231,49 @@ public class ActiveTasksTests
             Is.EqualTo(new[] { (1L, "Running"), (2L, "Running") }), "The queue should list both tasks as running.");
         Assert.That(service.GetTaskQueueDetails().Select(x => (x.TaskID, x.Status)),
             Is.EqualTo(new[] { (1L, "Running"), (2L, "Running") }), "The queue details should list both tasks as running.");
+    }
+
+    /// <summary>
+    /// A backup with the ID of the second running task, which code that only knows of one task does not see as running
+    /// </summary>
+    private static Duplicati.Server.Database.Backup SecondBackup() => new() { ID = "2", Name = "second", TargetURL = "file:///tmp/x" };
+
+    [Test]
+    public void ABackupOfAnyRunningTaskIsActive()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+
+        Assert.That(BackupGet.ExecuteGetIsActive(queue, SecondBackup()).Active, Is.True, "The second running backup should be reported as active.");
+    }
+
+    [Test]
+    public void StartingABackupThatRunsReturnsTheRunningTask()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+        var service = new BackupTaskService(_connection, null!, queue);
+
+        var started = service.StartBackup(SecondBackup(), false);
+
+        Assert.That((started.TaskID, started.AlreadyQueued), Is.EqualTo((2L, true)), "Starting a backup that runs should return its task.");
+    }
+
+    [Test]
+    public void TheDestinationsOfAnyRunningBackupCannotBeSwapped()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+
+        Assert.Throws<ConflictException>(() => BackupPost.ExecuteMakePrimary(SecondBackup(), _connection, queue, null),
+            "The destinations of the second running backup should not be swapped.");
+    }
+
+    [Test]
+    public void DeletingAnyRunningBackupWithoutForceIsRefused()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+
+        var result = BackupPutDelete.ExecuteDelete(SecondBackup(), null!, queue, new LiveControls(_connection), false, false, false, null);
+
+        Assert.That((result.Status, result.Reason, result.ID), Is.EqualTo(("failed", "backup-in-progress", (long?)2)),
+            "Deleting the second running backup should be refused.");
     }
 }

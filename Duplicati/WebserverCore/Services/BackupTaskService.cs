@@ -42,8 +42,8 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
     public StartedTask StartBackup(IBackup backup, bool skipQueue)
     {
         // Already running
-        var t = queueRunnerService.GetCurrentTask();
-        if (t?.BackupID != null && backup.ID == t.BackupID)
+        var t = queueRunnerService.GetActiveTaskForBackup(backup.ID);
+        if (t != null)
             return new StartedTask(t.TaskID, true, t.Operation);
 
         t = queueRunnerService.GetCurrentTasks().FirstOrDefault(x => x.BackupID == backup.ID);
