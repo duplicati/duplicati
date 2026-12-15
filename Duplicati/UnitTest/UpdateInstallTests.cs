@@ -136,10 +136,10 @@ namespace Duplicati.UnitTest
         {
             var headless = MakeHost(SupervisorKind.None, false, null, null);
             // A restart installs nothing, so a root package on a headless host can be restarted
-            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", headless, helperExists: true).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", headless, helperExists: true, isPrivileged: false).Supported);
             // A development build has no package, but the running program can still be started again
-            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("debug", headless, helperExists: true).Supported);
-            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("win-x64-gui.msi", MakeHost(SupervisorKind.WindowsService, false, null, null), helperExists: true).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("debug", headless, helperExists: true, isPrivileged: false).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("win-x64-gui.msi", MakeHost(SupervisorKind.WindowsService, false, null, null), helperExists: true, isPrivileged: true).Supported);
         }
 
         [TestCase("linux-x64-gui.docker")]
@@ -147,7 +147,7 @@ namespace Duplicati.UnitTest
         [TestCase("linux-x64-gui.qpkg")]
         public void RestartIsLeftToTheExternalSupervisor(string packageTypeId)
         {
-            var support = UpdateInstallSupport.EvaluateRestart(packageTypeId, MakeHost(SupervisorKind.None, true, null, null), helperExists: true);
+            var support = UpdateInstallSupport.EvaluateRestart(packageTypeId, MakeHost(SupervisorKind.None, true, null, null), helperExists: true, isPrivileged: true);
             Assert.IsFalse(support.Supported);
             Assert.IsFalse(string.IsNullOrWhiteSpace(support.Reason));
         }
@@ -156,12 +156,24 @@ namespace Duplicati.UnitTest
         public void RestartPreconditionsAreChecked()
         {
             var host = MakeHost(SupervisorKind.None, true, null, null);
-            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host, helperExists: false).Supported, "no helper");
-            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.appimage", host, true).Supported, "appimage without a path");
-            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host with { ProcessPath = "" }, true).Supported, "nothing to start again");
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host, helperExists: false, isPrivileged: false).Supported, "no helper");
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.appimage", host, true, false).Supported, "appimage without a path");
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.zip", host with { ProcessPath = "" }, true, false).Supported, "nothing to start again");
 
-            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, null, null), true).Supported);
-            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, "/usr/bin/systemd-run", null), true).Supported);
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, null, null), true, true).Supported);
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", MakeHost(SupervisorKind.Systemd, false, "/usr/bin/systemd-run", null), true, true).Supported);
+        }
+
+        [Test]
+        public void RestartThroughASupervisorNeedsPrivileges()
+        {
+            var systemUnit = MakeHost(SupervisorKind.Systemd, false, "/usr/bin/systemd-run", null);
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", systemUnit, true, false).Supported, "a system unit cannot be stopped without root");
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("linux-x64-gui.deb", systemUnit with { SystemdUserUnit = true }, true, false).Supported, "a user unit belongs to its user");
+
+            var service = MakeHost(SupervisorKind.WindowsService, false, null, null);
+            Assert.IsFalse(UpdateInstallSupport.EvaluateRestart("win-x64-gui.msi", service, true, false).Supported, "the service could not be started again");
+            Assert.IsTrue(UpdateInstallSupport.EvaluateRestart("win-x64-gui.msi", service, true, true).Supported);
         }
 
         [TestCase("/system.slice/duplicati.service", "duplicati.service", false)]
@@ -647,7 +659,8 @@ namespace Duplicati.UnitTest
                 UpdatesFolder: updatesFolder,
                 MsiProperties: new Dictionary<string, string>(),
                 PortableMode: false,
-                FinalCheck: () => null);
+                FinalCheck: () => null,
+                RestartOnly: false);
 
             var launched = UpdateHelperLauncher.LaunchAsync(request, messages.Add, CancellationToken.None).Await();
             Assert.Greater(launched.HelperPid, 0);

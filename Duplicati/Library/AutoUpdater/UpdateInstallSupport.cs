@@ -121,17 +121,19 @@ public sealed record UpdateInstallSupport(bool Supported, string? Reason, string
     /// <param name="host">The host environment</param>
     /// <returns>The verdict</returns>
     public static UpdateInstallSupport EvaluateRestart(HostEnvironment host)
-        => EvaluateRestart(UpdaterManager.PackageTypeId, host, File.Exists(HelperPath));
+        => EvaluateRestart(UpdaterManager.PackageTypeId, host, File.Exists(HelperPath), ProcessInfo.IsPrivileged());
 
     /// <summary>
     /// Evaluates whether the running server can be restarted by the helper, from the given facts.
-    /// A restart installs nothing, so it needs neither update checks nor root privileges.
+    /// A restart installs nothing, so it needs no update checks, and privileges only where a
+    /// supervisor has to be asked to stop or start the server.
     /// </summary>
     /// <param name="packageTypeId">The package type id of the installation</param>
     /// <param name="host">The host environment</param>
     /// <param name="helperExists">True if the helper executable is present</param>
+    /// <param name="isPrivileged">True if the process runs as root or an elevated administrator</param>
     /// <returns>The verdict</returns>
-    public static UpdateInstallSupport EvaluateRestart(string? packageTypeId, HostEnvironment host, bool helperExists)
+    public static UpdateInstallSupport EvaluateRestart(string? packageTypeId, HostEnvironment host, bool helperExists, bool isPrivileged)
     {
         var format = GetFormat(packageTypeId);
         var external = format switch
@@ -149,6 +151,12 @@ public sealed record UpdateInstallSupport(bool Supported, string? Reason, string
             return new UpdateInstallSupport(false, "The AppImage path is not known; start the AppImage directly", format);
         if (host.Supervisor == SupervisorKind.Systemd && string.IsNullOrWhiteSpace(host.SystemdRunPath))
             return new UpdateInstallSupport(false, "systemd-run is required to restart a systemd managed instance", format);
+        // The helper runs as the server does. A user unit can be stopped and started by its user,
+        // but a system unit and a Windows service cannot, and the service would stay stopped.
+        if (host.Supervisor == SupervisorKind.Systemd && !host.SystemdUserUnit && !isPrivileged)
+            return new UpdateInstallSupport(false, "Restarting a systemd system unit requires root privileges", format);
+        if (host.Supervisor == SupervisorKind.WindowsService && !isPrivileged)
+            return new UpdateInstallSupport(false, "Starting the Windows service again requires administrator privileges", format);
         if (host.CreateRestartInstruction().Kind == UpdateHelperProtocol.RestartNone)
             return new UpdateInstallSupport(false, "The path of the running program is not known, so it cannot be started again", format);
 

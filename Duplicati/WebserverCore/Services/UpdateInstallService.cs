@@ -356,12 +356,7 @@ public class UpdateInstallService : IUpdateInstallService
         {
             var updatesFolder = PendingInstallStore.GetUpdatesFolder(DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ReadWritePermissionSet));
 
-            // Keep new tasks from starting while the helper is prepared
-            if (!_liveControls.IsPaused)
-            {
-                _liveControls.Pause(false);
-                paused = true;
-            }
+            paused = PauseForHelper();
 
             var request = UpdateLaunchRequest.ForRestart(
                 version: UpdaterManager.SelfVersion.Version ?? "",
@@ -382,11 +377,6 @@ public class UpdateInstallService : IUpdateInstallService
 
             var launched = await UpdateHelperLauncher.LaunchAsync(request, m => Log.WriteInformationMessage(LOGTAG, "UpdateHelper", m), token).ConfigureAwait(false);
 
-            // The pause is stored, and the new instance would start paused. It only has to keep
-            // tasks from starting until this process exits, so only the stored value is cleared.
-            if (paused)
-                _connection.ApplicationSettings.PausedUntil = null;
-
             _connection.RegisterNotification(
                 NotificationType.Information,
                 "Restarting",
@@ -395,7 +385,7 @@ public class UpdateInstallService : IUpdateInstallService
                 (self, all) => all.FirstOrDefault(x => x.Action == "server:restarting") ?? self);
 
             exiting = true;
-            await StopHostAsync(launched, updatesFolder).ConfigureAwait(false);
+            await StopHostAsync(launched, updatesFolder, true).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -433,7 +423,7 @@ public class UpdateInstallService : IUpdateInstallService
         lock (_lock)
         {
             if (!InProgress)
-                throw new ConflictException("No update install is in progress");
+                throw new ConflictException("No update install or restart is in progress");
             _cts?.Cancel();
         }
     }
@@ -499,12 +489,7 @@ public class UpdateInstallService : IUpdateInstallService
             token.ThrowIfCancellationRequested();
             SetState(UpdatePollerStates.LaunchingHelper, 1);
 
-            // Keep new tasks from starting while the helper is prepared
-            if (!_liveControls.IsPaused)
-            {
-                _liveControls.Pause(false);
-                paused = true;
-            }
+            paused = PauseForHelper();
 
             var request = new UpdateLaunchRequest(
                 PackagePath: packagePath,
@@ -529,14 +514,10 @@ public class UpdateInstallService : IUpdateInstallService
                     if (_queueRunnerService.GetCurrentTask() != null)
                         return "A task started while the update was being prepared";
                     return null;
-                });
+                },
+                RestartOnly: false);
 
             var launched = await UpdateHelperLauncher.LaunchAsync(request, m => Log.WriteInformationMessage(LOGTAG, "UpdateHelper", m), token).ConfigureAwait(false);
-
-            // The pause is stored, and the updated instance would start paused. It only has to keep
-            // tasks from starting until this process exits, so only the stored value is cleared.
-            if (paused)
-                _connection.ApplicationSettings.PausedUntil = null;
 
             SetState(UpdatePollerStates.Installing, 1);
             _connection.RegisterNotification(
@@ -547,7 +528,7 @@ public class UpdateInstallService : IUpdateInstallService
                 (self, all) => all.FirstOrDefault(x => x.Action == "update:installing") ?? self);
 
             exiting = true;
-            await StopHostAsync(launched, updatesFolder).ConfigureAwait(false);
+            await StopHostAsync(launched, updatesFolder, false).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -582,10 +563,32 @@ public class UpdateInstallService : IUpdateInstallService
     }
 
     /// <summary>
-    /// Makes the host process go away, so the helper can replace the files
+    /// Keeps new tasks from starting while the helper is prepared, unless the server is already paused
     /// </summary>
-    private async Task StopHostAsync(UpdateLaunchResult launched, string updatesFolder)
+    /// <returns>True if this call paused the server, so the pause must be ended if the helper is not told to go</returns>
+    private bool PauseForHelper()
     {
+        if (_liveControls.IsPaused)
+            return false;
+
+        _liveControls.Pause(false);
+        // The pause is stored, and the new instance would start paused. It only has to keep tasks
+        // from starting until this process exits, so the stored value is cleared and the pause
+        // stays in memory. This happens before the helper is told to go, because a supervised
+        // server can be stopped as soon as the helper has been told.
+        _connection.ApplicationSettings.PausedUntil = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Makes the host process go away, so the helper can replace the files or start the application again
+    /// </summary>
+    /// <param name="launched">The launched helper</param>
+    /// <param name="updatesFolder">The updates folder</param>
+    /// <param name="restartOnly">True if the helper only restarts the application</param>
+    private async Task StopHostAsync(UpdateLaunchResult launched, string updatesFolder, bool restartOnly)
+    {
+        var purpose = restartOnly ? "restart" : "update";
         if (Host.ServerExitsWhenParentExits)
         {
             // Tell the wrapper not to respawn us, in case it is new enough to understand; the helper terminates it regardless
@@ -603,14 +606,14 @@ public class UpdateInstallService : IUpdateInstallService
             if (IsRunning(Host.ParentPid))
                 throw new UpdateInstallException("The service wrapper was not stopped by the update helper; nothing was changed");
 
-            Log.WriteInformationMessage(LOGTAG, "UpdateInstallExit", "The service wrapper has exited, stopping for the update");
+            Log.WriteInformationMessage(LOGTAG, "UpdateInstallExit", "The service wrapper has exited, stopping for the {0}", purpose);
             _applicationSettings.SignalApplicationExit();
             return;
         }
 
         if (Host.ServerExitsBySelf)
         {
-            Log.WriteInformationMessage(LOGTAG, "UpdateInstallExit", "Stopping for the update");
+            Log.WriteInformationMessage(LOGTAG, "UpdateInstallExit", "Stopping for the {0}", purpose);
             _applicationSettings.SignalApplicationExit();
             return;
         }
@@ -644,14 +647,18 @@ public class UpdateInstallService : IUpdateInstallService
             {
                 var dataFolder = DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly);
                 var updatesFolder = Path.Combine(dataFolder, UpdateHelperProtocol.UpdatesFolderName);
-                if (!Directory.Exists(updatesFolder))
-                    return;
-
-                var record = PendingInstallStore.Read(updatesFolder);
+                var record = Directory.Exists(updatesFolder) ? PendingInstallStore.Read(updatesFolder) : null;
                 if (record == null)
+                {
+                    // Without a record nothing else ends the notification a previous instance stored
+                    DismissRestartingNotification();
                     return;
+                }
 
-                Log.WriteInformationMessage(LOGTAG, "UpdateInstallCompleting", "Completing the install of {0} started by {1}", record.TargetVersion, record.PreviousVersion);
+                if (record.RestartOnly)
+                    Log.WriteInformationMessage(LOGTAG, "ServerRestartCompleting", "Completing the restart of {0}", record.PreviousVersion);
+                else
+                    Log.WriteInformationMessage(LOGTAG, "UpdateInstallCompleting", "Completing the install of {0} started by {1}", record.TargetVersion, record.PreviousVersion);
                 var currentVersion = UpdaterManager.SelfVersion.Version ?? "";
                 var result = await UpdateInstallCompletion.CompleteAsync(updatesFolder, record, currentVersion, m => Log.WriteInformationMessage(LOGTAG, "UpdateInstallCompletion", m), _applicationSettings.ApplicationExit).ConfigureAwait(false);
 

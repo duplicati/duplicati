@@ -72,7 +72,8 @@ public class UpdateTrayIconTerminationTests
             UpdatesFolder: @"C:\Duplicati\data\updates",
             MsiProperties: new Dictionary<string, string>(),
             PortableMode: true,
-            FinalCheck: () => null), @"C:\Duplicati\data\updates\helper");
+            FinalCheck: () => null,
+            RestartOnly: false), @"C:\Duplicati\data\updates\helper");
 
     [TestCase("win-x64-gui.zip")]
     [TestCase("win-x64-gui.msi")]

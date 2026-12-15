@@ -69,7 +69,7 @@ public sealed record UpdateLaunchRequest(
     Dictionary<string, string> MsiProperties,
     bool PortableMode,
     Func<string?> FinalCheck,
-    bool RestartOnly = false)
+    bool RestartOnly)
 {
     /// <summary>
     /// Creates a request that only restarts the running version
