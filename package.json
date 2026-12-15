@@ -13,8 +13,12 @@
   "scripts": {
     "build:style": "npm run lint:style-fix; npm run build:style:css",
     "build:style:css": "npx lessc Duplicati/Server/webroot/ngax/less/dark.less Duplicati/Server/webroot/ngax/styles/dark.css --clean-css && npx lessc Duplicati/Server/webroot/ngax/less/default.less Duplicati/Server/webroot/ngax/styles/default.css --clean-css && npx postcss Duplicati/Server/webroot/ngax/styles/dark.css Duplicati/Server/webroot/ngax/styles/default.css --no-map --use autoprefixer --replace",
+    "build:vendor": "node -e \"const fs=require('fs');const fa='node_modules/font-awesome/';const ngax='Duplicati/Server/webroot/ngax/';fs.copyFileSync(fa+'css/font-awesome.min.css',ngax+'styles/font-awesome.min.css');for(const f of fs.readdirSync(fa+'fonts'))fs.copyFileSync(fa+'fonts/'+f,ngax+'fonts/'+f)\"",
     "lint:style": "npx stylelint \"Duplicati/Server/webroot/**/less/*.less\"",
     "lint:style-fix": "npx stylelint \"Duplicati/Server/webroot/**/less/*.less\" --fix",
     "test:playwright": "playwright test"
+  },
+  "dependencies": {
+    "font-awesome": "^4.7.0"
   }
 }
