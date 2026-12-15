@@ -434,12 +434,13 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
             await RebuildFileCache(cancellationToken).ConfigureAwait(false);
 
         var config = await _b2AuthHelper.GetConfigAsync(cancellationToken).ConfigureAwait(false);
+        var downloadUrl = string.IsNullOrWhiteSpace(_downloadUrl) ? config.DownloadUrl : _downloadUrl.TrimEnd('/');
 
         using var request = _filecache != null && _filecache.ContainsKey(remotename)
             ? await _b2AuthHelper.CreateRequestAsync(
-                $"{config.DownloadUrl}/b2api/v1/b2_download_file_by_id?fileId={Utility.UrlEncoding.UrlEncode(await GetFileId(remotename, cancellationToken))}", HttpMethod.Get, cancellationToken).ConfigureAwait(false)
+                $"{downloadUrl}/b2api/v1/b2_download_file_by_id?fileId={Utility.UrlEncoding.UrlEncode(await GetFileId(remotename, cancellationToken))}", HttpMethod.Get, cancellationToken).ConfigureAwait(false)
             : await _b2AuthHelper.CreateRequestAsync(
-                $"{config.DownloadUrl}/{_urlencodedPrefix}{Utility.UrlEncoding.UrlPathEncode(remotename)}", HttpMethod.Get, cancellationToken).ConfigureAwait(false);
+                $"{downloadUrl}/{_urlencodedPrefix}{Utility.UrlEncoding.UrlPathEncode(remotename)}", HttpMethod.Get, cancellationToken).ConfigureAwait(false);
 
         HttpResponseMessage? response = null;
         try
