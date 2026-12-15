@@ -61,6 +61,9 @@ internal static class PartitionCreator
     /// <param name="FilesystemType">The filesystem type of the partition content.</param>
     /// <param name="Name">The partition name (GPT only).</param>
     /// <param name="VolumeGuid">The unique partition GUID (GPT only).</param>
+    /// <param name="GptTypeGuid">The recorded partition type GUID (GPT only), or null to derive it from the partition type.</param>
+    /// <param name="GptAttributes">The recorded partition attributes (GPT only), or null when not recorded.</param>
+    /// <param name="MbrTypeByte">The recorded partition type byte (MBR only), or null to derive it from the filesystem and partition type.</param>
     public sealed record AllocatedPartition(
         PartitionTableType TableType,
         int Slot,
@@ -69,7 +72,10 @@ internal static class PartitionCreator
         PartitionType Type,
         FileSystemType FilesystemType,
         string? Name,
-        Guid? VolumeGuid);
+        Guid? VolumeGuid,
+        Guid? GptTypeGuid = null,
+        long? GptAttributes = null,
+        byte? MbrTypeByte = null);
 
     /// <summary>
     /// Finds free space for a new partition within the usable range of a disk.
@@ -287,8 +293,9 @@ internal static class PartitionCreator
     /// <param name="size">The partition size in bytes.</param>
     /// <param name="filesystemType">The filesystem type of the partition content.</param>
     /// <param name="type">The partition type.</param>
+    /// <param name="typeByte">The recorded partition type byte, or null to derive it from the filesystem and partition type.</param>
     /// <returns><c>true</c> if the entry was written; <c>false</c> if the slot is occupied, invalid, or the values exceed the 32-bit LBA fields.</returns>
-    public static bool TryWriteMbrEntry(byte[] mbrSector, int sectorSize, int slot, long startOffset, long size, FileSystemType filesystemType, PartitionType type)
+    public static bool TryWriteMbrEntry(byte[] mbrSector, int sectorSize, int slot, long startOffset, long size, FileSystemType filesystemType, PartitionType type, byte? typeByte = null)
     {
         if (mbrSector.Length < PartitionConstants.MbrSize)
             throw new ArgumentException($"The buffer must be at least {PartitionConstants.MbrSize} bytes.", nameof(mbrSector));
@@ -318,8 +325,11 @@ internal static class PartitionCreator
         mbrSector[offset + 6] = 0xFF;
         mbrSector[offset + 7] = 0xFF;
 
-        // Partition type byte
-        mbrSector[offset + 4] = MbrPartitionTypes.ToTypeByte(filesystemType, type);
+        // Partition type byte. 0 marks an unused entry, and the GPT protective type
+        // would make the whole target disk look like a GPT disk.
+        mbrSector[offset + 4] = typeByte is byte recorded and not (0 or MbrPartitionTypes.GptProtective)
+            ? recorded
+            : MbrPartitionTypes.ToTypeByte(filesystemType, type);
 
         // Start LBA and size in sectors
         BinaryPrimitives.WriteUInt32LittleEndian(mbrSector.AsSpan(offset + 8, 4), (uint)startLba);
@@ -339,8 +349,10 @@ internal static class PartitionCreator
     /// <param name="type">The partition type.</param>
     /// <param name="volumeGuid">The unique partition GUID, or null to generate a new one.</param>
     /// <param name="name">The partition name (max 36 UTF-16 characters).</param>
+    /// <param name="typeGuid">The recorded partition type GUID, or null to derive it from the partition type.</param>
+    /// <param name="attributes">The recorded partition attributes, or null when not recorded.</param>
     /// <returns><c>true</c> if the entry was written; <c>false</c> if the slot is occupied or out of range.</returns>
-    public static bool TryWriteGptEntry(Span<byte> entriesBuffer, int entrySize, int slot, long startLba, long endLba, PartitionType type, Guid? volumeGuid, string? name)
+    public static bool TryWriteGptEntry(Span<byte> entriesBuffer, int entrySize, int slot, long startLba, long endLba, PartitionType type, Guid? volumeGuid, string? name, Guid? typeGuid = null, long? attributes = null)
     {
         if (slot < 1 || (long)slot * entrySize > entriesBuffer.Length)
             return false;
@@ -353,7 +365,7 @@ internal static class PartitionCreator
             return false;
 
         // Partition type GUID (16 bytes)
-        GptPartitionTypeGuids.ToGuid(type).ToByteArray().CopyTo(entry);
+        GptPartitionTypeGuids.ToGuid(typeGuid, type).ToByteArray().CopyTo(entry);
 
         // Unique partition GUID (16 bytes)
         (volumeGuid ?? Guid.NewGuid()).ToByteArray().CopyTo(entry.Slice(16));
@@ -362,8 +374,8 @@ internal static class PartitionCreator
         BinaryPrimitives.WriteInt64LittleEndian(entry.Slice(32, 8), startLba);
         BinaryPrimitives.WriteInt64LittleEndian(entry.Slice(40, 8), endLba);
 
-        // Attributes (8 bytes) - default to 0
-        BinaryPrimitives.WriteInt64LittleEndian(entry.Slice(48, 8), 0);
+        // Attributes (8 bytes) - 0 when not recorded
+        BinaryPrimitives.WriteInt64LittleEndian(entry.Slice(48, 8), attributes ?? 0);
 
         // Partition name (72 bytes, UTF-16LE)
         var nameBytes = Encoding.Unicode.GetBytes(name ?? "");
@@ -408,7 +420,7 @@ internal static class PartitionCreator
         if (bootSignature != PartitionConstants.MbrBootSignature)
             throw new InvalidOperationException($"The disk '{disk.DevicePath}' does not have a valid MBR boot signature.");
 
-        if (!TryWriteMbrEntry(mbrSector, sectorSize, partition.Slot, partition.StartOffset, partition.Size, partition.FilesystemType, partition.Type))
+        if (!TryWriteMbrEntry(mbrSector, sectorSize, partition.Slot, partition.StartOffset, partition.Size, partition.FilesystemType, partition.Type, partition.MbrTypeByte))
             throw new InvalidOperationException($"Failed to add the partition to slot {partition.Slot} of the MBR on '{disk.DevicePath}': the slot is occupied or the partition exceeds the MBR limits. The disk may have been modified since the restore started.");
 
         await disk.WriteBytesAsync(0, mbrSector, cancel).ConfigureAwait(false);
@@ -453,7 +465,7 @@ internal static class PartitionCreator
         using (var stream = await disk.ReadBytesAsync(entriesLba * sectorSize, entriesBufferSize, cancel).ConfigureAwait(false))
             await stream.ReadAtLeastAsync(primaryEntries, entriesBufferSize, cancellationToken: cancel).ConfigureAwait(false);
 
-        if (!TryWriteGptEntry(primaryEntries, entrySize, partition.Slot, startLba, endLba, partition.Type, partition.VolumeGuid, partition.Name))
+        if (!TryWriteGptEntry(primaryEntries, entrySize, partition.Slot, startLba, endLba, partition.Type, partition.VolumeGuid, partition.Name, partition.GptTypeGuid, partition.GptAttributes))
             throw new InvalidOperationException($"Failed to add the partition to slot {partition.Slot} of the GPT on '{disk.DevicePath}': the slot is occupied. The disk may have been modified since the restore started.");
 
         await disk.WriteBytesAsync(entriesLba * sectorSize, primaryEntries, cancel).ConfigureAwait(false);
@@ -481,7 +493,7 @@ internal static class PartitionCreator
         using (var stream = await disk.ReadBytesAsync(secondaryEntriesLba * sectorSize, entriesBufferSize, cancel).ConfigureAwait(false))
             await stream.ReadAtLeastAsync(secondaryEntries, entriesBufferSize, cancellationToken: cancel).ConfigureAwait(false);
 
-        TryWriteGptEntry(secondaryEntries, entrySize, partition.Slot, startLba, endLba, partition.Type, partition.VolumeGuid, partition.Name);
+        TryWriteGptEntry(secondaryEntries, entrySize, partition.Slot, startLba, endLba, partition.Type, partition.VolumeGuid, partition.Name, partition.GptTypeGuid, partition.GptAttributes);
         await disk.WriteBytesAsync(secondaryEntriesLba * sectorSize, secondaryEntries, cancel).ConfigureAwait(false);
 
         // Patch the secondary header (entries CRC + header CRC)
@@ -523,6 +535,8 @@ internal static class PartitionCreator
                     Name = p.Name,
                     FilesystemType = p.FilesystemType,
                     VolumeGuid = p.VolumeGuid,
+                    GptTypeGuid = p.GptTypeGuid,
+                    GptAttributes = p.GptAttributes,
                     TableType = PartitionTableType.GPT
                 })
                 .ToList()

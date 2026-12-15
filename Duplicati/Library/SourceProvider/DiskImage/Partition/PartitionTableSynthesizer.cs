@@ -131,13 +131,7 @@ internal static class PartitionTableSynthesizer
         var sectorSize = metadata.Disk?.SectorSize ?? MbrSize;
         var mbrData = new byte[sectorSize];
 
-        // Boot code area (first 446 bytes): boot code and disk signature from the
-        // backup when recorded. Without them a BIOS system does not boot, and
-        // Windows boot configuration refers to the disk by its signature.
-        // Older backups did not record them and get zeros, as before.
-        var bootCode = metadata.PartitionTable?.BootCode;
-        if (bootCode != null && bootCode.Length == MbrBootCodeSize)
-            bootCode.CopyTo(mbrData, 0);
+        WriteBootCode(mbrData, metadata);
 
         // Partition entries start at offset 446
         int partitionEntryOffset = 446;
@@ -166,6 +160,21 @@ internal static class PartitionTableSynthesizer
         mbrData[511] = 0xAA;
 
         return mbrData;
+    }
+
+    /// <summary>
+    /// Writes the boot code area (first 446 bytes) of an MBR or protective MBR: boot
+    /// code and disk signature from the backup when recorded. Without them a BIOS
+    /// system does not boot, and Windows boot configuration refers to an MBR disk by
+    /// its signature. Older backups did not record them and get zeros, as before.
+    /// </summary>
+    /// <param name="mbrData">The zeroed buffer that starts with the MBR.</param>
+    /// <param name="metadata">The geometry metadata.</param>
+    private static void WriteBootCode(byte[] mbrData, GeometryMetadata metadata)
+    {
+        var bootCode = metadata.PartitionTable?.BootCode;
+        if (bootCode != null && bootCode.Length == MbrBootCodeSize)
+            bootCode.CopyTo(mbrData, 0);
     }
 
     /// <summary>
@@ -252,8 +261,7 @@ internal static class PartitionTableSynthesizer
     /// <param name="diskSectors">The total number of sectors on the disk.</param>
     private static void WriteProtectiveMBR(byte[] gptData, GeometryMetadata metadata, int sectorSize, long diskSectors)
     {
-        // Boot code (first 446 bytes) - zeros
-        gptData.AsSpan(0, 446).Clear();
+        WriteBootCode(gptData, metadata);
 
         // Partition entry 1 (at offset 446): Protective MBR entry
         // Status byte
@@ -405,7 +413,7 @@ internal static class PartitionTableSynthesizer
     private static void WriteGPTPartitionEntry(byte[] entriesData, int offset, PartitionGeometry part, int sectorSize)
     {
         // Partition type GUID (16 bytes)
-        var typeGuid = GptPartitionTypeGuids.ToGuid(part.Type);
+        var typeGuid = GptPartitionTypeGuids.ToGuid(part.GptTypeGuid, part.Type);
         typeGuid.ToByteArray().CopyTo(entriesData, offset + 0);
 
         // Unique partition GUID (16 bytes) - use VolumeGuid if available, otherwise generate
@@ -421,8 +429,8 @@ internal static class PartitionTableSynthesizer
         long endLba = startLba + sizeInSectors - 1;
         BinaryPrimitives.WriteInt64LittleEndian(entriesData.AsSpan(offset + 40, 8), endLba);
 
-        // Attributes (8 bytes) - default to 0
-        BinaryPrimitives.WriteInt64LittleEndian(entriesData.AsSpan(offset + 48, 8), (long)0);
+        // Attributes (8 bytes) - older backups did not record them and get 0, as before
+        BinaryPrimitives.WriteInt64LittleEndian(entriesData.AsSpan(offset + 48, 8), part.GptAttributes ?? 0);
 
         // Partition name (72 bytes, UTF-16LE)
         string name = part.Name ?? "";

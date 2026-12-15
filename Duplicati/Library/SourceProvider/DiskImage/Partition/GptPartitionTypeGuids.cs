@@ -95,4 +95,16 @@ internal static class GptPartitionTypeGuids
             _ => MicrosoftBasicDataGuid  // Microsoft Basic Data (default for Primary and others)
         };
     }
+
+    /// <summary>
+    /// Gets the GPT partition type GUID to write for a restored partition: the one
+    /// recorded in the backup, or the one for the partition type when the backup did
+    /// not record it.
+    /// </summary>
+    /// <param name="recordedGuid">The partition type GUID recorded in the backup, if any.</param>
+    /// <param name="partitionType">The partition type.</param>
+    /// <returns>The GPT partition type GUID to write.</returns>
+    public static Guid ToGuid(Guid? recordedGuid, PartitionType partitionType)
+        // An all-zero type GUID marks an unused entry
+        => recordedGuid is Guid guid && guid != Guid.Empty ? guid : ToGuid(partitionType);
 }
