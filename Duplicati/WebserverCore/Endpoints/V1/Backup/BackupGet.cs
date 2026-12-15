@@ -431,11 +431,9 @@ public class BackupGet : IEndpointV1
     private static Dto.IsDbUsedElsewhereDto ExecuteGetIsdbUsedElsewhere(IBackup bk)
         => new Dto.IsDbUsedElsewhereDto(Library.Main.CLIDatabaseLocator.IsDatabasePathInUse(bk.DBPath));
 
-    private static Dto.IsBackupActiveDto ExecuteGetIsActive(IQueueRunnerService queueRunnerService, IBackup bk)
+    internal static Dto.IsBackupActiveDto ExecuteGetIsActive(IQueueRunnerService queueRunnerService, IBackup bk)
     {
-        var t = queueRunnerService.GetCurrentTask();
-        var bt = t?.BackupID;
-        if (bt != null && bk.ID == bt)
+        if (queueRunnerService.GetActiveTaskForBackup(bk.ID) != null)
             return new Dto.IsBackupActiveDto("OK", true);
 
         if (queueRunnerService.GetCurrentTasks().Any(x => x?.BackupID == null || x.BackupID == bk.ID))

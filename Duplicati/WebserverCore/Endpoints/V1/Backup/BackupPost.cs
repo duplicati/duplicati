@@ -266,13 +266,13 @@ public class BackupPost : IEndpointV1
         return new Dto.CreateBackupDto(assignedId, true);
     }
 
-    private static void ExecuteMakePrimary(IBackup backup, Connection connection, IQueueRunnerService queueRunnerService, string? destination)
+    internal static void ExecuteMakePrimary(IBackup backup, Connection connection, IQueueRunnerService queueRunnerService, string? destination)
     {
         if (backup.IsTemporary)
             throw new BadRequestException("Cannot change the destinations of a temporary backup");
 
         // A running task has already read the destinations, and would leave them in the state the swap expects them not to be in
-        if (queueRunnerService.GetCurrentTask()?.BackupID == backup.ID)
+        if (queueRunnerService.GetActiveTaskForBackup(backup.ID) != null)
             throw new ConflictException("The destinations cannot be changed while the backup is running");
 
         PrimaryDestinationSwap.Apply(backup, destination);

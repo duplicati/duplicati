@@ -533,6 +533,11 @@ public class UpdateInstallService : IUpdateInstallService
 
             var launched = await UpdateHelperLauncher.LaunchAsync(request, m => Log.WriteInformationMessage(LOGTAG, "UpdateHelper", m), token).ConfigureAwait(false);
 
+            // The pause is stored, and the updated instance would start paused. It only has to keep
+            // tasks from starting until this process exits, so only the stored value is cleared.
+            if (paused)
+                _connection.ApplicationSettings.PausedUntil = null;
+
             SetState(UpdatePollerStates.Installing, 1);
             _connection.RegisterNotification(
                 NotificationType.Information,

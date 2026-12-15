@@ -46,10 +46,8 @@ public class BackupTools(Connection connection, IBackupTaskService backupTaskSer
     public Task<McpBackupList> ListBackups()
         => McpHelpers.RunAsync("list_backups", null, scope, McpTokenLevel.Read, () =>
         {
-            var current = queueRunnerService.GetCurrentTask();
             var tasks = queueRunnerService.GetCurrentTasks();
-            if (current != null)
-                tasks.Insert(0, current);
+            tasks.InsertRange(0, queueRunnerService.GetActiveTasks());
 
             // The list of backups holds no sources, so each backup is loaded by its ID
             return Task.FromResult(new McpBackupList(connection.Backups

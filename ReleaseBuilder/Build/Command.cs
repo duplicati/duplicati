@@ -818,17 +818,23 @@ public static partial class Command
                 incompatibleUpdateUrl: ReplaceVersionPlaceholders(configuration.ExtraSettings.UpdateFromIncompatibleVersionUrl, releaseInfo),
                 genericUpdatePageUrl: ReplaceVersionPlaceholders(configuration.ExtraSettings.GenericUpdatePageUrl, releaseInfo),
                 releaseType: releaseInfo.Channel.ToString().ToLowerInvariant(),
-                packages: builtPackages.Select(x => new PackageEntry(
-                    RemoteUrls: configuration.ExtraSettings.PackageUrls
-                        .Select(u =>
-                            ReplaceVersionPlaceholders(u, releaseInfo)
-                            .Replace("${FILENAME}", HttpUtility.UrlEncode(Path.GetFileName(x.CreatedFile)))
-                        ).ToArray(),
-                    PackageTypeId: x.Target.PackageTargetString,
-                    Length: new FileInfo(Path.Combine(input.BuildPath.FullName, x.CreatedFile)).Length,
-                    MD5: CalculateHash(Path.Combine(input.BuildPath.FullName, x.CreatedFile), "md5"),
-                    SHA256: CalculateHash(Path.Combine(input.BuildPath.FullName, x.CreatedFile), "sha256")
-                ))
+                // A package can be listed under more than one id, so older clients find it under the id they know
+                packages: builtPackages.SelectMany(x =>
+                {
+                    var entry = new PackageEntry(
+                        RemoteUrls: configuration.ExtraSettings.PackageUrls
+                            .Select(u =>
+                                ReplaceVersionPlaceholders(u, releaseInfo)
+                                .Replace("${FILENAME}", HttpUtility.UrlEncode(Path.GetFileName(x.CreatedFile)))
+                            ).ToArray(),
+                        PackageTypeId: x.Target.PackageTargetString,
+                        Length: new FileInfo(Path.Combine(input.BuildPath.FullName, x.CreatedFile)).Length,
+                        MD5: CalculateHash(Path.Combine(input.BuildPath.FullName, x.CreatedFile), "md5"),
+                        SHA256: CalculateHash(Path.Combine(input.BuildPath.FullName, x.CreatedFile), "sha256")
+                    );
+
+                    return x.Target.ManifestPackageTypeIds.Select(id => entry with { PackageTypeId = id });
+                })
             );
         }
 

@@ -828,11 +828,10 @@ namespace Duplicati.Server
             var tmplst = from n in m_queueRunnerService.GetCurrentTasks()
                          where n.Operation == Serialization.DuplicatiOperation.BackupOrSync
                          select n.BackupID;
-            var tastTemp = m_queueRunnerService.GetCurrentTask();
-            if (tastTemp != null && tastTemp.Operation ==
-                Serialization.DuplicatiOperation.BackupOrSync)
-                tmplst = tmplst.Union(new[] { tastTemp.BackupID });
-            return tmplst;
+            var running = from n in m_queueRunnerService.GetActiveTasks()
+                          where n.Operation == Serialization.DuplicatiOperation.BackupOrSync
+                          select n.BackupID;
+            return tmplst.Union(running);
         }
 
         /// <summary>

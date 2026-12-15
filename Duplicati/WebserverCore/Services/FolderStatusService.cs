@@ -176,12 +176,14 @@ public class FolderStatusService : IFolderStatusService
     {
         var activeIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // Check current task
-        var currentTask = _queueRunnerService.GetCurrentTask();
-        if (currentTask?.BackupID != null &&
-            currentTask.Operation == Server.Serialization.DuplicatiOperation.BackupOrSync)
+        // Check running tasks
+        foreach (var task in _queueRunnerService.GetActiveTasks())
         {
-            activeIds.Add(currentTask.BackupID);
+            if (task.BackupID != null &&
+                task.Operation == Server.Serialization.DuplicatiOperation.BackupOrSync)
+            {
+                activeIds.Add(task.BackupID);
+            }
         }
 
         // Check queued tasks
