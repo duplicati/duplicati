@@ -1017,6 +1017,103 @@ public class SyncHandlerTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A sync creates its destination folder when it is missing, as a backup does
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestSyncCreatesAMissingDestinationFolderAsync(
+        [Values("UseRemoteState", "UseLocalState", "BlindlyUpload")] string stateMode,
+        [Values(true, false)] bool snapshotFolders)
+    {
+        var (dataFolder, opts) = SetupMissingDestination(stateMode);
+        opts["sync-snapshot-folders"] = snapshotFolders.ToString();
+        var secondTarget = targetDir + "-second";
+        opts["remote-sync-json-config"] = @$"{{""destinations"": [{{""url"": ""file://{secondTarget.Replace("\\", "/")}""}}]}}";
+
+        using (var c = new Controller(backendUrl, opts, null))
+        {
+            var res = await c.SyncAsync(new[] { dataFolder }, null);
+            Assert.IsEmpty(res.Warnings, string.Join(Environment.NewLine, res.Warnings));
+            Assert.IsEmpty(res.Errors, string.Join(Environment.NewLine, res.Errors));
+        }
+
+        foreach (var target in new[] { targetDir, secondTarget })
+        {
+            Assert.AreEqual(1, Directory.GetFiles(target, "file1.txt", SearchOption.AllDirectories).Length, target);
+            Assert.AreEqual(1, Directory.GetFiles(target, "file2.txt", SearchOption.AllDirectories).Length, target);
+        }
+    }
+
+    /// <summary>
+    /// A dry run writes nothing, and --disable-autocreate-folder turns the creation off
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    [TestCase("dry-run")]
+    [TestCase("disable-autocreate-folder")]
+    public async Task TestSyncDoesNotCreateAMissingDestinationFolderWithAsync(string option)
+    {
+        var (dataFolder, opts) = SetupMissingDestination("UseRemoteState");
+        opts[option] = "true";
+
+        using (var c = new Controller(backendUrl, opts, null))
+            Assert.IsNotEmpty((await c.SyncAsync(new[] { dataFolder }, null)).Errors, "The missing folder was not reported");
+
+        Assert.IsFalse(Directory.Exists(targetDir), "The destination folder was created");
+    }
+
+    /// <summary>
+    /// A sync that relies on the local state only uploads what changed. When the destination folder has
+    /// gone away, as an unplugged drive does, it must not be created again with only the changed files.
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestSyncUseLocalStateDoesNotRecreateADestinationFolderThatIsGoneAsync()
+    {
+        var (dataFolder, opts) = SetupMissingDestination("UseLocalState");
+        using (var c = new Controller(backendUrl, opts, null))
+            await c.SyncAsync(new[] { dataFolder }, null);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "file1.txt")));
+
+        Directory.Delete(targetDir, true);
+        File.WriteAllText(Path.Combine(dataFolder, "file3.txt"), "New file");
+        using (var c = new Controller(backendUrl, opts, null))
+            Assert.IsNotEmpty((await c.SyncAsync(new[] { dataFolder }, null)).Warnings, "The missing folder was not reported");
+        Assert.IsFalse(Directory.Exists(targetDir), "The destination folder was created with only a part of the files");
+
+        // Listing the destination again finds that everything is missing
+        opts["sync-recheck"] = "true";
+        using (var c = new Controller(backendUrl, opts, null))
+            await c.SyncAsync(new[] { dataFolder }, null);
+        Assert.AreEqual(4, Directory.GetFiles(targetDir, "*", SearchOption.AllDirectories).Length);
+    }
+
+    /// <summary>
+    /// Creates a source with files, and points the destination to a folder that does not exist
+    /// </summary>
+    /// <param name="stateMode">How the sync determines the remote state</param>
+    /// <returns>The source folder and the options for the sync</returns>
+    private (string DataFolder, Dictionary<string, string> Options) SetupMissingDestination(string stateMode)
+    {
+        Directory.CreateDirectory(Path.Combine(DATAFOLDER, "subfolder"));
+        File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "Hello World");
+        File.WriteAllText(Path.Combine(DATAFOLDER, "file2.txt"), "File 2 content");
+        File.WriteAllText(Path.Combine(DATAFOLDER, "subfolder", "inner.txt"), "Inner content");
+
+        targetDir = Path.Combine(BASEFOLDER, "missing-" + Guid.NewGuid().ToString("N"), "target");
+        backendUrl = "file://" + targetDir.Replace("\\", "/");
+        return (DATAFOLDER, new Dictionary<string, string>
+        {
+            ["no-encryption"] = "true",
+            ["snapshot-policy"] = "off",
+            ["number-of-retries"] = "1",
+            ["retry-delay"] = "0s",
+            ["dbpath"] = Path.Combine(BASEFOLDER, "missing-" + Guid.NewGuid().ToString("N") + ".sqlite"),
+            ["sync-remote-state"] = stateMode
+        });
+    }
+
+    /// <summary>
     /// Sync does not record a remote operation log, and keeps its own intent journal.
     /// The backend managers must therefore not collect the remote operation messages,
     /// as nothing flushes them: they would pile up in memory for the whole run and
