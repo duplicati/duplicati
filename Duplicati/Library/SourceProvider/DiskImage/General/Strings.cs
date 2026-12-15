@@ -81,6 +81,16 @@ internal static class Strings
     public static string DiskRestoreSkipSizeValidationLong => LC.L("If set, the target disk size will not be validated against the source size before restoring.");
 
     /// <summary>
+    /// Short description for the skip zero blocks option.
+    /// </summary>
+    public static string DiskRestoreSkipZeroBlocksShort => LC.L("Skip writing zero blocks that are already zero on the target disk.");
+
+    /// <summary>
+    /// Long description for the skip zero blocks option.
+    /// </summary>
+    public static string DiskRestoreSkipZeroBlocksLong => LC.L("A disk restore writes every block, including the blocks of unused space that contain only zeros. If set, such a block is first read from the target disk and is only written if the target does not already contain zeros there. This makes restores to new, trimmed or thinly provisioned disks faster and keeps thin virtual disks small, but it adds a read for each zero block, which can make restores to disks that contain old data slower. It does not apply to image file targets, which always skip such blocks unless the image is preallocated.");
+
+    /// <summary>
     /// Short description for the image preallocate option.
     /// </summary>
     public static string DiskRestoreImagePreallocateShort => LC.L("Reserve the full size of the image file.");
