@@ -99,6 +99,8 @@ namespace Duplicati.Library.Snapshots
                     var entry = GetFilesystemEntry(f, false);
                     if (entry != null)
                         yield return entry;
+                    else if (IsUndecodableName(f))
+                        yield return new UndecodableNameEntry(f, false);
                 }
 
                 foreach (var d in ListFolders(source.Path))
@@ -106,9 +108,21 @@ namespace Duplicati.Library.Snapshots
                     var entry = GetFilesystemEntry(Util.AppendDirSeparator(d), true);
                     if (entry != null)
                         yield return entry;
+                    else if (IsUndecodableName(d))
+                        yield return new UndecodableNameEntry(Util.AppendDirSeparator(d), true);
                 }
             }
         }
+
+        /// <summary>
+        /// Checks if a listed entry that does not exist has a name that could not be decoded.
+        /// The runtime replaces name bytes that are not valid UTF-8 with U+FFFD, so the path no
+        /// longer matches the entry on disk.
+        /// </summary>
+        /// <param name="path">The listed path</param>
+        /// <returns>True if the name contains U+FFFD</returns>
+        private static bool IsUndecodableName(string path)
+            => path.Contains('\uFFFD');
 
         /// <summary>
         /// Gets the last write time of a given file in UTC

@@ -82,6 +82,10 @@ public static partial class Common
             {
                 await foreach (var subitem in item.Entry.Enumerate(token))
                 {
+                    // An entry whose name is not valid UTF-8 cannot be opened
+                    if (subitem is Library.Snapshots.UndecodableNameEntry)
+                        continue;
+
                     if (subitem.IsFolder)
                         visit.Push((subitem, item.Level + 1));
                     else
