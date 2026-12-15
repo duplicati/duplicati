@@ -60,6 +60,11 @@ internal static class OptionsHelper
     internal const string DISK_RESTORE_IMAGE_PREALLOCATE_OPTION = "diskimage-restore-image-preallocate";
 
     /// <summary>
+    /// Option to skip all-zero writes to regions of a target disk that already read as zero.
+    /// </summary>
+    internal const string DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION = "diskimage-restore-skip-zero-blocks";
+
+    /// <summary>
     /// Option to choose the file format of a restored image file.
     /// </summary>
     internal const string DISK_RESTORE_IMAGE_FORMAT_OPTION = "diskimage-restore-image-format";
@@ -92,6 +97,7 @@ internal static class OptionsHelper
         new CommandLineArgument(DISK_RESTORE_AUTO_UNMOUNT_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreAutoUnmountShort, Strings.DiskRestoreAutoUnmountLong, "false"),
         new CommandLineArgument(DISK_RESTORE_SKIP_PARTITION_TABLE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipPartitionTableShort, Strings.DiskRestoreSkipPartitionTableLong, "false"),
         new CommandLineArgument(DISK_RESTORE_SKIP_SIZE_VALIDATION_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipSizeValidationShort, Strings.DiskRestoreSkipSizeValidationLong, "false"),
+        new CommandLineArgument(DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipZeroBlocksShort, Strings.DiskRestoreSkipZeroBlocksLong, "false"),
         //new CommandLineArgument(DISK_IMAGE_FILESYSTEM_UNKNOWN_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemUnknownShort, Strings.DiskImageFilesystemUnknownLong, "false"),
         new CommandLineArgument(DISK_IMAGE_FILESYSTEM_PARSED_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemParsedShort, Strings.DiskImageFilesystemParsedLong, "false"),
     ];
