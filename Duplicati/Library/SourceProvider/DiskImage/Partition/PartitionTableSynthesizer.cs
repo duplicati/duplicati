@@ -264,8 +264,10 @@ internal static class PartitionTableSynthesizer
         long lastUsableLba = diskSectors - partitionEntriesSectors - 2;
         BinaryPrimitives.WriteInt64LittleEndian(gptData.AsSpan(headerOffset + 48, 8), lastUsableLba);
 
-        // Disk GUID - generate new or use from metadata if available
-        var diskGuid = Guid.NewGuid();
+        // Disk GUID from the backup when recorded: Windows boot configuration
+        // refers to the system disk by it, so a new GUID makes the restored
+        // system fail to boot (0xc000000e). Older backups did not record it.
+        var diskGuid = metadata.PartitionTable?.DiskGuid ?? Guid.NewGuid();
         diskGuid.ToByteArray().CopyTo(gptData, headerOffset + 56);
 
         // Partition entry LBA: 2 (entries start at LBA 2)

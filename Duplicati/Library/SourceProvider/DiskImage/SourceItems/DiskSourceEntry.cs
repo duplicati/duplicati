@@ -100,6 +100,9 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 Size = 0, // Will be updated below
                 HasProtectiveMbr = table.TableType == PartitionTableType.GPT,
                 HeaderSize = table.TableType == PartitionTableType.GPT ? 92 : 0,
+                // Kept so a whole-disk restore writes it back instead of a new
+                // one (see PartitionTableSynthesizer)
+                DiskGuid = (table as GPT)?.DiskGuid,
                 MbrSize = table.TableType == PartitionTableType.MBR ? 512 : 0
             };
 

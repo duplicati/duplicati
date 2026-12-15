@@ -153,6 +153,13 @@ public class PartitionTableGeometry
     public int HeaderSize { get; set; }
 
     /// <summary>
+    /// For GPT: the disk GUID from the GPT header. Windows boot configuration
+    /// (BCD) refers to the system disk by this GUID, so it must be restored
+    /// for the restored system to boot. Null for backups made before it was recorded.
+    /// </summary>
+    public Guid? DiskGuid { get; set; }
+
+    /// <summary>
     /// For MBR: the size of the MBR in bytes (typically 512).
     /// </summary>
     public int MbrSize { get; set; }
