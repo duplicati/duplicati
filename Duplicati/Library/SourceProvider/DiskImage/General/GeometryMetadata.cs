@@ -217,6 +217,14 @@ public class PartitionGeometry
     /// backups made before it was recorded.
     /// </summary>
     public bool? Bootable { get; set; }
+
+    /// <summary>
+    /// For MBR primary partitions: the partition type byte from the partition table,
+    /// for example 0x27 for a hidden Windows recovery partition or 0x83 for Linux.
+    /// It cannot be derived from the filesystem type. Null for GPT, for logical
+    /// partitions and for backups made before it was recorded.
+    /// </summary>
+    public byte? MbrTypeByte { get; set; }
 }
 
 /// <summary>

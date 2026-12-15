@@ -84,6 +84,25 @@ internal static class PartitionTableSynthesizer
     }
 
     /// <summary>
+    /// Gets the partition type bytes of the primary partitions in a master boot record.
+    /// </summary>
+    /// <param name="mbr">The master boot record.</param>
+    /// <param name="sectorSize">The sector size in bytes.</param>
+    /// <returns>The type byte of each used entry, by start offset in bytes.</returns>
+    internal static IReadOnlyDictionary<long, byte> GetMbrTypeBytes(ReadOnlySpan<byte> mbr, int sectorSize)
+    {
+        var typeBytes = new Dictionary<long, byte>();
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = mbr.Slice(MbrBootCodeSize + i * 16, 16);
+            if (entry[4] != 0)
+                typeBytes[(long)BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]) * sectorSize] = entry[4];
+        }
+
+        return typeBytes;
+    }
+
+    /// <summary>
     /// Synthesizes a partition table (MBR or GPT) from geometry metadata into a byte array.
     /// Auto-detects whether to create MBR or GPT based on the metadata.
     /// </summary>
@@ -169,8 +188,12 @@ internal static class PartitionTableSynthesizer
         mbrData[offset + 2] = 0xFF;
         mbrData[offset + 3] = 0xFF;
 
-        // Partition type byte
-        mbrData[offset + 4] = MbrPartitionTypes.ToTypeByte(part.FilesystemType, part.Type);
+        // Partition type byte. Use the recorded one: the filesystem type does not tell
+        // hidden, recovery, Linux, swap or LVM partitions apart. Older backups did not
+        // record it and get the derived type, as before.
+        mbrData[offset + 4] = part.MbrTypeByte is byte typeByte and not 0
+            ? typeByte
+            : MbrPartitionTypes.ToTypeByte(part.FilesystemType, part.Type);
 
         // CHS end (3 bytes) - use LBA translation or zeros
         mbrData[offset + 5] = 0xFF;

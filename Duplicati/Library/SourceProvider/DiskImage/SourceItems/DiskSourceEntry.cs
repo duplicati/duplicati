@@ -105,6 +105,8 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
 
             // Start offsets of the MBR partitions marked active (bootable)
             IReadOnlySet<long>? activeMbrStartOffsets = null;
+            // Type bytes of the MBR primary partitions, by start offset
+            IReadOnlyDictionary<long, byte>? mbrTypeBytes = null;
 
             // Get the actual partition table data size
             try
@@ -121,6 +123,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                     await tableData.ReadExactlyAsync(mbr, cancellationToken).ConfigureAwait(false);
                     geometryMetadata.PartitionTable.BootCode = mbr[..PartitionTableSynthesizer.MbrBootCodeSize];
                     activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
+                    mbrTypeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(mbr, disk.SectorSize);
                 }
             }
             catch
@@ -151,7 +154,8 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                     FilesystemType = partition.FilesystemType,
                     VolumeGuid = partition.VolumeGuid,
                     TableType = partition.PartitionTable.TableType,
-                    Bootable = activeMbrStartOffsets?.Contains(partition.StartOffset)
+                    Bootable = activeMbrStartOffsets?.Contains(partition.StartOffset),
+                    MbrTypeByte = mbrTypeBytes != null && mbrTypeBytes.TryGetValue(partition.StartOffset, out var mbrTypeByte) ? mbrTypeByte : null
                 });
 
                 // Create partition source entry which will add filesystem geometry

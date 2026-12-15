@@ -153,10 +153,12 @@ public class PartitionTableMbrBootRecordTests
         mbr.PartitionTable!.BootCode = new byte[PartitionTableSynthesizer.MbrBootCodeSize];
         mbr.PartitionTable.BootCode[440] = 0x5A;
         mbr.Partitions![0].Bootable = true;
+        mbr.Partitions[0].MbrTypeByte = 0x27;
 
         var restored = GeometryMetadata.FromJson(mbr.ToJson())!;
         CollectionAssert.AreEqual(mbr.PartitionTable.BootCode, restored.PartitionTable!.BootCode);
         Assert.AreEqual(true, restored.Partitions![0].Bootable);
+        Assert.AreEqual((byte)0x27, restored.Partitions[0].MbrTypeByte);
 
         // Metadata written by earlier versions has neither field.
         var old = GeometryMetadata.FromJson(CreateBootIdentityMetadata(PartitionTableType.MBR).ToJson())!;
@@ -190,6 +192,67 @@ public class PartitionTableMbrBootRecordTests
         Assert.AreEqual(2, backedUp.Partitions!.Count);
         Assert.AreEqual(true, backedUp.Partitions.Single(p => p.StartOffset == 512 * 2048).Bootable, "The active partition should be recorded as bootable.");
         Assert.AreEqual(false, backedUp.Partitions.Single(p => p.StartOffset != 512 * 2048).Bootable, "The other partition should be recorded as not bootable.");
+    }
+
+    /// <summary>
+    /// Offset of the type byte of the given MBR primary partition entry.
+    /// </summary>
+    private static int MbrTypeByteOffset(int entry) => PartitionTableSynthesizer.MbrBootCodeSize + entry * 16 + 4;
+
+    [Test]
+    public void Test_PartitionTableSynthesizer_MBR_UsesRecordedTypeByte()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Partitions![0].FilesystemType = FileSystemType.NTFS;
+        metadata.Partitions[0].MbrTypeByte = 0x27;
+
+        Assert.AreEqual(0x27, PartitionTableSynthesizer.SynthesizeMBR(metadata)[MbrTypeByteOffset(0)], "The recorded type byte should be restored.");
+
+        // Backups made before the type byte was recorded get the derived type, as before.
+        metadata.Partitions[0].MbrTypeByte = null;
+        Assert.AreEqual(0x07, PartitionTableSynthesizer.SynthesizeMBR(metadata)[MbrTypeByteOffset(0)]);
+    }
+
+    [Test]
+    public async Task Test_DiskSourceEntry_MBR_RecordsAndRestoresTypeBytes_Async()
+    {
+        // A hidden Windows recovery partition (NTFS, 0x27) and a Linux partition (0x83).
+        // Neither type byte can be derived from the filesystem type.
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Partitions![0].FilesystemType = FileSystemType.NTFS;
+        metadata.Partitions.Add(new PartitionGeometry
+        {
+            Number = 2,
+            Type = PartitionType.Primary,
+            FilesystemType = FileSystemType.Unknown,
+            StartOffset = 512 * 2048 + 20 * MiB,
+            Size = 20 * MiB,
+            TableType = PartitionTableType.MBR
+        });
+        var table = PartitionTableSynthesizer.SynthesizeMBR(metadata);
+        table[MbrTypeByteOffset(0)] = 0x27;
+        table[MbrTypeByteOffset(1)] = 0x83;
+
+        var backedUp = await BackUpGeometryAsync(metadata, table);
+
+        Assert.AreEqual((byte)0x27, backedUp.Partitions!.Single(p => p.StartOffset == 512 * 2048).MbrTypeByte, "The recovery partition type should be recorded.");
+        Assert.AreEqual((byte)0x83, backedUp.Partitions.Single(p => p.StartOffset != 512 * 2048).MbrTypeByte, "The Linux partition type should be recorded.");
+
+        var restored = PartitionTableSynthesizer.SynthesizeMBR(backedUp);
+        Assert.AreEqual(0x27, restored[MbrTypeByteOffset(0)], "The recovery partition should keep its type on restore.");
+        Assert.AreEqual(0x83, restored[MbrTypeByteOffset(1)], "The Linux partition should keep its type on restore.");
+    }
+
+    [Test]
+    public void Test_PartitionTableSynthesizer_GetMbrTypeBytes_SkipsEmptyEntries()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Partitions![0].MbrTypeByte = 0x1C;
+
+        var typeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(PartitionTableSynthesizer.SynthesizeMBR(metadata), 512);
+
+        Assert.AreEqual(1, typeBytes.Count);
+        Assert.AreEqual((byte)0x1C, typeBytes[512L * 2048]);
     }
 
     /// <summary>
