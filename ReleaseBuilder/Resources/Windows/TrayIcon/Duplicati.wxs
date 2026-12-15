@@ -430,6 +430,12 @@
          The positions match the 2.4.0.0 stable release, except AppSearch
          and Set_INSTALL_TLS_CERTS below. -->
     <InstallExecuteSequence>
+      <!-- INSTALL_TLS_CERTS is compared with "1", the value of the checkbox.
+           Earlier update helpers passed "true", which the condition
+           of WriteUpgradeSentinel read as certificates not wanted, so the upgrade
+           removed the service certificates and made new ones. -->
+      <Custom Action="Normalize_INSTALL_TLS_CERTS" Sequence="19">INSTALL_TLS_CERTS ~= "true"</Custom>
+
       <!-- A silent install has no InstallUISequence, so AppSearch here is
            the only search. It runs before FindRelatedProducts (25) and the
            early RemoveExistingProducts, which removes the markers of the
@@ -627,6 +633,9 @@
       <Custom Action="SetTrayIconHostUrlHttp"           Sequence="1308">PREVIOUS_SERVICE_INSTALLED="1" AND (&amp;DuplicatiServiceFeature=3 OR (!DuplicatiServiceFeature=3 AND NOT &amp;DuplicatiServiceFeature=2)) AND NOT REMOVE~="ALL" AND NOSCRIPT &lt;&gt; "true" AND NOT (&amp;DuplicatiTlsCertsFeature=3 OR (!DuplicatiTlsCertsFeature=3 AND NOT &amp;DuplicatiTlsCertsFeature=2)) AND PREVIOUS_SERVICE_CERTS_INSTALLED="1"</Custom>
       <Custom Action="SyncTrayIconHostUrl"              Sequence="1309">TRAYICON_HOSTURL AND PREVIOUS_SERVICE_INSTALLED="1" AND (&amp;DuplicatiServiceFeature=3 OR (!DuplicatiServiceFeature=3 AND NOT &amp;DuplicatiServiceFeature=2)) AND NOT REMOVE~="ALL" AND NOSCRIPT &lt;&gt; "true"</Custom>
 
+      <!-- Before PrepareDlg (49) and AppSearch (50); see the
+           InstallExecuteSequence. -->
+      <Custom Action="Normalize_INSTALL_TLS_CERTS" Sequence="48">INSTALL_TLS_CERTS ~= "true"</Custom>
       <Custom Action="Set_INSTALL_TLS_CERTS" After="AppSearch">NOT INSTALL_TLS_CERTS AND (PREVIOUS_USER_CERTS_INSTALLED="1" OR PREVIOUS_SERVICE_CERTS_INSTALLED="1")</Custom>
 
       <!-- Pre-fill the install directory shown in InstallOptionsDlg with
@@ -696,6 +705,12 @@
     <CustomAction Id="SetPreloadSource"
               Property="PRELOAD_SOURCE"
               Value="[SourceDir]"
+              Execute="immediate"
+              Return="check" />
+
+    <CustomAction Id="Normalize_INSTALL_TLS_CERTS"
+              Property="INSTALL_TLS_CERTS"
+              Value="1"
               Execute="immediate"
               Return="check" />
 

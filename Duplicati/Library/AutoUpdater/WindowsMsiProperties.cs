@@ -90,7 +90,7 @@ public static class WindowsMsiProperties
         }
 
         if (tlsServiceCerts || tlsUserCerts)
-            props["INSTALL_TLS_CERTS"] = "true";
+            props["INSTALL_TLS_CERTS"] = "1";
 
         return props;
     }
