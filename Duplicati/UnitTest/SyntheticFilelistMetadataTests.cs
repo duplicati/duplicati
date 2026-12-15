@@ -425,9 +425,12 @@ namespace Duplicati.UnitTest
         /// recovery so the FileLookup rows of that fileset survive without a
         /// FilesetEntry; PreBackupVerify of the recovery backup then deletes
         /// the corresponding Metadataset rows but leaves the orphan FileLookup
-        /// rows intact. UploadSyntheticFilelist subsequently picks one of
-        /// those orphans through MAX(fl2.ID) and produces a dlist entry with
-        /// NULL Metahash – the bug reported in the forum.
+        /// rows intact. UploadSyntheticFilelist used to replace each copied
+        /// entry with the highest-ID FileLookup row of the same path, which
+        /// picked one of those orphans and produced a dlist entry with NULL
+        /// Metahash – the bug reported in the forum. The entries are now
+        /// copied with the version their own fileset recorded, so an orphan
+        /// can no longer be picked; the test guards against that returning.
         /// </summary>
         [Test]
         [Category("Disruption")]
@@ -550,11 +553,11 @@ namespace Duplicati.UnitTest
             // 4. Recovery backup. With the interrupted fileset's FilesetEntry
             //    rows gone, the synthetic-filelist process still sees the
             //    interrupted dlist as lastTempFilelist and runs
-            //    AppendFilesFromPreviousSet. The MAX(fl2.ID) lookup picks the
-            //    orphan FileLookup F3, but its Metadataset M3 is no longer
-            //    selected by any join (no FilesetEntry, so the LIST_FILESETS
-            //    JOIN can't find Metadataset rows linked through FilesetEntry
-            //    paths). The dlist entry gets NULL Metahash.
+            //    AppendFilesFromPreviousSet. That copy used to swap an entry
+            //    for the highest-ID FileLookup row of the same path, which was
+            //    the orphan F3, whose Metadataset M3 is gone, so the dlist
+            //    entry got a NULL Metahash. The copy now keeps the version the
+            //    source fileset recorded, so the orphan must not show up.
             DeterministicErrorBackend.ErrorGenerator = (_, _) => false;
             Thread.Sleep(2000);
 
@@ -583,7 +586,7 @@ namespace Duplicati.UnitTest
 
             Assert.AreEqual(0, missingMetahash,
                 $"Found {missingMetahash} dlist entries with missing 'metahash'. " +
-                "This reproduces the bug where AppendFilesFromPreviousSet picks an orphan FileLookup row.");
+                "AppendFilesFromPreviousSet must not list an orphan FileLookup row.");
 
             // The original symptom from the forum: full remote verification
             // hits the NOT NULL constraint on Filelist.Metahash.
