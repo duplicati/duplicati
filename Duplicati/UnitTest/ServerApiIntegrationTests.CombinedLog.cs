@@ -73,45 +73,59 @@ public partial class ServerApiIntegrationTests
             Directory.Delete(folder, true);
             File.WriteAllText(folder, "");
         }
-        foreach (var target in new[] { failingTarget, otherTarget })
-            if (File.Exists(target))
-                File.Delete(target);
-
-        await WithAuthenticatedServerAsync(async httpClient =>
+        // The fixture does not remove these, and other tests use the same names for their folders
+        void RemoveTargets()
         {
-            Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(SystemInfoProvider.CombinedLogExtension));
+            foreach (var target in new[] { failingTarget, otherTarget })
+                if (File.Exists(target))
+                    File.Delete(target);
+                else if (Directory.Exists(target))
+                    Directory.Delete(target, true);
+        }
 
-            var good = await CreateBackupAsync(httpClient, "integration-passphrase", "good").ConfigureAwait(false);
-            // No retries, so the failing runs end at once
-            BackupAndScheduleInputDto.SettingInputDto[] noRetries = [new() { Name = "--number-of-retries", Value = "0" }];
-            var failing = await CreateBackupAsync(httpClient, "integration-passphrase", "failing", targetFolder: failingTarget, extraSettings: noRetries).ConfigureAwait(false);
-            var other = await CreateBackupAsync(httpClient, "integration-passphrase", "other failing", targetFolder: otherTarget, extraSettings: noRetries).ConfigureAwait(false);
-            ReplaceWithFile(failingTarget);
-            ReplaceWithFile(otherTarget);
-            var neverRun = await CreateBackupAsync(httpClient, "integration-passphrase", "never run").ConfigureAwait(false);
+        RemoveTargets();
+        try
+        {
+            await WithAuthenticatedServerAsync(async httpClient =>
+            {
+                Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(SystemInfoProvider.CombinedLogExtension));
 
-            await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{good}/run").ConfigureAwait(false);
-            await RunFailingBackupAsync(httpClient, failing).ConfigureAwait(false);
-            await RunFailingBackupAsync(httpClient, other).ConfigureAwait(false);
+                var good = await CreateBackupAsync(httpClient, "integration-passphrase", "good").ConfigureAwait(false);
+                // No retries, so the failing runs end at once
+                BackupAndScheduleInputDto.SettingInputDto[] noRetries = [new() { Name = "--number-of-retries", Value = "0" }];
+                var failing = await CreateBackupAsync(httpClient, "integration-passphrase", "failing", targetFolder: failingTarget, extraSettings: noRetries).ConfigureAwait(false);
+                var other = await CreateBackupAsync(httpClient, "integration-passphrase", "other failing", targetFolder: otherTarget, extraSettings: noRetries).ConfigureAwait(false);
+                ReplaceWithFile(failingTarget);
+                ReplaceWithFile(otherTarget);
+                var neverRun = await CreateBackupAsync(httpClient, "integration-passphrase", "never run").ConfigureAwait(false);
 
-            var goodLog = await GetCombinedLogAsync(httpClient, good).ConfigureAwait(false);
-            Assert.That(goodLog.BackupLogAvailable, Is.True);
-            Assert.That(goodLog.Entries.Where(x => x.Source == CombinedLog.BackupSource).Select(x => x.Type), Does.Contain("Result"),
-                "the result of the run is in the log of the backup");
-            Assert.That(goodLog.Entries.Where(x => x.Source == CombinedLog.ServerSource), Is.Empty, "the run wrote nothing to the server log");
+                await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{good}/run").ConfigureAwait(false);
+                await RunFailingBackupAsync(httpClient, failing).ConfigureAwait(false);
+                await RunFailingBackupAsync(httpClient, other).ConfigureAwait(false);
 
-            var failingLog = await GetCombinedLogAsync(httpClient, failing).ConfigureAwait(false);
-            var serverEntries = failingLog.Entries.Where(x => x.Source == CombinedLog.ServerSource).ToList();
-            Assert.That(serverEntries, Is.Not.Empty, "the failed run is in the server log");
-            var messages = string.Join(" | ", serverEntries.Select(x => x.Message));
-            Assert.That(serverEntries.Select(x => x.Message), Has.Some.Contains("\"failing\""), "the failed run of this backup is listed: " + messages);
-            Assert.That(serverEntries.Select(x => x.Message), Has.None.Contains("other failing"), "the server log of another backup is not listed: " + messages);
-            Assert.That(failingLog.Entries.Select(x => x.Timestamp), Is.Ordered.Descending);
+                var goodLog = await GetCombinedLogAsync(httpClient, good).ConfigureAwait(false);
+                Assert.That(goodLog.BackupLogAvailable, Is.True);
+                Assert.That(goodLog.Entries.Where(x => x.Source == CombinedLog.BackupSource).Select(x => x.Type), Does.Contain("Result"),
+                    "the result of the run is in the log of the backup");
+                Assert.That(goodLog.Entries.Where(x => x.Source == CombinedLog.ServerSource), Is.Empty, "the run wrote nothing to the server log");
 
-            var neverRunLog = await GetCombinedLogAsync(httpClient, neverRun).ConfigureAwait(false);
-            Assert.That(neverRunLog.BackupLogAvailable, Is.False);
-            Assert.That(neverRunLog.BackupLogUnavailableReason, Is.EqualTo("missing"), "a backup that never ran has no database");
-            Assert.That(neverRunLog.Entries, Is.Empty);
-        }).ConfigureAwait(false);
+                var failingLog = await GetCombinedLogAsync(httpClient, failing).ConfigureAwait(false);
+                var serverEntries = failingLog.Entries.Where(x => x.Source == CombinedLog.ServerSource).ToList();
+                Assert.That(serverEntries, Is.Not.Empty, "the failed run is in the server log");
+                var messages = string.Join(" | ", serverEntries.Select(x => x.Message));
+                Assert.That(serverEntries.Select(x => x.Message), Has.Some.Contains("\"failing\""), "the failed run of this backup is listed: " + messages);
+                Assert.That(serverEntries.Select(x => x.Message), Has.None.Contains("other failing"), "the server log of another backup is not listed: " + messages);
+                Assert.That(failingLog.Entries.Select(x => x.Timestamp), Is.Ordered.Descending);
+
+                var neverRunLog = await GetCombinedLogAsync(httpClient, neverRun).ConfigureAwait(false);
+                Assert.That(neverRunLog.BackupLogAvailable, Is.False);
+                Assert.That(neverRunLog.BackupLogUnavailableReason, Is.EqualTo("missing"), "a backup that never ran has no database");
+                Assert.That(neverRunLog.Entries, Is.Empty);
+            }).ConfigureAwait(false);
+        }
+        finally
+        {
+            RemoveTargets();
+        }
     }
 }
