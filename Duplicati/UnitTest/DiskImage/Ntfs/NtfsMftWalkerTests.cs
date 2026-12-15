@@ -45,7 +45,7 @@ public class NtfsMftWalkerTests
     /// <summary>
     /// Creates a valid NTFS boot sector with known values for testing.
     /// </summary>
-    private static byte[] CreateValidBootSector()
+    internal static byte[] CreateValidBootSector()
     {
         var bootSector = new byte[512];
 
@@ -86,7 +86,7 @@ public class NtfsMftWalkerTests
     /// <summary>
     /// Creates bitmap data from an array of allocation flags.
     /// </summary>
-    private static byte[] CreateBitmapData(params bool[] allocated)
+    internal static byte[] CreateBitmapData(params bool[] allocated)
     {
         var byteCount = (allocated.Length + 7) / 8;
         var result = new byte[byteCount];
@@ -274,7 +274,7 @@ public class NtfsMftWalkerTests
     /// <summary>
     /// Creates data run bytes from a list of (offset, length) pairs.
     /// </summary>
-    private static byte[] CreateDataRunBytes(List<(long offset, long length)> runs)
+    internal static byte[] CreateDataRunBytes(List<(long offset, long length)> runs)
     {
         var result = new List<byte>();
 
@@ -387,7 +387,8 @@ public class NtfsMftWalkerTests
             return recordNumber switch
             {
                 0 => mftRecord0,
-                1 => mftRecord1,
+                // Records 0-23 are reserved for system metafiles
+                24 => mftRecord1,
                 _ => null
             };
         }
@@ -434,7 +435,8 @@ public class NtfsMftWalkerTests
             return recordNumber switch
             {
                 0 => mftRecord0,
-                1 => mftRecord1,
+                // Records 0-23 are reserved for system metafiles
+                24 => mftRecord1,
                 _ => null
             };
         }
@@ -531,8 +533,9 @@ public class NtfsMftWalkerTests
             return recordNumber switch
             {
                 0 => mftRecord0,
-                1 => mftRecord1,
-                2 => mftRecord2,
+                // Records 0-23 are reserved for system metafiles
+                24 => mftRecord1,
+                25 => mftRecord2,
                 _ => null
             };
         }
@@ -590,7 +593,8 @@ public class NtfsMftWalkerTests
             return recordNumber switch
             {
                 0 => mftRecord0,
-                1 => mftRecord1,
+                // Records 0-23 are reserved for system metafiles
+                24 => mftRecord1,
                 _ => null
             };
         }
@@ -644,7 +648,8 @@ public class NtfsMftWalkerTests
             return recordNumber switch
             {
                 0 => mftRecord0,
-                1 => mftRecord1,
+                // Records 0-23 are reserved for system metafiles
+                24 => mftRecord1,
                 _ => null
             };
         }
