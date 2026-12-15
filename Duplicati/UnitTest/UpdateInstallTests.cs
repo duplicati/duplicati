@@ -310,6 +310,43 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEqual(new[] { "/tmp/x.old" }, serverResult.CleanupPaths);
         }
 
+        [Test]
+        public void MsiPropertyValuesAreQuotedTheWayMsiexecExpects()
+        {
+            var args = MsiInstaller.BuildArguments(
+                @"C:\Users\Some User\AppData\Roaming\Duplicati\updates\duplicati.msi",
+                @"C:\Users\Some User\AppData\Roaming\Duplicati\updates\helper-1\msiexec.log",
+                new Dictionary<string, string>
+                {
+                    ["INSTALLLOCATION"] = @"C:\Program Files\Duplicati 2",
+                    ["ADDLOCAL"] = "DuplicatiCore,DuplicatiServiceFeature",
+                    ["QUOTED"] = "a \"b\" c",
+                });
+
+            Assert.AreEqual(
+                @"/i ""C:\Users\Some User\AppData\Roaming\Duplicati\updates\duplicati.msi"" /qn /norestart"
+                + @" /l*v ""C:\Users\Some User\AppData\Roaming\Duplicati\updates\helper-1\msiexec.log"""
+                + @" REBOOT=ReallySuppress"
+                + @" INSTALLLOCATION=""C:\Program Files\Duplicati 2"""
+                + @" ADDLOCAL=""DuplicatiCore,DuplicatiServiceFeature"""
+                + @" QUOTED=""a """"b"""" c""",
+                args);
+        }
+
+        [TestCase("")]
+        [TestCase("/x")]
+        [TestCase("A B")]
+        [TestCase("A=B")]
+        [TestCase("A\"B")]
+        [TestCase("1A")]
+        public void MsiPropertyNamesThatAreNotIdentifiersAreRefused(string name)
+        {
+            Assert.Throws<ArgumentException>(() => MsiInstaller.BuildArguments(
+                @"C:\updates\duplicati.msi",
+                @"C:\updates\msiexec.log",
+                new Dictionary<string, string> { [name] = "1" }));
+        }
+
         private const string PackageTypeId = "linux-x64-gui.zip";
 
         /// <summary>
