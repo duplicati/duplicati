@@ -75,6 +75,11 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
     private readonly bool _treatFilesystemAsUnknown;
 
     /// <summary>
+    /// Whether to skip the page, hibernation, swap and shadow copy storage files on NTFS volumes.
+    /// </summary>
+    private readonly bool _skipNtfsSystemFiles;
+
+    /// <summary>
     /// The snapshot service to use for VSS-enabled backups.
     /// </summary>
     private ISnapshotService? _snapshotService;
@@ -110,6 +115,7 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
         _devicePath = uri.HostAndPath;
 
         _treatFilesystemAsUnknown = !Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_FILESYSTEM_PARSED_OPTION);
+        _skipNtfsSystemFiles = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION);
     }
 
     /// <inheritdoc />
@@ -136,6 +142,11 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
     /// Gets a value indicating whether to treat filesystems as unknown (force raw block-based backup).
     /// </summary>
     internal bool TreatFilesystemAsUnknown => _treatFilesystemAsUnknown;
+
+    /// <summary>
+    /// Gets a value indicating whether to skip the page, hibernation, swap and shadow copy storage files on NTFS volumes.
+    /// </summary>
+    internal bool SkipNtfsSystemFiles => _skipNtfsSystemFiles;
 
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetSnapshotPathsAsync(CancellationToken cancellationToken)

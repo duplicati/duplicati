@@ -68,12 +68,12 @@ public class NtfsMftWalkerChangeDetectionTests
     /// <summary>
     /// Builds a resident $FILE_NAME attribute pointing at the given parent directory.
     /// </summary>
-    private static byte[] FileName(long parentRecord)
+    private static byte[] FileName(long parentRecord, string name = "x")
     {
-        var value = new byte[66 + 2];
+        var value = new byte[0x42 + name.Length * 2];
         BinaryPrimitives.WriteUInt64LittleEndian(value.AsSpan(0, 8), (ulong)parentRecord | (1UL << 48));
-        value[0x40] = 1; // Name length
-        value[0x42] = (byte)'x';
+        value[0x40] = (byte)name.Length; // Name length in characters
+        System.Text.Encoding.Unicode.GetBytes(name).CopyTo(value, 0x42);
         return Resident(0x30, value);
     }
 
@@ -145,14 +145,14 @@ public class NtfsMftWalkerChangeDetectionTests
     /// Walks the given records (keyed by record number) and returns the walker.
     /// Record 0 ($MFT) is added automatically with 10 clusters (40 records).
     /// </summary>
-    private static async Task<NtfsMftWalker> WalkAsync(Dictionary<long, byte[]> records)
+    private static async Task<NtfsMftWalker> WalkAsync(Dictionary<long, byte[]> records, bool collectSkippedSystemFiles = false)
     {
         var bootSector = new NtfsBootSector(NtfsMftWalkerTests.CreateValidBootSector());
         var bitmap = new NtfsBitmap(bootSector, NtfsMftWalkerTests.CreateBitmapData([.. Enumerable.Repeat(true, (int)bootSector.TotalClusters)]));
 
         records.TryAdd(0, Record(0, StandardInformation(OldTime, OldTime), NonResident(0x80, (MftStartCluster, 10))));
 
-        var walker = new NtfsMftWalker(bootSector, bitmap, n => records.TryGetValue(n, out var r) ? r : null);
+        var walker = new NtfsMftWalker(bootSector, bitmap, n => records.TryGetValue(n, out var r) ? r : null) { CollectSkippedSystemFiles = collectSkippedSystemFiles };
         await walker.WalkAsync();
         return walker;
     }
@@ -257,6 +257,55 @@ public class NtfsMftWalkerChangeDetectionTests
         AssertClustersAreCurrent(walker, 820, 2, before, "$Extend child");
         AssertClustersAreCurrent(walker, 830, 1, before, "$Extend grandchild");
         AssertClusters(walker, 840, 1, OldTime, "regular file");
+    }
+
+    /// <summary>
+    /// A volume with a page file and a shadow copy storage file in their usual places, and
+    /// files with the same names elsewhere.
+    /// </summary>
+    private static Dictionary<long, byte[]> SystemFileRecords()
+    {
+        const string shadowStorage = "{a1b2c3d4-0000-0000-0000-000000000001}{3808876b-c176-4e48-b7ae-04046e6cc752}";
+        return new()
+        {
+            [30] = Record(0, StandardInformation(OldTime, OldTime), FileName(5, "pagefile.sys"), NonResident(0x80, (600, 4))),
+            [31] = Record(0, StandardInformation(OldTime, OldTime), FileName(5, "System Volume Information"), NonResident(0xA0, (620, 1))),
+            [32] = Record(0, StandardInformation(NewTime, NewTime), FileName(31, shadowStorage), NonResident(0x80, (640, 4))),
+            [33] = Record(32, NonResident(0x80, (660, 2))), // Extension record of the shadow storage file
+            [34] = Record(0, StandardInformation(OldTime, OldTime), FileName(5, "data")),
+            [35] = Record(0, StandardInformation(OldTime, OldTime), FileName(34, "PAGEFILE.SYS"), NonResident(0x80, (680, 1))),
+            [36] = Record(0, StandardInformation(OldTime, OldTime), FileName(34, shadowStorage), NonResident(0x80, (690, 1))),
+        };
+    }
+
+    [Test]
+    public async Task Test_SkipSystemFiles_SkipsPageFileAndShadowStorage_Async()
+    {
+        var walker = await WalkAsync(SystemFileRecords(), collectSkippedSystemFiles: true);
+
+        foreach (var (start, count, what) in new[] { (600L, 4L, "pagefile.sys"), (640L, 4L, "shadow storage"), (660L, 2L, "shadow storage extension record") })
+            for (var cluster = start; cluster < start + count; cluster++)
+            {
+                Assert.IsTrue(walker.IsClusterSkipped(cluster), $"{what}: cluster {cluster} should be skipped");
+                Assert.IsFalse(walker.ClusterToTimestampMap.ContainsKey(cluster), $"{what}: cluster {cluster} should not be mapped");
+            }
+
+        Assert.IsFalse(walker.IsClusterSkipped(599));
+        Assert.IsFalse(walker.IsClusterSkipped(604));
+        Assert.IsFalse(walker.IsClusterSkipped(620), "System Volume Information index");
+        AssertClusters(walker, 680, 1, OldTime, "pagefile.sys outside the root");
+        AssertClusters(walker, 690, 1, OldTime, "shadow storage name outside System Volume Information");
+    }
+
+    [Test]
+    public async Task Test_SkipSystemFiles_DisabledByDefault_Async()
+    {
+        var walker = await WalkAsync(SystemFileRecords());
+
+        for (var cluster = 0L; cluster < 1250; cluster++)
+            Assert.IsFalse(walker.IsClusterSkipped(cluster), $"cluster {cluster}");
+        AssertClusters(walker, 600, 4, OldTime, "pagefile.sys");
+        AssertClusters(walker, 640, 4, NewTime, "shadow storage");
     }
 
     [Test]
