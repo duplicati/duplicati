@@ -150,7 +150,7 @@ public class SourceProviderFilesystemPlugin : IFilesystemPlugin
         for (var i = 1; i < pathSegments.Length; i++)
         {
             var segment = pathSegments[i];
-            var child = current.Enumerate(CancellationToken.None).ToBlockingEnumerable()
+            var child = Children(current)
                 .FirstOrDefault(x => GetEntryName(x).Equals(segment, StringComparison.OrdinalIgnoreCase));
 
             if (child == null)
@@ -163,14 +163,14 @@ public class SourceProviderFilesystemPlugin : IFilesystemPlugin
         if (pathSegments.Length == 0)
         {
             // Only show the root if there is content
-            if (!current.Enumerate(CancellationToken.None).ToBlockingEnumerable().Any())
+            if (!Children(current).Any())
                 return [];
 
             return [CreateNode(current, RootName, isRootNode: true)];
         }
 
         // Enumerate children of the current entry
-        return current.Enumerate(CancellationToken.None).ToBlockingEnumerable()
+        return Children(current)
             .Select(x => CreateNode(x, string.Join(Path.DirectorySeparatorChar, pathSegments.Append(GetEntryName(x))), isRootNode: false))
             .ToList();
     }
@@ -215,6 +215,14 @@ public class SourceProviderFilesystemPlugin : IFilesystemPlugin
     }
 
     /// <summary>
+    /// Lists the children of an entry, without the entries whose names are not valid UTF-8,
+    /// which cannot be opened or backed up
+    /// </summary>
+    private static IEnumerable<ISourceProviderEntry> Children(ISourceProviderEntry entry)
+        => entry.Enumerate(CancellationToken.None).ToBlockingEnumerable()
+            .Where(x => x is not Library.Snapshots.UndecodableNameEntry);
+
+    /// <summary>
     /// Gets the last path segment of an entry's path
     /// </summary>
     private static string GetEntryName(ISourceProviderEntry entry)
@@ -228,7 +236,7 @@ public class SourceProviderFilesystemPlugin : IFilesystemPlugin
     {
         try
         {
-            return entry.Enumerate(CancellationToken.None).ToBlockingEnumerable().Any();
+            return Children(entry).Any();
         }
         catch (InvalidOperationException)
         {
