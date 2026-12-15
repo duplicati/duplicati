@@ -447,7 +447,9 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             }
         }
 
-        if (metadata.TryGetValue("CoreLastWritetime", out k) && long.TryParse(k, out var t))
+        // A source that does not know a time, such as the creation time of a file on a remote
+        // destination, stores it as zero. That is not a time the file system can hold.
+        if (metadata.TryGetValue("CoreLastWritetime", out k) && long.TryParse(k, out var t) && t > 0)
         {
             var time = new DateTime(t, DateTimeKind.Utc);
             if (isDirTarget)
@@ -456,7 +458,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
                 SetTimestampWithRetry(() => SystemIO.IO_OS.FileSetLastWriteTimeUtc(targetpath, time));
         }
 
-        if (metadata.TryGetValue("CoreCreatetime", out k) && long.TryParse(k, out t))
+        if (metadata.TryGetValue("CoreCreatetime", out k) && long.TryParse(k, out t) && t > 0)
         {
             var time = new DateTime(t, DateTimeKind.Utc);
             if (isDirTarget)
