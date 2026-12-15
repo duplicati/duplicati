@@ -552,7 +552,9 @@ internal class NtfsMftWalker
                                 m_systemVolumeInformationRecord = owner;
                             else if (parent == ROOT_DIRECTORY_RECORD_NUMBER && RootSystemFileNames.Contains(name))
                                 m_rootSystemFileRecords.Add(owner);
-                            else if (name.EndsWith(SHADOW_STORAGE_SUFFIX, StringComparison.OrdinalIgnoreCase))
+                            // Diff area files are named "{guid}" + suffix. The VSS catalog is named just the
+                            // suffix and stays in the backup, so shadow copies still work after a restore.
+                            else if (name.Length > SHADOW_STORAGE_SUFFIX.Length && name.EndsWith(SHADOW_STORAGE_SUFFIX, StringComparison.OrdinalIgnoreCase))
                                 m_shadowStorageCandidates.Add((owner, parent));
                         }
                     }

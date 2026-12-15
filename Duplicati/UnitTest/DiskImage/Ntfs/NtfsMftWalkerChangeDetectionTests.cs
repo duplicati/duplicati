@@ -260,8 +260,8 @@ public class NtfsMftWalkerChangeDetectionTests
     }
 
     /// <summary>
-    /// A volume with a page file and a shadow copy storage file in their usual places, and
-    /// files with the same names elsewhere.
+    /// A volume with a page file, a shadow copy storage file and the VSS catalog in their usual
+    /// places, and files with the same names elsewhere.
     /// </summary>
     private static Dictionary<long, byte[]> SystemFileRecords()
     {
@@ -275,6 +275,7 @@ public class NtfsMftWalkerChangeDetectionTests
             [34] = Record(0, StandardInformation(OldTime, OldTime), FileName(5, "data")),
             [35] = Record(0, StandardInformation(OldTime, OldTime), FileName(34, "PAGEFILE.SYS"), NonResident(0x80, (680, 1))),
             [36] = Record(0, StandardInformation(OldTime, OldTime), FileName(34, shadowStorage), NonResident(0x80, (690, 1))),
+            [37] = Record(0, StandardInformation(NewTime, NewTime), FileName(31, "{3808876b-c176-4e48-b7ae-04046e6cc752}"), NonResident(0x80, (700, 2))),
         };
     }
 
@@ -295,6 +296,8 @@ public class NtfsMftWalkerChangeDetectionTests
         Assert.IsFalse(walker.IsClusterSkipped(620), "System Volume Information index");
         AssertClusters(walker, 680, 1, OldTime, "pagefile.sys outside the root");
         AssertClusters(walker, 690, 1, OldTime, "shadow storage name outside System Volume Information");
+        Assert.IsFalse(walker.IsClusterSkipped(700), "VSS catalog");
+        AssertClusters(walker, 700, 2, NewTime, "VSS catalog");
     }
 
     [Test]
