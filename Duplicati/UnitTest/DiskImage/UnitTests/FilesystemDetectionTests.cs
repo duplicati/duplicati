@@ -67,6 +67,27 @@ public class FilesystemDetectionTests
         return sector;
     }
 
+    /// <summary>
+    /// Builds a minimal FAT32 boot sector.
+    /// </summary>
+    private static byte[] Fat32BootSector(long partitionSize)
+    {
+        const int sectorsPerCluster = 64; // 32 KiB clusters
+        var totalSectors = partitionSize / SectorSize;
+        var sector = new byte[SectorSize];
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x0B, 2), SectorSize);
+        sector[0x0D] = sectorsPerCluster;
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x0E, 2), 32); // reserved sectors
+        sector[0x10] = 2; // number of FATs
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x20, 4), (uint)totalSectors);
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x24, 4), (uint)(totalSectors / sectorsPerCluster * 4 / SectorSize + 1)); // FAT size
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x2C, 4), 2); // root cluster
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x30, 2), 1); // FSInfo sector
+        Encoding.ASCII.GetBytes("FAT32   ").CopyTo(sector, 0x52);
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(510, 2), 0xAA55);
+        return sector;
+    }
+
     private static GeometryMetadata Geometry(PartitionTableType tableType, long partitionSize) => new()
     {
         Disk = new DiskGeometry
@@ -109,6 +130,26 @@ public class FilesystemDetectionTests
         Assert.AreEqual(1, partitions.Count);
         Assert.AreEqual(size, partitions[0].Size);
         Assert.AreEqual(FileSystemType.NTFS, partitions[0].FilesystemType, "NTFS should be detected from the boot sector");
+    }
+
+    [TestCase(1L)]
+    [TestCase(3L)]
+    [TestCase(100L)]
+    public async Task Test_GPT_DetectsFat32_OnLargePartition_Async(long sizeInGiB)
+    {
+        // A basic data partition is probed for NTFS first and then for FAT32
+        var size = sizeInGiB * GiB;
+        var geometry = Geometry(PartitionTableType.GPT, size);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new() { [PartitionStart] = Fat32BootSector(size) });
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in gpt.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(FileSystemType.FAT32, partitions[0].FilesystemType, "FAT32 should be detected from the boot sector");
     }
 
     [TestCase(1L)]
