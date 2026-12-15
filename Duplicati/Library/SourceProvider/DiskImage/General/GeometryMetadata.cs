@@ -163,6 +163,14 @@ public class PartitionTableGeometry
     /// For MBR: the size of the MBR in bytes (typically 512).
     /// </summary>
     public int MbrSize { get; set; }
+
+    /// <summary>
+    /// For MBR: the first 446 bytes of the master boot record, that is the boot
+    /// code, the disk signature (offset 440) and the reserved bytes. Without
+    /// them a BIOS system cannot boot, and Windows boot configuration refers
+    /// to an MBR disk by its signature. Null for backups made before it was recorded.
+    /// </summary>
+    public byte[]? BootCode { get; set; }
 }
 
 /// <summary>
@@ -209,6 +217,13 @@ public class PartitionGeometry
     /// The partition table type this partition belongs to.
     /// </summary>
     public PartitionTableType TableType { get; set; }
+
+    /// <summary>
+    /// For MBR: whether the partition is marked active (bootable). The MBR boot
+    /// code of a BIOS system starts the active partition. Null for GPT and for
+    /// backups made before it was recorded.
+    /// </summary>
+    public bool? Bootable { get; set; }
 }
 
 /// <summary>

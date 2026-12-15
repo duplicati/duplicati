@@ -49,6 +49,41 @@ internal static class PartitionTableSynthesizer
     private const int PartitionEntrySize = PartitionConstants.GptPartitionEntrySize;
 
     /// <summary>
+    /// The size of the MBR area before the partition entries: boot code,
+    /// disk signature (offset 440) and two reserved bytes.
+    /// </summary>
+    internal const int MbrBootCodeSize = 446;
+
+    /// <summary>
+    /// The size of the master boot record.
+    /// </summary>
+    internal const int MbrSectorSize = 512;
+
+    /// <summary>
+    /// The status byte of an MBR partition entry that marks the partition active (bootable).
+    /// </summary>
+    private const byte MbrActiveStatus = 0x80;
+
+    /// <summary>
+    /// Gets the start offsets of the primary partitions that a master boot record marks active.
+    /// </summary>
+    /// <param name="mbr">The master boot record.</param>
+    /// <param name="sectorSize">The sector size in bytes.</param>
+    /// <returns>The start offsets in bytes.</returns>
+    internal static IReadOnlySet<long> GetActiveMbrStartOffsets(ReadOnlySpan<byte> mbr, int sectorSize)
+    {
+        var offsets = new HashSet<long>();
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = mbr.Slice(MbrBootCodeSize + i * 16, 16);
+            if (entry[0] == MbrActiveStatus && entry[4] != 0)
+                offsets.Add((long)BinaryPrimitives.ReadUInt32LittleEndian(entry[8..]) * sectorSize);
+        }
+
+        return offsets;
+    }
+
+    /// <summary>
     /// Synthesizes a partition table (MBR or GPT) from geometry metadata into a byte array.
     /// Auto-detects whether to create MBR or GPT based on the metadata.
     /// </summary>
@@ -77,8 +112,13 @@ internal static class PartitionTableSynthesizer
         var sectorSize = metadata.Disk?.SectorSize ?? MbrSize;
         var mbrData = new byte[sectorSize];
 
-        // Boot code area (first 446 bytes) - typically zeros for new MBR
-        // Could copy from original if available, but zeros are fine for restore
+        // Boot code area (first 446 bytes): boot code and disk signature from the
+        // backup when recorded. Without them a BIOS system does not boot, and
+        // Windows boot configuration refers to the disk by its signature.
+        // Older backups did not record them and get zeros, as before.
+        var bootCode = metadata.PartitionTable?.BootCode;
+        if (bootCode != null && bootCode.Length == MbrBootCodeSize)
+            bootCode.CopyTo(mbrData, 0);
 
         // Partition entries start at offset 446
         int partitionEntryOffset = 446;
@@ -118,9 +158,10 @@ internal static class PartitionTableSynthesizer
     /// <param name="sectorSize">The sector size in bytes.</param>
     private static void WriteMBRPartitionEntry(byte[] mbrData, int offset, PartitionGeometry part, int sectorSize)
     {
-        // Status byte (0x80 = bootable, 0x00 = not bootable)
-        // Default to not bootable, could be enhanced to detect bootable partitions
-        mbrData[offset] = 0x00;
+        // Status byte (0x80 = bootable, 0x00 = not bootable). The MBR boot code of
+        // a BIOS system starts the active partition. Older backups did not record
+        // it and get no active partition, as before.
+        mbrData[offset] = part.Bootable == true ? MbrActiveStatus : (byte)0x00;
 
         // CHS start (3 bytes) - use LBA translation or zeros
         // Modern systems use LBA, so we can set these to 0xFF for invalid CHS
