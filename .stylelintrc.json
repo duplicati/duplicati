@@ -1,3 +1,11 @@
 {
-  "extends": "stylelint-config-standard-less"
+  "extends": "stylelint-config-standard-less",
+  "overrides": [
+    {
+      "files": ["Duplicati/Server/webroot/ngax/less/base.less"],
+      "rules": {
+        "no-descending-specificity": null
+      }
+    }
+  ]
 }
