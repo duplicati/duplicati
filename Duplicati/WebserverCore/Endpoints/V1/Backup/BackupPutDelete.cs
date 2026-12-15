@@ -158,15 +158,15 @@ public class BackupPutDelete : IEndpointV1
         }
     }
 
-    private static Dto.DeleteBackupOutputDto ExecuteDelete(IBackup backup, ISchedulerService schedulerService, IQueueRunnerService queueRunnerService, LiveControls liveControls, bool delete_remote_files, bool? delete_local_db, bool force, IReadOnlyList<string>? remote_destinations)
+    internal static Dto.DeleteBackupOutputDto ExecuteDelete(IBackup backup, ISchedulerService schedulerService, IQueueRunnerService queueRunnerService, LiveControls liveControls, bool delete_remote_files, bool? delete_local_db, bool force, IReadOnlyList<string>? remote_destinations)
     {
         try
         {
-            var nt = queueRunnerService.GetCurrentTask();
-            if (backup.ID == nt?.BackupID)
+            var nt = queueRunnerService.GetActiveTaskForBackup(backup.ID);
+            if (nt != null)
             {
                 if (!force)
-                    return new Dto.DeleteBackupOutputDto("failed", "backup-in-progress", nt?.TaskID);
+                    return new Dto.DeleteBackupOutputDto("failed", "backup-in-progress", nt.TaskID);
 
 
                 bool hasPaused = liveControls.State != LiveControls.LiveControlState.Paused;
@@ -176,20 +176,19 @@ public class BackupPutDelete : IEndpointV1
 
                 for (int i = 0; i < 10; i++)
                 {
-                    var tt = queueRunnerService.GetCurrentTask();
-                    if (backup.ID == tt?.BackupID)
+                    if (queueRunnerService.GetActiveTaskForBackup(backup.ID) != null)
                         Thread.Sleep(1000);
                     else
                         break;
                 }
 
-                var t = queueRunnerService.GetCurrentTask();
-                if (backup.ID == t?.BackupID)
+                var t = queueRunnerService.GetActiveTaskForBackup(backup.ID);
+                if (t != null)
                 {
                     if (hasPaused)
                         liveControls.Resume();
 
-                    return new Dto.DeleteBackupOutputDto("failed", "backup-unstoppable", t?.TaskID);
+                    return new Dto.DeleteBackupOutputDto("failed", "backup-unstoppable", t.TaskID);
                 }
 
                 if (hasPaused)
