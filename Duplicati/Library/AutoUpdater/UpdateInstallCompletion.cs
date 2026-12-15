@@ -83,7 +83,7 @@ public static class UpdateInstallCompletion
             Stage = "unknown",
             Error = helperRunning
                 ? "The update helper exited without writing a result"
-                : "The update helper was not running when the server started; the previous install attempt may have failed",
+                : $"The update helper was not running when the server started; the previous {(record.RestartOnly ? "restart" : "install")} attempt may have failed",
             TargetVersion = record.TargetVersion,
             StartedUtc = record.StartedUtc,
             FinishedUtc = DateTime.UtcNow,

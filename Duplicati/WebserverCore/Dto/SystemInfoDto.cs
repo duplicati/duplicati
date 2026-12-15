@@ -145,6 +145,16 @@ public sealed record SystemInfoDto
     public required string? UpdateInstallUnsupportedReason { get; init; }
 
     /// <summary>
+    /// True if the server can be restarted on this installation
+    /// </summary>
+    public required bool RestartSupported { get; init; }
+
+    /// <summary>
+    /// The reason the server cannot be restarted, when it cannot
+    /// </summary>
+    public required string? RestartUnsupportedReason { get; init; }
+
+    /// <summary>
     /// Gets or sets the user name.
     /// </summary>
     public required string UserName { get; init; }

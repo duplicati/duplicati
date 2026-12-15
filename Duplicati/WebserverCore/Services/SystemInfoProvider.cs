@@ -110,6 +110,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// an update found by the update check is installed without asking, once no task is running
     /// </summary>
     public const string AutoInstallUpdatesExtension = "v1:updates:auto-install";
+
+    /// <summary>
+    /// The API extension that signals the server can be restarted with <c>POST /serverstate/restart</c>;
+    /// the system info says if it is possible on this installation ("RestartSupported")
+    /// </summary>
+    public const string ServerRestartExtension = "v1:serverstate:restart";
     
     /// <summary>
     /// The API extension that signals exported configuration files carry the global advanced options
@@ -209,6 +215,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         RestoreDownloadExtension,
         UpdateCheckErrorExtension,
         AutoInstallUpdatesExtension,
+        ServerRestartExtension,
         SyncSnapshotsExtension,
         SyncRestoreExtension,
         McpServerExtension,
@@ -545,6 +552,8 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             DataFolder = applicationSettings.DataFolder,
             UpdateInstallSupported = updateInstallService.Support.Supported,
             UpdateInstallUnsupportedReason = updateInstallService.Support.Reason,
+            RestartSupported = updateInstallService.RestartSupport.Supported,
+            RestartUnsupportedReason = updateInstallService.RestartSupport.Reason,
             UserName = systeminfo.UserName,
             NewLine = systeminfo.NewLine,
             CLRVersion = systeminfo.CLRVersion,
