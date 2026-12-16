@@ -103,6 +103,40 @@ public class RepairOutdatedDatabaseTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A deleted database is recreated by repair, which deletes nothing, so the message must say that
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task BackupWithADeletedDatabaseSaysTheDatabaseIsEmptyAsync()
+    {
+        var options = TestOptions;
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        var remoteFiles = RemoteFiles();
+        File.Delete(DBFILE);
+
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var ex = Assert.ThrowsAsync<RemoteListVerificationException>(() => c.BackupAsync([DATAFOLDER]));
+            Assert.That(ex!.HelpID, Is.EqualTo("ExtraRemoteFiles"));
+            Assert.That(ex.Message, Does.Contain("the local database is empty"));
+            Assert.That(ex.Message, Does.Contain("run repair to recreate the local database"));
+            Assert.That(ex.Message, Does.Contain("--auto-recreate-missing-db"));
+            Assert.That(ex.Message, Does.Not.Contain("use repair to delete the unknown files"));
+        }
+
+        // The advice has to hold: repair recreates the database and leaves the destination alone
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.RepairAsync());
+        Assert.That(RemoteFiles(), Is.EquivalentTo(remoteFiles), "The repair changed the destination");
+
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+    }
+
+    /// <summary>
     /// An unknown file that is not a newer backup version keeps the message about shared folders and repair
     /// </summary>
     [Test]

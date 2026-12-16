@@ -88,7 +88,7 @@ public class AutoRecreateMissingDbTests : BasicSetupHelper
         File.Delete(DBFILE);
 
         using (var c = new Controller(Target, Options(false), null))
-            Assert.That(async () => await c.BackupAsync([DATAFOLDER]), Throws.Exception.With.Message.Contains("remote files that are not recorded in local storage"));
+            Assert.That(async () => await c.BackupAsync([DATAFOLDER]), Throws.Exception.With.Message.Contains("remote files, but the local database is empty"));
     }
 
     /// <summary>
