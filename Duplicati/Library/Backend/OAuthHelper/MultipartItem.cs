@@ -33,7 +33,7 @@ namespace Duplicati.Library
             this.Headers = new Dictionary<string, string>();
         }
 
-        public MultipartItem(string contenttype, string name, string filename)
+        public MultipartItem(string contenttype, string name, string? filename)
             : this()
         {
             ContentType = contenttype;
@@ -45,29 +45,29 @@ namespace Duplicati.Library
         {
         }
 
-        public MultipartItem(string content, string contenttype, string name, string filename)
+        public MultipartItem(string content, string contenttype, string name, string? filename)
             : this(System.Text.Encoding.UTF8.GetBytes(content), contenttype, name, filename)
         {
         }
 
-        public MultipartItem(byte[] content, string contenttype, string name, string filename)
+        public MultipartItem(byte[] content, string contenttype, string name, string? filename)
             : this(new MemoryStream(content), contenttype, name, filename)
         {
         }
 
-        public MultipartItem(Stream content, string name, string filename)
+        public MultipartItem(Stream content, string name, string? filename)
             : this(content, "application/octet-stream", name, filename)
         {
         }
 
-        public MultipartItem(Stream content, string contenttype, string name, string filename)
+        public MultipartItem(Stream content, string contenttype, string name, string? filename)
             : this(contenttype, name, filename)
         {
             ContentData = content;
             ContentLength = content.Length;
         }
 
-        public string ContentType
+        public string? ContentType
         {
             get
             {
@@ -82,13 +82,13 @@ namespace Duplicati.Library
             }
         }
 
-        public Stream ContentData { get; set; }
+        public Stream? ContentData { get; set; }
         public Dictionary<string, string> Headers { get; set; }
-        public string ContentTypeName
+        public string? ContentTypeName
         {
             get
             {
-                string v;
+                string? v;
                 Headers.TryGetValue("Content-Disposition", out v);
                 if (string.IsNullOrWhiteSpace(v))
                     return null;
@@ -109,7 +109,7 @@ namespace Duplicati.Library
         {
             get
             {
-                string v;
+                string? v;
                 Headers.TryGetValue("Content-Length", out v);
                 long s;
                 if (long.TryParse(v, out s))
@@ -134,7 +134,7 @@ namespace Duplicati.Library
         {
             return SetHeaderRaw(key, Library.Utility.UrlEncoding.UrlEncode(value));
         }
-        public MultipartItem SetContentDisposition(string name, string filename = null)
+        public MultipartItem SetContentDisposition(string name, string? filename = null)
         {
             if (string.IsNullOrWhiteSpace(filename))
             {
