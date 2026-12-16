@@ -141,6 +141,21 @@ internal class NtfsMftWalker
     private const int MFT_READ_CHUNK_SIZE = 1024 * 1024;
 
     /// <summary>
+    /// Name of the directory holding the VSS shadow copy storage, in the volume root.
+    /// </summary>
+    private const string SYSTEM_VOLUME_INFORMATION = "System Volume Information";
+
+    /// <summary>
+    /// Suffix of the VSS shadow copy storage (diff area) file names.
+    /// </summary>
+    private const string SHADOW_STORAGE_SUFFIX = "{3808876b-c176-4e48-b7ae-04046e6cc752}";
+
+    /// <summary>
+    /// Volatile system files in the volume root whose content is not needed after a restore.
+    /// </summary>
+    private static readonly HashSet<string> RootSystemFileNames = new(StringComparer.OrdinalIgnoreCase) { "pagefile.sys", "hiberfil.sys", "swapfile.sys" };
+
+    /// <summary>
     /// The boot sector containing NTFS geometry information.
     /// </summary>
     private readonly NtfsBootSector m_bootSector;
@@ -189,6 +204,34 @@ internal class NtfsMftWalker
     /// The allocated runs of all non-resident attributes, keyed by the record holding them.
     /// </summary>
     private readonly List<(long record, bool isIndex, long startCluster, long clusterCount)> m_attributeRuns = [];
+
+    /// <summary>
+    /// The record of the System Volume Information directory, if found.
+    /// </summary>
+    private long? m_systemVolumeInformationRecord;
+
+    /// <summary>
+    /// The records named like VSS shadow copy storage files, with their parent directory.
+    /// </summary>
+    private readonly List<(long record, long parent)> m_shadowStorageCandidates = [];
+
+    /// <summary>
+    /// The records of the page, hibernation and swap files in the volume root.
+    /// </summary>
+    private readonly HashSet<long> m_rootSystemFileRecords = [];
+
+    /// <summary>
+    /// The sorted, non-overlapping cluster runs of the skipped system files.
+    /// </summary>
+    private List<(long startCluster, long clusterCount)> m_skippedRuns = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the clusters of the page, hibernation and swap files
+    /// in the volume root and of the VSS shadow copy storage files are collected as skipped.
+    /// These files are recreated by Windows, and each VSS snapshot creates new shadow copy
+    /// storage, so reading them makes every backup read gigabytes of data that is never used.
+    /// </summary>
+    public bool CollectSkippedSystemFiles { get; init; }
 
     /// <summary>
     /// Gets the cluster-to-timestamp map. Each allocated cluster is mapped to the modification time
@@ -290,7 +333,33 @@ internal class NtfsMftWalker
             m_extensionBaseRecords.Clear();
             m_parentLinks.Clear();
             m_attributeRuns.Clear();
+            m_shadowStorageCandidates.Clear();
+            m_rootSystemFileRecords.Clear();
         }
+    }
+
+    /// <summary>
+    /// Checks whether a cluster belongs to a skipped system file (see <see cref="CollectSkippedSystemFiles"/>).
+    /// </summary>
+    /// <param name="cluster">The cluster number.</param>
+    /// <returns><c>true</c> if the cluster content does not need to be backed up.</returns>
+    public bool IsClusterSkipped(long cluster)
+    {
+        var low = 0;
+        var high = m_skippedRuns.Count - 1;
+        while (low <= high)
+        {
+            var mid = (low + high) / 2;
+            var (start, count) = m_skippedRuns[mid];
+            if (cluster < start)
+                high = mid - 1;
+            else if (cluster >= start + count)
+                low = mid + 1;
+            else
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -472,7 +541,22 @@ internal class NtfsMftWalker
                     else
                     {
                         // 0x00: reference to the parent directory
-                        parents.Add((long)(BinaryPrimitives.ReadUInt64LittleEndian(value.Slice(0, 8)) & FILE_REFERENCE_RECORD_MASK));
+                        var parent = (long)(BinaryPrimitives.ReadUInt64LittleEndian(value.Slice(0, 8)) & FILE_REFERENCE_RECORD_MASK);
+                        parents.Add(parent);
+
+                        if (CollectSkippedSystemFiles)
+                        {
+                            // 0x40: name length in characters, 0x42: UTF-16 name
+                            var name = System.Text.Encoding.Unicode.GetString(value.Slice(0x42, value[0x40] * 2));
+                            if (parent == ROOT_DIRECTORY_RECORD_NUMBER && name.Equals(SYSTEM_VOLUME_INFORMATION, StringComparison.OrdinalIgnoreCase))
+                                m_systemVolumeInformationRecord = owner;
+                            else if (parent == ROOT_DIRECTORY_RECORD_NUMBER && RootSystemFileNames.Contains(name))
+                                m_rootSystemFileRecords.Add(owner);
+                            // Diff area files are named "{guid}" + suffix. The VSS catalog is named just the
+                            // suffix and stays in the backup, so shadow copies still work after a restore.
+                            else if (name.Length > SHADOW_STORAGE_SUFFIX.Length && name.EndsWith(SHADOW_STORAGE_SUFFIX, StringComparison.OrdinalIgnoreCase))
+                                m_shadowStorageCandidates.Add((owner, parent));
+                        }
                     }
                 }
 
@@ -523,10 +607,23 @@ internal class NtfsMftWalker
                 childTimestamps[parent] = timestamp;
         }
 
+        var skippedRecords = new HashSet<long>(m_rootSystemFileRecords);
+        foreach (var (record, parent) in m_shadowStorageCandidates)
+            if (parent == m_systemVolumeInformationRecord)
+                skippedRecords.Add(record);
+
+        var skippedRuns = new List<(long startCluster, long clusterCount)>();
+
         foreach (var (record, isIndex, startCluster, clusterCount) in m_attributeRuns)
         {
             // Extension records belong to their base record
             var owner = m_extensionBaseRecords.TryGetValue(record, out var baseRecord) ? baseRecord : record;
+
+            if (skippedRecords.Contains(owner))
+            {
+                skippedRuns.Add((startCluster, clusterCount));
+                continue;
+            }
             var timestamp = GetEffectiveTimestamp(owner, firstParent, belowExtend, effectiveTimestamps);
 
             // Directory indexes also contain duplicated information about the children
@@ -543,6 +640,33 @@ internal class NtfsMftWalker
                 }
             }
         }
+
+        m_skippedRuns = MergeRuns(skippedRuns);
+    }
+
+    /// <summary>
+    /// Sorts cluster runs and merges overlapping or adjacent ones.
+    /// </summary>
+    /// <param name="runs">The runs to merge.</param>
+    /// <returns>The sorted, non-overlapping runs.</returns>
+    private static List<(long startCluster, long clusterCount)> MergeRuns(List<(long startCluster, long clusterCount)> runs)
+    {
+        runs.Sort((a, b) => a.startCluster.CompareTo(b.startCluster));
+        var merged = new List<(long startCluster, long clusterCount)>();
+        foreach (var (start, count) in runs)
+        {
+            if (merged.Count > 0 && start <= merged[^1].startCluster + merged[^1].clusterCount)
+            {
+                var (lastStart, lastCount) = merged[^1];
+                merged[^1] = (lastStart, Math.Max(lastCount, start + count - lastStart));
+            }
+            else
+            {
+                merged.Add((start, count));
+            }
+        }
+
+        return merged;
     }
 
     /// <summary>

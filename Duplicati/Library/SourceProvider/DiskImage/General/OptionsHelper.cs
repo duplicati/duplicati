@@ -90,6 +90,11 @@ internal static class OptionsHelper
     internal const string DISK_IMAGE_FILESYSTEM_PARSED_OPTION = "diskimage-filesystem-parsed";
 
     /// <summary>
+    /// Option to skip the page file, hibernation file, swap file and VSS shadow copy storage on NTFS volumes.
+    /// </summary>
+    internal const string DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION = "diskimage-ntfs-skip-system-files";
+
+    /// <summary>
     /// Gets the list of supported command-line arguments for the DiskImage module.
     /// </summary>
     internal static IList<ICommandLineArgument> SupportedCommands =>
@@ -100,6 +105,7 @@ internal static class OptionsHelper
         new CommandLineArgument(DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipZeroBlocksShort, Strings.DiskRestoreSkipZeroBlocksLong, "false"),
         //new CommandLineArgument(DISK_IMAGE_FILESYSTEM_UNKNOWN_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemUnknownShort, Strings.DiskImageFilesystemUnknownLong, "false"),
         new CommandLineArgument(DISK_IMAGE_FILESYSTEM_PARSED_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemParsedShort, Strings.DiskImageFilesystemParsedLong, "false"),
+        new CommandLineArgument(DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageNtfsSkipSystemFilesShort, Strings.DiskImageNtfsSkipSystemFilesLong, "false"),
     ];
 
     /// <summary>
