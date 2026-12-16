@@ -26,7 +26,8 @@
     "angular-sanitize": "1.8.3",
     "clipboard": "1.5.13",
     "font-awesome": "^4.7.0",
-    "moment": "2.13.0",
-    "ngclipboard": "1.1.1"
+    "moment": "2.31.0",
+    "ngclipboard": "1.1.1",
+    "zxcvbn": "4.4.2"
   }
 }
