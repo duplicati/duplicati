@@ -1390,7 +1390,7 @@ namespace Duplicati.Server
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>A task that represents the asynchronous operation</returns>
         private static async Task ApplySecretProviderAsync(IApplicationSettings applicationSettings, Dictionary<string, string> commandlineOptions, CancellationToken cancellationToken)
-            => applicationSettings.SecretProvider = await SecretProviderHelper.ApplySecretProviderAsync([], [], commandlineOptions, TempFolder.SystemTempPath, applicationSettings.SecretProvider, cancellationToken).ConfigureAwait(false);
+            => applicationSettings.SecretProvider = await SecretProviderHelper.ApplySecretProviderAsync([], [], commandlineOptions, applicationSettings.SecretProvider, cancellationToken).ConfigureAwait(false);
 
         /// <summary>
         /// A log destination that writes to the console

@@ -100,7 +100,7 @@ public class TestEmail : IEndpointV2
         {
             try
             {
-                await SecretProviderHelper.ApplySecretProviderAsync([], [], options, Library.Utility.TempFolder.SystemTempPath, applicationSettings.SecretProvider, cancelToken).ConfigureAwait(false);
+                await SecretProviderHelper.ApplySecretProviderAsync([], [], options, applicationSettings.SecretProvider, cancelToken).ConfigureAwait(false);
                 await module.SendTestMessageAsync(options, cancelToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (cancelToken.IsCancellationRequested)

@@ -1508,7 +1508,7 @@ namespace Duplicati.Library.Main
         private async Task ApplySecretProviderAsync(CancellationToken cancellationToken)
         {
             var args = new[] { new Library.Utility.RelaxedUri(m_backendUrl) };
-            var provider = await SecretProviderHelper.ApplySecretProviderAsync([], args, m_options.RawOptions, TempFolder.SystemTempPath, SecretProvider, cancellationToken).ConfigureAwait(false);
+            var provider = await SecretProviderHelper.ApplySecretProviderAsync([], args, m_options.RawOptions, SecretProvider, cancellationToken).ConfigureAwait(false);
             // Write back the backend argument, if it was modified by the secret provider
             m_backendUrl = args[0].ToString();
 

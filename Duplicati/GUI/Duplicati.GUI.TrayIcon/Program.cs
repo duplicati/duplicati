@@ -164,7 +164,7 @@ namespace Duplicati.GUI.TrayIcon
             }
 
             // Apply secret provider, if any, so password etc can be retrieved
-            Library.Main.SecretProviderHelper.ApplySecretProviderAsync([], [], options, TempFolder.SystemTempPath, null, CancellationToken.None)
+            Library.Main.SecretProviderHelper.ApplySecretProviderAsync([], [], options, null, CancellationToken.None)
                 .Await();
 
             options.TryGetValue(BROWSER_COMMAND_OPTION, out _browser_command);
