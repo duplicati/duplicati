@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <Nullable>enable</Nullable>
     <!-- Allows compiling this Windows-targeted executable on Linux/macOS build hosts -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- Support older Windows versions -->
