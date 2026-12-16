@@ -19,6 +19,8 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -156,7 +158,7 @@ public class PartitionTableMbrBootRecordTests
         mbr.Partitions[0].MbrTypeByte = 0x27;
 
         var restored = GeometryMetadata.FromJson(mbr.ToJson())!;
-        CollectionAssert.AreEqual(mbr.PartitionTable.BootCode, restored.PartitionTable!.BootCode);
+        CollectionAssert.AreEqual(mbr.PartitionTable.BootCode, restored.PartitionTable!.BootCode!);
         Assert.AreEqual(true, restored.Partitions![0].Bootable);
         Assert.AreEqual((byte)0x27, restored.Partitions[0].MbrTypeByte);
 
@@ -188,7 +190,7 @@ public class PartitionTableMbrBootRecordTests
         var backedUp = await BackUpGeometryAsync(metadata, PartitionTableSynthesizer.SynthesizeMBR(metadata));
 
         Assert.AreEqual(PartitionTableType.MBR, backedUp.PartitionTable!.Type);
-        CollectionAssert.AreEqual(bootCode, backedUp.PartitionTable.BootCode, "The backup should record the boot code and disk signature.");
+        CollectionAssert.AreEqual(bootCode, backedUp.PartitionTable.BootCode!, "The backup should record the boot code and disk signature.");
         Assert.AreEqual(2, backedUp.Partitions!.Count);
         Assert.AreEqual(true, backedUp.Partitions.Single(p => p.StartOffset == 512 * 2048).Bootable, "The active partition should be recorded as bootable.");
         Assert.AreEqual(false, backedUp.Partitions.Single(p => p.StartOffset != 512 * 2048).Bootable, "The other partition should be recorded as not bootable.");
@@ -235,8 +237,9 @@ public class PartitionTableMbrBootRecordTests
 
         var backedUp = await BackUpGeometryAsync(metadata, table);
 
+        Assert.IsNotNull(backedUp.Partitions);
         Assert.AreEqual((byte)0x27, backedUp.Partitions!.Single(p => p.StartOffset == 512 * 2048).MbrTypeByte, "The recovery partition type should be recorded.");
-        Assert.AreEqual((byte)0x83, backedUp.Partitions.Single(p => p.StartOffset != 512 * 2048).MbrTypeByte, "The Linux partition type should be recorded.");
+        Assert.AreEqual((byte)0x83, backedUp.Partitions!.Single(p => p.StartOffset != 512 * 2048).MbrTypeByte, "The Linux partition type should be recorded.");
 
         var restored = PartitionTableSynthesizer.SynthesizeMBR(backedUp);
         Assert.AreEqual(0x27, restored[MbrTypeByteOffset(0)], "The recovery partition should keep its type on restore.");
