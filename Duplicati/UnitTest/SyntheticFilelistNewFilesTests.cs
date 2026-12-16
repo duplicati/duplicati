@@ -110,4 +110,50 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
         report += $"{Environment.NewLine}recreated: {await DescribeVersionsAsync()}";
         Assert.That(await ListFilesAsync(1), Is.EqualTo(new[] { "a.txt", "b.txt" }), report);
     }
+
+    /// <summary>
+    /// A complete backup of a.txt, then a.txt is changed and a backup is interrupted after its
+    /// data is uploaded (the dlist upload fails), then a.txt is changed again and the next backup
+    /// uploads the synthetic dlist. The synthetic version must hold a.txt as the interrupted
+    /// backup recorded it, not as the completed backup before it did.
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task SyntheticFilelistHasTheFilesChangedByTheInterruptedBackupAsync()
+    {
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        File.WriteAllText(Path.Combine(DATAFOLDER, "c.txt"), "unchanged");
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        Thread.Sleep(1100);
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "interrupted");
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+        var target = new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER;
+        DeterministicErrorBackend.ErrorGenerator = (action, remotename)
+            => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
+        try
+        {
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
+        }
+        finally
+        {
+            DeterministicErrorBackend.ErrorGenerator = null;
+        }
+        Thread.Sleep(1100);
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "last");
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        // v0 is the new backup, v1 the synthetic version, v2 the first backup
+        var report = $"versions: {await DescribeVersionsAsync()}";
+        Assert.That(await ListFilesAsync(1), Is.EqualTo(new[] { "a.txt", "c.txt" }), report);
+
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options.Expand(new { version = "1", restore_path = RESTOREFOLDER }), null))
+            TestUtils.AssertResults(await c.RestoreAsync(["*"]));
+        Assert.That(File.ReadAllText(Path.Combine(RESTOREFOLDER, "a.txt")), Is.EqualTo("interrupted"), report);
+        Assert.That(File.ReadAllText(Path.Combine(RESTOREFOLDER, "c.txt")), Is.EqualTo("unchanged"), report);
+    }
 }
