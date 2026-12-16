@@ -284,8 +284,14 @@ public class KeepRemoteConnection : IDisposable
     private async Task RunMainLoopAsync(bool forceConnect)
     {
         _client.ReconnectTimeout = NoResponseTimeout;
-        _client.LostReconnectTimeout = ReconnectInterval;
         _client.IsReconnectionEnabled = true;
+        RandomizeReconnectDelays();
+
+        // The very first connection is made without a delay
+        var isFirstConnect = true;
+
+        // Set while waiting to reconnect after the server closed the connection
+        var isServerClosePending = false;
 
         // Set up the periodic refreshers
         using var reconnectHelper = new PeriodicRefresher(
@@ -293,7 +299,38 @@ public class KeepRemoteConnection : IDisposable
             ReconnectInterval,
             async token =>
             {
+                if (!isFirstConnect)
+                    await Task.Delay(ReconnectDelay.NextAfterDisconnect(), token);
+                isFirstConnect = false;
                 await _client.Start();
+            },
+            _cancellationTokenSource.Token);
+
+        // The reconnect helper ignores signals that arrive shortly after the last connect, but the
+        // server can close the connection at any time, so that case is handled without a minimum interval
+        using var serverClosedHelper = new PeriodicRefresher(
+            System.Threading.Timeout.InfiniteTimeSpan,
+            TimeSpan.Zero,
+            async token =>
+            {
+                try
+                {
+                    await Task.Delay(ReconnectDelay.NextAfterDisconnect(), token);
+
+                    // Turned off in the disconnect handler
+                    _client.IsReconnectionEnabled = true;
+
+                    // If the server closes the connection while it is being set up, the websocket client
+                    // still considers itself started, and ignores a request to start
+                    if (_client.IsStarted && _client.NativeClient?.State != System.Net.WebSockets.WebSocketState.Open)
+                        await _client.Reconnect();
+                    else
+                        await _client.Start();
+                }
+                finally
+                {
+                    isServerClosePending = false;
+                }
             },
             _cancellationTokenSource.Token);
 
@@ -305,7 +342,8 @@ public class KeepRemoteConnection : IDisposable
                 // Reconnect if we have disconnected (but not if auto-reconnect is disabled)
                 if (!_client.IsRunning && !IsAutoReconnectDisabled())
                 {
-                    reconnectHelper.Signal();
+                    if (!isServerClosePending)
+                        reconnectHelper.Signal();
                 }
                 // If we do not get any response from the server, we should reconnect
                 else if ((_state == ConnectionState.Authenticated || _state == ConnectionState.WelcomeReceived) && _lastMessageReceived.Add(NoResponseTimeout) < DateTimeOffset.UtcNow)
@@ -346,9 +384,24 @@ public class KeepRemoteConnection : IDisposable
                 SetState(ConnectionState.NotConnected);
                 _serverCertificate = null;
                 _serverPublicKey = null;
+                RandomizeReconnectDelays();
+
+                // The websocket client reconnects right away when the server closes the connection,
+                // and has no setting for a delay, so here the reconnect is left to the helper
+                var closedByServer = info.Type == Websocket.Client.DisconnectionType.ByServer;
+                if (closedByServer && !IsAutoReconnectDisabled())
+                    _client.IsReconnectionEnabled = false;
+
                 if (!IsAutoReconnectDisabled())
                 {
-                    reconnectHelper.Signal();
+                    if (closedByServer)
+                    {
+                        isServerClosePending = true;
+                        serverClosedHelper.Signal();
+                    }
+                    else
+                        reconnectHelper.Signal();
+
                     SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketDisconnect", null, "Disconnected from server. Type: {0}, Status: {1}, Description: {2}", info.Type, info.CloseStatus, info.CloseStatusDescription);
                 }
                 else
@@ -400,6 +453,7 @@ public class KeepRemoteConnection : IDisposable
         var t = await Task.WhenAny(
             heartbeatHelper.RunLoopAsync(),
             reconnectHelper.RunLoopAsync(),
+            serverClosedHelper.RunLoopAsync(),
             certificateRefreshHelper.RunLoopAsync()
         );
 
@@ -407,6 +461,15 @@ public class KeepRemoteConnection : IDisposable
 
         // Re-throw any exceptions
         await t;
+    }
+
+    /// <summary>
+    /// Picks new random delays for the reconnects that the websocket client does on its own
+    /// </summary>
+    private void RandomizeReconnectDelays()
+    {
+        _client.LostReconnectTimeout = ReconnectDelay.NextAfterDisconnect();
+        _client.ErrorReconnectTimeout = ReconnectDelay.NextAfterFailedConnect();
     }
 
     private async Task OnMessageAsync(Websocket.Client.ResponseMessage msg, PeriodicRefresher certificateRefreshHelper, PeriodicRefresher reconnectHelper)
