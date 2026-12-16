@@ -32,12 +32,12 @@ internal static class ReconnectDelay
     /// The shortest delay after a disconnect. The websocket client uses up to a second
     /// to finish closing the old connection, and cannot be started again before that.
     /// </summary>
-    internal static readonly TimeSpan MinimumAfterDisconnect = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan MinimumAfterDisconnect = TimeSpan.FromSeconds(15);
 
     /// <summary>
     /// The longest delay after a disconnect
     /// </summary>
-    internal static readonly TimeSpan MaximumAfterDisconnect = TimeSpan.FromSeconds(45);
+    internal static readonly TimeSpan MaximumAfterDisconnect = TimeSpan.FromSeconds(60);
 
     /// <summary>
     /// The shortest delay after a failed attempt to connect
