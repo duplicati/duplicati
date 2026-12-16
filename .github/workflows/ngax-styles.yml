@@ -10,6 +10,9 @@ on:
       - "Duplicati/Server/webroot/ngax/less/**"
       - "Duplicati/Server/webroot/ngax/styles/**"
       - "Duplicati/Server/webroot/ngax/fonts/**"
+      - "Duplicati/Server/webroot/ngax/scripts/angular/**"
+      - "Duplicati/Server/webroot/ngax/scripts/libs/**"
+      - "BuildTools/copy-ngax-vendor.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/ngax-styles.yml"
@@ -34,9 +37,10 @@ jobs:
         run: npm run build:vendor
       - name: Compare with the committed CSS
         run: |
-          if ! git diff --quiet -- Duplicati/Server/webroot/ngax/fonts; then
-            echo "::error::The files copied from the npm packages differ from the committed files in Duplicati/Server/webroot/ngax/fonts. Run 'npm run build:vendor' and commit the result."
-            git diff --stat -- Duplicati/Server/webroot/ngax/fonts
+          vendor="Duplicati/Server/webroot/ngax/fonts Duplicati/Server/webroot/ngax/scripts/angular Duplicati/Server/webroot/ngax/scripts/libs"
+          if ! git diff --quiet -- $vendor; then
+            echo "::error::The files copied from the npm packages differ from the committed files. Run 'npm run build:vendor' and commit the result."
+            git diff --stat -- $vendor
             exit 1
           fi
           if git diff --quiet -- Duplicati/Server/webroot/ngax/styles; then
