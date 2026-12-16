@@ -38,10 +38,10 @@ public class SystemStatusService(
     /// <inheritdoc />
     public SystemStatusDto GetSystemStatus()
     {
-        // The progress generator is not cleared when a task completes, so only report it for the running task
-        var currentTask = queueRunnerService.GetCurrentTask();
-        var progress = currentTask == null ? null : progressStateProviderService.GenerateProgressState?.Invoke();
-        if (progress != null && progress.TaskID != currentTask?.TaskID)
+        // The progress generator is not cleared when a task completes, so only report it for a running task
+        var running = queueRunnerService.GetActiveTasks();
+        var progress = running.Count == 0 ? null : progressStateProviderService.GenerateProgressState?.Invoke();
+        if (progress != null && !running.Any(x => x.TaskID == progress.TaskID))
             progress = null;
 
         return new SystemStatusDto(

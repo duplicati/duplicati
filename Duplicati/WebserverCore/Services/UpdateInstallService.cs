@@ -138,7 +138,7 @@ public class UpdateInstallService : IUpdateInstallService
             package = update.FindPackage()
                 ?? throw new ConflictException("The update has no package for this installation");
 
-            if (_queueRunnerService.GetCurrentTask() != null)
+            if (IsTaskRunning())
                 throw new ConflictException("A task is running; wait for it to finish before installing the update");
 
             cts = _cts = new CancellationTokenSource();
@@ -285,7 +285,13 @@ public class UpdateInstallService : IUpdateInstallService
     /// True when a task runs or waits in the queue, so an install would interrupt or delay a backup
     /// </summary>
     private bool IsBusy()
-        => _queueRunnerService.GetCurrentTask() != null || _queueRunnerService.GetCurrentTasks().Count > 0;
+        => IsTaskRunning() || _queueRunnerService.GetCurrentTasks().Count > 0;
+
+    /// <summary>
+    /// True when any task runs
+    /// </summary>
+    private bool IsTaskRunning()
+        => _queueRunnerService.GetActiveTasks().Count > 0;
 
     /// <summary>
     /// Starts the waiting install once the queue is idle
@@ -511,7 +517,7 @@ public class UpdateInstallService : IUpdateInstallService
                 {
                     if (token.IsCancellationRequested)
                         return "The update install was cancelled";
-                    if (_queueRunnerService.GetCurrentTask() != null)
+                    if (IsTaskRunning())
                         return "A task started while the update was being prepared";
                     return null;
                 },
