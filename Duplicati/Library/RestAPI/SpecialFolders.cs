@@ -31,7 +31,14 @@ namespace Duplicati.Server
 {
     public static class SpecialFolders
     {
+        /// <summary>
+        /// All special folders, including those that are only known so a source that uses them can be found
+        /// </summary>
         public static readonly Serializable.TreeNode[] Nodes;
+        /// <summary>
+        /// The special folders to offer when picking a folder
+        /// </summary>
+        public static readonly Serializable.TreeNode[] ListedNodes;
         private static readonly Dictionary<string, string> PathMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> DisplayMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
@@ -200,7 +207,16 @@ namespace Duplicati.Server
                 TryAdd(lst, Path.Combine(homedir, "Public"), "%MY_PUBLIC%", "Public");
             }
 
-            Nodes = lst.ToArray();
+            // The special folders above are those of the account the server runs as. A server that
+            // runs as a service offers the home folders of the users as well. They are known in any
+            // case, so a backup that uses them keeps working if the server later runs as a user
+            var userHomes = new List<Serializable.TreeNode>();
+            if (!QnapSharedFolders.IsQnapPackage)
+                foreach (var home in UserHomeFolders.Enumerate())
+                    TryAdd(userHomes, home.Path, UserHomeFolders.TokenFor(home.Name), $"Home ({home.Name})", UserHomeFolders.NodeKind);
+
+            Nodes = [.. lst, .. userHomes];
+            ListedNodes = userHomes.Count > 0 && UserHomeFolders.RunsAsSystemAccount() ? Nodes : lst.ToArray();
         }
 
         public static Dictionary<string, string> GetSourceNames(Serialization.Interface.IBackup backup)
