@@ -297,12 +297,17 @@ internal class Fat32Filesystem : IFilesystem
     /// <param name="size">The size of the partition.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that resolves to true if a valid FAT32 filesystem is detected, otherwise false.</returns>
-    public static async Task<bool> DetectAsync(IRawDisk disk, long offset, int size, CancellationToken cancellationToken)
+    public static async Task<bool> DetectAsync(IRawDisk disk, long offset, long size, CancellationToken cancellationToken)
     {
         try
         {
+            // Only the boot sector is needed; reading the whole partition would
+            // allocate a buffer of the partition size
+            if (size < 512)
+                return false;
+
             var bootSectorData = new byte[512];
-            using var stream = await disk.ReadBytesAsync(offset, size, cancellationToken);
+            using var stream = await disk.ReadBytesAsync(offset, bootSectorData.Length, cancellationToken);
             var bytesRead = await stream.ReadAsync(bootSectorData, cancellationToken);
             if (bytesRead < 512)
                 return false;
