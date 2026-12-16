@@ -28,9 +28,9 @@ namespace Duplicati.Library.Encryption
 {
     internal class GPGStreamWrapper : Utility.OverrideableStream
     {
-        private System.Diagnostics.Process m_p;
-        private Task m_copier;
-        private Task<string> m_stderr;
+        private System.Diagnostics.Process? m_p;
+        private Task? m_copier;
+        private Task<string>? m_stderr;
         private readonly bool m_decrypting;
 
         /// <summary>
@@ -84,7 +84,11 @@ namespace Duplicati.Library.Encryption
         /// </summary>
         private void Finish()
         {
-            Exception failure = null;
+            // The process, the copy and the error output are set and cleared together
+            if (m_p is not { } p || m_copier is not { } copier || m_stderr is not { } stderr)
+                return;
+
+            Exception? failure = null;
             try
             {
                 m_basestream.Close();
@@ -98,7 +102,7 @@ namespace Duplicati.Library.Encryption
             // so there is no time limit here. The copy ends when GPG closes its end of the pipe, or when it fails.
             try
             {
-                m_copier.GetAwaiter().GetResult();
+                copier.GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -109,12 +113,12 @@ namespace Duplicati.Library.Encryption
             if (failure != null)
                 KillProcess();
 
-            m_p.WaitForExit();
+            p.WaitForExit();
 
-            var errmsg = m_stderr.GetAwaiter().GetResult();
+            var errmsg = stderr.GetAwaiter().GetResult();
             // The messages of GPG are translated, but a failed decryption always exits with a code other than 0.
             // A GPG that was stopped because the copy failed exits that way too, and then the copy error is reported
-            if (errmsg.Contains("decryption failed:") || (m_decrypting && failure == null && m_p.ExitCode != 0))
+            if (errmsg.Contains("decryption failed:") || (m_decrypting && failure == null && p.ExitCode != 0))
                 throw new System.Security.Cryptography.CryptographicException(Strings.GPGStreamWrapper.DecryptionError(GPGEncryption.AddPinentryHint(errmsg)));
 
             if (failure != null)
@@ -128,8 +132,8 @@ namespace Duplicati.Library.Encryption
         {
             try
             {
-                if (!m_p.HasExited)
-                    m_p.Kill(true);
+                if (m_p is { HasExited: false } p)
+                    p.Kill(true);
             }
             catch
             {

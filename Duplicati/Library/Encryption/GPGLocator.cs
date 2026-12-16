@@ -28,7 +28,7 @@ namespace Duplicati.Library.Encryption
 {
     public static class GPGLocator
     {
-        public static string GetGpgExecutablePath()
+        public static string? GetGpgExecutablePath()
         {
             var searchPaths = new List<string>();
             searchPaths.AddRange(Environment.GetEnvironmentVariable("PATH")?.Split(Path.PathSeparator) ?? []);

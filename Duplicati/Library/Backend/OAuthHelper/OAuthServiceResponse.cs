@@ -23,11 +23,11 @@ namespace Duplicati.Library;
 
 public class OAuthServiceResponse
 {
-    public string access_token { get; set; }
+    public string? access_token { get; set; }
 
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
     public int expires { get; set; }
 
     [Newtonsoft.Json.JsonProperty(NullValueHandling = Newtonsoft.Json.NullValueHandling.Ignore)]
-    public string v2_authid { get; set; }
+    public string? v2_authid { get; set; }
 }

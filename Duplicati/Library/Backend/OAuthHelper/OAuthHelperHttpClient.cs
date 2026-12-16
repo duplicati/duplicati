@@ -33,7 +33,7 @@ namespace Duplicati.Library;
 
 public class OAuthHelperHttpClient : JsonWebHelperHttpClient
 {
-    private string _Token;
+    private string? _Token;
     private string _Authid;
     private DateTime _mTokenExpires = DateTime.UtcNow;
     protected string OAuthLoginUrl { get; }
@@ -77,16 +77,16 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
         return client;
     }
 
-    public OAuthHelperHttpClient(string authid, string servicename, string oauthurl, HttpClient httpClient = null, string useragent = null)
+    public OAuthHelperHttpClient(string? authid, string servicename, string oauthurl, HttpClient? httpClient = null, string? useragent = null)
         : base(httpClient ?? CreateHttpClientWithInfiniteTimeout())
     {
-        _Authid = authid;
         _OAuthUrl = oauthurl;
         OAuthLoginUrl = AuthIdOptionsHelper.GetOAuthLoginUrl(servicename, oauthurl);
 
         if (string.IsNullOrEmpty(authid))
             throw new Interface.UserInformationException(
                 Strings.OAuthHelper.MissingAuthID(OAuthLoginUrl), "MissingAuthID");
+        _Authid = authid;
     }
 
     private async Task<HttpRequestMessage> CreateRequestAsync(string url, HttpMethod method, bool noAuthorization, CancellationToken cancellationToken)
@@ -115,7 +115,7 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
 
             while (true)
             {
-                HttpResponseMessage response = null;
+                HttpResponseMessage? response = null;
                 try
                 {
                     if (cancellationToken.IsCancellationRequested)
@@ -138,7 +138,7 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
                         _mTokenExpires = DateTime.UtcNow.AddSeconds(res.expires - 30);
                         if (AutoV2 && !string.IsNullOrWhiteSpace(res.v2_authid))
                             _Authid = res.v2_authid;
-                        return _Token = res.access_token;
+                        return (_Token = res.access_token)!;
                     }).ConfigureAwait(false);
                 }
                 catch (Exception ex)
@@ -162,7 +162,7 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
                         // ignored
                     }
 
-                    string msg = null;
+                    string? msg = null;
                     if (response != null && response.Headers.Contains("X-Reason"))
                     {
                         msg = response.Headers.GetValues("X-Reason").FirstOrDefault();

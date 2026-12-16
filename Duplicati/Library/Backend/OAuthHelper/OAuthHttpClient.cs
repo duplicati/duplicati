@@ -30,7 +30,7 @@ namespace Duplicati.Library
 {
     public class OAuthHttpClient : HttpClient
     {
-        private static readonly string USER_AGENT_VERSION = Assembly.GetExecutingAssembly().GetName().Version.ToString();
+        private static readonly string USER_AGENT_VERSION = Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "";
 
         private readonly OAuthHttpMessageHandler m_authenticator;
 
