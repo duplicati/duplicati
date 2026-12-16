@@ -88,7 +88,7 @@ public class FilesystemDetectionTests
         return sector;
     }
 
-    private static GeometryMetadata Geometry(PartitionTableType tableType, long partitionSize) => new()
+    private static GeometryMetadata Geometry(PartitionTableType tableType, long partitionSize, PartitionType partitionType = PartitionType.Primary) => new()
     {
         Disk = new DiskGeometry
         {
@@ -102,7 +102,7 @@ public class FilesystemDetectionTests
             new PartitionGeometry
             {
                 Number = 1,
-                Type = PartitionType.Primary,
+                Type = partitionType,
                 FilesystemType = FileSystemType.NTFS,
                 StartOffset = PartitionStart,
                 Size = partitionSize,
@@ -150,6 +150,53 @@ public class FilesystemDetectionTests
 
         Assert.AreEqual(1, partitions.Count);
         Assert.AreEqual(FileSystemType.FAT32, partitions[0].FilesystemType, "FAT32 should be detected from the boot sector");
+    }
+
+    /// <summary>
+    /// Builds a GPT disk with one partition of the given type and boot sector and returns the parsed partition.
+    /// </summary>
+    private static async Task<IPartition> ParseSinglePartitionAsync(PartitionType partitionType, long size, byte[]? bootSector)
+    {
+        var geometry = Geometry(PartitionTableType.GPT, size, partitionType);
+        var sectors = new Dictionary<long, byte[]>();
+        if (bootSector is not null)
+            sectors[PartitionStart] = bootSector;
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, sectors);
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in gpt.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(partitionType, partitions[0].Type, "The partition type must not depend on the detected filesystem");
+        return partitions[0];
+    }
+
+    [Test]
+    public async Task Test_GPT_DetectsFat32_OnEfiSystemPartition_Async()
+    {
+        var size = 100L * 1024 * 1024;
+        var partition = await ParseSinglePartitionAsync(PartitionType.EFI, size, Fat32BootSector(size));
+        Assert.AreEqual(FileSystemType.FAT32, partition.FilesystemType);
+    }
+
+    [Test]
+    public async Task Test_GPT_DetectsNtfs_OnRecoveryPartition_Async()
+    {
+        var size = 1L * GiB;
+        var partition = await ParseSinglePartitionAsync(PartitionType.Recovery, size, NtfsBootSector(size));
+        Assert.AreEqual(FileSystemType.NTFS, partition.FilesystemType);
+    }
+
+    [Test]
+    public async Task Test_GPT_EfiAndRecoveryPartitions_OnlyProbeTheirUsualFilesystem_Async()
+    {
+        var size = 100L * 1024 * 1024;
+        Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.EFI, size, NtfsBootSector(size))).FilesystemType, "EFI with NTFS");
+        Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.EFI, size, null)).FilesystemType, "empty EFI");
+        Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.Recovery, size, Fat32BootSector(size))).FilesystemType, "Recovery with FAT32");
     }
 
     [TestCase(1L)]

@@ -467,6 +467,18 @@ internal class GPT : IPartitionTable
                 return FileSystemType.FAT32;
         }
 
+        // The EFI system partition is usually FAT32 and the Windows recovery partition NTFS.
+        // Detecting them lets the filesystem-parsed mode skip their unchanged and free blocks.
+        // The GPT partition type GUID is restored from the partition type, not from the
+        // filesystem type, so this does not change the restored partition table.
+        if (typeGuid == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" && m_rawDisk is not null
+            && Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
+            return FileSystemType.FAT32;
+
+        if (typeGuid == "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC" && m_rawDisk is not null
+            && NtfsFilesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
+            return FileSystemType.NTFS;
+
         return FileSystemType.Unknown;
     }
 
