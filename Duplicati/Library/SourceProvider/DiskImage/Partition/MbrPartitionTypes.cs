@@ -129,7 +129,6 @@ internal static class MbrPartitionTypes
             FileSystemType.HFSPlus => AppleHfs,
             _ => partitionType switch
             {
-                PartitionType.EFI => EfiSystem,
                 PartitionType.Extended => ExtendedLba,
                 _ => Ntfs  // Default to NTFS/IFS type
             }
