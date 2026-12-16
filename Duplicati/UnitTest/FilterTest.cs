@@ -91,7 +91,7 @@ namespace Duplicati.UnitTest
             }
 
             // Toggle the exclude file, and build a new fileset
-            System.Threading.Thread.Sleep(5000);
+            System.Threading.Thread.Sleep(2000);
             testopts["ignore-filenames"] = "exclude.me";
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
@@ -116,7 +116,7 @@ namespace Duplicati.UnitTest
             }
 
             // Toggle empty folder excludes, and run a new backup to remove them
-            System.Threading.Thread.Sleep(5000);
+            System.Threading.Thread.Sleep(2000);
             testopts["exclude-empty-folders"] = "true";
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
@@ -141,7 +141,7 @@ namespace Duplicati.UnitTest
             }
 
             // Filter out one file and rerun the backup to exclude the folder
-            System.Threading.Thread.Sleep(5000);
+            System.Threading.Thread.Sleep(2000);
             var excludefilter = new Library.Utility.FilterExpression($"*{System.IO.Path.DirectorySeparatorChar}myfile.txt", false);
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
@@ -166,7 +166,7 @@ namespace Duplicati.UnitTest
             }
 
             // Delete the one remaining file and check that we only have the top-level folder in the set
-            System.Threading.Thread.Sleep(5000);
+            System.Threading.Thread.Sleep(2000);
             File.Delete(Path.Combine(source, "toplevel", "normal", "standard.txt"));
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
