@@ -1129,6 +1129,83 @@ namespace Duplicati.UnitTest
             return dmg;
         }
 
+        /// <summary>
+        /// Creates an executable script in a folder
+        /// </summary>
+        private static void CreateExecutable(string folder, string name, string body)
+        {
+            var path = Path.Combine(folder, name);
+            File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+
+        [Test]
+        public void SystemFoldersAreSearchedBeforeThePath()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Uses the Unix system folders");
+
+            using var tempFolder = new TempFolder();
+            string tmp = tempFolder;
+            var onlyInPath = "duplicati-test-" + Guid.NewGuid().ToString("N");
+            CreateExecutable(tmp, "sh", "exit 1");
+            CreateExecutable(tmp, onlyInPath, "exit 1");
+
+            var previous = Environment.GetEnvironmentVariable("PATH");
+            try
+            {
+                Environment.SetEnvironmentVariable("PATH", tmp + ":" + previous);
+
+                var system = Shell.FindSystem("sh");
+                Assert.IsTrue(system == "/usr/bin/sh" || system == "/bin/sh", $"Found {system}");
+                Assert.AreEqual(system, Shell.Find("sh"));
+                Assert.AreEqual(system, HostEnvironment.FindExecutable("sh"));
+
+                // The package tools are only looked up in the system folders
+                Assert.IsNull(Shell.FindSystem(onlyInPath));
+                Assert.AreEqual(Path.Combine(tmp, onlyInPath), Shell.Find(onlyInPath));
+                Assert.AreEqual(Path.Combine(tmp, onlyInPath), HostEnvironment.FindExecutable(onlyInPath));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable("PATH", previous);
+            }
+        }
+
+        [Test]
+        public void InstallScriptUsesAFixedPath()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Runs a /bin/sh script");
+
+            using var tempFolder = new TempFolder();
+            string tmp = tempFolder;
+            var bin = Path.Combine(tmp, "bin");
+            Directory.CreateDirectory(bin);
+            var marker = Path.Combine(tmp, "path-command-was-run");
+            foreach (var name in new[] { "mktemp", "cp", "sha256sum", "rm", "rmdir", "cat" })
+                CreateExecutable(bin, name, $"echo {name} >> '{marker}'; exit 1");
+
+            var package = Path.Combine(tmp, "package.deb");
+            File.WriteAllText(package, "package content");
+            var job = new HelperJob
+            {
+                PackagePath = package,
+                PackageSha256 = Convert.ToBase64String(SHA256.HashData(File.ReadAllBytes(package))),
+            };
+
+            // The install command is run with the same PATH as the rest of the script
+            var script = ElevatedPackage.BuildScript(job, "deb", $"cat {ElevatedPackage.PackageVariable}", "");
+            using var log = new HelperLog();
+            var environment = new Dictionary<string, string> { ["PATH"] = bin + ":" + Environment.GetEnvironmentVariable("PATH") };
+            var result = Shell.Run(log, "/bin/sh", ["-c", script], environment, TimeSpan.FromMinutes(1));
+
+            Assert.IsFalse(File.Exists(marker), "A command from the inherited PATH was run");
+            Assert.IsTrue(result.Success, result.StdErr);
+            Assert.AreEqual("package content", result.StdOut.Trim());
+        }
+
         [Test]
         public void BundleRootIsFoundFromTheInstallFolder()
         {

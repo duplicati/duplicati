@@ -314,10 +314,16 @@ public sealed record HostEnvironment(
         return (unit, userUnit);
     }
 
-    private static string? FindExecutable(string name)
+    /// <summary>
+    /// Finds an executable in the system folders, or on the PATH if it is not there
+    /// </summary>
+    /// <param name="name">The executable name</param>
+    /// <returns>The full path, or null if not found</returns>
+    internal static string? FindExecutable(string name)
     {
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
-            .Concat(["/usr/local/bin", "/usr/bin", "/bin"]);
+        var dirs = new[] { "/usr/bin", "/bin" }
+            .Concat((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            .Append("/usr/local/bin");
         return dirs.Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
     }
 }
