@@ -1,0 +1,236 @@
+// Copyright (C) 2026, The Duplicati Team
+// https://duplicati.com, hello@duplicati.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the "Software"),
+// to deal in the Software without restriction, including without limitation
+// the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+// OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+// DEALINGS IN THE SOFTWARE.
+
+
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.General;
+using Duplicati.Library.SourceProvider.DiskImage.Partition;
+using NUnit.Framework;
+using Assert = NUnit.Framework.Legacy.ClassicAssert;
+
+#nullable enable
+
+namespace Duplicati.UnitTest.DiskImage.UnitTests;
+
+/// <summary>
+/// Tests that the filesystem of a partition is detected regardless of the partition size.
+/// </summary>
+[TestFixture]
+[Category("DiskImageUnit")]
+public class FilesystemDetectionTests
+{
+    private const long GiB = 1024L * 1024 * 1024;
+    private const int SectorSize = 512;
+    private const long PartitionStart = 1024 * 1024;
+
+    /// <summary>
+    /// Builds a minimal NTFS boot sector.
+    /// </summary>
+    private static byte[] NtfsBootSector(long partitionSize)
+    {
+        var sector = new byte[SectorSize];
+        Encoding.ASCII.GetBytes("NTFS    ").CopyTo(sector, 0x03);
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x0B, 2), SectorSize);
+        sector[0x0D] = 8; // 4 KiB clusters
+        BinaryPrimitives.WriteInt64LittleEndian(sector.AsSpan(0x28, 8), partitionSize / SectorSize - 1);
+        BinaryPrimitives.WriteInt64LittleEndian(sector.AsSpan(0x30, 8), 4); // $MFT cluster
+        BinaryPrimitives.WriteInt64LittleEndian(sector.AsSpan(0x38, 8), 8); // $MFTMirr cluster
+        sector[0x40] = unchecked((byte)-10); // 1 KiB MFT records
+        sector[0x44] = unchecked((byte)-12); // 4 KiB index blocks
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(510, 2), 0xAA55);
+        return sector;
+    }
+
+    /// <summary>
+    /// Builds a minimal FAT32 boot sector.
+    /// </summary>
+    private static byte[] Fat32BootSector(long partitionSize)
+    {
+        const int sectorsPerCluster = 64; // 32 KiB clusters
+        var totalSectors = partitionSize / SectorSize;
+        var sector = new byte[SectorSize];
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x0B, 2), SectorSize);
+        sector[0x0D] = sectorsPerCluster;
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x0E, 2), 32); // reserved sectors
+        sector[0x10] = 2; // number of FATs
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x20, 4), (uint)totalSectors);
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x24, 4), (uint)(totalSectors / sectorsPerCluster * 4 / SectorSize + 1)); // FAT size
+        BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x2C, 4), 2); // root cluster
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x30, 2), 1); // FSInfo sector
+        Encoding.ASCII.GetBytes("FAT32   ").CopyTo(sector, 0x52);
+        BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(510, 2), 0xAA55);
+        return sector;
+    }
+
+    private static GeometryMetadata Geometry(PartitionTableType tableType, long partitionSize) => new()
+    {
+        Disk = new DiskGeometry
+        {
+            SectorSize = SectorSize,
+            Size = PartitionStart + partitionSize + GiB,
+            Sectors = (PartitionStart + partitionSize + GiB) / SectorSize
+        },
+        PartitionTable = new PartitionTableGeometry { Type = tableType, SectorSize = SectorSize },
+        Partitions =
+        [
+            new PartitionGeometry
+            {
+                Number = 1,
+                Type = PartitionType.Primary,
+                FilesystemType = FileSystemType.NTFS,
+                StartOffset = PartitionStart,
+                Size = partitionSize,
+                TableType = tableType
+            }
+        ]
+    };
+
+    [TestCase(1L)]
+    [TestCase(3L)]
+    [TestCase(100L)]
+    public async Task Test_GPT_DetectsNtfs_OnLargePartition_Async(long sizeInGiB)
+    {
+        var size = sizeInGiB * GiB;
+        var geometry = Geometry(PartitionTableType.GPT, size);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new() { [PartitionStart] = NtfsBootSector(size) });
+
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in gpt.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(size, partitions[0].Size);
+        Assert.AreEqual(FileSystemType.NTFS, partitions[0].FilesystemType, "NTFS should be detected from the boot sector");
+    }
+
+    [TestCase(1L)]
+    [TestCase(3L)]
+    [TestCase(100L)]
+    public async Task Test_GPT_DetectsFat32_OnLargePartition_Async(long sizeInGiB)
+    {
+        // A basic data partition is probed for NTFS first and then for FAT32
+        var size = sizeInGiB * GiB;
+        var geometry = Geometry(PartitionTableType.GPT, size);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new() { [PartitionStart] = Fat32BootSector(size) });
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in gpt.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(FileSystemType.FAT32, partitions[0].FilesystemType, "FAT32 should be detected from the boot sector");
+    }
+
+    [TestCase(1L)]
+    [TestCase(3L)]
+    [TestCase(100L)]
+    public async Task Test_MBR_DetectsNtfs_OnLargePartition_Async(long sizeInGiB)
+    {
+        var size = sizeInGiB * GiB;
+        var geometry = Geometry(PartitionTableType.MBR, size);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new() { [PartitionStart] = NtfsBootSector(size) });
+
+        using var mbr = new MBR(disk);
+        Assert.IsTrue(await mbr.ParseAsync(PartitionTableSynthesizer.SynthesizeMBR(geometry), SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in mbr.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(FileSystemType.NTFS, partitions[0].FilesystemType, "NTFS should be detected from the boot sector");
+    }
+
+    /// <summary>
+    /// A read-only disk of the given size that is zero except for the given sectors.
+    /// Like the platform disks, a read allocates a buffer of the requested length;
+    /// reads larger than 1 MiB are rejected, as detection must not read the whole partition.
+    /// </summary>
+    private sealed class SparseRawDisk(long size, Dictionary<long, byte[]> sectors) : IRawDisk
+    {
+        private const int MaxReadLength = 1024 * 1024;
+
+        public static string Prefix => "sparse";
+        public string DevicePath => "sparse";
+        public long Size => size;
+        public int SectorSize => FilesystemDetectionTests.SectorSize;
+        public long Sectors => size / SectorSize;
+        public bool IsWriteable => false;
+
+        public Task<bool> AutoUnmountAsync(CancellationToken cancellationToken) => Task.FromResult(false);
+        public Task<string?> InitializeAsync(CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task<string?> InitializeAsync(bool enableWrite, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+        public Task<bool> FinalizeAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+
+        public Task<Stream> ReadSectorsAsync(long startSector, int sectorCount, CancellationToken cancellationToken)
+            => ReadBytesAsync(startSector * SectorSize, sectorCount * SectorSize, cancellationToken);
+
+        public async Task<Stream> ReadBytesAsync(long offset, int length, CancellationToken cancellationToken)
+        {
+            var buffer = new byte[length];
+            var read = await ReadBytesAsync(offset, buffer, cancellationToken);
+            return new MemoryStream(buffer, 0, read);
+        }
+
+        public Task<int> ReadBytesAsync(long offset, Memory<byte> destination, CancellationToken cancellationToken)
+        {
+            if (destination.Length > MaxReadLength)
+                throw new InvalidOperationException($"Unexpected read of {destination.Length} bytes");
+            if (offset + destination.Length > size)
+                throw new InvalidOperationException("Read beyond the end of the disk");
+
+            destination.Span.Clear();
+            foreach (var (sectorOffset, data) in sectors)
+            {
+                var start = Math.Max(offset, sectorOffset);
+                var end = Math.Min(offset + destination.Length, sectorOffset + data.Length);
+                if (start < end)
+                    data.AsSpan((int)(start - sectorOffset), (int)(end - start)).CopyTo(destination.Span[(int)(start - offset)..]);
+            }
+            return Task.FromResult(destination.Length);
+        }
+
+        public Task<int> WriteSectorsAsync(long startSector, byte[] data, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<int> WriteBytesAsync(long offset, byte[] data, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<int> WriteBytesAsync(long offset, ReadOnlyMemory<byte> data, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public static async IAsyncEnumerable<PhysicalDriveInfo> ListPhysicalDrivesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+
+        public void Dispose() { }
+    }
+}
