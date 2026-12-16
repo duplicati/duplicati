@@ -392,6 +392,52 @@ namespace Duplicati.UnitTest
                 new Dictionary<string, string> { [name] = "1" }));
         }
 
+        [Test]
+        public void MsiexecIsStartedWithoutALogWhenThereIsNoLogFolder()
+            => Assert.AreEqual(
+                @"/i ""C:\updates\duplicati.msi"" /qn /norestart REBOOT=ReallySuppress",
+                MsiInstaller.BuildArguments(@"C:\updates\duplicati.msi", null, new Dictionary<string, string>()));
+
+        [Test]
+        public void MsiPackagePathsMustBeOnALocalDrive()
+        {
+            Assert.AreEqual(@"C:\updates\duplicati.msi", MsiInstaller.StripDrivePrefix(@"\\?\C:\updates\duplicati.msi"));
+            Assert.Throws<IOException>(() => MsiInstaller.StripDrivePrefix(@"\\?\UNC\server\share\duplicati.msi"));
+            Assert.Throws<IOException>(() => MsiInstaller.StripDrivePrefix(@"\\server\share\duplicati.msi"));
+            Assert.Throws<IOException>(() => MsiInstaller.StripDrivePrefix(@"\\?\Volume{00000000-0000-0000-0000-000000000000}\duplicati.msi"));
+        }
+
+        [Test]
+        [Platform("Win")]
+        public void MsiPackagePathIsResolvedThroughAJunction()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            using var tmp = new TempFolder();
+            var target = Path.Combine(tmp, "target");
+            var other = Path.Combine(tmp, "other");
+            var junction = Path.Combine(tmp, "updates");
+            Directory.CreateDirectory(target);
+            Directory.CreateDirectory(other);
+            File.WriteAllText(Path.Combine(target, "duplicati.msi"), "target");
+            File.WriteAllText(Path.Combine(other, "duplicati.msi"), "other");
+
+            var io = new Duplicati.Library.Common.IO.SystemIOWindows();
+            io.CreateJunction(junction, target);
+            var packagePath = Path.Combine(junction, "duplicati.msi");
+
+            using var hold = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var resolved = MsiInstaller.ResolveLocalPath(hold.SafeFileHandle);
+
+            Directory.Delete(junction);
+            io.CreateJunction(junction, other);
+
+            Assert.AreEqual("other", File.ReadAllText(packagePath), "The junction should point to the other folder");
+            Assert.AreEqual("target", File.ReadAllText(resolved));
+            Assert.Throws<IOException>(() => Directory.Move(target, target + "-moved"), "The folder should be held by the open package");
+        }
+
         private const string PackageTypeId = "linux-x64-gui.zip";
 
         /// <summary>
