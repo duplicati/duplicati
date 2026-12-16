@@ -33,9 +33,9 @@
     <!-- Install directory of the previous version, as recorded by
          InstallLocationComponent. SetInstallLocationFromPrevious uses it
          to keep a custom install directory on upgrade.
-         Note: this only works when the InstallUISequence runs. In a silent
-         install AppSearch runs after the early RemoveExistingProducts has
-         removed the previous version, and with it the recorded value. -->
+         A silent upgrade reads it too: without the InstallUISequence,
+         AppSearch runs before the early RemoveExistingProducts removes the
+         previous version (see AppSearch in the InstallExecuteSequence). -->
     <Property Id="PREVIOUS_INSTALLLOCATION" Secure="yes">
       <RegistrySearch Id="SearchPreviousInstallLocation"
                       Root="HKLM"
@@ -54,11 +54,9 @@
          (DuplicatiStartupShortCutFeature). Bound to a checkbox on
          InstallOptionsDlg and can be passed on the msiexec command line,
          e.g. STARTUP_FOR_CURRENT_USER=1 for a silent install. Seeded from the
-         marker of a previous install so an upgrade keeps the choice.
-         Like PREVIOUS_INSTALLLOCATION this only works when the
-         InstallUISequence runs: in a silent upgrade AppSearch runs after the
-         early RemoveExistingProducts has removed the marker, so a silent
-         upgrade has to pass STARTUP_FOR_CURRENT_USER=1 again. -->
+         marker of a previous install so an upgrade keeps the choice, a
+         silent one included (see PREVIOUS_INSTALLLOCATION). The marker is
+         in HKCU, so it is only found for the user who runs the upgrade. -->
     <Property Id="STARTUP_FOR_CURRENT_USER" Secure="yes">
       <RegistrySearch Id="SearchPreviousUserStartup"
                       Root="HKCU"
@@ -361,16 +359,23 @@
          default INSTALLLEVEL is 1). The InstallOptionsDlg.Next button
          publishes AddLocal DuplicatiServiceFeature when the user checks the
          service box, which adds it to ADDLOCAL and overrides the Level
-         exclusion. Without that AddLocal, the feature stays absent. -->
+         exclusion. Without that AddLocal, the feature stays absent.
+         An upgrade of an install with the service moves the feature to
+         Level=1, so a silent upgrade, which shows no dialog, keeps the
+         service. ADDLOCAL and REMOVE still override the level. -->
     <Feature Id="DuplicatiServiceFeature" Level="2" Absent="allow" AllowAdvertise="no">
       <ComponentRef Id="DuplicatiServiceFeatureValuesComponent"/>
       <ComponentRef Id="DuplicatiWindowsServiceComponent"/>
+      <Condition Level="1">PREVIOUS_SERVICE_INSTALLED = "1"</Condition>
     </Feature>
     
+    <!-- Like DuplicatiServiceFeature, an upgrade of an install with
+         certificates keeps the feature without the dialog. -->
     <Feature Id="DuplicatiTlsCertsFeature" Level="2" Absent="allow" AllowAdvertise="no">
       <ComponentRef Id="TlsCertsUserMarkerInstallStateComponent"/>
       <ComponentRef Id="TlsCertsServiceMarkerInstallStateComponent"/>
       <ComponentRef Id="TlsCertsServiceMarkerServiceComponent"/>
+      <Condition Level="1">PREVIOUS_USER_CERTS_INSTALLED = "1" OR PREVIOUS_SERVICE_CERTS_INSTALLED = "1"</Condition>
     </Feature>
 
     <!-- STARTUP_FOR_CURRENT_USER moves the feature to Level=2, not 0. Level 2
@@ -422,15 +427,33 @@
            * an explicit Sequence number
          Actions chained After each other are only stable when there is a
          single such chain; here that is the one around RemoveExistingProducts.
-         The positions match the 2.4.0.0 stable release. -->
+         The positions match the 2.4.0.0 stable release, except AppSearch
+         and Set_INSTALL_TLS_CERTS below. -->
     <InstallExecuteSequence>
-      <Custom Action="Set_INSTALL_TLS_CERTS" After="AppSearch">
-        NOT INSTALL_TLS_CERTS AND (PREVIOUS_USER_CERTS_INSTALLED="1" OR PREVIOUS_SERVICE_CERTS_INSTALLED="1")
+      <!-- INSTALL_TLS_CERTS is compared with "1", the value of the checkbox.
+           Earlier update helpers passed "true", which the condition
+           of WriteUpgradeSentinel read as certificates not wanted, so the upgrade
+           removed the service certificates and made new ones. -->
+      <Custom Action="Normalize_INSTALL_TLS_CERTS" Sequence="19">INSTALL_TLS_CERTS ~= "true"</Custom>
+
+      <!-- A silent install has no InstallUISequence, so AppSearch here is
+           the only search. It runs before FindRelatedProducts (25) and the
+           early RemoveExistingProducts, which removes the markers of the
+           previous version; after that a silent upgrade found nothing and
+           dropped the service and TLS features (#8326).
+           With a UI, the InstallUISequence has already searched and the
+           dialog may have changed LAUNCH_AS_SERVICE and INSTALL_TLS_CERTS.
+           Both properties are secure, so they reach this sequence, and
+           searching again before WriteUpgradeSentinel would overwrite the
+           choice. UILevel 4 (reduced) and 5 (full) run the
+           InstallUISequence. -->
+      <AppSearch Sequence="20">UILevel &lt; 4</AppSearch>
+      <Custom Action="Set_INSTALL_TLS_CERTS" Sequence="21">
+        NOT INSTALL_TLS_CERTS AND (PREVIOUS_USER_CERTS_INSTALLED="1" OR PREVIOUS_SERVICE_CERTS_INSTALLED="1") AND UILevel &lt; 4
       </Custom>
 
       <!-- Keep the install directory of the previous version, unless one
-           was given on the command line. Runs right after
-           Set_INSTALL_TLS_CERTS (51). -->
+           was given on the command line. -->
       <Custom Action="SetInstallLocationFromPrevious" Sequence="52">PREVIOUS_INSTALLLOCATION AND NOT INSTALLLOCATION AND NOT Installed</Custom>
 
       <!-- Note: This is suboptimal, but the ref counting is not working, so we use Early REP.
@@ -610,6 +633,9 @@
       <Custom Action="SetTrayIconHostUrlHttp"           Sequence="1308">PREVIOUS_SERVICE_INSTALLED="1" AND (&amp;DuplicatiServiceFeature=3 OR (!DuplicatiServiceFeature=3 AND NOT &amp;DuplicatiServiceFeature=2)) AND NOT REMOVE~="ALL" AND NOSCRIPT &lt;&gt; "true" AND NOT (&amp;DuplicatiTlsCertsFeature=3 OR (!DuplicatiTlsCertsFeature=3 AND NOT &amp;DuplicatiTlsCertsFeature=2)) AND PREVIOUS_SERVICE_CERTS_INSTALLED="1"</Custom>
       <Custom Action="SyncTrayIconHostUrl"              Sequence="1309">TRAYICON_HOSTURL AND PREVIOUS_SERVICE_INSTALLED="1" AND (&amp;DuplicatiServiceFeature=3 OR (!DuplicatiServiceFeature=3 AND NOT &amp;DuplicatiServiceFeature=2)) AND NOT REMOVE~="ALL" AND NOSCRIPT &lt;&gt; "true"</Custom>
 
+      <!-- Before PrepareDlg (49) and AppSearch (50); see the
+           InstallExecuteSequence. -->
+      <Custom Action="Normalize_INSTALL_TLS_CERTS" Sequence="48">INSTALL_TLS_CERTS ~= "true"</Custom>
       <Custom Action="Set_INSTALL_TLS_CERTS" After="AppSearch">NOT INSTALL_TLS_CERTS AND (PREVIOUS_USER_CERTS_INSTALLED="1" OR PREVIOUS_SERVICE_CERTS_INSTALLED="1")</Custom>
 
       <!-- Pre-fill the install directory shown in InstallOptionsDlg with
@@ -679,6 +705,12 @@
     <CustomAction Id="SetPreloadSource"
               Property="PRELOAD_SOURCE"
               Value="[SourceDir]"
+              Execute="immediate"
+              Return="check" />
+
+    <CustomAction Id="Normalize_INSTALL_TLS_CERTS"
+              Property="INSTALL_TLS_CERTS"
+              Value="1"
               Execute="immediate"
               Return="check" />
 
