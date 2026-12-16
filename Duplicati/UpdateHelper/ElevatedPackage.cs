@@ -54,6 +54,8 @@ internal static class ElevatedPackage
 
         // One line, joined with semicolons, so it survives being embedded in an AppleScript string
         var sb = new StringBuilder();
+        // Use a fixed PATH, so the install runs the same way regardless of the environment
+        sb.Append("PATH=").Append(Shell.SystemPath).Append("; export PATH; ");
         sb.Append("WORKDIR=$(mktemp -d /tmp/duplicati-update.XXXXXXXX) || exit 1; ");
         sb.Append("PKG=\"$WORKDIR/package.").Append(extension).Append("\"; ");
         // Only plain removals; nothing recursive, so a mount left behind is never emptied

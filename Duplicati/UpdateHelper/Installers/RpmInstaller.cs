@@ -39,14 +39,14 @@ internal sealed class RpmInstaller(HelperLog log) : IInstaller
     {
         if (!OperatingSystem.IsLinux())
             return "RPM packages are only supported on Linux";
-        if (Shell.Find("rpm") == null)
+        if (Shell.FindSystem("rpm") == null)
             return "rpm was not found";
         return PackageManagerSupport.CheckPrivileges(job);
     }
 
     public void Install(UpdateJob job)
     {
-        var rpm = Shell.Find("rpm")!;
+        var rpm = Shell.FindSystem("rpm") ?? throw new InvalidOperationException("rpm was not found");
         var result = ElevatedPackage.Run(log, job, "rpm", $"{Privileges.ShellQuote(rpm)} -U {ElevatedPackage.PackageVariable}", "", null, job.InteractiveSession, TimeSpan.FromMinutes(30));
         if (!result.Success)
             throw new InvalidOperationException($"rpm failed with exit code {result.ExitCode}: {result.StdErr.Trim()}");

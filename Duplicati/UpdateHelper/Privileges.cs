@@ -67,11 +67,11 @@ internal static class Privileges
 
         if (OperatingSystem.IsLinux())
         {
-            var pkexec = Shell.Find("pkexec") ?? throw new InvalidOperationException("Root privileges are required but pkexec was not found");
+            var pkexec = Shell.FindSystem("pkexec") ?? throw new InvalidOperationException("Root privileges are required but pkexec was not found");
             var args = new List<string>();
             if (environment != null && environment.Count > 0)
             {
-                args.Add("env");
+                args.Add("/usr/bin/env");
                 foreach (var kv in environment)
                     args.Add(kv.Key + "=" + kv.Value);
             }
