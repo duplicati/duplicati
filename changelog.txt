@@ -1,3 +1,44 @@
+2026-12-16 - 2.4.2.1_beta_2026-12-16
+==========
+This release is a Beta release intended to be used for testing to identify any issues before releasing the next stable version.
+
+# About this release
+
+This release follows 2.4.2.0 and brings the security hardening and most of the fixes from the canary release 2.4.2.100 to the beta channel. This changelog only covers the highlights. The changelog of the canary release 2.4.2.100 has the full list of changes.
+
+A large part of the fixes in this release were contributed by @JamBalaya56562. Thanks also to @nphungthinh2601, @farisbasha, @pcbeingused33 and @Marukome0743.
+
+The local database and the server database have the same versions as in 2.4.2.0.
+
+# Security hardening
+
+This release includes a number of hardening fixes for issues that could be abused to obtain access to Duplicati on multi-user systems.
+
+# New features
+
+- `--keep-size` deletes the oldest versions of a backup until the versions left fit within the given size, and compacts the destination to match.
+- The server setting `auto-install-updates` installs an update when one is found and no task is running. The old UI can now install updates as well.
+- `--postpone-while-offline` postpones a scheduled backup while the computer has no network connection.
+- `--notify-before-scheduled-run` gives a notification a set time before a scheduled backup starts.
+- S3 can sign in with an OpenID Connect token file with `--s3-web-identity-token-file`, without an access key.
+- The backup log in the UI also lists the entries of the server log for the backup, so a run that failed before it wrote a log is shown.
+
+# Notable fixes
+
+- When Duplicati runs in a container with the files of the host as a source, the container's own files are left out. They made the source grow without end.
+- Microsoft 365: a restore of several Teams channels failed after the first one, chat messages with files were stored empty, and To Do tasks were stored without content.
+- Connection strings: a connection string in use could be deleted, and updating its backups did nothing and removed their schedules.
+- Fixing duplicated paths after a recreate is about 5 times faster and uses about 30 times less memory.
+- The restore and delete pages of the UI open faster for a backup with many source folders.
+
+# Changed behavior
+
+- Scripts that call the API: the export and bug report downloads only answer `POST`, and the websocket no longer takes the token in the query string. Everything shipped with Duplicati is updated, but custom scripts may need to be adjusted.
+- A self-hosted OAuth server must be listed in `--oauth-allowed-servers`.
+- A `+` in the username or password of a destination URL is now read as a plus sign, not as a space. A space written as `+` there must be changed to `%20`.
+- The Minio S3 client is removed. A saved `--s3-client=minio` uses the AWS client and logs a warning that asks to remove the option.
+- The macOS packages are named with `macos` where they had `osx`, such as `macos-arm64-gui.dmg`. Existing installations still find their updates.
+
 2026-12-05 - 2.4.2.0_beta_2026-12-05
 ==========
 This release is a Beta release intended to be used for testing to identify any issues before releasing the next stable version.
