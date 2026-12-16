@@ -159,7 +159,7 @@ public class QueueCompletionActionService : IQueueCompletionActionService
     /// <returns>True if the queue is empty</returns>
     private bool IsQueueEmpty()
         // The waiting tasks are read first: a task leaves that list at the same time it becomes the running one
-        => _queueRunnerService.GetCurrentTasks().Count == 0 && _queueRunnerService.GetCurrentTask() == null;
+        => _queueRunnerService.GetCurrentTasks().Count == 0 && _queueRunnerService.GetActiveTasks().Count == 0;
 
     /// <summary>
     /// Checks the queue after the settle delay, if an action is pending
