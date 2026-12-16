@@ -216,6 +216,13 @@ internal class Fat32Filesystem : IFilesystem
         var fatRegionEnd = dataRegionStart;
         var now = DateTime.UtcNow;
 
+        // FAT32 has no change time, and rewriting a file does not update the write time
+        // of its directory, so a block can change while its newest write time stays the same.
+        // A file can also be replaced by a copy that keeps an older write time.
+        // On the EFI system partition a lost change can leave the restored system unbootable,
+        // so its allocated blocks are read on every backup and only the free blocks are skipped.
+        var alwaysReadAllocated = Partition.Type == PartitionType.EFI;
+
         for (long blockIndex = 0; blockIndex < m_blockCount; blockIndex++)
         {
             long blockStart = blockIndex * m_blockSize;
@@ -281,7 +288,7 @@ internal class Fat32Filesystem : IFilesystem
 
             metadata[blockIndex] = new BlockMetadata
             {
-                LastModified = maxTimestamp,
+                LastModified = alwaysReadAllocated && hasAllocatedClusters ? now : maxTimestamp,
                 IsAllocated = hasAllocatedClusters
             };
         }
