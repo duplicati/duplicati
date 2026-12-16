@@ -114,6 +114,10 @@ internal static class MbrPartitionTypes
     /// <returns>The corresponding MBR partition type byte.</returns>
     public static byte ToTypeByte(FileSystemType filesystemType, PartitionType partitionType)
     {
+        // The EFI system partition keeps its own type byte, even when its FAT32 filesystem is detected
+        if (partitionType == PartitionType.EFI)
+            return EfiSystem;
+
         // Map filesystem type to MBR type byte
         return filesystemType switch
         {
