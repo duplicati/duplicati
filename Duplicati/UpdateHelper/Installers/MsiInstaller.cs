@@ -24,6 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Threading;
 using Duplicati.Library.AutoUpdater;
 
@@ -89,17 +90,11 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
         if (!elevated)
             psi.Verb = "runas";
 
-        psi.ArgumentList.Add("/i");
-        psi.ArgumentList.Add(job.PackagePath);
-        psi.ArgumentList.Add("/qn");
-        psi.ArgumentList.Add("/norestart");
-        psi.ArgumentList.Add("/l*v");
-        psi.ArgumentList.Add(logFile);
-        psi.ArgumentList.Add("REBOOT=ReallySuppress");
-        foreach (var kv in job.MsiProperties)
-            psi.ArgumentList.Add($"{kv.Key}={kv.Value}");
+        // Not ArgumentList: it quotes a property with a space in its value as "NAME=value",
+        // which msiexec rejects by showing its help dialog
+        psi.Arguments = BuildArguments(job.PackagePath, logFile, job.MsiProperties);
 
-        log.Write($"Running: {MsiExecPath} {string.Join(" ", psi.ArgumentList)} (elevated: {elevated})");
+        log.Write($"Running: {MsiExecPath} {psi.Arguments} (elevated: {elevated})");
 
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start msiexec");
         if (!p.WaitForExit(TimeSpan.FromMinutes(30)))
@@ -117,6 +112,64 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
 
     public void Rollback(UpdateJob job)
     {
+    }
+
+    /// <summary>
+    /// Builds the msiexec command line for a silent install.
+    /// msiexec parses its command line itself and only accepts a property with spaces in its value
+    /// when the quotes are around the value, as in NAME="value", not around the whole argument.
+    /// </summary>
+    /// <param name="packagePath">The path to the MSI package</param>
+    /// <param name="logFile">The path msiexec writes its log to</param>
+    /// <param name="properties">The properties to set</param>
+    /// <returns>The arguments to start msiexec with</returns>
+    internal static string BuildArguments(string packagePath, string logFile, IReadOnlyDictionary<string, string> properties)
+    {
+        var sb = new StringBuilder();
+        sb.Append("/i ").Append(QuotePath(packagePath));
+        sb.Append(" /qn /norestart /l*v ").Append(QuotePath(logFile));
+        sb.Append(" REBOOT=ReallySuppress");
+
+        foreach (var kv in properties)
+        {
+            if (!IsPropertyName(kv.Key))
+                throw new ArgumentException($"Invalid MSI property name: {kv.Key}");
+
+            // A quote inside a quoted value is written as two quotes
+            sb.Append(' ').Append(kv.Key).Append("=\"").Append(kv.Value.Replace("\"", "\"\"")).Append('"');
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Wraps a path in quotes
+    /// </summary>
+    /// <param name="path">The path to quote</param>
+    /// <returns>The quoted path</returns>
+    private static string QuotePath(string path)
+    {
+        if (path.Contains('"'))
+            throw new ArgumentException($"Invalid path: {path}");
+
+        return $"\"{path}\"";
+    }
+
+    /// <summary>
+    /// Checks that a name is an MSI property identifier, so it cannot be read as a switch or as several arguments
+    /// </summary>
+    /// <param name="name">The name to check</param>
+    /// <returns><c>true</c> if the name is a valid property name</returns>
+    private static bool IsPropertyName(string name)
+    {
+        if (string.IsNullOrEmpty(name) || !(char.IsAsciiLetter(name[0]) || name[0] == '_'))
+            return false;
+
+        foreach (var c in name)
+            if (!(char.IsAsciiLetterOrDigit(c) || c == '_' || c == '.'))
+                return false;
+
+        return true;
     }
 
     private static string MsiExecPath
