@@ -200,4 +200,14 @@ internal static class Strings
     /// Long description for the filesystem parsed option.
     /// </summary>
     public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup.");
+
+    /// <summary>
+    /// Gets the short description for the NTFS skip-system-files option.
+    /// </summary>
+    public static string DiskImageNtfsSkipSystemFilesShort => LC.L("Skip page, hibernation and shadow copy files on NTFS.");
+
+    /// <summary>
+    /// Gets the long description for the NTFS skip-system-files option.
+    /// </summary>
+    public static string DiskImageNtfsSkipSystemFilesLong => LC.L("If set together with --diskimage-filesystem-parsed, the clusters of pagefile.sys, hiberfil.sys and swapfile.sys in the volume root and of the VSS shadow copy storage files in System Volume Information are not read and are restored as zeros. Windows recreates these files; existing shadow copies on the restored volume are lost. Each VSS snapshot creates new storage files, so without this option every backup reads them again.");
 }

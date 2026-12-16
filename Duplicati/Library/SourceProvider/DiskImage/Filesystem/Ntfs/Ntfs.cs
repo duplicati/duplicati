@@ -177,9 +177,10 @@ internal class NtfsFilesystem : IFilesystem
     /// </summary>
     /// <param name="partition">The parent partition.</param>
     /// <param name="blockSize">The block size for reading/writing (default is 1MB).</param>
+    /// <param name="skipSystemFiles">Whether to treat the clusters of the page, hibernation, swap and shadow copy storage files as unallocated.</param>
     /// <exception cref="ArgumentNullException">Thrown if partition is null.</exception>
     /// <exception cref="ArgumentException">Thrown if block size is invalid.</exception>
-    internal NtfsFilesystem(IPartition partition, int blockSize = 1024 * 1024)
+    internal NtfsFilesystem(IPartition partition, int blockSize = 1024 * 1024, bool skipSystemFiles = false)
     {
         ArgumentNullException.ThrowIfNull(partition);
 
@@ -207,7 +208,7 @@ internal class NtfsFilesystem : IFilesystem
         m_bitmap = new NtfsBitmap(partition, m_bootSector, CancellationToken.None);
 
         // Walk the MFT to build cluster-to-timestamp map
-        m_mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap);
+        m_mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap) { CollectSkippedSystemFiles = skipSystemFiles };
         m_mftWalker.WalkAsync(CancellationToken.None).Wait();
 
         // Pre-compute block metadata
@@ -274,7 +275,7 @@ internal class NtfsFilesystem : IFilesystem
 
             for (var cluster = firstClusterInBlock; cluster <= lastClusterInBlock; cluster++)
             {
-                if (m_bitmap.IsClusterAllocated(cluster))
+                if (m_bitmap.IsClusterAllocated(cluster) && !m_mftWalker.IsClusterSkipped(cluster))
                 {
                     hasAllocatedClusters = true;
 
