@@ -425,7 +425,7 @@ auth-password=$name. The names are replaced with the values from the provider.
 
         var urls = new[] { new Library.Utility.RelaxedUri(config.Src), new Library.Utility.RelaxedUri(config.Dst) };
         var unresolved = urls.Select(x => x.ToString()).ToArray();
-        await SecretProviderHelper.ApplySecretProviderAsync([], urls, combined, Library.Utility.TempFolder.SystemTempPath, null, token).ConfigureAwait(false);
+        await SecretProviderHelper.ApplySecretProviderAsync([], urls, combined, null, token).ConfigureAwait(false);
 
         foreach (var (prefix, set) in sets)
             foreach (var key in set.Keys.ToList())

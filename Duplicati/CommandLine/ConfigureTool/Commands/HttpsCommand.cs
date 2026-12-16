@@ -141,7 +141,7 @@ public static class HttpsCommand
         if (!string.IsNullOrWhiteSpace(secretProviderPattern))
             options["secret-provider-pattern"] = secretProviderPattern;
 
-        SecretProviderHelper.ApplySecretProviderAsync([], [], options, TempFolder.SystemTempPath, null, CancellationToken.None).Await();
+        SecretProviderHelper.ApplySecretProviderAsync([], [], options, null, CancellationToken.None).Await();
         return options["settings-encryption-key"];
     }
 

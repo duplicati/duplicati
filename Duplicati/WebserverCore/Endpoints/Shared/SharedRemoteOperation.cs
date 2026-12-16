@@ -86,7 +86,7 @@ public class SharedRemoteOperation
         var opts = ParseUrlOptions(connection, uri);
 
         var tmp = new[] { uri };
-        await SecretProviderHelper.ApplySecretProviderAsync([], tmp, opts, Library.Utility.TempFolder.SystemTempPath, applicationSettings.SecretProvider, cancelToken);
+        await SecretProviderHelper.ApplySecretProviderAsync([], tmp, opts, applicationSettings.SecretProvider, cancelToken);
         url = Runner.ApplyDuplicatiStorageCredentials(connection, tmp[0].ToString());
 
         return (url, opts);

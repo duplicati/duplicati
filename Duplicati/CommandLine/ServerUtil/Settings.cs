@@ -111,7 +111,7 @@ public sealed record Settings(
             };
 
             var args = new[] { hostUrl };
-            secretInstance = SecretProviderHelper.ApplySecretProviderAsync(args, [], opts, TempFolder.SystemTempPath, null, CancellationToken.None).Await();
+            secretInstance = SecretProviderHelper.ApplySecretProviderAsync(args, [], opts, null, CancellationToken.None).Await();
 
             // Read back transformed values
             hostUrl = args[0];
