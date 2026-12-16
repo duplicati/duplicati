@@ -27,9 +27,15 @@ using System.Threading.Tasks;
 namespace Duplicati.Library.Main
 {
     /// <summary>
-    /// Changes the current locale for all threads and for log messages in the current context.
+    /// Changes the current locale and the language of log messages for the current context.
     /// When disposed the changes are reset.
     /// </summary>
+    /// <remarks>
+    /// The locale is set for the asynchronous flow of the operation, which tasks and threads
+    /// started from it inherit, and not as the default of the whole process. Operations can
+    /// run at the same time in one process, such as a listing for the restore page during a
+    /// backup, and a process-wide value would be changed and reset by the other operation.
+    /// </remarks>
     public class LocaleChange : IDisposable
     {
         private static readonly string LOGTAG = Logging.Log.LogTagFromType<LocaleChange>();
@@ -113,8 +119,8 @@ namespace Duplicati.Library.Main
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void DoGetLocale(out System.Globalization.CultureInfo locale, out System.Globalization.CultureInfo uiLocale)
         {
-            locale = System.Globalization.CultureInfo.DefaultThreadCurrentCulture;
-            uiLocale = System.Globalization.CultureInfo.DefaultThreadCurrentUICulture;
+            locale = System.Globalization.CultureInfo.CurrentCulture;
+            uiLocale = System.Globalization.CultureInfo.CurrentUICulture;
         }
 
         /// <summary>
@@ -123,8 +129,8 @@ namespace Duplicati.Library.Main
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void DoSetLocale(System.Globalization.CultureInfo locale, System.Globalization.CultureInfo uiLocale)
         {
-            System.Globalization.CultureInfo.DefaultThreadCurrentCulture = locale;
-            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = uiLocale;
+            System.Globalization.CultureInfo.CurrentCulture = locale;
+            System.Globalization.CultureInfo.CurrentUICulture = uiLocale;
         }
 
     }

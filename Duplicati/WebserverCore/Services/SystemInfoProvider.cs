@@ -110,12 +110,24 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// an update found by the update check is installed without asking, once no task is running
     /// </summary>
     public const string AutoInstallUpdatesExtension = "v1:updates:auto-install";
+
+    /// <summary>
+    /// The API extension that signals the server can be restarted with <c>POST /serverstate/restart</c>;
+    /// the system info says if it is possible on this installation ("RestartSupported")
+    /// </summary>
+    public const string ServerRestartExtension = "v1:serverstate:restart";
     
     /// <summary>
     /// The API extension that signals exported configuration files carry the global advanced options
     /// in the "GlobalSettings" field, and that the import takes "global_options" to ignore, merge or apply them
     /// </summary>
     public const string ExportGlobalSettingsExtension = "v1:backup:export-global-settings";
+
+    /// <summary>
+    /// The API extension for exporting a backup configuration as a file with a POST request,
+    /// where the passphrase is in the request body and not in the address
+    /// </summary>
+    public const string ExportPostExtension = "v1:backup:export-post";
 
     /// <summary>
     /// The API extension that signals "GET /backup/{id}/files?all-versions=true" lists the sizes of a file in
@@ -136,6 +148,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     /// "/task/{id}/stop" or "/task/{id}/abort", removes it from the queue
     /// </summary>
     public const string RemoveWaitingTaskExtension = "v1:task:remove-waiting";
+
+    /// <summary>
+    /// The API extension that signals "POST /task/{id}/move?position=N" moves a task that waits in the
+    /// queue to another place, where 0 runs next (#3710)
+    /// </summary>
+    public const string MoveWaitingTaskExtension = "v1:task:move-waiting";
 
     /// <summary>
     /// The API extension that signals "POST /api/v2/backup/list-folder" with no path and "PageRoots: true"
@@ -181,6 +199,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:restore-test",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
+        ExportPostExtension,
         FileVersionsExtension,
         CombinedLogExtension,
         ListFolderRootPagingExtension,
@@ -189,12 +208,14 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SkipNextRunExtension,
         PauseScheduleExtension,
         RemoveWaitingTaskExtension,
+        MoveWaitingTaskExtension,
         CopyToTempDestination.ApiExtension,
         PrimaryDestinationSwap.ApiExtension,
         RemoteDestinationDelete.ApiExtension,
         RestoreDownloadExtension,
         UpdateCheckErrorExtension,
         AutoInstallUpdatesExtension,
+        ServerRestartExtension,
         SyncSnapshotsExtension,
         SyncRestoreExtension,
         McpServerExtension,
@@ -531,6 +552,8 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             DataFolder = applicationSettings.DataFolder,
             UpdateInstallSupported = updateInstallService.Support.Supported,
             UpdateInstallUnsupportedReason = updateInstallService.Support.Reason,
+            RestartSupported = updateInstallService.RestartSupport.Supported,
+            RestartUnsupportedReason = updateInstallService.RestartSupport.Reason,
             UserName = systeminfo.UserName,
             NewLine = systeminfo.NewLine,
             CLRVersion = systeminfo.CLRVersion,
@@ -567,6 +590,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
             TimeZones = systeminfo.TimeZones,
             DefaultOAuthURL = AuthIdOptionsHelper.DUPLICATI_OAUTH_SERVICE,
             DefaultOAuthURLv2 = AuthIdOptionsHelper.DUPLICATI_OAUTH_SERVICE_NEW,
+            AllowedOAuthServers = Duplicati.Library.Utility.OAuthServerAllowList.AllowedServers,
             PowerModeProviders = systeminfo.PowerModeProviders,
             LocalLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetLocalLicenseData()),
             RemoteLicenseStatus = SystemInfoDto.LicenseStatusDto.Map(Proprietary.LicenseChecker.LicenseHelper.GetRemoteLicenseData()),

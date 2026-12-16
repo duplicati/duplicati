@@ -208,8 +208,8 @@ namespace Duplicati.Library.Main
 
             CheckAutoCompactInterval();
             CheckAutoVacuumInterval();
-            SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(inputsources, m_options.RawOptions);
-            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(inputsources, m_options.RawOptions);
+            SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(inputsources, m_options.RawOptions, true);
+            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(inputsources, m_options.RawOptions, true);
 
             // Fit the volumes the backup keeps at once to the temporary folder; the upload limit is
             // read when the backend manager is made, so this has to happen before the action starts
@@ -630,7 +630,7 @@ namespace Duplicati.Library.Main
         {
             m_options.RawOptions["dry-run"] = "true";
             m_options.RawOptions["dbpath"] = "INVALID!";
-            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(paths, m_options.RawOptions);
+            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(paths, m_options.RawOptions, true);
 
             // Redirect all messages from the filter to the message sink
             var filtertag = Logging.Log.LogTagFromType(typeof(Operation.Backup.FileEnumerationProcess));
@@ -716,8 +716,8 @@ namespace Duplicati.Library.Main
 
         public async Task<ISyncResults> SyncAsync(string[] sourcePaths, IFilter filter)
         {
-            SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sourcePaths, m_options.RawOptions);
-            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sourcePaths, m_options.RawOptions);
+            SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sourcePaths, m_options.RawOptions, true);
+            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sourcePaths, m_options.RawOptions, true);
 
             return await RunActionAsync(new SyncResults(), sourcePaths, filter, false, static async config =>
             {
@@ -854,7 +854,7 @@ namespace Duplicati.Library.Main
             using (Logging.Log.StartScope(logTarget, null))
             {
                 using var httpListener = m_options.LogHttpRequests || m_options.LogSocketData >= 0
-                    ? new NetworkTrafficLogger(m_options.LogHttpRequests, m_options.LogSocketData)
+                    ? NetworkTrafficLogger.Start(m_options.LogHttpRequests, m_options.LogSocketData)
                     : null;
 
                 try
@@ -1688,9 +1688,11 @@ namespace Duplicati.Library.Main
             }
 
             // The prefix-based source providers (e.g. %HYPERV%) contribute their options
-            // when one of the sources is theirs
+            // when one of the sources is theirs. An operation without sources, such as a restore
+            // or a compact, cannot tell which providers the job uses, and the server passes the
+            // options of the job to every operation, so the options of all of them are accepted there
             foreach (var module in Library.SourceProviders.SourceProviderModules.BuiltInPrefixSourceProviderModules)
-                if (module.SupportedCommands != null && (paths ?? []).Any(module.MatchesSource))
+                if (module.SupportedCommands != null && (paths == null || paths.Any(module.MatchesSource)))
                     sourceProviderOptions.AddRange(module.SupportedCommands);
 
             //Figure out what options are supported by the restore destination provider, if the restore target is remote

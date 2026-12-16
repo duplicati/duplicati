@@ -438,7 +438,7 @@ namespace Duplicati.Library.Backend
         /// </summary>
         /// <param name="cancelToken">The token to cancel the lookup</param>
         /// <returns>The hosts to try</returns>
-        private async Task<string[]> GetHostsToTryAsync(CancellationToken cancelToken)
+        internal async Task<string[]> GetHostsToTryAsync(CancellationToken cancelToken)
         {
             if (IPAddress.TryParse(m_server, out _))
                 return [m_server];

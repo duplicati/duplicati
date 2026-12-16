@@ -209,7 +209,7 @@ internal class MBR : IPartitionTable
         {
             EntryNumber = entryNumber,
             PartitionType = DeterminePartitionType(partitionType),
-            FilesystemType = DetermineFilesystemType(partitionType, startLBA * m_bytesPerSector, (int)(sizeInSectors * m_bytesPerSector)),
+            FilesystemType = DetermineFilesystemType(partitionType, startLBA * m_bytesPerSector, sizeInSectors * m_bytesPerSector),
             PartitionTypeByte = partitionType,
             StartLBA = startLBA,
             SizeInSectors = sizeInSectors,
@@ -239,7 +239,7 @@ internal class MBR : IPartitionTable
     /// <param name="offset">The offset of the partition within the disk.</param>
     /// <param name="size">The size of the partition in bytes.</param>
     /// <returns>The determined filesystem type.</returns>
-    private FileSystemType DetermineFilesystemType(byte typeByte, long offset, int size)
+    private FileSystemType DetermineFilesystemType(byte typeByte, long offset, long size)
     {
         var typeByByte = MbrPartitionTypes.ToFilesystemType(typeByte);
 

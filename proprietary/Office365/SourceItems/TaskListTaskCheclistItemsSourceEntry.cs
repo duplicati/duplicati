@@ -65,5 +65,21 @@ internal class TaskListTaskSubitemsSourceEntry(SourceProvider provider, string p
 
         throw new InvalidOperationException($"Unsupported TaskListTaskType: {type}");
     }
+
+    /// <summary>
+    /// Gets the metadata used to display the folder; it has no <c>o365:Type</c> as it is not restored itself.
+    /// </summary>
+    public override Task<Dictionary<string, string?>> GetMinorMetadata(CancellationToken cancellationToken)
+        => Task.FromResult(new Dictionary<string, string?>
+        {
+            { "o365:v", "1" },
+            { "o365:Name", type switch
+                {
+                    TaskListTaskType.ChecklistItems => "Checklist items",
+                    TaskListTaskType.LinkedResources => "Linked resources",
+                    _ => type.ToString()
+                }
+            }
+        });
 }
 

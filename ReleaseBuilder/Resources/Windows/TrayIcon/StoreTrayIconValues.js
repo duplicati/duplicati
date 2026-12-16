@@ -1,8 +1,10 @@
 // Immediate custom action scheduled in the InstallUISequence right after
 // CheckBootstrapResult. Calls
-//   Duplicati.CommandLine.SecretTool.exe set wincred:// duplicati-trayicon-password <RANDOM> --overwrite
+//   Duplicati.CommandLine.SecretTool.exe set wincred:// duplicati-trayicon-password --value-from-env DUPLICATI_TRAYICON_PASSWORD_VALUE --overwrite
 // so that the TrayIcon (running in the user session) can pick up the
-// password without prompting.
+// password without prompting. The password is handed over in an environment
+// variable of this process, which SecretTool inherits, so it is not part of
+// a command line. The variable is removed again when SecretTool has run.
 //
 // CheckBootstrapResult clears DUPLICATI_SERVICE_PASSWORD if the BootstrapApplied
 // registry sentinel does not appear within its poll timeout, and our wxs
@@ -51,12 +53,22 @@ function CustomAction() {
         }
 
         var shell = new ActiveXObject("WScript.Shell");
-        // The password is alphanumeric so no shell-escaping is required.
+        var passwordVariable = "DUPLICATI_TRAYICON_PASSWORD_VALUE";
         var cmd = "\"" + exePath + "\""
-                + " set wincred:// duplicati-trayicon-password \"" + password + "\""
+                + " set wincred:// duplicati-trayicon-password"
+                + " --value-from-env " + passwordVariable
                 + " --overwrite";
 
-        var rc = shell.Run(cmd, 0, true);
+        // The variable is set for this process only, and is inherited by SecretTool
+        var processEnvironment = shell.Environment("Process");
+        var rc;
+        processEnvironment(passwordVariable) = password;
+        try {
+            rc = shell.Run(cmd, 0, true);
+        } finally {
+            processEnvironment.Remove(passwordVariable);
+        }
+
         if (rc !== 0) {
             LogMessage("StoreTrayIconValues: SecretTool.exe exited with code " + rc + ".");
             // Don't fail the install if user-context secret storage fails;

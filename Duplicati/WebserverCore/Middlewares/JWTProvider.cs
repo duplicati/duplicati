@@ -67,11 +67,13 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
 
     private const string TemporaryFamilyId = "temporary";
     private const string ForeverTokenUserId = "forever-token";
-    public string CreateSingleOperationToken(string userId, string operation)
+    public string CreateSingleOperationToken(string userId, string operation, string? resourceId, string? tokenFamilyId)
         => GenerateToken([
             new Claim(Claims.Type, TokenType.SingleOperationToken.ToString()),
             new Claim(Claims.UserId, userId),
-            new Claim(Claims.Operation, operation)
+            new Claim(Claims.Operation, operation),
+            .. resourceId == null ? Array.Empty<Claim>() : [new Claim(Claims.ResourceId, resourceId)],
+            .. tokenFamilyId == null ? Array.Empty<Claim>() : [new Claim(Claims.Family, tokenFamilyId)]
         ], DateTime.Now, expires: DateTime.Now.AddMinutes(jWTConfig.SingleOperationTokenDurationInMinutes));
 
     public string CreateSigninToken(string userId, bool shortLived)
@@ -152,7 +154,9 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
             jwtToken.ValidFrom,
             jwtToken.ValidTo,
             jwtToken.Claims.First(c => c.Type == Claims.UserId).Value,
-            jwtToken.Claims.First(c => c.Type == Claims.Operation).Value
+            jwtToken.Claims.First(c => c.Type == Claims.Operation).Value,
+            jwtToken.Claims.FirstOrDefault(c => c.Type == Claims.ResourceId)?.Value,
+            jwtToken.Claims.FirstOrDefault(c => c.Type == Claims.Family)?.Value
         );
     }
 
@@ -276,6 +280,24 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
 
     string IJWTTokenProvider.TemporaryFamilyId => TemporaryFamilyId;
 
+    public IJWTTokenProvider.TokenFamilyReference? GetTokenFamily(ClaimsPrincipal? user)
+    {
+        if (user?.Identity?.IsAuthenticated != true)
+            return null;
+
+        // Only an access token is tied to a token family that can be revoked
+        if (user.FindFirst(Claims.Type)?.Value != TokenType.AccessToken.ToString())
+            return null;
+
+        // The user ID claim is renamed if the handler maps inbound claims
+        var userId = (user.FindFirst(Claims.UserId) ?? user.FindFirst(ClaimTypes.Sid))?.Value;
+        var tokenFamilyId = user.FindFirst(Claims.Family)?.Value;
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(tokenFamilyId) || tokenFamilyId == TemporaryFamilyId)
+            return null;
+
+        return new IJWTTokenProvider.TokenFamilyReference(userId, tokenFamilyId);
+    }
+
     private enum TokenType
     {
         AccessToken,
@@ -293,6 +315,7 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
         public const string Counter = "cnt";
         public const string IssuedAt = "iat";
         public const string Operation = "sop";
+        public const string ResourceId = "rid";
         public const string Nonce = "nce";
         public const string TokenId = "mti";
         public const string UniqueId = "jti";

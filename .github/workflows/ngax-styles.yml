@@ -9,6 +9,10 @@ on:
     paths:
       - "Duplicati/Server/webroot/ngax/less/**"
       - "Duplicati/Server/webroot/ngax/styles/**"
+      - "Duplicati/Server/webroot/ngax/fonts/**"
+      - "Duplicati/Server/webroot/ngax/scripts/angular/**"
+      - "Duplicati/Server/webroot/ngax/scripts/libs/**"
+      - "BuildTools/copy-ngax-vendor.mjs"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/ngax-styles.yml"
@@ -29,13 +33,21 @@ jobs:
       # Only lessc + postcss; build:style also runs the stylelint auto-fix, which edits the .less files
       - name: Build CSS
         run: npm run build:style:css
+      - name: Copy the npm packages used by ngax
+        run: npm run build:vendor
       - name: Compare with the committed CSS
         run: |
+          vendor="Duplicati/Server/webroot/ngax/fonts Duplicati/Server/webroot/ngax/scripts/angular Duplicati/Server/webroot/ngax/scripts/libs"
+          if ! git diff --quiet -- $vendor; then
+            echo "::error::The files copied from the npm packages differ from the committed files. Run 'npm run build:vendor' and commit the result."
+            git diff --stat -- $vendor
+            exit 1
+          fi
           if git diff --quiet -- Duplicati/Server/webroot/ngax/styles; then
             echo "The built CSS matches the committed files."
             exit 0
           fi
-          echo "::error::The CSS built from the .less files differs from the committed files in Duplicati/Server/webroot/ngax/styles. Run 'npm run build:style:css' and commit the result."
+          echo "::error::The CSS in Duplicati/Server/webroot/ngax/styles differs from the committed files. Run 'npm run build:style:css' and 'npm run build:vendor', and commit the result."
           # The CSS is minified, so compare one rule per line
           for f in $(git diff --name-only -- Duplicati/Server/webroot/ngax/styles); do
             echo "--- $f (committed) / +++ $f (built)"

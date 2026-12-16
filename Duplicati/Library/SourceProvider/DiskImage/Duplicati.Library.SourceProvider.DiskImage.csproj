@@ -19,13 +19,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="System.IO.Hashing" Version="10.0.3" />
+    <PackageReference Include="System.IO.Hashing" Version="10.0.16" />
   </ItemGroup>
 
   <!-- Native libraries -->
   <ItemGroup>
     <!-- Windows -->
-    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.7" />
+    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.8" />
     <!-- Mac -->
     <ContentWithTargetPath Include="$(ProjectDir)NativeLibraryWrappers/libSystem_wrapper.dylib">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

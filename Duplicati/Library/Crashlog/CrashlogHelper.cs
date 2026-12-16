@@ -23,7 +23,6 @@ using System.IO;
 using System.Threading.Tasks;
 
 namespace Duplicati.Library.Crashlog;
-#nullable enable
 
 /// <summary>
 /// Utility class to wrap a method in a try-catch block and log any exceptions to a file

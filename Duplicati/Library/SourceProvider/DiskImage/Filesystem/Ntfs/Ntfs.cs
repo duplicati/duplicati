@@ -177,9 +177,10 @@ internal class NtfsFilesystem : IFilesystem
     /// </summary>
     /// <param name="partition">The parent partition.</param>
     /// <param name="blockSize">The block size for reading/writing (default is 1MB).</param>
+    /// <param name="skipSystemFiles">Whether to treat the clusters of the page, hibernation, swap and shadow copy storage files as unallocated.</param>
     /// <exception cref="ArgumentNullException">Thrown if partition is null.</exception>
     /// <exception cref="ArgumentException">Thrown if block size is invalid.</exception>
-    internal NtfsFilesystem(IPartition partition, int blockSize = 1024 * 1024)
+    internal NtfsFilesystem(IPartition partition, int blockSize = 1024 * 1024, bool skipSystemFiles = false)
     {
         ArgumentNullException.ThrowIfNull(partition);
 
@@ -207,7 +208,7 @@ internal class NtfsFilesystem : IFilesystem
         m_bitmap = new NtfsBitmap(partition, m_bootSector, CancellationToken.None);
 
         // Walk the MFT to build cluster-to-timestamp map
-        m_mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap);
+        m_mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap) { CollectSkippedSystemFiles = skipSystemFiles };
         m_mftWalker.WalkAsync(CancellationToken.None).Wait();
 
         // Pre-compute block metadata
@@ -274,7 +275,7 @@ internal class NtfsFilesystem : IFilesystem
 
             for (var cluster = firstClusterInBlock; cluster <= lastClusterInBlock; cluster++)
             {
-                if (m_bitmap.IsClusterAllocated(cluster))
+                if (m_bitmap.IsClusterAllocated(cluster) && !m_mftWalker.IsClusterSkipped(cluster))
                 {
                     hasAllocatedClusters = true;
 
@@ -312,12 +313,17 @@ internal class NtfsFilesystem : IFilesystem
     /// <param name="size">The size of the partition.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task that resolves to true if a valid NTFS filesystem is detected, otherwise false.</returns>
-    public static async Task<bool> DetectAsync(IRawDisk disk, long offset, int size, CancellationToken cancellationToken)
+    public static async Task<bool> DetectAsync(IRawDisk disk, long offset, long size, CancellationToken cancellationToken)
     {
         try
         {
+            // Only the boot sector is needed; reading the whole partition would
+            // allocate a buffer of the partition size
+            if (size < 512)
+                return false;
+
             var bootSectorData = new byte[512];
-            using var stream = await disk.ReadBytesAsync(offset, size, cancellationToken);
+            using var stream = await disk.ReadBytesAsync(offset, bootSectorData.Length, cancellationToken);
             var bytesRead = await stream.ReadAsync(bootSectorData, cancellationToken);
             if (bytesRead < 512)
                 return false;

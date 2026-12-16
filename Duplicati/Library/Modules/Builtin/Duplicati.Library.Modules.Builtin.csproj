@@ -9,13 +9,13 @@
 
   <ItemGroup>
     <!-- Force version of dependency in Artalk.Xmpp, sync with Duplicati.Server.csproj -->
-    <PackageReference Include="System.Drawing.Common" Version="10.0.0" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.16" />
 
     <PackageReference Include="Artalk.Xmpp" Version="1.0.5" />
     <PackageReference Include="DnsClient" Version="1.8.0" />
-    <PackageReference Include="Handlebars.Net" Version="2.4.3" />
+    <PackageReference Include="Handlebars.Net" Version="2.5.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
-    <PackageReference Include="MailKit" Version="4.17.0" />
+    <PackageReference Include="MailKit" Version="4.18.2" />
     <PackageReference Include="MimeKit" Version="4.18.2" />
   </ItemGroup>
 

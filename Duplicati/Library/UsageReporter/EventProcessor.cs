@@ -158,7 +158,7 @@ namespace Duplicati.Library.UsageReporter
         /// <param name="target">The target channel.</param>
         /// <param name="source">The source channel, used to check for stopping conditions</param>
         /// <param name="current">The current file, which should not be uploaded.</param>
-        private static async Task ProcessAbandonedFiles(IWriteChannel<string> target, IReadChannel<ReportItem> source, string current)
+        private static async Task ProcessAbandonedFiles(IWriteChannel<string> target, IReadChannel<ReportItem> source, string? current)
         {
             var abandonLeft = MAX_BACKLOG;
             var abandonCutOff = long.Parse(DateTime.UtcNow.Add(-MAX_BACKLOG_AGE).ToString("yyyyMMddHHmmss"));
@@ -187,7 +187,7 @@ namespace Duplicati.Library.UsageReporter
         /// </summary>
         /// <returns>The abandoned files, value is the timestamp, key is the filename.</returns>
         /// <param name="current">The current file, which is excluded from the results.</param>
-        private static IEnumerable<KeyValuePair<string, long>> GetAbandonedFiles(string current)
+        private static IEnumerable<KeyValuePair<string, long>> GetAbandonedFiles(string? current)
         {
             return
                 GetAbandonedMatches(current)
@@ -199,7 +199,7 @@ namespace Duplicati.Library.UsageReporter
         /// </summary>
         /// <returns>The abandoned matches.</returns>
         /// <param name="current">The current file, which is excluded from the results.</param>
-        private static IEnumerable<KeyValuePair<string, long>> GetAbandonedMatches(string current)
+        private static IEnumerable<KeyValuePair<string, long>> GetAbandonedMatches(string? current)
         {
             foreach(var f in Directory.EnumerateFiles(Duplicati.Library.Utility.TempFolder.SystemTempPath, FILENAME_PREFIX + "*", SearchOption.TopDirectoryOnly))
             {

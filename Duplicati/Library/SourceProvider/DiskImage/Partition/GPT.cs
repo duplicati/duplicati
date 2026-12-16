@@ -415,7 +415,7 @@ internal class GPT : IPartitionTable
         PartitionType partitionType = DeterminePartitionType(typeGuid);
 
         // Determine filesystem type based on partition name and known patterns
-        FileSystemType fsType = DetermineFilesystemType(startOffset, (int)size, typeGuid.ToString().ToUpper(), CancellationToken.None);
+        FileSystemType fsType = DetermineFilesystemType(startOffset, size, typeGuid.ToString().ToUpper(), CancellationToken.None);
 
         return new BasePartition
         {
@@ -450,7 +450,7 @@ internal class GPT : IPartitionTable
     /// <param name="name">The partition name.</param>
     /// <param name="typeGuid">The partition type GUID string in upper case.</param>
     /// <returns>The corresponding <see cref="FileSystemType"/>.</returns>
-    private FileSystemType DetermineFilesystemType(long offset, int size, string typeGuid, CancellationToken cancellationToken)
+    private FileSystemType DetermineFilesystemType(long offset, long size, string typeGuid, CancellationToken cancellationToken)
     {
         if (typeGuid == "48465300-0000-11AA-AA11-00306543ECAC")
             return FileSystemType.HFSPlus;
@@ -466,6 +466,18 @@ internal class GPT : IPartitionTable
             if (Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
                 return FileSystemType.FAT32;
         }
+
+        // The EFI system partition is usually FAT32 and the Windows recovery partition NTFS.
+        // Detecting them lets the filesystem-parsed mode skip their unchanged and free blocks.
+        // The GPT partition type GUID is restored from the partition type, not from the
+        // filesystem type, so this does not change the restored partition table.
+        if (typeGuid == "C12A7328-F81F-11D2-BA4B-00A0C93EC93B" && m_rawDisk is not null
+            && Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
+            return FileSystemType.FAT32;
+
+        if (typeGuid == "DE94BBA4-06D1-4D40-A16A-BFD50179D6AC" && m_rawDisk is not null
+            && NtfsFilesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
+            return FileSystemType.NTFS;
 
         return FileSystemType.Unknown;
     }

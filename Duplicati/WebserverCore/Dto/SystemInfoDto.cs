@@ -145,6 +145,16 @@ public sealed record SystemInfoDto
     public required string? UpdateInstallUnsupportedReason { get; init; }
 
     /// <summary>
+    /// True if the server can be restarted on this installation
+    /// </summary>
+    public required bool RestartSupported { get; init; }
+
+    /// <summary>
+    /// The reason the server cannot be restarted, when it cannot
+    /// </summary>
+    public required string? RestartUnsupportedReason { get; init; }
+
+    /// <summary>
     /// Gets or sets the user name.
     /// </summary>
     public required string UserName { get; init; }
@@ -316,6 +326,10 @@ public sealed record SystemInfoDto
     /// The new default OAuth URL for v2 authentication.
     /// </summary>
     public required string DefaultOAuthURLv2 { get; init; }
+    /// <summary>
+    /// The OAuth servers that the server sends an AuthID to, as scheme, host and port
+    /// </summary>
+    public required IEnumerable<string> AllowedOAuthServers { get; init; }
     /// <summary>
     /// The supported power mode providers
     /// </summary>

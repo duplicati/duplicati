@@ -888,13 +888,36 @@ namespace Duplicati.Server
             }
             #endregion
         }
-        public static string GetCommandLine(Connection databaseConnection, IRunnerData data)
+        /// <summary>
+        /// Removes the secrets from the options and the url of a command line that is exported without passwords.
+        /// The caller removes the secrets of the backup itself, but applying the options adds the
+        /// global options of the server and the storage credentials, which hold secrets as well.
+        /// </summary>
+        /// <param name="options">The options of the command line, which are updated</param>
+        /// <param name="url">The destination url</param>
+        /// <returns>The destination url without secrets</returns>
+        private static string RemoveSecretsForExport(Dictionary<string, string?> options, string url)
+        {
+            foreach (var key in options.Keys.Where(Connection.PasswordFieldNames.Contains).ToList())
+                options.Remove(key);
+
+            return QuerystringMasking.Remove(url, Connection.PasswordFieldNames);
+        }
+
+        /// <summary>
+        /// Builds the command line that runs the backup with the command line client
+        /// </summary>
+        /// <param name="databaseConnection">The database connection holding the global options</param>
+        /// <param name="data">The task to build the command line for</param>
+        /// <param name="exportPasswords">Whether the secrets in the options and the url are included</param>
+        /// <returns>The command line</returns>
+        public static string GetCommandLine(Connection databaseConnection, IRunnerData data, bool exportPasswords)
         {
             var backup = data.Backup;
             if (backup == null)
                 throw new ArgumentNullException(nameof(backup));
 
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             if (data.ExtraOptions != null)
                 foreach (var k in data.ExtraOptions)
                     options[k.Key] = k.Value;
@@ -903,6 +926,9 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            if (!exportPasswords)
+                url = RemoveSecretsForExport(options, url);
 
             var cf = databaseConnection.Filters;
             var bf = backup.Filters;
@@ -945,13 +971,20 @@ namespace Duplicati.Server
             return cmd.ToString();
         }
 
-        public static string[] GetCommandLineParts(Connection databaseConnection, IRunnerData data)
+        /// <summary>
+        /// Builds the arguments that run the backup with the command line client
+        /// </summary>
+        /// <param name="databaseConnection">The database connection holding the global options</param>
+        /// <param name="data">The task to build the arguments for</param>
+        /// <param name="exportPasswords">Whether the secrets in the options and the url are included</param>
+        /// <returns>The destination url, followed by the sources and the options</returns>
+        public static string[] GetCommandLineParts(Connection databaseConnection, IRunnerData data, bool exportPasswords)
         {
             var backup = data.Backup;
             if (backup == null)
                 throw new ArgumentNullException(nameof(backup));
 
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             if (data.ExtraOptions != null)
                 foreach (var k in data.ExtraOptions)
                     options[k.Key] = k.Value;
@@ -960,6 +993,9 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            if (!exportPasswords)
+                url = RemoveSecretsForExport(options, url);
 
             var cf = databaseConnection.Filters;
             var bf = backup.Filters;
@@ -1119,7 +1155,7 @@ namespace Duplicati.Server
                 }
 
                 var commonOptions = GetCommonOptions(databaseConnection);
-                var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), out var url);
+                var options = ApplyOptions(databaseConnection, backup, new Dictionary<string, string?>(commonOptions), true, out var url);
                 if (data.ExtraOptions != null)
                     foreach (var k in data.ExtraOptions)
                         // The delete task reads its own settings, and the engine would warn about them as unsupported options
@@ -2269,7 +2305,7 @@ namespace Duplicati.Server
         /// <returns>The backup id as it appears in the backup's reports</returns>
         public static string GetReportedBackupId(Connection databaseConnection, Serialization.Interface.IBackup backup)
         {
-            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), out var url);
+            var options = ApplyOptions(databaseConnection, backup, GetCommonOptions(databaseConnection), false, out var url);
             return ResolveReportedBackupId(options, url);
         }
 
@@ -2321,7 +2357,7 @@ namespace Duplicati.Server
             return perBackup.GetValueOrDefault(DefaultRestoreTestIntervalBackupId);
         }
 
-        internal static Dictionary<string, string?> ApplyOptions(Connection databaseConnection, Serialization.Interface.IBackup backup, Dictionary<string, string?> options, out string url)
+        internal static Dictionary<string, string?> ApplyOptions(Connection databaseConnection, Serialization.Interface.IBackup backup, Dictionary<string, string?> options, bool logAutomaticOptions, out string url)
         {
             url = backup.TargetURL;
             options["backup-name"] = backup.Name;
@@ -2345,10 +2381,10 @@ namespace Duplicati.Server
                  let p = SpecialFolders.ExpandEnvironmentVariables(n)
                  where !string.IsNullOrWhiteSpace(p)
                  select p).ToArray();
-            Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sources, options);
+            Library.Main.Operation.Common.SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sources, options, logAutomaticOptions);
 
             // The filters must match the source in every operation, so the same applies to their case-sensitivity
-            Library.Main.Operation.Common.SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sources, options);
+            Library.Main.Operation.Common.SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sources, options, logAutomaticOptions);
 
             // The server hangs if the module is enabled as there is no console attached
             DisableModule("console-password-input", options);

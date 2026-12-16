@@ -24,8 +24,6 @@ using System.Linq;
 using System.Collections.Generic;
 using Duplicati.Library.Common.IO;
 
-#nullable enable
-
 namespace Duplicati.Library.AutoUpdater;
 
 /// <summary>

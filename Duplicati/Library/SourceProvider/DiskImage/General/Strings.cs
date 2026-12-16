@@ -81,6 +81,16 @@ internal static class Strings
     public static string DiskRestoreSkipSizeValidationLong => LC.L("If set, the target disk size will not be validated against the source size before restoring.");
 
     /// <summary>
+    /// Short description for the skip zero blocks option.
+    /// </summary>
+    public static string DiskRestoreSkipZeroBlocksShort => LC.L("Skip writing zero blocks that are already zero on the target disk.");
+
+    /// <summary>
+    /// Long description for the skip zero blocks option.
+    /// </summary>
+    public static string DiskRestoreSkipZeroBlocksLong => LC.L("A disk restore writes every block, including the blocks of unused space that contain only zeros. If set, such a block is first read from the target disk and is only written if the target does not already contain zeros there. This makes restores to new, trimmed or thinly provisioned disks faster and keeps thin virtual disks small, but it adds a read for each zero block, which can make restores to disks that contain old data slower. It does not apply to image file targets, which always skip such blocks unless the image is preallocated.");
+
+    /// <summary>
     /// Short description for the image preallocate option.
     /// </summary>
     public static string DiskRestoreImagePreallocateShort => LC.L("Reserve the full size of the image file.");
@@ -200,4 +210,14 @@ internal static class Strings
     /// Long description for the filesystem parsed option.
     /// </summary>
     public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup.");
+
+    /// <summary>
+    /// Gets the short description for the NTFS skip-system-files option.
+    /// </summary>
+    public static string DiskImageNtfsSkipSystemFilesShort => LC.L("Skip page, hibernation and shadow copy files on NTFS.");
+
+    /// <summary>
+    /// Gets the long description for the NTFS skip-system-files option.
+    /// </summary>
+    public static string DiskImageNtfsSkipSystemFilesLong => LC.L("If set together with --diskimage-filesystem-parsed, the clusters of pagefile.sys, hiberfil.sys and swapfile.sys in the volume root and of the VSS shadow copy storage files in System Volume Information are not read and are restored as zeros. Windows recreates these files; existing shadow copies on the restored volume are lost. Each VSS snapshot creates new storage files, so without this option every backup reads them again.");
 }

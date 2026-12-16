@@ -60,6 +60,11 @@ internal static class OptionsHelper
     internal const string DISK_RESTORE_IMAGE_PREALLOCATE_OPTION = "diskimage-restore-image-preallocate";
 
     /// <summary>
+    /// Option to skip all-zero writes to regions of a target disk that already read as zero.
+    /// </summary>
+    internal const string DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION = "diskimage-restore-skip-zero-blocks";
+
+    /// <summary>
     /// Option to choose the file format of a restored image file.
     /// </summary>
     internal const string DISK_RESTORE_IMAGE_FORMAT_OPTION = "diskimage-restore-image-format";
@@ -85,6 +90,11 @@ internal static class OptionsHelper
     internal const string DISK_IMAGE_FILESYSTEM_PARSED_OPTION = "diskimage-filesystem-parsed";
 
     /// <summary>
+    /// Option to skip the page file, hibernation file, swap file and VSS shadow copy storage on NTFS volumes.
+    /// </summary>
+    internal const string DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION = "diskimage-ntfs-skip-system-files";
+
+    /// <summary>
     /// Gets the list of supported command-line arguments for the DiskImage module.
     /// </summary>
     internal static IList<ICommandLineArgument> SupportedCommands =>
@@ -92,8 +102,10 @@ internal static class OptionsHelper
         new CommandLineArgument(DISK_RESTORE_AUTO_UNMOUNT_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreAutoUnmountShort, Strings.DiskRestoreAutoUnmountLong, "false"),
         new CommandLineArgument(DISK_RESTORE_SKIP_PARTITION_TABLE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipPartitionTableShort, Strings.DiskRestoreSkipPartitionTableLong, "false"),
         new CommandLineArgument(DISK_RESTORE_SKIP_SIZE_VALIDATION_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipSizeValidationShort, Strings.DiskRestoreSkipSizeValidationLong, "false"),
+        new CommandLineArgument(DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipZeroBlocksShort, Strings.DiskRestoreSkipZeroBlocksLong, "false"),
         //new CommandLineArgument(DISK_IMAGE_FILESYSTEM_UNKNOWN_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemUnknownShort, Strings.DiskImageFilesystemUnknownLong, "false"),
         new CommandLineArgument(DISK_IMAGE_FILESYSTEM_PARSED_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemParsedShort, Strings.DiskImageFilesystemParsedLong, "false"),
+        new CommandLineArgument(DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageNtfsSkipSystemFilesShort, Strings.DiskImageNtfsSkipSystemFilesLong, "false"),
     ];
 
     /// <summary>

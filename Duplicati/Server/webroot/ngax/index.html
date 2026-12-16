@@ -25,20 +25,12 @@
     <meta name="msapplication-TileImage" content="favicon/ms-icon-144x144.png">
     <meta name="theme-color" content="#ffffff">
 
+    <link rel="stylesheet" type="text/css" href="styles/font-awesome.min.css">
     <link rel="stylesheet" type="text/css" href="styles/default.css" disabled="disabled">
     <link rel="stylesheet" type="text/css" href="styles/dark.css" disabled="disabled">	 
     <link rel="stylesheet" type="text/css" ng-href="styles/{{active_theme}}.css">
 
-    <script type="text/javascript" src="scripts/libs/oldbrowsersupport.js"></script>
-    <script type="text/javascript" src="scripts/libs/cryptojs.js"></script>
     <script type="text/javascript" src="scripts/libs/zxcvbn.js"></script>
-    <script>
-        if (navigator.userAgent.indexOf('MSIE') !== -1 || navigator.appVersion.indexOf('Trident/') > -1) {
-            /* Microsoft Internet Explorer detected in. */
-            /* Bluebird is necessary to make Promises work in IE */
-            document.write('<script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/bluebird/3.3.4/bluebird.min.js" ></scr' + 'ipt>');
-        }
-    </script>
 
     <script type="text/javascript" src="scripts/angular/angular.min.js?v=1.8.3"></script>
     <script type="text/javascript" src="scripts/angular/angular-route.min.js?v=1.8.3"></script>
@@ -69,6 +61,7 @@
     <script type="text/javascript" src="scripts/services/NotificationService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/DialogService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/UpdateInstallService.js?v=2.0.0.7"></script>
+    <script type="text/javascript" src="scripts/services/ServerRestartService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/LogService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/EditBackupService.js?v=2.0.0.7"></script>
 

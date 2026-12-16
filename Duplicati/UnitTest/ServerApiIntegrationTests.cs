@@ -3003,7 +3003,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             // The options the task runs with: the backup's settings, then the task's own options, as Runner does
             var backup = connection.GetBackup(backupId)!;
-            var options = Runner.ApplyOptions(connection, backup, Runner.GetCommonOptions(connection), out _);
+            var options = Runner.ApplyOptions(connection, backup, Runner.GetCommonOptions(connection), false, out _);
             foreach (var option in task.ExtraOptions!)
                 options[option.Key] = option.Value;
 
@@ -3145,12 +3145,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     private static async Task<byte[]> ExportConfigurationAsync(HttpClient httpClient, string backupId, bool exportPasswords = true)
     {
-        var tokenResponse = await httpClient.PostAsync("/api/v1/auth/issuetoken/export", null).ConfigureAwait(false);
-        tokenResponse.EnsureSuccessStatusCode();
-        var token = await tokenResponse.Content.ReadFromJsonAsync<SingleOperationTokenOutputDto>(JsonOptions).ConfigureAwait(false)
-                    ?? throw new InvalidOperationException("Token response was empty");
-
-        var exportResponse = await httpClient.GetAsync($"/api/v1/backup/{backupId}/export?token={Uri.EscapeDataString(token.Token)}&export-passwords={exportPasswords.ToString().ToLowerInvariant()}").ConfigureAwait(false);
+        var exportResponse = await httpClient.PostAsJsonAsync($"/api/v1/backup/{backupId}/export", new { ExportPasswords = exportPasswords, Passphrase = (string?)null }).ConfigureAwait(false);
         exportResponse.EnsureSuccessStatusCode();
         return await exportResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
     }

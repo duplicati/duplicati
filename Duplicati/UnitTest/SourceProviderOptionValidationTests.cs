@@ -548,4 +548,74 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
         Assert.That(logSink.Entries.Any(x => x.Id == "UnsupportedOption" && (x.Message?.Contains(Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION) ?? false)), Is.False,
             "An option declared by a prefix-based source provider should not be reported as unsupported");
     }
+
+    /// <summary>
+    /// The server passes the options of a job to every operation on it, and an operation
+    /// other than the backup has no sources to tell that the job uses Hyper-V.
+    /// </summary>
+    [Test]
+    public async Task OperationWithoutSources_DoesNotWarnOnHyperVIgnoreClientWarningOption()
+    {
+        File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
+
+        var backupOptions = new Dictionary<string, string>(this.TestOptions)
+        {
+            ["no-encryption"] = "true"
+        };
+
+        using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
+        {
+            var results = await c.BackupAsync([this.DATAFOLDER]);
+            Assert.That(results.Errors.Count(), Is.EqualTo(0), "Backup should succeed");
+        }
+
+        var options = new Dictionary<string, string>(backupOptions)
+        {
+            [Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION] = "true"
+        };
+
+        var logSink = new LogSink();
+        using var isolatingScope = Log.StartIsolatingScope(true);
+        using var log = Log.StartScope(logSink, LogMessageType.Warning);
+
+        using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+        {
+            var results = await c.CompactAsync();
+            Assert.That(results.Errors.Count(), Is.EqualTo(0), "Compact should succeed");
+        }
+
+        using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+        {
+            var results = await c.ListAsync(null, null);
+            Assert.That(results.Errors.Count(), Is.EqualTo(0), "List should succeed");
+        }
+
+        Assert.That(logSink.Entries.Any(x => x.Id == "UnsupportedOption" && (x.Message?.Contains(Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION) ?? false)), Is.False,
+            "An option declared by a prefix-based source provider should not be reported as unsupported in an operation without sources");
+    }
+
+    /// <summary>
+    /// A backup names its sources, so an option of a provider that none of them uses is still reported.
+    /// </summary>
+    [Test]
+    public async Task Backup_WarnsOnHyperVIgnoreClientWarningOptionWithoutHyperVSource()
+    {
+        File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
+
+        var options = new Dictionary<string, string>(this.TestOptions)
+        {
+            ["no-encryption"] = "true",
+            [Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION] = "true"
+        };
+
+        var logSink = new LogSink();
+        using var isolatingScope = Log.StartIsolatingScope(true);
+        using var log = Log.StartScope(logSink, LogMessageType.Warning);
+
+        using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+            await c.BackupAsync([this.DATAFOLDER]);
+
+        Assert.That(logSink.Entries.Any(x => x.Id == "UnsupportedOption" && (x.Message?.Contains(Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION) ?? false)), Is.True,
+            "An option of a source provider that no source uses should be reported as unsupported");
+    }
 }

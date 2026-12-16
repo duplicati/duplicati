@@ -1215,17 +1215,7 @@ namespace Duplicati.Library.Main.Database.Local
             var pathKey = splitDiffers ? @"f.""Path""" : @"f.""PrefixID"", f.""Path""";
 
             // Count the paths that are in a fileset more than once
-            var countSql = $@"
-                SELECT COUNT(*) FROM (
-                    SELECT
-                        COUNT(*) as cnt
-                    FROM ""FilesetEntry"" fe
-                    JOIN {fileSource} f ON fe.""FileID"" = f.""ID""
-                    WHERE fe.""FilesetID"" = @FilesetId
-                    GROUP BY {pathKey}
-                    HAVING cnt > 1
-                )
-            ";
+            var countSql = CountPathsTwiceInFilesetQuery(splitDiffers);
 
             var duplicateCount = 0L;
             var filesetsWithDuplicates = new List<long>();
@@ -1292,40 +1282,6 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             return false;
-        }
-
-        /// <summary>
-        /// Checks whether the database has a path that is not split into prefix and name the way
-        /// <see cref="LocalDatabase.SplitIntoPrefixAndName"/> splits it: on the last separator, not counting
-        /// the ones the path ends with, where a path that starts with a slash is separated by slashes and
-        /// any other path by slashes and backslashes. Such a path can be in the database a second time under
-        /// another prefix and name, so the prefix and the name do not identify it. An entry whose prefix is
-        /// missing counts as split differently too: it has no full path, and is not a file of any version.
-        /// </summary>
-        /// <param name="token">A cancellation token to cancel the operation.</param>
-        /// <returns><c>true</c> if at least one path is split differently.</returns>
-        public async Task<bool> HasPathsSplitDifferentlyAsync(CancellationToken token)
-        {
-            await using var cmd = m_connection.CreateCommand(m_rtr.Transaction);
-
-            // A path is split the usual way when the name, without the separators it ends with, holds no
-            // separator, and the prefix is either empty or ends with a separator and is followed by a name
-            return await cmd.ExecuteScalarInt64Async(@"
-                SELECT EXISTS (
-                    SELECT 1
-                    FROM ""FileLookup"" f
-                    LEFT JOIN ""PathPrefix"" p ON p.""ID"" = f.""PrefixID""
-                    WHERE p.""ID"" IS NULL
-                    OR CASE WHEN SUBSTR(p.""Prefix"" || f.""Path"", 1, 1) = '/' THEN
-                        INSTR(RTRIM(f.""Path"", '/'), '/') > 0
-                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/') = '' OR SUBSTR(p.""Prefix"", -1) != '/'))
-                    ELSE
-                        INSTR(RTRIM(f.""Path"", '/\'), '/') > 0
-                        OR INSTR(RTRIM(f.""Path"", '/\'), '\') > 0
-                        OR (p.""Prefix"" != '' AND (RTRIM(f.""Path"", '/\') = '' OR SUBSTR(p.""Prefix"", -1) NOT IN ('/', '\')))
-                    END
-                )
-            ", 0, token).ConfigureAwait(false) != 0;
         }
 
         /// <summary>

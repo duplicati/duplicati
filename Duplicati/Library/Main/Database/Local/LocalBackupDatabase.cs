@@ -1536,7 +1536,6 @@ namespace Duplicati.Library.Main.Database.Local
 
             var guid = Library.Utility.Utility.GetHexGuid();
             var skipTable = $"AppendFromPrev-Skip-{guid}";
-            var candTable = $"AppendFromPrev-Cand-{guid}";
 
             try
             {
@@ -1571,30 +1570,16 @@ namespace Duplicati.Library.Main.Database.Local
                     .ExecuteNonQueryAsync(true, token)
                     .ConfigureAwait(false);
 
-                // 2. Build the candidate set: prior-fileset entries that aren't
-                //    already in the current fileset (by FileID) and whose path
-                //    isn't already represented in the current fileset (by
-                //    (PrefixID, Path)). Materialize the path columns so step 3
-                //    doesn't have to re-join PathPrefix per row.
+                // 2. Copy the prior-fileset entries that aren't already in the
+                //    current fileset (by FileID) and whose path isn't already
+                //    represented in the current fileset (by (PrefixID, Path)).
+                //    Each entry is copied with the version the prior fileset has.
                 await cmd.SetTransaction(m_rtr)
                     .SetCommandAndParameters($@"
-                        CREATE TEMPORARY TABLE ""{candTable}"" (
-                            ""FileID"" INTEGER NOT NULL,
-                            ""PrefixID"" INTEGER NOT NULL,
-                            ""Path"" TEXT NOT NULL,
-                            ""Lastmodified"" INTEGER NOT NULL
-                        )
-                    ")
-                    .ExecuteNonQueryAsync(true, token)
-                    .ConfigureAwait(false);
-
-                await cmd.SetTransaction(m_rtr)
-                    .SetCommandAndParameters($@"
-                        INSERT INTO ""{candTable}"" (""FileID"", ""PrefixID"", ""Path"", ""Lastmodified"")
+                        INSERT INTO ""FilesetEntry"" (""FilesetID"", ""FileID"", ""Lastmodified"")
                         SELECT
+                            @CurrentFilesetId,
                             ""fe"".""FileID"",
-                            ""fl"".""PrefixID"",
-                            ""fl"".""Path"",
                             ""fe"".""Lastmodified""
                         FROM ""FilesetEntry"" ""fe""
                         INNER JOIN ""FileLookup"" ""fl"" ON ""fl"".""ID"" = ""fe"".""FileID""
@@ -1612,46 +1597,9 @@ namespace Duplicati.Library.Main.Database.Local
                     .SetParameterValue("@PreviousFilesetId", lastFilesetId)
                     .ExecuteNonQueryAsync(true, token)
                     .ConfigureAwait(false);
-
-                // 3. Final INSERT. For each candidate, pick the FileLookup row
-                //    with the same (PrefixID, Path) and the largest ID; the
-                //    correlated subquery is cheap because it is a covering
-                //    range scan on the FileLookupPath index.
-                //    Guard agains orphaned FileLookup rows with invalid MetadataID.
-                await cmd.SetTransaction(m_rtr)
-                    .SetCommandAndParameters($@"
-                        INSERT INTO ""FilesetEntry"" (""FilesetID"", ""FileID"", ""Lastmodified"")
-                        SELECT
-                            @CurrentFilesetId,
-                            COALESCE(
-                                (SELECT MAX(""fl2"".""ID"")
-                                 FROM ""FileLookup"" ""fl2""
-                                 WHERE ""fl2"".""PrefixID"" = ""c"".""PrefixID""
-                                   AND ""fl2"".""Path"" = ""c"".""Path""
-                                   AND ""fl2"".""ID"" != ""c"".""FileID""
-                                   AND EXISTS (
-                                       SELECT 1
-                                       FROM ""FilesetEntry"" ""fe2""
-                                       WHERE ""fe2"".""FileID"" = ""fl2"".""ID""
-                                   )),
-                                ""c"".""FileID""
-                            ),
-                            ""c"".""Lastmodified""
-                        FROM ""{candTable}"" ""c""
-                    ")
-                    .SetParameterValue("@CurrentFilesetId", filesetid)
-                    .ExecuteNonQueryAsync(true, token)
-                    .ConfigureAwait(false);
             }
             finally
             {
-                try
-                {
-                    await cmd.SetTransaction(m_rtr)
-                        .ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{candTable}""", default)
-                        .ConfigureAwait(false);
-                }
-                catch { /* best-effort cleanup */ }
                 try
                 {
                     await cmd.SetTransaction(m_rtr)
@@ -2296,17 +2244,19 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Retrieves the first path in the database, ordered by length in descending order.
+        /// Retrieves a path from the database, to tell which kind of system the paths are from.
+        /// Any path that is not empty answers that, so the first one found is returned. Picking
+        /// the longest one, as this once did, builds and sorts every path in the database.
         /// </summary>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>A task that when awaited contains the first path, or null if no paths exist.</returns>
+        /// <returns>A task that when awaited contains a path, or null if no paths exist.</returns>
         public async Task<string?> GetFirstPathAsync(CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand(m_rtr);
             var v0 = await cmd.ExecuteScalarAsync(@"
                     SELECT ""Path""
                     FROM ""File""
-                    ORDER BY LENGTH(""Path"") DESC
+                    WHERE ""Path"" != ''
                     LIMIT 1
                 ", token)
                 .ConfigureAwait(false);

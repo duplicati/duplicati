@@ -1,20 +1,32 @@
 {
   "devDependencies": {
-    "@playwright/test": "^1.48.0",
-    "@types/node": "^26.6.5",
-    "autoprefixer": "^10.4.20",
-    "less": "^4.2.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "autoprefixer": "^10.7.1",
+    "less": "^4.9.1",
     "less-plugin-clean-css": "^1.6.0",
-    "postcss": "^8.5.23",
+    "postcss": "^8.5.35",
     "postcss-cli": "^12.0.0",
-    "stylelint": "^16.26.1",
-    "stylelint-config-standard-less": "^3.0.1"
+    "stylelint": "^18.2.0",
+    "stylelint-config-standard-less": "^5.0.1"
   },
   "scripts": {
     "build:style": "npm run lint:style-fix; npm run build:style:css",
-    "build:style:css": "npx lessc Duplicati/Server/webroot/ngax/less/dark.less Duplicati/Server/webroot/ngax/styles/dark.css --clean-css -m=always && npx lessc Duplicati/Server/webroot/ngax/less/default.less Duplicati/Server/webroot/ngax/styles/default.css --clean-css -m=always && npx postcss Duplicati/Server/webroot/ngax/styles/dark.css Duplicati/Server/webroot/ngax/styles/default.css --no-map --use autoprefixer --replace",
+    "build:style:css": "npx lessc Duplicati/Server/webroot/ngax/less/dark.less Duplicati/Server/webroot/ngax/styles/dark.css --clean-css && npx lessc Duplicati/Server/webroot/ngax/less/default.less Duplicati/Server/webroot/ngax/styles/default.css --clean-css && npx postcss Duplicati/Server/webroot/ngax/styles/dark.css Duplicati/Server/webroot/ngax/styles/default.css --no-map --use autoprefixer --replace",
+    "build:vendor": "node BuildTools/copy-ngax-vendor.mjs",
     "lint:style": "npx stylelint \"Duplicati/Server/webroot/**/less/*.less\"",
     "lint:style-fix": "npx stylelint \"Duplicati/Server/webroot/**/less/*.less\" --fix",
     "test:playwright": "playwright test"
+  },
+  "dependencies": {
+    "angular": "1.8.3",
+    "angular-cookies": "1.8.3",
+    "angular-gettext": "2.4.2",
+    "angular-route": "1.8.3",
+    "angular-sanitize": "1.8.3",
+    "clipboard": "1.5.13",
+    "font-awesome": "^4.7.0",
+    "moment": "2.13.0",
+    "ngclipboard": "1.1.1"
   }
 }

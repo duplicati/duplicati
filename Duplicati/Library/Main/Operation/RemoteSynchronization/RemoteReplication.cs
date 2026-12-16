@@ -101,7 +101,7 @@ internal static class RemoteReplication
         // option makes the match independent of the case rules of the host file
         // system, which the filter otherwise follows.
         var prefixPattern = prefix == null ? @"[^\-/\\]+" : Regex.Escape(prefix);
-        var pattern = @"(?i)^(.*[/\\])?" + prefixPattern + @"\-(([ib][0-9a-f]+)|(\d{8}T\d{6}Z))\.((dblock)|(dindex)|(dlist))\.[^./\\]+(\.[\w\-]+){0,2}$";
+        var pattern = @"(?i)^(.*[/\\])?" + prefixPattern + @"\-(([ib][0-9a-f]+)|(\d{8}T\d{6}Z))\.((dblock)|(dindex)|(dlist))\.[\w\-]+(\.[\w\-]+){0,2}$";
 
         return JoinedFilterExpression.Join(
             new FilterExpression("[" + pattern + "]", true),

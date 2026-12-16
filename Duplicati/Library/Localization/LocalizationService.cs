@@ -22,6 +22,7 @@
 using System;
 using System.Linq;
 using System.Globalization;
+using System.Diagnostics.CodeAnalysis;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Duplicati.Library.Logging;
@@ -48,7 +49,7 @@ namespace Duplicati.Library.Localization
         /// </summary>
         /// <returns>The context that must be disposed.</returns>
         /// <param name="ci">The locale to use.</param>
-        public static IDisposable TemporaryContext(CultureInfo ci)
+        public static IDisposable? TemporaryContext(CultureInfo? ci)
         {
             if (ci == null)
                 return null;
@@ -73,7 +74,8 @@ namespace Duplicati.Library.Localization
         /// <param name="message">The string with the placeholder</param>
         /// <param name="forFormat"><c>true</c> if the string is used as a format string afterwards, so braces in the name are escaped</param>
         /// <returns>The string with the application name</returns>
-        internal static string ApplyAppName(string message, bool forFormat)
+        [return: NotNullIfNotNull(nameof(message))]
+        internal static string? ApplyAppName(string? message, bool forFormat)
         {
             if (message == null || !message.Contains(AppNamePlaceholder, StringComparison.Ordinal))
                 return message;
@@ -101,7 +103,7 @@ namespace Duplicati.Library.Localization
         /// <returns>The parsed culture.</returns>
         /// <param name="culture">The culture string.</param>
         /// <param name="returninvariant">Set to <c>true</c> to return the invariant culture if the string is not valid, otherwise null is returned.</param>
-        public static CultureInfo ParseCulture(string culture, bool returninvariant = false)
+        public static CultureInfo? ParseCulture(string culture, bool returninvariant = false)
         {
             var ci = returninvariant ? CultureInfo.InvariantCulture : null;
             culture = culture.Replace("_", "-");
@@ -154,8 +156,7 @@ namespace Duplicati.Library.Localization
             if (ci.Equals(CultureInfo.InvariantCulture))
                 return InvariantService;
 
-            ILocalizationService service;
-            if (!Services.TryGetValue(ci, out service))
+            if (!Services.TryGetValue(ci, out var service))
                 service = Services[ci] = new MoLocalizationService(ci);
 
             return service;

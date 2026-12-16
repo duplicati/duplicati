@@ -36,7 +36,7 @@ namespace Duplicati.UnitTest
     [TestFixture]
     public class AgentServerArgumentsTests
     {
-        private static Agent.Program.CommandLineArguments CreateConfig(bool pingPongKeepalive)
+        private static Agent.Program.CommandLineArguments CreateConfig(bool pingPongKeepalive, string? oauthAllowedServers)
             => new(
                 AgentRegistrationUrl: "",
                 AgentSettingsFile: new FileInfo("agent.json"),
@@ -61,7 +61,8 @@ namespace Duplicati.UnitTest
                 SecretProviderCache: SecretProviderHelper.CachingLevel.None,
                 SecretProviderPattern: SecretProviderHelper.DEFAULT_PATTERN,
                 AllowInsecureDatafolder: false,
-                ReducedReporting: null
+                ReducedReporting: null,
+                OAuthAllowedServers: oauthAllowedServers
             );
 
         [Test]
@@ -70,13 +71,34 @@ namespace Duplicati.UnitTest
         [TestCase(false)]
         public void PingPongKeepaliveIsPassedToServer(bool pingPongKeepalive)
         {
-            var args = Agent.Program.BuildServerArguments(CreateConfig(pingPongKeepalive), null);
+            var args = Agent.Program.BuildServerArguments(CreateConfig(pingPongKeepalive, null), null);
 
             // Parse the arguments the same way the server does
             var options = FilterCollector.ExtractOptions(new List<string>(args)).Item1;
 
             Assert.IsTrue(options.ContainsKey("ping-pong-keepalive"), "The option was not passed on to the server");
             Assert.AreEqual(pingPongKeepalive, Library.Utility.Utility.ParseBoolOption(options, "ping-pong-keepalive"));
+        }
+
+        [Test]
+        [Category("Agent")]
+        public void OAuthAllowedServersArePassedToServer()
+        {
+            const string Servers = "https://own.example.com/refresh,http://localhost:8080";
+            var args = Agent.Program.BuildServerArguments(CreateConfig(false, Servers), null);
+            var options = FilterCollector.ExtractOptions(new List<string>(args)).Item1;
+
+            Assert.AreEqual(Servers, options[Library.Utility.OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION]);
+        }
+
+        [Test]
+        [Category("Agent")]
+        public void OAuthAllowedServersAreLeftOutWhenNotSet()
+        {
+            var args = Agent.Program.BuildServerArguments(CreateConfig(false, null), null);
+            var options = FilterCollector.ExtractOptions(new List<string>(args)).Item1;
+
+            Assert.IsFalse(options.ContainsKey(Library.Utility.OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION));
         }
     }
 }

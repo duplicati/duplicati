@@ -737,9 +737,15 @@ internal class SyncHandler
                 // tree on folder-enabled backends (e.g. the File backend joins the
                 // relative path onto its root). Skip the entry with a warning rather
                 // than carrying it through.
+                // The current-folder and parent-folder markers are not children of
+                // the folder; some destinations include them in a listing. They are
+                // never carried through, but they are not worth a warning either.
+                if (name == "." || name == "..")
+                    continue;
+
                 if (string.IsNullOrWhiteSpace(name) || !IsValidEntryName(name))
                 {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping remote entry with an unsafe name (contains path separators or parent-directory segments): {0}", name);
+                    Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping remote entry with an unsafe name (empty, or contains path separators) in remote folder \"/{1}\": \"{0}\"", name, folderRelPath);
                     continue;
                 }
 
@@ -1024,7 +1030,7 @@ internal class SyncHandler
                 // segments so the delete can never escape the synced destination tree.
                 if (!TryBuildSafeRelativePath(folderRelPath, name, out var relPath))
                 {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping delete of remote entry with an unsafe name: {0}", name);
+                    Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping delete of remote entry with an unsafe name in remote folder \"/{1}\": \"{0}\"", name, folderRelPath);
                     continue;
                 }
                 if (localFiles.ContainsKey(relPath))
@@ -1140,7 +1146,7 @@ internal class SyncHandler
 
             if (!IsValidEntryName(name) || !TryBuildSafeRelativePath(folderRelPath, name, out var relPath))
             {
-                Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping delete of remote folder with an unsafe name: {0}", name);
+                Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping delete of remote folder with an unsafe name in remote folder \"/{1}\": \"{0}\"", name, folderRelPath);
                 continue;
             }
 
@@ -1390,9 +1396,12 @@ internal class SyncHandler
                     var name = re.Name;
                     if (re.IsFolder && name != null && name.Length > 1 && name[^1] == '/')
                         name = name[..^1];
+                    if (name == "." || name == "..")
+                        continue;
+
                     if (string.IsNullOrWhiteSpace(name) || !IsValidEntryName(name))
                     {
-                        Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping remote entry with an unsafe name (contains path separators or parent-directory segments): {0}", name);
+                        Logging.Log.WriteWarningMessage(LOGTAG, "InvalidRemoteName", null, "Skipping remote entry with an unsafe name (empty, or contains path separators) in remote folder \"/{1}\": \"{0}\"", name, previousFolder);
                         continue;
                     }
 

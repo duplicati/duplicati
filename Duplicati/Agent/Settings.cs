@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Duplicati.Library.Encryption;
@@ -105,6 +106,68 @@ public sealed record Settings(
         catch (SettingsEncryptionKeyMissingException sek)
         {
             throw new UserInformationException("Settings file is encrypted but key is missing", "AgentSettingsKeyMissing", sek);
+        }
+    }
+
+    /// <summary>
+    /// The name of the secret that holds the key for the settings file, when no passphrase is given
+    /// </summary>
+    public const string DefaultKeySecretName = "duplicati-agent-settings-key";
+
+    /// <summary>
+    /// Checks if the settings file has encrypted fields
+    /// </summary>
+    /// <param name="path">The path to the file</param>
+    /// <returns><c>true</c> if the file exists and has encrypted fields</returns>
+    public static bool IsEncrypted(string path)
+    {
+        if (!File.Exists(path))
+            return false;
+
+        var tmp = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions);
+        return tmp != null && (EncryptedFieldHelper.IsEncryptedString(tmp.JWT) || EncryptedFieldHelper.IsEncryptedString(tmp.SettingsEncryptionKey));
+    }
+
+    /// <summary>
+    /// Gets the key for the settings file from the secret provider, to use when no passphrase is given.
+    /// The key is created and stored in the provider if there is none, unless the file is already encrypted,
+    /// as a new key cannot read it.
+    /// </summary>
+    /// <param name="provider">The default secret provider, if any</param>
+    /// <param name="path">The path to the settings file</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The key, or <c>null</c> if the provider has no key and none could be stored</returns>
+    public static async Task<string?> GetOrCreateDefaultKeyAsync(ISecretProvider? provider, string path, CancellationToken cancellationToken)
+    {
+        if (provider == null)
+            return null;
+
+        try
+        {
+            var existing = await provider.ResolveSecretAsync(DefaultKeySecretName, cancellationToken).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(existing))
+                return existing;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // A provider reports a secret it does not have as an error
+        }
+
+        if (!provider.IsSetSupported || IsEncrypted(path))
+            return null;
+
+        var created = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        try
+        {
+            await provider.SetSecretAsync(DefaultKeySecretName, created, false, cancellationToken).ConfigureAwait(false);
+
+            // The file is only encrypted with a key that can be read back
+            var stored = await provider.ResolveSecretAsync(DefaultKeySecretName, cancellationToken).ConfigureAwait(false);
+            return stored == created ? created : null;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 

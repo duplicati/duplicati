@@ -395,10 +395,10 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="tablePrefix">The prefix for the temporary table name.</param>
             /// <param name="tableFormat">The SQL format for creating the temporary table.</param>
             /// <param name="insertCommand">The SQL command for inserting data into the temporary table.</param>
-            /// <param name="indexColumns">The columns the comparison joins on, quoted and comma separated.</param>
+            /// <param name="indexColumns">The columns the comparison joins on, quoted and comma separated, or null when the table is already keyed on them.</param>
             /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
             /// <returns>A task that represents the asynchronous operation. The task result contains the initialized <see cref="Basiclist"/> instance.</returns>
-            protected static async Task<Basiclist> CreateAsync(Basiclist bl, LocalDatabase db, string volumename, string tablePrefix, string tableFormat, string insertCommand, string indexColumns, CancellationToken token)
+            protected static async Task<Basiclist> CreateAsync(Basiclist bl, LocalDatabase db, string volumename, string tablePrefix, string tableFormat, string insertCommand, string? indexColumns, CancellationToken token)
             {
                 bl.m_db = db;
                 bl.m_volumename = volumename;
@@ -412,8 +412,9 @@ namespace Duplicati.Library.Main.Database.Local
                     ", token)
                         .ConfigureAwait(false);
 
-                    await CreateComparisonIndexAsync(cmd, tablename, indexColumns, token)
-                        .ConfigureAwait(false);
+                    if (indexColumns != null)
+                        await CreateComparisonIndexAsync(cmd, tablename, indexColumns, token)
+                            .ConfigureAwait(false);
 
                     bl.m_tablename = tablename;
                 }
@@ -509,15 +510,21 @@ namespace Duplicati.Library.Main.Database.Local
 
             /// <summary>
             /// The SQL format for creating the temporary table used for the file list.
+            ///
+            /// The table is keyed on the path, so it is its own index for the comparison and
+            /// holds each path once. A sequence number keeps the key unique if a path repeats,
+            /// and lets the comparison note which entries it matched without copying paths.
             /// </summary>
             private const string TABLE_FORMAT = @"
                 (
                     ""Path"" TEXT NOT NULL,
+                    ""Seq"" INTEGER NOT NULL,
                     ""Size"" INTEGER NOT NULL,
                     ""Hash"" TEXT NULL,
                     ""Metasize"" INTEGER NOT NULL,
-                    ""Metahash"" TEXT NOT NULL
-                )
+                    ""Metahash"" TEXT NOT NULL,
+                    PRIMARY KEY (""Path"", ""Seq"")
+                ) WITHOUT ROWID
             ";
 
             /// <summary>
@@ -526,6 +533,7 @@ namespace Duplicati.Library.Main.Database.Local
             private const string INSERT_COMMAND = @"
                 (
                     ""Path"",
+                    ""Seq"",
                     ""Size"",
                     ""Hash"",
                     ""Metasize"",
@@ -533,6 +541,7 @@ namespace Duplicati.Library.Main.Database.Local
                 )
                 VALUES (
                     @Path,
+                    @Seq,
                     @Size,
                     @Hash,
                     @Metasize,
@@ -541,9 +550,9 @@ namespace Duplicati.Library.Main.Database.Local
             ";
 
             /// <summary>
-            /// The column the comparison joins and filters on.
+            /// The sequence number of the next entry
             /// </summary>
-            private const string INDEX_COLUMNS = @"""Path""";
+            private long m_seq;
 
             /// <summary>
             /// Calling this constructor will throw an exception. Use the CreateAsync method instead.
@@ -571,7 +580,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 var bl = new Filelist();
                 return (Filelist)
-                    await CreateAsync(bl, db, volumename, TABLE_PREFIX, TABLE_FORMAT, INSERT_COMMAND, INDEX_COLUMNS, token)
+                    await CreateAsync(bl, db, volumename, TABLE_PREFIX, TABLE_FORMAT, INSERT_COMMAND, null, token)
                         .ConfigureAwait(false);
             }
 
@@ -581,6 +590,7 @@ namespace Duplicati.Library.Main.Database.Local
                 await m_insertCommand
                     .SetTransaction(m_db.Transaction)
                     .SetParameterValue("@Path", path)
+                    .SetParameterValue("@Seq", m_seq++)
                     .SetParameterValue("@Size", hash == null ? -1 : size)
                     .SetParameterValue("@Hash", hash)
                     .SetParameterValue("@Metasize", metasize)
@@ -592,10 +602,9 @@ namespace Duplicati.Library.Main.Database.Local
             /// <inheritdoc/>
             public async IAsyncEnumerable<KeyValuePair<Interface.TestEntryStatus, string>> CompareAsync([EnumeratorCancellation] CancellationToken token)
             {
-                var cmpName = $"CmpTable-{Library.Utility.Utility.GetHexGuid()}";
-
-                var create = $@"
-                    CREATE TEMPORARY TABLE ""{cmpName}"" AS
+                // The entries of the fileset in the database, compared with the list as they
+                // are read instead of being copied into a second table of paths and hashes
+                var expected = $@"
                     SELECT
                         ""A"".""Path"" AS ""Path"",
                         CASE
@@ -629,24 +638,42 @@ namespace Duplicati.Library.Main.Database.Local
                         ON ""C"".""ID""=""A"".""MetadataBlocksetID""
                 ";
 
+                // The entries of the list that have a path in the database, by sequence number
+                var matchedName = $"Matched-{Library.Utility.Utility.GetHexGuid()}";
+
+                var createMatched = $@"
+                    CREATE TEMPORARY TABLE ""{matchedName}"" (
+                        ""Seq"" INTEGER PRIMARY KEY
+                    )";
+
+                var fillMatched = $@"
+                    INSERT OR IGNORE INTO ""{matchedName}"" (""Seq"")
+                    SELECT ""E"".""Seq""
+                    FROM
+                        ({expected}) ""D"",
+                        ""{m_tablename}"" ""E""
+                    WHERE ""E"".""Path"" = ""D"".""Path""
+                ";
+
                 var extra = $@"
                     SELECT
                         @TypeExtra AS ""Type"",
                         ""{m_tablename}"".""Path"" AS ""Path""
                     FROM ""{m_tablename}""
-                    WHERE ""{m_tablename}"".""Path"" NOT IN (
-                        SELECT ""Path""
-                        FROM ""{cmpName}""
+                    WHERE ""{m_tablename}"".""Seq"" NOT IN (
+                        SELECT ""Seq""
+                        FROM ""{matchedName}""
                     )";
 
                 var missing = $@"
                     SELECT
                         @TypeMissing AS ""Type"",
-                        ""Path"" AS ""Path""
-                    FROM ""{cmpName}""
-                    WHERE ""Path"" NOT IN (
-                        SELECT ""Path""
-                        FROM ""{m_tablename}""
+                        ""D"".""Path"" AS ""Path""
+                    FROM ({expected}) ""D""
+                    WHERE NOT EXISTS (
+                        SELECT 1
+                        FROM ""{m_tablename}"" ""E""
+                        WHERE ""E"".""Path"" = ""D"".""Path""
                     )
                 ";
 
@@ -655,34 +682,36 @@ namespace Duplicati.Library.Main.Database.Local
                         @TypeModified AS ""Type"",
                         ""E"".""Path"" AS ""Path""
                     FROM
-                        ""{m_tablename}"" ""E"",
-                        ""{cmpName}"" ""D""
+                        ({expected}) ""D"",
+                        ""{m_tablename}"" ""E""
                     WHERE
                         ""D"".""Path"" = ""E"".""Path""
                         AND (
                             ""D"".""Size"" != ""E"".""Size""
                             OR ""D"".""Hash"" != ""E"".""Hash""
                             OR ""D"".""Metasize"" != ""E"".""Metasize""
-                             OR ""D"".""Metahash"" != ""E"".""Metahash""
+                            OR ""D"".""Metahash"" != ""E"".""Metahash""
                         )
                 ";
 
-                var drop = $@"DROP TABLE IF EXISTS ""{cmpName}"" ";
+                var drop = $@"DROP TABLE IF EXISTS ""{matchedName}"" ";
 
                 await using var cmd = m_db.Connection.CreateCommand(m_db.Transaction);
                 try
                 {
                     await cmd
-                        .SetCommandAndParameters(create)
+                        .ExecuteNonQueryAsync(createMatched, token)
+                        .ConfigureAwait(false);
+
+                    await cmd
+                        .SetCommandAndParameters(fillMatched)
                         .SetParameterValue("@Name", m_volumename)
                         .ExecuteNonQueryAsync(true, token)
                         .ConfigureAwait(false);
 
-                    await CreateComparisonIndexAsync(cmd, cmpName, INDEX_COLUMNS, token)
-                        .ConfigureAwait(false);
-
                     cmd
                         .SetCommandAndParameters($"{extra} UNION {missing} UNION {modified}")
+                        .SetParameterValue("@Name", m_volumename)
                         .SetParameterValue("@TypeExtra", (int)Interface.TestEntryStatus.Extra)
                         .SetParameterValue("@TypeMissing", (int)Interface.TestEntryStatus.Missing)
                         .SetParameterValue("@TypeModified", (int)Interface.TestEntryStatus.Modified);

@@ -118,7 +118,7 @@ public class SslCertificateValidatorTests
     /// remote-operation handler can detect it via its concrete type. This helper asserts that
     /// direct throw and returns the exception so tests can inspect the certificate hash and SSL error.
     /// </summary>
-    private static SslCertificateValidator.InvalidCertificateException AssertThrowsInvalidCert(TestDelegate code)
+    private static SslCertificateValidator.InvalidCertificateException AssertThrowsInvalidCert(Action code)
     {
         var ex = Assert.Throws<SslCertificateValidator.InvalidCertificateException>(code);
         Assert.IsNotNull(ex, "Expected an InvalidCertificateException to be thrown.");

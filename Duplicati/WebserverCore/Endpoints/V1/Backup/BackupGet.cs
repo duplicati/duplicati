@@ -71,21 +71,10 @@ public class BackupGet : IEndpointV1
             => ExecuteGetExportCmdline(connection, GetBackup(connection, id), exportPasswords ?? false))
             .RequireAuthorization();
 
-        group.MapGet("/backup/{id}/export", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider jWTTokenProvider, [FromRoute] string id, [FromQuery(Name = "export-passwords")] bool? exportPasswords, [FromQuery] string? passphrase, [FromQuery] string token, CancellationToken ct) =>
-        {
-            // Custom authorization check
-            var singleOperationToken = jWTTokenProvider.ReadSingleOperationToken(token);
-            if (singleOperationToken.Operation != "export")
-                throw new UnauthorizedException("Invalid operation");
-
-            var (data, filename) = ExecuteGetExport(connection, GetBackup(connection, id), exportPasswords ?? false, passphrase);
-            var resp = httpContextAccessor.HttpContext!.Response;
-
-            resp.ContentLength = data.Length;
-            resp.ContentType = "application/octet-stream";
-            resp.Headers.Append("Content-Disposition", $"attachment; filename={filename}");
-            await resp.Body.WriteAsync(data, ct).ConfigureAwait(false);
-        });
+        // The passphrase is in the request body, so it is not part of the address
+        group.MapPost("/backup/{id}/export", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromRoute] string id, [FromBody] Dto.ExportBackupInputDto input, CancellationToken ct)
+            => await WriteExportAsync(connection, httpContextAccessor.HttpContext!.Response, id, input.ExportPasswords ?? false, input.Passphrase, ct).ConfigureAwait(false))
+            .RequireAuthorization();
 
         group.MapGet("/backup/{id}/isdbusedelsewhere", ([FromServices] Connection connection, [FromRoute] string id)
             => ExecuteGetIsdbUsedElsewhere(GetBackup(connection, id)))
@@ -98,6 +87,19 @@ public class BackupGet : IEndpointV1
 
     private static IBackup GetBackup(Connection connection, string id)
         => connection.GetBackup(id) ?? throw new NotFoundException("Backup not found");
+
+    /// <summary>
+    /// Writes the exported backup configuration to the response as a file
+    /// </summary>
+    private static async Task WriteExportAsync(Connection connection, HttpResponse response, string id, bool exportPasswords, string? passphrase, CancellationToken ct)
+    {
+        var (data, filename) = ExecuteGetExport(connection, GetBackup(connection, id), exportPasswords, passphrase);
+
+        response.ContentLength = data.Length;
+        response.ContentType = "application/octet-stream";
+        response.Headers.Append("Content-Disposition", $"attachment; filename={filename}");
+        await response.Body.WriteAsync(data, ct).ConfigureAwait(false);
+    }
 
     private static GetBackupResultDto ExecuteGet(Connection connection, IBackup bk)
     {
@@ -355,7 +357,7 @@ public class BackupGet : IEndpointV1
         if (!exportPasswords)
             RemovePasswords(backup);
 
-        return new Dto.ExportCommandlineDto(Runner.GetCommandLine(connection, Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup)));
+        return new Dto.ExportCommandlineDto(Runner.GetCommandLine(connection, Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup), exportPasswords));
     }
 
     private static Dto.ExportArgsOnlyDto ExecuteGetExportArgsOnly(Connection connection, IBackup backup, bool exportPasswords)
@@ -363,7 +365,7 @@ public class BackupGet : IEndpointV1
         if (!exportPasswords)
             RemovePasswords(backup);
 
-        var parts = Runner.GetCommandLineParts(connection, Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup));
+        var parts = Runner.GetCommandLineParts(connection, Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup), exportPasswords);
         return new Dto.ExportArgsOnlyDto(
             parts.First(),
             parts.Skip(1).Where(x => !x.StartsWith("--", StringComparison.Ordinal)),
@@ -429,11 +431,9 @@ public class BackupGet : IEndpointV1
     private static Dto.IsDbUsedElsewhereDto ExecuteGetIsdbUsedElsewhere(IBackup bk)
         => new Dto.IsDbUsedElsewhereDto(Library.Main.CLIDatabaseLocator.IsDatabasePathInUse(bk.DBPath));
 
-    private static Dto.IsBackupActiveDto ExecuteGetIsActive(IQueueRunnerService queueRunnerService, IBackup bk)
+    internal static Dto.IsBackupActiveDto ExecuteGetIsActive(IQueueRunnerService queueRunnerService, IBackup bk)
     {
-        var t = queueRunnerService.GetCurrentTask();
-        var bt = t?.BackupID;
-        if (bt != null && bk.ID == bt)
+        if (queueRunnerService.GetActiveTaskForBackup(bk.ID) != null)
             return new Dto.IsBackupActiveDto("OK", true);
 
         if (queueRunnerService.GetCurrentTasks().Any(x => x?.BackupID == null || x.BackupID == bk.ID))

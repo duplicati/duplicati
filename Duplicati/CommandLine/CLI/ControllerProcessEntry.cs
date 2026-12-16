@@ -83,6 +83,10 @@ public static class ControllerProcessEntry
             // Connect through the proxy that the server was started with
             Library.Utility.HttpProxySettings.ApplyFromEnvironment();
 
+            // Only send an AuthID to the OAuth servers that the server was started with.
+            // Without a list from the server, only the built-in servers are used.
+            Library.Utility.OAuthServerAllowList.ApplyFromEnvironment();
+
             // The server hands over the pipe name and the token on stdin; the RPC channel is
             // the pipe, so stdout and stderr are free for ordinary output, which the server
             // forwards to its log

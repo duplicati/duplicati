@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 
@@ -292,6 +290,10 @@ public sealed class UpdateJob
     /// True if a graphical privilege prompt can be shown to the user
     /// </summary>
     public bool InteractiveSession { get; set; }
+    /// <summary>
+    /// True if the helper only restarts the application; there is no package, and nothing is installed
+    /// </summary>
+    public bool RestartOnly { get; set; }
 }
 
 /// <summary>
@@ -390,4 +392,8 @@ public sealed class PendingInstallRecord
     /// The restart kind that was requested
     /// </summary>
     public string RestartKind { get; set; } = "";
+    /// <summary>
+    /// True if the helper only restarted the application, without installing anything
+    /// </summary>
+    public bool RestartOnly { get; set; }
 }

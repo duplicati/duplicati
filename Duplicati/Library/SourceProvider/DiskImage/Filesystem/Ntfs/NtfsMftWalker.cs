@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
@@ -33,6 +34,25 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 /// Walks the Master File Table (MFT) to build a cluster-to-timestamp map.
 /// This is analogous to Fat32DirectoryWalker for FAT32.
 /// </summary>
+/// <remarks>
+/// The timestamp of a cluster is used by the block enumeration to decide whether a block has
+/// to be re-read on the next backup. A timestamp that stays unchanged while the cluster content
+/// changes silently drops that change from the backup, so the walker errs on the side of
+/// "changed" for everything whose timestamp NTFS does not maintain:
+/// <list type="bullet">
+/// <item>All non-resident attributes are mapped, not only the unnamed <c>$DATA</c> stream
+/// (directory indexes, named streams, attribute bitmaps, ...).</item>
+/// <item>Extension records (files with an <c>$ATTRIBUTE_LIST</c>) carry no
+/// <c>$STANDARD_INFORMATION</c>; their clusters use the timestamp of the base record.</item>
+/// <item>A file uses the newest of its data modification time and its MFT change time, because
+/// copying a file or calling SetFileTime preserves the former but updates the latter.</item>
+/// <item>Directory index clusters also hold duplicated information of the children, so they use
+/// the newest timestamp of the directory and of its children.</item>
+/// <item>System metafiles (records 0-23) and everything below <c>$Extend</c> (for example
+/// <c>$UsnJrnl</c>) do not update their timestamps when their content changes, so they are
+/// always treated as changed.</item>
+/// </list>
+/// </remarks>
 internal class NtfsMftWalker
 {
     /// <summary>
@@ -51,14 +71,24 @@ internal class NtfsMftWalker
     private const uint ATTR_STANDARD_INFORMATION = 0x10;
 
     /// <summary>
-    /// Attribute type code for $ATTRIBUTE_LIST.
+    /// Attribute type code for $FILE_NAME.
     /// </summary>
-    private const uint ATTR_ATTRIBUTE_LIST = 0x20;
+    private const uint ATTR_FILE_NAME = 0x30;
 
     /// <summary>
     /// Attribute type code for $DATA.
     /// </summary>
     private const uint ATTR_DATA = 0x80;
+
+    /// <summary>
+    /// Attribute type code for $INDEX_ALLOCATION.
+    /// </summary>
+    private const uint ATTR_INDEX_ALLOCATION = 0xA0;
+
+    /// <summary>
+    /// Attribute type marking the end of the attribute list.
+    /// </summary>
+    private const uint ATTR_END = 0xFFFFFFFF;
 
     /// <summary>
     /// Flag indicating a non-resident attribute.
@@ -74,6 +104,56 @@ internal class NtfsMftWalker
     /// Offset to the first attribute offset field in the MFT record header.
     /// </summary>
     private const int FIRST_ATTRIBUTE_OFFSET = 0x14;
+
+    /// <summary>
+    /// Offset to the base record reference in the MFT record header (0 for base records).
+    /// </summary>
+    private const int BASE_RECORD_OFFSET = 0x20;
+
+    /// <summary>
+    /// Mask extracting the record number from a 64-bit MFT file reference.
+    /// </summary>
+    private const ulong FILE_REFERENCE_RECORD_MASK = 0x0000FFFFFFFFFFFF;
+
+    /// <summary>
+    /// Number of MFT records reserved for system metafiles.
+    /// </summary>
+    private const long SYSTEM_METAFILE_COUNT = 24;
+
+    /// <summary>
+    /// MFT record number of the $Extend directory.
+    /// </summary>
+    private const long EXTEND_RECORD_NUMBER = 11;
+
+    /// <summary>
+    /// MFT record number of the root directory.
+    /// </summary>
+    private const long ROOT_DIRECTORY_RECORD_NUMBER = 5;
+
+    /// <summary>
+    /// Maximum directory depth followed when checking whether a record is below $Extend.
+    /// </summary>
+    private const int MAX_PARENT_DEPTH = 64;
+
+    /// <summary>
+    /// Size of the chunks used when reading the MFT from the partition.
+    /// </summary>
+    private const int MFT_READ_CHUNK_SIZE = 1024 * 1024;
+
+    /// <summary>
+    /// Name of the directory holding the VSS shadow copy storage, in the volume root.
+    /// </summary>
+    private const string SYSTEM_VOLUME_INFORMATION = "System Volume Information";
+
+    /// <summary>
+    /// Suffix of the VSS shadow copy storage (diff area) file names.
+    /// </summary>
+    private const string SHADOW_STORAGE_SUFFIX = "{3808876b-c176-4e48-b7ae-04046e6cc752}";
+
+    /// <summary>
+    /// Volatile system files in the volume root whose content is not needed after a restore.
+    /// </summary>
+    private static readonly HashSet<string> RootSystemFileNames = new(StringComparer.OrdinalIgnoreCase) { "pagefile.sys", "hiberfil.sys", "swapfile.sys" };
 
     /// <summary>
     /// The boot sector containing NTFS geometry information.
@@ -101,6 +181,59 @@ internal class NtfsMftWalker
     private readonly Dictionary<long, DateTime> m_clusterToTimestampMap;
 
     /// <summary>
+    /// The timestamp used for clusters that must always be treated as changed.
+    /// </summary>
+    private DateTime m_now;
+
+    /// <summary>
+    /// The timestamps of in-use base records that have a $STANDARD_INFORMATION attribute.
+    /// </summary>
+    private readonly Dictionary<long, DateTime> m_recordTimestamps = [];
+
+    /// <summary>
+    /// Maps in-use extension records to their base record.
+    /// </summary>
+    private readonly Dictionary<long, long> m_extensionBaseRecords = [];
+
+    /// <summary>
+    /// The (record, parent directory) pairs found in $FILE_NAME attributes.
+    /// </summary>
+    private readonly List<(long record, long parent)> m_parentLinks = [];
+
+    /// <summary>
+    /// The allocated runs of all non-resident attributes, keyed by the record holding them.
+    /// </summary>
+    private readonly List<(long record, bool isIndex, long startCluster, long clusterCount)> m_attributeRuns = [];
+
+    /// <summary>
+    /// The record of the System Volume Information directory, if found.
+    /// </summary>
+    private long? m_systemVolumeInformationRecord;
+
+    /// <summary>
+    /// The records named like VSS shadow copy storage files, with their parent directory.
+    /// </summary>
+    private readonly List<(long record, long parent)> m_shadowStorageCandidates = [];
+
+    /// <summary>
+    /// The records of the page, hibernation and swap files in the volume root.
+    /// </summary>
+    private readonly HashSet<long> m_rootSystemFileRecords = [];
+
+    /// <summary>
+    /// The sorted, non-overlapping cluster runs of the skipped system files.
+    /// </summary>
+    private List<(long startCluster, long clusterCount)> m_skippedRuns = [];
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the clusters of the page, hibernation and swap files
+    /// in the volume root and of the VSS shadow copy storage files are collected as skipped.
+    /// These files are recreated by Windows, and each VSS snapshot creates new shadow copy
+    /// storage, so reading them makes every backup read gigabytes of data that is never used.
+    /// </summary>
+    public bool CollectSkippedSystemFiles { get; init; }
+
+    /// <summary>
     /// Gets the cluster-to-timestamp map. Each allocated cluster is mapped to the modification time
     /// of the file or directory that owns it. Populated after calling <see cref="WalkAsync"/>.
     /// </summary>
@@ -110,21 +243,6 @@ internal class NtfsMftWalker
     /// Gets a value indicating whether the MFT has been walked and the cluster map populated.
     /// </summary>
     public bool HasWalked { get; private set; }
-
-    /// <summary>
-    /// The modification timestamp of the MFT file (record 0).
-    /// </summary>
-    private DateTime m_mftTimestamp;
-
-    /// <summary>
-    /// The data runs of the MFT file.
-    /// </summary>
-    private List<(long startCluster, long clusterCount)> m_mftDataRuns;
-
-    /// <summary>
-    /// Flag indicating if the MFT has been modified (any record has a newer timestamp).
-    /// </summary>
-    private bool m_mftModified;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NtfsMftWalker"/> class.
@@ -145,9 +263,6 @@ internal class NtfsMftWalker
         m_clusterToTimestampMap = [];
         m_mftRecordDataFunc = null;
         HasWalked = false;
-        m_mftTimestamp = DateTime.MinValue;
-        m_mftDataRuns = [];
-        m_mftModified = false;
     }
 
     /// <summary>
@@ -170,9 +285,6 @@ internal class NtfsMftWalker
         m_partition = null;
         m_mftRecordDataFunc = mftRecordData;
         HasWalked = false;
-        m_mftTimestamp = DateTime.MinValue;
-        m_mftDataRuns = [];
-        m_mftModified = false;
     }
 
     /// <summary>
@@ -187,12 +299,13 @@ internal class NtfsMftWalker
         if (HasWalked)
             throw new InvalidOperationException("The MFT walker has already been walked. Create a new instance to walk again.");
 
+        m_now = DateTime.UtcNow;
         try
         {
             if (m_mftRecordDataFunc != null)
             {
                 // Testing mode - use the provided function
-                await WalkMftWithDataAsync(m_mftRecordDataFunc, cancellationToken).ConfigureAwait(false);
+                WalkMftWithData(m_mftRecordDataFunc, cancellationToken);
             }
             else if (m_partition != null)
             {
@@ -200,24 +313,9 @@ internal class NtfsMftWalker
                 await WalkMftAsync(m_partition, cancellationToken).ConfigureAwait(false);
             }
 
-            // If the MFT has been modified, mark all its clusters as changed
-            if (m_mftModified)
-            {
-                var currentTimestamp = DateTime.UtcNow;
-                foreach (var (startCluster, clusterCount) in m_mftDataRuns)
-                {
-                    if (startCluster == 0)
-                        continue; // Skip sparse runs
+            BuildClusterMap();
 
-                    for (var i = 0; i < clusterCount; i++)
-                    {
-                        var cluster = startCluster + i;
-                        m_clusterToTimestampMap[cluster] = currentTimestamp;
-                    }
-                }
-            }
-
-            // Mark system metafiles (records 0-23) as allocated with current timestamp
+            // Mark the locations of the system metafile records (records 0-23) as changed
             MarkSystemMetafilesWithCurrentTimestamp();
 
             HasWalked = true;
@@ -228,6 +326,40 @@ internal class NtfsMftWalker
             m_clusterToTimestampMap.Clear();
             throw;
         }
+        finally
+        {
+            // The per-record state is only needed while building the map
+            m_recordTimestamps.Clear();
+            m_extensionBaseRecords.Clear();
+            m_parentLinks.Clear();
+            m_attributeRuns.Clear();
+            m_shadowStorageCandidates.Clear();
+            m_rootSystemFileRecords.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Checks whether a cluster belongs to a skipped system file (see <see cref="CollectSkippedSystemFiles"/>).
+    /// </summary>
+    /// <param name="cluster">The cluster number.</param>
+    /// <returns><c>true</c> if the cluster content does not need to be backed up.</returns>
+    public bool IsClusterSkipped(long cluster)
+    {
+        var low = 0;
+        var high = m_skippedRuns.Count - 1;
+        while (low <= high)
+        {
+            var mid = (low + high) / 2;
+            var (start, count) = m_skippedRuns[mid];
+            if (cluster < start)
+                high = mid - 1;
+            else if (cluster >= start + count)
+                low = mid + 1;
+            else
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -254,44 +386,83 @@ internal class NtfsMftWalker
 
     /// <summary>
     /// Walks the MFT from the partition asynchronously.
+    /// The MFT is read through its own data runs, so a fragmented MFT is read correctly,
+    /// and in large chunks instead of one read per record.
     /// </summary>
     /// <param name="partition">The partition to read from.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     private async Task WalkMftAsync(IPartition partition, CancellationToken cancellationToken)
     {
-        // First, read MFT record 0 to get the data runs for the entire MFT
-        var mftRecordData = await ReadMftRecordAsync(partition, 0, cancellationToken).ConfigureAwait(false);
-        var mftDataRuns = GetMftDataRuns(mftRecordData);
+        var recordSize = m_bootSector.MftRecordSize;
+        var clusterSize = (long)m_bootSector.ClusterSize;
 
-        // Calculate total number of MFT records from data runs
-        var totalMftRecords = CalculateTotalMftRecords(mftDataRuns);
+        using var stream = await partition.OpenReadAsync(cancellationToken).ConfigureAwait(false);
 
-        // Read all MFT records and build the cluster map
-        for (var recordNumber = 0L; recordNumber < totalMftRecords; recordNumber++)
+        // Read MFT record 0 to get the data runs for the entire MFT
+        var record = new byte[recordSize];
+        stream.Seek(m_bootSector.MftByteOffset, SeekOrigin.Begin);
+        await stream.ReadExactlyAsync(record, cancellationToken).ConfigureAwait(false);
+        NtfsBitmap.ApplyFixupArray(record);
+        var mftDataRuns = GetDataRunsFromRecord(record);
+
+        var buffer = new byte[Math.Max(recordSize, MFT_READ_CHUNK_SIZE / recordSize * recordSize)];
+        var recordNumber = 0L;
+        foreach (var (startCluster, clusterCount) in mftDataRuns)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await ProcessMftRecordAsync(recordNumber, partition, cancellationToken).ConfigureAwait(false);
+            var remaining = clusterCount * clusterSize;
+            if (startCluster == 0)
+            {
+                // Sparse run - no records stored here
+                recordNumber += remaining / recordSize;
+                continue;
+            }
+
+            var offset = startCluster * clusterSize;
+            while (remaining >= recordSize)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var toRead = (int)Math.Min(buffer.Length, remaining - remaining % recordSize);
+                stream.Seek(offset, SeekOrigin.Begin);
+                await stream.ReadExactlyAsync(buffer.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
+
+                for (var pos = 0; pos < toRead; pos += recordSize, recordNumber++)
+                {
+                    Buffer.BlockCopy(buffer, pos, record, 0, recordSize);
+                    try
+                    {
+                        NtfsBitmap.ApplyFixupArray(record);
+                    }
+                    catch (InvalidDataException)
+                    {
+                        continue; // Unused or damaged record
+                    }
+
+                    ProcessMftRecordData(recordNumber, record);
+                }
+
+                offset += toRead;
+                remaining -= toRead;
+            }
         }
     }
 
     /// <summary>
-    /// Walks the MFT using provided record data asynchronously.
+    /// Walks the MFT using provided record data.
     /// </summary>
     /// <param name="mftRecordData">Function to get MFT record data.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    private Task WalkMftWithDataAsync(Func<long, byte[]?> mftRecordData, CancellationToken cancellationToken)
+    private void WalkMftWithData(Func<long, byte[]?> mftRecordData, CancellationToken cancellationToken)
     {
         // First, read MFT record 0 to get the data runs for the entire MFT
         var record0Data = mftRecordData(0);
         if (record0Data == null)
-            return Task.CompletedTask;
-
-        var mftDataRuns = GetMftDataRuns(record0Data);
+            return;
 
         // Calculate total number of MFT records from data runs
-        var totalMftRecords = CalculateTotalMftRecords(mftDataRuns);
+        var totalMftRecords = CalculateTotalMftRecords(GetDataRunsFromRecord(record0Data));
 
-        // Read all MFT records and build the cluster map
+        // Read all MFT records
         for (var recordNumber = 0L; recordNumber < totalMftRecords; recordNumber++)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -300,77 +471,20 @@ internal class NtfsMftWalker
             if (recordData != null)
                 ProcessMftRecordData(recordNumber, recordData);
         }
-
-        // If the MFT has been modified, mark all its clusters as changed
-        if (m_mftModified)
-        {
-            var currentTimestamp = DateTime.UtcNow;
-            foreach (var (startCluster, clusterCount) in m_mftDataRuns)
-            {
-                if (startCluster == 0)
-                    continue; // Skip sparse runs
-
-                for (var i = 0; i < clusterCount; i++)
-                {
-                    var cluster = startCluster + i;
-                    m_clusterToTimestampMap[cluster] = currentTimestamp;
-                }
-            }
-        }
-
-        return Task.CompletedTask;
     }
 
     /// <summary>
-    /// Reads an MFT record from disk asynchronously.
-    /// </summary>
-    /// <param name="partition">The partition to read from.</param>
-    /// <param name="recordNumber">The MFT record number to read.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The raw MFT record data with fixup array applied.</returns>
-    private async Task<byte[]> ReadMftRecordAsync(IPartition partition, long recordNumber, CancellationToken cancellationToken)
-    {
-        var recordSize = m_bootSector.MftRecordSize;
-        var recordOffset = m_bootSector.MftByteOffset + (recordNumber * recordSize);
-
-        var recordData = new byte[recordSize];
-
-        using var stream = await partition.OpenReadAsync(cancellationToken).ConfigureAwait(false);
-        stream.Seek(recordOffset, SeekOrigin.Begin);
-        await stream.ReadExactlyAsync(recordData, cancellationToken).ConfigureAwait(false);
-
-        // Apply the fixup array to restore the original sector data
-        NtfsBitmap.ApplyFixupArray(recordData);
-
-        return recordData;
-    }
-
-    /// <summary>
-    /// Processes an MFT record from the partition asynchronously.
+    /// Collects the timestamps, parent links and allocated runs of an MFT record.
+    /// Records that cannot be parsed are skipped; their clusters stay unmapped and are
+    /// therefore treated as changed by the block enumeration.
     /// </summary>
     /// <param name="recordNumber">The MFT record number.</param>
-    /// <param name="partition">The partition to read from.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    private async Task ProcessMftRecordAsync(long recordNumber, IPartition partition, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var recordData = await ReadMftRecordAsync(partition, recordNumber, cancellationToken).ConfigureAwait(false);
-            ProcessMftRecordData(recordNumber, recordData);
-        }
-        catch (InvalidDataException)
-        {
-            // Skip records that can't be parsed
-        }
-    }
-
-    /// <summary>
-    /// Processes MFT record data to extract timestamps and cluster mappings.
-    /// </summary>
-    /// <param name="recordNumber">The MFT record number.</param>
-    /// <param name="recordData">The MFT record data.</param>
+    /// <param name="recordData">The MFT record data, with the fixup array applied.</param>
     private void ProcessMftRecordData(long recordNumber, byte[] recordData)
     {
+        if (recordData.Length < BASE_RECORD_OFFSET + 8)
+            return;
+
         // Validate the FILE magic
         var magic = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(0, 4));
         if (magic != MFT_RECORD_MAGIC)
@@ -381,54 +495,243 @@ internal class NtfsMftWalker
         if ((flags & MFT_RECORD_IN_USE) == 0)
             return; // Deleted record, skip
 
-        // Get the modification timestamp from $STANDARD_INFORMATION
-        var modificationTime = GetModificationTimestamp(recordData);
+        var baseRecord = (long)(BinaryPrimitives.ReadUInt64LittleEndian(recordData.AsSpan(BASE_RECORD_OFFSET, 8)) & FILE_REFERENCE_RECORD_MASK);
+        var owner = baseRecord == 0 ? recordNumber : baseRecord;
 
-        // Get data runs from $DATA attribute
-        var dataRuns = GetDataRunsFromRecord(recordData);
+        DateTime? timestamp = null;
+        var runs = new List<(bool isIndex, long startCluster, long clusterCount)>();
+        var parents = new List<long>();
 
-        if (recordNumber == 0)
+        try
         {
-            // For the MFT file itself, store its timestamp and data runs
-            m_mftTimestamp = modificationTime;
-            m_mftDataRuns = dataRuns;
+            var attributeOffset = (int)BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(FIRST_ATTRIBUTE_OFFSET, 2));
+            while (attributeOffset + 16 <= recordData.Length)
+            {
+                var attrType = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset, 4));
+                if (attrType == ATTR_END)
+                    break;
+
+                var attrLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset + 4, 4));
+                if (attrLength < 16 || attrLength > recordData.Length - attributeOffset)
+                    return; // Damaged record, skip
+
+                var attribute = recordData.AsSpan(attributeOffset, attrLength);
+                var isNonResident = (attribute[8] & ATTR_NON_RESIDENT_FLAG) != 0;
+
+                if (isNonResident)
+                {
+                    var runOffset = BinaryPrimitives.ReadUInt16LittleEndian(attribute.Slice(0x20, 2));
+                    foreach (var (startCluster, clusterCount) in NtfsBitmap.ParseDataRuns(attribute, runOffset))
+                        if (startCluster != 0)
+                            runs.Add((attrType == ATTR_INDEX_ALLOCATION, startCluster, clusterCount));
+                }
+                else if (attrType == ATTR_STANDARD_INFORMATION || attrType == ATTR_FILE_NAME)
+                {
+                    var valueLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(attribute.Slice(0x10, 4));
+                    var valueOffset = BinaryPrimitives.ReadUInt16LittleEndian(attribute.Slice(0x14, 2));
+                    var value = attribute.Slice(valueOffset, valueLength);
+
+                    if (attrType == ATTR_STANDARD_INFORMATION)
+                    {
+                        // 0x08: data modification time, 0x10: MFT change time
+                        var modified = ParseFileTime(BinaryPrimitives.ReadInt64LittleEndian(value.Slice(0x08, 8)));
+                        var changed = ParseFileTime(BinaryPrimitives.ReadInt64LittleEndian(value.Slice(0x10, 8)));
+                        timestamp = modified > changed ? modified : changed;
+                    }
+                    else
+                    {
+                        // 0x00: reference to the parent directory
+                        var parent = (long)(BinaryPrimitives.ReadUInt64LittleEndian(value.Slice(0, 8)) & FILE_REFERENCE_RECORD_MASK);
+                        parents.Add(parent);
+
+                        if (CollectSkippedSystemFiles)
+                        {
+                            // 0x40: name length in characters, 0x42: UTF-16 name
+                            var name = System.Text.Encoding.Unicode.GetString(value.Slice(0x42, value[0x40] * 2));
+                            if (parent == ROOT_DIRECTORY_RECORD_NUMBER && name.Equals(SYSTEM_VOLUME_INFORMATION, StringComparison.OrdinalIgnoreCase))
+                                m_systemVolumeInformationRecord = owner;
+                            else if (parent == ROOT_DIRECTORY_RECORD_NUMBER && RootSystemFileNames.Contains(name))
+                                m_rootSystemFileRecords.Add(owner);
+                            // Diff area files are named "{guid}" + suffix. The VSS catalog is named just the
+                            // suffix and stays in the backup, so shadow copies still work after a restore.
+                            else if (name.Length > SHADOW_STORAGE_SUFFIX.Length && name.EndsWith(SHADOW_STORAGE_SUFFIX, StringComparison.OrdinalIgnoreCase))
+                                m_shadowStorageCandidates.Add((owner, parent));
+                        }
+                    }
+                }
+
+                attributeOffset += attrLength;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentOutOfRangeException or IndexOutOfRangeException)
+        {
+            return; // Damaged record, skip
+        }
+
+        if (baseRecord == 0)
+        {
+            if (timestamp.HasValue)
+                m_recordTimestamps[recordNumber] = timestamp.Value;
         }
         else
         {
-            // For other records, check if they are newer than the MFT's timestamp
-            if (modificationTime > m_mftTimestamp)
-            {
-                m_mftModified = true;
-            }
+            m_extensionBaseRecords[recordNumber] = baseRecord;
         }
 
-        // Map each cluster to the modification timestamp
-        foreach (var (startCluster, clusterCount) in dataRuns)
-        {
-            if (startCluster == 0)
-                continue; // Skip sparse runs
+        foreach (var parent in parents)
+            if (parent != owner)
+                m_parentLinks.Add((owner, parent));
 
-            for (var i = 0; i < clusterCount; i++)
-            {
-                var cluster = startCluster + i;
-
-                // For overlapping clusters, use the most recent timestamp
-                if (!m_clusterToTimestampMap.TryGetValue(cluster, out var existingTimestamp) ||
-                    modificationTime > existingTimestamp)
-                {
-                    m_clusterToTimestampMap[cluster] = modificationTime;
-                }
-            }
-        }
+        foreach (var (isIndex, startCluster, clusterCount) in runs)
+            m_attributeRuns.Add((recordNumber, isIndex, startCluster, clusterCount));
     }
 
     /// <summary>
-    /// Gets the data runs from the $DATA attribute of the MFT record (record 0) to determine the full MFT extent.
+    /// Builds the cluster-to-timestamp map from the collected record information.
     /// </summary>
-    /// <param name="mftRecordData">The MFT record 0 data.</param>
-    /// <returns>List of data runs describing the full MFT extent.</returns>
-    private List<(long startCluster, long clusterCount)> GetMftDataRuns(byte[] mftRecordData)
-        => GetDataRunsFromRecord(mftRecordData);
+    private void BuildClusterMap()
+    {
+        var firstParent = new Dictionary<long, long>();
+        foreach (var (record, parent) in m_parentLinks)
+            firstParent.TryAdd(record, parent);
+
+        var belowExtend = new Dictionary<long, bool>();
+        var effectiveTimestamps = new Dictionary<long, DateTime>();
+
+        // The newest timestamp of the children of each directory
+        var childTimestamps = new Dictionary<long, DateTime>();
+        foreach (var (record, parent) in m_parentLinks)
+        {
+            var timestamp = GetEffectiveTimestamp(record, firstParent, belowExtend, effectiveTimestamps);
+            if (!childTimestamps.TryGetValue(parent, out var existing) || timestamp > existing)
+                childTimestamps[parent] = timestamp;
+        }
+
+        var skippedRecords = new HashSet<long>(m_rootSystemFileRecords);
+        foreach (var (record, parent) in m_shadowStorageCandidates)
+            if (parent == m_systemVolumeInformationRecord)
+                skippedRecords.Add(record);
+
+        var skippedRuns = new List<(long startCluster, long clusterCount)>();
+
+        foreach (var (record, isIndex, startCluster, clusterCount) in m_attributeRuns)
+        {
+            // Extension records belong to their base record
+            var owner = m_extensionBaseRecords.TryGetValue(record, out var baseRecord) ? baseRecord : record;
+
+            if (skippedRecords.Contains(owner))
+            {
+                skippedRuns.Add((startCluster, clusterCount));
+                continue;
+            }
+            var timestamp = GetEffectiveTimestamp(owner, firstParent, belowExtend, effectiveTimestamps);
+
+            // Directory indexes also contain duplicated information about the children
+            if (isIndex && childTimestamps.TryGetValue(owner, out var childTimestamp) && childTimestamp > timestamp)
+                timestamp = childTimestamp;
+
+            for (var cluster = startCluster; cluster < startCluster + clusterCount; cluster++)
+            {
+                // For overlapping clusters, use the most recent timestamp
+                if (!m_clusterToTimestampMap.TryGetValue(cluster, out var existingTimestamp) ||
+                    timestamp > existingTimestamp)
+                {
+                    m_clusterToTimestampMap[cluster] = timestamp;
+                }
+            }
+        }
+
+        m_skippedRuns = MergeRuns(skippedRuns);
+    }
+
+    /// <summary>
+    /// Sorts cluster runs and merges overlapping or adjacent ones.
+    /// </summary>
+    /// <param name="runs">The runs to merge.</param>
+    /// <returns>The sorted, non-overlapping runs.</returns>
+    private static List<(long startCluster, long clusterCount)> MergeRuns(List<(long startCluster, long clusterCount)> runs)
+    {
+        runs.Sort((a, b) => a.startCluster.CompareTo(b.startCluster));
+        var merged = new List<(long startCluster, long clusterCount)>();
+        foreach (var (start, count) in runs)
+        {
+            if (merged.Count > 0 && start <= merged[^1].startCluster + merged[^1].clusterCount)
+            {
+                var (lastStart, lastCount) = merged[^1];
+                merged[^1] = (lastStart, Math.Max(lastCount, start + count - lastStart));
+            }
+            else
+            {
+                merged.Add((start, count));
+            }
+        }
+
+        return merged;
+    }
+
+    /// <summary>
+    /// Gets the timestamp to use for the clusters of a base record.
+    /// </summary>
+    /// <param name="record">The base record number.</param>
+    /// <param name="firstParent">The parent directory of each record.</param>
+    /// <param name="belowExtend">Cache of records known to be (or not to be) below $Extend.</param>
+    /// <param name="effectiveTimestamps">Cache of already computed timestamps.</param>
+    /// <returns>The timestamp, or the current time if the record content is not reflected by its timestamps.</returns>
+    private DateTime GetEffectiveTimestamp(long record, Dictionary<long, long> firstParent, Dictionary<long, bool> belowExtend, Dictionary<long, DateTime> effectiveTimestamps)
+    {
+        if (effectiveTimestamps.TryGetValue(record, out var cached))
+            return cached;
+
+        DateTime result;
+        if (record < SYSTEM_METAFILE_COUNT || IsBelowExtend(record, firstParent, belowExtend))
+            result = m_now; // Metafiles do not update their timestamps
+        else if (m_recordTimestamps.TryGetValue(record, out var timestamp))
+            result = timestamp;
+        else
+            result = m_now; // Unknown or damaged base record
+
+        effectiveTimestamps[record] = result;
+        return result;
+    }
+
+    /// <summary>
+    /// Checks whether a record is stored below the $Extend directory.
+    /// </summary>
+    /// <param name="record">The record number.</param>
+    /// <param name="firstParent">The parent directory of each record.</param>
+    /// <param name="cache">Cache of already resolved records.</param>
+    /// <returns><c>true</c> if the record is below $Extend.</returns>
+    private static bool IsBelowExtend(long record, Dictionary<long, long> firstParent, Dictionary<long, bool> cache)
+    {
+        var path = new List<long>();
+        var result = false;
+        var current = record;
+        for (var depth = 0; depth < MAX_PARENT_DEPTH; depth++)
+        {
+            if (cache.TryGetValue(current, out var cached))
+            {
+                result = cached;
+                break;
+            }
+
+            if (current == EXTEND_RECORD_NUMBER)
+            {
+                result = true;
+                break;
+            }
+
+            if (current == ROOT_DIRECTORY_RECORD_NUMBER || !firstParent.TryGetValue(current, out var parent))
+                break;
+
+            path.Add(current);
+            current = parent;
+        }
+
+        foreach (var visited in path)
+            cache[visited] = result;
+
+        return result;
+    }
 
     /// <summary>
     /// Calculates the total number of MFT records from the data runs.
@@ -445,101 +748,34 @@ internal class NtfsMftWalker
     }
 
     /// <summary>
-    /// Extracts the modification timestamp from $STANDARD_INFORMATION attribute.
-    /// </summary>
-    /// <param name="recordData">The MFT record data.</param>
-    /// <returns>The modification timestamp, or DateTime.UnixEpoch if not found.</returns>
-    private DateTime GetModificationTimestamp(byte[] recordData)
-    {
-        var firstAttributeOffset = BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(FIRST_ATTRIBUTE_OFFSET, 2));
-
-        var attributeOffset = (int)firstAttributeOffset;
-        while (attributeOffset < recordData.Length)
-        {
-            var attrType = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset, 4));
-
-            // End of attributes marker
-            if (attrType == 0xFFFFFFFF)
-                break;
-
-            // Found $STANDARD_INFORMATION attribute
-            if (attrType == ATTR_STANDARD_INFORMATION)
-            {
-                var isNonResident = (recordData[attributeOffset + 8] & ATTR_NON_RESIDENT_FLAG) != 0;
-
-                if (!isNonResident)
-                {
-                    // Resident attribute - data is in the record
-                    // $STANDARD_INFORMATION structure:
-                    // 0x00: Creation time (8 bytes)
-                    // 0x08: Modification time (8 bytes)
-                    // 0x10: MFT modification time (8 bytes)
-                    // 0x18: Access time (8 bytes)
-                    // 0x20: Flags (4 bytes)
-                    // ... more fields
-
-                    var dataOffset = BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(attributeOffset + 0x14, 2));
-                    var attrDataOffset = attributeOffset + dataOffset;
-
-                    // Read modification time at offset 0x08 from attribute data start
-                    var modificationTimeRaw = BinaryPrimitives.ReadInt64LittleEndian(recordData.AsSpan(attrDataOffset + 0x08, 8));
-                    return ParseFileTime(modificationTimeRaw);
-                }
-            }
-
-            // Move to the next attribute
-            var attrLength = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset + 4, 4));
-            if (attrLength == 0)
-                break;
-
-            attributeOffset += (int)attrLength;
-        }
-
-        return DateTime.UnixEpoch;
-    }
-
-    /// <summary>
-    /// Extracts data runs from the $DATA attribute of an MFT record.
+    /// Extracts the data runs of the first non-resident $DATA attribute of an MFT record.
+    /// Used for MFT record 0 to determine the extent of the MFT.
     /// </summary>
     /// <param name="recordData">The MFT record data.</param>
     /// <returns>List of (startCluster, clusterCount) tuples.</returns>
-    private List<(long startCluster, long clusterCount)> GetDataRunsFromRecord(byte[] recordData)
+    private static List<(long startCluster, long clusterCount)> GetDataRunsFromRecord(byte[] recordData)
     {
-        var firstAttributeOffset = BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(FIRST_ATTRIBUTE_OFFSET, 2));
-
-        var attributeOffset = (int)firstAttributeOffset;
-        while (attributeOffset < recordData.Length)
+        var attributeOffset = (int)BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(FIRST_ATTRIBUTE_OFFSET, 2));
+        while (attributeOffset + 16 <= recordData.Length)
         {
             var attrType = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset, 4));
-
-            // End of attributes marker
-            if (attrType == 0xFFFFFFFF)
+            if (attrType == ATTR_END)
                 break;
 
-            // Found $DATA attribute
+            var attrLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset + 4, 4));
+            if (attrLength < 16 || attrLength > recordData.Length - attributeOffset)
+                break;
+
             if (attrType == ATTR_DATA)
             {
-                var isNonResident = (recordData[attributeOffset + 8] & ATTR_NON_RESIDENT_FLAG) != 0;
+                if ((recordData[attributeOffset + 8] & ATTR_NON_RESIDENT_FLAG) == 0)
+                    return []; // Resident $DATA - no clusters allocated
 
-                if (isNonResident)
-                {
-                    // Non-resident attribute - parse data runs
-                    var runOffset = BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(attributeOffset + 0x20, 2));
-                    return NtfsBitmap.ParseDataRuns(recordData, attributeOffset + runOffset);
-                }
-                else
-                {
-                    // Resident $DATA - no clusters allocated
-                    return [];
-                }
+                var runOffset = BinaryPrimitives.ReadUInt16LittleEndian(recordData.AsSpan(attributeOffset + 0x20, 2));
+                return NtfsBitmap.ParseDataRuns(recordData.AsSpan(attributeOffset, attrLength), runOffset);
             }
 
-            // Move to the next attribute
-            var attrLength = BinaryPrimitives.ReadUInt32LittleEndian(recordData.AsSpan(attributeOffset + 4, 4));
-            if (attrLength == 0)
-                break;
-
-            attributeOffset += (int)attrLength;
+            attributeOffset += attrLength;
         }
 
         // No $DATA attribute found
@@ -547,29 +783,16 @@ internal class NtfsMftWalker
     }
 
     /// <summary>
-    /// Marks system metafiles (MFT records 0-23) as allocated with the current timestamp.
-    /// These files are always considered current and should always be backed up.
+    /// Marks the MFT records of the system metafiles (records 0-23) with the current timestamp.
     /// </summary>
     private void MarkSystemMetafilesWithCurrentTimestamp()
     {
-        var currentTimestamp = DateTime.UtcNow;
-
-        // For each cluster that belongs to system metafiles, mark it with current timestamp
-        // System metafiles are records 0-23
-        for (var recordNumber = 0L; recordNumber < 24 && recordNumber < m_bitmap.TotalClusters; recordNumber++)
+        for (var recordNumber = 0L; recordNumber < SYSTEM_METAFILE_COUNT && recordNumber < m_bitmap.TotalClusters; recordNumber++)
         {
-            // Mark the MFT record's own location
             var recordCluster = (m_bootSector.MftByteOffset + recordNumber * m_bootSector.MftRecordSize) / m_bootSector.ClusterSize;
 
             if (recordCluster >= 0 && recordCluster < m_bitmap.TotalClusters)
-                m_clusterToTimestampMap[recordCluster] = currentTimestamp;
+                m_clusterToTimestampMap[recordCluster] = m_now;
         }
-
-        // Ensure $LogFile clusters (record 2) are always marked with current timestamp
-        // $LogFile is the NTFS transaction journal - its clusters change on every write
-        // We need to ensure all clusters that might belong to $LogFile are marked
-        // This is done by finding any clusters mapped to record 2 and updating them
-        // In a real implementation, we would need to parse record 2's data runs
-        // For now, we ensure the basic system metafile regions are covered
     }
 }

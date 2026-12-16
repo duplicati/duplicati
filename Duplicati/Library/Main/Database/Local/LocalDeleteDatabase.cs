@@ -675,6 +675,214 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// The space the data of the kept versions takes at the destination, split by the newest
+        /// kept version that uses it, so the space left after deleting the oldest versions can be read off.
+        /// </summary>
+        /// <param name="DataByNewestUse">The compressed size of the block data, by the time of the newest kept version that uses it.</param>
+        /// <param name="FilelistSizes">The size of the filelist of each kept version, by its time.</param>
+        /// <param name="BlockVolumesSize">The size of all block volumes.</param>
+        /// <param name="IndexVolumesSize">The size of all index volumes.</param>
+        internal sealed record KeptSizeEstimate(
+            IReadOnlyDictionary<DateTime, long> DataByNewestUse,
+            IReadOnlyDictionary<DateTime, long> FilelistSizes,
+            long BlockVolumesSize,
+            long IndexVolumesSize);
+
+        /// <summary>
+        /// Estimates the space the data of the given versions takes at the destination. A block
+        /// counts with its share of the compressed size of its volume, so data that is no longer
+        /// used, and is waiting for a compact, is not counted.
+        /// </summary>
+        /// <param name="filesetsToKeep">The times of the versions to keep.</param>
+        /// <param name="token">A cancellation token to cancel the operation.</param>
+        /// <returns>The estimate, with times in UTC.</returns>
+        internal async Task<KeptSizeEstimate> EstimateKeptSizeAsync(IEnumerable<DateTime> filesetsToKeep, CancellationToken token)
+        {
+            var keeptable = $"Keep-{Library.Utility.Utility.GetHexGuid()}";
+            var blocksettable = $"BlocksetNewestUse-{Library.Utility.Utility.GetHexGuid()}";
+            var blocktable = $"BlockNewestUse-{Library.Utility.Utility.GetHexGuid()}";
+
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            try
+            {
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{keeptable}"" (
+                        ""ID"" INTEGER PRIMARY KEY,
+                        ""Timestamp"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd
+                    .SetCommandAndParameters($@"
+                        INSERT INTO ""{keeptable}"" (""ID"", ""Timestamp"")
+                        SELECT ""ID"", ""Timestamp""
+                        FROM ""Fileset""
+                        WHERE ""Timestamp"" IN (@Timestamps)
+                    ")
+                    .ExpandInClauseParameterMssqlite("@Timestamps", filesetsToKeep.Select(x => (object)Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(x)).ToArray())
+                    .ExecuteNonQueryAsync(true, token)
+                    .ConfigureAwait(false);
+
+                // The newest kept version that uses each blockset, for the contents and the metadata of files
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{blocksettable}"" (
+                        ""BlocksetID"" INTEGER PRIMARY KEY,
+                        ""NewestUse"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocksettable}"" (""BlocksetID"", ""NewestUse"")
+                    SELECT
+                        ""FileLookup"".""BlocksetID"",
+                        MAX(""Keep"".""Timestamp"")
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""FilesetEntry""
+                    CROSS JOIN ""FileLookup""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = ""Keep"".""ID""
+                        AND ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                        AND ""FileLookup"".""BlocksetID"" >= 0
+                    GROUP BY ""FileLookup"".""BlocksetID""
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocksettable}"" (""BlocksetID"", ""NewestUse"")
+                    SELECT
+                        ""Metadataset"".""BlocksetID"",
+                        MAX(""Keep"".""Timestamp"")
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""FilesetEntry""
+                    CROSS JOIN ""FileLookup""
+                    CROSS JOIN ""Metadataset""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = ""Keep"".""ID""
+                        AND ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                        AND ""Metadataset"".""ID"" = ""FileLookup"".""MetadataID""
+                    GROUP BY ""Metadataset"".""BlocksetID""
+                    ON CONFLICT (""BlocksetID"") DO UPDATE SET
+                        ""NewestUse"" = MAX(""NewestUse"", ""excluded"".""NewestUse"")
+                ", token).ConfigureAwait(false);
+
+                // The newest kept version that uses each block, through the blocksets and their blocklists
+                await cmd.ExecuteNonQueryAsync($@"
+                    CREATE {TEMPORARY} TABLE ""{blocktable}"" (
+                        ""BlockID"" INTEGER PRIMARY KEY,
+                        ""NewestUse"" INTEGER NOT NULL
+                    )
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocktable}"" (""BlockID"", ""NewestUse"")
+                    SELECT
+                        ""BlocksetEntry"".""BlockID"",
+                        MAX(""Blockset"".""NewestUse"")
+                    FROM ""{blocksettable}"" ""Blockset""
+                    CROSS JOIN ""BlocksetEntry""
+                    WHERE ""BlocksetEntry"".""BlocksetID"" = ""Blockset"".""BlocksetID""
+                    GROUP BY ""BlocksetEntry"".""BlockID""
+                ", token).ConfigureAwait(false);
+
+                await cmd.ExecuteNonQueryAsync($@"
+                    INSERT INTO ""{blocktable}"" (""BlockID"", ""NewestUse"")
+                    SELECT
+                        ""Block"".""ID"",
+                        MAX(""Blockset"".""NewestUse"")
+                    FROM ""{blocksettable}"" ""Blockset""
+                    CROSS JOIN ""BlocklistHash""
+                    CROSS JOIN ""Block""
+                    WHERE
+                        ""BlocklistHash"".""BlocksetID"" = ""Blockset"".""BlocksetID""
+                        AND ""Block"".""Hash"" = ""BlocklistHash"".""Hash""
+                    GROUP BY ""Block"".""ID""
+                    ON CONFLICT (""BlockID"") DO UPDATE SET
+                        ""NewestUse"" = MAX(""NewestUse"", ""excluded"".""NewestUse"")
+                ", token).ConfigureAwait(false);
+
+                // Each block counts with its share of the compressed size of its volume
+                var dataByNewestUse = new Dictionary<DateTime, long>();
+                cmd.SetCommandAndParameters($@"
+                    SELECT
+                        ""Used"".""NewestUse"",
+                        SUM(CAST(""Block"".""Size"" AS REAL) * ""Volume"".""Ratio"")
+                    FROM ""{blocktable}"" ""Used""
+                    CROSS JOIN ""Block""
+                    CROSS JOIN (
+                        SELECT
+                            ""Remotevolume"".""ID"" AS ""VolumeID"",
+                            CAST(""Remotevolume"".""Size"" AS REAL) / (
+                                COALESCE((SELECT SUM(""Size"") FROM ""Block"" WHERE ""VolumeID"" = ""Remotevolume"".""ID""), 0)
+                                + COALESCE((SELECT SUM(""Size"") FROM ""DeletedBlock"" WHERE ""VolumeID"" = ""Remotevolume"".""ID""), 0)
+                            ) AS ""Ratio""
+                        FROM ""Remotevolume""
+                        WHERE
+                            ""Remotevolume"".""Type"" = @Type
+                            AND ""Remotevolume"".""State"" IN (@States)
+                            AND ""Remotevolume"".""Size"" > 0
+                    ) ""Volume""
+                    WHERE
+                        ""Block"".""ID"" = ""Used"".""BlockID""
+                        AND ""Volume"".""VolumeID"" = ""Block"".""VolumeID""
+                    GROUP BY ""Used"".""NewestUse""
+                ")
+                    .SetParameterValue("@Type", RemoteVolumeType.Blocks.ToString())
+                    .ExpandInClauseParameterMssqlite("@States", [RemoteVolumeState.Uploaded.ToString(), RemoteVolumeState.Verified.ToString()]);
+
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        dataByNewestUse[ParseFromEpochSeconds(rd.ConvertValueToInt64(0))] = (long)Math.Round(rd.IsDBNull(1) ? 0 : rd.GetDouble(1));
+
+                var filelistSizes = new Dictionary<DateTime, long>();
+                cmd.SetCommandAndParameters($@"
+                    SELECT
+                        ""Keep"".""Timestamp"",
+                        COALESCE(""Remotevolume"".""Size"", 0)
+                    FROM ""{keeptable}"" ""Keep""
+                    CROSS JOIN ""Fileset""
+                    CROSS JOIN ""Remotevolume""
+                    WHERE
+                        ""Fileset"".""ID"" = ""Keep"".""ID""
+                        AND ""Remotevolume"".""ID"" = ""Fileset"".""VolumeID""
+                ");
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        filelistSizes[ParseFromEpochSeconds(rd.ConvertValueToInt64(0))] = Math.Max(0, rd.ConvertValueToInt64(1));
+
+                async Task<long> VolumesSizeAsync(RemoteVolumeType type)
+                    => await cmd
+                        .SetCommandAndParameters(@"
+                            SELECT COALESCE(SUM(""Size""), 0)
+                            FROM ""Remotevolume""
+                            WHERE
+                                ""Type"" = @Type
+                                AND ""State"" IN (@States)
+                                AND ""Size"" > 0
+                        ")
+                        .SetParameterValue("@Type", type.ToString())
+                        .ExpandInClauseParameterMssqlite("@States", [RemoteVolumeState.Uploaded.ToString(), RemoteVolumeState.Verified.ToString()])
+                        .ExecuteScalarInt64Async(0, token)
+                        .ConfigureAwait(false);
+
+                return new KeptSizeEstimate(
+                    dataByNewestUse,
+                    filelistSizes,
+                    await VolumesSizeAsync(RemoteVolumeType.Blocks).ConfigureAwait(false),
+                    await VolumesSizeAsync(RemoteVolumeType.Index).ConfigureAwait(false));
+            }
+            finally
+            {
+                foreach (var table in new[] { blocktable, blocksettable, keeptable })
+                {
+                    try
+                    {
+                        await cmd.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{table}"" ", token).ConfigureAwait(false);
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        /// <summary>
         /// Generates a report on the volumes that can be reclaimed or compacted.
         /// </summary>
         public interface ICompactReport
@@ -756,6 +964,18 @@ namespace Duplicati.Library.Main.Database.Local
             /// The maximum number of small files to trigger compaction.
             /// </summary>
             private readonly long m_maxsmallfilecount;
+            /// <summary>
+            /// The volumes compacted to bring the block volumes within <see cref="m_sizetarget"/>.
+            /// </summary>
+            private readonly IEnumerable<VolumeUsage> m_sizevolumes;
+            /// <summary>
+            /// The largest size the block volumes should take, or 0 for no limit.
+            /// </summary>
+            private readonly long m_sizetarget;
+            /// <summary>
+            /// The size of all block volumes.
+            /// </summary>
+            private readonly long m_storedsize;
 
             /// <summary>
             /// Initializes a new instance of the <see cref="CompactReport"/> class.
@@ -765,7 +985,8 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="smallfilesize">The size of small files to trigger compaction.</param>
             /// <param name="maxsmallfilecount">The maximum number of small files to trigger compaction.</param>
             /// <param name="report">The report data containing volume usage information.</param>
-            public CompactReport(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, IEnumerable<VolumeUsage> report)
+            /// <param name="sizetarget">The largest size the block volumes should take, or 0 for no limit.</param>
+            public CompactReport(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, IEnumerable<VolumeUsage> report, long sizetarget = 0)
             {
                 m_report = report;
 
@@ -783,6 +1004,14 @@ namespace Duplicati.Library.Main.Database.Local
                 m_wastedspace = m_wastevolumes.Select(x => x.WastedSize).Sum();
                 m_smallspace = m_smallvolumes.Select(x => x.CompressedSize).Sum();
                 m_smallvolumecount = m_smallvolumes.Count();
+
+                m_sizetarget = sizetarget;
+                m_storedsize = m_report.Select(x => x.CompressedSize).Sum();
+                var names = SelectVolumesToFitSize(
+                    m_report.Except(m_cleandelete).Select(x => (x.Name, x.DataSize, x.WastedSize, x.CompressedSize)),
+                    m_storedsize - m_cleandelete.Select(x => x.CompressedSize).Sum(),
+                    sizetarget).ToHashSet();
+                m_sizevolumes = m_report.Where(x => names.Contains(x.Name)).ToArray();
             }
 
             /// <summary>
@@ -803,6 +1032,8 @@ namespace Duplicati.Library.Main.Database.Local
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting because there are {0} in small volumes and the volume size is {1}", Library.Utility.Utility.FormatSizeString(m_smallspace), Library.Utility.Utility.FormatSizeString(m_volsize));
                 else if (m_smallvolumecount > m_maxsmallfilecount)
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting because there are {0} small volumes and the maximum is {1}", m_smallvolumecount, m_maxsmallfilecount);
+                else if (m_sizevolumes.Any())
+                    Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting {0} volume(s) because the block volumes take {1}, more than the {2} that fits within --{3}", m_sizevolumes.Count(), Library.Utility.Utility.FormatSizeString(m_storedsize), Library.Utility.Utility.FormatSizeString(m_sizetarget), "keep-size");
                 else
                     Logging.Log.WriteInformationMessage(LOGTAG, "CompactReason", "Compacting not required");
             }
@@ -825,7 +1056,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 get
                 {
-                    return (((m_wastedspace / (float)m_fullsize) * 100) >= m_wastethreshold && m_wastevolumes.Count() >= 2) || m_smallspace > m_volsize || m_smallvolumecount > m_maxsmallfilecount;
+                    return (((m_wastedspace / (float)m_fullsize) * 100) >= m_wastethreshold && m_wastevolumes.Count() >= 2) || m_smallspace > m_volsize || m_smallvolumecount > m_maxsmallfilecount || m_sizevolumes.Any();
                 }
             }
 
@@ -847,7 +1078,7 @@ namespace Duplicati.Library.Main.Database.Local
                     //The order matters, we compact old volumes together first,
                     // as we anticipate old data will stay around, where never data
                     // is more likely to be discarded again
-                    return m_wastevolumes.Union(m_smallvolumes).Select(x => x.Name).Distinct();
+                    return m_wastevolumes.Union(m_smallvolumes).Union(m_sizevolumes).Select(x => x.Name).Distinct();
                 }
             }
         }
@@ -861,7 +1092,8 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="maxsmallfilecount">The maximum number of small files to trigger compaction.</param>
         /// <param name="token">A cancellation token to cancel the operation.</param>
         /// <returns>A task that when awaited contains an instance of <see cref="ICompactReport"/>.</returns>
-        public async Task<ICompactReport> GetCompactReportAsync(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, CancellationToken token)
+        /// <param name="sizetarget">The largest size the block volumes should take, or 0 for no limit. Volumes with unused data are compacted until they fit.</param>
+        public async Task<ICompactReport> GetCompactReportAsync(long volsize, long wastethreshold, long smallfilesize, long maxsmallfilecount, CancellationToken token, long sizetarget = 0)
         {
             return new CompactReport(
                 volsize,
@@ -870,8 +1102,37 @@ namespace Duplicati.Library.Main.Database.Local
                 maxsmallfilecount,
                 await GetWastedSpaceReportAsync(token)
                     .ToListAsync(cancellationToken: token)
-                    .ConfigureAwait(false)
+                    .ConfigureAwait(false),
+                sizetarget
             );
+        }
+
+        /// <summary>
+        /// Picks the volumes to compact so the block volumes fit within a size, those that free the most first.
+        /// Compacting a volume frees the share of its size that holds unused data.
+        /// </summary>
+        /// <param name="volumes">The volumes that are not fully unused.</param>
+        /// <param name="storedSize">The size the block volumes take once the fully unused ones are deleted.</param>
+        /// <param name="sizeTarget">The largest size the block volumes should take, or 0 for no limit.</param>
+        /// <returns>The names of the volumes to compact.</returns>
+        internal static IEnumerable<string> SelectVolumesToFitSize(IEnumerable<(string Name, long DataSize, long WastedSize, long CompressedSize)> volumes, long storedSize, long sizeTarget)
+        {
+            if (sizeTarget <= 0 || storedSize <= sizeTarget)
+                yield break;
+
+            var excess = storedSize - sizeTarget;
+            var candidates = volumes
+                .Where(x => x.WastedSize > 0 && x.DataSize > 0)
+                .Select(x => (x.Name, Freed: (long)(x.CompressedSize * Math.Min(1.0, x.WastedSize / (double)x.DataSize))))
+                .OrderByDescending(x => x.Freed);
+
+            foreach (var (name, freed) in candidates)
+            {
+                if (excess <= 0)
+                    yield break;
+                excess -= freed;
+                yield return name;
+            }
         }
 
         /// <summary>

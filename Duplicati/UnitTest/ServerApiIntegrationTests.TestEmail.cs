@@ -265,14 +265,16 @@ public partial class ServerApiIntegrationTests
     /// <summary>
     /// Accepts one connection and never answers it, like a server behind a firewall that drops packets
     /// </summary>
-    /// <returns>The server URL, and a task that completes when the client closes the connection</returns>
-    private static (string Url, Task Closed, TcpListener Listener) StartSilentSmtpServer()
+    /// <returns>The server URL, a task that completes when the client has connected, and a task that completes when the client closes the connection</returns>
+    private static (string Url, Task Accepted, Task Closed, TcpListener Listener) StartSilentSmtpServer()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
+        var accepted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var closed = Task.Run(async () =>
         {
             using var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+            accepted.TrySetResult();
             var buffer = new byte[1024];
             try
             {
@@ -281,14 +283,14 @@ public partial class ServerApiIntegrationTests
             }
             catch (IOException) { }
         });
-        return ($"smtp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}", closed, listener);
+        return ($"smtp://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}", accepted.Task, closed, listener);
     }
 
     [Test]
     [Category("Targeted")]
     public async Task CancellingATestEmailStopsWaitingForTheServer_Async()
     {
-        var (url, closed, listener) = StartSilentSmtpServer();
+        var (url, _, closed, listener) = StartSilentSmtpServer();
         try
         {
             using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
@@ -315,16 +317,23 @@ public partial class ServerApiIntegrationTests
     [Category("Integration")]
     public async Task AbortingTheTestEmailRequestClosesTheServerConnection_Async()
     {
-        var (url, closed, listener) = StartSilentSmtpServer();
+        var (url, accepted, closed, listener) = StartSilentSmtpServer();
         try
         {
             await WithAuthenticatedServerAsync(async httpClient =>
             {
-                using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-                Assert.That(async () => await httpClient.PostAsJsonAsync("/api/v2/report/test-email", new TestEmailRequestDto
+                using var cancel = new CancellationTokenSource();
+                var post = httpClient.PostAsJsonAsync("/api/v2/report/test-email", new TestEmailRequestDto
                 {
                     Options = new() { ["send-mail-to"] = "someone@example.com", ["send-mail-url"] = url }
-                }, JsonOptions, cancel.Token).ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
+                }, JsonOptions, cancel.Token);
+
+                // The request is aborted once the server has connected to the mail server; an abort
+                // before that leaves no connection to close
+                Assert.That(await Task.WhenAny(accepted, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false), Is.SameAs(accepted),
+                    "The server should connect to the mail server");
+                cancel.Cancel();
+                Assert.That(async () => await post.ConfigureAwait(false), Throws.InstanceOf<OperationCanceledException>());
 
                 // The server stops sending when the request is aborted, instead of waiting for the mail server
                 Assert.That(await Task.WhenAny(closed, Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false), Is.SameAs(closed),

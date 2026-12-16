@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Linq;
 
@@ -130,7 +128,7 @@ public record UpdateInfo(
         if (string.IsNullOrWhiteSpace(packageTypeId) || Packages == null)
             return null;
 
-        return Packages.FirstOrDefault(x => string.Equals(x.PackageTypeId, packageTypeId, StringComparison.OrdinalIgnoreCase));
+        return Packages.FirstOrDefault(x => PackageTypeIds.AreEquivalent(x.PackageTypeId, packageTypeId));
     }
 
     /// <summary>

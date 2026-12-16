@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -92,7 +90,7 @@ public static class WindowsMsiProperties
         }
 
         if (tlsServiceCerts || tlsUserCerts)
-            props["INSTALL_TLS_CERTS"] = "true";
+            props["INSTALL_TLS_CERTS"] = "1";
 
         return props;
     }

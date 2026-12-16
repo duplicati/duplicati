@@ -73,16 +73,29 @@ namespace Duplicati.Library.Main.Operation
 
             try
             {
-                await using var db =
+                bool completed;
+                await using (var db =
                     await LocalDatabase.CreateLocalDatabaseAsync(path, "Recreate", true, null, m_result.TaskControl.ProgressToken)
-                        .ConfigureAwait(false);
+                        .ConfigureAwait(false))
+                {
+                    completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
 
-                await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
+                    // Ensure database is consistent after the recreate
+                    if (completed)
+                        await db
+                            .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
+                            .ConfigureAwait(false);
+                }
 
-                // Ensure database is consistent after the recreate
-                await db
-                    .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
-                    .ConfigureAwait(false);
+                // A stop request ends the recreate between two files, with the filelists read so far
+                // and none of their blocks (#8255). Checking that database reported every file as
+                // broken and advised purge-broken-files, which would remove them all from the backup.
+                // The database cannot be used, so it is removed and the recreate can simply be run again.
+                if (!completed)
+                {
+                    RemoveIncompleteDatabase(path);
+                    throw new UserInformationException("The recreate was stopped before it completed, so the incomplete database has been removed. Run the repair again to recreate the database.", "RecreateStopped");
+                }
             }
             catch (UserInformationException uex) when (uex.HelpID == "EmptyRemoteLocation" || uex.HelpID == "EmptyRemoteLocationWithPrefix")
             {
@@ -98,20 +111,28 @@ namespace Duplicati.Library.Main.Operation
                 // - intentionally KEEP the recreated database so the user can run list-broken-files /
                 // purge-broken-files against it; those exceptions do not match this filter and propagate
                 // with the database left in place. This is best-effort and must never mask the error.
-                try
-                {
-                    if (File.Exists(path))
-                    {
-                        File.Delete(path);
-                        Logging.Log.WriteInformationMessage(LOGTAG, "RemovedIncompleteRecreateDatabase", "Removed incomplete recreate database at {0}", path);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "RecreateCleanupFailed", ex, "Failed to remove incomplete recreate database at {0}: {1}", path, ex.Message);
-                }
-
+                RemoveIncompleteDatabase(path);
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Removes a database that a recreate left incomplete. This is best-effort and must never mask the error.
+        /// </summary>
+        /// <param name="path">The path to the database.</param>
+        private static void RemoveIncompleteDatabase(string path)
+        {
+            try
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RemovedIncompleteRecreateDatabase", "Removed incomplete recreate database at {0}", path);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "RecreateCleanupFailed", ex, "Failed to remove incomplete recreate database at {0}: {1}", path, ex.Message);
             }
         }
 
@@ -167,8 +188,8 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="filter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
         /// <param name="filelistfilter">Filters the files in a filelist to prevent downloading unwanted data.</param>
         /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
-        /// <returns>A task that completes when the operation is done.</returns>
-        internal async Task DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter = null, NumberedFilterFilelistDelegate filelistfilter = null, BlockVolumePostProcessor blockprocessor = null)
+        /// <returns><c>true</c> if the recreate completed, <c>false</c> if it was stopped before it completed.</returns>
+        internal async Task<bool> DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter = null, NumberedFilterFilelistDelegate filelistfilter = null, BlockVolumePostProcessor blockprocessor = null)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Recreate_Running);
 
@@ -269,7 +290,7 @@ namespace Duplicati.Library.Main.Operation
                         await restoredb.Transaction
                             .RollBackAsync(m_result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);
-                        return;
+                        return false;
                     }
 
                     progress++;
@@ -420,7 +441,7 @@ namespace Duplicati.Library.Main.Operation
                                 await restoredb.Transaction
                                     .RollBackAsync(m_result.TaskControl.ProgressToken)
                                     .ConfigureAwait(false);
-                                return;
+                                return false;
                             }
 
                             progress++;
@@ -599,7 +620,7 @@ namespace Duplicati.Library.Main.Operation
                                     await restoredb.Transaction
                                         .RollBackAsync(m_result.TaskControl.ProgressToken)
                                         .ConfigureAwait(false);
-                                    return;
+                                    return false;
                                 }
 
                                 progress++;
@@ -749,6 +770,7 @@ namespace Duplicati.Library.Main.Operation
             }
 
             m_result.EndTime = DateTime.UtcNow;
+            return true;
         }
 
         /// <summary>

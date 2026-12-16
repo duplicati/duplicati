@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,6 +51,7 @@ namespace Duplicati.Library.AutoUpdater;
 /// <param name="MsiProperties">Properties for msiexec</param>
 /// <param name="PortableMode">True if the data folder lives inside the install folder</param>
 /// <param name="FinalCheck">Called right before the helper is told to go; returns a problem description to abort, or null</param>
+/// <param name="RestartOnly">True if the helper only restarts the application; the package fields are not used</param>
 public sealed record UpdateLaunchRequest(
     string PackagePath,
     long PackageLength,
@@ -69,7 +68,41 @@ public sealed record UpdateLaunchRequest(
     string UpdatesFolder,
     Dictionary<string, string> MsiProperties,
     bool PortableMode,
-    Func<string?> FinalCheck);
+    Func<string?> FinalCheck,
+    bool RestartOnly)
+{
+    /// <summary>
+    /// Creates a request that only restarts the running version
+    /// </summary>
+    /// <param name="version">The running version</param>
+    /// <param name="packageTypeId">The package type id of the installation</param>
+    /// <param name="host">The host environment</param>
+    /// <param name="installDir">The folder the running installation lives in</param>
+    /// <param name="helperSourcePath">The helper executable to copy and run</param>
+    /// <param name="updatesFolder">The updates folder</param>
+    /// <param name="portableMode">True if the data folder lives inside the install folder</param>
+    /// <param name="finalCheck">Called right before the helper is told to go; returns a problem description to abort, or null</param>
+    /// <returns>The request</returns>
+    public static UpdateLaunchRequest ForRestart(string version, string packageTypeId, HostEnvironment host, string installDir, string helperSourcePath, string updatesFolder, bool portableMode, Func<string?> finalCheck)
+        => new(
+            PackagePath: "",
+            PackageLength: 0,
+            PackageSha256: "",
+            PackageTypeId: packageTypeId,
+            SignedManifest: "",
+            TargetVersion: version,
+            CurrentVersion: version,
+            Host: host,
+            InstallDir: installDir,
+            HelperSourcePath: helperSourcePath,
+            WaitPids: host.GetWaitPids(),
+            TerminatePids: host.GetTerminatePids(),
+            UpdatesFolder: updatesFolder,
+            MsiProperties: new Dictionary<string, string>(),
+            PortableMode: portableMode,
+            FinalCheck: finalCheck,
+            RestartOnly: true);
+}
 
 /// <summary>
 /// The outcome of a successful launch; the helper has been told to go
@@ -188,6 +221,7 @@ public static class UpdateHelperLauncher
                     MarkerFolder = job.MarkerFolder,
                     StartedUtc = DateTime.UtcNow,
                     RestartKind = job.Restart.Kind,
+                    RestartOnly = job.RestartOnly,
                 };
                 PendingInstallStore.Write(request.UpdatesFolder, record);
 
@@ -246,7 +280,8 @@ public static class UpdateHelperLauncher
     internal static UpdateJob CreateJob(UpdateLaunchRequest request, string helperDir)
     {
         var host = request.Host;
-        var terminateNames = GetProcessNamesToTerminate(host, request.PackageTypeId);
+        // Nothing is replaced on a restart, so the tray icon can keep running
+        string[] terminateNames = request.RestartOnly ? [] : GetProcessNamesToTerminate(host, request.PackageTypeId);
 
         return new UpdateJob
         {
@@ -269,6 +304,7 @@ public static class UpdateHelperLauncher
             MarkerFolder = request.UpdatesFolder,
             PortableMode = request.PortableMode,
             InteractiveSession = host.InteractiveSession,
+            RestartOnly = request.RestartOnly,
         };
     }
 

@@ -47,6 +47,9 @@ namespace Duplicati.CommandLine.BackendTool
                 List<string> args = new List<string>(_args);
                 Dictionary<string, string> options = Library.Utility.CommandLineParser.ExtractOptions(args);
 
+                // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
+                Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
+
                 if (!options.ContainsKey("auth_password") && !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("AUTH_PASSWORD")))
                     options["auth_password"] = System.Environment.GetEnvironmentVariable("AUTH_PASSWORD");
 

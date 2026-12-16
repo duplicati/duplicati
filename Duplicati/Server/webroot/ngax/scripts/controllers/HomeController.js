@@ -1,5 +1,6 @@
-backupApp.controller('HomeController', function ($scope, $location, ServerStatus, BackupList, AppService, AppUtils, DialogService, gettextCatalog) {
+backupApp.controller('HomeController', function ($scope, $location, ServerStatus, SystemInfo, BackupList, AppService, AppUtils, DialogService, gettextCatalog) {
     $scope.backups = BackupList.watch($scope);
+    $scope.SystemInfo = SystemInfo.watch($scope);
 
     $scope.folderContext = null;
 
@@ -29,6 +30,47 @@ backupApp.controller('HomeController', function ($scope, $location, ServerStatus
             if (queue[i].Item2 == id)
                 return true;
         return false;
+    };
+
+    // A queued backup can be moved in the queue or taken out of it (issue #3710).
+    // The place is counted among the waiting tasks, as the server counts it.
+    function queueEntry(id) {
+        var queue = ServerStatus.state.schedulerQueueIds || [];
+        for (var i = 0; i < queue.length; i++)
+            if (queue[i].Item2 == id)
+                return { taskId: queue[i].Item1, position: i, count: queue.length };
+        return null;
+    }
+
+    function hasApiExtension(name) {
+        return ($scope.SystemInfo.APIExtensions || []).indexOf(name) >= 0;
+    }
+
+    // Older servers cannot move a waiting task, and stopping one there does nothing
+    $scope.canMoveQueuedTask = function(id, offset) {
+        var entry = queueEntry(id);
+        if (entry == null || !hasApiExtension('v1:task:move-waiting'))
+            return false;
+        var position = entry.position + offset;
+        return position >= 0 && position < entry.count;
+    };
+
+    $scope.canRemoveQueuedTask = function(id) {
+        return queueEntry(id) != null && hasApiExtension('v1:task:remove-waiting');
+    };
+
+    $scope.moveQueuedTask = function(id, offset) {
+        if (!$scope.canMoveQueuedTask(id, offset))
+            return;
+        var entry = queueEntry(id);
+        AppService.post('/task/' + entry.taskId + '/move?position=' + (entry.position + offset)).then(function() {}, AppUtils.connectionError);
+    };
+
+    $scope.removeQueuedTask = function(id) {
+        var entry = queueEntry(id);
+        if (entry == null)
+            return;
+        AppService.post('/task/' + entry.taskId + '/stop').then(function() {}, AppUtils.connectionError);
     };
 
     $scope.doRun = function(id) {

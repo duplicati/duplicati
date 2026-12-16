@@ -39,7 +39,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 /// Represents a partition as a source entry for backup operations.
 /// Acts as a container for the filesystem within the partition.
 /// </summary>
-internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown = false)
+internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown = false, bool skipNtfsSystemFiles = false)
     : DiskImageEntryBase(System.IO.Path.Combine(parentPath, PartitionSegment.Format(partition.PartitionTable.TableType, partition.PartitionNumber) + System.IO.Path.DirectorySeparatorChar))
 {
     /// <inheritdoc />
@@ -68,7 +68,7 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
             : partition.FilesystemType switch
             {
                 FileSystemType.FAT32 => new Fat32Filesystem(partition),
-                FileSystemType.NTFS => new NtfsFilesystem(partition),
+                FileSystemType.NTFS => new NtfsFilesystem(partition, skipSystemFiles: skipNtfsSystemFiles),
                 _ => new UnknownFilesystem(partition)
             };
 

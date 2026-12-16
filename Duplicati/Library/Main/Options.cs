@@ -798,6 +798,7 @@ namespace Duplicati.Library.Main
                 ValueRange = AtLeast(MIN_KEEP_VERSIONS)
             },
             new CommandLineArgument("keep-time", CommandLineArgument.ArgumentType.Timespan, Strings.Options.KeeptimeShort, Strings.Options.KeeptimeLong),
+            new CommandLineArgument("keep-size", CommandLineArgument.ArgumentType.Size, Strings.Options.KeepsizeShort, Strings.Options.KeepsizeLong),
             new CommandLineArgument("remote-file-lock-duration", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RemotefilelockdurationShort, Strings.Options.RemotefilelockdurationLong),
             new CommandLineArgument("retention-policy", CommandLineArgument.ArgumentType.String, Strings.Options.RetentionPolicyShort, Strings.Options.RetentionPolicyLong),
             new CommandLineArgument("retention-policy-minimum-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.RetentionPolicyMinimumVersionsShort, Strings.Options.RetentionPolicyMinimumVersionsLong, "0")
@@ -1227,6 +1228,18 @@ namespace Duplicati.Library.Main
         /// Gets the number of old backups to keep
         /// </summary>
         public int KeepVersions => Math.Max(MIN_KEEP_VERSIONS, GetInt("keep-versions", DEFAULT_KEEP_VERSIONS));
+
+        /// <summary>
+        /// Gets the largest space the backup should take at the destination, or zero for no limit
+        /// </summary>
+        public long KeepSize
+        {
+            get
+            {
+                var value = m_options.GetValueOrDefault("keep-size");
+                return string.IsNullOrEmpty(value) ? 0 : Math.Max(0, Library.Utility.Sizeparser.ParseSize(value, "mb"));
+            }
+        }
 
         /// <summary>
         /// Gets the timelimit for removal

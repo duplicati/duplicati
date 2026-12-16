@@ -58,9 +58,9 @@ namespace Duplicati.License
             foreach (string folder in folders)
             {
                 var name = System.IO.Path.GetFileName(folder);
-                string urlfile = null;
-                string licensefile = null;
-                string jsonfile = null;
+                string? urlfile = null;
+                string? licensefile = null;
+                string? jsonfile = null;
 
                 foreach (string file in System.IO.Directory.GetFiles(folder))
                     if (URL_FILENAME.IsMatch(System.IO.Path.GetFileName(file)))

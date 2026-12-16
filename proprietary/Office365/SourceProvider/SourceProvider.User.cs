@@ -393,6 +393,12 @@ partial class SourceProvider
 
     internal TodoApiImpl TodoApi => new TodoApiImpl(_apiHelper);
 
+    /// <summary>
+    /// The To Do API. None of the requests use <c>$select</c>: the To Do endpoints answer
+    /// a <c>$select</c> naming any property but <c>id</c> with a bare HTTP 400
+    /// "Invalid request" (inner code <c>RequestBroker--ParseUri</c>), for both
+    /// application and delegated tokens, and return every property regardless.
+    /// </summary>
     internal class TodoApiImpl(APIHelper provider)
     {
         internal IAsyncEnumerable<GraphTodoTaskList> ListUserTaskListsAsync(string userIdOrUpn, CancellationToken ct)
@@ -400,11 +406,9 @@ partial class SourceProvider
             var baseUrl = provider.GraphBaseUrl.TrimEnd('/');
             var user = Uri.EscapeDataString(userIdOrUpn);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoTaskList>();
             var url =
                 $"{baseUrl}/v1.0/users/{user}/todo/lists" +
-                $"?$select={Uri.EscapeDataString(select)}" +
-                $"&$top={APIHelper.GENERAL_PAGE_SIZE}";
+                $"?$top={APIHelper.GENERAL_PAGE_SIZE}";
 
             return provider.GetAllGraphItemsAsync<GraphTodoTaskList>(url, ct);
         }
@@ -415,11 +419,9 @@ partial class SourceProvider
             var user = Uri.EscapeDataString(userIdOrUpn);
             var list = Uri.EscapeDataString(taskListId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoTask>();
             var url =
                 $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks" +
-                $"?$select={Uri.EscapeDataString(select)}" +
-                $"&$top={APIHelper.GENERAL_PAGE_SIZE}";
+                $"?$top={APIHelper.GENERAL_PAGE_SIZE}";
 
             return provider.GetAllGraphItemsAsync<GraphTodoTask>(url, ct);
         }
@@ -435,11 +437,9 @@ partial class SourceProvider
             var list = Uri.EscapeDataString(taskListId);
             var task = Uri.EscapeDataString(taskId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoChecklistItem>();
             var url =
                 $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/checklistItems" +
-                $"?$select={Uri.EscapeDataString(select)}" +
-                $"&$top={APIHelper.GENERAL_PAGE_SIZE}";
+                $"?$top={APIHelper.GENERAL_PAGE_SIZE}";
 
             return provider.GetAllGraphItemsAsync<GraphTodoChecklistItem>(url, ct);
         }
@@ -455,11 +455,9 @@ partial class SourceProvider
             var list = Uri.EscapeDataString(taskListId);
             var task = Uri.EscapeDataString(taskId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoLinkedResource>();
             var url =
                 $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/linkedResources" +
-                $"?$select={Uri.EscapeDataString(select)}" +
-                $"&$top={APIHelper.GENERAL_PAGE_SIZE}";
+                $"?$top={APIHelper.GENERAL_PAGE_SIZE}";
 
             return provider.GetAllGraphItemsAsync<GraphTodoLinkedResource>(url, ct);
         }
@@ -475,10 +473,8 @@ partial class SourceProvider
             var list = Uri.EscapeDataString(taskListId);
             var task = Uri.EscapeDataString(taskId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoTask>();
             var url =
-                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}" +
-                $"?$select={Uri.EscapeDataString(select)}";
+                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}";
 
             return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
         }
@@ -496,10 +492,8 @@ partial class SourceProvider
             var task = Uri.EscapeDataString(taskId);
             var item = Uri.EscapeDataString(checklistItemId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoChecklistItem>();
             var url =
-                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/checklistItems/{item}" +
-                $"?$select={Uri.EscapeDataString(select)}";
+                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/checklistItems/{item}";
 
             return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
         }
@@ -517,10 +511,8 @@ partial class SourceProvider
             var task = Uri.EscapeDataString(taskId);
             var lr = Uri.EscapeDataString(linkedResourceId);
 
-            var select = GraphSelectBuilder.BuildSelect<GraphTodoLinkedResource>();
             var url =
-                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/linkedResources/{lr}" +
-                $"?$select={Uri.EscapeDataString(select)}";
+                $"{baseUrl}/v1.0/users/{user}/todo/lists/{list}/tasks/{task}/linkedResources/{lr}";
 
             return provider.GetGraphItemAsStreamAsync(url, "application/json", ct);
         }

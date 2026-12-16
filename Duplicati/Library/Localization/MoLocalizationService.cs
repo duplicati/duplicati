@@ -23,6 +23,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Reflection;
 using System.Text.RegularExpressions;
@@ -51,7 +52,7 @@ namespace Duplicati.Library.Localization
         /// </summary>
         public const string LOCALIZATIONDIR_ENVNAME = "LOCALIZATION_FOLDER";
 
-        private static readonly string LOCALIZATIONDIR_VALUE =
+        private static readonly string? LOCALIZATIONDIR_VALUE =
             string.IsNullOrWhiteSpace(AppDomain.CurrentDomain.GetData(LOCALIZATIONDIR_ENVNAME) as string)
                   ? Environment.GetEnvironmentVariable(LOCALIZATIONDIR_ENVNAME)
                   : AppDomain.CurrentDomain.GetData(LOCALIZATIONDIR_ENVNAME) as string;
@@ -61,7 +62,7 @@ namespace Duplicati.Library.Localization
         /// </summary>
         public static readonly string[] SearchPaths =
             string.IsNullOrWhiteSpace(LOCALIZATIONDIR_VALUE)
-                ? new string[] { Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) }
+                ? new string[] { Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty }
                 : (LOCALIZATIONDIR_VALUE).Split(new char[] { Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries);
 
 
@@ -145,7 +146,8 @@ namespace Duplicati.Library.Localization
         /// </summary>
         /// <param name="message">The message to pre-process</param>
         /// <returns>The pre-processed message</returns>
-        private static string PreFormat(string message)
+        [return: NotNullIfNotNull(nameof(message))]
+        private static string? PreFormat(string? message)
             => message?.Replace("\r\n", "\n");
 
         /// <summary>
@@ -180,7 +182,7 @@ namespace Duplicati.Library.Localization
         /// <param name="message">The string to localize</param>
         /// <param name="arg0">The first argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0)
+        public string Localize(string message, object? arg0)
         {
             try
             {
@@ -201,7 +203,7 @@ namespace Duplicati.Library.Localization
         /// <param name="arg0">The first argument</param>
         /// <param name="arg1">The second argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0, object arg1)
+        public string Localize(string message, object? arg0, object? arg1)
         {
             try
             {
@@ -223,7 +225,7 @@ namespace Duplicati.Library.Localization
         /// <param name="arg1">The second argument</param>
         /// <param name="arg2">The third argument</param>
         /// <returns>The localized string</returns>
-        public string Localize(string message, object arg0, object arg1, object arg2)
+        public string Localize(string message, object? arg0, object? arg1, object? arg2)
         {
             try
             {
@@ -242,7 +244,7 @@ namespace Duplicati.Library.Localization
         /// </summary>
         /// <param name="message">The string to localize</param>
         /// <param name="args">The arguments</param>
-        public string Localize(string message, params object[] args)
+        public string Localize(string message, params object?[] args)
         {
             try
             {
@@ -256,7 +258,7 @@ namespace Duplicati.Library.Localization
             return string.Format(LocalizationService.ApplyAppName(PreFormat(message), true), args);
         }
 
-        private static IEnumerable<CultureInfo> m_supportedcultures = null;
+        private static IEnumerable<CultureInfo>? m_supportedcultures = null;
 
         /// <summary>
         /// Gets a list of all the supported cultures

@@ -68,6 +68,11 @@ namespace Duplicati.UnitTest
         #region IFolderEnabledBackend implementation
         public async IAsyncEnumerable<IFileEntry> ListAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            // Some destinations include the current-folder and parent-folder markers
+            // in a listing, with or without the trailing slash.
+            yield return new FileEntry(".", -1, default, default, true, false);
+            yield return new FileEntry("../", -1, default, default, true, false);
+
             await foreach (var entry in m_backend.ListAsync(path, cancellationToken).ConfigureAwait(false))
                 yield return WithTrailingSlash(entry);
         }

@@ -393,9 +393,23 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
         const parts = window.location.pathname.split('/').slice(0, -2); // Remove the last two segments (e.g., index.html and ngax)
         const websocketPath = parts.join('/') + '/notifications';
 
-        const w = new WebSocket(`${websocketProtocol}//${window.location.host}${websocketPath}?token=${AppService.access_token}`);
+        // The token is sent as the first message, so it is not part of the address
+        const w = new WebSocket(`${websocketProtocol}//${window.location.host}${websocketPath}`);
+        w.addEventListener("open", () => {
+            w.send(JSON.stringify({ Version: 1, Token: AppService.access_token || '' }));
+        });
         w.addEventListener("message", (event) => {
             const status = JSON.parse(event.data);
+            // The answer to the token: the state is asked for once the token is accepted,
+            // and a refused token is followed by the server closing the connection
+            if (status != null && status.Type === 'auth') {
+                if (status.Success === true)
+                    w.send(JSON.stringify({ Version: 1, Id: 'ngax-status', Action: 'sub', Service: 'legacystatus' }));
+                return;
+            }
+            // The answer to asking for the state
+            if (status != null && status.Type === 'reply')
+                return;
             handleServerState({data: status});
         });
         w.addEventListener("close", (event) => {

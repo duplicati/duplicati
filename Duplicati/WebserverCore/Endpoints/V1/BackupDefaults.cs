@@ -45,13 +45,19 @@ public class BackupDefaults : IEndpointV1
         // TODO: Rewrite to not use Newtonsoft.Json when possible
         // https://github.com/dotnet/runtime/issues/31433
 
-        // Start with a scratch object
+        // Start with a scratch object. The global options are listed so the client can show
+        // what a new backup inherits, which does not need the values of the secrets
         var o = new Newtonsoft.Json.Linq.JObject
         {
             {
                 "ApplicationOptions",
                 new Newtonsoft.Json.Linq.JArray(
-                    connection.Settings.Select(n => Newtonsoft.Json.Linq.JObject.FromObject(n))
+                    connection.Settings.Select(n =>
+                    {
+                        var setting = Newtonsoft.Json.Linq.JObject.FromObject(n);
+                        setting[nameof(n.Value)] = Connection.MaskPasswordOption(n.Name, n.Value);
+                        return setting;
+                    })
                 )
             }
         };

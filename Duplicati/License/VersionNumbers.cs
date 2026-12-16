@@ -43,8 +43,10 @@ namespace Duplicati.License
             string tag = "";
             try
             {
-                using (var rd = new System.IO.StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(VersionNumbers), "VersionTag.txt")))
-                    tag = rd.ReadToEnd();
+                var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(VersionNumbers), "VersionTag.txt");
+                if (stream != null)
+                    using (var rd = new System.IO.StreamReader(stream))
+                        tag = rd.ReadToEnd();
             }
             catch
             {
@@ -55,7 +57,7 @@ namespace Duplicati.License
 
             TAG = tag.Trim();
 
-            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
+            var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0.0";
             if (!string.IsNullOrWhiteSpace(TAG))
                 v += " - " + TAG;
 #if DEBUG
