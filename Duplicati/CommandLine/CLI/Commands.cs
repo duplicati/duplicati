@@ -1498,28 +1498,27 @@ namespace Duplicati.CommandLine
             var backend = args[0];
             var paths = args.Skip(1).ToArray();
 
-            if (paths.Length > 0)
-            {
-                if (filter == null || filter.Empty)
-                    filter = new Library.Utility.FilterExpression(paths);
-                else
-                {
-                    outwriter.WriteLine("You cannot combine filters and paths on the commandline");
-                    return 200;
-                }
-            }
-            else if (filter == null || filter.Empty)
+            if (paths.Length == 0 && (filter == null || filter.Empty))
             {
                 outwriter.WriteLine("You must provide either filename filters, or a list of paths to remove");
                 return 200;
             }
 
+            // Expanding a blank path would make it match every folder
+            if (paths.Any(string.IsNullOrWhiteSpace))
+            {
+                outwriter.WriteLine("A path to remove cannot be blank");
+                return 200;
+            }
+
+            // The paths are read the same way as those of a restore
+            paths = SuffixArgsWithAsterisk(PrefixArgsWithAsterisk(paths)).ToArray();
 
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(backend, options, console))
             {
                 setup(i);
-                i.PurgeFilesAsync(filter).Await();
+                i.PurgeFilesAsync(paths, filter).Await();
             }
 
             return 0;

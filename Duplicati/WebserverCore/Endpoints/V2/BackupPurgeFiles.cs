@@ -23,6 +23,7 @@ using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Endpoints.Shared;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 
@@ -45,13 +46,21 @@ public class BackupPurgeFiles : IEndpointV2
 
     private static Task<Dto.TaskStartedDto> ExecutePurgeFilesAsync(IQueueRunnerService queueRunnerService, IBackup bk, Dto.V2.PurgeFilesRequestDto input)
     {
-        if (input.Filters is null || input.Filters.Length == 0)
+        // Without paths, the filters are the paths to purge, as they were before the paths were added
+        var paths = input.Paths ?? input.Filters;
+        if (paths is null || paths.Length == 0)
             throw new BadRequestException("No paths or filters supplied");
+
+        // Ignoring a blank path could leave only the filters, which would purge everything they do not exclude
+        if (input.Paths != null && input.Paths.Any(string.IsNullOrWhiteSpace))
+            throw new BadRequestException("A path to purge cannot be blank");
+
+        var filter = input.Paths == null ? null : SelectionFilterParser.Parse(input.Filters);
 
         var extra = new Dictionary<string, string?>();
         if (input.SuppressCompact.HasValue)
             extra["no-auto-compact"] = input.SuppressCompact.Value.ToString();
 
-        return Task.FromResult(new Dto.TaskStartedDto("OK", queueRunnerService.AddTask(Runner.CreatePurgeFilesTask(bk, input.Filters, input.Versions, extra))));
+        return Task.FromResult(new Dto.TaskStartedDto("OK", queueRunnerService.AddTask(Runner.CreatePurgeFilesTask(bk, paths, filter, input.Versions, extra))));
     }
 }

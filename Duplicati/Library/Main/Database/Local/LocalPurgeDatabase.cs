@@ -26,6 +26,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Utility;
 using Microsoft.Data.Sqlite;
 
@@ -334,6 +335,14 @@ namespace Duplicati.Library.Main.Database.Local
                 {
                     // Do row-wise iteration
                     var values = new object[2];
+
+                    // A path such as "/folder/*" also matches the folder itself. If the filter keeps something
+                    // in the folder, the folder must stay, or what is kept cannot be found when browsing the version.
+                    // The entries are not sorted, so the folders are handled once all entries have been seen.
+                    var selection = filter as PathSelectionFilter;
+                    var keptFolders = new HashSet<string>(StringComparer.Ordinal);
+                    var matchedFolders = new List<KeyValuePair<string, object>>();
+
                     await using var cmd = m_db.Connection.CreateCommand();
                     await using var cmd2 = m_db.Connection.CreateCommand();
                     await cmd2.SetCommandAndParameters($@"
@@ -363,18 +372,64 @@ namespace Duplicati.Library.Main.Database.Local
                         {
                             rd.GetValues(values);
                             var path = values[0] as string;
-                            if (path != null && Library.Utility.FilterExpression.Matches(filter, path.ToString()))
+                            if (path == null)
+                                continue;
+
+                            if (!IsPurged(filter, path))
                             {
+                                if (selection != null && FilterExpression.Matches(selection.Paths, path))
+                                    AddParentFolders(path, keptFolders);
+                                continue;
+                            }
+
+                            if (selection != null && (path.EndsWith('/') || path.EndsWith('\\')))
+                            {
+                                matchedFolders.Add(new KeyValuePair<string, object>(path, values[1]));
+                                continue;
+                            }
+
+                            await cmd2
+                                .SetParameterValue("@FileId", values[1])
+                                .ExecuteNonQueryAsync(writeLog: false, token) // Not logging as we log the total time
+                                .ConfigureAwait(false);
+                        }
+
+                        foreach (var folder in matchedFolders)
+                            if (!keptFolders.Contains(folder.Key))
                                 await cmd2
-                                    .SetParameterValue("@FileId", values[1])
+                                    .SetParameterValue("@FileId", folder.Value)
                                     .ExecuteNonQueryAsync(writeLog: false, token) // Not logging as we log the total time
                                     .ConfigureAwait(false);
-                            }
-                        }
                     }
                 }
 
                 await PostFilterChecksAsync(0, token).ConfigureAwait(false);
+            }
+
+            /// <summary>
+            /// Checks if an entry is purged. With a filter applied inside the paths, an alternate data
+            /// stream follows the file or folder it belongs to, so a file that is kept keeps its streams.
+            /// </summary>
+            /// <param name="filter">The filter of the files to purge.</param>
+            /// <param name="path">The path of the entry.</param>
+            /// <returns><c>true</c> if the entry is purged.</returns>
+            private static bool IsPurged(IFilter filter, string path)
+                => filter is PathSelectionFilter && SystemIO.IO_OS.IsAlternateDataStream(path)
+                    ? LocalRestoreDatabase.IsAlternateDataStreamSelected(filter, path, SystemIO.IO_OS.GetAlternateDataStreamParent(path))
+                    : FilterExpression.Matches(filter, path);
+
+            /// <summary>
+            /// Adds the folders that a path is in.
+            /// </summary>
+            /// <param name="path">The path of a file or folder.</param>
+            /// <param name="folders">The set to add the folders to, each with a trailing separator.</param>
+            private static void AddParentFolders(string path, HashSet<string> folders)
+            {
+                var separator = Util.GuessDirSeparator(path)[0];
+                for (var ix = path.Length - 1; ix > 0 && (ix = path.LastIndexOf(separator, ix - 1)) >= 0;)
+                    // When a folder is there already, so are the folders it is in
+                    if (!folders.Add(path[..(ix + 1)]))
+                        return;
             }
 
             /// <summary>

@@ -193,8 +193,8 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.ListSyncFolderAsync(sourcePaths, folders, offset, limit);
 
     /// <inheritdoc />
-    public Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths)
-        => Controller.SyncRestoreAsync(sourcePaths, paths);
+    public Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths, IFilter? filter)
+        => Controller.SyncRestoreAsync(sourcePaths, paths, filter);
 
     /// <inheritdoc />
     public Task<ITestResults> TestAsync(long samples = 1)
@@ -249,8 +249,8 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.UpdateDatabaseWithVersionsAsync(filter);
 
     /// <inheritdoc />
-    public Task<IPurgeFilesResults> PurgeFilesAsync(IFilter? filter)
-        => Controller.PurgeFilesAsync(filter);
+    public Task<IPurgeFilesResults> PurgeFilesAsync(string[]? paths, IFilter? filter)
+        => Controller.PurgeFilesAsync(paths, filter);
 
     /// <inheritdoc />
     public Task<IListBrokenFilesResults> ListBrokenFilesAsync(IFilter? filter, Func<long, DateTime, long, string, long, bool>? callbackhandler = null)

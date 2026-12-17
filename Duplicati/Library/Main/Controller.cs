@@ -655,11 +655,11 @@ namespace Duplicati.Library.Main
         }
 
         /// <inheritdoc />
-        public async Task<IPurgeFilesResults> PurgeFilesAsync(IFilter inputFilter)
+        public async Task<IPurgeFilesResults> PurgeFilesAsync(string[] paths, IFilter inputFilter)
         {
-            return await RunActionAsync(new PurgeFilesResults(), null, inputFilter, false, static config =>
+            return await RunActionAsync(new PurgeFilesResults(), paths, inputFilter, false, static config =>
                 new Operation.PurgeFilesHandler(config.Options, config.Result)
-                    .RunAsync(config.BackendManager, config.Filter)
+                    .RunAsync(config.BackendManager, config.Paths, config.Filter)
             ).ConfigureAwait(false);
         }
 
@@ -826,9 +826,9 @@ namespace Duplicati.Library.Main
             )).ConfigureAwait(false);
 
         /// <inheritdoc />
-        public async Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[] paths)
-            => await RunSyncDatabaseActionAsync(() => RunActionAsync(new RestoreResults(), null, null, new { sourcePaths, paths }, static config =>
-                Operation.Sync.SyncRestoreHandler.RestoreAsync(config.Options, config.Result, config.BackendManager, config.Context.sourcePaths, config.Context.paths)
+        public async Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[] paths, IFilter inputFilter)
+            => await RunSyncDatabaseActionAsync(() => RunActionAsync(new RestoreResults(), null, inputFilter, new { sourcePaths, paths }, static config =>
+                Operation.Sync.SyncRestoreHandler.RestoreAsync(config.Options, config.Result, config.BackendManager, config.Context.sourcePaths, config.Context.paths, config.Filter)
             )).ConfigureAwait(false);
 
         /// <summary>

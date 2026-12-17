@@ -276,7 +276,7 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
         // Purging one of the files leaves the other in the backup
         using (var c = new Controller("file://" + TARGETFOLDER, sensitive, null))
         {
-            var res = await c.PurgeFilesAsync(new FilterExpression(upper));
+            var res = await c.PurgeFilesAsync(null, new FilterExpression(upper));
             TestUtils.AssertResults(res);
             Assert.That(res.RemovedFileCount, Is.EqualTo(1));
         }
@@ -289,7 +289,7 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
         // Without case-sensitivity, a wildcard for the purged file takes the other one too
         using (var c = new Controller("file://" + TARGETFOLDER, insensitive, null))
         {
-            var res = await c.PurgeFilesAsync(new FilterExpression("*AbCdEf"));
+            var res = await c.PurgeFilesAsync(null, new FilterExpression("*AbCdEf"));
             TestUtils.AssertResults(res);
             Assert.That(res.RemovedFileCount, Is.EqualTo(1));
         }

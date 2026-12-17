@@ -218,6 +218,8 @@ Usage: %CLI_EXE% restore <storage-URL> ["<filename>"] [<options>]
 
   Restores <filename> to its original destination. If <filename> exists already and --overwrite=false is set, then <filename> is changed to <filename-timestamp.extension>. To restore all files use "*" or leave empty.
 
+  The filters given with --include and --exclude are applied to the files that match <filename>, and never add other files. To restore a folder without one of its subfolders, use "/folder/" --exclude="/folder/subfolder/*".
+
   --overwrite=<boolean>
     Overwrites existing files.
   --restore-legacy=<bool>
@@ -316,9 +318,11 @@ Usage: %CLI_EXE% repair <storage-URL> [<options>]
 # =============================================================================
 > duplicati.commandline.exe help purge
 
-Usage: %CLI_EXE% purge <storage-URL> <filenames> [<options>]
+Usage: %CLI_EXE% purge <storage-URL> ["<filename>"] [<options>]
 
-  Purges (removes) files from remote backup data. This command can either take a list of filenames or use the filters to choose which files to purge. The purge process creates new filesets on the remote destination with the purged files removed, and will start the compacting process after a purge. By default, the matching files are purged in all versions, but this can be limited by choosing one or more versions. To test what will happen, use the --dry-run flag.
+  Purges (removes) files from remote backup data. This command takes a list of filenames, filters, or both, to choose which files to purge. The purge process creates new filesets on the remote destination with the purged files removed, and will start the compacting process after a purge. By default, the matching files are purged in all versions, but this can be limited by choosing one or more versions. To test what will happen, use the --dry-run flag.
+
+  The filenames work as for the restore command: a name without a path is found in all folders, and "/folder/" includes everything in the folder. The filters given with --include and --exclude are applied to the files that match <filename>, and never add other files. To purge a folder but keep one of its subfolders, use "/folder/" --exclude="/folder/subfolder/*". Without a filename, the filters apply to all files, so using only --exclude purges everything that is not excluded.
 
   --dry-run
     Performs the operation, but does not write changes to the local database or the remote storage
@@ -330,6 +334,8 @@ Usage: %CLI_EXE% purge <storage-URL> <filenames> [<options>]
     Disables the automatic compacting that is otherwise performed after purging files
   --include=<filter>
     Selects files to purge, using filter syntax
+  --exclude=<filter>
+    Selects files to keep, using filter syntax
 
 
 # =============================================================================

@@ -222,8 +222,8 @@ namespace Duplicati.Library.Main.Operation
             // when mapping the restore paths to a different destination.
             m_selectedRestoreFolder = GetSelectedRestoreFolder(paths);
 
-            // If we have both target paths and a filter, combine them into a single filter
-            filter = JoinedFilterExpression.Join(new FilterExpression(paths), filter);
+            // The filter is applied inside the selected paths, like the filters of a backup are inside its sources
+            filter = PathSelectionFilter.Create(paths, filter);
 
             // The --restore-all-files option activates a multi-version restore. When active,
             // every targeted version is restored into its own timestamp-named subfolder below

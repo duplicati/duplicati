@@ -24,6 +24,7 @@ namespace Duplicati.WebserverCore.Dto;
 /// DTO for the restore endpoint
 /// </summary>
 /// <param name="paths">The paths to restore</param>
+/// <param name="filters">The filters that are applied to the paths, in order, where the first match decides. Each is an expression prefixed with <c>-</c> to leave out or <c>+</c> to include what it matches. An entry that matches no filter is restored, unless all filters are includes. A filter never adds an entry that is outside the paths.</param>
 /// <param name="passphrase">The passphrase to use for decryption</param>
 /// <param name="time">The time to restore to</param>
 /// <param name="restore_path">The path to restore to</param>
@@ -36,6 +37,7 @@ namespace Duplicati.WebserverCore.Dto;
 /// <param name="download">Whether to restore to a temporary folder for the browser to download, instead of to a path</param>
 public sealed record RestoreInputDto(
     string[]? paths,
+    string[]? filters,
     string? passphrase,
     string time,
     string? restore_path,

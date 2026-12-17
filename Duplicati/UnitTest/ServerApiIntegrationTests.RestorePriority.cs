@@ -59,7 +59,7 @@ public partial class ServerApiIntegrationTests
 
             Task<long> RestoreAsync(string folder) => httpClient.PostAsJsonAsync(
                     $"/api/v1/backup/{first}/restore",
-                    new RestoreInputDto(null, "integration-passphrase", "now", Path.Combine(this.RESTOREFOLDER, folder), true, false, false, null, null),
+                    new RestoreInputDto(null, null, "integration-passphrase", "now", Path.Combine(this.RESTOREFOLDER, folder), true, false, false, null, null),
                     JsonOptions)
                 .ContinueWith(x => PostAsync(x.Result)).Unwrap();
 
