@@ -173,7 +173,7 @@ namespace Duplicati.Library.Encryption
         /// are encrypted to a public key; otherwise null. Anyone can make a file for a public key,
         /// so it must not replace a file that needs the passphrase.
         /// </summary>
-        private readonly string m_refusePublicKeyForModule;
+        private readonly string? m_refusePublicKeyForModule;
 
         /// <summary>
         /// Constructs a GPG instance for reading the interface values
