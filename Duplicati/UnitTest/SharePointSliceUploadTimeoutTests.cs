@@ -128,20 +128,28 @@ public class SharePointSliceUploadTimeoutTests : BasicSetupHelper
 
     [Test]
     [Category("Utility")]
-    public void ChunkThatIsSentSlowlyIsNotCutOff()
+    public async Task ChunkThatIsSentSlowlyIsNotCutOff()
     {
-        // 50 bytes, one every 100 ms: five seconds in all, longer than the three second timeout,
-        // with a wide margin between the bytes for a slow runner
-        var upload = new Upload(timeout: "3s", length: 50);
+        // 10 bytes, one every 400 ms: four seconds in all, longer than the three second timeout,
+        // with a wide margin between the bytes. Few steps, so that a slow runner that runs each
+        // step late does not stretch the upload past the guard
+        const int Length = 10;
+        var read = 0;
+        var upload = new Upload(timeout: "3s", length: Length);
         upload.Context.Query = async () =>
         {
             var buffer = new byte[1];
             while (await upload.Chunk!.ReadAsync(buffer) > 0)
-                await Task.Delay(100);
+            {
+                read++;
+                await Task.Delay(400);
+            }
         };
 
         var task = upload.Start();
-        Assert.That(Task.WhenAny(task, Task.Delay(Limit)).Result, Is.SameAs(task));
+        // Only a guard against a hang: the upload is not timed
+        Assert.That(await Task.WhenAny(task, Task.Delay(TimeSpan.FromMinutes(1))), Is.SameAs(task));
+        Assert.That(read, Is.EqualTo(Length), "The chunk was not sent to the end");
         // The fake context does not load the file length, so the upload may fail after the
         // query; it must not fail because of the timeout
         Assert.That(task.Exception?.InnerException, Is.Not.InstanceOf<TimeoutException>());
