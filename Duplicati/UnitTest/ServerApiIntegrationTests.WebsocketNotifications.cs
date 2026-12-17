@@ -34,6 +34,7 @@ using System.Threading.Tasks;
 using Duplicati.Server;
 using Duplicati.WebserverCore.Dto;
 using NUnit.Framework;
+using ServerProgram = Duplicati.Server.Program;
 
 namespace Duplicati.UnitTest;
 
@@ -180,6 +181,45 @@ public partial class ServerApiIntegrationTests
             Assert.That(GetWebsocketProperty(pong.RootElement, "Success")?.GetBoolean(), Is.True);
             Assert.That(otherWs.State, Is.EqualTo(WebSocketState.Open));
             await otherWs.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "done", cts.Token).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// An open websocket does not hold up the server when it stops, also if the client has not
+    /// authenticated yet, or does not answer the close message
+    /// </summary>
+    /// <param name="authenticated">Whether the websocket is authenticated</param>
+    /// <param name="answersClose">Whether the client answers the close message of the server</param>
+    [Test]
+    [Category("Integration")]
+    [Category("Websocket")]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    public async Task AnOpenWebsocketDoesNotHoldUpTheServerStop_Async(bool authenticated, bool answersClose)
+    {
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            using var socket = new ClientWebSocket();
+            if (authenticated)
+                socket.Options.SetRequestHeader("Authorization", httpClient.DefaultRequestHeaders.Authorization!.ToString());
+            await socket.ConnectAsync(new Uri($"ws://{httpClient.BaseAddress!.Authority}/notifications"), cts.Token).ConfigureAwait(false);
+
+            // The server waits for the messages of the client after the first status is sent
+            if (authenticated)
+                await socket.ReceiveAsync(new ArraySegment<byte>(new byte[64 * 1024]), cts.Token).ConfigureAwait(false);
+
+            // Without this limit, the web server waits 30 seconds for the open connections
+            var stopped = ServerProgram.DuplicatiWebserver.StopAsync().WaitAsync(TimeSpan.FromSeconds(15), cts.Token);
+            if (answersClose)
+            {
+                Assert.That(await ReadWebsocketCloseStatusAsync(socket, cts.Token).ConfigureAwait(false), Is.EqualTo(WebSocketCloseStatus.EndpointUnavailable));
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cts.Token).ConfigureAwait(false);
+            }
+
+            await stopped.ConfigureAwait(false);
         }).ConfigureAwait(false);
     }
 
