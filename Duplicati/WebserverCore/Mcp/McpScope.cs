@@ -91,9 +91,8 @@ public class McpScope(IHttpContextAccessor httpContextAccessor, IMcpTokenStore t
     /// The path returned for a token has its links replaced by what they point to, so the restore
     /// writes to the folder that was checked. This confines the path the restore is given, and no more.
     /// A link that is created in that path after this check, and before the restore runs, is not seen.
-    /// Neither is a link inside the folder: the restore follows it when a folder in the backup has the
-    /// name of the link, as the check it makes of each path it writes
-    /// (<see cref="Library.Common.IO.Util.IsPathInsideTarget"/>) looks at the last existing folder only.
+    /// Links inside the folder are handled by the check the restore makes of each path it writes
+    /// (<see cref="Library.Common.IO.Util.IsPathInsideTarget"/>).
     /// The restore roots are therefore not a boundary against someone who can create links below them.
     /// </remarks>
     /// <param name="restorePath">The folder to restore into, or <c>null</c> for the original location</param>
@@ -111,7 +110,7 @@ public class McpScope(IHttpContextAccessor httpContextAccessor, IMcpTokenStore t
         string[] roots;
         try
         {
-            // Every folder of the path is examined, which the check the restore makes of its paths does not do
+            // Every folder of the path is examined
             target = Library.Common.IO.Util.ResolveAllLinks(expanded);
             roots = _token.RestoreRoots.Where(Path.IsPathFullyQualified).Select(Library.Common.IO.Util.ResolveAllLinks).ToArray();
         }
