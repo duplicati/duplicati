@@ -54,7 +54,7 @@ internal static class PackageVerifier
         ManifestInfo manifest;
         try
         {
-            manifest = SignedManifest.Verify(job.SignedManifest, TrustedKeys.Load(log, job.InstallDir));
+            manifest = SignedManifest.Verify(job.SignedManifest, TrustedKeys.Load(log, job.InstallDir, job.PackageTypeId));
         }
         catch (Exception ex)
         {
