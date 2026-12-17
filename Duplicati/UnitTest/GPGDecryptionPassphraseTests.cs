@@ -110,9 +110,9 @@ public class GPGDecryptionPassphraseTests : BasicSetupHelper
         catch { }
     }
 
-    private Dictionary<string, string> ModuleOptions(Dictionary<string, string> extra)
+    private Dictionary<string, string?> ModuleOptions(Dictionary<string, string?> extra)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg,
             ["gpg-encryption-recipient"] = Recipient,

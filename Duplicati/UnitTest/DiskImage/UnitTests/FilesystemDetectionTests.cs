@@ -29,6 +29,8 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 using NUnit.Framework;
@@ -197,6 +199,69 @@ public class FilesystemDetectionTests
         Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.EFI, size, NtfsBootSector(size))).FilesystemType, "EFI with NTFS");
         Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.EFI, size, null)).FilesystemType, "empty EFI");
         Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.Recovery, size, Fat32BootSector(size))).FilesystemType, "Recovery with FAT32");
+    }
+
+    [TestCase(PartitionType.Primary, false)]
+    [TestCase(PartitionType.EFI, true)]
+    public async Task Test_Fat32_EfiPartition_RereadsAllocatedBlocks_Async(PartitionType partitionType, bool expectReread)
+    {
+        // A 100 MiB FAT32 volume (32 KiB clusters, 32 reserved sectors, two FATs of 26 sectors)
+        // with one file, written in 2020, in the root directory. Its cluster lies in the third 1 MiB block.
+        const long size = 100L * 1024 * 1024;
+        const int clusterSize = 32 * 1024;
+        const long fatOffset = 32 * SectorSize;
+        const long dataOffset = (32 + 2 * 26) * SectorSize;
+        const uint fileCluster = 65;
+        const int blockSize = 1024 * 1024;
+        var writeTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var fat = new byte[SectorSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(0, 4), 0x0FFFFFF8);
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(4, 4), 0x0FFFFFFF);
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(2 * 4, 4), 0x0FFFFFFF); // root directory
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan((int)fileCluster * 4, 4), 0x0FFFFFFF);
+
+        var root = new byte[SectorSize];
+        Encoding.ASCII.GetBytes("BOOTX64 EFI").CopyTo(root, 0);
+        root[0x0B] = 0x20; // archive
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x16, 2), 0); // write time 00:00:00
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x18, 2), (ushort)((2020 - 1980) << 9 | 1 << 5 | 1)); // write date 2020-01-01
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x1A, 2), (ushort)fileCluster);
+        BinaryPrimitives.WriteUInt32LittleEndian(root.AsSpan(0x1C, 4), 4096);
+
+        var geometry = Geometry(PartitionTableType.GPT, size, partitionType);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new()
+        {
+            [PartitionStart] = Fat32BootSector(size),
+            [PartitionStart + fatOffset] = fat,
+            [PartitionStart + dataOffset] = root,
+        });
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        IPartition? partition = null;
+        await foreach (var p in gpt.EnumeratePartitions(CancellationToken.None))
+            partition = p;
+        Assert.IsNotNull(partition);
+        Assert.AreEqual(FileSystemType.FAT32, partition!.FilesystemType);
+
+        var start = DateTime.UtcNow;
+        using var filesystem = new Fat32Filesystem(partition, blockSize);
+        var blocks = new List<IFile>();
+        await foreach (var block in filesystem.ListFilesAsync(CancellationToken.None))
+            blocks.Add(block);
+
+        var fileBlock = (Fat32File)blocks[(int)((dataOffset + (fileCluster - 2) * clusterSize) / blockSize)];
+        Assert.AreEqual(2L * blockSize, fileBlock.Address, "The file cluster should be in the third block");
+        Assert.IsTrue(fileBlock.IsAllocated);
+        if (expectReread)
+            Assert.GreaterOrEqual(fileBlock.LastModified!.Value, start, "Allocated EFI blocks must be read on every backup");
+        else
+            Assert.AreEqual(writeTime, fileBlock.LastModified, "Other FAT32 partitions keep the write time of the files");
+
+        var freeBlock = (Fat32File)blocks[5];
+        Assert.IsFalse(freeBlock.IsAllocated, "Free blocks are still skipped");
+        Assert.AreEqual(DateTime.UnixEpoch, freeBlock.LastModified);
     }
 
     [TestCase(1L)]

@@ -78,13 +78,13 @@ namespace Duplicati.UnitTest
             var pathRoot = OperatingSystem.IsWindows() ? "C:\\" : "/";
 
             var longPath = LongPath(pathRoot);
-            if (SystemIO.IO_OS.DirectoryExists(longPath))
+            if (SystemIO.IO_OS.DirectoryExists(new PathString(longPath)))
             {
                 return;
             }
 
             //In particular don't throw PathTooLongException
-            Assert.Throws<System.IO.DirectoryNotFoundException>(() => SystemIO.IO_OS.GetFiles(longPath));
+            Assert.Throws<System.IO.DirectoryNotFoundException>(() => SystemIO.IO_OS.GetFiles(new PathString(longPath)));
         }
 
         [Test]
@@ -93,13 +93,13 @@ namespace Duplicati.UnitTest
             var pathRoot = OperatingSystem.IsWindows() ? "C:\\" : "/";
 
             var longPath = LongPath(pathRoot);
-            if (SystemIO.IO_OS.DirectoryExists(longPath))
+            if (SystemIO.IO_OS.DirectoryExists(new PathString(longPath)))
             {
                 return;
             }
 
             //In particular don't throw PathTooLongException
-            Assert.Throws<System.IO.DirectoryNotFoundException>(() => SystemIO.IO_OS.GetDirectories(longPath));
+            Assert.Throws<System.IO.DirectoryNotFoundException>(() => SystemIO.IO_OS.GetDirectories(new PathString(longPath)));
         }
 
         [Test]

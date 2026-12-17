@@ -87,6 +87,32 @@ public static partial class Command
                 : _pfxPassword;
 
         /// <summary>
+        /// The cached GPG ID and passphrase
+        /// </summary>
+        private (string GpgId, string GpgPassphrase)? _gpgIdAndPassphrase = null;
+
+        /// <summary>
+        /// Gets the GPG ID and passphrase and throws if not possible
+        /// </summary>
+        public (string GpgId, string GpgPassphrase) GpgIdAndPassphrase
+            => _gpgIdAndPassphrase ??= GetGpgIdAndPassphrase(KeyfilePassword);
+
+        /// <summary>
+        /// Reads the secrets for the enabled signing methods, so they are cached for the rest of the build.
+        /// MacOS can revoke a running process' access to protected folders, such as a Dropbox folder,
+        /// so reading the files late in a long build can fail.
+        /// </summary>
+        public void PreloadSigningSecrets()
+        {
+            if (UseAuthenticodeSigning && !UseJsingToolForAuthenticode)
+                _ = PfxPassword;
+
+            // No packages are signed when only compiling
+            if (UseGPGSigning && !Input.CompileOnly)
+                _ = GpgIdAndPassphrase;
+        }
+
+        /// <summary>
         /// Cache value for checking if authenticode signing is enabled
         /// </summary>
         private bool? _useAuthenticodeSigning;
@@ -553,6 +579,18 @@ public static partial class Command
         /// <returns>The Authenticode password</returns>
         private string GetAuthenticodePassword(string keyfilepassword)
             => EncryptionHelper.DecryptPasswordFile(Configuration.ConfigFiles.AuthenticodePasswordFile, keyfilepassword).Trim();
+
+        /// <summary>
+        /// Decrypts the GPG keyfile and returns the GPG ID and passphrase
+        /// </summary>
+        /// <param name="keyfilepassword">Password for the GPG keyfile</param>
+        /// <returns>The GPG ID and passphrase</returns>
+        private (string GpgId, string GpgPassphrase) GetGpgIdAndPassphrase(string keyfilepassword)
+        {
+            var parts = EncryptionHelper.DecryptPasswordFile(Configuration.ConfigFiles.GpgKeyfile, keyfilepassword)
+                .Split('\n', 2, StringSplitOptions.RemoveEmptyEntries);
+            return (parts[0], parts[1]);
+        }
 
         /// <summary>
         /// Performs authenticode signing if enabled

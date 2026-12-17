@@ -483,7 +483,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <returns>The symlink target</returns>
         public override string GetSymlinkTarget(string localPath)
-            => SystemIO.IO_OS.GetSymlinkTarget(ConvertToSnapshotPath(localPath));
+            => SystemIO.IO_OS.GetSymlinkTarget(new PathString(ConvertToSnapshotPath(localPath)));
 
         /// <summary>
         /// Gets the metadata for the given file or folder
@@ -492,7 +492,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public override Dictionary<string, string> GetMetadata(string localPath, bool isSymlink)
-            => SystemIO.IO_OS.GetMetadata(ConvertToSnapshotPath(localPath), isSymlink, FollowSymlinks);
+            => SystemIO.IO_OS.GetMetadata(new PathString(ConvertToSnapshotPath(localPath)), isSymlink, FollowSymlinks);
 
         /// <summary>
         /// Gets a value indicating if the path points to a special file: anything that is not a
@@ -504,7 +504,7 @@ namespace Duplicati.Library.Snapshots
         {
             try
             {
-                var n = PosixFile.GetFileType(SystemIOLinux.NormalizePath(localPath));
+                var n = PosixFile.GetFileType(new PathString(SystemIOLinux.NormalizePath(localPath)));
                 switch (n)
                 {
                     case PosixFile.FileType.Directory:
@@ -533,10 +533,10 @@ namespace Duplicati.Library.Snapshots
         {
             var snapshotPath = ConvertToSnapshotPath(localPath);
 
-            if (PosixFile.GetHardlinkCount(snapshotPath) <= 1)
+            if (PosixFile.GetHardlinkCount(new PathString(snapshotPath)) <= 1)
                 return null;
 
-            return PosixFile.GetInodeTargetID(snapshotPath);
+            return PosixFile.GetInodeTargetID(new PathString(snapshotPath));
         }
 
         /// <inheritdoc />

@@ -29,6 +29,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
+using Duplicati.Library.AutoUpdater;
 using Duplicati.Library.DynamicLoader;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
@@ -146,11 +147,11 @@ public static class SecretProviderHelper
     /// <param name="config">The configuration string</param>
     /// <param name="provider">The provider to wrap</param>
     /// <param name="cachingLevel">The caching level</param>
-    /// <param name="persistedFolder">The folder to persist the cache to</param>
+    /// <param name="persistedFolder">The folder to persist the cache to, which must only be accessible to the current user; null if the cache cannot be persisted</param>
     /// <param name="salt">The salt to use for hashing</param>
     /// <param name="pattern">The pattern to use for matching</param>
     /// <returns>The wrapped secret provider</returns>
-    public static ISecretProvider WrapWithCache(string config, ISecretProvider provider, CachingLevel cachingLevel, string persistedFolder, string salt, string? pattern)
+    public static ISecretProvider WrapWithCache(string config, ISecretProvider provider, CachingLevel cachingLevel, string? persistedFolder, string salt, string? pattern)
         => new SecretProviderCached(config, provider, cachingLevel, persistedFolder, salt, pattern);
 
     /// <summary>
@@ -203,11 +204,10 @@ public static class SecretProviderHelper
     /// <param name="realUriArguments">The arguments to modify, of type <see cref="System.Uri"/></param>
     /// <param name="internalUriArguments">The arguments to modify, of type <see cref="Library.Utility.RelaxedUri"/></param>
     /// <param name="options">The options to modify</param>
-    /// <param name="persistedFolder">The persisted secret cache folder</param>
     /// <param name="fallbackProvider">The fallback provider to use if no provider is specified</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>The secret provider</returns>
-    public static async Task<ISecretProvider?> ApplySecretProviderAsync(System.Uri?[] realUriArguments, Library.Utility.RelaxedUri[] internalUriArguments, Dictionary<string, string?> options, string persistedFolder, ISecretProvider? fallbackProvider, CancellationToken cancellationToken)
+    public static async Task<ISecretProvider?> ApplySecretProviderAsync(System.Uri?[] realUriArguments, Library.Utility.RelaxedUri[] internalUriArguments, Dictionary<string, string?> options, ISecretProvider? fallbackProvider, CancellationToken cancellationToken)
     {
         if (IsRegularDisabled(GetDisableMode(options)))
             return null;
@@ -235,12 +235,35 @@ public static class SecretProviderHelper
 
             var cachingLevel = Library.Utility.Utility.ParseEnumOption(options, "secret-provider-cache", CachingLevel.None);
 
+            var persistedFolder = cachingLevel == CachingLevel.Persistent ? GetPersistedCacheFolder() : null;
             secretProvider = WrapWithCache(provider, newProvider, cachingLevel, persistedFolder, salt, pattern);
             await secretProvider.InitializeAsync(new System.Uri(provider), cancellationToken).ConfigureAwait(false);
         }
 
         await ReplaceSecretsAsync(secretProvider, realUriArguments, internalUriArguments, options, GetEffectivePattern(options, secretProvider), cancellationToken).ConfigureAwait(false);
         return secretProvider;
+    }
+
+    /// <summary>
+    /// Gets the folder to persist the secret cache in.
+    /// The cache is encrypted with a key that can be derived from the configuration and the machine name,
+    /// so it is the access to the folder that protects the secrets. For this reason the data folder is used,
+    /// and not the temporary folder, which can be shared with other users.
+    /// </summary>
+    /// <returns>The folder, or null if there is no folder that is safe to use</returns>
+    private static string? GetPersistedCacheFolder()
+    {
+        try
+        {
+            var folder = DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly);
+            DataFolderManager.PrepareSecureDataFolder(folder, createIfMissing: true);
+            return folder;
+        }
+        catch (Exception ex)
+        {
+            Log.WriteWarningMessage(LOGTAG, "PersistedCacheFolderError", ex, "The secrets are only cached in memory, because the data folder cannot be used: {0}", ex.Message);
+            return null;
+        }
     }
 
     /// <summary>
@@ -481,23 +504,24 @@ public static class SecretProviderHelper
         /// <param name="config">The configuration string</param>
         /// <param name="provider">The provider to cache</param>
         /// <param name="cachingLevel">The caching level</param>
-        /// <param name="persistedFolder">The folder to persist the cache to</param>
+        /// <param name="persistedFolder">The folder to persist the cache to, which must only be accessible to the current user; null if the cache cannot be persisted</param>
         /// <param name="salt">The salt to use for hashing</param>
         /// <param name="pattern">The pattern to use for matching</param>
-        public SecretProviderCached(string config, ISecretProvider provider, CachingLevel cachingLevel, string persistedFolder, string salt, string? pattern)
+        public SecretProviderCached(string config, ISecretProvider provider, CachingLevel cachingLevel, string? persistedFolder, string salt, string? pattern)
         {
             _provider = provider;
             _cachingLevel = cachingLevel;
             _config = config;
             _salt = salt;
             Pattern = pattern ?? DEFAULT_PATTERN;
-            if (cachingLevel == CachingLevel.Persistent)
+            if (cachingLevel == CachingLevel.Persistent && !string.IsNullOrWhiteSpace(persistedFolder))
             {
-                // Create a unique file name for the cache, tied to the configuration
-                var name = Convert.ToBase64String(Library.Utility.Utility.RepeatedHashWithSalt(config, salt))[..12];
+                // Create a unique file name for the cache, tied to the configuration.
+                var name = Convert.ToHexString(Library.Utility.Utility.RepeatedHashWithSalt(config, salt))[..24].ToLowerInvariant();
                 _persistedFile = Path.Combine(persistedFolder, $"secret-cache-{name}.json.aes");
 
-                // If either the salt of the config changes, we loose the cache, both the filename and password will fail
+                // If either the salt of the config changes, we loose the cache, both the filename and password will fail.
+                // Note that both values can be guessed, so the folder must keep other users from reading the file.
                 using (var hasher = HashFactory.CreateHasher(HashFactory.SHA256))
                     _passphrase = Convert.ToBase64String($"{_salt}:{_config}".ComputeHash(hasher));
             }
@@ -613,8 +637,16 @@ public static class SecretProviderHelper
                         ms.Position = 0;
 
                         var encOpts = SharpAESCrypt.EncryptionOptions.Default;
-                        using (var fs = new FileStream(_persistedFile!, FileMode.Create, FileAccess.Write))
-                            await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, ms, fs, encOpts, cancellationToken).ConfigureAwait(false);
+
+                        // Write to a new file that only the current user can access, and then move it in place.
+                        // This replaces an existing file or link, instead of writing through it.
+                        using (var tempFile = TempFile.CreateInFolder(Path.GetDirectoryName(_persistedFile)!, false))
+                        {
+                            using (var fs = new FileStream(tempFile, FileMode.Open, FileAccess.Write))
+                                await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, ms, fs, encOpts, cancellationToken).ConfigureAwait(false);
+
+                            File.Move(tempFile, _persistedFile!, true);
+                        }
                     }
                 }
                 catch (Exception ex)

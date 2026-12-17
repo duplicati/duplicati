@@ -146,27 +146,27 @@ namespace Duplicati.Library.Encryption
         /// <summary>
         /// The PGP program to use, should be with absolute path
         /// </summary>
-        private string m_programpath { get; set; }
+        private string? m_programpath { get; set; }
 
         /// <summary>
         /// Commandline switches for encryption
         /// </summary>
-        private readonly string m_encryption_args;
+        private readonly string m_encryption_args = "";
 
         /// <summary>
         /// Commandline switches for decryption
         /// </summary>
-        private readonly string m_decryption_args;
+        private readonly string m_decryption_args = "";
 
         /// <summary>
         /// The key used for cryptographic operations
         /// </summary>
-        private string m_key;
+        private string? m_key;
 
         /// <summary>
         /// The key used for decryption: the passphrase of the private key if one is given, else the same as <see cref="m_key"/>
         /// </summary>
-        private string m_decryptionKey;
+        private string? m_decryptionKey;
 
         /// <summary>
         /// The encryption module of the backup, if it is not this one and nothing says that files
@@ -187,7 +187,7 @@ namespace Duplicati.Library.Encryption
         /// </summary>
         /// <param name="options">The options passed on the commandline</param>
         /// <param name="passphrase">The passphrase to be used for encryption</param>
-        public GPGEncryption(string passphrase, Dictionary<string, string> options)
+        public GPGEncryption(string passphrase, Dictionary<string, string?> options)
         {
             m_key = passphrase;
 
@@ -234,8 +234,8 @@ namespace Duplicati.Library.Encryption
                 && !publicKeyOptions.Any(x => !string.IsNullOrWhiteSpace(options.GetValueOrDefault(x))))
                 m_refusePublicKeyForModule = configuredModule;
 
-            if (options.ContainsKey(COMMANDLINE_OPTIONS_PATH))
-                m_programpath = Environment.ExpandEnvironmentVariables(options[COMMANDLINE_OPTIONS_PATH]);
+            if (options.TryGetValue(COMMANDLINE_OPTIONS_PATH, out var programPath) && programPath != null)
+                m_programpath = Environment.ExpandEnvironmentVariables(programPath);
             else
                 m_programpath = GetGpgProgramPath();
 
@@ -389,12 +389,12 @@ namespace Duplicati.Library.Encryption
             Console.Error.WriteLine("Running command: {0} {1}", m_programpath, shownArgs);
 #endif
 
-            System.Diagnostics.Process p = null;
+            System.Diagnostics.Process? p = null;
             Task<string> stderr;
 
             try
             {
-                p = System.Diagnostics.Process.Start(psi);
+                p = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException("The GPG process was not started");
 
                 //Read the error output while GPG runs, or GPG stops when the pipe is full
                 stderr = p.StandardError.ReadToEndAsync();
@@ -490,10 +490,10 @@ namespace Duplicati.Library.Encryption
         /// <summary>
         /// Determines the path to the GPG program
         /// </summary>
-        private static string GetGpgProgramPath()
+        private static string? GetGpgProgramPath()
         {
             var gpgpath = GPGLocator.GetGpgExecutablePath();
-            Log.WriteVerboseMessage("GetGpgProgramPath", "gpg", gpgpath);
+            Log.WriteVerboseMessage("GetGpgProgramPath", "gpg", gpgpath ?? "");
             return gpgpath;
         }
     }

@@ -90,7 +90,7 @@ namespace Duplicati.Library
         /// Sets the Retry-After header value for the next request.
         /// </summary>
         /// <param name="retryAfter">The Retry-After header value to set.</param>
-        public void SetRetryAfter(RetryConditionHeaderValue retryAfter)
+        public void SetRetryAfter(RetryConditionHeaderValue? retryAfter)
         {
             if (retryAfter != null)
             {

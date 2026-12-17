@@ -9,7 +9,7 @@
     </ul>
 
     <div ng-show="Page == 'general'" class="about-general">
-        <div class="about-general__block"
+        <div class="about-general-block"
             translate
             translate-params-appname="brandingService.appName" 
             translate-params-dev1="'Kenneth Skovhede'" 
@@ -24,7 +24,7 @@
             {{appname}} was primarily developed by <a href="{{mail1}}">{{dev1}}</a> and <a href="{{mail2}}">{{dev2}}</a>. {{appname}} can be downloaded from <a href="{{websitelink}}">{{websitename}}</a>. {{appname}} is licensed under the <a href="{{licenselink}}">{{licensename}}</a>.
         </div>
 
-        <div class="about-general__block">
+        <div class="about-general-block">
             <div translate translate-params-appname="brandingService.appName" translate-params-version="sysinfo.ServerVersionName || 'unknown'">You are currently running {{appname}} {{version}}</div>
 
             <div translate ng-show="state.updatedVersion != null &amp;&amp; state.updateDownloadLink != null &amp;&amp; !state.updateReady &amp;&amp; state.updaterState == 'Waiting'">
@@ -45,14 +45,14 @@
             </progress-bar>
         </div>
 
-        <div class="about-general__block" ng-show="serverRestart.supported() || serverRestart.unsupportedReason()">
+        <div class="about-general-block" ng-show="serverRestart.supported() || serverRestart.unsupportedReason()">
             <a ng-show="serverRestart.canRestart()" href ng-click="serverRestart.restart()" translate translate-params-appname="brandingService.appName">Restart {{appname}}</a>
             <div ng-show="serverRestart.requestPending" translate>Requesting a restart …</div>
             <div ng-show="serverRestart.restarting" translate translate-params-appname="brandingService.appName">{{appname}} is restarting. This page reconnects when it is back.</div>
             <div ng-show="!serverRestart.supported() &amp;&amp; serverRestart.unsupportedReason()" translate translate-params-appname="brandingService.appName" translate-params-reason="serverRestart.unsupportedReason()">{{appname}} cannot be restarted from here: {{reason}}</div>
         </div>
 
-        <div class="about-general__block">
+        <div class="about-general-block">
             <div class="prewrapped-text" ng-show="Acknowledgements">{{Acknowledgements}}</div>
             <div class="prewrapped-text" ng-hide="Acknowledgements" translate="">Loading …</div>
         </div>

@@ -124,7 +124,7 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <returns>A open stream that references the file</returns>
         /// <param name="path">The full path to the file</param>
-        public static System.IO.Stream OpenExclusive(string path, System.IO.FileAccess mode)
+        public static System.IO.Stream OpenExclusive(PathString path, System.IO.FileAccess mode)
         {
             return OpenExclusive(path, mode, (int)Mono.Unix.Native.FilePermissions.DEFFILEMODE);
         }
@@ -135,7 +135,7 @@ namespace Duplicati.Library.Common.IO
         /// <returns>A open stream that references the file</returns>
         /// <param name="path">The full path to the file</param>
         /// <param name="filemode">The file create mode</param>
-        public static System.IO.Stream OpenExclusive(string path, System.IO.FileAccess mode, int filemode)
+        public static System.IO.Stream OpenExclusive(PathString path, System.IO.FileAccess mode, int filemode)
         {
             Flock lck;
             lck.l_len = 0;
@@ -159,7 +159,7 @@ namespace Duplicati.Library.Common.IO
                 flags |= OpenFlags.O_RDWR;
             }
 
-            int fd = Syscall.open(path, flags, (Mono.Unix.Native.FilePermissions)filemode);
+            int fd = Syscall.open(path.Path, flags, (Mono.Unix.Native.FilePermissions)filemode);
             if (fd > 0)
             {
                 //This does not work on OSX, it gives ENOTTY
@@ -174,11 +174,11 @@ namespace Duplicati.Library.Common.IO
                 else
                 {
                     Mono.Unix.Native.Syscall.close(fd);
-                    throw new LockedFileException(path, mode);
+                    throw new LockedFileException(path.Path, mode);
                 }
             }
 
-            throw new BadFileException(path);
+            throw new BadFileException(path.Path);
         }
 
         /// <summary>
@@ -187,9 +187,9 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <param name="path">The full path to the file</param>
         /// <returns><c>true</c> if the file is locked or cannot be opened for write access; <c>false</c> if it does not exist or is unlocked</returns>
-        public static bool IsLocked(string path)
+        public static bool IsLocked(PathString path)
         {
-            int fd = Syscall.open(path, OpenFlags.O_WRONLY);
+            int fd = Syscall.open(path.Path, OpenFlags.O_WRONLY);
             if (fd < 0)
             {
                 var errno = Syscall.GetLastError();
@@ -254,10 +254,10 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <param name="path">The path to get the symlink target for</param>
         /// <returns>The symlink target</returns>
-        public static string GetSymlinkTarget(string path)
+        public static string GetSymlinkTarget(PathString path)
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder(2048); //2kb, should cover utf16 * 1023 chars
-            if (Mono.Unix.Native.Syscall.readlink(path, sb, (ulong)sb.Capacity) >= 0)
+            if (Mono.Unix.Native.Syscall.readlink(path.Path, sb, (ulong)sb.Capacity) >= 0)
                 return sb.ToString();
 
             throw new System.IO.FileLoadException(string.Format("Unable to get symlink for \"{0}\", error: {1} ({2})", path, Syscall.GetLastError(), (int)Syscall.GetLastError()));
@@ -268,9 +268,9 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <param name="path">The path to create the symbolic link entry</param>
         /// <param name="target">The path the symbolic link points to</param>
-        public static void CreateSymlink(string path, string target)
+        public static void CreateSymlink(PathString path, PathString target)
         {
-            if (Mono.Unix.Native.Syscall.symlink(target, path) != 0)
+            if (Mono.Unix.Native.Syscall.symlink(target.Path, path.Path) != 0)
                 throw new System.IO.IOException(string.Format("Unable to create symlink from \"{0}\" to \"{1}\", error: {2} ({3})", path, target, Syscall.GetLastError(), (int)Syscall.GetLastError()));
         }
 
@@ -280,9 +280,9 @@ namespace Duplicati.Library.Common.IO
         /// <param name="existingPath">The existing file</param>
         /// <param name="newPath">The path of the link to create</param>
         /// <exception cref="HardLinkNotSupportedException">The filesystem cannot link the two paths</exception>
-        public static void CreateHardLink(string existingPath, string newPath)
+        public static void CreateHardLink(PathString existingPath, PathString newPath)
         {
-            if (Syscall.link(existingPath, newPath) == 0)
+            if (Syscall.link(existingPath.Path, newPath.Path) == 0)
                 return;
 
             var errno = Syscall.GetLastError();
@@ -294,7 +294,7 @@ namespace Duplicati.Library.Common.IO
             if (errno is Errno.EPERM or Errno.EOPNOTSUPP or Errno.EXDEV or Errno.EMLINK or Errno.ENOSYS)
                 throw new HardLinkNotSupportedException(message);
             if (errno == Errno.ENOENT)
-                throw new System.IO.FileNotFoundException(message, existingPath);
+                throw new System.IO.FileNotFoundException(message, existingPath.Path);
             throw new System.IO.IOException(message);
         }
 
@@ -318,10 +318,10 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <returns>The file type</returns>
         /// <param name="path">The full path to look up</param>
-        public static FileType GetFileType(string path)
+        public static FileType GetFileType(PathString path)
         {
 
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
             if (fse.IsRegularFile)
                 return FileType.File;
             else if (fse.IsDirectory)
@@ -348,7 +348,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The full path to look up</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
-        public static Dictionary<string, byte[]> GetExtendedAttributes(string path, bool isSymlink, bool followSymlink)
+        public static Dictionary<string, byte[]> GetExtendedAttributes(PathString path, bool isSymlink, bool followSymlink)
         {
             // If we get a symlink that we should not follow, we need llistxattr support
             if (isSymlink && !followSymlink && !SUPPORTS_LLISTXATTR)
@@ -357,7 +357,7 @@ namespace Duplicati.Library.Common.IO
             var use_llistxattr = SUPPORTS_LLISTXATTR && !followSymlink;
 
             string[] values;
-            var size = use_llistxattr ? Mono.Unix.Native.Syscall.llistxattr(path, out values) : Mono.Unix.Native.Syscall.listxattr(path, out values);
+            var size = use_llistxattr ? Mono.Unix.Native.Syscall.llistxattr(path.Path, out values) : Mono.Unix.Native.Syscall.listxattr(path.Path, out values);
             if (size < 0)
             {
                 // In case the underlying filesystem does not support extended attributes,
@@ -366,14 +366,14 @@ namespace Duplicati.Library.Common.IO
                 if (err == Errno.EOPNOTSUPP || err == Errno.ENODATA)
                     return null;
 
-                throw new FileAccesException(path, use_llistxattr ? "llistxattr" : "listxattr");
+                throw new FileAccesException(path.Path, use_llistxattr ? "llistxattr" : "listxattr");
             }
 
             var dict = new Dictionary<string, byte[]>();
             foreach (var s in values)
             {
                 byte[] v;
-                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(path, s, out v) : Mono.Unix.Native.Syscall.getxattr(path, s, out v);
+                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(path.Path, s, out v) : Mono.Unix.Native.Syscall.getxattr(path.Path, s, out v);
                 if (n > 0)
                     dict.Add(s, v);
             }
@@ -387,14 +387,14 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The full path to set the values for</param>
         /// <param name="key">The extended attribute key</param>
         /// <param name="value">The value to set</param>
-        public static void SetExtendedAttribute(string path, string key, byte[] value)
+        public static void SetExtendedAttribute(PathString path, string key, byte[] value)
         {
             // The attributes are read with lgetxattr, so they belong to a symbolic link itself.
             // setxattr follows the link and would write them to the file it points to.
             if (SUPPORTS_LLISTXATTR)
-                Mono.Unix.Native.Syscall.lsetxattr(path, key, value);
+                Mono.Unix.Native.Syscall.lsetxattr(path.Path, key, value);
             else
-                Mono.Unix.Native.Syscall.setxattr(path, key, value);
+                Mono.Unix.Native.Syscall.setxattr(path.Path, key, value);
         }
 
         /// <summary>
@@ -442,10 +442,10 @@ namespace Duplicati.Library.Common.IO
         /// <returns>The basic user/group/perm tuplet for a file or folder</returns>
         /// <param name="path">The full path to look up</param>
         /// <param name="followSymlink">If <c>true</c>, a symbolic link is looked up as the entry it points to</param>
-        public static FileInfo GetUserGroupAndPermissions(string path, bool followSymlink = false)
+        public static FileInfo GetUserGroupAndPermissions(PathString path, bool followSymlink = false)
         {
             // UnixFileInfo uses stat, which follows a link; GetFileSystemEntry uses lstat
-            return new FileInfo(followSymlink ? new Mono.Unix.UnixFileInfo(path) : Mono.Unix.UnixFileInfo.GetFileSystemEntry(path));
+            return new FileInfo(followSymlink ? new Mono.Unix.UnixFileInfo(path.Path) : Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path));
         }
 
         /// <summary>
@@ -455,9 +455,9 @@ namespace Duplicati.Library.Common.IO
         /// <param name="uid">The owner user id to set</param>
         /// <param name="gid">The owner group id to set</param>
         /// <param name="permissions">The file access permissions to set</param>
-        public static void SetUserGroupAndPermissions(string path, long uid, long gid, long permissions)
+        public static void SetUserGroupAndPermissions(PathString path, long uid, long gid, long permissions)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
             fse.SetOwner(uid, gid);
 
             // chmod follows a symbolic link, so setting the permissions of a link would set
@@ -491,9 +491,9 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <returns>The hardlink count</returns>
         /// <param name="path">The full path to look up</param>
-        public static long GetHardlinkCount(string path)
+        public static long GetHardlinkCount(PathString path)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
             if (fse.IsRegularFile || fse.IsDirectory)
                 return fse.LinkCount;
             else
@@ -507,9 +507,9 @@ namespace Duplicati.Library.Common.IO
         /// </summary>
         /// <returns>The inode target ID.</returns>
         /// <param name="path">The full path to look up</param>
-        public static string GetInodeTargetID(string path)
+        public static string GetInodeTargetID(PathString path)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
             return fse.Device + ":" + fse.Inode;
         }
 
@@ -552,13 +552,13 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         [SupportedOSPlatform("macos")]
-        public static uint? GetFileFlags(string path, bool isSymlink, bool followSymlink)
+        public static uint? GetFileFlags(PathString path, bool isSymlink, bool followSymlink)
         {
             if (!OperatingSystem.IsMacOS())
                 return null;
 
             var useLink = isSymlink && !followSymlink;
-            var res = useLink ? MacOS.lstat(path, out var buf) : MacOS.stat(path, out buf);
+            var res = useLink ? MacOS.lstat(path.Path, out var buf) : MacOS.stat(path.Path, out buf);
             if (res == 0)
                 return buf.st_flags;
 
@@ -575,13 +575,13 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         [SupportedOSPlatform("macos")]
-        public static void SetFileFlags(string path, uint flags, bool isSymlink, bool followSymlink)
+        public static void SetFileFlags(PathString path, uint flags, bool isSymlink, bool followSymlink)
         {
             if (!OperatingSystem.IsMacOS())
                 return;
 
             var useLink = isSymlink && !followSymlink;
-            var res = useLink ? MacOS.lchflags(path, flags) : MacOS.chflags(path, flags);
+            var res = useLink ? MacOS.lchflags(path.Path, flags) : MacOS.chflags(path.Path, flags);
             if (res != 0)
             {
                 var errno = Marshal.GetLastWin32Error();
@@ -597,7 +597,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         [SupportedOSPlatform("macos")]
-        public static string GetAcl(string path, bool isSymlink, bool followSymlink)
+        public static string GetAcl(PathString path, bool isSymlink, bool followSymlink)
         {
             if (!OperatingSystem.IsMacOS())
                 return null;
@@ -606,7 +606,7 @@ namespace Duplicati.Library.Common.IO
             try
             {
                 var useLink = isSymlink && !followSymlink;
-                acl = useLink ? MacOS.acl_get_link_np(path, MacOS.ACL_TYPE_EXTENDED) : MacOS.acl_get_file(path, MacOS.ACL_TYPE_EXTENDED);
+                acl = useLink ? MacOS.acl_get_link_np(path.Path, MacOS.ACL_TYPE_EXTENDED) : MacOS.acl_get_file(path.Path, MacOS.ACL_TYPE_EXTENDED);
                 // A null result means there is no ACL, the file does not exist,
                 // or ACLs are not supported on the filesystem; in all cases there
                 // is nothing to capture.
@@ -647,7 +647,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         [SupportedOSPlatform("macos")]
-        public static void SetAcl(string path, string aclText, bool isSymlink, bool followSymlink)
+        public static void SetAcl(PathString path, string aclText, bool isSymlink, bool followSymlink)
         {
             if (!OperatingSystem.IsMacOS() || string.IsNullOrWhiteSpace(aclText))
                 return;
@@ -663,7 +663,7 @@ namespace Duplicati.Library.Common.IO
                 }
 
                 var useLink = isSymlink && !followSymlink;
-                var res = useLink ? MacOS.acl_set_link_np(path, MacOS.ACL_TYPE_EXTENDED, acl) : MacOS.acl_set_file(path, MacOS.ACL_TYPE_EXTENDED, acl);
+                var res = useLink ? MacOS.acl_set_link_np(path.Path, MacOS.ACL_TYPE_EXTENDED, acl) : MacOS.acl_set_file(path.Path, MacOS.ACL_TYPE_EXTENDED, acl);
                 if (res != 0)
                 {
                     var errno = Marshal.GetLastWin32Error();

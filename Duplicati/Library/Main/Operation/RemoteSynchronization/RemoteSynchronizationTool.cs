@@ -265,8 +265,8 @@ auth-password=$name. The names are replaced with the values from the provider.
         if (!string.IsNullOrEmpty(config.LogFile))
         {
             var log_file_dir = SystemIO.IO_OS.PathGetDirectoryName(config.LogFile);
-            if (!string.IsNullOrEmpty(log_file_dir) && !SystemIO.IO_OS.DirectoryExists(log_file_dir))
-                SystemIO.IO_OS.DirectoryCreate(log_file_dir);
+            if (!string.IsNullOrEmpty(log_file_dir) && !SystemIO.IO_OS.DirectoryExists(new PathString(log_file_dir)))
+                SystemIO.IO_OS.DirectoryCreate(new PathString(log_file_dir));
             log_file_sink = new StreamLogDestination(config.LogFile);
         }
 
@@ -425,7 +425,7 @@ auth-password=$name. The names are replaced with the values from the provider.
 
         var urls = new[] { new Library.Utility.RelaxedUri(config.Src), new Library.Utility.RelaxedUri(config.Dst) };
         var unresolved = urls.Select(x => x.ToString()).ToArray();
-        await SecretProviderHelper.ApplySecretProviderAsync([], urls, combined, Library.Utility.TempFolder.SystemTempPath, null, token).ConfigureAwait(false);
+        await SecretProviderHelper.ApplySecretProviderAsync([], urls, combined, null, token).ConfigureAwait(false);
 
         foreach (var (prefix, set) in sets)
             foreach (var key in set.Keys.ToList())

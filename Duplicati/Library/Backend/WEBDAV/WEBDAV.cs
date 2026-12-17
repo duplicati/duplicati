@@ -506,6 +506,23 @@ namespace Duplicati.Library.Backend
             return m_httpClient;
         }
 
+        /// <summary>
+        /// Throws if the response is not a success. If the server is rate limiting the requests, the
+        /// exception carries the Retry-After value, so the retry waits as long as the server asks for.
+        /// </summary>
+        /// <param name="response">The response to check</param>
+        private static void EnsureSuccess(HttpResponseMessage response)
+        {
+            try
+            {
+                response.EnsureSuccessStatusCode();
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                throw new HttpRequestException(ex.Message, new TooManyRequestException(response.Headers.RetryAfter!), ex.StatusCode);
+            }
+        }
+
         #region IBackend Members
 
         ///<inheritdoc/>
@@ -531,7 +548,7 @@ namespace Duplicati.Library.Backend
                     GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseContentRead, ct)
                 ).ConfigureAwait(false);
 
-                response.EnsureSuccessStatusCode();
+                EnsureSuccess(response);
 
                 using var sourceStream = await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct =>
                     response.Content.ReadAsStreamAsync(ct)
@@ -665,7 +682,7 @@ namespace Duplicati.Library.Backend
 
                     var response = await GetHttpClient().SendAsync(request, ct).ConfigureAwait(false);
 
-                    response.EnsureSuccessStatusCode();
+                    EnsureSuccess(response);
                 }).ConfigureAwait(false);
 
             }
@@ -711,7 +728,7 @@ namespace Duplicati.Library.Backend
             await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, async ct =>
             {
                 using var response = await CreateFolderWithParentsAsync(m_baseUri, ct).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
+                EnsureSuccess(response);
             }).ConfigureAwait(false);
         }
 
@@ -812,7 +829,7 @@ namespace Duplicati.Library.Backend
 
                     using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
-                    response.EnsureSuccessStatusCode();
+                    EnsureSuccess(response);
                 }).ConfigureAwait(false);
             }
             catch (HttpRequestException wex)
@@ -831,7 +848,11 @@ namespace Duplicati.Library.Backend
             {
                 using var request = CreateRequest(remotename, HttpMethod.Get);
                 using var timeoutStream = stream.ObserveWriteTimeout(m_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-                await GetHttpClient().DownloadFile(request, timeoutStream, null, cancelToken).ConfigureAwait(false);
+                using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(false);
+                EnsureSuccess(response);
+
+                await using var source = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
+                await source.CopyToAsync(timeoutStream, cancelToken).ConfigureAwait(false);
             }
             catch (HttpRequestException wex)
             {
@@ -864,7 +885,7 @@ namespace Duplicati.Library.Backend
                 request.Headers.Add("Overwrite", "T");
 
                 using var response = await GetHttpClient().SendAsync(request, cancellationToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
+                EnsureSuccess(response);
             }
             catch (HttpRequestException wex)
             {

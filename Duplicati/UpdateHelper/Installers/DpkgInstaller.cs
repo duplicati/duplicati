@@ -39,14 +39,14 @@ internal sealed class DpkgInstaller(HelperLog log) : IInstaller
     {
         if (!OperatingSystem.IsLinux())
             return "Debian packages are only supported on Linux";
-        if (Shell.Find("dpkg") == null)
+        if (Shell.FindSystem("dpkg") == null)
             return "dpkg was not found";
         return PackageManagerSupport.CheckPrivileges(job);
     }
 
     public void Install(UpdateJob job)
     {
-        var dpkg = Shell.Find("dpkg")!;
+        var dpkg = Shell.FindSystem("dpkg") ?? throw new InvalidOperationException("dpkg was not found");
         var env = new Dictionary<string, string> { ["DEBIAN_FRONTEND"] = "noninteractive" };
         var result = ElevatedPackage.Run(log, job, "deb", $"{Privileges.ShellQuote(dpkg)} -i {ElevatedPackage.PackageVariable}", "", env, job.InteractiveSession, TimeSpan.FromMinutes(30));
         if (!result.Success)
@@ -72,7 +72,7 @@ internal static class PackageManagerSupport
             return null;
         if (!job.InteractiveSession)
             return "Root privileges are required to install the package and no interactive session is available";
-        if (OperatingSystem.IsLinux() && Shell.Find("pkexec") == null)
+        if (OperatingSystem.IsLinux() && Shell.FindSystem("pkexec") == null)
             return "Root privileges are required to install the package and pkexec was not found";
         return null;
     }

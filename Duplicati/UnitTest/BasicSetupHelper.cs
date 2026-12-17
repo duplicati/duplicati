@@ -96,7 +96,7 @@ namespace Duplicati.UnitTest
                 Console.SetOut(TestContext.Progress);
             }
 
-            systemIO.DirectoryCreate(BASEFOLDER);
+            systemIO.DirectoryCreate(new PathString(BASEFOLDER));
             this.BasicHelperTearDown();
         }
 
@@ -142,9 +142,9 @@ namespace Duplicati.UnitTest
             memoryTimer.Enabled = true;
             var me = Process.GetCurrentProcess();
             TestContext.Progress.WriteLine("Setup {0} {1}MB {2}MB", TestContext.CurrentContext.Test.Name, GC.GetTotalMemory(true) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
-            systemIO.DirectoryCreate(this.DATAFOLDER);
-            systemIO.DirectoryCreate(this.TARGETFOLDER);
-            systemIO.DirectoryCreate(this.RESTOREFOLDER);
+            systemIO.DirectoryCreate(new PathString(this.DATAFOLDER));
+            systemIO.DirectoryCreate(new PathString(this.TARGETFOLDER));
+            systemIO.DirectoryCreate(new PathString(this.RESTOREFOLDER));
         }
 
         /// <summary>
@@ -161,14 +161,14 @@ namespace Duplicati.UnitTest
                 var folders = new Stack<string>();
                 folders.Push(path);
                 while (folders.Count > 0)
-                    foreach (var folder in systemIO.EnumerateDirectories(folders.Pop()).ToList())
-                        if (systemIO.GetFileAttributes(folder).HasFlag(FileAttributes.ReparsePoint))
-                            systemIO.DirectoryDelete(folder, false);
+                    foreach (var folder in systemIO.EnumerateDirectories(new PathString(folders.Pop())).ToList())
+                        if (systemIO.GetFileAttributes(new PathString(folder)).HasFlag(FileAttributes.ReparsePoint))
+                            systemIO.DirectoryDelete(new PathString(folder), false);
                         else
                             folders.Push(folder);
             }
 
-            systemIO.DirectoryDelete(path, true);
+            systemIO.DirectoryDelete(new PathString(path), true);
         }
 
         /// <summary>
@@ -183,7 +183,7 @@ namespace Duplicati.UnitTest
             {
                 try
                 {
-                    systemIO.FileDelete(path);
+                    systemIO.FileDelete(new PathString(path));
                     return;
                 }
                 catch (IOException) when (attempt < 10)
@@ -211,27 +211,27 @@ namespace Duplicati.UnitTest
                 var me = Process.GetCurrentProcess();
                 TestContext.Progress.WriteLine("TearDown {0} {1}MB {2}MB", TestContext.CurrentContext.Test.MethodName, GC.GetTotalMemory(true) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
             }
-            if (systemIO.DirectoryExists(this.DATAFOLDER))
+            if (systemIO.DirectoryExists(new PathString(this.DATAFOLDER)))
             {
                 DeleteFolderTree(this.DATAFOLDER);
             }
-            if (systemIO.DirectoryExists(this.TARGETFOLDER))
+            if (systemIO.DirectoryExists(new PathString(this.TARGETFOLDER)))
             {
                 DeleteFolderTree(this.TARGETFOLDER);
             }
-            if (systemIO.DirectoryExists(this.RESTOREFOLDER))
+            if (systemIO.DirectoryExists(new PathString(this.RESTOREFOLDER)))
             {
                 DeleteFolderTree(this.RESTOREFOLDER);
             }
-            if (systemIO.FileExists(this.DBFILE))
+            if (systemIO.FileExists(new PathString(this.DBFILE)))
             {
                 DeleteFileWithRetry(this.DBFILE);
             }
-            if (systemIO.FileExists($"{this.DBFILE}-journal"))
+            if (systemIO.FileExists(new PathString($"{this.DBFILE}-journal")))
             {
-                systemIO.FileDelete($"{this.DBFILE}-journal");
+                systemIO.FileDelete(new PathString($"{this.DBFILE}-journal"));
             }
-            if (systemIO.FileExists(this.LOGFILE))
+            if (systemIO.FileExists(new PathString(this.LOGFILE)))
             {
                 CleanupLogFile(
                     this.LOGFILE,
@@ -300,6 +300,9 @@ namespace Duplicati.UnitTest
                 opts["allow-sleep"] = "true";
                 opts["snapshot-policy"] = "Off";
 
+                // With the default of 10s, a test that runs out of retries waits for 50 seconds
+                opts["retry-delay"] = "1s";
+
                 return opts;
             }
         }
@@ -326,26 +329,26 @@ namespace Duplicati.UnitTest
                             systemIO.PathGetFullPath(systemIO.PathCombine(destinationDirectoryName, entry.FullName));
                         if (isDirectory)
                         {
-                            systemIO.DirectoryCreate(destination);
+                            systemIO.DirectoryCreate(new PathString(destination));
                         }
                         else
                         {
                             // Not every directory is recorded separately,
                             // so create directories if needed
-                            systemIO.DirectoryCreate(systemIO.PathGetDirectoryName(destination));
+                            systemIO.DirectoryCreate(new PathString(systemIO.PathGetDirectoryName(destination)));
                             // Extract file to temporary file, then move to
                             // the (possibly) long path destination
                             var tempFile = Path.GetTempFileName();
                             try
                             {
                                 entry.ExtractToFile(tempFile, true);
-                                systemIO.FileMove(tempFile, destination);
+                                systemIO.FileMove(new PathString(tempFile), new PathString(destination));
                             }
                             finally
                             {
-                                if (systemIO.FileExists(tempFile))
+                                if (systemIO.FileExists(new PathString(tempFile)))
                                 {
-                                    systemIO.FileDelete(tempFile);
+                                    systemIO.FileDelete(new PathString(tempFile));
                                 }
                             }
                         }

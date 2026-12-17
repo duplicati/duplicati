@@ -24,9 +24,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using Duplicati.Library.AutoUpdater;
+using Microsoft.Win32.SafeHandles;
 
 namespace Duplicati.UpdateHelper.Installers;
 
@@ -67,17 +69,31 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
         if (IsInstallerBusy())
             return "Another installation is in progress";
 
+        // Checked again on the open package in Install; done here as well so a package that
+        // cannot be installed is refused while the running instance is still up
+        try
+        {
+            using var package = OpenPackage(job.PackagePath);
+            ResolveLocalPath(package.SafeFileHandle);
+        }
+        catch (Exception ex)
+        {
+            return $"The package cannot be installed from {job.PackagePath}: {ex.Message}";
+        }
+
         return null;
     }
 
     public void Install(UpdateJob job)
     {
-        var logFile = Path.Combine(Path.GetDirectoryName(job.LogFile) ?? Path.GetTempPath(), "msiexec.log");
+        var logFile = GetLogFile();
         var elevated = ProcessInfo.IsPrivileged();
 
         // The package sits in a folder the user can write to. Holding it open without write or delete sharing
         // keeps it from being changed or replaced between this check and msiexec reading it.
-        using var hold = new FileStream(job.PackagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        // msiexec is given the resolved path of the open file, as it can refuse a path that goes through a junction.
+        using var hold = OpenPackage(job.PackagePath);
+        var packagePath = ResolveLocalPath(hold.SafeFileHandle);
         var problem = PackageVerifier.VerifyContent(hold, job);
         if (problem != null)
             throw new InvalidOperationException($"The package changed after it was verified: {problem}");
@@ -92,7 +108,7 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
 
         // Not ArgumentList: it quotes a property with a space in its value as "NAME=value",
         // which msiexec rejects by showing its help dialog
-        psi.Arguments = BuildArguments(job.PackagePath, logFile, job.MsiProperties);
+        psi.Arguments = BuildArguments(packagePath, logFile, job.MsiProperties);
 
         log.Write($"Running: {MsiExecPath} {psi.Arguments} (elevated: {elevated})");
 
@@ -103,11 +119,11 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
             throw new TimeoutException("msiexec did not complete within 30 minutes");
         }
 
-        log.Write($"msiexec exit code {p.ExitCode}, log in {logFile}");
+        log.Write($"msiexec exit code {p.ExitCode}, log in {logFile ?? "(none)"}");
         if (p.ExitCode == ERROR_INSTALL_USEREXIT)
             throw new InvalidOperationException("The installation was cancelled at the elevation prompt");
         if (p.ExitCode != ERROR_SUCCESS && p.ExitCode != ERROR_SUCCESS_REBOOT_REQUIRED)
-            throw new InvalidOperationException($"msiexec failed with exit code {p.ExitCode}, see {logFile}");
+            throw new InvalidOperationException($"msiexec failed with exit code {p.ExitCode}" + (logFile == null ? "" : $", see {logFile}"));
     }
 
     public void Rollback(UpdateJob job)
@@ -120,14 +136,16 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
     /// when the quotes are around the value, as in NAME="value", not around the whole argument.
     /// </summary>
     /// <param name="packagePath">The path to the MSI package</param>
-    /// <param name="logFile">The path msiexec writes its log to</param>
+    /// <param name="logFile">The path msiexec writes its log to, or null for no log</param>
     /// <param name="properties">The properties to set</param>
     /// <returns>The arguments to start msiexec with</returns>
-    internal static string BuildArguments(string packagePath, string logFile, IReadOnlyDictionary<string, string> properties)
+    internal static string BuildArguments(string packagePath, string? logFile, IReadOnlyDictionary<string, string> properties)
     {
         var sb = new StringBuilder();
         sb.Append("/i ").Append(QuotePath(packagePath));
-        sb.Append(" /qn /norestart /l*v ").Append(QuotePath(logFile));
+        sb.Append(" /qn /norestart");
+        if (logFile != null)
+            sb.Append(" /l*v ").Append(QuotePath(logFile));
         sb.Append(" REBOOT=ReallySuppress");
 
         foreach (var kv in properties)
@@ -171,6 +189,72 @@ internal sealed class MsiInstaller(HelperLog log) : IInstaller
 
         return true;
     }
+
+    /// <summary>
+    /// Gets the path for the msiexec log. It is in the Windows log folder, as msiexec runs as administrator
+    /// and can refuse to write a log to a path that goes through a junction.
+    /// The file is replaced by each install.
+    /// </summary>
+    /// <returns>The path, or null if the folder is missing, as msiexec fails if it cannot write the log</returns>
+    private static string? GetLogFile()
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Logs");
+        return Directory.Exists(folder) ? Path.Combine(folder, "Duplicati-update-msiexec.log") : null;
+    }
+
+    /// <summary>
+    /// Opens the package so it cannot be written, renamed or deleted while the stream is open
+    /// </summary>
+    /// <param name="path">The package path</param>
+    /// <returns>The open package</returns>
+    private static FileStream OpenPackage(string path)
+        => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+    /// <summary>
+    /// Gets the path of an open file with all links resolved, in the form msiexec accepts
+    /// </summary>
+    /// <param name="handle">The open file</param>
+    /// <returns>The path, starting with a drive letter</returns>
+    internal static string ResolveLocalPath(SafeFileHandle handle)
+    {
+        // The size includes the terminating null character when the buffer is too small, and excludes it on success
+        var buffer = new char[512];
+        var length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        if (length >= buffer.Length)
+        {
+            buffer = new char[length];
+            length = GetFinalPathNameByHandleW(handle, buffer, (uint)buffer.Length, 0);
+        }
+        if (length == 0 || length >= buffer.Length)
+            throw new IOException($"The path of the package could not be resolved (error {Marshal.GetLastPInvokeError()})");
+
+        var path = StripDrivePrefix(new string(buffer, 0, (int)length));
+
+        // A volume mounted in a folder keeps that folder in the resolved path
+        for (var dir = Path.GetDirectoryName(path); dir != null && Path.GetDirectoryName(dir) != null; dir = Path.GetDirectoryName(dir))
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException($"The folder {dir} is a link or a mount point");
+
+        return path;
+    }
+
+    /// <summary>
+    /// Removes the <c>\\?\</c> prefix, which msiexec does not accept, and refuses paths that are not on a local drive
+    /// </summary>
+    /// <param name="path">The resolved path</param>
+    /// <returns>The path, starting with a drive letter</returns>
+    internal static string StripDrivePrefix(string path)
+    {
+        const string Prefix = @"\\?\";
+        var local = path.StartsWith(Prefix, StringComparison.Ordinal) ? path.Substring(Prefix.Length) : path;
+        if (local.Length < 4 || !char.IsAsciiLetter(local[0]) || local[1] != ':' || local[2] != '\\')
+            throw new IOException($"The package is not on a local drive: {path}");
+
+        return local;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+    private static extern uint GetFinalPathNameByHandleW(SafeFileHandle file, [Out] char[] path, uint pathLength, uint flags);
 
     private static string MsiExecPath
         => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "msiexec.exe");

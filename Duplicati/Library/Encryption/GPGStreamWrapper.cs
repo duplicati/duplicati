@@ -29,11 +29,11 @@ namespace Duplicati.Library.Encryption
 {
     internal class GPGStreamWrapper : Utility.OverrideableStream
     {
-        private System.Diagnostics.Process m_p;
-        private Task m_copier;
-        private Task<string> m_stderr;
+        private System.Diagnostics.Process? m_p;
+        private Task? m_copier;
+        private Task<string>? m_stderr;
         private readonly bool m_decrypting;
-        private readonly string m_refusePublicKeyForModule;
+        private readonly string? m_refusePublicKeyForModule;
 
         /// <summary>
         /// What the lines start with that GPG writes because of --status-fd
@@ -49,7 +49,7 @@ namespace Duplicati.Library.Encryption
         /// <param name="basestream">The stream to wrap</param>
         /// <param name="decrypting">True if GPG decrypts, so a failure is a decryption error</param>
         /// <param name="refusePublicKeyForModule">The encryption module of the backup, if a file encrypted to a public key is refused; otherwise null</param>
-        public GPGStreamWrapper(System.Diagnostics.Process p, Task copier, Task<string> stderr, Stream basestream, bool decrypting, string refusePublicKeyForModule)
+        public GPGStreamWrapper(System.Diagnostics.Process p, Task copier, Task<string> stderr, Stream basestream, bool decrypting, string? refusePublicKeyForModule)
             : base(basestream)
         {
             if (p == null)
@@ -93,7 +93,11 @@ namespace Duplicati.Library.Encryption
         /// </summary>
         private void Finish()
         {
-            Exception failure = null;
+            // The process, the copy and the error output are set and cleared together
+            if (m_p is not { } p || m_copier is not { } copier || m_stderr is not { } stderr)
+                return;
+
+            Exception? failure = null;
             try
             {
                 m_basestream.Close();
@@ -107,7 +111,7 @@ namespace Duplicati.Library.Encryption
             // so there is no time limit here. The copy ends when GPG closes its end of the pipe, or when it fails.
             try
             {
-                m_copier.GetAwaiter().GetResult();
+                copier.GetAwaiter().GetResult();
             }
             catch (Exception ex)
             {
@@ -118,13 +122,13 @@ namespace Duplicati.Library.Encryption
             if (failure != null)
                 KillProcess();
 
-            m_p.WaitForExit();
+            p.WaitForExit();
 
-            var report = m_stderr.GetAwaiter().GetResult();
+            var report = stderr.GetAwaiter().GetResult();
             var errmsg = RemoveStatusLines(report);
             // The messages of GPG are translated, but a failed decryption always exits with a code other than 0.
             // A GPG that was stopped because the copy failed exits that way too, and then the copy error is reported
-            if (errmsg.Contains("decryption failed:") || (m_decrypting && failure == null && m_p.ExitCode != 0))
+            if (errmsg.Contains("decryption failed:") || (m_decrypting && failure == null && p.ExitCode != 0))
                 throw new System.Security.Cryptography.CryptographicException(Strings.GPGStreamWrapper.DecryptionError(GPGEncryption.AddPinentryHint(errmsg)));
 
             if (failure != null)
@@ -140,7 +144,7 @@ namespace Duplicati.Library.Encryption
         /// </summary>
         /// <param name="report">The error output of GPG, with the status lines</param>
         /// <param name="refusePublicKeyForModule">The encryption module of the backup, if a file encrypted to a public key is refused; otherwise null</param>
-        private static void VerifyDecrypted(string report, string refusePublicKeyForModule)
+        private static void VerifyDecrypted(string report, string? refusePublicKeyForModule)
         {
             var decrypting = false;
             var decrypted = false;
@@ -193,8 +197,8 @@ namespace Duplicati.Library.Encryption
         {
             try
             {
-                if (!m_p.HasExited)
-                    m_p.Kill(true);
+                if (m_p is { HasExited: false } p)
+                    p.Kill(true);
             }
             catch
             {

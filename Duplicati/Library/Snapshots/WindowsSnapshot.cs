@@ -392,7 +392,7 @@ namespace Duplicati.Library.Snapshots
         protected override IEnumerable<string> ListFolders(string localFolderPath)
         {
             var spath = ConvertToSnapshotPath(localFolderPath);
-            var tmp = IO_WIN.GetDirectories(spath);
+            var tmp = IO_WIN.GetDirectories(new PathString(spath));
             var root = Util.AppendDirSeparator(IO_WIN.GetPathRoot(localFolderPath));
             var volumePath = Util.AppendDirSeparator(ConvertToSnapshotPath(root));
             volumePath = SystemIOWindows.AddExtendedDevicePathPrefix(volumePath);
@@ -413,7 +413,7 @@ namespace Duplicati.Library.Snapshots
         protected override IEnumerable<string> ListFiles(string localFolderPath)
         {
             var spath = ConvertToSnapshotPath(localFolderPath);
-            var files = IO_WIN.GetFiles(spath);
+            var files = IO_WIN.GetFiles(new PathString(spath));
 
             // convert back to non-shadow, i.e., non-vss version
             var root = Util.AppendDirSeparator(IO_WIN.GetPathRoot(localFolderPath));
@@ -427,13 +427,13 @@ namespace Duplicati.Library.Snapshots
                 return files;
 
             // Expand ADS for each file
-            var expanded = ExpandAlternateDataStreams(files, f => SystemIO.IO_OS.EnumerateAlternateDataStreams(ConvertToSnapshotPath(f)));
+            var expanded = ExpandAlternateDataStreams(files, f => SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(ConvertToSnapshotPath(f))));
 
             // Also include ADS on the parent folder itself
             var folderPath = localFolderPath.TrimEnd(Path.DirectorySeparatorChar);
             var folderShadowPath = ConvertToSnapshotPath(folderPath);
 
-            return expanded.Concat(SystemIO.IO_OS.EnumerateAlternateDataStreams(folderShadowPath).Select(stream => folderPath + stream));
+            return expanded.Concat(SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(folderShadowPath)).Select(stream => folderPath + stream));
         }
         #endregion
 
@@ -448,7 +448,7 @@ namespace Duplicati.Library.Snapshots
         {
             var spath = ConvertToSnapshotPath(localPath);
 
-            return IO_WIN.GetLastWriteTimeUtc(SystemIOWindows.AddExtendedDevicePathPrefix(spath));
+            return IO_WIN.GetLastWriteTimeUtc(new PathString(SystemIOWindows.AddExtendedDevicePathPrefix(spath)));
         }
 
         /// <summary>
@@ -460,7 +460,7 @@ namespace Duplicati.Library.Snapshots
         {
             var spath = ConvertToSnapshotPath(localPath);
 
-            return IO_WIN.GetCreationTimeUtc(SystemIOWindows.AddExtendedDevicePathPrefix(spath));
+            return IO_WIN.GetCreationTimeUtc(new PathString(SystemIOWindows.AddExtendedDevicePathPrefix(spath)));
         }
 
         /// <inheritdoc />
@@ -484,7 +484,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>An open filestream that can be read</returns>
         public override Stream OpenRead(string localPath)
         {
-            return IO_WIN.FileOpenRead(ConvertToSnapshotPath(localPath));
+            return IO_WIN.FileOpenRead(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -494,7 +494,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The length of the file</returns>
         public override long GetFileSize(string localPath)
         {
-            return IO_WIN.FileLength(ConvertToSnapshotPath(localPath));
+            return IO_WIN.FileLength(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -504,7 +504,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         public override FileAttributes GetAttributes(string localPath)
         {
-            return IO_WIN.GetFileAttributes(ConvertToSnapshotPath(localPath));
+            return IO_WIN.GetFileAttributes(new PathString(ConvertToSnapshotPath(localPath)));
         }
 
         /// <summary>
@@ -515,7 +515,7 @@ namespace Duplicati.Library.Snapshots
         public override string GetSymlinkTarget(string localPath)
         {
             var spath = ConvertToSnapshotPath(localPath);
-            return IO_WIN.GetSymlinkTarget(spath);
+            return IO_WIN.GetSymlinkTarget(new PathString(spath));
         }
 
         /// <summary>
@@ -526,7 +526,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public override Dictionary<string, string> GetMetadata(string localPath, bool isSymlink)
         {
-            return SystemIO.IO_OS.GetMetadata(ConvertToSnapshotPath(localPath), isSymlink, FollowSymlinks);
+            return SystemIO.IO_OS.GetMetadata(new PathString(ConvertToSnapshotPath(localPath)), isSymlink, FollowSymlinks);
         }
 
         /// <inheritdoc />
@@ -580,13 +580,13 @@ namespace Duplicati.Library.Snapshots
         /// <inheritdoc />
         public override bool FileExists(string localFilePath)
         {
-            return IO_WIN.FileExists(ConvertToSnapshotPath(localFilePath));
+            return IO_WIN.FileExists(new PathString(ConvertToSnapshotPath(localFilePath)));
         }
 
         /// <inheritdoc />
         public override bool DirectoryExists(string localFolderPath)
         {
-            return IO_WIN.DirectoryExists(ConvertToSnapshotPath(localFolderPath));
+            return IO_WIN.DirectoryExists(new PathString(ConvertToSnapshotPath(localFolderPath)));
         }
 
         #endregion

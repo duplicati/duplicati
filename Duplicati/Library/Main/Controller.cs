@@ -714,6 +714,23 @@ namespace Duplicati.Library.Main
             }
         }
 
+        /// <summary>
+        /// Prevents a missing destination folder from being created by a sync when that would be wrong:
+        /// a dry run does not write anything, and a run that relies on the local state only uploads what
+        /// changed, so a folder that has gone away would come back with only a part of the files.
+        /// </summary>
+        /// <param name="target">The destination</param>
+        /// <param name="options">The options the backend manager of the destination uses</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>An awaitable task</returns>
+        private static async Task DisableFolderCreationIfUnsafeAsync(Operation.Sync.SyncTarget target, Options options, CancellationToken cancellationToken)
+        {
+            if (target.DryRun
+                || (target.StateMode == SyncRemoteState.UseLocalState && !options.SyncRecheck
+                    && await target.Database.HasAnyInventoryAsync(cancellationToken).ConfigureAwait(false)))
+                options.RawOptions["disable-autocreate-folder"] = "true";
+        }
+
         public async Task<ISyncResults> SyncAsync(string[] sourcePaths, IFilter filter)
         {
             SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sourcePaths, m_options.RawOptions, true);
@@ -739,6 +756,8 @@ namespace Duplicati.Library.Main
                         options.SyncRemoteState,
                         options.Dryrun));
 
+                    var targetsOptions = new List<Options> { options };
+
                     // The additional destinations of --remote-sync-json-config receive the same files
                     var remoteSync = Operation.RemoteSyncConfig.Parse(options, config.BackendUrl, problemsAreErrors: false);
                     foreach (var dest in (remoteSync?.Destinations ?? []).Where(x => x.IsUsable))
@@ -754,6 +773,7 @@ namespace Duplicati.Library.Main
                                 dest.DisplayDestination,
                                 dest.Target.Force ? SyncRemoteState.BlindlyUpload : options.SyncRemoteState,
                                 options.Dryrun || dest.Target.DryRun));
+                            targetsOptions.Add(targetOptions);
                         }
                         catch (Exception ex)
                         {
@@ -761,6 +781,10 @@ namespace Duplicati.Library.Main
                             Logging.Log.WriteWarningMessage(LOGTAG, "AdditionalBackendCreateFailed", ex, "Failed to create backend manager for additional target {0}: {1}", dest.DisplayDestination, ex.Message);
                         }
                     }
+
+                    // This is done after the loop, as the additional destinations start from a copy of the options of the primary one
+                    foreach (var (target, targetOptions) in targets.Zip(targetsOptions))
+                        await DisableFolderCreationIfUnsafeAsync(target, targetOptions, ct).ConfigureAwait(false);
 
                     using var sourceProvider = await SourceProviderFactory.GetSourceProviderAsync(config.Paths, options, ct).ConfigureAwait(false);
                     var summary = await new Operation.Sync.SyncHandler(options, result.OperationProgressUpdater)
@@ -1305,6 +1329,10 @@ namespace Duplicati.Library.Main
                 case OperationMode.Backup:
                     break;
 
+                case OperationMode.Sync:
+                    // Decided for each destination when the sync starts, see DisableFolderCreationIfUnsafeAsync
+                    break;
+
                 default:
                     //It only makes sense to enable auto-creation if we are writing files.
                     if (!m_options.RawOptions.ContainsKey("disable-autocreate-folder"))
@@ -1508,7 +1536,7 @@ namespace Duplicati.Library.Main
         private async Task ApplySecretProviderAsync(CancellationToken cancellationToken)
         {
             var args = new[] { new Library.Utility.RelaxedUri(m_backendUrl) };
-            var provider = await SecretProviderHelper.ApplySecretProviderAsync([], args, m_options.RawOptions, TempFolder.SystemTempPath, SecretProvider, cancellationToken).ConfigureAwait(false);
+            var provider = await SecretProviderHelper.ApplySecretProviderAsync([], args, m_options.RawOptions, SecretProvider, cancellationToken).ConfigureAwait(false);
             // Write back the backend argument, if it was modified by the secret provider
             m_backendUrl = args[0].ToString();
 
@@ -2304,7 +2332,7 @@ namespace Duplicati.Library.Main
             {
                 try
                 {
-                    if (ignorenames.Any(n => SystemIO.IO_OS.FileExists(Path.Combine(path, n))))
+                    if (ignorenames.Any(n => SystemIO.IO_OS.FileExists(new PathString(Path.Combine(path, n)))))
                         return NestedSourceReach.CutOff;
                 }
                 catch
@@ -2315,7 +2343,7 @@ namespace Duplicati.Library.Main
             FileAttributes? attributes = null;
             try
             {
-                attributes = SystemIO.IO_OS.GetFileAttributes(path);
+                attributes = SystemIO.IO_OS.GetFileAttributes(new PathString(path));
             }
             catch
             {
@@ -2343,7 +2371,7 @@ namespace Duplicati.Library.Main
             {
                 try
                 {
-                    var metadata = SystemIO.IO_OS.GetMetadata(path, isLink, options.SymlinkPolicy == Options.SymlinkStrategy.Follow);
+                    var metadata = SystemIO.IO_OS.GetMetadata(new PathString(path), isLink, options.SymlinkPolicy == Options.SymlinkStrategy.Follow);
                     if (metadata != null && metadata.Keys.Any(Operation.Backup.FileEnumerationProcess.ExcludedBackupAttributes.Contains))
                         return NestedSourceReach.CutOff;
                 }

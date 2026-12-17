@@ -103,18 +103,39 @@ internal static class Shell
     }
 
     /// <summary>
-    /// Finds an executable on the PATH or in common system folders
+    /// The folders where the distribution installs its own tools
+    /// </summary>
+    private static readonly string[] SystemFolders = ["/usr/sbin", "/usr/bin", "/sbin", "/bin"];
+
+    /// <summary>
+    /// The fixed <c>PATH</c> value for install scripts
+    /// </summary>
+    public static readonly string SystemPath = string.Join(':', SystemFolders);
+
+    /// <summary>
+    /// Finds an executable in the system folders only.
+    /// Use this for the package tools, where the copy that belongs to the distribution is needed
+    /// and not one installed by another package manager.
+    /// </summary>
+    /// <param name="name">The executable name</param>
+    /// <returns>The full path, or null if not found</returns>
+    public static string? FindSystem(string name)
+        => FindIn(SystemFolders, name);
+
+    /// <summary>
+    /// Finds an executable in the system folders, or on the PATH if it is not there.
+    /// Use <see cref="FindSystem"/> for the package tools.
     /// </summary>
     /// <param name="name">The executable name</param>
     /// <returns>The full path, or null if not found</returns>
     public static string? Find(string name)
-    {
-        var candidates = new List<string>();
-        var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-        candidates.AddRange(path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
-        candidates.AddRange(["/usr/local/sbin", "/usr/local/bin", "/usr/sbin", "/usr/bin", "/sbin", "/bin"]);
+        => FindSystem(name)
+            ?? FindIn((Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries), name)
+            ?? FindIn(["/usr/local/sbin", "/usr/local/bin"], name);
 
-        foreach (var dir in candidates)
+    private static string? FindIn(IEnumerable<string> folders, string name)
+    {
+        foreach (var dir in folders)
         {
             var full = Path.Combine(dir, name);
             if (File.Exists(full))

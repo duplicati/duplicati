@@ -375,7 +375,7 @@ public static class Program
             options["secret-provider-pattern"] = agentConfig.SecretProviderPattern;
             options[SecretProviderHelper.DISABLE_SECRET_PROVIDER_OPTION] = agentConfig.DisableSecretProvider.ToString();
 
-            applicationSettings.SecretProvider = await SecretProviderHelper.ApplySecretProviderAsync([], [], options, TempFolder.SystemTempPath, null, CancellationToken.None);
+            applicationSettings.SecretProvider = await SecretProviderHelper.ApplySecretProviderAsync([], [], options, null, CancellationToken.None);
 
             // Apply the secret provider to the agent configuration
             foreach (var prop in agentProps)
