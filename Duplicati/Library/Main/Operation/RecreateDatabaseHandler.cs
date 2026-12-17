@@ -827,6 +827,10 @@ namespace Duplicati.Library.Main.Operation
             if (string.IsNullOrWhiteSpace(options.Passphrase) && remotefiles.Any(x => !string.IsNullOrWhiteSpace(x.EncryptionModule)))
                 throw new UserInformationException("The remote files are encrypted, but no passphrase was provided", "MissingPassphrase");
 
+            // The opposite case: the files are not what the backup makes, and could have been placed by someone else
+            if (!options.NoEncryption && !options.AllowUnencryptedVolumes && remotefiles.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.EncryptionModule)) is { } unencrypted)
+                throw new UserInformationException(Strings.BackendMananger.UnencryptedRemoteFile(unencrypted.File.Name), "UnencryptedRemoteFiles");
+
             return remotefiles;
         }
 

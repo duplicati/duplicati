@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -275,9 +276,22 @@ partial class BackendManager
         }
 
         /// <summary>
+        /// The exception for a remote file that is not encrypted, when the backup uses encryption
+        /// </summary>
+        /// <param name="filename">The name of the remote file</param>
+        internal sealed class UnencryptedRemoteFileException(string filename)
+            : System.Security.Cryptography.CryptographicException(Strings.BackendMananger.UnencryptedRemoteFile(filename))
+        {
+        }
+
+        /// <summary>
         /// Detects the encryption module to use, based on the filename.
         /// This makes it possible to restore from a folder with mixed encryption modules.
+        /// The filename is chosen by whoever can write to the destination, so it must not be able to turn
+        /// decryption off: an unencrypted file is only accepted when the options say so.
         /// </summary>
+        /// <param name="filename">The name of the remote file</param>
+        /// <param name="options">The Duplicati options</param>
         /// <param name="encryption">The default encryption module</param>
         /// <returns>The encryption module to use</returns>
         private static IEncryption? DetectEncryptionModule(string filename, Options options, IEncryption? encryption)
@@ -292,7 +306,11 @@ partial class BackendManager
                     if (DynamicLoader.CompressionLoader.Keys.Contains(ext, StringComparer.OrdinalIgnoreCase))
                     {
                         if (encryption != null)
-                            Logging.Log.WriteVerboseMessage(LOGTAG, "AutomaticDecryptionDetection", "Filename extension \"{0}\" does not match encryption module \"{1}\", guessing that it is not encrypted", ext, options.EncryptionModule);
+                        {
+                            if (!options.AllowUnencryptedVolumes)
+                                throw new UnencryptedRemoteFileException(filename);
+                            Logging.Log.WriteVerboseMessage(LOGTAG, "AutomaticDecryptionDetection", "Filename extension \"{0}\" does not match encryption module \"{1}\", reading it as not encrypted", ext, options.EncryptionModule);
+                        }
                         return null;
                     }
                     // Check if the file is encrypted with something else
@@ -302,7 +320,13 @@ partial class BackendManager
 
                         try
                         {
-                            return DynamicLoader.EncryptionLoader.GetModule(ext, options.Passphrase, options.RawOptions)
+                            // The module is told which module the backup uses, as that is not in the raw options
+                            // when it is the default, and the file is then not trusted to choose how it is protected
+                            var moduleOptions = new Dictionary<string, string?>(options.RawOptions, options.RawOptions.Comparer);
+                            if (encryption != null)
+                                moduleOptions["encryption-module"] = options.EncryptionModule;
+
+                            return DynamicLoader.EncryptionLoader.GetModule(ext, options.Passphrase, moduleOptions)
                                 ?? encryption;
                         }
                         catch (Exception ex)
