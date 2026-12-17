@@ -300,6 +300,9 @@ namespace Duplicati.UnitTest
                 opts["allow-sleep"] = "true";
                 opts["snapshot-policy"] = "Off";
 
+                // With the default of 10s, a test that runs out of retries waits for 50 seconds
+                opts["retry-delay"] = "1s";
+
                 return opts;
             }
         }

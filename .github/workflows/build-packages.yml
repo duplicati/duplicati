@@ -4,7 +4,12 @@ permissions:
   issues: none
   pull-requests: none
 
-on: [pull_request, workflow_dispatch]
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    # Nightly, for the macOS build that pull requests skip
+    - cron: "30 1 * * *"
 
 concurrency:
   # A newer push to the same pull request replaces the older run, so superseded commits do not hold
@@ -22,7 +27,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Both systems build the same targets, so pull requests only build on Windows, which is twice
+        # as fast and leaves the few macOS runners to the tests. The nightly run builds on macOS,
+        # and a manual run builds on both.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || github.event_name == 'schedule' && '["macos-latest"]' || '["macos-latest", "windows-latest"]') }}
         # Super slow on ubuntu-latest
         # os: [ubuntu-latest, windows-latest, macos-latest]
 

@@ -72,7 +72,13 @@ public class Office365DeltaTests
             => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
         public static HttpResponseMessage GraphError(HttpStatusCode status, string code)
-            => Response(status, $"{{\"error\":{{\"code\":\"{code}\",\"message\":\"{code}\"}}}}");
+        {
+            var resp = Response(status, $"{{\"error\":{{\"code\":\"{code}\",\"message\":\"{code}\"}}}}");
+            // A server error is retried; without this, the waits between the attempts add up to 30 seconds
+            if (status >= HttpStatusCode.InternalServerError)
+                resp.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+            return resp;
+        }
 
         public static HttpResponseMessage Throttled()
         {

@@ -3243,6 +3243,7 @@ public class SyncHandlerTargetTests : BasicSetupHelper
             ["dbpath"] = Path.Combine(BASEFOLDER, $"filtered-already-gone-{Guid.NewGuid():N}.sqlite"),
             ["sync-remote-state"] = "UseLocalState",
             ["sync-then-delete"] = "true",
+            ["retry-delay"] = "0s",
         };
 
         async Task<Library.Interface.ISyncResults> RunAsync()

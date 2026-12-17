@@ -864,7 +864,8 @@ namespace Duplicati.UnitTest
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
                 ]}}",
-                ["dbpath"] = DBFILE
+                ["dbpath"] = DBFILE,
+                ["retry-delay"] = "0s"
             };
 
             var remoteurl = $"file://{source}";
@@ -1327,7 +1328,8 @@ namespace Duplicati.UnitTest
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
                 ]}}",
-                ["dbpath"] = DBFILE
+                ["dbpath"] = DBFILE,
+                ["retry-delay"] = "0s"
             };
 
             var remoteurl = $"file://{source}";
