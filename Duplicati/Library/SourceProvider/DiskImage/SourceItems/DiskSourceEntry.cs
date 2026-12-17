@@ -119,14 +119,18 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
 
                 // Keep the boot code, disk signature and active partition, so a
                 // whole-disk restore writes them back (see PartitionTableSynthesizer).
-                if (table.TableType == PartitionTableType.MBR && tableData.Length >= PartitionTableSynthesizer.MbrSectorSize)
+                // The data of a GPT disk starts with the protective MBR.
+                if (table.TableType is PartitionTableType.MBR or PartitionTableType.GPT && tableData.Length >= PartitionTableSynthesizer.MbrSectorSize)
                 {
                     var mbr = new byte[PartitionTableSynthesizer.MbrSectorSize];
                     tableData.Position = 0;
                     await tableData.ReadExactlyAsync(mbr, cancellationToken).ConfigureAwait(false);
                     geometryMetadata.PartitionTable.BootCode = mbr[..PartitionTableSynthesizer.MbrBootCodeSize];
-                    activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
-                    mbrTypeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(mbr, disk.SectorSize);
+                    if (table.TableType == PartitionTableType.MBR)
+                    {
+                        activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
+                        mbrTypeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(mbr, disk.SectorSize);
+                    }
                 }
             }
             catch
@@ -146,6 +150,8 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
             {
                 partitions.Add(partition);
 
+                var gptPartition = table.TableType == PartitionTableType.GPT ? partition as BasePartition : null;
+
                 // Add partition geometry to the consolidated metadata
                 geometryMetadata.Partitions.Add(new PartitionGeometry
                 {
@@ -158,7 +164,9 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                     VolumeGuid = partition.VolumeGuid,
                     TableType = partition.PartitionTable.TableType,
                     Bootable = activeMbrStartOffsets?.Contains(partition.StartOffset),
-                    MbrTypeByte = mbrTypeBytes != null && mbrTypeBytes.TryGetValue(partition.StartOffset, out var mbrTypeByte) ? mbrTypeByte : null
+                    MbrTypeByte = mbrTypeBytes != null && mbrTypeBytes.TryGetValue(partition.StartOffset, out var mbrTypeByte) ? mbrTypeByte : null,
+                    GptTypeGuid = gptPartition?.TypeGuid,
+                    GptAttributes = gptPartition?.Attributes
                 });
 
                 // Create partition source entry which will add filesystem geometry

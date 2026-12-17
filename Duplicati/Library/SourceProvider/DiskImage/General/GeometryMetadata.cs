@@ -165,10 +165,12 @@ public class PartitionTableGeometry
     public int MbrSize { get; set; }
 
     /// <summary>
-    /// For MBR: the first 446 bytes of the master boot record, that is the boot
-    /// code, the disk signature (offset 440) and the reserved bytes. Without
-    /// them a BIOS system cannot boot, and Windows boot configuration refers
-    /// to an MBR disk by its signature. Null for backups made before it was recorded.
+    /// The first 446 bytes of the master boot record, that is the boot code, the
+    /// disk signature (offset 440) and the reserved bytes. Without them a BIOS
+    /// system cannot boot, and Windows boot configuration refers to an MBR disk
+    /// by its signature. For GPT this is the protective MBR, where boot loaders
+    /// such as GRUB put their first stage to boot a GPT disk on a BIOS system.
+    /// Null for backups made before it was recorded.
     /// </summary>
     public byte[]? BootCode { get; set; }
 }
@@ -232,6 +234,21 @@ public class PartitionGeometry
     /// partitions and for backups made before it was recorded.
     /// </summary>
     public byte? MbrTypeByte { get; set; }
+
+    /// <summary>
+    /// For GPT: the partition type GUID from the partition table. <see cref="Type"/>
+    /// only covers the well-known types, so other types, such as the Linux root and
+    /// home partitions, cannot be derived from it. Null for MBR and for backups made
+    /// before it was recorded.
+    /// </summary>
+    public Guid? GptTypeGuid { get; set; }
+
+    /// <summary>
+    /// For GPT: the attribute bits from the partition table, for example "required
+    /// partition" and "no drive letter" on a Windows recovery partition. Null for
+    /// MBR and for backups made before they were recorded.
+    /// </summary>
+    public long? GptAttributes { get; set; }
 }
 
 /// <summary>
