@@ -148,7 +148,7 @@
                         <textarea id="SourcePathList" string-array-as-text ng-model="Backup.Sources" ng-model-options="{updateOn: 'blur'}"></textarea>
                     </div>
                     <div class="input text overlay-button">
-                        <input type="text" name="sourcePath" id="sourcePath" placeholder="{{'Add a path directly' | translate}}" ng-model="manualSourcePath" ng-disabled="validatingSourcePath" />
+                        <input type="text" name="sourcePath" id="source-path" placeholder="{{'Add a path directly' | translate}}" ng-model="manualSourcePath" ng-disabled="validatingSourcePath" />
                         <a href id="sourceFolderPathAdd" class="button"  ng-disabled="validatingSourcePath || manualSourcePath == null || manualSourcePath == ''" ng-click="addManualSourcePath()">
                             <span ng-show="validatingSourcePath" translate>Validating …</span>
                             <span ng-hide="validatingSourcePath" translate>Add path</span>
@@ -264,9 +264,9 @@
                         <input type="date" ng-model="Schedule.Time" id="nextRunDate" />
                     </div>
                     <div class="input text select multiple repeat">
-                        <label for="repeatRunNumber" translate>Run again every</label>
-                        <input ng-show="AppUtils.contains_key(AppUtils.timerangeMultipliers, AppUtils.splitSizeString(Schedule.Repeat)[1], 'value')" type="number" parse-size-number ng-model="Schedule.Repeat" id="repeatRunNumber" />
-                        <select parse-size-multiplier ng-model="Schedule.Repeat" id="repeatRunMultiplier" ng-options="item.value as item.name for item in AppUtils.timerangeMultipliers">
+                        <label for="repeat-run-number" translate>Run again every</label>
+                        <input ng-show="AppUtils.contains_key(AppUtils.timerangeMultipliers, AppUtils.splitSizeString(Schedule.Repeat)[1], 'value')" type="number" parse-size-number ng-model="Schedule.Repeat" id="repeat-run-number" />
+                        <select parse-size-multiplier ng-model="Schedule.Repeat" id="repeat-run-multiplier" ng-options="item.value as item.name for item in AppUtils.timerangeMultipliers">
                             <option value="" translate>custom</option>
                         </select>
 

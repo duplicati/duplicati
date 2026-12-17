@@ -93,7 +93,7 @@ test("ngax shows only the files that are no longer in the source", async ({ page
     fs.rmSync(path.join(source, "sub", "deleted.txt"));
 
     await page.goto(`${NGAX_URL}#/restore/${id}`);
-    const tree = page.locator("#restore_file_picker");
+    const tree = page.locator("#restore-file-picker");
     await expect(page.locator("#restoreversion")).toBeVisible({ timeout: 30000 });
     await expect(tree.getByText("kept.txt", { exact: true })).toBeVisible({ timeout: 30000 });
 

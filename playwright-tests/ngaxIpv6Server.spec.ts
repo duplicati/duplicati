@@ -52,12 +52,12 @@ test("ngax keeps an IPv6 server address in the destination URL", async ({ page }
   await page.click("button.step2");
 
   // The stored URL is read back into its parts
-  await expect(page.locator("#generic_server")).toHaveValue("[2001:db8::2]");
-  await expect(page.locator("#generic_port")).toHaveValue("2222");
+  await expect(page.locator("#generic-server")).toHaveValue("[2001:db8::2]");
+  await expect(page.locator("#generic-port")).toHaveValue("2222");
   await expect(page.locator("#generic_path")).toHaveValue("backups");
 
   // An address typed without brackets gets them in the URL
-  await page.fill("#generic_server", "2001:db8::3");
+  await page.fill("#generic-server", "2001:db8::3");
   await page.click("button.step5");
   await page.click("#save");
 

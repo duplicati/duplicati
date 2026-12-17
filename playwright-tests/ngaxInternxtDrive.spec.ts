@@ -76,7 +76,7 @@ test("ngax builds the Internxt Drive url from the folder and the account", async
 
   await page.selectOption("#type", { label: "Internxt Drive" });
   // Internxt Drive has no server to choose
-  await expect(page.locator("#generic_server")).toHaveCount(0);
+  await expect(page.locator("#generic-server")).toHaveCount(0);
   await page.fill("#generic_path", "/Backups/laptop/");
   await page.fill("#generic_username", "jane@example.com");
   await page.fill("#generic_password", "secret");
@@ -92,7 +92,7 @@ test("ngax opens an Internxt Drive url in the Internxt Drive form and keeps it",
   const saved = await editDestination(page, stored);
 
   await expect(page.locator("#type")).toHaveValue("internxt");
-  await expect(page.locator("#generic_server")).toHaveCount(0);
+  await expect(page.locator("#generic-server")).toHaveCount(0);
   await expect(page.locator("#generic_path")).toHaveValue("Backups/laptop");
   await expect(page.locator("#generic_username")).toHaveValue("jane");
 

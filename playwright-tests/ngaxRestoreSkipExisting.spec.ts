@@ -100,7 +100,7 @@ test("ngax restores only the missing files when told to keep the existing ones",
     );
 
     await page.goto(`${NGAX_URL}#/restore/${id}`);
-    const tree = page.locator("#restore_file_picker");
+    const tree = page.locator("#restore-file-picker");
     await expect(page.locator("#restoreversion")).toBeVisible({ timeout: 30000 });
 
     // The single root is the source folder; checking it selects everything

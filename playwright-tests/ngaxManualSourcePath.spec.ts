@@ -47,7 +47,7 @@ async function openSourceStep(page: Page) {
 }
 
 async function addManualPath(page: Page, value: string) {
-  await page.fill("#sourcePath", value);
+  await page.fill("#source-path", value);
   await page.click("#sourceFolderPathAdd");
 }
 
