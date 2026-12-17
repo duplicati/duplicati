@@ -257,7 +257,7 @@ public class FilesystemDetectionTests
         if (expectReread)
             Assert.GreaterOrEqual(fileBlock.LastModified!.Value, start, "Allocated EFI blocks must be read on every backup");
         else
-            Assert.AreEqual(writeTime, fileBlock.LastModified, "Other FAT32 partitions keep the write time of the files");
+            Assert.AreEqual(0, (int)((fileBlock.LastModified!.Value - writeTime).TotalSeconds / 2), "Other FAT32 partitions keep the write time of the files, to the two seconds that FAT32 stores");
 
         var freeBlock = (Fat32File)blocks[5];
         Assert.IsFalse(freeBlock.IsAllocated, "Free blocks are still skipped");
