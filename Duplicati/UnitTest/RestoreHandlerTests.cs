@@ -370,7 +370,7 @@ namespace Duplicati.UnitTest
 
             var folderPath = Path.Combine(this.DATAFOLDER, "folder");
             Directory.CreateDirectory(folderPath);
-            systemIO.FileCopy(file1Path, Path.Combine(folderPath, "file1 copy"), true);
+            systemIO.FileCopy(new PathString(file1Path), new PathString(Path.Combine(folderPath, "file1 copy")), true);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));

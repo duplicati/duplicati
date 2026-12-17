@@ -27,6 +27,7 @@ using System.Net.Http;
 using System.Threading.Tasks;
 
 using Duplicati.Library.Utility;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest;
 
@@ -60,8 +61,8 @@ public class Issue6705 : BasicSetupHelper
                 using var httpClient = new HttpClient(); // Because it's a test unit, will use a new instance created via default constructor.
                 using var request = new HttpRequestMessage(HttpMethod.Get, url);
 
-                if (systemIO.FileExists(destinationFilePath))
-                    request.Headers.IfModifiedSince = systemIO.FileGetLastWriteTimeUtc(destinationFilePath);
+                if (systemIO.FileExists(new PathString(destinationFilePath)))
+                    request.Headers.IfModifiedSince = systemIO.FileGetLastWriteTimeUtc(new PathString(destinationFilePath));
 
                 using var response = await httpClient.SendAsync(request);
 
@@ -205,10 +206,10 @@ public class Issue6705 : BasicSetupHelper
     {
         foreach (var os in new[] { "Windows", "Linux", "MacOS" })
         {
-            if (systemIO.DirectoryExists(ExtractedBasePath(os)))
-                systemIO.DirectoryDelete(ExtractedBasePath(os), true);
-            if (systemIO.FileExists(ZipPath(os)))
-                systemIO.FileDelete(ZipPath(os));
+            if (systemIO.DirectoryExists(new PathString(ExtractedBasePath(os))))
+                systemIO.DirectoryDelete(new PathString(ExtractedBasePath(os)), true);
+            if (systemIO.FileExists(new PathString(ZipPath(os))))
+                systemIO.FileDelete(new PathString(ZipPath(os)));
         }
     }
 }

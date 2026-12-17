@@ -251,7 +251,7 @@ namespace Duplicati.Library.Main.Operation
             try
             {
                 var dbpath = m_options.Dbpath;
-                if (!m_options.NoLocalDb && SystemIO.IO_OS.FileExists(dbpath))
+                if (!m_options.NoLocalDb && SystemIO.IO_OS.FileExists(new PathString(dbpath)))
                 {
                     if (string.IsNullOrWhiteSpace(dbpath))
                         throw new InvalidOperationException("Unexpected empty database path");
@@ -376,7 +376,7 @@ namespace Duplicati.Library.Main.Operation
             // Enumerating the targeted versions requires the local database. The per-version
             // restore below can recreate a database when none exists, but discovering the
             // available filesets needs an existing database.
-            if (m_options.NoLocalDb || string.IsNullOrWhiteSpace(dbpath) || !SystemIO.IO_OS.FileExists(dbpath))
+            if (m_options.NoLocalDb || string.IsNullOrWhiteSpace(dbpath) || !SystemIO.IO_OS.FileExists(new PathString(dbpath)))
                 throw new UserInformationException("The --restore-all-files option requires a local database", "RestoreAllFilesRequiresLocalDb");
 
             // Snapshot the original version/time options so they can be restored after the loop.
@@ -1620,7 +1620,7 @@ namespace Duplicati.Library.Main.Operation
 
                 try
                 {
-                    if (SystemIO.IO_OS.FileExists(sourcepath))
+                    if (SystemIO.IO_OS.FileExists(new PathString(sourcepath)))
                     {
                         if (!options.Dryrun)
                         {
@@ -1636,7 +1636,7 @@ namespace Duplicati.Library.Main.Operation
                         {
                             try
                             {
-                                using var sourcestream = SystemIO.IO_OS.FileOpenRead(sourcepath);
+                                using var sourcestream = SystemIO.IO_OS.FileOpenRead(new PathString(sourcepath));
                                 await foreach (var block in entry.BlocksAsync(result.TaskControl.ProgressToken).ConfigureAwait(false))
                                 {
                                     if (!await result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
@@ -1752,7 +1752,7 @@ namespace Duplicati.Library.Main.Operation
                                     if (!await result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
                                         return;
 
-                                    if (SystemIO.IO_OS.FileExists(source.Path))
+                                    if (SystemIO.IO_OS.FileExists(new PathString(source.Path)))
                                     {
                                         if (source.IsMetadata)
                                         {
@@ -1763,7 +1763,7 @@ namespace Duplicati.Library.Main.Operation
                                         }
                                         else
                                         {
-                                            using var sourcefile = SystemIO.IO_OS.FileOpenRead(source.Path);
+                                            using var sourcefile = SystemIO.IO_OS.FileOpenRead(new PathString(source.Path));
                                             sourcefile.Position = source.Offset;
                                             int size = Library.Utility.Utility.ForceStreamRead(sourcefile, blockbuffer, blockbuffer.Length);
                                             if (size == targetblock.Size)

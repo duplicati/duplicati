@@ -31,6 +31,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 using Duplicati.Library.Snapshots;
 using NUnit.Framework;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest;
 
@@ -52,7 +53,7 @@ public class RestoreLinkInPlaceOfEntryTests : BasicSetupHelper
     {
         try
         {
-            systemIO.CreateSymlink(link, target, asDir);
+            systemIO.CreateSymlink(new PathString(link), new PathString(target), asDir);
         }
         catch (Exception e)
         {

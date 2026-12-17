@@ -76,7 +76,7 @@ namespace Duplicati.UnitTest
             CreateAlternateDataStream(filePath, "stream1", "stream1 content");
             CreateAlternateDataStream(filePath, "stream2", "stream2 content");
 
-            var streams = SystemIO.IO_OS.EnumerateAlternateDataStreams(filePath).ToList();
+            var streams = SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(filePath)).ToList();
             Assert.AreEqual(2, streams.Count);
             Assert.IsTrue(streams.Contains(":stream1"));
             Assert.IsTrue(streams.Contains(":stream2"));
@@ -213,7 +213,7 @@ namespace Duplicati.UnitTest
             CreateAlternateDataStream(dirPath, "stream1", "stream1 content");
             CreateAlternateDataStream(dirPath, "stream2", "stream2 content");
 
-            var streams = SystemIO.IO_OS.EnumerateAlternateDataStreams(dirPath).ToList();
+            var streams = SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(dirPath)).ToList();
             Assert.AreEqual(2, streams.Count);
             Assert.IsTrue(streams.Contains(":stream1"));
             Assert.IsTrue(streams.Contains(":stream2"));

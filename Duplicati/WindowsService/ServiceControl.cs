@@ -444,10 +444,10 @@ namespace Duplicati.WindowsService
 
                     try
                     {
-                        SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dataFolder, false);
+                        SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dataFolder), false);
 
                         // Verify the permissions were actually set correctly
-                        if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dataFolder, false, out var detail))
+                        if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dataFolder), false, out var detail))
                             m_eventLog.WriteEntry("Data folder permissions restricted to SYSTEM and Administrators only.", System.Diagnostics.EventLogEntryType.Information);
                         else
                             m_eventLog.WriteEntry($"Data folder permissions could not be verified after applying: {detail}", System.Diagnostics.EventLogEntryType.Warning);

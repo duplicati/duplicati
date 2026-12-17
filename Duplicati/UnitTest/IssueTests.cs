@@ -36,6 +36,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest
 {
@@ -1140,11 +1141,11 @@ namespace Duplicati.UnitTest
                 Assert.That(chflags.ExitCode, Is.EqualTo(0), $"chflags failed: {chflags.StdErr}");
 
                 // Verify the flags and ACL are set on the source
-                var originalFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(sourceFile, false, true);
+                var originalFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(new PathString(sourceFile), false, true);
                 Assert.That(originalFlags.HasValue, Is.True, "Source file should have flags set");
                 Assert.That(originalFlags.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Source file should have uchg flag set");
 
-                var originalAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(sourceFile, false, true);
+                var originalAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(new PathString(sourceFile), false, true);
                 Assert.That(originalAcl, Is.Not.Null, "Source file should have ACL set");
                 Assert.That(originalAcl, Is.Not.Empty, "Source file should have ACL set");
 
@@ -1166,12 +1167,12 @@ namespace Duplicati.UnitTest
                 Assert.That(File.Exists(restoredFile), Is.True, "Restored file should exist");
 
                 // Verify flags are restored
-                var restoredFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(restoredFile, false, true);
+                var restoredFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(new PathString(restoredFile), false, true);
                 Assert.That(restoredFlags.HasValue, Is.True, "Restored file should have flags");
                 Assert.That(restoredFlags.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Restored file should have uchg flag set");
 
                 // Verify ACL is restored
-                var restoredAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(restoredFile, false, true);
+                var restoredAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(new PathString(restoredFile), false, true);
                 Assert.That(restoredAcl, Is.Not.Null, "Restored file should have ACL set");
                 Assert.That(restoredAcl, Is.Not.Empty, "Restored file should have ACL set");
                 Assert.That(restoredAcl, Does.Contain("everyone"), "Restored ACL should contain 'everyone'");

@@ -139,9 +139,9 @@ namespace Duplicati.UnitTest
             var dir = NewChild("roundtrip");
             Directory.CreateDirectory(dir);
 
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, false);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), false);
 
-            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out var detail),
+            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out var detail),
                 $"A locked-down folder should pass the canonical permission check, but: {detail}");
         }
 
@@ -162,9 +162,9 @@ namespace Duplicati.UnitTest
             if (!IsCurrentUserPrivilegedForService())
                 Assert.Ignore("The for-service lockdown requires running as root on POSIX or as a member of Administrators on Windows");
 
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, true);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), true);
 
-            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, true, out var detail),
+            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), true, out var detail),
                 $"A folder locked down for service should pass the canonical permission check, but: {detail}");
         }
 
@@ -180,7 +180,7 @@ namespace Duplicati.UnitTest
 
             // On Windows, a freshly created dir inherits its parent ACL (not protected) and so is
             // not canonical; on POSIX we made it 0777 above. Either way it must fail.
-            Assert.IsFalse(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out _),
+            Assert.IsFalse(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out _),
                 "A non-canonical folder must not pass the canonical permission check");
         }
 
@@ -194,10 +194,10 @@ namespace Duplicati.UnitTest
             if (!IsCurrentUserPrivilegedForService())
                 Assert.Ignore("The for-service lockdown requires running as root on POSIX or as a member of Administrators on Windows");
 
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, true);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), true);
 
             // The folder locked down for service must pass the for-service verification.
-            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, true, out var detail),
+            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), true, out var detail),
                 $"A folder locked down for service should pass the for-service check, but: {detail}");
         }
 
@@ -211,7 +211,7 @@ namespace Duplicati.UnitTest
             if (!IsCurrentUserPrivilegedForService())
                 Assert.Ignore("The for-service lockdown requires running as root on POSIX or as a member of Administrators on Windows");
 
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, true);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), true);
 
             // A folder locked down for service excludes the current user as a trusted principal.
             // How the non-service check treats it differs by platform:
@@ -226,7 +226,7 @@ namespace Duplicati.UnitTest
             //   trusted by the non-service check (an unprivileged attacker cannot own a folder
             //   as root). So the non-service check always accepts a for-service folder here.
             //   This test only runs as root on POSIX (it is ignored otherwise, above).
-            var result = SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out _);
+            var result = SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out _);
             if (OperatingSystem.IsWindows())
                 Assert.IsFalse(result,
                     "On Windows a folder locked down for service must not pass the non-service check, " +
@@ -246,7 +246,7 @@ namespace Duplicati.UnitTest
             DataFolderManager.PrepareSecureDataFolder(dir, createIfMissing: true);
 
             Assert.IsTrue(Directory.Exists(dir), "The folder should have been created");
-            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out var detail),
+            Assert.IsTrue(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out var detail),
                 $"A created folder should be locked down, but: {detail}");
         }
 
@@ -267,7 +267,7 @@ namespace Duplicati.UnitTest
         {
             var dir = NewChild("existing-ok");
             Directory.CreateDirectory(dir);
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, false);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), false);
 
             // A pre-existing, already-canonical folder must be accepted without modification or error.
             Assert.DoesNotThrow(() => DataFolderManager.PrepareSecureDataFolder(dir, createIfMissing: true));
@@ -283,7 +283,7 @@ namespace Duplicati.UnitTest
                 MakeInsecure(dir);
 
             // Sanity: the folder must actually be non-canonical for this test to be meaningful.
-            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out _))
+            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out _))
                 Assert.Ignore("Could not produce a non-canonical folder on this platform/filesystem");
 
             // Explicitly opt out so the insecure folder is rejected even in DEBUG builds, where
@@ -326,7 +326,7 @@ namespace Duplicati.UnitTest
             if (!OperatingSystem.IsWindows())
                 MakeInsecure(dir);
 
-            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out _))
+            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out _))
                 Assert.Ignore("Could not produce a non-canonical folder on this platform/filesystem");
 
             Environment.SetEnvironmentVariable(Util.AllowInsecureDatafolderEnvVar, "true");
@@ -344,7 +344,7 @@ namespace Duplicati.UnitTest
             if (!OperatingSystem.IsWindows())
                 MakeInsecure(dir);
 
-            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dir, false, out _))
+            if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dir), false, out _))
                 Assert.Ignore("Could not produce a non-canonical folder on this platform/filesystem");
 
             // Explicitly opt out so the insecure folder is rejected even in DEBUG builds, where
@@ -377,7 +377,7 @@ namespace Duplicati.UnitTest
         {
             var dir = NewChild("readonly-ok");
             Directory.CreateDirectory(dir);
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dir, false);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dir), false);
 
             Assert.DoesNotThrow(() => DataFolderManager.VerifyDataFolderSecurityReadOnly(dir));
         }
@@ -415,7 +415,7 @@ namespace Duplicati.UnitTest
         {
             var real = NewChild("real");
             Directory.CreateDirectory(real);
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(real, false);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(real), false);
             var link = NewChild("link");
             Directory.CreateSymbolicLink(link, real);
             return link;
@@ -433,7 +433,7 @@ namespace Duplicati.UnitTest
             // The mode of the link itself is 777, which is not what the check should report
             foreach (var path in new[] { link, link + "/" })
             {
-                Assert.IsFalse(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(path, false, out var detail), $"A link must not pass: {path}");
+                Assert.IsFalse(SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(path), false, out var detail), $"A link must not pass: {path}");
                 Assert.AreEqual("it is a symbolic link", detail, path);
             }
         }

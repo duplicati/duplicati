@@ -284,7 +284,7 @@ public static class DataFolderManager
     {
         try
         {
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dataFolder, false);
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dataFolder), false);
         }
         catch (Exception ex)
         {
@@ -315,7 +315,7 @@ public static class DataFolderManager
             return;
 
         // The folder is acceptable only if it is in the canonical locked-down form.
-        if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dataFolder, false, out var detail))
+        if (SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dataFolder), false, out var detail))
             return;
 
         // Securing a link would change the folder it points to and still not pass the check

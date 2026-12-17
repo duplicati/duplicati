@@ -108,7 +108,7 @@ namespace Duplicati.Server
             {
                 try
                 {
-                    if (systemIO.DirectoryExists(p) && (string.IsNullOrWhiteSpace(marker) || systemIO.FileExists(systemIO.PathCombine(p, marker))))
+                    if (systemIO.DirectoryExists(new PathString(p)) && (string.IsNullOrWhiteSpace(marker) || systemIO.FileExists(new PathString(systemIO.PathCombine(p, marker)))))
                         return true;
                 }
                 catch

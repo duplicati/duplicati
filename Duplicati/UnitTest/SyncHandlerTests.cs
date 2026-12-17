@@ -9,6 +9,7 @@ using Duplicati.Library.Main;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest;
 
@@ -1873,8 +1874,8 @@ public class NonFolderSyncHandlerTests : BasicSetupHelper
 
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
             Assert.AreNotEqual(
-                Library.Common.IO.PosixFile.GetInodeTargetID(Path.Combine(targetDir, snapshots[0], "same.txt")),
-                Library.Common.IO.PosixFile.GetInodeTargetID(Path.Combine(targetDir, snapshots[1], "same.txt")),
+                Library.Common.IO.PosixFile.GetInodeTargetID(new PathString(Path.Combine(targetDir, snapshots[0], "same.txt"))),
+                Library.Common.IO.PosixFile.GetInodeTargetID(new PathString(Path.Combine(targetDir, snapshots[1], "same.txt"))),
                 "The copies are separate files");
     }
 }
@@ -2628,7 +2629,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
     {
         if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            if (Library.Common.IO.PosixFile.GetInodeTargetID(a) != Library.Common.IO.PosixFile.GetInodeTargetID(b))
+            if (Library.Common.IO.PosixFile.GetInodeTargetID(new PathString(a)) != Library.Common.IO.PosixFile.GetInodeTargetID(new PathString(b)))
                 return false;
         }
 

@@ -28,6 +28,7 @@ using Duplicati.Library.Snapshots;
 using NUnit.Framework;
 using System.Threading.Tasks;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest
 {
@@ -41,7 +42,7 @@ namespace Duplicati.UnitTest
             // Create symlink target directory
             const string targetDirName = "target";
             var targetDir = systemIO.PathCombine(this.DATAFOLDER, targetDirName);
-            systemIO.DirectoryCreate(targetDir);
+            systemIO.DirectoryCreate(new PathString(targetDir));
             // Create files in symlink target directory
             var fileNames = new[] { "a.txt", "b.txt", "c.txt" };
             foreach (var file in fileNames)
@@ -55,7 +56,7 @@ namespace Duplicati.UnitTest
             var symlinkDir = systemIO.PathCombine(this.DATAFOLDER, symlinkDirName);
             try
             {
-                systemIO.CreateSymlink(symlinkDir, targetDir, asDir: true);
+                systemIO.CreateSymlink(new PathString(symlinkDir), new PathString(targetDir), asDir: true);
             }
             catch (Exception e)
             {
@@ -86,7 +87,7 @@ namespace Duplicati.UnitTest
                 // Verify that symlink was restored
                 var restoreSymlinkDir = systemIO.PathCombine(this.RESTOREFOLDER, symlinkDirName);
                 Assert.That(systemIO.IsSymlink(restoreSymlinkDir), Is.True);
-                var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(restoreSymlinkDir));
+                var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir)));
                 var symlinkTargetFullPath = systemIO.PathGetFullPath(targetDir);
                 Assert.That(restoredSymlinkFullPath, Is.EqualTo(symlinkTargetFullPath));
             }
@@ -110,7 +111,7 @@ namespace Duplicati.UnitTest
             // Create symlink target directory
             const string targetDirName = "target";
             var targetDir = systemIO.PathCombine(this.DATAFOLDER, targetDirName);
-            systemIO.DirectoryCreate(targetDir);
+            systemIO.DirectoryCreate(new PathString(targetDir));
             // Create files in symlink target directory
             var fileNames = new[] { "a.txt", "b.txt", "c.txt" };
             foreach (var file in fileNames)
@@ -124,7 +125,7 @@ namespace Duplicati.UnitTest
             var symlinkDir = systemIO.PathCombine(this.DATAFOLDER, symlinkDirName);
             try
             {
-                systemIO.CreateSymlink(symlinkDir, targetDir, asDir: true);
+                systemIO.CreateSymlink(new PathString(symlinkDir), new PathString(targetDir), asDir: true);
             }
             catch (Exception e)
             {
@@ -159,7 +160,7 @@ namespace Duplicati.UnitTest
                     case Options.SymlinkStrategy.Store:
                         // Restore should contain an actual symlink to the original target
                         Assert.That(systemIO.IsSymlink(restoreSymlinkDir), Is.True);
-                        var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(restoreSymlinkDir));
+                        var restoredSymlinkFullPath = systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restoreSymlinkDir)));
                         var symlinkTargetFullPath = systemIO.PathGetFullPath(targetDir);
                         Assert.That(restoredSymlinkFullPath, Is.EqualTo(symlinkTargetFullPath));
                         break;
@@ -170,8 +171,8 @@ namespace Duplicati.UnitTest
                         break;
                     case Options.SymlinkStrategy.Ignore:
                         // Restore should not contain the symlink or directory at all
-                        Assert.That(systemIO.DirectoryExists(restoreSymlinkDir), Is.False);
-                        Assert.That(systemIO.FileExists(restoreSymlinkDir), Is.False);
+                        Assert.That(systemIO.DirectoryExists(new PathString(restoreSymlinkDir)), Is.False);
+                        Assert.That(systemIO.FileExists(new PathString(restoreSymlinkDir)), Is.False);
                         break;
                     default:
                         Assert.Fail($"Unexpected symlink policy");
@@ -192,7 +193,7 @@ namespace Duplicati.UnitTest
             // Create symlink target directory with files in it
             const string targetDirName = "target";
             var targetDir = systemIO.PathCombine(this.DATAFOLDER, targetDirName);
-            systemIO.DirectoryCreate(targetDir);
+            systemIO.DirectoryCreate(new PathString(targetDir));
             foreach (var file in new[] { "a.txt", "b.txt", "c.txt" })
                 TestUtils.WriteFile(systemIO.PathCombine(targetDir, file), Encoding.Default.GetBytes(file));
 
@@ -200,7 +201,7 @@ namespace Duplicati.UnitTest
             var symlinkDir = systemIO.PathCombine(this.DATAFOLDER, symlinkDirName);
             try
             {
-                systemIO.CreateSymlink(symlinkDir, targetDir, asDir: true);
+                systemIO.CreateSymlink(new PathString(symlinkDir), new PathString(targetDir), asDir: true);
             }
             catch (Exception e)
             {
@@ -236,7 +237,7 @@ namespace Duplicati.UnitTest
 
                 var restored = systemIO.PathCombine(this.RESTOREFOLDER, symlinkDirName);
                 Assert.That(systemIO.IsSymlink(restored), Is.True, "the restored path is not a symlink");
-                Assert.That(systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(restored)),
+                Assert.That(systemIO.PathGetFullPath(systemIO.GetSymlinkTarget(new PathString(restored))),
                     Is.EqualTo(systemIO.PathGetFullPath(targetDir)));
             }
         }

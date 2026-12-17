@@ -306,7 +306,7 @@ namespace Duplicati.Library.SQLiteHelper
             if (fileExistedBefore && Util.AllowInsecureDataFolder())
                 return;
 
-            try { SystemIO.IO_OS.FileSetPermissionUserRWOnly(path); }
+            try { SystemIO.IO_OS.FileSetPermissionUserRWOnly(new PathString(path)); }
             catch (Exception ex) { Logging.Log.WriteWarningMessage(LOGTAG, "SQLiteFilePermissionError", ex, "Failed to set permissions on SQLite file '{0}'", path); }            
         }
 
