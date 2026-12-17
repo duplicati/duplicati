@@ -1059,6 +1059,44 @@ namespace Duplicati.Server
                 _ => false
             };
 
+        /// <summary>
+        /// Sends progress updates while a task runs, until it is disposed
+        /// </summary>
+        private sealed class ProgressUpdateLoop : IDisposable
+        {
+            /// <summary>
+            /// Cancelled when the updates should stop
+            /// </summary>
+            private readonly CancellationTokenSource m_stop = new();
+
+            /// <summary>
+            /// Starts sending the updates
+            /// </summary>
+            /// <param name="eventPollNotify">The instance to send the updates to</param>
+            /// <param name="sink">The progress to send</param>
+            public void Start(EventPollNotify eventPollNotify, MessageSink sink)
+            {
+                // The source is disposed while the loop may still be running, so only its token is used there
+                var token = m_stop.Token;
+                Task.Run(async () =>
+                {
+                    while (!token.IsCancellationRequested)
+                    {
+                        await Task.WhenAny(sink.PhaseChangedAsync, Task.Delay(Library.Main.ProgressReporting.Interval, token));
+                        if (!token.IsCancellationRequested)
+                            eventPollNotify.SignalProgressUpdate(sink.Copy);
+                    }
+                }).FireAndForget();
+            }
+
+            /// <inheritdoc />
+            public void Dispose()
+            {
+                m_stop.Cancel();
+                m_stop.Dispose();
+            }
+        }
+
         private static async Task<IBasicResults?> RunAndReleaseMemoryAsync(Connection databaseConnection, EventPollNotify eventPollNotify, INotificationUpdateService notificationUpdateService, IProgressStateProviderService progressStateProviderService, IApplicationSettings applicationSettings, IChangeTrackingService? changeTracking, IRunnerData data, bool fromQueue)
         {
             try
@@ -1094,16 +1132,8 @@ namespace Duplicati.Server
                     });
 
                     // Keep emitting progress updates during the operation
-                    using var cts = new CancellationTokenSource();
-                    Task.Run(async () =>
-                    {
-                        while (!cts.IsCancellationRequested)
-                        {
-                            await Task.WhenAny(sink.PhaseChangedAsync, Task.Delay(Library.Main.ProgressReporting.Interval, cts.Token));
-                            if (!cts.IsCancellationRequested)
-                                eventPollNotify.SignalProgressUpdate(sink.Copy);
-                        }
-                    }).FireAndForget();
+                    using var progressUpdates = new ProgressUpdateLoop();
+                    progressUpdates.Start(eventPollNotify, sink);
 
                     task.Run(sink);
                     eventPollNotify.SignalProgressUpdate(sink.Copy);
@@ -1132,7 +1162,7 @@ namespace Duplicati.Server
             try
             {
                 var sink = new MessageSink(data.TaskID, backup.ID);
-                using var cts = new CancellationTokenSource();
+                using var progressUpdates = new ProgressUpdateLoop();
                 // Non-queue are "wrong" tasks that are running directly and often cause
                 // timeouts. They should be removed, but for now we keep them,
                 // but do not report progress updates.
@@ -1143,15 +1173,7 @@ namespace Duplicati.Server
                     eventPollNotify.SignalProgressUpdate(sink.Copy);
 
                     // Keep emitting progress updates during the operation
-                    Task.Run(async () =>
-                    {
-                        while (!cts.IsCancellationRequested)
-                        {
-                            await Task.WhenAny(sink.PhaseChangedAsync, Task.Delay(Library.Main.ProgressReporting.Interval, cts.Token));
-                            if (!cts.IsCancellationRequested)
-                                eventPollNotify.SignalProgressUpdate(sink.Copy);
-                        }
-                    }).FireAndForget();
+                    progressUpdates.Start(eventPollNotify, sink);
                 }
 
                 var commonOptions = GetCommonOptions(databaseConnection);
