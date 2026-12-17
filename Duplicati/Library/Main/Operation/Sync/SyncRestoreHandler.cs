@@ -224,11 +224,25 @@ internal static class SyncRestoreHandler
             return target;
         }
 
+        // The target is checked by name above, but a link below the restore folder can still lead
+        // out of it, so each path is also checked with its links followed before it is written to
+        bool IsInsideRestoreFolder(string localPath, string target)
+        {
+            if (string.IsNullOrEmpty(restorePath) || options.AllowRestoreOutsideTargetDirectory || Util.IsPathInsideTarget(target, restorePath))
+                return true;
+
+            Logging.Log.WriteErrorMessage(LOGTAG, "RestorePathTraversal", null, "Refusing to restore {0} to {1}, because it resolves outside the restore folder {2}", localPath, target, restorePath);
+            return false;
+        }
+
         // 3. Create the folders, so empty folders come back as well
         result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_CreateTargetFolders);
         foreach (var folder in folders.OrderBy(x => x.Length))
         {
             var target = TargetOf(folder);
+            if (!IsInsideRestoreFolder(folder, target))
+                continue;
+
             if (options.Dryrun)
             {
                 Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would create folder: {0}", target);
@@ -254,6 +268,9 @@ internal static class SyncRestoreHandler
             result.OperationProgressUpdater.StartFile(target, item.Size);
             try
             {
+                if (!IsInsideRestoreFolder(item.LocalPath, target))
+                    continue;
+
                 if (File.Exists(target) && !options.Overwrite)
                 {
                     var existing = new FileInfo(target);
@@ -281,7 +298,12 @@ internal static class SyncRestoreHandler
 
                 Logging.Log.WriteVerboseMessage(LOGTAG, "SyncRestoreFile", "Restoring {0} to {1}", item.RemotePath, target);
                 using (var tf = await backendManager.GetFileUnencryptedWithPathAsync(item.RemotePath, ct).ConfigureAwait(false))
+                {
+                    // The name can have changed, and a link can have been made during the download
+                    if (!IsInsideRestoreFolder(item.LocalPath, target))
+                        continue;
                     File.Copy(tf, target, true);
+                }
                 File.SetLastWriteTimeUtc(target, item.LastModified);
 
                 result.RestoredFiles++;

@@ -2948,6 +2948,70 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
             Is.EquivalentTo(expected.Concat(new[] { "uploads", Path.Combine("uploads", "logo.png") })));
     }
 
+    /// <summary>
+    /// A link below the restore folder must not lead the restore out of it, unless that is allowed,
+    /// while a link that stays inside the restore folder is followed
+    /// </summary>
+    [Test]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task TestSyncRestoreDoesNotFollowLinksOutOfTheRestoreFolderAsync(bool allowOutside)
+    {
+        foreach (var file in new[] { "plain.txt", "filelink.txt", "dangling.txt", Path.Combine("folderlink", "evil.txt"), Path.Combine("insidelink", "ok.txt") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file)));
+            File.WriteAllText(Path.Combine(dataFolder, file), "restored");
+        }
+        Directory.CreateDirectory(Path.Combine(dataFolder, "folderlink", "empty"));
+
+        var opts = SnapshotOptions(0, nameof(SyncRemoteState.UseRemoteState));
+        opts.Remove(Options.SYNC_SNAPSHOT_FOLDERS_OPTION);
+        await SyncAsync(opts);
+
+        var restoreFolder = Path.Combine(BASEFOLDER, "link_restore");
+        var outside = Path.Combine(BASEFOLDER, "link_restore_outside");
+        foreach (var folder in new[] { restoreFolder, outside })
+        {
+            if (Directory.Exists(folder))
+                Directory.Delete(folder, true);
+            Directory.CreateDirectory(folder);
+        }
+
+        File.WriteAllText(Path.Combine(outside, "existing.txt"), "untouched");
+        Directory.CreateDirectory(Path.Combine(restoreFolder, "real"));
+        try
+        {
+            Directory.CreateSymbolicLink(Path.Combine(restoreFolder, "folderlink"), outside);
+            Directory.CreateSymbolicLink(Path.Combine(restoreFolder, "insidelink"), Path.Combine(restoreFolder, "real"));
+            File.CreateSymbolicLink(Path.Combine(restoreFolder, "filelink.txt"), Path.Combine(outside, "existing.txt"));
+            File.CreateSymbolicLink(Path.Combine(restoreFolder, "dangling.txt"), Path.Combine(outside, "created.txt"));
+        }
+        catch (Exception ex) when (OperatingSystem.IsWindows() && ex is (IOException or UnauthorizedAccessException))
+        {
+            Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
+        }
+
+        var restoreOpts = new Dictionary<string, string>(opts)
+        {
+            ["restore-path"] = restoreFolder,
+            ["overwrite"] = "true",
+            ["allow-restore-outside-target-directory"] = allowOutside.ToString()
+        };
+        using (var c = new Controller(backendUrl, restoreOpts, null))
+        {
+            var res = await c.SyncRestoreAsync(new[] { dataFolder }, null, null);
+            Assert.AreEqual(allowOutside ? 5 : 2, res.RestoredFiles);
+            Assert.AreEqual(allowOutside, !res.Errors.Any(), "Every refused path is reported");
+        }
+
+        Assert.AreEqual("restored", File.ReadAllText(Path.Combine(restoreFolder, "plain.txt")));
+        Assert.AreEqual("restored", File.ReadAllText(Path.Combine(restoreFolder, "real", "ok.txt")), "A link inside the restore folder is followed");
+        Assert.AreEqual(allowOutside ? "restored" : "untouched", File.ReadAllText(Path.Combine(outside, "existing.txt")));
+        Assert.AreEqual(allowOutside, File.Exists(Path.Combine(outside, "evil.txt")));
+        Assert.AreEqual(allowOutside, File.Exists(Path.Combine(outside, "created.txt")));
+        Assert.AreEqual(allowOutside, Directory.Exists(Path.Combine(outside, "empty")));
+    }
+
     [Test]
     public async Task TestSyncRestoreOfMirrorIsOneVersionAsync()
     {
