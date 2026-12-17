@@ -255,7 +255,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         var older = DlistFiles[0];
         var rewritten = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older).Time.AddSeconds(1));
         await RunWithOneFailedUploadAsync(name => name == rewritten,
-            async c => TestUtils.AssertResults(await c.PurgeFilesAsync(new Library.Utility.FilterExpression(file))),
+            async c => TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(file))),
             ["b.txt", "b.txt c.txt"]);
     }
 

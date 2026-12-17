@@ -167,7 +167,7 @@ namespace Duplicati.UnitTest
             string versionsAfterPurge;
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
-                TestUtils.AssertResults(await c.PurgeFilesAsync(new Library.Utility.FilterExpression($"{this.DATAFOLDER}/*{this.fileSizes[0]}*")));
+                TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression($"{this.DATAFOLDER}/*{this.fileSizes[0]}*")));
 
                 var filesets = (await c.ListAsync()).Filesets.ToList();
                 versionsAfterPurge = string.Join(", ", filesets.OrderBy(x => x.Version).Select(x => $"#{x.Version} at {x.Time:u} {(x.IsFullBackup == BackupType.FULL_BACKUP ? "full" : "partial")}"));

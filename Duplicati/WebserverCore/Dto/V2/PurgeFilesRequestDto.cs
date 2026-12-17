@@ -32,8 +32,16 @@ public sealed record PurgeFilesRequestDto
 
     /// <summary>
     /// The paths or filter expressions selecting the files to purge.
+    /// If not set, <see cref="Filters"/> selects the files, as it did before this field was added.
     /// </summary>
-    public required string[] Filters { get; init; }
+    public string[]? Paths { get; init; }
+
+    /// <summary>
+    /// The filters to apply inside <see cref="Paths"/>, each prefixed with <c>-</c> or <c>+</c>. The first match
+    /// decides, and an entry that the filters leave out is not purged. Filters never add anything outside the paths.
+    /// If <see cref="Paths"/> is not set, this is instead the paths or filter expressions to purge, without a prefix.
+    /// </summary>
+    public string[]? Filters { get; init; }
 
     /// <summary>
     /// The versions to purge the files from. Each version is a non-negative integer

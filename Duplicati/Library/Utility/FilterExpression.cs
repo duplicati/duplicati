@@ -861,6 +861,29 @@ namespace Duplicati.Library.Utility
         }
 
         /// <summary>
+        /// Checks if an exclude rule of the filter decides for the path. Unlike <see cref="Matches(IFilter, string)"/>,
+        /// this is <c>false</c> for a path that is left out only because nothing includes it.
+        /// </summary>
+        /// <param name="filter">The filter to evaluate</param>
+        /// <param name="path">The path to evaluate</param>
+        /// <returns><c>true</c> if an exclude rule leaves the path out</returns>
+        public static bool IsExcludedByRule(IFilter? filter, string path)
+        {
+            if (filter == null || filter.Empty)
+                return false;
+
+            if (filter is PathSelectionFilter selection)
+                return IsExcludedByRule(selection.Filter, path);
+
+            // The first match decides, so the second filter is only used if the first has no answer
+            if (filter is JoinedFilterExpression joined)
+                return IsExcludedByRule(joined.First, path)
+                    || (!joined.First.Matches(path, out _, out _) && IsExcludedByRule(joined.Second, path));
+
+            return filter.Matches(path, out var result, out _) && !result;
+        }
+
+        /// <summary>
         /// Combine the specified filter expressions.
         /// </summary>
         /// <param name="first">First.</param>

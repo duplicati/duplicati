@@ -1590,7 +1590,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
                 var restoreResponse = await httpClient.PostAsJsonAsync(
                     $"/api/v1/backup/{backupId}/restore",
-                    new RestoreInputDto(null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
+                    new RestoreInputDto(null, null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
                     JsonOptions).ConfigureAwait(false);
                 restoreResponse.EnsureSuccessStatusCode();
                 var task = await restoreResponse.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)
@@ -1637,7 +1637,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             {
                 var restoreResponse = await httpClient.PostAsJsonAsync(
                     $"/api/v1/backup/{backupId}/restore",
-                    new RestoreInputDto(null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
+                    new RestoreInputDto(null, null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
                     JsonOptions).ConfigureAwait(false);
                 restoreResponse.EnsureSuccessStatusCode();
                 var task = await restoreResponse.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)
@@ -1695,7 +1695,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             {
                 var restoreResponse = await httpClient.PostAsJsonAsync(
                     $"/api/v1/backup/{backupId}/restore",
-                    new RestoreInputDto(null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
+                    new RestoreInputDto(null, null, backupPassphrase, "now", this.RESTOREFOLDER, true, false, false, null, null),
                     JsonOptions).ConfigureAwait(false);
                 restoreResponse.EnsureSuccessStatusCode();
                 var task = await restoreResponse.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)
@@ -2605,7 +2605,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 Directory.Delete(this.RESTOREFOLDER, true);
             var restoreResponse = await httpClient.PostAsJsonAsync(
                 $"/api/v1/backup/{backupId}/restore",
-                new RestoreInputDto(new[] { sourceFolder + "*" }, null, olderTime, this.RESTOREFOLDER, true, false, false, null, null),
+                new RestoreInputDto(new[] { sourceFolder + "*" }, null, null, olderTime, this.RESTOREFOLDER, true, false, false, null, null),
                 JsonOptions).ConfigureAwait(false);
             var restoreBody = await restoreResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
             Assert.That(restoreResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), restoreBody);
@@ -3280,7 +3280,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
     {
         var restoreResponse = await httpClient.PostAsJsonAsync(
             $"/api/v1/backup/{backupId}/restore",
-            new RestoreInputDto(null, passphrase, "now", restoreFolder, true, false, false, null, null),
+            new RestoreInputDto(null, null, passphrase, "now", restoreFolder, true, false, false, null, null),
             JsonOptions).ConfigureAwait(false);
         restoreResponse.EnsureSuccessStatusCode();
         var task = await restoreResponse.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)

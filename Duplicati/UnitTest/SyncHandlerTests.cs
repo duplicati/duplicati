@@ -2943,7 +2943,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         var restoreOpts = new Dictionary<string, string>(olderOpts) { ["restore-path"] = restoreFolder, ["overwrite"] = "true" };
         using (var c = new Controller(backendUrl, restoreOpts, null))
         {
-            var res = await c.SyncRestoreAsync(new[] { dataFolder }, new[] { keepFolder + "*" });
+            var res = await c.SyncRestoreAsync(new[] { dataFolder }, new[] { keepFolder + "*" }, null);
             Assert.IsEmpty(res.Errors, string.Join(Environment.NewLine, res.Errors));
             Assert.AreEqual(1, res.RestoredFiles);
         }
@@ -2955,7 +2955,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         // Restoring to the original location without overwrite keeps the current file
         using (var c = new Controller(backendUrl, olderOpts, null))
         {
-            var res = await c.SyncRestoreAsync(new[] { dataFolder }, new[] { Path.Combine(keepFolder, "a.txt") });
+            var res = await c.SyncRestoreAsync(new[] { dataFolder }, new[] { Path.Combine(keepFolder, "a.txt") }, null);
             Assert.AreEqual(1, res.RestoredFiles);
         }
         Assert.AreEqual("second, longer", File.ReadAllText(Path.Combine(keepFolder, "a.txt")), "The current file is not overwritten");
@@ -3016,7 +3016,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         };
         using (var c = new Controller(backendUrl, restoreOpts, null))
         {
-            var res = await c.SyncRestoreAsync(new[] { dataFolder }, null);
+            var res = await c.SyncRestoreAsync(new[] { dataFolder }, null, null);
             Assert.AreEqual(allowOutside ? 5 : 2, res.RestoredFiles);
             Assert.AreEqual(allowOutside, !res.Errors.Any(), "Every refused path is reported");
         }
@@ -3027,6 +3027,44 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         Assert.AreEqual(allowOutside, File.Exists(Path.Combine(outside, "evil.txt")));
         Assert.AreEqual(allowOutside, File.Exists(Path.Combine(outside, "created.txt")));
         Assert.AreEqual(allowOutside, Directory.Exists(Path.Combine(outside, "empty")));
+    }
+
+    /// <summary>
+    /// The filter is applied to every file and folder below the selected paths, also inside a folder
+    /// that is left out when something in it is included again
+    /// </summary>
+    [Test]
+    public async Task TestSyncRestoreAppliesFiltersInsideThePathsAsync()
+    {
+        string FolderOf(params string[] names) => Library.Common.IO.Util.AppendDirSeparator(Path.Combine([dataFolder, .. names]));
+        foreach (var file in new[] { "index.txt", "skipped.txt", Path.Combine("uploads", "logo.png"), Path.Combine("uploads", "2025", "photo.txt"), Path.Combine("uploads-old", "kept.txt") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file)));
+            File.WriteAllText(Path.Combine(dataFolder, file), file);
+        }
+
+        var opts = SnapshotOptions(0, nameof(SyncRemoteState.UseRemoteState));
+        opts.Remove(Options.SYNC_SNAPSHOT_FOLDERS_OPTION);
+        await SyncAsync(opts);
+
+        async Task<string[]> RestoreAsync(string[] paths, params string[] filters)
+        {
+            var restoreFolder = Path.Combine(BASEFOLDER, "filtered_restore");
+            if (Directory.Exists(restoreFolder))
+                Directory.Delete(restoreFolder, true);
+            using (var c = new Controller(backendUrl, new Dictionary<string, string>(opts) { ["restore-path"] = restoreFolder }, null))
+                await c.SyncRestoreAsync(new[] { dataFolder }, paths, Library.Utility.FilterExpression.Deserialize(filters));
+            return Directory.GetFileSystemEntries(restoreFolder, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(restoreFolder, x)).ToArray();
+        }
+
+        var excludes = new[] { "-" + FolderOf("uploads") + "*", "-" + Path.Combine(dataFolder, "skipped.txt") };
+        var expected = new[] { "index.txt", "uploads-old", Path.Combine("uploads-old", "kept.txt") };
+        Assert.That(await RestoreAsync(new[] { FolderOf() + "*" }, excludes), Is.EquivalentTo(expected));
+        Assert.That(await RestoreAsync(null, excludes), Is.EquivalentTo(expected), "No paths selects the sources");
+
+        Assert.That(
+            await RestoreAsync(new[] { FolderOf() + "*" }, excludes.Prepend("+" + Path.Combine(dataFolder, "uploads", "logo.png")).ToArray()),
+            Is.EquivalentTo(expected.Concat(new[] { "uploads", Path.Combine("uploads", "logo.png") })));
     }
 
     [Test]
@@ -3044,7 +3082,7 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         if (Directory.Exists(restoreFolder))
             Directory.Delete(restoreFolder, true);
         using (var c = new Controller(backendUrl, new Dictionary<string, string>(opts) { ["restore-path"] = restoreFolder }, null))
-            await c.SyncRestoreAsync(new[] { dataFolder }, null);
+            await c.SyncRestoreAsync(new[] { dataFolder }, null, null);
         Assert.AreEqual("mirror", File.ReadAllText(Path.Combine(restoreFolder, "file.txt")));
     }
 

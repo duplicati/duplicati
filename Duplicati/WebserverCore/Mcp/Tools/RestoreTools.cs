@@ -69,6 +69,7 @@ public class RestoreTools(Connection connection, IBackupTaskService backupTaskSe
                 bk,
                 new RestoreInputDto(
                     paths: paths,
+                    filters: null,
                     passphrase: null,
                     time: version == null ? string.Empty : McpHelpers.FormatTime(version.Value.Time),
                     restore_path: string.IsNullOrWhiteSpace(restorePath) ? null : restorePath,

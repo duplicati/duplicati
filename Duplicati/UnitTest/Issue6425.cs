@@ -36,7 +36,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
-                var purgeResult = await c.PurgeFilesAsync(new Duplicati.Library.Utility.FilterExpression(new[] { file1 }));
+                var purgeResult = await c.PurgeFilesAsync(null, new Duplicati.Library.Utility.FilterExpression(new[] { file1 }));
 
                 Assert.AreEqual(0, purgeResult.Errors.Count());
 

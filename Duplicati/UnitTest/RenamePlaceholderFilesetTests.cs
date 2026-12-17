@@ -105,6 +105,6 @@ public class RenamePlaceholderFilesetTests : BasicSetupHelper
         // The purge deletes the rewritten version's old fileset while the entry the retry
         // left behind is still registered
         await SetUpTwoVersionsAsync();
-        await RunWithOneFailedDlistUploadAsync(async c => TestUtils.AssertResults(await c.PurgeFilesAsync(new Library.Utility.FilterExpression(Path.Combine(DATAFOLDER, "a.txt")))));
+        await RunWithOneFailedDlistUploadAsync(async c => TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(Path.Combine(DATAFOLDER, "a.txt")))));
     }
 }

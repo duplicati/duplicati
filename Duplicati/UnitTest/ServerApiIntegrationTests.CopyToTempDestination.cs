@@ -101,7 +101,7 @@ public partial class ServerApiIntegrationTests
             var restoreId = await CopyToTempAsync(httpClient, temporaryId, null).ConfigureAwait(false);
             if (Directory.Exists(this.RESTOREFOLDER))
                 Directory.Delete(this.RESTOREFOLDER, true);
-            var restoreResponse = await httpClient.PostAsJsonAsync($"/api/v1/backup/{restoreId}/restore", new RestoreInputDto(new[] { sample }, null, olderTime, this.RESTOREFOLDER, true, false, false, null, null), JsonOptions).ConfigureAwait(false);
+            var restoreResponse = await httpClient.PostAsJsonAsync($"/api/v1/backup/{restoreId}/restore", new RestoreInputDto(new[] { sample }, null, null, olderTime, this.RESTOREFOLDER, true, false, false, null, null), JsonOptions).ConfigureAwait(false);
             var restoreBody = await restoreResponse.Content.ReadAsStringAsync().ConfigureAwait(false);
             Assert.That(restoreResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK), restoreBody);
             var restoreTask = await restoreResponse.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)

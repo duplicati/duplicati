@@ -68,6 +68,8 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
                 throw new BadRequestException("A restore to the browser does not take a restore path");
         }
 
+        var filter = SelectionFilterParser.Parse(input.filters);
+
         var restorepath = input.restore_path;
         if (restorepath != null && restorepath.StartsWith("@"))
         {
@@ -80,6 +82,7 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
             queueRunnerService.AddTask(Runner.CreateRestoreTask(
                 backup,
                 input.paths ?? [],
+                filter,
                 Library.Utility.Timeparser.ParseTimeInterval(input.time, DateTime.Now),
                 restorepath,
                 input.overwrite,
