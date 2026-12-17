@@ -218,6 +218,8 @@ Usage: %CLI_EXE% restore <storage-URL> ["<filename>"] [<options>]
 
   Restores <filename> to its original destination. If <filename> exists already and --overwrite=false is set, then <filename> is changed to <filename-timestamp.extension>. To restore all files use "*" or leave empty.
 
+  The filters given with --include and --exclude are applied to the files that match <filename>, and never add other files. To restore a folder without one of its subfolders, use "/folder/" --exclude="/folder/subfolder/*".
+
   --overwrite=<boolean>
     Overwrites existing files.
   --restore-legacy=<bool>

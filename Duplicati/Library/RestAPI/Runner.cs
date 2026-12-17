@@ -110,6 +110,11 @@ namespace Duplicati.Server
             /// </summary>
             internal bool RestoreForDownload { get; set; }
 
+            /// <summary>
+            /// The filter that is applied to the paths of a restore, if any
+            /// </summary>
+            internal Library.Utility.IFilter? RestoreFilter { get; set; }
+
             public DateTime? TaskStarted { get; set; }
             public DateTime? TaskFinished { get; set; }
 
@@ -580,7 +585,7 @@ namespace Duplicati.Server
         }
 
 
-        public static IRunnerData CreateRestoreTask(IBackup backup, string[]? filters,
+        public static IRunnerData CreateRestoreTask(IBackup backup, string[]? paths, Library.Utility.IFilter? filter,
                                                     DateTime time, string? restoreTarget, bool? overwrite, bool? restore_permissions,
                                                     bool? skip_metadata, string? passphrase,
                                                     IReadOnlyDictionary<string, string?>? options,
@@ -620,8 +625,9 @@ namespace Duplicati.Server
                 DuplicatiOperation.Restore,
                 backup,
                 dict,
-                filters);
+                paths);
             ((RunnerData)task).RestoreForDownload = download;
+            ((RunnerData)task).RestoreFilter = filter;
             return task;
         }
 
@@ -1331,9 +1337,10 @@ namespace Duplicati.Server
                             }
                         case DuplicatiOperation.Restore:
                             {
+                                var filter = (data as RunnerData)?.RestoreFilter;
                                 var r = backup.OperationType == OperationType.Sync
-                                    ? await controller.SyncRestoreAsync(GetExpandedSources(backup), data.FilterStrings).ConfigureAwait(false)
-                                    : await controller.RestoreAsync(data.FilterStrings).ConfigureAwait(false);
+                                    ? await controller.SyncRestoreAsync(GetExpandedSources(backup), data.FilterStrings, filter).ConfigureAwait(false)
+                                    : await controller.RestoreAsync(data.FilterStrings, filter).ConfigureAwait(false);
                                 UpdateMetadataBase(databaseConnection, eventPollNotify, notificationUpdateService, backup, r);
                                 if (downloadFolder != null)
                                     RegisterRestoreDownload(databaseConnection, backup, downloadFolder);

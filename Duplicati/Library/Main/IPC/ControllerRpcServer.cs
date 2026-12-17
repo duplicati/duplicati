@@ -193,8 +193,8 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.ListSyncFolderAsync(sourcePaths, folders, offset, limit);
 
     /// <inheritdoc />
-    public Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths)
-        => Controller.SyncRestoreAsync(sourcePaths, paths);
+    public Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths, IFilter? filter)
+        => Controller.SyncRestoreAsync(sourcePaths, paths, filter);
 
     /// <inheritdoc />
     public Task<ITestResults> TestAsync(long samples = 1)

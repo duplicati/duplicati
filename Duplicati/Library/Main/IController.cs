@@ -236,7 +236,7 @@ public interface IController : IDisposable
     /// Restores files from the backup
     /// </summary>
     /// <param name="paths">The paths to restore</param>
-    /// <param name="filter">An optional filter to apply</param>
+    /// <param name="filter">An optional filter that is applied to the entries matching the paths</param>
     /// <returns>The restore results</returns>
     Task<IRestoreResults> RestoreAsync(string[]? paths, IFilter? filter = null);
 
@@ -398,6 +398,7 @@ public interface IController : IDisposable
     /// </summary>
     /// <param name="sourcePaths">The source folders of the sync job</param>
     /// <param name="paths">The files and folders to restore; a folder ends with a separator, optionally followed by <c>*</c></param>
+    /// <param name="filter">The filter that is applied to the selected files and folders, if any</param>
     /// <returns>The restore results</returns>
-    Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths);
+    Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths, IFilter? filter);
 }

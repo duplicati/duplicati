@@ -93,6 +93,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string RestoreDownloadExtension = "v1:backup:restore-download";
 
     /// <summary>
+    /// The API extension that signals a restore can leave out files and folders below the restored paths:
+    /// the restore "filters" field
+    /// </summary>
+    public const string RestoreFiltersExtension = "v1:backup:restore-filters";
+
+    /// <summary>
     /// The API extension that signals the temporary backups, such as those made for a direct restore,
     /// can be listed with "GET /backups/temporary"
     /// </summary>
@@ -195,6 +201,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:delete-versions",
         "v2:backup:set-version-label",
         "v1:backup:restore-options",
+        RestoreFiltersExtension,
         "v2:systemstatus",
         "v2:backup:restore-test",
         BackupEnableDisableExtension,

@@ -676,8 +676,8 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         => await InvokeAsync<IListFolderResults>(nameof(IController.ListSyncFolderAsync), sourcePaths, folders, offset, limit).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths)
-        => await InvokeAsync<IRestoreResults>(nameof(IController.SyncRestoreAsync), sourcePaths, paths).ConfigureAwait(false);
+    public async Task<IRestoreResults> SyncRestoreAsync(string[] sourcePaths, string[]? paths, IFilter? filter)
+        => await InvokeAsync<IRestoreResults>(nameof(IController.SyncRestoreAsync), sourcePaths, paths, filter).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<ITestResults> TestAsync(long samples = 1)

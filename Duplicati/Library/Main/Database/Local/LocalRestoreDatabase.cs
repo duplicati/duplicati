@@ -693,8 +693,8 @@ namespace Duplicati.Library.Main.Database.Local
                                     continue;
 
                                 var matches = FilterExpression.Matches(filter, path);
-                                if (!matches && enableAds && SystemIO.IO_OS.IsAlternateDataStream(path))
-                                    matches = FilterExpression.Matches(filter, SystemIO.IO_OS.GetAlternateDataStreamParent(path));
+                                if (enableAds && SystemIO.IO_OS.IsAlternateDataStream(path))
+                                    matches = IsAlternateDataStreamSelected(filter, path, SystemIO.IO_OS.GetAlternateDataStreamParent(path));
 
                                 if (matches)
                                 {
@@ -829,6 +829,22 @@ namespace Duplicati.Library.Main.Database.Local
 
             return new Tuple<long, long>(filecount, filesize);
         }
+
+        /// <summary>
+        /// Checks if an alternate data stream is restored. A stream follows the file or folder it
+        /// belongs to: it is selected with it, and left out with it. Restoring the stream of an
+        /// excluded file would bring the file back, as the two are restored together.
+        /// </summary>
+        /// <param name="filter">The filter of the files to restore</param>
+        /// <param name="path">The path of the stream</param>
+        /// <param name="parent">The path of the file or folder, without a trailing separator</param>
+        /// <returns><c>true</c> if the stream is restored</returns>
+        internal static bool IsAlternateDataStreamSelected(IFilter filter, string path, string parent)
+            => !FilterExpression.IsExcludedByRule(filter, path)
+                && !FilterExpression.IsExcludedByRule(filter, parent)
+                // The path does not tell if the stream is on a file or a folder
+                && !FilterExpression.IsExcludedByRule(filter, Util.AppendDirSeparator(parent, Util.GuessDirSeparator(parent)))
+                && (FilterExpression.Matches(filter, path) || FilterExpression.Matches(filter, parent));
 
         /// <summary>
         /// Ensures that the parent file or folder entry of any selected alternate data stream

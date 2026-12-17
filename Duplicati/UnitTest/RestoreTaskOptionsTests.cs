@@ -46,7 +46,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void UnspecifiedRestoreOptionsAreNotWritten()
         {
-            var task = Runner.CreateRestoreTask(MakeBackup(), [], DateTime.UtcNow, null,
+            var task = Runner.CreateRestoreTask(MakeBackup(), [], null, DateTime.UtcNow, null,
                 overwrite: null, restore_permissions: null, skip_metadata: null, passphrase: null, options: null);
 
             Assert.IsNotNull(task.ExtraOptions);
@@ -63,7 +63,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void ExplicitRestoreOptionsOverride()
         {
-            var task = Runner.CreateRestoreTask(MakeBackup(), [], DateTime.UtcNow, null,
+            var task = Runner.CreateRestoreTask(MakeBackup(), [], null, DateTime.UtcNow, null,
                 overwrite: true, restore_permissions: false, skip_metadata: true, passphrase: "secret", options: null);
 
             Assert.AreEqual(bool.TrueString, task.ExtraOptions!["overwrite"]);
@@ -76,7 +76,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void AdditionalRestoreOptionsAreApplied()
         {
-            var task = Runner.CreateRestoreTask(MakeBackup(), [], DateTime.UtcNow, null,
+            var task = Runner.CreateRestoreTask(MakeBackup(), [], null, DateTime.UtcNow, null,
                 overwrite: true, restore_permissions: null, skip_metadata: null, passphrase: null,
                 options: new System.Collections.Generic.Dictionary<string, string?>
                 {

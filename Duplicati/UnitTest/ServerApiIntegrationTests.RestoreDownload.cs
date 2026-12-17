@@ -118,7 +118,7 @@ public partial class ServerApiIntegrationTests
 
             // A restore path and a download do not go together
             var both = await httpClient.PostAsJsonAsync($"/api/v1/backup/{backupId}/restore",
-                new RestoreInputDto(null, RestoreDownloadPassphrase, "now", Path.Combine(BASEFOLDER, "elsewhere"), true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
+                new RestoreInputDto(null, null, RestoreDownloadPassphrase, "now", Path.Combine(BASEFOLDER, "elsewhere"), true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
             Assert.That(both.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
         }).ConfigureAwait(false);
     }
@@ -189,7 +189,7 @@ public partial class ServerApiIntegrationTests
 
             var backupId = await CreateBackupAsync(httpClient, RestoreDownloadPassphrase).ConfigureAwait(false);
             var response = await httpClient.PostAsJsonAsync($"/api/v1/backup/{backupId}/restore",
-                new RestoreInputDto(null, RestoreDownloadPassphrase, "now", null, true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
+                new RestoreInputDto(null, null, RestoreDownloadPassphrase, "now", null, true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
         }, null, "127.0.0.1", [$"--{WebServerLoader.OPTION_WEBSERVICE_DISABLE_RESTORE_DOWNLOAD}=true"]).ConfigureAwait(false);
     }
@@ -200,7 +200,7 @@ public partial class ServerApiIntegrationTests
     private static async Task<(HttpResponseMessage Response, long TempId)> RestoreForDownloadAsync(HttpClient httpClient, string backupId)
     {
         var restore = await httpClient.PostAsJsonAsync($"/api/v1/backup/{backupId}/restore",
-            new RestoreInputDto(null, RestoreDownloadPassphrase, "now", null, true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
+            new RestoreInputDto(null, null, RestoreDownloadPassphrase, "now", null, true, false, false, null, null, null, true), JsonOptions).ConfigureAwait(false);
         restore.EnsureSuccessStatusCode();
         var task = await restore.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false)
             ?? throw new InvalidOperationException("Restore start response was empty");
