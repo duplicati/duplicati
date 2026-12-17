@@ -97,6 +97,11 @@ namespace Duplicati.Library.Main.Operation.Backup
                                 return (await MetadataPreProcess.AddMetadataToOutputAsync(e.Entry.Path, e.MetaHashAndSize, database, self.StreamBlockChannel, taskreader.ProgressToken).ConfigureAwait(false)).Item2;
                             });
 
+                        // The metadata is not waited for if the data fails, as it does when the backup is
+                        // aborted, so an error in it is observed here and is not reported as unobserved later
+                        _ = metatask.ContinueWith(static t => _ = t.Exception, CancellationToken.None,
+                            TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+
                         using (var fs = await OpenReadAsync(e.Entry, taskreader.ProgressToken).ConfigureAwait(false))
                             filestreamdata = await StreamBlock.ProcessStreamAsync(self.StreamBlockChannel, e.Entry.Path, fs, false, hint).ConfigureAwait(false);
 
