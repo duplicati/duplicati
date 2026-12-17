@@ -1308,9 +1308,12 @@ namespace Duplicati.Server
                             }
                         case DuplicatiOperation.Restore:
                             {
+                                var selection = CreateSelectionFilter(data.FilterStrings);
                                 var r = backup.OperationType == OperationType.Sync
                                     ? await controller.SyncRestoreAsync(GetExpandedSources(backup), data.FilterStrings).ConfigureAwait(false)
-                                    : await controller.RestoreAsync(data.FilterStrings).ConfigureAwait(false);
+                                    : selection == null
+                                        ? await controller.RestoreAsync(data.FilterStrings).ConfigureAwait(false)
+                                        : await controller.RestoreAsync(null, selection).ConfigureAwait(false);
                                 UpdateMetadataBase(databaseConnection, eventPollNotify, notificationUpdateService, backup, r);
                                 if (downloadFolder != null)
                                     RegisterRestoreDownload(databaseConnection, backup, downloadFolder);
@@ -2448,6 +2451,33 @@ namespace Duplicati.Server
             }
 
             return options;
+        }
+
+        /// <summary>
+        /// Creates the filter for a selection of files and folders where some entries are left out
+        /// again. The file picker marks an entry that is unchecked below a checked folder with a
+        /// leading minus, which no path in a backup starts with.
+        /// </summary>
+        /// <param name="selection">The selected entries, as sent by the client</param>
+        /// <returns>The filter, or <c>null</c> if the selection leaves nothing out and can be used as it is</returns>
+        internal static Library.Utility.IFilter? CreateSelectionFilter(string[]? selection)
+        {
+            var entries = (selection ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            var excludes = entries.Where(x => x.Length > 1 && x.StartsWith('-')).ToArray();
+            if (excludes.Length == 0)
+                return null;
+
+            // The first match decides, so what is left out goes before the folder that holds it
+            var filter = new FilterExpression(excludes.Select(x => x[1..]), false);
+            var includes = entries.Where(x => !x.StartsWith('-')).ToArray();
+            if (includes.Length == 0)
+                return filter;
+
+            // A path that matches nothing is included when a filter has excludes, so the paths
+            // that were never selected are left out explicitly
+            return JoinedFilterExpression.Join(
+                filter,
+                JoinedFilterExpression.Join(new FilterExpression(includes), new FilterExpression("*", false)));
         }
 
         private static Library.Utility.IFilter? ApplyFilter(IBackup backup, Library.Utility.IFilter? filter)

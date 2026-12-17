@@ -23,7 +23,7 @@ namespace Duplicati.WebserverCore.Dto;
 /// <summary>
 /// DTO for the restore endpoint
 /// </summary>
-/// <param name="paths">The paths to restore</param>
+/// <param name="paths">The paths to restore; a path with a leading minus is left out of the folder that holds it</param>
 /// <param name="passphrase">The passphrase to use for decryption</param>
 /// <param name="time">The time to restore to</param>
 /// <param name="restore_path">The path to restore to</param>

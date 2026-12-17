@@ -2812,6 +2812,39 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         await SyncAsync(opts);
     }
 
+    /// <summary>
+    /// The restore page sends an entry that is unchecked below a checked folder with a leading minus (issue #8371)
+    /// </summary>
+    [Test]
+    public async Task TestSyncRestoreLeavesOutUncheckedPathsAsync()
+    {
+        string FolderOf(params string[] names) => Library.Common.IO.Util.AppendDirSeparator(Path.Combine([dataFolder, .. names]));
+        foreach (var file in new[] { "index.txt", "skipped.txt", Path.Combine("uploads", "2025", "photo.txt"), Path.Combine("uploads-old", "kept.txt") })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(dataFolder, file)));
+            File.WriteAllText(Path.Combine(dataFolder, file), file);
+        }
+
+        var opts = SnapshotOptions(0, nameof(SyncRemoteState.UseRemoteState));
+        opts.Remove(Options.SYNC_SNAPSHOT_FOLDERS_OPTION);
+        await SyncAsync(opts);
+
+        var leftOut = new[] { "-" + FolderOf("uploads") + "*", "-" + Path.Combine(dataFolder, "skipped.txt") };
+        // With only unchecked entries, the sources are restored without them
+        foreach (var paths in new[] { leftOut.Prepend(FolderOf() + "*").ToArray(), leftOut })
+        {
+            var restoreFolder = Path.Combine(BASEFOLDER, "leftOutrestore");
+            if (Directory.Exists(restoreFolder))
+                Directory.Delete(restoreFolder, true);
+            using (var c = new Controller(backendUrl, new Dictionary<string, string>(opts) { ["restore-path"] = restoreFolder }, null))
+                await c.SyncRestoreAsync(new[] { dataFolder }, paths);
+
+            Assert.That(
+                Directory.GetFileSystemEntries(restoreFolder, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(restoreFolder, x)),
+                Is.EquivalentTo(new[] { "index.txt", "uploads-old", Path.Combine("uploads-old", "kept.txt") }));
+        }
+    }
+
     [Test]
     public async Task TestSyncRestoreOfMirrorIsOneVersionAsync()
     {

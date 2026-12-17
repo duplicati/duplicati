@@ -140,7 +140,7 @@ internal static class SyncRestoreHandler
     /// Restores files and folders from one version to their original location, or below
     /// <see cref="Options.Restorepath"/>. A path ending in a directory separator, or in a
     /// separator and <c>*</c>, selects the folder and everything below it; no path selects
-    /// every source.
+    /// every source. A path with a leading minus leaves that file or folder out again.
     /// </summary>
     /// <param name="options">The options of the sync job</param>
     /// <param name="result">The result to fill in</param>
@@ -162,9 +162,20 @@ internal static class SyncRestoreHandler
 
         // 1. Collect the selected files, expanding folders
         result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_CreateFileList);
-        var selection = paths == null || paths.Length == 0 || paths.All(string.IsNullOrWhiteSpace)
-            ? roots.Select(x => x.LocalPath).ToArray()
-            : paths.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        var entries = (paths ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+        var excluded = entries
+            .Where(x => x.Length > 1 && x.StartsWith('-'))
+            .Select(x => IsFolderWildcard(x) ? x[1..^FolderWildcard.Length] : x[1..])
+            .ToArray();
+        var selection = entries.Where(x => !x.StartsWith('-')).ToArray();
+        if (selection.Length == 0)
+            selection = roots.Select(x => x.LocalPath).ToArray();
+
+        // A folder ends with a separator, so it also covers what is below it
+        bool IsExcluded(string path)
+            => excluded.Any(x => x.EndsWith('/') || x.EndsWith('\\')
+                ? path.StartsWith(x, Library.Utility.Utility.ClientFilenameStringComparison)
+                : path.Equals(x, Library.Utility.Utility.ClientFilenameStringComparison));
 
         var items = new Dictionary<string, RestoreItem>(Library.Utility.Utility.ClientFilenameStringComparer);
         var folders = new HashSet<string>(Library.Utility.Utility.ClientFilenameStringComparer);
@@ -174,7 +185,7 @@ internal static class SyncRestoreHandler
 
             var path = selected;
             var isFolder = false;
-            if (path.EndsWith(Util.DirectorySeparatorString + FolderWildcard, StringComparison.Ordinal) || path.EndsWith("/" + FolderWildcard, StringComparison.Ordinal))
+            if (IsFolderWildcard(path))
             {
                 path = path[..^FolderWildcard.Length];
                 isFolder = true;
@@ -188,9 +199,9 @@ internal static class SyncRestoreHandler
             {
                 var remoteFolder = ToRemotePath(version, roots, path)
                     ?? throw new UserInformationException($"The folder {path} is not part of the sync job", "FolderNotInSyncJob");
-                await CollectFolderAsync(backendManager, remoteFolder, Util.AppendDirSeparator(path), items, folders, ct).ConfigureAwait(false);
+                await CollectFolderAsync(backendManager, remoteFolder, Util.AppendDirSeparator(path), IsExcluded, items, folders, ct).ConfigureAwait(false);
             }
-            else
+            else if (!IsExcluded(path))
             {
                 await CollectFileAsync(backendManager, version, roots, path, items, ct).ConfigureAwait(false);
             }
@@ -434,7 +445,7 @@ internal static class SyncRestoreHandler
     /// <summary>
     /// Adds every file and folder below a folder to the restore selection.
     /// </summary>
-    private static async Task CollectFolderAsync(IBackendManager backendManager, string remoteFolder, string localFolder, Dictionary<string, RestoreItem> items, HashSet<string> folders, CancellationToken ct)
+    private static async Task CollectFolderAsync(IBackendManager backendManager, string remoteFolder, string localFolder, Func<string, bool> isExcluded, Dictionary<string, RestoreItem> items, HashSet<string> folders, CancellationToken ct)
     {
         var pending = new Stack<(string Remote, string Local)>();
         pending.Push((remoteFolder, localFolder));
@@ -442,6 +453,9 @@ internal static class SyncRestoreHandler
         {
             ct.ThrowIfCancellationRequested();
             var (remote, local) = pending.Pop();
+            if (isExcluded(local))
+                continue;
+
             folders.Add(local);
             foreach (var entry in await ListRemoteFolderAsync(backendManager, remote, ct).ConfigureAwait(false))
             {
@@ -449,7 +463,7 @@ internal static class SyncRestoreHandler
                 var remotePath = string.IsNullOrEmpty(remote) ? name : remote + "/" + name;
                 if (entry.IsFolder)
                     pending.Push((remotePath, Util.AppendDirSeparator(local + name)));
-                else
+                else if (!isExcluded(local + name))
                     items[local + name] = new RestoreItem(remotePath, local + name, Math.Max(entry.Size, 0), entry.LastModification.ToUniversalTime());
             }
         }
@@ -476,6 +490,12 @@ internal static class SyncRestoreHandler
 
         items[localPath] = new RestoreItem(remotePath, localPath, Math.Max(entry.Size, 0), entry.LastModification.ToUniversalTime());
     }
+
+    /// <summary>
+    /// Checks if the path is a folder with the suffix that selects everything below it.
+    /// </summary>
+    private static bool IsFolderWildcard(string path)
+        => path.EndsWith(Util.DirectorySeparatorString + FolderWildcard, StringComparison.Ordinal) || path.EndsWith("/" + FolderWildcard, StringComparison.Ordinal);
 
     /// <summary>
     /// Gets the deepest folder that holds every path, with a trailing separator.
