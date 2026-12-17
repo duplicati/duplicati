@@ -102,7 +102,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
-                var res = await c.PurgeFilesAsync(new Library.Utility.FilterExpression("*" + Path.DirectorySeparatorChar + allversion_candidate));
+                var res = await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression("*" + Path.DirectorySeparatorChar + allversion_candidate));
                 Assert.AreEqual(0, res.Errors.Count());
                 Assert.AreEqual(0, res.Warnings.Count());
                 Assert.AreEqual(3, res.RewrittenFileLists, "Incorrect number of rewritten filesets after all-versions purge");
@@ -113,7 +113,7 @@ namespace Duplicati.UnitTest
             {
                 using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { version = i }), null))
                 {
-                    var res = await c.PurgeFilesAsync(new Library.Utility.FilterExpression(Path.Combine(this.DATAFOLDER, single_version_candidate)));
+                    var res = await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(Path.Combine(this.DATAFOLDER, single_version_candidate)));
                     Assert.AreEqual(0, res.Errors.Count());
                     Assert.AreEqual(0, res.Warnings.Count());
                     Assert.AreEqual(1, res.RewrittenFileLists, "Incorrect number of rewritten filesets after single-versions purge");
@@ -123,7 +123,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
-                var res = await c.PurgeFilesAsync(new Library.Utility.FilterExpression(round2.Skip(round1.Length).Take(2).Select(x => "*" + Path.DirectorySeparatorChar + x)));
+                var res = await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(round2.Skip(round1.Length).Take(2).Select(x => "*" + Path.DirectorySeparatorChar + x)));
                 Assert.AreEqual(0, res.Errors.Count());
                 Assert.AreEqual(0, res.Warnings.Count());
                 Assert.AreEqual(2, res.RewrittenFileLists, "Incorrect number of rewritten filesets after 2-versions purge");
@@ -132,7 +132,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
             {
-                var res = await c.PurgeFilesAsync(new Library.Utility.FilterExpression(round3.Skip(round2.Length).Take(2).Select(x => "*" + Path.DirectorySeparatorChar + x)));
+                var res = await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(round3.Skip(round2.Length).Take(2).Select(x => "*" + Path.DirectorySeparatorChar + x)));
                 Assert.AreEqual(0, res.Errors.Count());
                 Assert.AreEqual(0, res.Warnings.Count());
                 Assert.AreEqual(1, res.RewrittenFileLists, "Incorrect number of rewritten filesets after 1-versions purge");
@@ -239,7 +239,7 @@ namespace Duplicati.UnitTest
             // Only versions 0 and 1 exist
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { version = 5 }), null))
             {
-                var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(filter), "A version that does not exist should not purge anything");
+                var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(null, filter), "A version that does not exist should not purge anything");
                 Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex.HelpID);
             }
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(0), "Version 0 should be untouched after a purge of a version that does not exist");
@@ -248,7 +248,7 @@ namespace Duplicati.UnitTest
             // No fileset is at or before a day before the first backup
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { time = Library.Utility.Utility.SerializeDateTime(oldest.AddDays(-1).ToUniversalTime()) }), null))
             {
-                var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(filter), "A time before every backup should not purge anything");
+                var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(null, filter), "A time before every backup should not purge anything");
                 Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex.HelpID);
             }
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(0), "Version 0 should be untouched after a purge at a time before every backup");
@@ -256,7 +256,7 @@ namespace Duplicati.UnitTest
 
             // A version that exists is purged, and only that one
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { version = 1 }), null))
-                TestUtils.AssertResults(await c.PurgeFilesAsync(filter));
+                TestUtils.AssertResults(await c.PurgeFilesAsync(null, filter));
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(0), "Version 0 should keep the file when only version 1 is purged");
             CollectionAssert.AreEqual(new[] { "b.txt" }, await NamesInVersionAsync(1), "Version 1 should have lost the purged file");
         }

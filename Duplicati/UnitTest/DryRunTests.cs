@@ -232,7 +232,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Controller(target, purgeopts, null))
             {
-                var res = await c.PurgeFilesAsync(new Library.Utility.FilterExpression("*" + Path.DirectorySeparatorChar + "f2"));
+                var res = await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression("*" + Path.DirectorySeparatorChar + "f2"));
                 TestUtils.AssertResults(res);
                 Assert.AreEqual(1, res.RewrittenFileLists, "The dry-run should report the fileset it would rewrite");
                 Assert.IsNotNull(res.CompactResults, "The dry-run should report the compaction it would do");

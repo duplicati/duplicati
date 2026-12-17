@@ -215,9 +215,10 @@ public interface IController : IDisposable
     /// <summary>
     /// Purges files from the backup
     /// </summary>
-    /// <param name="filter">The filter to apply</param>
+    /// <param name="paths">The paths to purge, or <c>null</c> to purge what the filter selects</param>
+    /// <param name="filter">The filter to apply inside the paths; an entry it leaves out is not purged</param>
     /// <returns>The purge files results</returns>
-    Task<IPurgeFilesResults> PurgeFilesAsync(IFilter? filter);
+    Task<IPurgeFilesResults> PurgeFilesAsync(string[]? paths, IFilter? filter);
 
     /// <summary>
     /// Reads lock information

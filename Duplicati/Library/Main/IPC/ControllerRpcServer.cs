@@ -249,8 +249,8 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.UpdateDatabaseWithVersionsAsync(filter);
 
     /// <inheritdoc />
-    public Task<IPurgeFilesResults> PurgeFilesAsync(IFilter? filter)
-        => Controller.PurgeFilesAsync(filter);
+    public Task<IPurgeFilesResults> PurgeFilesAsync(string[]? paths, IFilter? filter)
+        => Controller.PurgeFilesAsync(paths, filter);
 
     /// <inheritdoc />
     public Task<IListBrokenFilesResults> ListBrokenFilesAsync(IFilter? filter, Func<long, DateTime, long, string, long, bool>? callbackhandler = null)

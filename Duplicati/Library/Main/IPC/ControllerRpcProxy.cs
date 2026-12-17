@@ -732,8 +732,8 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         => await InvokeAsync<IRecreateDatabaseResults>(nameof(IController.UpdateDatabaseWithVersionsAsync), filter).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IPurgeFilesResults> PurgeFilesAsync(IFilter? filter)
-        => await InvokeAsync<IPurgeFilesResults>(nameof(IController.PurgeFilesAsync), filter).ConfigureAwait(false);
+    public async Task<IPurgeFilesResults> PurgeFilesAsync(string[]? paths, IFilter? filter)
+        => await InvokeAsync<IPurgeFilesResults>(nameof(IController.PurgeFilesAsync), paths, filter).ConfigureAwait(false);
 
     /// <inheritdoc />
     public async Task<IListBrokenFilesResults> ListBrokenFilesAsync(IFilter? filter, Func<long, DateTime, long, string, long, bool>? callbackhandler = null)

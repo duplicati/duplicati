@@ -62,9 +62,22 @@ namespace Duplicati.Library.Main.Operation
                 async (name, ct) => (reserved != null && reserved.Contains(name)) || await db.GetRemoteVolumeIDAsync(name, ct).ConfigureAwait(false) >= 0,
                 options, original, previous, next, token);
 
-        public async Task RunAsync(IBackendManager backendManager, IFilter filter)
+        /// <summary>
+        /// Purges files from the backup
+        /// </summary>
+        /// <param name="backendManager">The backend manager to use</param>
+        /// <param name="paths">The paths to purge, or <c>null</c> to purge what the filter selects</param>
+        /// <param name="filter">The filter to apply inside the paths; an entry it leaves out is not purged</param>
+        /// <returns>A task that completes when the files are purged</returns>
+        public async Task RunAsync(IBackendManager backendManager, string[] paths, IFilter filter)
         {
-            if (filter == null || filter.Empty)
+            // Blank paths select nothing, and must not widen the purge to everything the filter does not exclude
+            if (paths != null && paths.Length > 0 && new FilterExpression(paths).Empty)
+                throw new UserInformationException("Cannot purge with only blank paths.", "EmptyFilterPurgeNotAllowed");
+
+            // The filter is applied inside the selected paths, the same way a restore does it
+            filter = PathSelectionFilter.Create(paths, filter);
+            if (filter.Empty)
                 throw new UserInformationException("Cannot purge with an empty filter, as that would cause all files to be removed.\nTo remove an entire backup set, use the \"delete\" command.", "EmptyFilterPurgeNotAllowed");
 
             if (!System.IO.File.Exists(m_options.Dbpath))

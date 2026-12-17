@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using Duplicati.Library.Utility;
 using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization;
@@ -69,7 +68,7 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
                 throw new BadRequestException("A restore to the browser does not take a restore path");
         }
 
-        var filter = ParseRestoreFilters(input.filters);
+        var filter = SelectionFilterParser.Parse(input.filters);
 
         var restorepath = input.restore_path;
         if (restorepath != null && restorepath.StartsWith("@"))
@@ -94,46 +93,5 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
                 download)),
             false,
             DuplicatiOperation.Restore);
-    }
-
-    /// <summary>
-    /// Parses the filters of a restore
-    /// </summary>
-    /// <param name="filters">The filters, each prefixed with plus or minus</param>
-    /// <returns>The filter, or <c>null</c> if there are none</returns>
-    internal static Library.Utility.IFilter? ParseRestoreFilters(string[]? filters)
-    {
-        if (filters == null || filters.Length == 0)
-            return null;
-
-        // An entry that is ignored would restore files that were meant to be left out
-        var invalid = filters.FirstOrDefault(x => x == null || x.Length < 2 || (x[0] != '+' && x[0] != '-'));
-        if (invalid != null || filters.Contains(null))
-            throw new BadRequestException($"A restore filter must be an expression that starts with + or -: \"{invalid}\"");
-
-        try
-        {
-            return FilterExpression.Deserialize(filters.Select(ExpandExcludedFolder).ToArray());
-        }
-        catch (ArgumentException ex)
-        {
-            throw new BadRequestException($"A restore filter is not valid: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// Makes an excluded folder cover its contents. A backup does not enter an excluded folder, but
-    /// a restore evaluates every entry on its own, so the folder alone would leave out nothing else.
-    /// </summary>
-    /// <param name="filter">The filter, prefixed with plus or minus</param>
-    /// <returns>The filter to use</returns>
-    private static string ExpandExcludedFolder(string filter)
-    {
-        if (filter[0] != '-' || !(filter.EndsWith('/') || filter.EndsWith('\\')))
-            return filter;
-
-        return filter[1] == '@'
-            ? $"-[{Library.Utility.Utility.ConvertLiteralToRegExp(filter[2..])}.*]"
-            : filter + "*";
     }
 }

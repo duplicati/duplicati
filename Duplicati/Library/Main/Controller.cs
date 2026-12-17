@@ -655,11 +655,11 @@ namespace Duplicati.Library.Main
         }
 
         /// <inheritdoc />
-        public async Task<IPurgeFilesResults> PurgeFilesAsync(IFilter inputFilter)
+        public async Task<IPurgeFilesResults> PurgeFilesAsync(string[] paths, IFilter inputFilter)
         {
-            return await RunActionAsync(new PurgeFilesResults(), null, inputFilter, false, static config =>
+            return await RunActionAsync(new PurgeFilesResults(), paths, inputFilter, false, static config =>
                 new Operation.PurgeFilesHandler(config.Options, config.Result)
-                    .RunAsync(config.BackendManager, config.Filter)
+                    .RunAsync(config.BackendManager, config.Paths, config.Filter)
             ).ConfigureAwait(false);
         }
 

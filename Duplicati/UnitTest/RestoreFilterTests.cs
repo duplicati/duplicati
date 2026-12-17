@@ -29,8 +29,8 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Main;
 using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Utility;
+using Duplicati.WebserverCore.Endpoints.Shared;
 using Duplicati.WebserverCore.Exceptions;
-using Duplicati.WebserverCore.Services;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Assert;
 
@@ -46,12 +46,12 @@ public class RestoreFilterTests : BasicSetupHelper
 
     private static string[] Select(string[]? paths, params string[] filters)
     {
-        var filter = PathSelectionFilter.Create(paths, BackupTaskService.ParseRestoreFilters(filters));
+        var filter = PathSelectionFilter.Create(paths, SelectionFilterParser.Parse(filters));
         return Entries.Where(x => FilterExpression.Matches(filter, x)).ToArray();
     }
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public void FiltersAreAppliedInsideThePaths()
     {
         var withoutB = new[] { "/a/", "/a/1.txt", "/a/bb/4.txt" };
@@ -64,12 +64,12 @@ public class RestoreFilterTests : BasicSetupHelper
     }
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public void FiltersNeverAddPaths()
         => Assert.That(Select(["/a/1.txt"], "+/d/*", "-/a/b/*"), Is.EqualTo(new[] { "/a/1.txt" }));
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public void WithoutPathsTheFiltersApplyToEverything()
     {
         Assert.That(Select(null, "-/a/*"), Is.EqualTo(new[] { "/d/5.txt" }));
@@ -78,20 +78,20 @@ public class RestoreFilterTests : BasicSetupHelper
     }
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public void InvalidFiltersAreRefused()
     {
         foreach (var filter in new[] { "/a/b/*", "-", "+", "", "-[(]", null })
-            Assert.Throws<BadRequestException>(() => BackupTaskService.ParseRestoreFilters(["-/x", filter!]), filter ?? "null");
+            Assert.Throws<BadRequestException>(() => SelectionFilterParser.Parse(["-/x", filter!]), filter ?? "null");
     }
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public void AStreamFollowsTheFileItBelongsTo()
     {
         static bool Selected(string path, string[]? paths, params string[] filters)
             => LocalRestoreDatabase.IsAlternateDataStreamSelected(
-                PathSelectionFilter.Create(paths, BackupTaskService.ParseRestoreFilters(filters)), path, path[..path.LastIndexOf(':')]);
+                PathSelectionFilter.Create(paths, SelectionFilterParser.Parse(filters)), path, path[..path.LastIndexOf(':')]);
 
         const string stream = @"C:\a\x.txt:Zone.Identifier";
         Assert.That(Selected(stream, [@"C:\a\*"]), Is.True);
@@ -106,7 +106,7 @@ public class RestoreFilterTests : BasicSetupHelper
     }
 
     [Test]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public async Task ARestoreLeavesOutExcludedFiles([Values] bool legacy, [Values] bool withoutDatabase)
     {
         foreach (var name in new[] { "site/index.txt", "site/uploads/photo.txt", "site/uploads-old/kept.txt", "other/other.txt" })

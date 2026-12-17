@@ -111,9 +111,9 @@ namespace Duplicati.Server
             internal bool RestoreForDownload { get; set; }
 
             /// <summary>
-            /// The filter that is applied to the paths of a restore, if any
+            /// The filter that is applied inside the paths of a restore or a purge, if any
             /// </summary>
-            internal Library.Utility.IFilter? RestoreFilter { get; set; }
+            internal Library.Utility.IFilter? SelectionFilter { get; set; }
 
             public DateTime? TaskStarted { get; set; }
             public DateTime? TaskFinished { get; set; }
@@ -564,24 +564,27 @@ namespace Duplicati.Server
         }
 
         /// <summary>
-        /// Creates a task that purges files matching the filters from the backup.
+        /// Creates a task that purges files from the backup.
         /// </summary>
         /// <param name="backup">The backup to purge files from</param>
-        /// <param name="filterStrings">The filter strings selecting the files to purge</param>
+        /// <param name="paths">The paths or filter expressions selecting the files to purge</param>
+        /// <param name="filter">The filter to apply inside the paths, if any; an entry it leaves out is not purged</param>
         /// <param name="versions">The versions to purge from, or null to purge from all versions</param>
         /// <param name="extraOptions">Optional extra options</param>
         /// <returns>The runner task</returns>
-        public static IRunnerData CreatePurgeFilesTask(IBackup backup, string[]? filterStrings, long[]? versions, IDictionary<string, string?>? extraOptions = null)
+        public static IRunnerData CreatePurgeFilesTask(IBackup backup, string[]? paths, Library.Utility.IFilter? filter, long[]? versions, IDictionary<string, string?>? extraOptions = null)
         {
             var dict = extraOptions ?? new Dictionary<string, string?>();
             if (versions != null && versions.Length > 0)
                 dict["version"] = string.Join(",", versions.Select(v => v.ToString(CultureInfo.InvariantCulture)));
 
-            return CreateTask(
+            var task = CreateTask(
                 DuplicatiOperation.PurgeFiles,
                 backup,
                 dict,
-                filterStrings);
+                paths);
+            ((RunnerData)task).SelectionFilter = filter;
+            return task;
         }
 
 
@@ -627,7 +630,7 @@ namespace Duplicati.Server
                 dict,
                 paths);
             ((RunnerData)task).RestoreForDownload = download;
-            ((RunnerData)task).RestoreFilter = filter;
+            ((RunnerData)task).SelectionFilter = filter;
             return task;
         }
 
@@ -1337,7 +1340,7 @@ namespace Duplicati.Server
                             }
                         case DuplicatiOperation.Restore:
                             {
-                                var filter = (data as RunnerData)?.RestoreFilter;
+                                var filter = (data as RunnerData)?.SelectionFilter;
                                 var r = backup.OperationType == OperationType.Sync
                                     ? await controller.SyncRestoreAsync(GetExpandedSources(backup), data.FilterStrings, filter).ConfigureAwait(false)
                                     : await controller.RestoreAsync(data.FilterStrings, filter).ConfigureAwait(false);
@@ -1499,8 +1502,7 @@ namespace Duplicati.Server
 
                         case DuplicatiOperation.PurgeFiles:
                             {
-                                var filter = data.FilterStrings == null ? null : new FilterExpression(data.FilterStrings);
-                                var r = await controller.PurgeFilesAsync(filter).ConfigureAwait(false);
+                                var r = await controller.PurgeFilesAsync(data.FilterStrings, (data as RunnerData)?.SelectionFilter).ConfigureAwait(false);
                                 UpdateMetadataBase(databaseConnection, eventPollNotify, notificationUpdateService, backup, r);
                                 return r;
                             }

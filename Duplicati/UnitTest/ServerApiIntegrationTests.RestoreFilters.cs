@@ -42,7 +42,7 @@ public partial class ServerApiIntegrationTests
     /// </summary>
     [Test]
     [Category("Integration")]
-    [Category("RestoreFilter")]
+    [Category("SelectionFilter")]
     public async Task ARestoreAppliesTheFilters_Async()
     {
         foreach (var name in new[] { "site/index.txt", "site/skipped.txt", "site/uploads/photo.txt", "site/uploads/logo.txt", "other/other.txt" })
@@ -54,7 +54,7 @@ public partial class ServerApiIntegrationTests
 
         await WithAuthenticatedServerAsync(async httpClient =>
         {
-            Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(SystemInfoProvider.RestoreFiltersExtension));
+            Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(SystemInfoProvider.SelectionFiltersExtension));
 
             const string passphrase = "integration-passphrase";
             var backupId = await CreateBackupAsync(httpClient, passphrase).ConfigureAwait(false);
@@ -78,6 +78,74 @@ public partial class ServerApiIntegrationTests
             Assert.That(
                 Directory.GetFiles(RESTOREFOLDER, "*", SearchOption.AllDirectories).Select(File.ReadAllText),
                 Is.EquivalentTo(new[] { "site/index.txt", "site/uploads/logo.txt" }));
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The purge endpoint applies the filters inside the paths, and still takes the paths in the filters when
+    /// there are no paths, as the requests from before the paths were added do
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    [Category("SelectionFilter")]
+    public async Task APurgeAppliesTheFilters_Async()
+    {
+        foreach (var name in new[] { "site/index.txt", "site/uploads/photo.txt", "other/other.txt", "other/kept.txt" })
+        {
+            var path = Path.Combine(DATAFOLDER, name.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, name).ConfigureAwait(false);
+        }
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            const string passphrase = "integration-passphrase";
+            var backupId = await CreateBackupAsync(httpClient, passphrase).ConfigureAwait(false);
+            await RunTaskAndWaitAsync(httpClient, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+
+            var site = Util.AppendDirSeparator(Path.Combine(DATAFOLDER, "site"));
+            var uploads = Util.AppendDirSeparator(site + "uploads");
+            Task<System.Net.Http.HttpResponseMessage> PurgeAsync(object body)
+                => httpClient.PostAsJsonAsync("/api/v2/backup/purge-files", body, JsonOptions);
+
+            foreach (var (body, message) in new (object, string)[]
+            {
+                (new { BackupId = backupId }, "Nothing to purge"),
+                (new { BackupId = backupId, Paths = Array.Empty<string>(), Filters = new[] { "-" + uploads } }, "No paths"),
+                (new { BackupId = backupId, Paths = new[] { "" }, Filters = new[] { "-" + uploads } }, "A blank path"),
+                (new { BackupId = backupId, Paths = new[] { site + "*" }, Filters = new[] { uploads } }, "A filter without a sign")
+            })
+            {
+                var refused = await PurgeAsync(body).ConfigureAwait(false);
+                // The v2 endpoints report the failure in the body
+                using var result = System.Text.Json.JsonDocument.Parse(await refused.Content.ReadAsStringAsync().ConfigureAwait(false));
+                Assert.That(result.RootElement.GetProperty("Success").GetBoolean(), Is.False, message);
+                Assert.That(result.RootElement.GetProperty("StatusCode").GetString(), Is.EqualTo("HTTP-400"), message);
+            }
+
+            foreach (var body in new object[]
+            {
+                new { BackupId = backupId, Paths = new[] { site + "*" }, Filters = new[] { "-" + uploads } },
+                new { BackupId = backupId, Filters = new[] { Path.Combine(DATAFOLDER, "other", "other.txt") } }
+            })
+            {
+                var response = await PurgeAsync(body).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                var task = await response.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false);
+                await WaitForTaskCompletionAsync(httpClient, task!.ID).ConfigureAwait(false);
+                await AssertTaskCompletedAsync(httpClient, task.ID).ConfigureAwait(false);
+            }
+
+            var restore = await httpClient.PostAsJsonAsync($"/api/v1/backup/{backupId}/restore",
+                new RestoreInputDto(null, null, passphrase, "now", RESTOREFOLDER, true, false, false, null, null), JsonOptions).ConfigureAwait(false);
+            restore.EnsureSuccessStatusCode();
+            var restoreTask = await restore.Content.ReadFromJsonAsync<TaskStartedDto>(JsonOptions).ConfigureAwait(false);
+            await WaitForTaskCompletionAsync(httpClient, restoreTask!.ID).ConfigureAwait(false);
+            await AssertTaskCompletedAsync(httpClient, restoreTask.ID).ConfigureAwait(false);
+
+            Assert.That(
+                Directory.GetFiles(RESTOREFOLDER, "*", SearchOption.AllDirectories).Select(File.ReadAllText),
+                Is.EquivalentTo(new[] { "site/uploads/photo.txt", "other/kept.txt" }));
         }).ConfigureAwait(false);
     }
 }
