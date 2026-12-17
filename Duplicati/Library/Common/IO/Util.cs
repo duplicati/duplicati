@@ -214,8 +214,12 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
-        /// Verify that the given path is within the target destination.
+        /// Verify that the given path is within the target destination, after every link in both paths is followed.
         /// </summary>
+        /// <remarks>
+        /// A path where the links cannot be followed is not known to be inside, so it is reported as outside.
+        /// A link that is put in place after this check is not seen.
+        /// </remarks>
         /// <param name="path">The path to verify.</param>
         /// <param name="targetDestination">The target destination to verify against.</param>
         /// <returns><c>true</c> if the path is inside the target destination, <c>false</c> otherwise.</returns>
@@ -226,14 +230,28 @@ namespace Duplicati.Library.Common.IO
             if (string.IsNullOrWhiteSpace(targetDestination))
                 throw new ArgumentNullException(nameof(targetDestination));
 
-            var fullPath = Path.GetFullPath(path);
-            var fullTarget = Path.GetFullPath(targetDestination);
+            string realTarget;
+            string realPath;
+            try
+            {
+                var followed = 0;
+                realTarget = ResolveAllLinks(targetDestination, ref followed);
 
-            // Resolve the target destination once
-            var realTarget = GetFinalPath(fullTarget);
-
-            // Resolve the path of the file/folder we are about to create
-            var realPath = GetFinalPath(fullPath);
+                // The path is nearly always given as something below the target, so it goes on from where the target
+                // was found to lead, and the folders of the target are not examined twice for each path of a restore.
+                // This is not kept for the next path, as the folders can change between the two.
+                var basePath = SystemIO.IO_OS.GetAlternateDataStreamParent(path);
+                var fullPath = Path.GetFullPath(basePath);
+                var fullTarget = AppendDirSeparator(Path.GetFullPath(targetDestination));
+                realPath = fullPath.StartsWith(fullTarget, StringComparison.Ordinal)
+                    ? FollowLinks(realTarget, fullPath.Substring(fullTarget.Length), path, ref followed) + path.Substring(basePath.Length)
+                    : ResolveAllLinks(path);
+            }
+            catch (IOException ex)
+            {
+                Log.WriteWarningMessage(LOGTAG, "ResolveLinkTargetFailed", ex, "Failed to follow the links in {0}, so it is treated as outside {1}", path, targetDestination);
+                return false;
+            }
 
             // Normalize both paths to ensure consistent comparison
             // This handles cases where paths differ only by trailing separators
@@ -241,94 +259,18 @@ namespace Duplicati.Library.Common.IO
             var normalizedPath = realPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
             // If the paths are equal after normalization, it's valid
-            if (string.Equals(normalizedPath, normalizedTarget, StringComparison.OrdinalIgnoreCase))
+            // The casing is ignored on the same systems as Path.GetRelativePath ignores it
+            var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            if (string.Equals(normalizedPath, normalizedTarget, comparison))
                 return true;
 
             var relative = Path.GetRelativePath(realTarget, realPath);
 
-            if (relative.StartsWith("..") || Path.IsPathRooted(relative))
+            // Only a whole segment leads out of the target, as a name can start with two dots
+            if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) || Path.IsPathRooted(relative))
                 return false;
 
             return true;
-        }
-
-        /// <summary>
-        /// Checks if the path is a Windows drive root (e.g., "C:\" or "D:\").
-        /// </summary>
-        /// <param name="path">The path to check.</param>
-        /// <returns><c>true</c> if the path is a drive root, <c>false</c> otherwise.</returns>
-        private static bool IsDriveRoot(string path)
-        {
-            if (!OperatingSystem.IsWindows())
-                return false;
-
-            // GetPathRoot returns "C:\" for "C:\" or "C:\Users"
-            var root = Path.GetPathRoot(path);
-            if (string.IsNullOrEmpty(root))
-                return false;
-
-            // Check if the input is exactly the root
-            return string.Equals(path.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)
-                   && root.EndsWith(Path.DirectorySeparatorChar);
-        }
-
-        /// <summary>
-        /// Get the final resolved path, accounting for symlinks in existing segments.
-        /// </summary>
-        /// <param name="path">The path to resolve.</param>
-        /// <returns>The fully resolved path, with all symlinks resolved.</returns>
-        private static string GetFinalPath(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return path;
-
-            // 1. Separate the Alternate Data Stream suffix if it exists
-            var basePath = SystemIO.IO_OS.GetAlternateDataStreamParent(path);
-            var streamSuffix = path.Substring(basePath.Length);
-
-            var current = Path.GetFullPath(basePath);
-            var ghostSegments = new Stack<string>();
-
-            // 2. Walk up the tree until we find a segment that exists on disk
-            while (!Path.Exists(current))
-            {
-                var parent = Path.GetDirectoryName(current);
-
-                // If we've reached the root and nothing exists (rare/impossible for absolute paths),
-                // we have to stop and return the original path.
-                if (string.IsNullOrEmpty(parent) || parent == current)
-                    return path;
-
-                // Store the part that doesn't exist so we can put it back later
-                ghostSegments.Push(Path.GetFileName(current));
-                current = parent;
-            }
-
-            // 3. Resolve symlinks for the part of the path that actually exists
-            // Skip symlink resolution for Windows drive roots (e.g., "C:\") as
-            // ResolveLinkTarget can throw DirectoryNotFoundException on some systems
-            var resolvedPath = current;
-            if (!IsDriveRoot(current))
-            {
-                FileSystemInfo info = Directory.Exists(current)
-                    ? new DirectoryInfo(current)
-                    : new FileInfo(current);
-
-                try
-                {
-                    resolvedPath = info.ResolveLinkTarget(returnFinalTarget: true)?.FullName ?? info.FullName;
-                }
-                catch (Exception ex)
-                {
-                    Log.WriteWarningMessage(LOGTAG, "ResolveLinkTargetFailed", ex, "Failed to resolve link target for {0}, assuming it is not a link", current);
-                }
-            }
-
-            // 4. Re-attach the non-existent segments to the resolved base path
-            while (ghostSegments.Count > 0)
-                resolvedPath = Path.Combine(resolvedPath, ghostSegments.Pop());
-
-            // 5. Re-attach the alternate data stream suffix at the very end
-            return resolvedPath + streamSuffix;
         }
 
         /// <summary>
@@ -341,17 +283,27 @@ namespace Duplicati.Library.Common.IO
         /// system ends up in. The part of the path that does not exist is kept as it is, as nothing in it is a link.
         /// </summary>
         /// <remarks>
-        /// This is the thorough counterpart of <see cref="GetFinalPath"/>, which looks at the last existing
-        /// segment only and is what <see cref="IsPathInsideTarget"/> uses for each path of a restore.
         /// A folder that is reached through a link is not a link itself, so looking at the last segment finds
         /// no link in such a path. Here every existing segment is examined, at the cost of a file system call
-        /// for each, and a path is refused when a segment cannot be examined: that suits a single path that
-        /// is checked against a limit somebody else has set, and not every file of a restore.
+        /// for each, and a path is refused when a segment cannot be examined.
         /// </remarks>
         /// <param name="path">The path to resolve.</param>
         /// <returns>The path with all links resolved.</returns>
         /// <exception cref="IOException">A segment of the path cannot be examined, or the path has more links than are followed.</exception>
         public static string ResolveAllLinks(string path)
+        {
+            var followed = 0;
+            return ResolveAllLinks(path, ref followed);
+        }
+
+        /// <summary>
+        /// Resolves every symbolic link and junction in a path, and counts the links that are followed
+        /// </summary>
+        /// <param name="path">The path to resolve.</param>
+        /// <param name="followed">The number of links followed so far, which is increased by the links in the path</param>
+        /// <returns>The path with all links resolved.</returns>
+        /// <exception cref="IOException">A segment of the path cannot be examined, or the path has more links than are followed.</exception>
+        private static string ResolveAllLinks(string path, ref int followed)
         {
             if (string.IsNullOrEmpty(path)) return path;
 
@@ -365,9 +317,25 @@ namespace Duplicati.Library.Common.IO
 
             // 3. Walk down from the root, replacing each link that is found with its target.
             // The root is not examined, as resolving a Windows drive root can fail on some systems.
-            var resolved = Path.GetPathRoot(fullPath) ?? string.Empty;
-            var pending = new Stack<string>(SplitSegments(fullPath.Substring(resolved.Length)).Reverse());
-            var followed = 0;
+            var root = Path.GetPathRoot(fullPath) ?? string.Empty;
+            var resolved = FollowLinks(root, fullPath.Substring(root.Length), path, ref followed);
+
+            // 4. Re-attach the alternate data stream suffix at the very end
+            return resolved + streamSuffix;
+        }
+
+        /// <summary>
+        /// Walks down from a folder, replacing each link that is found with its target
+        /// </summary>
+        /// <param name="resolved">The folder to start from, which has no links left in its path</param>
+        /// <param name="remaining">The path below the folder, without relative segments</param>
+        /// <param name="path">The path that is being resolved, for the error message</param>
+        /// <param name="followed">The number of links followed so far, which is increased by the links that are found</param>
+        /// <returns>The path with all links resolved.</returns>
+        /// <exception cref="IOException">A segment of the path cannot be examined, or the path has more links than are followed.</exception>
+        private static string FollowLinks(string resolved, string remaining, string path, ref int followed)
+        {
+            var pending = new Stack<string>(SplitSegments(remaining).Reverse());
 
             while (pending.TryPop(out var segment))
             {
@@ -424,8 +392,7 @@ namespace Duplicati.Library.Common.IO
                     pending.Push(targetSegment);
             }
 
-            // 4. Re-attach the alternate data stream suffix at the very end
-            return resolved + streamSuffix;
+            return resolved;
         }
 
         /// <summary>

@@ -246,6 +246,30 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         => c == Path.DirectorySeparatorChar || c == Path.AltDirectorySeparatorChar;
 
     /// <summary>
+    /// Whether the target of a link goes to a parent folder after it has gone into a named folder.
+    /// Where such a target leads depends on whether the named folder is a link, which is not known
+    /// until everything is restored.
+    /// </summary>
+    /// <param name="linkTarget">The target, as it is written to the link.</param>
+    /// <returns><c>true</c> if a parent segment follows a name.</returns>
+    private static bool HasParentSegmentAfterName(string linkTarget)
+    {
+        var hasName = false;
+        foreach (var segment in linkTarget.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar))
+        {
+            if (segment == "..")
+            {
+                if (hasName)
+                    return true;
+            }
+            else if (segment.Length > 0 && segment != ".")
+                hasName = true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Verify that the given path is within the target destination.
     /// </summary>
     /// <param name="path">The path to verify.</param>
@@ -299,11 +323,12 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
                 var parent = Path.GetDirectoryName(fullPath);
                 if (!string.IsNullOrEmpty(parent))
                 {
-                    var target = Path.GetFullPath(Path.Combine(parent, k));
+                    // The link ends up in the folder that the parent leads to, so a relative target starts there
+                    var target = Path.GetFullPath(Path.Combine(Util.ResolveAllLinks(parent), k));
 
-                    if (!Util.IsPathInsideTarget(target, TargetDestination))
+                    if (HasParentSegmentAfterName(k) || !Util.IsPathInsideTarget(target, TargetDestination))
                     {
-                        Logging.Log.WriteWarningMessage(LOGTAG, "SymlinkTargetOutside", null, "Skipping creation of symlink {0} -> {1} because it points outside the restore target", path, k);
+                        Logging.Log.WriteWarningMessage(LOGTAG, "SymlinkTargetOutside", null, "Skipping creation of symlink {0} -> {1} because it does not point to a fixed place inside the restore target", path, k);
                         return Task.FromResult(false);
                     }
                 }
