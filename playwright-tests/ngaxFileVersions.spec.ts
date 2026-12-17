@@ -96,7 +96,7 @@ test("ngax lists the versions of a file in the restore tree", async ({ page }) =
     }
 
     await page.goto(`${NGAX_URL}#/restore/${id}`);
-    const tree = page.locator("#restore_file_picker");
+    const tree = page.locator("#restore-file-picker");
     await expect(page.locator("#restoreversion")).toBeVisible({ timeout: 30000 });
 
     // A single source folder is opened by itself, in the newest version
