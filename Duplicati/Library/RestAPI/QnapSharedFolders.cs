@@ -110,10 +110,10 @@ public static class QnapSharedFolders
     {
         try
         {
-            if (!SystemIO.IO_OS.GetFileAttributes(entry).HasFlag(FileAttributes.ReparsePoint))
+            if (!SystemIO.IO_OS.GetFileAttributes(new PathString(entry)).HasFlag(FileAttributes.ReparsePoint))
                 return null;
 
-            var target = SystemIO.IO_OS.GetSymlinkTarget(entry);
+            var target = SystemIO.IO_OS.GetSymlinkTarget(new PathString(entry));
             if (string.IsNullOrWhiteSpace(target))
                 return null;
 

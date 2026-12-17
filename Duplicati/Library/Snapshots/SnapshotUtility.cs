@@ -162,7 +162,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>Whether the path is a symlink</returns>
         public static bool IsSymlink(this ISystemIO systemIO, string path)
         {
-            return systemIO.IsSymlink(path, systemIO.GetFileAttributes(path));
+            return systemIO.IsSymlink(path, systemIO.GetFileAttributes(new PathString(path)));
         }
 
         /// <summary>
@@ -178,7 +178,7 @@ namespace Duplicati.Library.Snapshots
             // For example, on Windows 10 Fall Creator's Update, the OneDrive folder (and all subfolders)
             // are reparse points, which allows the folder to hook into the OneDrive service and download things on-demand.
             // If we can't find a symlink target for the current path, we won't treat it as a symlink.
-            return (attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint && !string.IsNullOrEmpty(systemIO.GetSymlinkTarget(path));
+            return (attributes & FileAttributes.ReparsePoint) == FileAttributes.ReparsePoint && !string.IsNullOrEmpty(systemIO.GetSymlinkTarget(new PathString(path)));
         }
     }
 }

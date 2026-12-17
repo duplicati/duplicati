@@ -113,7 +113,7 @@ public static class SecureDataFolderCommand
         }
 
         // Check if the permissions are already set as expected
-        var alreadySecure = SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dataFolderPath, forService, out var detail);
+        var alreadySecure = SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dataFolderPath), forService, out var detail);
 
         if (alreadySecure)
         {
@@ -151,8 +151,8 @@ public static class SecureDataFolderCommand
 
         try
         {
-            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(dataFolderPath, forService);
-            if (!SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(dataFolderPath, forService, out var checkDetail))
+            SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(dataFolderPath), forService);
+            if (!SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new PathString(dataFolderPath), forService, out var checkDetail))
             {
                 Console.WriteLine($"Warning: failed to verify that permissions were applied correctly: {checkDetail}");
                 return 1;

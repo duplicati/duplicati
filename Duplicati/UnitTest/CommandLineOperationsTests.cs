@@ -27,6 +27,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Net.Http;
 using Duplicati.Library.Utility;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest
 {
@@ -55,7 +56,7 @@ namespace Duplicati.UnitTest
             get
             {
                 return
-                    from x in systemIO.EnumerateDirectories(SOURCEFOLDER)
+                    from x in systemIO.EnumerateDirectories(new PathString(SOURCEFOLDER))
                     orderby x
                     select x;
             }
@@ -64,7 +65,7 @@ namespace Duplicati.UnitTest
         [SetUp]
         public async Task SetUpAsync()
         {
-            if (!systemIO.FileExists(zipAlternativeFilepath))
+            if (!systemIO.FileExists(new PathString(zipAlternativeFilepath)))
             {
                 var url = $"{S3_URL}{this.zipFilename}";
                 await DownloadS3FileIfNewerAsync(zipFilepath, url);
@@ -85,8 +86,8 @@ namespace Duplicati.UnitTest
                     using var httpClient = new HttpClient(); // Because it's a test unit, will use a new instance created via default constructor.
                     using var request = new HttpRequestMessage(HttpMethod.Get, url);
 
-                    if (systemIO.FileExists(destinationFilePath))
-                        request.Headers.IfModifiedSince = systemIO.FileGetLastWriteTimeUtc(destinationFilePath);
+                    if (systemIO.FileExists(new PathString(destinationFilePath)))
+                        request.Headers.IfModifiedSince = systemIO.FileGetLastWriteTimeUtc(new PathString(destinationFilePath));
 
                     using var response = await httpClient.SendAsync(request);
 
@@ -145,9 +146,9 @@ namespace Duplicati.UnitTest
         [OneTimeTearDown]
         public void OneTimeTearDown()
         {
-            if (systemIO.DirectoryExists(this.SOURCEFOLDER))
+            if (systemIO.DirectoryExists(new PathString(this.SOURCEFOLDER)))
             {
-                systemIO.DirectoryDelete(this.SOURCEFOLDER, true);
+                systemIO.DirectoryDelete(new PathString(this.SOURCEFOLDER), true);
             }
         }
 
@@ -185,9 +186,9 @@ namespace Duplicati.UnitTest
                 var targetfolder = Path.Combine(DATAFOLDER, foldername);
                 ProgressWriteLine("Adding folder {0} to source", foldername);
 
-                systemIO.DirectoryMove(n, targetfolder);
+                systemIO.DirectoryMove(new PathString(n), new PathString(targetfolder));
 
-                var size = systemIO.EnumerateFiles(targetfolder, "*", SearchOption.AllDirectories).Select(systemIO.FileLength).Sum();
+                var size = systemIO.EnumerateFiles(new PathString(targetfolder), "*", SearchOption.AllDirectories).Select(f => systemIO.FileLength(new PathString(f))).Sum();
 
                 ProgressWriteLine("Running backup with {0} data added ...", Duplicati.Library.Utility.Utility.FormatSizeString(size));
                 using (new Library.Logging.Timer(LOGTAG, "BackupWithDataAdded", string.Format("Backup with {0} data added", Duplicati.Library.Utility.Utility.FormatSizeString(size))))
@@ -203,29 +204,29 @@ namespace Duplicati.UnitTest
             using (new Library.Logging.Timer(LOGTAG, "UnchangedBackup", "Unchanged backup"))
                 Duplicati.CommandLine.Program.Main(backupargs);
 
-            var datafolders = systemIO.EnumerateDirectories(DATAFOLDER);
+            var datafolders = systemIO.EnumerateDirectories(new PathString(DATAFOLDER));
 
             var f = datafolders.Skip(datafolders.Count() / 2).First();
 
             ProgressWriteLine("Renaming folder {0}", Path.GetFileName(f));
-            systemIO.DirectoryMove(f, Path.Combine(Path.GetDirectoryName(f), Path.GetFileName(f) + "-renamed"));
+            systemIO.DirectoryMove(new PathString(f), new PathString(Path.Combine(Path.GetDirectoryName(f), Path.GetFileName(f) + "-renamed")));
 
             ProgressWriteLine("Running backup with renamed folder...");
             using (new Library.Logging.Timer(LOGTAG, "BackupWithRenamedFolder", "Backup with renamed folder"))
                 Duplicati.CommandLine.Program.Main(backupargs);
 
-            datafolders = systemIO.EnumerateDirectories(DATAFOLDER);
+            datafolders = systemIO.EnumerateDirectories(new PathString(DATAFOLDER));
 
             ProgressWriteLine("Deleting data");
             var rm1 = datafolders.First();
             var rm2 = datafolders.Skip(1).First();
             var rm3 = datafolders.Skip(2).First();
 
-            systemIO.DirectoryDelete(rm1, true);
-            systemIO.DirectoryDelete(rm2, true);
-            var rmfiles = systemIO.EnumerateFiles(rm3, "*", SearchOption.AllDirectories);
+            systemIO.DirectoryDelete(new PathString(rm1), true);
+            systemIO.DirectoryDelete(new PathString(rm2), true);
+            var rmfiles = systemIO.EnumerateFiles(new PathString(rm3), "*", SearchOption.AllDirectories);
             foreach (var n in rmfiles.Take(rmfiles.Count() / 2))
-                systemIO.FileDelete(n);
+                systemIO.FileDelete(new PathString(n));
 
             ProgressWriteLine("Running backup with deleted data...");
             using (new Library.Logging.Timer(LOGTAG, "BackupWithDeletedData", "Backup with deleted data"))
@@ -238,7 +239,7 @@ namespace Duplicati.UnitTest
             for (var i = 0; i < 5; i++)
             {
                 ProgressWriteLine("Running backup with changed logfile {0} of {1} ...", i + 1, 5);
-                systemIO.FileCopy(LOGFILE, Path.Combine(SOURCEFOLDER, Path.GetFileName(LOGFILE)), true);
+                systemIO.FileCopy(new PathString(LOGFILE), new PathString(Path.Combine(SOURCEFOLDER, Path.GetFileName(LOGFILE))), true);
 
                 using (new Library.Logging.Timer(LOGTAG, "BackupWithLogfileChange", string.Format("Backup with logfilechange {0}", i + 1)))
                     Duplicati.CommandLine.Program.Main(backupargs);
@@ -249,7 +250,7 @@ namespace Duplicati.UnitTest
                 Duplicati.CommandLine.Program.Main((new string[] { "compact", target, "--small-file-max-count=2" }.Union(opts)).ToArray());
 
 
-            datafolders = systemIO.EnumerateDirectories(DATAFOLDER);
+            datafolders = systemIO.EnumerateDirectories(new PathString(DATAFOLDER));
             var rf = datafolders.Skip(datafolders.Count() - 2).First();
 
             ProgressWriteLine("Partial restore of {0} ...", Path.GetFileName(rf));
@@ -260,7 +261,7 @@ namespace Duplicati.UnitTest
             using (new Library.Logging.Timer(LOGTAG, "VerificationOfPartialRestore", "Verification of partial restored files"))
                 TestUtils.AssertDirectoryTreesAreEquivalent(rf, RESTOREFOLDER, true, "VerificationOfPartialRestore");
 
-            systemIO.DirectoryDelete(RESTOREFOLDER, true);
+            systemIO.DirectoryDelete(new PathString(RESTOREFOLDER), true);
 
             ProgressWriteLine("Partial restore of {0} without local db...", Path.GetFileName(rf));
             using (new Library.Logging.Timer(LOGTAG, "PartialRestoreWithoutLocalDb", "Partial restore without local db"))
@@ -270,7 +271,7 @@ namespace Duplicati.UnitTest
             using (new Library.Logging.Timer(LOGTAG, "VerificationOfPartialRestore", "Verification of partial restored files"))
                 TestUtils.AssertDirectoryTreesAreEquivalent(rf, RESTOREFOLDER, true, "VerificationOfPartialRestore");
 
-            systemIO.DirectoryDelete(RESTOREFOLDER, true);
+            systemIO.DirectoryDelete(new PathString(RESTOREFOLDER), true);
 
             ProgressWriteLine("Full restore ...");
             using (new Library.Logging.Timer(LOGTAG, "FullRestore", "Full restore"))
@@ -278,10 +279,10 @@ namespace Duplicati.UnitTest
 
             ProgressWriteLine("Verifying full restore ...");
             using (new Library.Logging.Timer(LOGTAG, "VerificationOfFullRestore", "Verification of restored files"))
-                foreach (var s in systemIO.EnumerateDirectories(DATAFOLDER))
+                foreach (var s in systemIO.EnumerateDirectories(new PathString(DATAFOLDER)))
                     TestUtils.AssertDirectoryTreesAreEquivalent(s, Path.Combine(RESTOREFOLDER, Path.GetFileName(s)), true, "VerificationOfFullRestore");
 
-            systemIO.DirectoryDelete(RESTOREFOLDER, true);
+            systemIO.DirectoryDelete(new PathString(RESTOREFOLDER), true);
 
             ProgressWriteLine("Full restore without local db...");
             using (new Library.Logging.Timer(LOGTAG, "FullRestoreWithoutDb", "Full restore without local db"))
@@ -289,7 +290,7 @@ namespace Duplicati.UnitTest
 
             ProgressWriteLine("Verifying full restore ...");
             using (new Library.Logging.Timer(LOGTAG, "VerificationOfFullRestoreWithoutDb", "Verification of restored files"))
-                foreach (var s in systemIO.EnumerateDirectories(DATAFOLDER))
+                foreach (var s in systemIO.EnumerateDirectories(new PathString(DATAFOLDER)))
                     TestUtils.AssertDirectoryTreesAreEquivalent(s, Path.Combine(RESTOREFOLDER, Path.GetFileName(s)), true, "VerificationOfFullRestoreWithoutDb");
 
             ProgressWriteLine("Testing data ...");

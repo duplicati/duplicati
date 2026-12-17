@@ -181,8 +181,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                             var countsAtStart = (errorCount, restoredCount, fileErrors, totalSize);
                             try
                             {
-                                if (!systemIO.DirectoryExists(systemIO.PathGetDirectoryName(targetfile)))
-                                    systemIO.DirectoryCreate(systemIO.PathGetDirectoryName(targetfile));
+                                if (!systemIO.DirectoryExists(new PathString(systemIO.PathGetDirectoryName(targetfile))))
+                                    systemIO.DirectoryCreate(new PathString(systemIO.PathGetDirectoryName(targetfile)));
 
                                 Console.Write($"{i} ({Utility.FormatSizeString(totalSize)}): {targetfile} ({Utility.FormatSizeString(f.Size)})");
                                 totalSize += f.Size;
@@ -240,10 +240,10 @@ namespace Duplicati.CommandLine.RecoveryTool
                                     if (disableFileVerify)
                                     {
                                         Console.WriteLine(" done! (not verified)");
-                                        if (systemIO.FileExists(targetfile))
-                                            systemIO.FileCopy(tf, targetfile, true);
+                                        if (systemIO.FileExists(new PathString(targetfile)))
+                                            systemIO.FileCopy(tf, new PathString(targetfile), true);
                                         else
-                                            systemIO.FileMove(tf, targetfile);
+                                            systemIO.FileMove(tf, new PathString(targetfile));
                                     }
                                     else
                                     {
@@ -254,16 +254,16 @@ namespace Duplicati.CommandLine.RecoveryTool
                                         if (fh == f.Hash)
                                         {
                                             Console.WriteLine(" done!");
-                                            if (systemIO.FileExists(targetfile))
-                                                systemIO.FileCopy(tf, targetfile, true);
+                                            if (systemIO.FileExists(new PathString(targetfile)))
+                                                systemIO.FileCopy(tf, new PathString(targetfile), true);
                                             else
-                                                systemIO.FileMove(tf, targetfile);
+                                                systemIO.FileMove(tf, new PathString(targetfile));
                                         }
                                         else
                                         {
                                             fileErrors++;
                                             Console.Write(" - Restored file hash mismatch");
-                                            if (systemIO.FileExists(targetfile))
+                                            if (systemIO.FileExists(new PathString(targetfile)))
                                                 Console.WriteLine(" - not overwriting existing file: {0}", targetfile);
                                             else
                                                 Console.WriteLine(" - restoring file in damaged condition");

@@ -980,7 +980,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 if (OperatingSystem.IsWindows())
                     return WindowsLinkCount.Get(entry.Path) > 1;
                 if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
-                    return PosixFile.GetHardlinkCount(entry.Path) > 1;
+                    return PosixFile.GetHardlinkCount(new PathString(entry.Path)) > 1;
 
                 throw new InvalidOperationException("OS is not supported?");
             }

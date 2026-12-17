@@ -56,7 +56,7 @@ namespace Duplicati.UnitTest
                 if (version == 0)
                 {
                     firstDblockFile = SystemIO.IO_OS
-                        .GetFiles(TARGETFOLDER, "*.dblock.zip.aes")
+                        .GetFiles(new PathString(TARGETFOLDER), "*.dblock.zip.aes")
                         .First();
                 }
 
@@ -152,7 +152,7 @@ namespace Duplicati.UnitTest
                     // We need to distinguish it from previous ones.
                     // Since we sleep, timestamps might help, or we can just list all and pick one we haven't seen?
                     // Simpler: just pick the one created most recently.
-                    var dblocks = SystemIO.IO_OS.GetFiles(TARGETFOLDER, "*.dblock.zip.aes");
+                    var dblocks = SystemIO.IO_OS.GetFiles(new PathString(TARGETFOLDER), "*.dblock.zip.aes");
                     dblockToDelete = dblocks.OrderByDescending(f => new FileInfo(f).CreationTime).First();
                 }
 

@@ -265,8 +265,8 @@ auth-password=$name. The names are replaced with the values from the provider.
         if (!string.IsNullOrEmpty(config.LogFile))
         {
             var log_file_dir = SystemIO.IO_OS.PathGetDirectoryName(config.LogFile);
-            if (!string.IsNullOrEmpty(log_file_dir) && !SystemIO.IO_OS.DirectoryExists(log_file_dir))
-                SystemIO.IO_OS.DirectoryCreate(log_file_dir);
+            if (!string.IsNullOrEmpty(log_file_dir) && !SystemIO.IO_OS.DirectoryExists(new PathString(log_file_dir)))
+                SystemIO.IO_OS.DirectoryCreate(new PathString(log_file_dir));
             log_file_sink = new StreamLogDestination(config.LogFile);
         }
 

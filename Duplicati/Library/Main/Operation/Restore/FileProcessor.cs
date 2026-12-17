@@ -1471,7 +1471,7 @@ namespace Duplicati.Library.Main.Operation.Restore
             List<BlockRequest> verified_blocks = [];
 
             // Check if the file exists (ignore if this was a remote source)
-            if (SystemIO.IO_OS.FileExists(file.OriginalPath))
+            if (SystemIO.IO_OS.FileExists(new PathString(file.OriginalPath)))
             {
                 filehasher.Initialize();
 
@@ -1482,7 +1482,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                 Stream? opened_original;
                 try
                 {
-                    opened_original = SystemIO.IO_OS.FileOpenRead(file.OriginalPath);
+                    opened_original = SystemIO.IO_OS.FileOpenRead(new PathString(file.OriginalPath));
                 }
                 catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
                 {

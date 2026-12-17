@@ -106,9 +106,9 @@ namespace Duplicati.Library.Utility
         private static IEnumerable<string> GetApplicationTempFiles()
         {
 #if DEBUG
-            return SystemIO.IO_OS.GetFiles(TempFolder.SystemTempPath, "Duplicati*");
+            return SystemIO.IO_OS.GetFiles(new PathString(TempFolder.SystemTempPath), "Duplicati*");
 #else
-            return SystemIO.IO_OS.GetFiles(TempFolder.SystemTempPath, APPLICATION_PREFIX + "*");
+            return SystemIO.IO_OS.GetFiles(new PathString(TempFolder.SystemTempPath), APPLICATION_PREFIX + "*");
 #endif
         }
 
@@ -177,7 +177,7 @@ namespace Duplicati.Library.Utility
                 // The stream is not shared, so nobody else can open the file before
                 // the permissions are replaced.
                 if (OperatingSystem.IsWindows())
-                    TrySetWindowsPermissions(path, () => SystemIO.IO_OS.FileSetPermissionUserRWOnly(path));
+                    TrySetWindowsPermissions(path, () => SystemIO.IO_OS.FileSetPermissionUserRWOnly(new PathString(path)));
             }
         }
 
@@ -219,6 +219,17 @@ namespace Duplicati.Library.Utility
         public static implicit operator string(TempFile path)
         {
             return path == null ? null : path.m_path;
+        }
+
+        /// <summary>
+        /// Converts the temporary file to the path it uses, for the file system calls.
+        /// The path is made by Duplicati, so it does not need any other handling.
+        /// </summary>
+        /// <param name="path">The temporary file.</param>
+        /// <returns>The path of the temporary file.</returns>
+        public static implicit operator PathString(TempFile path)
+        {
+            return new PathString(path?.m_path);
         }
 
         public static implicit operator TempFile(string path)

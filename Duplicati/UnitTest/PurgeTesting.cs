@@ -285,7 +285,7 @@ namespace Duplicati.UnitTest
             }
 
             var dblock_file = SystemIO.IO_OS
-                .GetFiles(TARGETFOLDER, "*.dblock.zip.aes")
+                .GetFiles(new PathString(TARGETFOLDER), "*.dblock.zip.aes")
                 .Select(x => new FileInfo(x))
                 .OrderBy(x => x.LastWriteTimeUtc)
                 .Select(x => x.FullName)

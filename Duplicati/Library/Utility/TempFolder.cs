@@ -48,7 +48,7 @@ namespace Duplicati.Library.Utility
             else if (!System.IO.Directory.Exists(m_folder))
             {
                 System.IO.Directory.CreateDirectory(m_folder);
-                TempFile.TrySetWindowsPermissions(m_folder, () => SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(m_folder, false));
+                TempFile.TrySetWindowsPermissions(m_folder, () => SystemIO.IO_OS.DirectorySetPermissionUserRWOnly(new PathString(m_folder), false));
             }
         }
 

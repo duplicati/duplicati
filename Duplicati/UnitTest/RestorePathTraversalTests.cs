@@ -47,7 +47,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(restoreTarget);
 
             // Create the symlink
-            SystemIO.IO_OS.CreateSymlink(symlinkPath, outsideTarget, true);
+            SystemIO.IO_OS.CreateSymlink(new PathString(symlinkPath), new PathString(outsideTarget), true);
 
             // 4. Restore
             var restoreOptions = new Dictionary<string, string>(this.TestOptions);
@@ -106,7 +106,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(outsideTarget);
 
             var symlinkPath = Path.Combine(sourceFolder, "link_outside");
-            SystemIO.IO_OS.CreateSymlink(symlinkPath, outsideTarget, true);
+            SystemIO.IO_OS.CreateSymlink(new PathString(symlinkPath), new PathString(outsideTarget), true);
 
             // 2. Backup
             using (var c = new Controller("file://" + this.TARGETFOLDER, this.TestOptions, null))

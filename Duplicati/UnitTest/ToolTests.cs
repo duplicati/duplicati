@@ -222,8 +222,8 @@ namespace Duplicati.UnitTest
             // Create the directories if they do not exist
             foreach (var p in new string[] { l1, l2, l1r, l2r })
             {
-                if (!SystemIO.IO_OS.DirectoryExists(p))
-                    SystemIO.IO_OS.DirectoryCreate(p);
+                if (!SystemIO.IO_OS.DirectoryExists(new PathString(p)))
+                    SystemIO.IO_OS.DirectoryCreate(new PathString(p));
             }
 
             // Backup the first level
@@ -280,7 +280,7 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(DirectoriesAndContentsAreEqual(DATAFOLDER, l2r), "Restored second level files is not equal to original files");
 
             // Delete the l2r directory
-            SystemIO.IO_OS.DirectoryDelete(l2r, true);
+            SystemIO.IO_OS.DirectoryDelete(new PathString(l2r), true);
 
             // Delete one file from the l2 backup
             var files = Directory.EnumerateFiles(l2).ToList();
@@ -355,10 +355,10 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(DirectoriesAndContentsAreEqual(DATAFOLDER, l2r), "Restored second level files is not equal to original files");
 
             // Delete the l2r directory
-            SystemIO.IO_OS.DirectoryDelete(l2r, true);
+            SystemIO.IO_OS.DirectoryDelete(new PathString(l2r), true);
 
             // Remove a directory from the source
-            SystemIO.IO_OS.DirectoryDelete(Path.Combine(DATAFOLDER, "dir_0"), true);
+            SystemIO.IO_OS.DirectoryDelete(new PathString(Path.Combine(DATAFOLDER, "dir_0")), true);
 
             // Backup the new files to l1
             using (var c = new Controller($"file://{l1}", options, null))
@@ -400,7 +400,7 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(DirectoriesAndContentsAreEqual(DATAFOLDER, l2r), "Restored second level files is not equal to original files");
 
             // Delete the l2r directory
-            SystemIO.IO_OS.DirectoryDelete(l2r, true);
+            SystemIO.IO_OS.DirectoryDelete(new PathString(l2r), true);
 
             // Perform a forced synchronization to check that copying every volume again doesn't break a restore
             now = DateTime.Now;
@@ -563,8 +563,8 @@ namespace Duplicati.UnitTest
         /// <param name="max_file_size">The maximum size of the files to generate.</param>
         public static async Task GenerateTestDataAsync(string dir, int n_files, int n_dirs, int n_levels, int max_file_size)
         {
-            if (!SystemIO.IO_OS.DirectoryExists(dir))
-                SystemIO.IO_OS.DirectoryCreate(dir);
+            if (!SystemIO.IO_OS.DirectoryExists(new PathString(dir)))
+                SystemIO.IO_OS.DirectoryCreate(new PathString(dir));
 
             var fs = Enumerable.Range(0, n_files)
                 .Select(i => GenerateTestFileAsync(dir, i, max_file_size));
@@ -589,8 +589,8 @@ namespace Duplicati.UnitTest
         /// <param name="max_file_size">The maximum size of the volumes to generate.</param>
         public static async Task GenerateTestVolumesAsync(string dir, int n_files, int max_file_size)
         {
-            if (!SystemIO.IO_OS.DirectoryExists(dir))
-                SystemIO.IO_OS.DirectoryCreate(dir);
+            if (!SystemIO.IO_OS.DirectoryExists(new PathString(dir)))
+                SystemIO.IO_OS.DirectoryCreate(new PathString(dir));
 
             var rnd = new Random();
             for (var i = 0; i < n_files; i++)

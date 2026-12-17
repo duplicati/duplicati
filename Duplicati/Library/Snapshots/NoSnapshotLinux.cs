@@ -111,7 +111,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The symlink target</returns>
         public override string GetSymlinkTarget(string localPath)
         {
-            return SystemIO.IO_OS.GetSymlinkTarget(localPath);
+            return SystemIO.IO_OS.GetSymlinkTarget(new PathString(localPath));
         }
 
         /// <summary>
@@ -122,7 +122,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public override Dictionary<string, string> GetMetadata(string localPath, bool isSymlink)
         {
-            return SystemIO.IO_OS.GetMetadata(localPath, isSymlink, FollowSymlinks);
+            return SystemIO.IO_OS.GetMetadata(new PathString(localPath), isSymlink, FollowSymlinks);
         }
 
         /// <summary>
@@ -133,7 +133,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         public override bool IsSpecialFile(string localPath)
         {
-            var n = PosixFile.GetFileType(SystemIOLinux.NormalizePath(localPath));
+            var n = PosixFile.GetFileType(new PathString(SystemIOLinux.NormalizePath(localPath)));
             switch (n)
             {
                 case PosixFile.FileType.Directory:
@@ -153,9 +153,9 @@ namespace Duplicati.Library.Snapshots
         public override string HardlinkTargetID(string localPath)
         {
             var normalizePath = SystemIOLinux.NormalizePath(localPath);
-            return PosixFile.GetHardlinkCount(normalizePath) <= 1
+            return PosixFile.GetHardlinkCount(new PathString(normalizePath)) <= 1
                 ? null
-                : PosixFile.GetInodeTargetID(normalizePath);
+                : PosixFile.GetInodeTargetID(new PathString(normalizePath));
         }
 
         /// <inheritdoc />

@@ -74,7 +74,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <returns>The symlink target</returns>
         public override string GetSymlinkTarget(string localPath)
-            => SystemIO.IO_OS.GetSymlinkTarget(localPath);
+            => SystemIO.IO_OS.GetSymlinkTarget(new PathString(localPath));
 
         /// <summary>
         /// Gets the attributes for the given file or folder
@@ -82,7 +82,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The file attributes</returns>
         /// <param name="localPath">The file or folder to examine</param>
         public override System.IO.FileAttributes GetAttributes(string localPath)
-            => SystemIO.IO_OS.GetFileAttributes(localPath);
+            => SystemIO.IO_OS.GetFileAttributes(new PathString(localPath));
 
         /// <summary>
         /// Returns the size of a file
@@ -90,7 +90,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The full path to the file in non-snapshot format</param>
         /// <returns>The length of the file</returns>
         public override long GetFileSize(string localPath)
-            => SystemIO.IO_OS.FileLength(localPath);
+            => SystemIO.IO_OS.FileLength(new PathString(localPath));
 
         /// <summary>
         /// Gets the source folders
@@ -120,7 +120,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The full path to the file in non-snapshot format</param>
         /// <returns>The last write time of the file</returns>
         public override DateTime GetLastWriteTimeUtc(string localPath)
-            => SystemIO.IO_OS.FileGetLastWriteTimeUtc(localPath);
+            => SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(localPath));
 
         /// <summary>
         /// Gets the last write time of a given file in UTC
@@ -128,7 +128,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The full path to the file in non-snapshot format</param>
         /// <returns>The last write time of the file</returns>
         public override DateTime GetCreationTimeUtc(string localPath)
-            => SystemIO.IO_OS.FileGetCreationTimeUtc(localPath);
+            => SystemIO.IO_OS.FileGetCreationTimeUtc(new PathString(localPath));
 
         /// <summary>
         /// Opens a file for reading
@@ -136,15 +136,15 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The full path to the file in non-snapshot format</param>
         /// <returns>An open filestream that can be read</returns>
         public override Stream OpenRead(string localPath)
-            => SystemIO.IO_OS.FileOpenRead(localPath);
+            => SystemIO.IO_OS.FileOpenRead(new PathString(localPath));
 
         /// <inheritdoc/>
         public override bool DirectoryExists(string localFolderPath)
-            => SystemIO.IO_OS.DirectoryExists(localFolderPath);
+            => SystemIO.IO_OS.DirectoryExists(new PathString(localFolderPath));
 
         /// <inheritdoc/>
         public override bool FileExists(string localFilePath)
-            => SystemIO.IO_OS.FileExists(localFilePath);
+            => SystemIO.IO_OS.FileExists(new PathString(localFilePath));
 
         /// <inheritdoc />
         public override ISourceProviderEntry GetFilesystemEntry(string path, bool isFolder)
@@ -167,7 +167,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name='localFolderPath'>The folder to examinate</param>
         protected override IEnumerable<string> ListFiles(string localFolderPath)
         {
-            var tmp = SystemIO.IO_OS.GetFiles(localFolderPath);
+            var tmp = SystemIO.IO_OS.GetFiles(new PathString(localFolderPath));
             var res = new List<string>(tmp.Length);
             foreach (var p in tmp)
                 res.Add(SystemIOWindows.RemoveExtendedDevicePathPrefix(p));
@@ -176,11 +176,11 @@ namespace Duplicati.Library.Snapshots
                 return res;
 
             // Expand ADS for each file
-            var expanded = ExpandAlternateDataStreams(res, SystemIO.IO_OS.EnumerateAlternateDataStreams);
+            var expanded = ExpandAlternateDataStreams(res, p => SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(p)));
 
             // Also include ADS on the parent folder itself
             var folderPath = localFolderPath.TrimEnd(Path.DirectorySeparatorChar);
-            return expanded.Concat(SystemIO.IO_OS.EnumerateAlternateDataStreams(folderPath).Select(stream => folderPath + stream));
+            return expanded.Concat(SystemIO.IO_OS.EnumerateAlternateDataStreams(new PathString(folderPath)).Select(stream => folderPath + stream));
         }
 
         /// <summary>
@@ -190,7 +190,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name='localFolderPath'>The folder to examinate</param>
         protected override IEnumerable<string> ListFolders(string localFolderPath)
         {
-            var tmp = SystemIO.IO_OS.GetDirectories(SystemIOWindows.AddExtendedDevicePathPrefix(localFolderPath));
+            var tmp = SystemIO.IO_OS.GetDirectories(new PathString(SystemIOWindows.AddExtendedDevicePathPrefix(localFolderPath)));
             var res = new string[tmp.Length];
             for (int i = 0; i < tmp.Length; i++)
                 res[i] = SystemIOWindows.RemoveExtendedDevicePathPrefix(tmp[i]);
@@ -205,7 +205,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public override Dictionary<string, string> GetMetadata(string localPath, bool isSymlink)
-            => SystemIO.IO_OS.GetMetadata(localPath, isSymlink, FollowSymlinks);
+            => SystemIO.IO_OS.GetMetadata(new PathString(localPath), isSymlink, FollowSymlinks);
 
         /// <inheritdoc />
         public override string ConvertToLocalPath(string snapshotPath)

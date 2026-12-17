@@ -2317,7 +2317,7 @@ namespace Duplicati.Library.Main
             {
                 try
                 {
-                    if (ignorenames.Any(n => SystemIO.IO_OS.FileExists(Path.Combine(path, n))))
+                    if (ignorenames.Any(n => SystemIO.IO_OS.FileExists(new PathString(Path.Combine(path, n)))))
                         return NestedSourceReach.CutOff;
                 }
                 catch
@@ -2328,7 +2328,7 @@ namespace Duplicati.Library.Main
             FileAttributes? attributes = null;
             try
             {
-                attributes = SystemIO.IO_OS.GetFileAttributes(path);
+                attributes = SystemIO.IO_OS.GetFileAttributes(new PathString(path));
             }
             catch
             {
@@ -2356,7 +2356,7 @@ namespace Duplicati.Library.Main
             {
                 try
                 {
-                    var metadata = SystemIO.IO_OS.GetMetadata(path, isLink, options.SymlinkPolicy == Options.SymlinkStrategy.Follow);
+                    var metadata = SystemIO.IO_OS.GetMetadata(new PathString(path), isLink, options.SymlinkPolicy == Options.SymlinkStrategy.Follow);
                     if (metadata != null && metadata.Keys.Any(Operation.Backup.FileEnumerationProcess.ExcludedBackupAttributes.Contains))
                         return NestedSourceReach.CutOff;
                 }

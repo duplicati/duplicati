@@ -28,6 +28,7 @@ using Duplicati.Library.Main.Database;
 using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Main.Volumes;
 using Duplicati.Library.Utility;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.Library.Main.Operation
 {
@@ -69,7 +70,7 @@ namespace Duplicati.Library.Main.Operation
 
             return files
                 .Where(f => !f.Path.EndsWith(System.IO.Path.DirectorySeparatorChar) && !f.Path.EndsWith(System.IO.Path.AltDirectorySeparatorChar))
-                .Where(f => !Library.Common.IO.SystemIO.IO_OS.FileExists(f.Path))
+                .Where(f => !Library.Common.IO.SystemIO.IO_OS.FileExists(new PathString(f.Path)))
                 .ToArray();
         }
 

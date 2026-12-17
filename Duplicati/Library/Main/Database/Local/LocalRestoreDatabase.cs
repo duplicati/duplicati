@@ -3736,7 +3736,7 @@ namespace Duplicati.Library.Main.Database.Local
                         while (await rd.ReadAsync(token).ConfigureAwait(false))
                         {
                             var sourcepath = rd.ConvertValueToString(0);
-                            if (SystemIO.IO_OS.FileExists(sourcepath))
+                            if (SystemIO.IO_OS.FileExists(new PathString(sourcepath)))
                             {
                                 await cmd
                                     .SetParameterValue("@Path", sourcepath)

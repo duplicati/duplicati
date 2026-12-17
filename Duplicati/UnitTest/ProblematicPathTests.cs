@@ -53,7 +53,7 @@ namespace Duplicati.UnitTest
             // Windows does not support literal asterisks in paths.
             if (!OperatingSystem.IsWindows())
             {
-                SystemIO.IO_OS.DirectoryCreate(dirWithAsterisk);
+                SystemIO.IO_OS.DirectoryCreate(new PathString(dirWithAsterisk));
                 TestUtils.WriteFile(SystemIO.IO_OS.PathCombine(dirWithAsterisk, file), new byte[] { 0 });
                 directories.Add(dirWithAsterisk);
                 questionMarkWildcardShouldMatchCount++;
@@ -65,7 +65,7 @@ namespace Duplicati.UnitTest
             // Windows does not support literal question marks in paths.
             if (!OperatingSystem.IsWindows())
             {
-                SystemIO.IO_OS.DirectoryCreate(dirWithQuestionMark);
+                SystemIO.IO_OS.DirectoryCreate(new PathString(dirWithQuestionMark));
                 TestUtils.WriteFile(SystemIO.IO_OS.PathCombine(dirWithQuestionMark, file), new byte[] { 1 });
                 directories.Add(dirWithQuestionMark);
                 questionMarkWildcardShouldMatchCount++;
@@ -75,14 +75,14 @@ namespace Duplicati.UnitTest
             // for a '?' wildcard can match on
             const string singleCharacterDir = "X";
             var dirWithSingleCharacter = Path.Combine(this.DATAFOLDER, singleCharacterDir);
-            SystemIO.IO_OS.DirectoryCreate(dirWithSingleCharacter);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(dirWithSingleCharacter));
             TestUtils.WriteFile(SystemIO.IO_OS.PathCombine(dirWithSingleCharacter, file), new byte[] { 2 });
             directories.Add(dirWithSingleCharacter);
             questionMarkWildcardShouldMatchCount++;
 
             const string dir = "dir";
             var normalDir = Path.Combine(this.DATAFOLDER, dir);
-            SystemIO.IO_OS.DirectoryCreate(normalDir);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(normalDir));
             TestUtils.WriteFile(SystemIO.IO_OS.PathCombine(normalDir, file), new byte[] { 3 });
             directories.Add(normalDir);
 
@@ -113,12 +113,12 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(questionMarkWildcardShouldMatchCount, listResults.Files.Count());
             }
 
-            SystemIO.IO_OS.DirectoryDelete(this.RESTOREFOLDER, true);
+            SystemIO.IO_OS.DirectoryDelete(new PathString(this.RESTOREFOLDER), true);
 
             // Restore one file at a time using the verbatim identifier.
             foreach (var directory in directories)
             {
-                foreach (var expectedFilePath in SystemIO.IO_OS.EnumerateFiles(directory))
+                foreach (var expectedFilePath in SystemIO.IO_OS.EnumerateFiles(new PathString(directory)))
                 {
                     using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
                     {
@@ -136,7 +136,7 @@ namespace Duplicati.UnitTest
                         var restoredFilePath = SystemIO.IO_OS.PathCombine(this.RESTOREFOLDER, fileName);
                         TestUtils.AssertFilesAreEqual(expectedFilePath, restoredFilePath, false, expectedFilePath);
 
-                        SystemIO.IO_OS.FileDelete(restoredFilePath);
+                        SystemIO.IO_OS.FileDelete(new PathString(restoredFilePath));
                     }
                 }
             }
@@ -179,11 +179,11 @@ namespace Duplicati.UnitTest
 
             // A folder that ends with a dot to exclude.
             var folderWithDot = Path.Combine(this.DATAFOLDER, "folder_with_dot.");
-            SystemIO.IO_OS.DirectoryCreate(folderWithDot);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(folderWithDot));
 
             // A folder that ends with a space to exclude.
             var folderWithSpace = Path.Combine(this.DATAFOLDER, "folder_with_space ");
-            SystemIO.IO_OS.DirectoryCreate(folderWithSpace);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(folderWithSpace));
 
             // A file that ends with a dot to exclude.
             var fileWithDot = Path.Combine(this.DATAFOLDER, "file_with_dot.");
@@ -220,7 +220,7 @@ namespace Duplicati.UnitTest
         public async Task LongPathAsync()
         {
             var folderPath = Path.Combine(this.DATAFOLDER, new string('x', 10));
-            SystemIO.IO_OS.DirectoryCreate(folderPath);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(folderPath));
 
             var fileName = new string('y', 255);
             var filePath = SystemIO.IO_OS.PathCombine(folderPath, fileName);
@@ -236,10 +236,10 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.RestoreAsync(new[] { filePath }));
 
             var restoreFilePath = SystemIO.IO_OS.PathCombine(this.RESTOREFOLDER, fileName);
-            Assert.IsTrue(SystemIO.IO_OS.FileExists(restoreFilePath));
+            Assert.IsTrue(SystemIO.IO_OS.FileExists(new PathString(restoreFilePath)));
 
             var restoredStream = new MemoryStream();
-            using (var fileStream = SystemIO.IO_OS.FileOpenRead(restoreFilePath))
+            using (var fileStream = SystemIO.IO_OS.FileOpenRead(new PathString(restoreFilePath)))
                 Utility.CopyStream(fileStream, restoredStream);
 
             Assert.AreEqual(fileBytes, restoredStream.ToArray());
@@ -261,7 +261,7 @@ namespace Duplicati.UnitTest
             }
 
             var folderPath = SystemIO.IO_OS.PathCombine(this.DATAFOLDER, pathComponent);
-            SystemIO.IO_OS.DirectoryCreate(folderPath);
+            SystemIO.IO_OS.DirectoryCreate(new PathString(folderPath));
 
             var filePath = SystemIO.IO_OS.PathCombine(folderPath, pathComponent);
             byte[] fileBytes = [0, 1, 2];
@@ -283,7 +283,7 @@ namespace Duplicati.UnitTest
 
             var restoreFilePath = SystemIO.IO_OS.PathCombine(this.RESTOREFOLDER, pathComponent);
             TestUtils.AssertFilesAreEqual(filePath, restoreFilePath, true, pathComponent);
-            SystemIO.IO_OS.FileDelete(restoreFilePath);
+            SystemIO.IO_OS.FileDelete(new PathString(restoreFilePath));
 
             // Restore the entire directory.
             var pathSpec = $"[{Regex.Escape(Util.AppendDirSeparator(this.DATAFOLDER))}.*]";

@@ -229,8 +229,8 @@ namespace Duplicati.UnitTest
         {
             var localMessage = $"{contextMessage}, in directories {expectedDir} and {actualDir}";
             // Assert that expectedDir and actualDir contain the same directories
-            var expectedSubdirs = SystemIO.IO_OS.EnumerateDirectories(expectedDir).OrderBy(SystemIO.IO_OS.PathGetFileName);
-            var actualSubdirs = SystemIO.IO_OS.EnumerateDirectories(actualDir).OrderBy(SystemIO.IO_OS.PathGetFileName);
+            var expectedSubdirs = SystemIO.IO_OS.EnumerateDirectories(new PathString(expectedDir)).OrderBy(SystemIO.IO_OS.PathGetFileName);
+            var actualSubdirs = SystemIO.IO_OS.EnumerateDirectories(new PathString(actualDir)).OrderBy(SystemIO.IO_OS.PathGetFileName);
             Assert.That(expectedSubdirs.Select(SystemIO.IO_OS.PathGetFileName), Is.EquivalentTo(actualSubdirs.Select(SystemIO.IO_OS.PathGetFileName)), localMessage);
             // Recursively compare the contained directories
             var expectedSubdirsEnumerator = expectedSubdirs.GetEnumerator();
@@ -240,8 +240,8 @@ namespace Duplicati.UnitTest
                 AssertDirectoryTreesAreEquivalent(expectedSubdirsEnumerator.Current, actualSubdirsEnumerator.Current, verifymetadata, contextMessage);
             }
             // Assert that expectedDir and actualDir contain the same files
-            var expectedFiles = SystemIO.IO_OS.EnumerateFiles(expectedDir).OrderBy(SystemIO.IO_OS.PathGetFileName);
-            var actualFiles = SystemIO.IO_OS.EnumerateFiles(actualDir).OrderBy(SystemIO.IO_OS.PathGetFileName);
+            var expectedFiles = SystemIO.IO_OS.EnumerateFiles(new PathString(expectedDir)).OrderBy(SystemIO.IO_OS.PathGetFileName);
+            var actualFiles = SystemIO.IO_OS.EnumerateFiles(new PathString(actualDir)).OrderBy(SystemIO.IO_OS.PathGetFileName);
             Assert.That(expectedFiles.Select(SystemIO.IO_OS.PathGetFileName), Is.EquivalentTo(actualFiles.Select(SystemIO.IO_OS.PathGetFileName)), localMessage);
             // Assert that the files are equal
             var expectedFilesEnumerator = expectedFiles.GetEnumerator();
@@ -261,8 +261,8 @@ namespace Duplicati.UnitTest
         /// <param name="contextMessage">Context information to include in an assert message.</param>
         public static void AssertFilesAreEqual(string expectedFile, string actualFile, bool verifymetadata, string contextMessage)
         {
-            using (var expectedFileStream = SystemIO.IO_OS.FileOpenRead(expectedFile))
-            using (var actualFileStream = SystemIO.IO_OS.FileOpenRead(actualFile))
+            using (var expectedFileStream = SystemIO.IO_OS.FileOpenRead(new PathString(expectedFile)))
+            using (var actualFileStream = SystemIO.IO_OS.FileOpenRead(new PathString(actualFile)))
             {
                 // Compare file lengths
                 var expectedFileStreamLength = expectedFileStream.Length;
@@ -296,12 +296,12 @@ namespace Duplicati.UnitTest
                 // Maybe a bug in .net?
                 int granularity = OperatingSystem.IsMacOS() ? 2999 : 1;
                 Assert.That(
-                    SystemIO.IO_OS.GetLastWriteTimeUtc(actualFile),
-                    Is.EqualTo(SystemIO.IO_OS.GetLastWriteTimeUtc(expectedFile)).Within(granularity).Milliseconds,
+                    SystemIO.IO_OS.GetLastWriteTimeUtc(new PathString(actualFile)),
+                    Is.EqualTo(SystemIO.IO_OS.GetLastWriteTimeUtc(new PathString(expectedFile))).Within(granularity).Milliseconds,
                     $"{contextMessage}, last write time mismatch for {expectedFile} and {actualFile}");
                 Assert.That(
-                    SystemIO.IO_OS.GetCreationTimeUtc(actualFile),
-                    Is.EqualTo(SystemIO.IO_OS.GetCreationTimeUtc(expectedFile)).Within(granularity).Milliseconds,
+                    SystemIO.IO_OS.GetCreationTimeUtc(new PathString(actualFile)),
+                    Is.EqualTo(SystemIO.IO_OS.GetCreationTimeUtc(new PathString(expectedFile))).Within(granularity).Milliseconds,
                     $"{contextMessage}, creation time mismatch for {expectedFile} and {actualFile}");
             }
         }
@@ -331,7 +331,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         public static void WriteFile(string path, byte[] contents)
         {
-            using (FileStream fileStream = SystemIO.IO_OS.FileOpenWrite(path))
+            using (FileStream fileStream = SystemIO.IO_OS.FileOpenWrite(new PathString(path)))
             {
                 Utility.CopyStream(new MemoryStream(contents), fileStream);
             }

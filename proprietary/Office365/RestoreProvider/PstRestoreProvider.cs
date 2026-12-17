@@ -207,13 +207,13 @@ public sealed class PstRestoreProvider : IRestoreDestinationProviderModule
     public Task Initialize(CancellationToken cancel)
     {
         var folder = Path.GetDirectoryName(_pstPath);
-        if (string.IsNullOrEmpty(folder) || !SystemIO.IO_OS.DirectoryExists(folder))
+        if (string.IsNullOrEmpty(folder) || !SystemIO.IO_OS.DirectoryExists(new PathString(folder)))
             throw new UserInformationException(Strings.PstRestoreFolderMissing(folder ?? ""), "PstRestoreFolderMissing");
 
-        if (SystemIO.IO_OS.DirectoryExists(_pstPath))
+        if (SystemIO.IO_OS.DirectoryExists(new PathString(_pstPath)))
             throw new UserInformationException(Strings.PstRestoreTargetIsFolder(_pstPath), "PstRestoreTargetIsFolder");
 
-        if (!_overwrite && SystemIO.IO_OS.FileExists(_pstPath))
+        if (!_overwrite && SystemIO.IO_OS.FileExists(new PathString(_pstPath)))
             throw new UserInformationException(Strings.PstRestoreTargetExists(_pstPath, "overwrite"), "PstRestoreTargetExists");
 
         return Task.CompletedTask;

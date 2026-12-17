@@ -52,7 +52,7 @@ public static class DataFolderLocator
         // seeded folder is not silently trusted.
         if (readOnly)
         {
-            if (SystemIO.IO_OS.DirectoryExists(folder))
+            if (SystemIO.IO_OS.DirectoryExists(new PathString(folder)))
                 DataFolderManager.VerifyDataFolderSecurityReadOnly(folder);
 
             return folder;
@@ -62,7 +62,7 @@ public static class DataFolderLocator
         // folder-squatting / seeded-content protection as the Server. A folder created here is
         // locked down; a pre-existing folder is verified as-is (never modified) and rejected if
         // it is not already in the canonical locked-down form.
-        if (SystemIO.IO_OS.DirectoryExists(folder) || autoCreate)
+        if (SystemIO.IO_OS.DirectoryExists(new PathString(folder)) || autoCreate)
             DataFolderManager.PrepareSecureDataFolder(folder, createIfMissing: autoCreate);
 
         return folder;

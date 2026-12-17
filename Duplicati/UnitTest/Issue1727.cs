@@ -31,6 +31,7 @@ using Duplicati.Library.Main;
 using Duplicati.Library.Snapshots;
 using Microsoft.Win32.SafeHandles;
 using NUnit.Framework;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.UnitTest;
 
@@ -101,8 +102,8 @@ public class Issue1727 : BasicSetupHelper
 
         foreach (var path in new[] { file, folder })
         {
-            Assert.That(systemIO.GetFileAttributes(path).HasFlag(FileAttributes.ReparsePoint), Is.True, path);
-            Assert.That(systemIO.GetSymlinkTarget(path), Is.Null, path);
+            Assert.That(systemIO.GetFileAttributes(new PathString(path)).HasFlag(FileAttributes.ReparsePoint), Is.True, path);
+            Assert.That(systemIO.GetSymlinkTarget(new PathString(path)), Is.Null, path);
             Assert.That(systemIO.IsSymlink(path), Is.False, path);
         }
     }

@@ -231,7 +231,7 @@ namespace Duplicati.Library.AutoUpdater
                 return false;
 
             if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux())
-                return PosixFile.IsLocked(lockfile);
+                return PosixFile.IsLocked(new PathString(lockfile));
 
             try
             {
