@@ -31,14 +31,16 @@ namespace Duplicati.WebserverCore.Dto;
 /// <param name="Machine">Information about the machine running the server</param>
 /// <param name="Processes">Resource usage of the server process and any controller processes it runs</param>
 /// <param name="Queue">The current task queue, with the running task first</param>
-/// <param name="Progress">The progress of the running task, or null if no task is running</param>
+/// <param name="Progress">The progress of the running task, or null if no task is running. When more than one task runs, it is the first of <paramref name="TaskProgress"/></param>
+/// <param name="TaskProgress">The progress of each running task that reports one, in the order of the queue</param>
 public sealed record SystemStatusDto(
     DateTime Timestamp,
     int IntervalMs,
     SystemStatusMachineDto Machine,
     IEnumerable<SystemStatusProcessDto> Processes,
     IEnumerable<SystemStatusQueueItemDto> Queue,
-    IProgressEventData? Progress
+    IProgressEventData? Progress,
+    IEnumerable<IProgressEventData> TaskProgress
 );
 
 /// <summary>

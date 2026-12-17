@@ -48,6 +48,7 @@ public class StatusService(
             UpdateCheckFinished = updatePollThread.LastCheckFinished,
             UpdateDownloadProgress = updatePollThread.DownloadProgess,
             ActiveTask = GetActiveTaskInfo(),
+            ActiveTasks = GetActiveTasksInfo(),
             SchedulerQueueIds = queueRunnerService.GetQueueWithIds(),
             ProposedSchedule = scheduler.GetProposedSchedule(),
             LastEventID = eventPollNotify.EventNo,
@@ -81,6 +82,15 @@ public class StatusService(
         => queueRunnerService.GetActiveTasks().FirstOrDefault() is { } task
             ? new Tuple<long, string?>(task.TaskID, task.BackupID)
             : null;
+
+    /// <summary>
+    /// Gets the IDs and backup IDs of all running tasks
+    /// </summary>
+    /// <returns>The IDs of the running tasks, in the order of the queue</returns>
+    internal IList<Tuple<long, string?>> GetActiveTasksInfo()
+        => queueRunnerService.GetActiveTasks()
+            .Select(task => new Tuple<long, string?>(task.TaskID, task.BackupID))
+            .ToList();
 
     internal SuggestedStatusIcon MapStateToIcon()
     {

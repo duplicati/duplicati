@@ -314,10 +314,11 @@ public class ActiveTasksTests
         public TimeSpan? EstimatedTimeToCompletion => null;
     }
 
-    private sealed class ProgressProvider(long taskId) : IProgressStateProviderService
-    {
-        public Func<IProgressEventData>? GenerateProgressState { get; set; } = () => new TaskProgress(taskId);
-    }
+    /// <summary>
+    /// A progress source whose task that started last is the given one, as a task that runs from the queue leaves it
+    /// </summary>
+    private static ProgressStateProviderService ProgressProvider(long taskId)
+        => new() { GenerateProgressState = () => new TaskProgress(taskId) };
 
     private sealed class NoSampler : ISystemResourceSampler
     {
@@ -329,7 +330,7 @@ public class ActiveTasksTests
     public void TheProgressOfATaskRunningSideBySideIsReported()
     {
         var queue = new TwoTaskQueueRunnerService(new RecordingTask(2)) { SlotIsEmpty = true };
-        var service = new SystemStatusService(new NoSampler(), new ProgressProvider(2), queue, new TaskQueueService(queue));
+        var service = new SystemStatusService(new NoSampler(), ProgressProvider(2), queue, new TaskQueueService(queue));
 
         Assert.That(service.GetSystemStatus().Progress?.TaskID, Is.EqualTo(2), "The progress of the running task should be reported.");
     }
@@ -342,5 +343,112 @@ public class ActiveTasksTests
 
         Assert.That(service.GetActiveTaskInfo(), Is.EqualTo(new Tuple<long, string?>(2, "2")), "The running task should be the active task.");
         Assert.That(service.MapStateToIcon(), Is.EqualTo(SuggestedStatusIcon.Active), "The icon should show a running task.");
+    }
+
+    /// <summary>
+    /// A progress source with the progress of each given task, the last of them started last
+    /// </summary>
+    private static ProgressStateProviderService ProgressOfTasks(params long[] taskIds)
+    {
+        var provider = new ProgressStateProviderService();
+        foreach (var taskId in taskIds)
+            provider.AddTaskProgress(taskId, () => new TaskProgress(taskId));
+        return provider;
+    }
+
+    [Test]
+    public void TheProgressOfEachRunningTaskIsReported()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+        var service = new SystemStatusService(new NoSampler(), ProgressOfTasks(1, 2), queue, new TaskQueueService(queue));
+
+        var status = service.GetSystemStatus();
+
+        Assert.That(status.TaskProgress.Select(x => x.TaskID), Is.EqualTo(new long[] { 1, 2 }), "Each running task should report its own progress.");
+        Assert.That(status.Progress?.TaskID, Is.EqualTo(1), "The single progress should be the one of the first running task.");
+    }
+
+    [Test]
+    public void TheProgressOfATaskThatIsNotRunningIsLeftOut()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(2));
+        var service = new SystemStatusService(new NoSampler(), ProgressOfTasks(1, 2), queue, new TaskQueueService(queue));
+
+        Assert.That(service.GetSystemStatus().TaskProgress.Select(x => x.TaskID), Is.EqualTo(new long[] { 2 }),
+            "Only the running tasks should report progress.");
+    }
+
+    [Test]
+    public void EachRunningTaskIsListedInTheServerState()
+    {
+        var queue = new TwoTaskQueueRunnerService(new RecordingTask(1), new RecordingTask(2));
+        var service = new StatusService(new LiveControls(_connection), null!, null!, queue, null!, null!, null!, null!, null!);
+
+        Assert.That(service.GetActiveTasksInfo(), Is.EqualTo(new[] { new Tuple<long, string?>(1, "1"), new Tuple<long, string?>(2, "2") }),
+            "Both running tasks should be listed.");
+        Assert.That(service.GetActiveTaskInfo(), Is.EqualTo(new Tuple<long, string?>(1, "1")), "The single active task should stay the first one.");
+    }
+
+    [Test]
+    public void TheProgressStateOfAGivenTaskIsReturned()
+    {
+        var provider = ProgressOfTasks(1, 2);
+
+        Assert.That(Duplicati.WebserverCore.Endpoints.V1.ProgressState.Execute(provider, 1).TaskID, Is.EqualTo(1),
+            "The task asked for should be reported, not the one that started last.");
+        Assert.That(Duplicati.WebserverCore.Endpoints.V1.ProgressState.Execute(provider, null).TaskID, Is.EqualTo(2),
+            "Without a task, the task that started last should be reported as before.");
+        Assert.Throws<NotFoundException>(() => Duplicati.WebserverCore.Endpoints.V1.ProgressState.Execute(provider, 3),
+            "A task without progress should not get the progress of another task.");
+    }
+
+    [Test]
+    public void AFinishedTaskKeepsItsLastProgressOnlyWhileItStartedLast()
+    {
+        var provider = ProgressOfTasks(1, 2);
+
+        provider.RemoveTaskProgress(2);
+        provider.RemoveTaskProgress(1);
+
+        Assert.That(Duplicati.WebserverCore.Endpoints.V1.ProgressState.Execute(provider, 2).TaskID, Is.EqualTo(2),
+            "The task that started last should keep its last progress, as it did before.");
+        Assert.Throws<NotFoundException>(() => Duplicati.WebserverCore.Endpoints.V1.ProgressState.Execute(provider, 1),
+            "A finished task that did not start last has no progress left.");
+    }
+
+    [Test]
+    public async Task TheRunnerReportsTheProgressOfEachRunningTask()
+    {
+        var provider = new ProgressStateProviderService();
+        var events = new EventPollNotify();
+        var firstIsRunning = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var secondIsDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        IProgressEventData? firstSeenBySecond = null;
+        IProgressEventData? secondSeenBySecond = null;
+
+        var first = Runner.CreateCustomTask(_ =>
+        {
+            firstIsRunning.SetResult();
+            secondIsDone.Task.Wait(TimeSpan.FromSeconds(30));
+        });
+        IQueuedTask? second = null;
+        second = Runner.CreateCustomTask(_ =>
+        {
+            firstSeenBySecond = provider.GetTaskProgress(first.TaskID);
+            secondSeenBySecond = provider.GetTaskProgress(second!.TaskID);
+        });
+
+        var firstRun = Task.Run(() => Runner.RunAsync(_connection, events, null!, provider, null!, null, first, true));
+        await firstIsRunning.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await Runner.RunAsync(_connection, events, null!, provider, null!, null, second, true);
+        var firstAfterSecond = provider.GetTaskProgress(first.TaskID);
+        secondIsDone.SetResult();
+        await firstRun.WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.That(firstSeenBySecond?.TaskID, Is.EqualTo(first.TaskID), "The first task should keep its progress while the second runs.");
+        Assert.That(secondSeenBySecond?.TaskID, Is.EqualTo(second.TaskID), "The second task should report its own progress.");
+        Assert.That(firstAfterSecond?.TaskID, Is.EqualTo(first.TaskID), "The second task finishing should not take away the progress of the first.");
+        Assert.That(provider.GetTaskProgress(first.TaskID), Is.Null, "A finished task should have no progress of its own.");
+        Assert.That(provider.GenerateProgressState?.Invoke().TaskID, Is.EqualTo(second.TaskID), "The task that started last should still be the default progress.");
     }
 }

@@ -33,6 +33,12 @@ public sealed record ServerStatusDto
     public required Tuple<long, string?>? ActiveTask { get; init; }
 
     /// <summary>
+    /// Gets the IDs and backup IDs of all running tasks, in the order of the queue; the first is <see cref="ActiveTask"/>.
+    /// Not required, as a server without the feature does not report it.
+    /// </summary>
+    public IList<Tuple<long, string?>> ActiveTasks { get; init; } = [];
+
+    /// <summary>
     /// Gets or sets the state of the program.
     /// </summary>
     public required LiveControlState ProgramState { get; set; }

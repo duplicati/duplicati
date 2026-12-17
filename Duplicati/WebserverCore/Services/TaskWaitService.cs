@@ -77,7 +77,8 @@ public class TaskWaitService(EventPollNotify eventPollNotify, ITaskQueueService 
     /// <inheritdoc/>
     public IProgressEventData? GetProgress(long taskId)
     {
-        var progress = progressStateProviderService.GenerateProgressState?.Invoke();
+        var progress = progressStateProviderService.GetTaskProgress(taskId)
+            ?? progressStateProviderService.GenerateProgressState?.Invoke();
         return progress != null && progress.TaskID == taskId ? progress : null;
     }
 }

@@ -28,12 +28,29 @@ public class ProgressState : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/progressstate", ([FromServices] IProgressStateProviderService progressStateProviderService) => Execute(progressStateProviderService))
+        group.MapGet("/progressstate", ([FromServices] IProgressStateProviderService progressStateProviderService, [FromQuery] long? taskid) => Execute(progressStateProviderService, taskid))
         .RequireAuthorization();
     }
 
-    private static Server.Serialization.Interface.IProgressEventData Execute(IProgressStateProviderService progressStateProviderService)
+    /// <summary>
+    /// Gets the progress of a task
+    /// </summary>
+    /// <param name="progressStateProviderService">The source of the progress</param>
+    /// <param name="taskId">The ID of the task, or null for the task that started last</param>
+    /// <returns>The progress of the task</returns>
+    internal static Server.Serialization.Interface.IProgressEventData Execute(IProgressStateProviderService progressStateProviderService, long? taskId)
     {
+        if (taskId.HasValue)
+        {
+            // A task that has finished keeps its last progress only while it is the task that started last
+            var progress = progressStateProviderService.GetTaskProgress(taskId.Value)
+                ?? progressStateProviderService.GenerateProgressState?.Invoke();
+            if (progress == null || progress.TaskID != taskId.Value)
+                throw new NotFoundException("No progress for the task");
+
+            return progress;
+        }
+
         var pgState = progressStateProviderService.GenerateProgressState;
         if (pgState == null)
             throw new NotFoundException("No active backup");

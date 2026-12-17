@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System.Collections.Concurrent;
 using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
 
@@ -29,7 +30,27 @@ namespace Duplicati.WebserverCore.Services;
 public class ProgressStateProviderService : IProgressStateProviderService
 {
     /// <summary>
+    /// The progress handlers of the running tasks, by task ID.
+    /// </summary>
+    private readonly ConcurrentDictionary<long, Func<IProgressEventData>> _taskProgress = new();
+
+    /// <summary>
     /// The current progress state generator function.
     /// </summary>
     public Func<IProgressEventData>? GenerateProgressState { get; set; }
+
+    /// <inheritdoc />
+    public void AddTaskProgress(long taskId, Func<IProgressEventData> generator)
+    {
+        _taskProgress[taskId] = generator;
+        GenerateProgressState = generator;
+    }
+
+    /// <inheritdoc />
+    public Func<IProgressEventData>? RemoveTaskProgress(long taskId)
+        => _taskProgress.TryRemove(taskId, out var generator) ? generator : null;
+
+    /// <inheritdoc />
+    public IProgressEventData? GetTaskProgress(long taskId)
+        => _taskProgress.TryGetValue(taskId, out var generator) ? generator() : null;
 }

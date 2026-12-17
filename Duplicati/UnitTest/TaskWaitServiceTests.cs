@@ -87,17 +87,9 @@ public class TaskWaitServiceTests
         public void MoveTask(long taskid, int position) { }
     }
 
-    /// <summary>
-    /// Holds the source of the progress of the running task
-    /// </summary>
-    private sealed class FakeProgressStateProvider : IProgressStateProviderService
-    {
-        public Func<IProgressEventData>? GenerateProgressState { get; set; }
-    }
-
     private EventPollNotify _events = null!;
     private FakeTaskQueueService _queue = null!;
-    private FakeProgressStateProvider _progress = null!;
+    private ProgressStateProviderService _progress = null!;
     private TaskWaitService _service = null!;
 
     [SetUp]
@@ -105,7 +97,7 @@ public class TaskWaitServiceTests
     {
         _events = new EventPollNotify();
         _queue = new FakeTaskQueueService();
-        _progress = new FakeProgressStateProvider();
+        _progress = new ProgressStateProviderService();
         _service = new TaskWaitService(_events, _queue, _progress);
     }
 
@@ -229,5 +221,17 @@ public class TaskWaitServiceTests
 
         Assert.That(_service.GetProgress(TaskId), Is.SameAs(progress));
         Assert.That(_service.GetProgress(TaskId + 1), Is.Null, "The progress of the running task is not the progress of another task");
+    }
+
+    [Test]
+    public void ProgressIsGivenForATaskThatDidNotStartLast()
+    {
+        var first = InterfaceStub.Create<IProgressEventData>(new() { [nameof(IProgressEventData.TaskID)] = TaskId });
+        var second = InterfaceStub.Create<IProgressEventData>(new() { [nameof(IProgressEventData.TaskID)] = TaskId + 1 });
+        _progress.AddTaskProgress(TaskId, () => first);
+        _progress.AddTaskProgress(TaskId + 1, () => second);
+
+        Assert.That(_service.GetProgress(TaskId), Is.SameAs(first), "A task running beside the one that started last has its own progress");
+        Assert.That(_service.GetProgress(TaskId + 1), Is.SameAs(second));
     }
 }
