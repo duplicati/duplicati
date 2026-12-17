@@ -49,7 +49,6 @@ internal static class TrustedKeys
     private const uint UnixIfmtMask = 0xF000;
     private const uint UnixIfDir = 0x4000;
     private const uint UnixIfReg = 0x8000;
-    private const uint UnixIfLnk = 0xA000;
     private const uint UnixModeGroupWrite = 0x0010;
     private const uint UnixModeOtherWrite = 0x0002;
 
@@ -79,6 +78,7 @@ internal static class TrustedKeys
     private const uint WinFileAttributeReparsePoint = 0x00000400u;
     private const uint WinFileTypeDisk = 1u;
     private const uint WinVolumeNameNt = 0x2u;
+    private const int WinMaxPath = 260;
     private const int WinErrorFileNotFound = 2;
     private const int WinErrorPathNotFound = 3;
 
@@ -297,8 +297,10 @@ internal static class TrustedKeys
     /// <paramref name="installDir"/> is not fully qualified, logs the reason and throws
     /// <see cref="InvalidOperationException"/> instead of silently falling back to embedded keys.
     /// Fully-qualified path validation runs on all platforms; Linux and macOS validate handle file type,
-    /// write permissions, and owner UID; Windows validates single-handle open, regular disk files, and
-    /// reparse points (without Windows owner/ACL checks); other Unix platforms fail closed if an OEM key exists.
+    /// write permissions, and owner UID; Windows validates single-handle open and that the key is a regular disk
+    /// file (without Windows owner/ACL checks); other Unix platforms fail closed if an OEM key exists.
+    /// A symbolic link or junction to the install folder is followed, and the folder it resolves to is validated;
+    /// the key file itself must not be a link.
     /// </summary>
     /// <param name="log">The helper log</param>
     /// <param name="installDir">The installation directory from the job</param>
@@ -333,7 +335,7 @@ internal static class TrustedKeys
         oemText = null;
 
         using var fileHandle = WinCreateFile(
-            oemDisplayPath,
+            ToWindowsApiPath(oemDisplayPath),
             WinGenericRead,
             WinFileShareRead,
             IntPtr.Zero,
@@ -359,13 +361,14 @@ internal static class TrustedKeys
         if ((fileInfo.FileAttributes & WinFileAttributeDirectory) != 0 || WinGetFileType(fileHandle) != WinFileTypeDisk)
             throw RejectOemKey(log, $"Refusing OEM signing key {oemDisplayPath}: key file is not a regular file");
 
+        // A junction or symbolic link to the install folder is followed; the key file must be in the folder it resolves to
         using var dirHandle = WinCreateFile(
-            fullInstallDir,
+            ToWindowsApiPath(fullInstallDir),
             0,
             WinFileShareRead | WinFileShareWrite | WinFileShareDelete,
             IntPtr.Zero,
             WinOpenExisting,
-            WinFileFlagBackupSemantics | WinFileFlagOpenReparsePoint,
+            WinFileFlagBackupSemantics,
             IntPtr.Zero);
 
         if (dirHandle.IsInvalid)
@@ -373,9 +376,6 @@ internal static class TrustedKeys
 
         if (!WinGetFileInformationByHandle(dirHandle, out var dirInfo))
             throw RejectOemKey(log, $"Cannot inspect install folder {fullInstallDir} for OEM signing key validation: {new Win32Exception(Marshal.GetLastPInvokeError()).Message}");
-
-        if ((dirInfo.FileAttributes & WinFileAttributeReparsePoint) != 0)
-            throw RejectOemKey(log, $"Refusing OEM signing key {oemDisplayPath}: install folder is a symbolic link/reparse point");
 
         if ((dirInfo.FileAttributes & WinFileAttributeDirectory) == 0)
             throw RejectOemKey(log, $"Refusing OEM signing key {oemDisplayPath}: install folder is not a directory");
@@ -390,6 +390,25 @@ internal static class TrustedKeys
         oemText = ReadAllTextFromHandle(fileHandle);
         oemPath = oemDisplayPath;
         return true;
+    }
+
+    /// <summary>
+    /// Adds the extended-length prefix to a long Windows path. The .NET file APIs do this themselves, but a
+    /// direct CreateFileW call reports a path over the limit as not found unless the system allows long paths.
+    /// </summary>
+    /// <param name="fullPath">The normalized, fully qualified path</param>
+    /// <returns>The path to pass to the Windows API</returns>
+    internal static string ToWindowsApiPath(string fullPath)
+    {
+        if (fullPath.Length < WinMaxPath
+            || fullPath.StartsWith(@"\\?\", StringComparison.Ordinal)
+            || fullPath.StartsWith(@"\\.\", StringComparison.Ordinal)
+            || fullPath.StartsWith(@"\??\", StringComparison.Ordinal))
+            return fullPath;
+
+        return fullPath.StartsWith(@"\\", StringComparison.Ordinal)
+            ? @"\\?\UNC\" + fullPath[2..]
+            : @"\\?\" + fullPath;
     }
 
     [SupportedOSPlatform("windows")]
@@ -425,43 +444,14 @@ internal static class TrustedKeys
             return false;
         }
 
-        var dirFlags = UnixOpenReadOnly | GetUnixDirectoryFlag() | GetUnixNoFollowFlag() | GetUnixCloexecFlag();
+        // A symbolic link to the install folder is followed; the checks below run on the folder that was opened
+        var dirFlags = UnixOpenReadOnly | GetUnixDirectoryFlag() | GetUnixCloexecFlag();
         var dirFd = UnixOpen(fullInstallDir, dirFlags);
         if (dirFd < 0)
         {
             var err = Marshal.GetLastPInvokeError();
-            if (err == UnixEnoent)
+            if (err == UnixEnoent || err == UnixEnotdir)
                 return false;
-
-            if (err == UnixEloop || err == UnixEnotdir)
-            {
-                if (TryGetUnixPathStatus(fullInstallDir, out var dirLinkStatus, out var dirProbeErr))
-                {
-                    var mode = dirLinkStatus.Mode & UnixIfmtMask;
-                    if (mode == UnixIfLnk || mode == UnixIfDir)
-                    {
-                        if (!TryGetUnixPathStatus(oemDisplayPath, out _, out var probeErr)
-                            && (probeErr == UnixEnoent || probeErr == UnixEnotdir))
-                            return false;
-
-                        var reason = mode == UnixIfLnk
-                            ? "install folder is a symbolic link"
-                            : "install folder changed during validation";
-                        throw RejectOemKey(log, $"Refusing OEM signing key {oemDisplayPath}: {reason}");
-                    }
-
-                    // fullInstallDir is a regular file (or other non-directory), not a symlink
-                    return false;
-                }
-
-                if (dirProbeErr == UnixEnoent || dirProbeErr == UnixEnotdir)
-                    return false;
-
-                if (dirProbeErr == UnixEloop)
-                    throw RejectOemKey(log, $"Refusing OEM signing key {oemDisplayPath}: install folder is a symbolic link");
-
-                throw RejectOemKey(log, $"Cannot inspect install folder {fullInstallDir} for OEM signing key validation: {GetUnixErrorMessage(dirProbeErr)}");
-            }
 
             if (err == UnixEacces && !TryGetUnixPathStatus(oemDisplayPath, out _, out var accessProbeErr) && (accessProbeErr == UnixEnoent || accessProbeErr == UnixEnotdir))
                 return false;
@@ -662,6 +652,8 @@ internal static class TrustedKeys
             return TryBuildUnixStatus(rc, buf.st_mode, buf.st_uid, out status, out errno);
         }
 
+        // The other architectures, including 32-bit ARM, have no stat layout here. They depend on statx,
+        // so without it (glibc before 2.28) an OEM key is refused; the built-in keys are not affected.
         status = default;
         errno = UnixEnosys;
         return false;

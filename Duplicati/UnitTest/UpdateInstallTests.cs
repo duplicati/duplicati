@@ -1084,7 +1084,7 @@ namespace Duplicati.UnitTest
         }
 
         [Test]
-        public void OemKeyInSymlinkOrJunctionInstallDirFailsExplicitly()
+        public void OemKeyInSymlinkOrJunctionInstallDirIsLoadedFromTheResolvedFolder()
         {
             using var tmp = new Library.Utility.TempFolder();
             var targetDir = CreateSafeOemDir(tmp, "real-install");
@@ -1112,15 +1112,27 @@ namespace Duplicati.UnitTest
                 Assert.IsNotEmpty(builtInViaLink);
                 Assert.IsFalse(builtInViaLink.Any(k => k.Matches(TestPublicKey)));
 
-                // With an OEM key file present, symlink/junction install folders fail explicitly
-                var (logNoSep, errNoSep) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir));
-                StringAssert.Contains("symbolic link", errNoSep.Message);
-                StringAssert.Contains("symbolic link", logNoSep);
-                if (OperatingSystem.IsWindows())
-                    StringAssert.Contains("reparse point", errNoSep.Message);
+                // With an OEM key file present, the link is followed, with and without a trailing separator
+                foreach (var dir in new[] { linkDir, linkDir + Path.DirectorySeparatorChar })
+                {
+                    var viaLink = TrustedKeys.Load(log, dir);
+                    Assert.AreEqual(1, viaLink.Count);
+                    Assert.IsTrue(viaLink[0].Matches(TestPublicKey));
+                }
 
-                var (_, errWithSep) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir + Path.DirectorySeparatorChar));
-                StringAssert.Contains("symbolic link", errWithSep.Message);
+                // The checks apply to the folder the link resolves to
+                if (!OperatingSystem.IsWindows())
+                {
+                    if (!ProcessInfo.IsPrivileged())
+                    {
+                        var (_, ownerErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir, "linux-x64-gui.deb"));
+                        StringAssert.Contains("root (uid 0) ownership is required", ownerErr.Message);
+                    }
+
+                    File.SetUnixFileMode(targetDir, Mode0755 | UnixFileMode.OtherWrite);
+                    var (_, modeErr) = ExpectRejectedOemLoad(l => TrustedKeys.Load(l, linkDir));
+                    StringAssert.Contains("insecure write permissions", modeErr.Message);
+                }
             }
             finally
             {
@@ -1171,29 +1183,40 @@ namespace Duplicati.UnitTest
         public void PackageVerifierAbortsWithExplicitMessageWhenOemKeyIsRejected()
         {
             using var tmp = new Library.Utility.TempFolder();
-            var realDir = CreateSafeOemDir(tmp, "real");
-            var linkDir = Path.Combine(tmp, "linked");
-            if (OperatingSystem.IsWindows())
-                new SystemIOWindows().CreateJunction(linkDir, realDir);
-            else
-                Directory.CreateSymbolicLink(linkDir, realDir);
+            var installDir = CreateSafeOemDir(tmp);
+            File.WriteAllText(Path.Combine(installDir, TrustedKeys.OemKeyFilename), "not-a-valid-key");
 
-            try
-            {
-                var zipPath = CreateZipPackage(tmp, PackageTypeId, "new");
-                var job = MakeZipJob(linkDir, zipPath, portable: false);
+            var zipPath = CreateZipPackage(tmp, PackageTypeId, "new");
+            var job = MakeZipJob(installDir, zipPath, portable: false);
 
-                using var log = new HelperLog();
-                var problem = PackageVerifier.Verify(log, job);
-                Assert.IsNotNull(problem);
-                StringAssert.Contains("symbolic link", problem!);
-                StringAssert.Contains("symbolic link", AbortReasonFor(job));
-            }
-            finally
-            {
-                if (OperatingSystem.IsWindows() && Directory.Exists(linkDir))
-                    Directory.Delete(linkDir, recursive: false);
-            }
+            using var log = new HelperLog();
+            var problem = PackageVerifier.Verify(log, job);
+            Assert.IsNotNull(problem);
+            StringAssert.Contains("does not contain any valid public keys", problem!);
+            StringAssert.Contains("does not contain any valid public keys", AbortReasonFor(job));
+        }
+
+        [Test]
+        public void OemKeyInLongInstallPathIsLoaded()
+        {
+            using var tmp = new Library.Utility.TempFolder();
+            var installDir = CreateSafeOemDir(tmp, Path.Combine(new string('a', 150), new string('b', 150)));
+            Assert.IsTrue(installDir.Length > 260);
+
+            using var log = new HelperLog();
+            var keys = TrustedKeys.Load(log, installDir);
+            Assert.AreEqual(1, keys.Count);
+            Assert.IsTrue(keys[0].Matches(TestPublicKey));
+        }
+
+        [Test]
+        public void LongWindowsPathsGetTheExtendedPrefix()
+        {
+            var tail = new string('a', 260);
+            Assert.AreEqual(@"C:\Duplicati", TrustedKeys.ToWindowsApiPath(@"C:\Duplicati"));
+            Assert.AreEqual(@"\\?\C:\" + tail, TrustedKeys.ToWindowsApiPath(@"C:\" + tail));
+            Assert.AreEqual(@"\\?\UNC\server\share\" + tail, TrustedKeys.ToWindowsApiPath(@"\\server\share\" + tail));
+            Assert.AreEqual(@"\\?\C:\" + tail, TrustedKeys.ToWindowsApiPath(@"\\?\C:\" + tail));
         }
 
         [Test]
