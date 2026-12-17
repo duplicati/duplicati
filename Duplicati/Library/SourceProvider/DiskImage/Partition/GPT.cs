@@ -430,6 +430,7 @@ internal class GPT : IPartitionTable
             RawDisk = m_rawDisk,
             StartingLba = startingLba,
             EndingLba = endingLba,
+            TypeGuid = typeGuid,
             Attributes = attributes
         };
     }

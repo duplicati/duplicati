@@ -774,7 +774,12 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                 source.Name,
                 source.VolumeGuid,
                 _pendingPartitionCreations,
-                CancellationToken.None).Await();
+                CancellationToken.None).Await() with
+            {
+                MbrTypeByte = source.MbrTypeByte,
+                GptTypeGuid = source.GptTypeGuid,
+                GptAttributes = source.GptAttributes
+            };
 
             var partition = new BasePartition
             {

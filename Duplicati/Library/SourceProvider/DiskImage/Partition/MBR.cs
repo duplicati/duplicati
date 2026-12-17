@@ -163,7 +163,8 @@ internal class MBR : IPartitionTable
                     VolumeGuid = null,
                     RawDisk = m_rawDisk,
                     StartingLba = entry.StartLBA,
-                    EndingLba = entry.StartLBA + entry.SizeInSectors - 1
+                    EndingLba = entry.StartLBA + entry.SizeInSectors - 1,
+                    MbrTypeByte = entry.PartitionTypeByte
                 });
             }
         }

@@ -74,6 +74,16 @@ internal class BasePartition : IPartition
     public long EndingLba { get; init; }
 
     /// <summary>
+    /// Gets the partition type byte from the partition table (for MBR partitions).
+    /// </summary>
+    public byte? MbrTypeByte { get; init; }
+
+    /// <summary>
+    /// Gets the partition type GUID from the partition table (for GPT partitions).
+    /// </summary>
+    public Guid? TypeGuid { get; init; }
+
+    /// <summary>
     /// Gets the partition attributes (for GPT partitions).
     /// </summary>
     public long Attributes { get; init; }

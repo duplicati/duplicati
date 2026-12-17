@@ -77,6 +77,7 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
         // Emit the partition info file first, so that a restore selection containing
         // only this partition still carries the partition size and filesystem block
         // size (geometry.json sits at the disk level and is not part of such a selection)
+        var gptPartition = partition.PartitionTable.TableType == PartitionTableType.GPT ? partition as BasePartition : null;
         var info = new PartitionInfoMetadata
         {
             Partition = new PartitionGeometry
@@ -88,7 +89,10 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
                 Name = partition.Name,
                 FilesystemType = partition.FilesystemType,
                 VolumeGuid = partition.VolumeGuid,
-                TableType = partition.PartitionTable.TableType
+                TableType = partition.PartitionTable.TableType,
+                MbrTypeByte = (partition as BasePartition)?.MbrTypeByte,
+                GptTypeGuid = gptPartition?.TypeGuid,
+                GptAttributes = gptPartition?.Attributes
             },
             Filesystem = await filesystemEntry.GetFilesystemGeometry(cancellationToken)
         };
