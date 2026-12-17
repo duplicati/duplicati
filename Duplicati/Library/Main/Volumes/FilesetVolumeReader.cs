@@ -30,6 +30,11 @@ namespace Duplicati.Library.Main.Volumes
 {
     public class FilesetVolumeReader : VolumeReaderBase
     {
+        /// <summary>
+        /// The tag used for logging
+        /// </summary>
+        private static readonly string LOGTAG = Logging.Log.LogTagFromType<FilesetVolumeReader>();
+
         private class FileEntryEnumerable : IEnumerable<IFileEntry>
         {
             private class FileEntryEnumerator : IEnumerator<IFileEntry>
@@ -139,12 +144,18 @@ namespace Duplicati.Library.Main.Volumes
                         {
                             //Skip this entry by finding the EndObject that matches the StartObject
                             long balance = 1;
+                            // The path is only read to name the entry in the log, so it may be missing
+                            var isPathValue = false;
                             while (balance > 0 && m_reader.Read())
                             {
                                 if (m_reader.TokenType == JsonToken.StartObject)
                                     balance++;
                                 else if (m_reader.TokenType == JsonToken.EndObject)
                                     balance--;
+                                else if (isPathValue && m_reader.TokenType == JsonToken.String)
+                                    this.Path = m_reader.Value?.ToString();
+
+                                isPathValue = balance == 1 && m_reader.TokenType == JsonToken.PropertyName && m_reader.Value?.ToString() == "path";
                             }
 
                             if (balance != 0)
@@ -270,6 +281,24 @@ namespace Duplicati.Library.Main.Volumes
                 }
 
                 public bool MoveNext()
+                {
+                    // An entry of an unknown type has no values that can be used, and maybe no path
+                    while (ReadNextEntry())
+                    {
+                        if (m_current.Type != FilelistEntryType.Unknown)
+                            return true;
+
+                        Logging.Log.WriteWarningMessage(LOGTAG, "SkippingUnknownFileEntry", null, "Skipping file-entry with unknown type {0}: {1}", m_current.TypeString, m_current.Path);
+                    }
+
+                    return false;
+                }
+
+                /// <summary>
+                /// Reads the next entry, of any type, into <see cref="m_current"/>
+                /// </summary>
+                /// <returns><c>true</c> if an entry was read; <c>false</c> if there are no more entries</returns>
+                private bool ReadNextEntry()
                 {
                     if (m_done)
                         return false;
