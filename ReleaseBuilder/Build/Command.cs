@@ -690,6 +690,7 @@ public static partial class Command
             rtcfg.DisableNotarizeSigning();
         }
         rtcfg.ToggleGpgSigning();
+        rtcfg.PreloadSigningSecrets();
         rtcfg.ToggleS3Upload();
         rtcfg.ToggleGithubUpload(rtcfg.ReleaseInfo.Channel);
         rtcfg.ToggleGithubPullRequestMerge(rtcfg.ReleaseInfo.Channel);

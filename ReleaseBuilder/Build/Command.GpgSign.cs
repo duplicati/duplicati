@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 using System.IO.Compression;
-using Duplicati.Library.Utility;
 
 namespace ReleaseBuilder.Build;
 
@@ -43,14 +42,7 @@ public static partial class Command
             if (File.Exists(tmpfile))
                 File.Delete(tmpfile);
 
-            // This retry is needed if the key is stored on mounted media
-            var (gpgid, passphrase) = await RetryHelper.Retry(
-                    () => Task.FromResult(GetGpgIdAndPassphrase(rtcfg)),
-                    (ex, i) => Console.WriteLine($"Failed to read GPG keyfile, attempt {i + 1}: {ex.Message}"),
-                    3,
-                    TimeSpan.FromSeconds(5),
-                    CancellationToken.None
-            );
+            var (gpgid, passphrase) = rtcfg.GpgIdAndPassphrase;
 
             using (var zip = ZipFile.Open(tmpfile, ZipArchiveMode.Create))
             {
@@ -85,20 +77,6 @@ public static partial class Command
             }
 
             File.Move(tmpfile, signaturefile, true);
-        }
-
-        /// <summary>
-        /// Gets the GPG ID and passphrase from the keyfile
-        /// </summary>
-        /// <param name="rtcfg">The runtime configuration</param>
-        /// <returns>The GPG ID and passphrase</returns>
-        static (string GpgId, string GpgPassphrase) GetGpgIdAndPassphrase(RuntimeConfig rtcfg)
-        {
-            using var ms = new MemoryStream();
-            using var fs = File.OpenRead(rtcfg.Configuration.ConfigFiles.GpgKeyfile);
-            SharpAESCrypt.AESCrypt.Decrypt(rtcfg.KeyfilePassword, fs, ms);
-            var parts = System.Text.Encoding.UTF8.GetString(ms.ToArray()).Split('\n', 2, StringSplitOptions.RemoveEmptyEntries);
-            return (parts[0], parts[1]);
         }
     }
 }
