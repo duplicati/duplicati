@@ -23,6 +23,7 @@ using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
@@ -65,14 +66,9 @@ internal class Fat32DirectoryWalker
     private const int ENTRY_ATTRIBUTES_OFFSET = 0x0B;
 
     /// <summary>
-    /// Offset to the creation time field in a directory entry.
+    /// Offset to the creation time fields in a directory entry: hundredths of a second, time and date.
     /// </summary>
-    private const int ENTRY_CREATION_TIME_OFFSET = 0x0E;
-
-    /// <summary>
-    /// Offset to the creation date field in a directory entry.
-    /// </summary>
-    private const int ENTRY_CREATION_DATE_OFFSET = 0x10;
+    private const int ENTRY_CREATION_OFFSET = 0x0D;
 
     /// <summary>
     /// Offset to the first cluster high word in a directory entry.
@@ -125,14 +121,21 @@ internal class Fat32DirectoryWalker
     private readonly Dictionary<uint, DateTime> m_clusterToTimestampMap;
 
     /// <summary>
+    /// Called with each cluster that is found, and a value for the state of its content.
+    /// </summary>
+    private readonly Action<uint, ulong>? m_clusterFound;
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="Fat32DirectoryWalker"/> class and walks the directory tree.
     /// </summary>
     /// <param name="partition">The partition containing the FAT32 filesystem.</param>
     /// <param name="bootSector">The parsed boot sector containing FAT32 geometry.</param>
     /// <param name="fatTable">The FAT table for cluster chain lookups.</param>
+    /// <param name="clusterFound">Called with each cluster of a file or directory, and a value that changes when its
+    /// content changes: for a directory a hash of the content, for a file a hash of its times, size and first cluster.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <exception cref="ArgumentNullException">Thrown if any parameter is null.</exception>
-    public Fat32DirectoryWalker(IPartition partition, Fat32BootSector bootSector, Fat32Table fatTable, CancellationToken cancellationToken = default)
+    /// <exception cref="ArgumentNullException">Thrown if a required parameter is null.</exception>
+    public Fat32DirectoryWalker(IPartition partition, Fat32BootSector bootSector, Fat32Table fatTable, Action<uint, ulong>? clusterFound = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(partition);
         ArgumentNullException.ThrowIfNull(fatTable);
@@ -141,6 +144,7 @@ internal class Fat32DirectoryWalker
         m_bootSector = bootSector;
         m_fatTable = fatTable;
         m_clusterToTimestampMap = [];
+        m_clusterFound = clusterFound;
 
         // Walk the directory tree starting from the root cluster
         WalkDirectoryTree(bootSector.RootCluster, DateTime.UnixEpoch, cancellationToken);
@@ -217,6 +221,9 @@ internal class Fat32DirectoryWalker
 
             // Read and process the directory entries in this cluster
             var data = clusterData(cluster);
+            if (m_clusterFound != null)
+                m_clusterFound(cluster, HashState(data));
+
             ProcessDirectoryEntries(data, directoryTimestamp, clusterData);
         }
     }
@@ -293,6 +300,7 @@ internal class Fat32DirectoryWalker
             else
             {
                 // For files, map all clusters in the file's chain to the file's timestamp
+                var fileState = m_clusterFound != null ? GetFileState(entrySpan) : 0;
                 try
                 {
                     // Only process if the start cluster is within valid range
@@ -302,6 +310,8 @@ internal class Fat32DirectoryWalker
                     var fileClusters = m_fatTable.GetClusterChain(startCluster);
                     foreach (var fileCluster in fileClusters)
                     {
+                        m_clusterFound?.Invoke(fileCluster, fileState);
+
                         // For overlapping clusters, use the most recent timestamp
                         if (!m_clusterToTimestampMap.TryGetValue(fileCluster, out var existingTimestamp) ||
                             fileTimestamp > existingTimestamp)
@@ -316,6 +326,8 @@ internal class Fat32DirectoryWalker
                     // but still mark the starting cluster if it's valid
                     if (startCluster < m_fatTable.TotalClusters)
                     {
+                        m_clusterFound?.Invoke(startCluster, fileState);
+
                         if (!m_clusterToTimestampMap.TryGetValue(startCluster, out var existingTimestamp) ||
                             fileTimestamp > existingTimestamp)
                         {
@@ -325,6 +337,34 @@ internal class Fat32DirectoryWalker
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Gets a value that changes when the directory entry shows that the content of the file changed.
+    /// The name, the attributes and the last access date are left out, as they say nothing about the content.
+    /// </summary>
+    /// <param name="entry">The directory entry span.</param>
+    /// <returns>A hash of the creation time, the write time, the size and the first cluster.</returns>
+    private static ulong GetFileState(ReadOnlySpan<byte> entry)
+    {
+        Span<byte> state = stackalloc byte[17];
+        entry.Slice(ENTRY_CREATION_OFFSET, 5).CopyTo(state);
+        entry.Slice(ENTRY_CLUSTER_HIGH_OFFSET, 2).CopyTo(state[5..]);
+        // Write time, write date, first cluster low word and size
+        entry.Slice(ENTRY_WRITE_TIME_OFFSET, 10).CopyTo(state[7..]);
+        return HashState(state);
+    }
+
+    /// <summary>
+    /// Hashes a state to a value that is the same in each backup.
+    /// </summary>
+    /// <param name="data">The data to hash.</param>
+    /// <returns>The first 8 bytes of the SHA-256 hash.</returns>
+    private static ulong HashState(ReadOnlySpan<byte> data)
+    {
+        Span<byte> hash = stackalloc byte[SHA256.HashSizeInBytes];
+        SHA256.HashData(data, hash);
+        return BinaryPrimitives.ReadUInt64LittleEndian(hash);
     }
 
     /// <summary>
