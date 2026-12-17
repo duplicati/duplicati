@@ -325,6 +325,8 @@ namespace Duplicati.Library.Main.Strings
         public static string FilereadbuffersizeDeprecated { get { return LC.L(@"The option --{0} is no longer used and has been deprecated.", "file-read-buffer-size"); } }
         public static string AllowpassphrasechangeLong { get { return LC.L(@"Use this option to allow the passphrase to change. Note that this option is not permitted for a backup or repair operation."); } }
         public static string AllowpassphrasechangeShort { get { return LC.L(@"Allow the passphrase to change"); } }
+        public static string AllowunencryptedvolumesLong { get { return LC.L(@"Use this option to read remote volumes that are not encrypted, even though the backup uses encryption. This is needed if the destination has both encrypted and unencrypted volumes, for example after changing the volumes with the recovery tool. Without the option such volumes are refused, as anyone with access to the destination could have placed them there. New volumes are always encrypted."); } }
+        public static string AllowunencryptedvolumesShort { get { return LC.L(@"Accept unencrypted volumes in an encrypted backup"); } }
         public static string ListsetsonlyLong { get { return LC.L(@"Use this option to only list filesets and avoid traversing file names and other metadata which slows down the process."); } }
         public static string ListsetsonlyShort { get { return LC.L(@"List only filesets"); } }
 
@@ -591,6 +593,7 @@ namespace Duplicati.Library.Main.Strings
     internal static class BackendMananger
     {
         public static string EncryptionModuleNotFound(string name) { return LC.L(@"The encryption module {0} was not found", name); }
+        public static string UnencryptedRemoteFile(string filename) { return LC.L(@"The remote file {0} is not encrypted, but the backup uses encryption. The file is not used, as anyone with access to the destination could have placed it there. If the destination is supposed to have unencrypted files, set --{1} to accept them.", filename, "allow-unencrypted-volumes"); }
     }
 
 }

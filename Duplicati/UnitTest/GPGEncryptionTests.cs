@@ -74,6 +74,11 @@ public class GPGEncryptionTests
     }
 
     /// <summary>
+    /// What gpg reports for a file it decrypted. The stand-in also writes it when encrypting, where it is not read
+    /// </summary>
+    private static readonly string[] DecryptedStatus = ["BEGIN_DECRYPTION", "PLAINTEXT 62 0 ", "DECRYPTION_OKAY", "END_DECRYPTION"];
+
+    /// <summary>
     /// Writes the stand-in for gpg as a script and returns its path
     /// </summary>
     private string CreateFakeGpg(FakeGpg fake)
@@ -90,6 +95,9 @@ public class GPGEncryptionTests
             ps.Append($"Start-Sleep -Milliseconds {fake.DelayMilliseconds}; ");
             if (fake.ErrorMessage != null)
                 ps.Append($"[Console]::Error.WriteLine('{fake.ErrorMessage}'); ");
+            if (fake.ExitCode == 0)
+                foreach (var status in DecryptedStatus)
+                    ps.Append($"[Console]::Error.WriteLine('[GNUPG:] {status}'); ");
             if (fake.ReadInput)
                 ps.Append("$o = [Console]::OpenStandardOutput(); $o.Write($b, $n, $b.Length - $n); $o.Flush(); ");
             ps.Append($"exit {fake.ExitCode}");
@@ -113,6 +121,9 @@ public class GPGEncryptionTests
             sh.Append($"sleep {fake.DelayMilliseconds / 1000.0:0.###}\n".Replace(',', '.'));
             if (fake.ErrorMessage != null)
                 sh.Append($"echo '{fake.ErrorMessage}' >&2\n");
+            if (fake.ExitCode == 0)
+                foreach (var status in DecryptedStatus)
+                    sh.Append($"echo '[GNUPG:] {status}' >&2\n");
             if (fake.ReadInput)
                 sh.Append("cat \"$t\"\nrm -f \"$t\"\n");
             sh.Append($"exit {fake.ExitCode}\n");

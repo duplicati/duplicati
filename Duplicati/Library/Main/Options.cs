@@ -808,6 +808,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("retention-policy-delete-partials", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RetentionPolicyDeletePartialsShort, Strings.Options.RetentionPolicyDeletePartialsLong, "false"),
             new CommandLineArgument("upload-verification-file", CommandLineArgument.ArgumentType.Boolean, Strings.Options.UploadverificationfileShort, Strings.Options.UploadverificationfileLong, "false"),
             new CommandLineArgument("allow-passphrase-change", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowpassphrasechangeShort, Strings.Options.AllowpassphrasechangeLong, "false"),
+            new CommandLineArgument("allow-unencrypted-volumes", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AllowunencryptedvolumesShort, Strings.Options.AllowunencryptedvolumesLong, "false"),
             new CommandLineArgument("no-local-blocks", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NolocalblocksShort, Strings.Options.NolocalblocksLong, "false", null, null, Strings.Options.NolocalblocksDeprecated("restore-with-local-blocks")),
             new CommandLineArgument("restore-with-local-blocks", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestorewithlocalblocksShort, Strings.Options.RestorewithlocalblocksLong, "false"),
             new CommandLineArgument("full-block-verification", CommandLineArgument.ArgumentType.Boolean, Strings.Options.FullblockverificationShort, Strings.Options.FullblockverificationLong, "false"),
@@ -2159,6 +2160,11 @@ namespace Duplicati.Library.Main
         /// Gets a value indicating if a passphrase change is allowed
         /// </summary>
         public bool AllowPassphraseChange => GetBool("allow-passphrase-change");
+
+        /// <summary>
+        /// Gets a value indicating if unencrypted remote volumes are accepted when the backup uses encryption
+        /// </summary>
+        public bool AllowUnencryptedVolumes => GetBool("allow-unencrypted-volumes");
 
         /// <summary>
         /// Gets a flag indicating if the current operation should merely output the changes

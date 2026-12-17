@@ -335,6 +335,15 @@ namespace Duplicati.UnitTest
             Assert.That(remoteFiles.Any(f => f.EndsWith(".tzstd", StringComparison.OrdinalIgnoreCase)), Is.True, "Remote should contain tzstd files after recompress.");
             Assert.That(remoteFiles.Any(f => f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)), Is.False, "Remote should not contain zip files after recompress.");
 
+            // Without --reencrypt the files are no longer encrypted, which a backup that uses encryption
+            // only accepts when told to
+            if (!noEncryption)
+            {
+                using (var c = new Controller(backendURL, options, null))
+                    Assert.That(async () => await c.RepairAsync(), Throws.InstanceOf<Library.Interface.UserInformationException>());
+                options["allow-unencrypted-volumes"] = "true";
+            }
+
             // Recreate the local database via Repair.
             using (var c = new Controller(backendURL, options, null))
             {

@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
@@ -121,6 +122,18 @@ namespace Duplicati.Library.Encryption
         private const string GPG_LOOPBACK_OPTION = "--pinentry-mode loopback";
 
         /// <summary>
+        /// The GPG options that make GPG report what it did in a form that is not translated.
+        /// GPG also "decrypts" a file that is not encrypted, and exits with 0, so the report is the only way to tell.
+        /// The report shares the error output, so the messages that can repeat text from the file are turned off.
+        /// </summary>
+        private const string GPG_STATUS_OPTIONS = "--status-fd 2 --no-verbose";
+
+        /// <summary>
+        /// The option with the encryption module of the backup
+        /// </summary>
+        private const string ENCRYPTION_MODULE_OPTION = "encryption-module";
+
+        /// <summary>
         /// The command used to signal encryption (--symmetric)
         /// </summary>
         private const string GPG_ENCRYPTION_COMMAND = "--symmetric";
@@ -154,6 +167,13 @@ namespace Duplicati.Library.Encryption
         /// The key used for decryption: the passphrase of the private key if one is given, else the same as <see cref="m_key"/>
         /// </summary>
         private string? m_decryptionKey;
+
+        /// <summary>
+        /// The encryption module of the backup, if it is not this one and nothing says that files
+        /// are encrypted to a public key; otherwise null. Anyone can make a file for a public key,
+        /// so it must not replace a file that needs the passphrase.
+        /// </summary>
+        private readonly string? m_refusePublicKeyForModule;
 
         /// <summary>
         /// Constructs a GPG instance for reading the interface values
@@ -205,7 +225,14 @@ namespace Duplicati.Library.Encryption
             if (!string.IsNullOrEmpty(decryptionPassphrase) && !(decryptOptions ?? "").Contains("--pinentry-mode", StringComparison.Ordinal))
                 decryptOptions = GPG_LOOPBACK_OPTION + " " + decryptOptions;
             var decryptCmd = options.ContainsKey(COMMANDLINE_OPTIONS_DECRYPTION_COMMAND) ? options[COMMANDLINE_OPTIONS_DECRYPTION_COMMAND] : GPG_DECRYPTION_COMMAND;
-            m_decryption_args += " " + GPG_COMMANDLINE_STANDARD_OPTIONS + " " + decryptOptions + " " + decryptCmd;
+            m_decryption_args += " " + GPG_COMMANDLINE_STANDARD_OPTIONS + " " + decryptOptions + " " + GPG_STATUS_OPTIONS + " " + decryptCmd;
+
+            string[] publicKeyOptions = [COMMANDLINE_OPTIONS_RECIPIENT, COMMANDLINE_OPTIONS_ENCRYPTION_COMMAND, COMMANDLINE_OPTIONS_DECRYPTION_PASSPHRASE, COMMANDLINE_OPTIONS_DECRYPTION_OPTIONS, COMMANDLINE_OPTIONS_DECRYPTION_COMMAND];
+            if (options.TryGetValue(ENCRYPTION_MODULE_OPTION, out var configuredModule)
+                && !string.IsNullOrWhiteSpace(configuredModule)
+                && !string.Equals(configuredModule, FilenameExtension, StringComparison.OrdinalIgnoreCase)
+                && !publicKeyOptions.Any(x => !string.IsNullOrWhiteSpace(options.GetValueOrDefault(x))))
+                m_refusePublicKeyForModule = configuredModule;
 
             if (options.TryGetValue(COMMANDLINE_OPTIONS_PATH, out var programPath) && programPath != null)
                 m_programpath = Environment.ExpandEnvironmentVariables(programPath);
@@ -378,7 +405,7 @@ namespace Duplicati.Library.Encryption
 
                 System.Threading.Thread.Sleep(1000);
                 if (p.HasExited)
-                    throw new Exception(encrypt ? stderr.GetAwaiter().GetResult() : AddPinentryHint(stderr.GetAwaiter().GetResult()));
+                    throw new Exception(encrypt ? stderr.GetAwaiter().GetResult() : AddPinentryHint(GPGStreamWrapper.RemoveStatusLines(stderr.GetAwaiter().GetResult())));
             }
             catch (Exception ex)
             {
@@ -405,13 +432,13 @@ namespace Duplicati.Library.Encryption
                 //Prevent blocking of the output buffer
                 copier = StartCopy(p.StandardOutput.BaseStream, input);
 
-                return new GPGStreamWrapper(p, copier, stderr, p.StandardInput.BaseStream, false);
+                return new GPGStreamWrapper(p, copier, stderr, p.StandardInput.BaseStream, false, null);
             }
 
             //Prevent blocking of the input buffer
             copier = StartCopy(input, p.StandardInput.BaseStream);
 
-            return new GPGStreamWrapper(p, copier, stderr, p.StandardOutput.BaseStream, true);
+            return new GPGStreamWrapper(p, copier, stderr, p.StandardOutput.BaseStream, true, m_refusePublicKeyForModule);
         }
 
         /// <summary>

@@ -71,6 +71,8 @@ GPG could not ask for the passphrase of the private key. Give it with --{1}. If 
     internal static class GPGStreamWrapper
     {
         public static string DecryptionError(string message) { return LC.L(@"Decryption failed: {0}", message); }
+        public static string NotEncrypted { get { return LC.L(@"GPG did not report that it decrypted the data, so the file is not encrypted, or has data that is not encrypted. It is not used, as anyone could have made it"); } }
+        public static string UnexpectedPublicKey(string encryptionmodule) { return LC.L(@"The file is encrypted to a public key, but the backup uses the encryption module {0}. It is not used, as anyone with the public key could have made it. If the backup has such files, set --encryption-module=gpg to read them", encryptionmodule); }
         public static string GPGFlushError { get { return LC.L(@"Failure while invoking GnuPG, program won't flush output"); } }
         public static string GPGTerminateError { get { return LC.L(@"Failure while invoking GnuPG, program won't terminate"); } }
     }
