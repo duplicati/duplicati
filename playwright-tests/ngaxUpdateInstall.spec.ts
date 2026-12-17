@@ -107,7 +107,7 @@ async function fakeUpdate(page: Page, supported: boolean, reason: string | null 
 
 const dialog = (page: Page) => page.locator("div.modal-dialog");
 const aboutBlock = (page: Page) =>
-  page.locator(".about-general__block", { hasText: "You are currently running" });
+  page.locator(".about-general-block", { hasText: "You are currently running" });
 const updateNotification = (page: Page) =>
   page.locator("ul.notification li", { hasText: "New update found" });
 

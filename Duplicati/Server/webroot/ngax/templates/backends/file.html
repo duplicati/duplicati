@@ -1,6 +1,6 @@
 <div ng-init="$parent.HideFolderBrowser = ($parent.Path || '') != ''"></div>
 
-<div ng-show="$parent.HideFolderBrowser" class="input text overlayButton multiple" style="max-width: none">
+<div ng-show="$parent.HideFolderBrowser" class="input text overlay-button multiple" style="max-width: none">
     <label for="file_path" translate>Folder path</label>
     <input type="text" name="file_path" id="file_path" ng-model="$parent.Path" placeholder="{{'Destination path' | translate}}" />
     <a href id="file_targetFolderPathAdd" class="button" ng-click="$parent.HideFolderBrowser = false" translate>Browse</a>
