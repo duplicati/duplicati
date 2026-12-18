@@ -103,22 +103,33 @@ public class StorjTransferTimeoutTests
     [Test]
     public async Task ATransferThatStopsAfterMovingTimesOut()
     {
-        long moved = 0;
+        // The transfer has moved each time the wait looks, for longer than the timeout, and then
+        // stops. It moves when the wait looks rather than on a clock of its own, so a slow runner
+        // that runs the wait late cannot make the transfer look still while it is moving
+        const int Moves = 6;
+        var calls = 0;
+        var lastMove = TimeSpan.Zero;
         var stalled = new TaskCompletionSource();
-        _ = Task.Run(async () =>
-        {
-            for (var i = 0; i < 4; i++)
-            {
-                await Task.Delay(300);
-                Interlocked.Increment(ref moved);
-            }
-        });
         var sw = Stopwatch.StartNew();
 
-        var ex = await WaitGuardedAsync(Storj.WaitForTransferAsync(stalled.Task, () => Interlocked.Read(ref moved), () => { }, IdleTimeout, CancellationToken.None));
+        long Progress()
+        {
+            // The first call is the wait's starting point; each of the next Moves calls sees a new value
+            calls++;
+            if (calls > Moves + 1)
+                return Moves + 1;
+            lastMove = sw.Elapsed;
+            return calls;
+        }
+
+        var ex = await WaitGuardedAsync(Storj.WaitForTransferAsync(stalled.Task, Progress, () => { }, IdleTimeout, CancellationToken.None));
 
         Assert.That(ex, Is.InstanceOf<TimeoutException>());
-        Assert.That(sw.Elapsed, Is.GreaterThanOrEqualTo(TimeSpan.FromMilliseconds(1200) + IdleTimeout - TimeSpan.FromMilliseconds(300)));
+        Assert.That(calls, Is.GreaterThan(Moves + 1), "The wait timed out while the transfer was moving");
+        Assert.That(lastMove, Is.GreaterThan(IdleTimeout), "The transfer did not move for longer than the timeout");
+        // The wait counts time with Environment.TickCount64, which moves in steps of a few
+        // milliseconds (15 on Windows), so it can see the timeout a step before the stopwatch does
+        Assert.That(sw.Elapsed - lastMove, Is.GreaterThanOrEqualTo(IdleTimeout - TimeSpan.FromMilliseconds(50)));
     }
 
     [Test]
