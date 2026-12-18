@@ -150,7 +150,7 @@ public class Filesystem : IEndpointV1
             if ((path.Equals("/") || path.Equals("")) && specialtoken == null)
             {
                 // Prepend special folders
-                res = SpecialFolders.Nodes
+                res = SpecialFolders.ListedNodes
                     .Select(x => new Dto.TreeNodeDto()
                     {
                         id = x.id,
