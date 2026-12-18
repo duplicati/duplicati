@@ -1,3 +1,108 @@
+2026-12-18 - 2.4.2.101_canary_2026-12-18
+==========
+This release is a canary release intended to be used for testing.
+
+# Several tasks at the same time
+
+The server can run more than one task from the queue at a time. The new server setting `max-concurrent-tasks` sets how many, and is 1 when not set, so the queue works as before, thanks @JamBalaya56562.
+
+- Two tasks for the same backup or the same local database never run together. A later task for another backup may start first, and the waiting task keeps its place.
+- The upload and download limits are shared by the running tasks.
+- The server reports the progress of each running task, and a task can be stopped by its ID. The places that ask if a backup or anything else runs, such as deleting a backup, the update install and the action to run when the queue is empty, look at all running tasks.
+- The new UI has the setting as "Tasks that run at the same time". With more than one running task, the status bar, the home page and the status page show each task with its own progress and stop button.
+- On Windows, the backup privilege and the snapshot drive letters are shared safely between the running tasks. On macOS, APFS snapshots are made one at a time, as two snapshots of a volume made in the same second got the same name.
+
+# Disk image backups
+
+A number of problems found in full disk backups and restores are fixed, thanks @dmitech-zc, @JamBalaya56562 and @nphungthinh2601.
+
+- `--diskimage-filesystem-parsed` had no effect on a partition larger than 2 GiB, so a typical Windows system disk was read in full on every backup.
+- An incremental backup of an NTFS partition could miss changes: in the fragmented part of a file, in a file copied with an older modification time, in the NTFS metafiles and in the directory indexes. A fragmented MFT was also read from the wrong place. On a 100 GiB test disk, an incremental backup went from 34 minutes to 3.
+- An incremental backup of a FAT32 partition could miss a file that was rewritten or deleted. The allocated blocks of the EFI system partition are now always read. The first backup after the update reads all FAT32 blocks in use once, but uploads no unchanged data.
+- The filesystem is detected on the EFI system partition and the Windows recovery partition, so their free space is no longer stored.
+- `--diskimage-ntfs-skip-system-files` leaves out the page, swap and hibernation files and the shadow copy storage files. The shadow copies on a restored volume are lost when it is set.
+- A restored disk keeps the GPT disk GUID, the MBR boot code, the disk signature and the active partition, so a restored Windows system boots without fixing them by hand. The partition types, the GPT attributes and the boot code in the protective MBR are kept as well, also when a single partition is restored to another disk. Backups made before this release are restored as before.
+- `--diskimage-restore-skip-zero-blocks` skips the write of an all-zero block when the target disk already reads as zero there, which is faster on a new or thinly provisioned disk.
+- A partition is found by its number, so a restore to a disk with an empty slot in the partition table no longer picks the wrong partition.
+- Unmounting before a restore matched the wrong disk on Windows for disk number 10 and above, and matched `/dev/sdaa1` for `/dev/sda` on Linux.
+- Reads from several places of a VSS snapshot at the same time could return data from the wrong offset. The reads also use the sector size of the disk, with aligned buffers.
+
+# Security hardening
+
+- A volume that is not encrypted is refused when the backup uses encryption, where the file extension used to decide how it was read. `--allow-unencrypted-volumes` accepts them, and the new UI lists the option as unsafe when a configuration is imported. The GPG module also checks that all data came from a decrypted message.
+- The check that a restored path is inside the restore folder resolves the links in every part of the path, not only the last existing one. A path with a link that cannot be resolved is not restored to. A name that starts with two dots, such as `..data`, can now be restored.
+- A sync restore has the same check, and `--allow-restore-outside-target-directory` turns it off.
+- With `--secret-provider-cache=Persistent`, the cache was stored in the system temporary folder, where another local user could find and potentially decrypt it. It is now in the data folder, and is kept in memory only if that folder is not secure.
+- The update helper checks the install folder and the `oem-update-key.txt` file before it trusts the key, and reads the key from the file it checked, thanks @nphungthinh2601.
+- The update helper looks for `dpkg`, `rpm` and `pkexec` in the system folders only, not in the `PATH` of the process.
+- The notifications websocket is closed when its token is revoked.
+
+# Changes to be aware of
+
+- `restore` and `purge` now apply the filters inside the selected paths, as a backup does. `restore "/a/*" --exclude="/a/b/*"` leaves out `/a/b`, and `restore "/a/*" --include="/b/*"` no longer adds `/b`. `purge` takes paths and filters together, and reads the paths as `restore` does: `file.txt` is found in all folders, and `/a/` includes the contents of the folder.
+- A destination that mixes encrypted and unencrypted volumes needs `--allow-unencrypted-volumes`. This is also the case after `RecoveryTool recompress --reupload` without `--reencrypt`.
+- The macOS packages are named `macos-*`, where they were `osx-*`, in the file names and in the update manifest. A macOS installation from before this release does not find its package in the manifest, and is sent to the download page for this update, thanks @Marukome0743.
+- A sync now creates a destination folder that is missing, as a backup does. It is not created in a dry run, with `--disable-autocreate-folder`, or with `--sync-remote-state=UseLocalState` when the local state already lists files, thanks @JamBalaya56562.
+- The msiexec log of an update is written to `C:\Windows\Logs\Duplicati-update-msiexec.log`. A package on a network drive, or on a volume mounted in a folder, is refused.
+- The old UI shows dates with newer locale data, so some formats differ, and its password strength meter scores some passwords higher than before, thanks @JamBalaya56562.
+
+# Backup
+
+- After an interrupted backup, the file list made for it listed a file that the interrupted backup had changed with its old version, so a restore of that version returned the old content. The same happened with `--changed-files`.
+- On Linux, a file or folder with a name that is not valid UTF-8 was left out of the backup without a trace. The backup now gives a warning with the path for each of them. The file is still not backed up, thanks @adhammomen.
+- A backup with `--keep-size` warns when the newest version leaves less room under the limit than `--quota-warning-threshold` percent of its size, thanks @JamBalaya56562.
+- A backup with an empty local database and files on the destination now says that the database is missing and suggests a repair, where it only listed extra files.
+- Testing a dlist file after a backup uses less than half the memory, thanks @JamBalaya56562.
+- A schedule for tags, not for one backup, found no backups and ran nothing, thanks @JamBalaya56562.
+- Deleting versions on its own reported the number of versions, the size and the number of files from before the delete, so the backup showed the old numbers until the next backup, thanks @JamBalaya56562.
+- A stopped transfer could be reported as one that timed out, and a timeout did not fire when the connection ignored the cancellation, thanks @JamBalaya56562.
+- The server log had "The CancellationTokenSource has been disposed" errors after a task, and "The channel is retired" errors after an aborted backup, thanks @JamBalaya56562.
+
+# Restore
+
+- A restore of a backup from a source without timestamps, as most remote sources, gave a "Not a valid Win32 FileTime" warning for each entry on Windows and did not apply the attributes and permissions, thanks @JamBalaya56562.
+- An entry of an unknown type in a dlist file, from a newer version or a damaged file, made `find`, `compare` and a direct restore fail. It is now skipped with a warning, thanks @JamBalaya56562.
+- A file that is not in the restore target yet is checked for existence once, where it was three times, which matters for a restore of many small files, thanks @JamBalaya56562.
+
+# Storage providers
+
+- RAID 0: a `raid0://` destination spreads the remote files over two to ten other destinations, given with `--raid0-destination-1`, `--raid0-destination-2` and so on, so their space adds up. There is no redundancy, so a destination that cannot be listed fails the operation. The UI has no editor for it yet, thanks @JamBalaya56562.
+- WebDAV: a `Retry-After` from a server that limits the requests is followed, where the retries used the normal `--retry-delay` and failed after about a minute.
+- B2: `--b2-download-url` was read but not used since 2.1.2.0, so the files were always downloaded from the URL of the account, thanks @JamBalaya56562.
+- A sync showed each upload as -1 bytes, and failed every upload with `--list-verify-uploads`, thanks @JamBalaya56562.
+
+# Server and tools
+
+- `--pause-on-metered-connection`, also a server setting, pauses the server with its transfers while the connection is metered, and resumes it after. A pause made by the user is left as it is, thanks @JamBalaya56562.
+- `--throttle-upload-networks` and `--throttle-download-networks` set a speed limit for each network, such as `14-00-7D-01-02-03=0; *=300KB`. A network is told by the hardware address of its gateway, which an operation with the option writes to its log, thanks @JamBalaya56562.
+- When the server runs as a Windows service or as root, the source picker offers the home folder of each user, such as "Home (alice)". A new user shows up after a restart of the server, thanks @JamBalaya56562.
+- A new API call restarts the server through the update helper. It is refused while a task runs or waits, and is not offered for Docker, Synology and QNAP installations, thanks @JamBalaya56562.
+- Installing an update from the UI failed for an MSI install in the default folder, as msiexec did not accept the quoting of a path with a space. It also failed when the updates folder was reached through a junction.
+- A silent upgrade with the MSI, such as `winget upgrade --silent`, removed the Windows service and the `--no-hosted-server` argument of the shortcuts, thanks @JamBalaya56562.
+- A server updated from the UI started paused, and nothing resumed it, thanks @JamBalaya56562.
+- With a page of the UI open, the server took up to 30 seconds to stop, so the tray icon could exit before it. The websockets are now closed when the server stops, thanks @JamBalaya56562.
+- The clients wait a random time before they reconnect to the console, so they do not all connect at the same moment.
+
+# User interface
+
+The new UI:
+
+- The backup retention has a check box and a size for `--keep-size`, thanks @JamBalaya56562.
+- "Analyze sizes" on the source step lists the size of the sources by file extension, and can add an exclusion for one and analyze again, thanks @JamBalaya56562.
+- Waiting tasks can be moved up and down in the queue, thanks @JamBalaya56562.
+- The About page has a button that restarts the server, thanks @JamBalaya56562.
+- What was unchecked below a checked folder was restored, or purged, anyway. It is now sent as filters and left out, thanks @JamBalaya56562.
+- The menu shows the account the server runs as.
+- The translations are updated, and 151 texts in 11 languages show their icon again, as the name of the icon had been translated.
+
+The old UI:
+
+- The retention step has a check box and a size for `--keep-size`, thanks @JamBalaya56562.
+- A queued backup on the home page can be moved up and down in the queue and removed from it, thanks @JamBalaya56562.
+- The About page has a link that restarts the server, thanks @JamBalaya56562.
+- The shadows, the striped progress bar and the tooltip arrows have their translucent colors back, which have been solid since 2.1.0.2, thanks @JamBalaya56562.
+- moment is updated to 2.31.0 for two known advisories, the other libraries are taken from npm in the same versions, and the scripts for Internet Explorer are removed, thanks @JamBalaya56562.
+
 2026-12-12 - 2.4.2.100_canary_2026-12-12
 ==========
 This release is a canary release intended to be used for testing.
