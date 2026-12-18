@@ -83,6 +83,8 @@ internal static class Strings
     /// <summary>
     /// Short description for the skip zero blocks option.
     /// </summary>
+    public static string DiskRestoreDiskGuidShort => LC.L("The GPT disk GUID to write on restore.");
+    public static string DiskRestoreDiskGuidLong => LC.L("A whole-disk restore writes the GPT disk GUID recorded in the backup. Backups made before the disk GUID was recorded get a new random GUID, and Windows boot configuration that refers to the disk then fails with 0xc000000e. Use this option to write the given GUID instead, for example the one shown by Get-Disk on the original system. It has no effect on MBR disks or when the partition table is not restored.");
     public static string DiskRestoreSkipZeroBlocksShort => LC.L("Skip writing zero blocks that are already zero on the target disk.");
 
     /// <summary>
