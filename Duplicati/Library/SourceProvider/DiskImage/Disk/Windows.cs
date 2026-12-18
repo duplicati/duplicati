@@ -120,14 +120,32 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
             }
         }
 
+        /// <summary>
+        /// Parses the disk number from a Windows physical drive path (e.g. <c>\\.\PhysicalDrive10</c>).
+        /// </summary>
+        internal static bool TryParsePhysicalDriveNumber(string? devicePath, out int diskNumber)
+        {
+            diskNumber = -1;
+            if (string.IsNullOrWhiteSpace(devicePath))
+                return false;
+
+            var trimmed = devicePath.TrimEnd('/', '\\');
+            if (!trimmed.StartsWith(DEVICE_PREFIX, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var suffix = trimmed.AsSpan(DEVICE_PREFIX.Length);
+            if (suffix.IsEmpty || suffix.IndexOfAnyExceptInRange('0', '9') >= 0)
+                return false;
+
+            return int.TryParse(suffix, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out diskNumber)
+                && diskNumber >= 0;
+        }
+
         /// <inheritdoc />
         public async Task<bool> AutoUnmountAsync(CancellationToken cancellationToken)
         {
-
-            if (!int.TryParse(m_devicePath.TrimEnd('/', '\\')[^1..], out var number))
+            if (!TryParsePhysicalDriveNumber(m_devicePath, out var number))
                 throw new InvalidDataException($"Failed to parse device number from {m_devicePath}");
-            if (number < 0)
-                throw new InvalidDataException($"Parsed invalid device number {number} from {m_devicePath}");
 
             var script = @$"
                 Get-Partition -DiskNumber {number} |
@@ -604,11 +622,7 @@ $diskInfo | ConvertTo-Json -Depth 4
                     {
                         foreach (var drive in drives)
                         {
-                            var number = -1;
-                            if (drive.Path.StartsWith(DEVICE_PREFIX, StringComparison.OrdinalIgnoreCase))
-                            {
-                                int.TryParse(drive.Path.AsSpan(DEVICE_PREFIX.Length), out number);
-                            }
+                            var number = TryParsePhysicalDriveNumber(drive.Path, out var parsed) ? parsed : -1;
                             drive.Number = number.ToString();
 
                             yield return drive;
@@ -630,11 +644,7 @@ $diskInfo | ConvertTo-Json -Depth 4
                     if (drive != null)
                     {
                         // Extract drive number from path (e.g., \\.\PHYSICALDRIVE0 -> 0)
-                        var number = -1;
-                        if (drive.Path.StartsWith(DEVICE_PREFIX, StringComparison.OrdinalIgnoreCase))
-                        {
-                            int.TryParse(drive.Path.AsSpan(DEVICE_PREFIX.Length), out number);
-                        }
+                        var number = TryParsePhysicalDriveNumber(drive.Path, out var parsed) ? parsed : -1;
                         drive.Number = number.ToString();
                         yield return drive;
                     }
