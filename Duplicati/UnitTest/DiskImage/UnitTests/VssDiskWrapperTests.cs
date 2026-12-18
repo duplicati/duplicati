@@ -23,6 +23,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -43,6 +44,9 @@ public class VssDiskWrapperTests
 {
     private sealed class FakeRawDisk(byte[] data, int sectorSize) : IRawDisk
     {
+        private volatile bool _disposed;
+        public bool Disposed => _disposed;
+
         public static string Prefix => @"\\.\";
         public static IAsyncEnumerable<PhysicalDriveInfo> ListPhysicalDrivesAsync(CancellationToken cancellationToken)
             => AsyncEnumerable.Empty<PhysicalDriveInfo>();
@@ -77,7 +81,7 @@ public class VssDiskWrapperTests
         public Task<int> WriteSectorsAsync(long startSector, byte[] writeData, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> WriteBytesAsync(long offset, byte[] writeData, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<int> WriteBytesAsync(long offset, ReadOnlyMemory<byte> writeData, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public void Dispose() { }
+        public void Dispose() { _disposed = true; }
     }
 
     private sealed class FakeSnapshotHandle(
@@ -89,7 +93,8 @@ public class VssDiskWrapperTests
     {
         private long _position;
         private int _lastError;
-        public bool Disposed { get; private set; }
+        private volatile bool _disposed;
+        public bool Disposed => _disposed;
         public int MaxConcurrentCalls => _maxConcurrentCalls;
         private int _activeCalls;
         private int _maxConcurrentCalls;
@@ -163,7 +168,7 @@ public class VssDiskWrapperTests
 
         public void Dispose()
         {
-            Disposed = true;
+            _disposed = true;
         }
     }
 
@@ -308,5 +313,116 @@ public class VssDiskWrapperTests
         var read = await wrapper.ReadBytesAsync(0, buf, CancellationToken.None);
         Assert.AreEqual(sectorSize, read);
         Assert.IsTrue(buf.All(b => b == 0x77));
+    }
+
+    [Test]
+    public async Task Dispose_WaitsBoundedTimeoutWhenReadHangsAndStillDisposesOtherVolumes()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("VssDiskWrapper is Windows-only.");
+            return;
+        }
+
+        const int sectorSize = 512;
+        var vol1Data = Enumerable.Repeat((byte)0x33, sectorSize * 4).ToArray();
+        var vol2Data = Enumerable.Repeat((byte)0x44, sectorSize * 4).ToArray();
+
+        using var readEnteredSeek = new ManualResetEventSlim(false);
+        using var allowReadToContinue = new ManualResetEventSlim(false);
+
+        var rawDisk = new FakeRawDisk(new byte[sectorSize * 16], sectorSize);
+        var handle1 = new FakeSnapshotHandle(vol1Data, sectorSize, onAfterSeek: _ =>
+        {
+            readEnteredSeek.Set();
+            allowReadToContinue.Wait(TimeSpan.FromSeconds(10));
+        });
+        var handle2 = new FakeSnapshotHandle(vol2Data, sectorSize);
+
+        using var wrapper = new VssDiskWrapper(
+            rawDisk,
+            [(0, sectorSize * 4, handle1), (sectorSize * 4, sectorSize * 8, handle2)],
+            TimeSpan.FromMilliseconds(150));
+
+        var readTask = wrapper.ReadBytesAsync(0, new byte[sectorSize], CancellationToken.None);
+        try
+        {
+            Assert.IsTrue(readEnteredSeek.Wait(TimeSpan.FromSeconds(5)));
+
+            var sw = Stopwatch.StartNew();
+            wrapper.Dispose();
+            sw.Stop();
+
+            Assert.Less(sw.Elapsed, TimeSpan.FromSeconds(3), "Dispose should not hang indefinitely on a stuck volume read.");
+            Assert.IsTrue(handle1.Disposed);
+            Assert.IsTrue(handle2.Disposed);
+            Assert.IsTrue(rawDisk.Disposed);
+
+            Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+                await wrapper.ReadBytesAsync(0, new byte[sectorSize], CancellationToken.None));
+        }
+        finally
+        {
+            allowReadToContinue.Set();
+        }
+
+        var read = await readTask;
+        Assert.AreEqual(sectorSize, read);
+    }
+
+    [Test]
+    public async Task Dispose_WaitsForInFlightReadWithinTimeoutBeforeDisposingHandle()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Ignore("VssDiskWrapper is Windows-only.");
+            return;
+        }
+
+        const int sectorSize = 512;
+        var volumeData = Enumerable.Repeat((byte)0x42, sectorSize * 4).ToArray();
+
+        using var readEnteredSeek = new ManualResetEventSlim(false);
+        using var allowReadToContinue = new ManualResetEventSlim(false);
+
+        var rawDisk = new FakeRawDisk(new byte[sectorSize * 8], sectorSize);
+        var handle = new FakeSnapshotHandle(volumeData, sectorSize, onAfterSeek: _ =>
+        {
+            readEnteredSeek.Set();
+            allowReadToContinue.Wait(TimeSpan.FromSeconds(10));
+        });
+
+        using var wrapper = new VssDiskWrapper(
+            rawDisk,
+            [(0, sectorSize * 4, handle)],
+            TimeSpan.FromSeconds(5));
+
+        var buf = new byte[sectorSize];
+        var readTask = wrapper.ReadBytesAsync(0, buf, CancellationToken.None);
+        try
+        {
+            Assert.IsTrue(readEnteredSeek.Wait(TimeSpan.FromSeconds(5)));
+
+            var disposeTask = Task.Run(() => wrapper.Dispose());
+            await Task.Delay(50);
+
+            Assert.IsFalse(disposeTask.IsCompleted, "Dispose should wait for the in-flight read while within timeout.");
+            Assert.IsFalse(handle.Disposed, "Snapshot handle must not be disposed while in-flight read is still running within timeout.");
+
+            allowReadToContinue.Set();
+            await Task.WhenAll(readTask, disposeTask);
+
+            Assert.AreEqual(sectorSize, await readTask);
+            Assert.IsTrue(buf.All(b => b == 0x42));
+            Assert.IsTrue(handle.Disposed);
+            Assert.IsTrue(rawDisk.Disposed);
+
+            Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+                await wrapper.ReadBytesAsync(0, new byte[sectorSize], CancellationToken.None));
+        }
+        finally
+        {
+            allowReadToContinue.Set();
+        }
     }
 }

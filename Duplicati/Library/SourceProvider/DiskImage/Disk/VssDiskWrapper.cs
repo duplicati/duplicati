@@ -91,9 +91,19 @@ internal sealed class VssDiskWrapper : IRawDisk
     private readonly List<SnapshotVolume> _snapshotVolumes = [];
 
     /// <summary>
-    /// Indicates whether the wrapper has been disposed.
+    /// How long <see cref="Dispose"/> waits for a read that is still running on a snapshot volume.
     /// </summary>
-    private volatile bool _disposed;
+    private static readonly TimeSpan DisposeIoWaitTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Configured per-volume I/O wait timeout used during disposal (overridable in unit tests).
+    /// </summary>
+    private readonly TimeSpan _disposeIoWaitTimeout = DisposeIoWaitTimeout;
+
+    /// <summary>
+    /// Indicates whether the wrapper has been disposed (0 = active, 1 = disposed).
+    /// </summary>
+    private int _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="VssDiskWrapper"/> class.
@@ -107,9 +117,13 @@ internal sealed class VssDiskWrapper : IRawDisk
     /// <summary>
     /// Initializes a new instance of the <see cref="VssDiskWrapper"/> class with pre-opened snapshot handles for testing.
     /// </summary>
-    internal VssDiskWrapper(IRawDisk rawDisk, IEnumerable<(long StartOffset, long EndOffset, ISnapshotHandle Handle)> snapshotVolumes)
+    internal VssDiskWrapper(
+        IRawDisk rawDisk,
+        IEnumerable<(long StartOffset, long EndOffset, ISnapshotHandle Handle)> snapshotVolumes,
+        TimeSpan? disposeIoWaitTimeout = null)
         : this(rawDisk)
     {
+        _disposeIoWaitTimeout = disposeIoWaitTimeout ?? DisposeIoWaitTimeout;
         foreach (var (startOffset, endOffset, handle) in snapshotVolumes)
             _snapshotVolumes.Add(new SnapshotVolume(startOffset, endOffset, handle));
     }
@@ -249,8 +263,7 @@ internal sealed class VssDiskWrapper : IRawDisk
     /// <inheritdoc />
     public async Task<int> ReadBytesAsync(long offset, Memory<byte> destination, CancellationToken cancellationToken)
     {
-        if (_disposed)
-            throw new ObjectDisposedException(nameof(VssDiskWrapper));
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         if (destination.Length == 0)
             return 0;
@@ -315,7 +328,7 @@ internal sealed class VssDiskWrapper : IRawDisk
         await volume.IoLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
             return await Task.Run(() =>
             {
@@ -377,14 +390,14 @@ internal sealed class VssDiskWrapper : IRawDisk
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed)
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
-
-        _disposed = true;
 
         foreach (var volume in _snapshotVolumes)
         {
-            volume.IoLock.Wait();
+            // A read that is still running uses the snapshot handle, so wait up to
+            // DisposeIoWaitTimeout for it to finish rather than hanging Dispose indefinitely.
+            var idle = volume.IoLock.Wait(_disposeIoWaitTimeout);
             try
             {
                 volume.Handle?.Dispose();
@@ -395,7 +408,10 @@ internal sealed class VssDiskWrapper : IRawDisk
             }
             finally
             {
-                volume.IoLock.Release();
+                // The lock is not disposed, so any read waiting for it wakes up and exits
+                // on the disposed wrapper instead of hanging.
+                if (idle)
+                    volume.IoLock.Release();
             }
         }
 
