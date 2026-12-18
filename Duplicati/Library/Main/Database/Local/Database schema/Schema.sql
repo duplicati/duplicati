@@ -330,4 +330,4 @@ CREATE TABLE "SourceProviderState" (
 );
 CREATE INDEX "SourceProviderStateFilesetID" ON "SourceProviderState" ("FilesetID");
 
-INSERT INTO "Version" ("Version") VALUES (24);
+INSERT INTO "Version" ("Version") VALUES (23);

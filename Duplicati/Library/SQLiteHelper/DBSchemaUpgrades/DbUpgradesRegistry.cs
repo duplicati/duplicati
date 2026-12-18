@@ -34,7 +34,6 @@ namespace Duplicati.Library.SQLiteHelper.DBSchemaUpgrades
         public static readonly IDictionary<int, IDbSchemaUpgrade> CodeChanges = 
             new Dictionary<int, IDbSchemaUpgrade>()
             {
-                { 24, new RawFileNamesUpgrade() }
             };
     }
 }

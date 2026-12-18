@@ -1581,6 +1581,58 @@ namespace Duplicati.Server.Database
             m_eventPollNotifyer?.SignalNotificationUpdate();
         }
 
+        /// <summary>
+        /// On Linux and macOS, brings the source paths and filters to the form of <see cref="RawFileName"/> once,
+        /// as the local database does with its paths. A character in U+EF80 to U+EFFF that an older version
+        /// stored is a real character of the name, which that form writes as its three UTF-8 bytes. A regular
+        /// expression is left as it is, as a character in it cannot be replaced by three without changing
+        /// what it matches, and so is the URL of a source given as <c>@path|url</c>.
+        /// </summary>
+        public void RewriteRawFileNames()
+        {
+            if (!RawFileName.IsInUse)
+                return;
+
+            lock (m_lock)
+                using (var tr = m_connection.BeginTransaction())
+                using (var cmd = m_connection.CreateCommand(tr))
+                {
+                    var sources = new List<(long RowId, string Path)>();
+                    using (var rd = cmd.SetCommandAndParameters(@"SELECT ""rowid"", ""Path"" FROM ""Source""").ExecuteReader())
+                        while (rd.Read())
+                            if (ConvertToString(rd, 1) is string path && RawFileName.HasEscapes(path))
+                                sources.Add((rd.GetInt64(0), path));
+
+                    foreach (var (rowid, path) in sources)
+                    {
+                        var prefix = SourceMasking.IsSpecialSource(path) ? SourceMasking.ExtractPathPrefix(path) : path;
+                        var newPath = RawFileName.FromLegacy(prefix) + path.Substring(prefix.Length);
+                        cmd.SetCommandAndParameters(@"UPDATE ""Source"" SET ""Path"" = @Path WHERE ""rowid"" = @RowId")
+                            .SetParameterValue("@Path", newPath)
+                            .SetParameterValue("@RowId", rowid)
+                            .ExecuteNonQuery();
+                    }
+
+                    var filters = new List<(long RowId, string Expression)>();
+                    using (var rd = cmd.SetCommandAndParameters(@"SELECT ""rowid"", ""Expression"" FROM ""Filter""").ExecuteReader())
+                        while (rd.Read())
+                            if (ConvertToString(rd, 1) is string expression && RawFileName.HasEscapes(expression)
+                                && !(expression.StartsWith("[", StringComparison.Ordinal) && expression.EndsWith("]", StringComparison.Ordinal)))
+                                filters.Add((rd.GetInt64(0), expression));
+
+                    foreach (var (rowid, expression) in filters)
+                        cmd.SetCommandAndParameters(@"UPDATE ""Filter"" SET ""Expression"" = @Expression WHERE ""rowid"" = @RowId")
+                            .SetParameterValue("@Expression", RawFileName.FromLegacy(expression))
+                            .SetParameterValue("@RowId", rowid)
+                            .ExecuteNonQuery();
+
+                    tr.Commit();
+                }
+
+            // Left outside the lock: saving a setting signals the rest of the server
+            ApplicationSettings.HasRawFileNames = true;
+        }
+
         //Workaround to clean up the database after invalid settings update
         public void FixInvalidBackupId()
         {

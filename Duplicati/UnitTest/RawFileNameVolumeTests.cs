@@ -27,10 +27,12 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Main;
+using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Main.Volumes;
 using Duplicati.Library.SQLiteHelper;
-using Duplicati.Library.SQLiteHelper.DBSchemaUpgrades;
 using Duplicati.Library.Utility;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -47,15 +49,15 @@ public class RawFileNameVolumeTests
     /// <summary>A real name with a character in the range used for bytes, as an older version wrote it</summary>
     private const string LegacyPath = "/data/Mller/";
 
-    /// <summary>The same name in the text form of version 24</summary>
+    /// <summary>The same name in the text form of <see cref="RawFileName"/></summary>
     private const string NewFormPath = "/data/Mller/";
 
     /// <summary>
     /// Writes a dlist file with one folder, copies it to <paramref name="target"/>, and returns its manifest
     /// </summary>
-    private static JObject WriteDlist(Options options, string path, string target)
+    private static JObject WriteDlist(Options options, string path, string target, bool rawFileNames)
     {
-        using (var writer = new FilesetVolumeWriter(options, DateTime.UtcNow))
+        using (var writer = new FilesetVolumeWriter(options, DateTime.UtcNow, rawFileNames))
         {
             writer.AddDirectory(path, "metahash", 1, "metablockhash", null);
             writer.Close();
@@ -88,15 +90,16 @@ public class RawFileNameVolumeTests
     }
 
     [Test]
-    public void ANewDlistIsMarkedOnLinuxAndMacOSAndReadBackUnchanged()
+    public void ADlistIsMarkedAsTheDatabaseSaysAndReadBackUnchanged([Values] bool rawFileNames)
     {
         var options = new Options(new Dictionary<string, string?>());
         using var file = new TempFile();
 
-        var manifest = WriteDlist(options, LegacyPath, file);
+        var manifest = WriteDlist(options, NewFormPath, file, rawFileNames);
 
-        Assert.That(manifest.Value<long?>("PathEncoding"), Is.EqualTo(Duplicati.Library.Common.IO.RawFileName.IsInUse ? 1 : null));
-        Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { LegacyPath }));
+        Assert.That(manifest.Value<long?>("PathEncoding"), Is.EqualTo(rawFileNames ? 1 : null));
+        if (rawFileNames)
+            Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { NewFormPath }));
     }
 
     [Test]
@@ -104,12 +107,10 @@ public class RawFileNameVolumeTests
     {
         var options = new Options(new Dictionary<string, string?>());
         using var file = new TempFile();
-        var manifest = WriteDlist(options, LegacyPath, file);
-        manifest.Remove("PathEncoding");
-        ReplaceManifest(file, manifest);
+        WriteDlist(options, LegacyPath, file, false);
 
         // Elsewhere the names are not in the new form, so they stay as they are
-        Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { Duplicati.Library.Common.IO.RawFileName.IsInUse ? NewFormPath : LegacyPath }));
+        Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { RawFileName.IsInUse ? NewFormPath : LegacyPath }));
     }
 
     [Test]
@@ -117,48 +118,129 @@ public class RawFileNameVolumeTests
     {
         var options = new Options(new Dictionary<string, string?>() { ["dont-read-manifests"] = "true" });
         using var file = new TempFile();
-        var manifest = WriteDlist(options, NewFormPath, file);
-        manifest["PathEncoding"] = 1;
-        ReplaceManifest(file, manifest);
+        WriteDlist(options, NewFormPath, file, true);
 
         Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { NewFormPath }));
     }
 
     [Test]
-    public async Task TheUpgradeRewritesStoredPathsToTheNewForm()
+    public void OnlyADlistIsMarked()
+    {
+        var options = new Options(new Dictionary<string, string?>());
+        using var file = new TempFile();
+        using (var writer = new IndexVolumeWriter(options))
+        {
+            writer.Close();
+            File.Copy(writer.LocalFilename, file, true);
+        }
+
+        using var zip = ZipFile.OpenRead(file);
+        using var reader = new StreamReader(zip.GetEntry("manifest")!.Open());
+        Assert.That(JObject.Parse(reader.ReadToEnd()).ContainsKey("PathEncoding"), Is.False);
+    }
+
+    [Test]
+    public async Task ADatabaseIsMarkedWhenItIsOpenedOnLinuxAndMacOS()
     {
         using var dbfile = new TempFile();
-        using var db = await SQLiteLoader.LoadConnectionAsync(dbfile);
-        using (var cmd = db.CreateCommand())
+        File.Delete(dbfile);
+        await using var db = await LocalDatabase.CreateLocalDatabaseAsync(dbfile, "test", true, null, CancellationToken.None);
+
+        Assert.That(await db.HasRawFileNamesAsync(CancellationToken.None), Is.EqualTo(RawFileName.IsInUse));
+        Assert.That((await db.GetDbOptionsAsync(CancellationToken.None)).ContainsKey(RawFileNamesStore.ConfigurationKey), Is.EqualTo(RawFileName.IsInUse));
+
+        await db.MarkRawFileNamesAsync(CancellationToken.None);
+        Assert.That(await db.HasRawFileNamesAsync(CancellationToken.None), Is.True);
+    }
+
+    [Test]
+    [Platform("Linux,MacOsX")]
+    public async Task AnOlderDatabaseIsRewrittenOnceWhenItIsOpened()
+    {
+        using var dbfile = new TempFile();
+        File.Delete(dbfile);
+        await using (var db = await LocalDatabase.CreateLocalDatabaseAsync(dbfile, "test", true, null, CancellationToken.None))
+        {
+            // As an older version left it: legacy paths and no key
+            await using var cmd = db.Connection.CreateCommand();
+            cmd.Transaction = db.Transaction.Transaction;
+            cmd.CommandText = @"
+                DELETE FROM ""Configuration"" WHERE ""Key"" = @Key;
+                INSERT INTO ""PathPrefix"" (""Prefix"") VALUES (@Legacy);
+                INSERT INTO ""RestoreTestHistory"" (""Path"", ""LastVerified"", ""LastResult"") VALUES (@LegacyFile, 0, 'Success');";
+            cmd.Parameters.AddWithValue("@Key", RawFileNamesStore.ConfigurationKey);
+            cmd.Parameters.AddWithValue("@Legacy", LegacyPath);
+            cmd.Parameters.AddWithValue("@LegacyFile", LegacyPath + "a.txt");
+            await cmd.ExecuteNonQueryAsync();
+            await db.Transaction.CommitAsync(CancellationToken.None);
+        }
+
+        await using (var db = await LocalDatabase.CreateLocalDatabaseAsync(dbfile, "test", true, null, CancellationToken.None))
+        {
+            Assert.That(await db.HasRawFileNamesAsync(CancellationToken.None), Is.True);
+            Assert.That(ReadColumn(db.Connection, @"SELECT ""Prefix"" FROM ""PathPrefix"" WHERE ""Prefix"" != ''", db.Transaction.Transaction), Is.EqualTo(new[] { NewFormPath }));
+            Assert.That(ReadColumn(db.Connection, @"SELECT ""Path"" FROM ""RestoreTestHistory""", db.Transaction.Transaction), Is.EqualTo(new[] { NewFormPath + "a.txt" }));
+        }
+    }
+
+    [Test]
+    public async Task TheRewriteChangesOnlyPathsWithCharactersInTheRange()
+    {
+        using var dbfile = new TempFile();
+        await using var db = await SQLiteLoader.LoadConnectionAsync(dbfile);
+        await using (var cmd = db.CreateCommand())
         {
             cmd.CommandText = @"
                 CREATE TABLE ""PathPrefix"" (""ID"" INTEGER PRIMARY KEY, ""Prefix"" TEXT NOT NULL);
                 CREATE TABLE ""FileLookup"" (""ID"" INTEGER PRIMARY KEY, ""PrefixID"" INTEGER NOT NULL, ""Path"" TEXT NOT NULL);
                 INSERT INTO ""PathPrefix"" VALUES (1, '/data/'), (2, @Legacy);
-                INSERT INTO ""FileLookup"" VALUES (1, 1, 'Müller.txt'), (2, 2, @LegacyName), (3, 1, 'cygwin');";
-            var legacy = cmd.CreateParameter();
-            legacy.ParameterName = "@Legacy";
-            legacy.Value = LegacyPath;
-            cmd.Parameters.Add(legacy);
-            var legacyName = cmd.CreateParameter();
-            legacyName.ParameterName = "@LegacyName";
-            legacyName.Value = "ab.txt";
-            cmd.Parameters.Add(legacyName);
-            cmd.ExecuteNonQuery();
+                INSERT INTO ""FileLookup"" VALUES (1, 1, 'Müller.txt'), (2, 2, @LegacyName), (3, 1, 'cygwin');";
+            cmd.Parameters.AddWithValue("@Legacy", LegacyPath);
+            cmd.Parameters.AddWithValue("@LegacyName", "a\uEFFCb.txt");
+            await cmd.ExecuteNonQueryAsync();
         }
 
-        Assert.That(RawFileNamesUpgrade.RewritePaths(db, null), Is.EqualTo(2));
+        Assert.That(await RawFileNamesStore.RewritePathsAsync(db, null, CancellationToken.None), Is.EqualTo(2));
 
         Assert.That(ReadColumn(db, @"SELECT ""Prefix"" FROM ""PathPrefix"" ORDER BY ""ID"""), Is.EqualTo(new[] { "/data/", NewFormPath }));
-        Assert.That(ReadColumn(db, @"SELECT ""Path"" FROM ""FileLookup"" ORDER BY ""ID"""), Is.EqualTo(new[] { "Müller.txt", "ab.txt", "cygwin" }));
+        Assert.That(ReadColumn(db, @"SELECT ""Path"" FROM ""FileLookup"" ORDER BY ""ID"""), Is.EqualTo(new[] { "Müller.txt", RawFileName.FromLegacy("a\uEFFCb.txt"), "cygwin" }));
+    }
+
+    [Test]
+    public async Task TheRewriteKeepsAUniqueIndexWhenAPathIsTheNewFormOfAnother()
+    {
+        using var dbfile = new TempFile();
+        await using var db = await SQLiteLoader.LoadConnectionAsync(dbfile);
+        await using (var cmd = db.CreateCommand())
+        {
+            // The new form of the first prefix is the old text of the second, and the second one is
+            // inserted first, so it is not the first row the rewrite reads
+            cmd.CommandText = @"
+                CREATE TABLE ""PathPrefix"" (""ID"" INTEGER PRIMARY KEY, ""Prefix"" TEXT NOT NULL);
+                CREATE UNIQUE INDEX ""PathPrefixPrefix"" ON ""PathPrefix"" (""Prefix"");
+                INSERT INTO ""PathPrefix"" VALUES (1, @NewForm), (2, @Legacy);";
+            cmd.Parameters.AddWithValue("@NewForm", NewFormPath);
+            cmd.Parameters.AddWithValue("@Legacy", LegacyPath);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (var tr = (Microsoft.Data.Sqlite.SqliteTransaction)await db.BeginTransactionAsync())
+        {
+            Assert.That(await RawFileNamesStore.RewritePathsAsync(db, tr, CancellationToken.None), Is.EqualTo(2));
+            await tr.CommitAsync();
+        }
+
+        Assert.That(ReadColumn(db, @"SELECT ""Prefix"" FROM ""PathPrefix"" ORDER BY ""ID"""),
+            Is.EqualTo(new[] { RawFileName.FromLegacy(NewFormPath), NewFormPath }));
     }
 
     /// <summary>
     /// Returns the first column of a query
     /// </summary>
-    private static List<string> ReadColumn(System.Data.IDbConnection db, string sql)
+    private static List<string> ReadColumn(System.Data.IDbConnection db, string sql, System.Data.IDbTransaction? transaction = null)
     {
         using var cmd = db.CreateCommand();
+        cmd.Transaction = transaction;
         cmd.CommandText = sql;
         using var reader = cmd.ExecuteReader();
         var result = new List<string>();

@@ -1144,6 +1144,13 @@ namespace Duplicati.Library.Main.Operation
             await restoredb.ClearFilesetEntriesAsync(filesetid, cancellationToken).ConfigureAwait(false);
 
             using (var filelistreader = new FilesetVolumeReader(compressor, options))
+            {
+                // On Linux and macOS the paths are read in the form of RawFileName, which the database already
+                // says. Elsewhere the paths of a dlist file in that form are stored as they are, so the database
+                // says so from then on, and a dlist file written from it keeps the mark.
+                if (filelistreader.HasRawFileNames && !await restoredb.HasRawFileNamesAsync(cancellationToken).ConfigureAwait(false))
+                    await restoredb.MarkRawFileNamesAsync(cancellationToken).ConfigureAwait(false);
+
                 foreach (var fe in filelistreader.Files.Where(x => Library.Utility.FilterExpression.Matches(filter, x.Path)))
                 {
                     try
@@ -1258,6 +1265,7 @@ namespace Duplicati.Library.Main.Operation
                         Logging.Log.WriteWarningMessage(LOGTAG, "FileEntryProcessingFailed", ex, "Failed to process file-entry: {0}", fe.Path);
                     }
                 }
+            }
 
             await restoredb.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }

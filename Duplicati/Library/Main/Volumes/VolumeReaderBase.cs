@@ -117,7 +117,7 @@ namespace Duplicati.Library.Main.Volumes
         /// <summary>
         /// <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
         /// </summary>
-        protected bool HasRawFileNames { get; private set; }
+        public bool HasRawFileNames { get; private set; }
 
         private void ReadManifests(Options options)
         {
@@ -131,17 +131,20 @@ namespace Duplicati.Library.Main.Volumes
 
                 using (var fs = new StreamReader(s, ENCODING))
                 {
-                    var manifest = fs.ReadToEnd();
-                    if (options.DontReadManifests)
+                    ManifestData manifest;
+                    try
                     {
-                        // The form of the paths is still needed to read them right
-                        try { HasRawFileNames = ManifestData.HasRawFileNames(manifest); }
-                        catch (JsonException) { }
+                        manifest = ManifestData.Parse(fs.ReadToEnd());
+                    }
+                    catch (JsonException) when (options.DontReadManifests)
+                    {
                         return;
                     }
 
-                    ManifestData.VerifyManifest(manifest, m_blocksize, options.BlockHashAlgorithm, options.FileHashAlgorithm);
-                    HasRawFileNames = ManifestData.HasRawFileNames(manifest);
+                    // The form of the paths is needed to read them right, also when the manifest is not verified
+                    HasRawFileNames = manifest?.HasRawFileNames ?? false;
+                    if (!options.DontReadManifests)
+                        ManifestData.VerifyManifest(manifest, m_blocksize, options.BlockHashAlgorithm, options.FileHashAlgorithm);
                 }
             }
         }

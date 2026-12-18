@@ -84,7 +84,10 @@ namespace Duplicati.Library.Common.IO
 
         public void DirectoryMove(PathString sourceDirName, PathString destDirName)
         {
-            System.IO.Directory.Move(NormalizePath(sourceDirName.Path), NormalizePath(destDirName.Path));
+            if (RawPathIO.IsRaw(sourceDirName.Path) || RawPathIO.IsRaw(destDirName.Path))
+                RawPathIO.MoveDirectory(NormalizePath(sourceDirName.Path), NormalizePath(destDirName.Path));
+            else
+                System.IO.Directory.Move(NormalizePath(sourceDirName.Path), NormalizePath(destDirName.Path));
         }
 
         public void FileDelete(PathString path)

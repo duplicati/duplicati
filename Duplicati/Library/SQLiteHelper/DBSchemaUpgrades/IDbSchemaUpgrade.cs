@@ -27,20 +27,20 @@ using System.Threading.Tasks;
 namespace Duplicati.Library.SQLiteHelper.DBUpdates
 {
 
+    // TODO: Consider passing in a transaction and performing everything in one go.
+
     public interface IDbSchemaUpgrade
     {
         /// <summary>
         /// Executed before the textual SQL command is executed.
         /// </summary>
-        /// <param name="connection">The connection</param>
-        /// <param name="transaction">The transaction of the upgrade, or <c>null</c> if it runs without one</param>
-        void BeforeSql(System.Data.IDbConnection connection, System.Data.IDbTransaction? transaction);
+        /// <param name="connection"></param>
+        void BeforeSql(System.Data.IDbConnection connection);
 
         /// <summary>
         /// Executed after the textual SQL command is executed.
         /// </summary>
-        /// <param name="connection">The connection</param>
-        /// <param name="transaction">The transaction of the upgrade, or <c>null</c> if it runs without one</param>
-        void AfterSql(System.Data.IDbConnection connection, System.Data.IDbTransaction? transaction);
+        /// <param name="connection"></param>
+        void AfterSql(System.Data.IDbConnection connection);
     }
 }

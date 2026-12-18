@@ -156,6 +156,20 @@ namespace Duplicati.Library.Main.Operation.Common
             );
         }
 
+        /// <summary>
+        /// Returns <c>true</c> if the stored paths are in the form of <see cref="Library.Common.IO.RawFileName"/>
+        /// </summary>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns><c>true</c> if a dlist file written from the database is to say so</returns>
+        public Task<bool> HasRawFileNamesAsync(CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_db
+                    .HasRawFileNamesAsync(cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task<long> GetRemoteVolumeIDAsync(string remotename, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>

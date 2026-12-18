@@ -556,7 +556,6 @@ namespace Duplicati.Library.Snapshots
             return PosixFile.GetInodeTargetID(new PathString(snapshotPath));
         }
 
-        /// <inheritdoc />
         /// <inheritdoc/>
         public override bool FileExists(string localFilePath)
             => SystemIO.IO_OS.FileExists(new PathString(ConvertToSnapshotPath(localFilePath)));

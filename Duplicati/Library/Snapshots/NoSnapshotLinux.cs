@@ -104,11 +104,6 @@ namespace Duplicati.Library.Snapshots
             }
         }
 
-        /// <summary>
-        /// Returns the symlink target if the entry is a symlink, and null otherwise
-        /// </summary>
-        /// <param name="localPath">The file or folder to examine</param>
-        /// <returns>The symlink target</returns>
         /// <inheritdoc/>
         protected override IEnumerable<string> ListFolders(string localFolderPath)
             => RawPathIO.GetDirectories(localFolderPath);
@@ -141,6 +136,11 @@ namespace Duplicati.Library.Snapshots
         public override bool DirectoryExists(string localFolderPath)
             => RawPathIO.IsRaw(localFolderPath) ? RawPathIO.DirectoryExists(ConvertToSnapshotPath(localFolderPath)) : base.DirectoryExists(localFolderPath);
 
+        /// <summary>
+        /// Returns the symlink target if the entry is a symlink, and null otherwise
+        /// </summary>
+        /// <param name="localPath">The file or folder to examine</param>
+        /// <returns>The symlink target</returns>
         public override string GetSymlinkTarget(string localPath)
         {
             return SystemIO.IO_OS.GetSymlinkTarget(new PathString(localPath));

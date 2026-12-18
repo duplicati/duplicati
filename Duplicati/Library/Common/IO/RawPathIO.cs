@@ -79,20 +79,25 @@ public static class RawPathIO
     }
 
     /// <summary>
+    /// Returns <c>true</c> if a folder must be listed through <see cref="List"/>: on Linux and macOS, a
+    /// folder whose path is in raw form, or one that holds a name .NET cannot list as it is. The decision
+    /// is taken from all the entries of the folder, as .NET can sort an entry with such a name into
+    /// the wrong list: it cannot examine a symbolic link to a folder, or an entry whose type the file
+    /// system does not give, and lists it as a file.
+    /// </summary>
+    /// <param name="path">The folder</param>
+    /// <returns><c>true</c> if the folder is to be listed with the raw names</returns>
+    private static bool NeedsRawListing(string path)
+        => RawFileName.IsInUse
+            && (IsRaw(path) || Directory.EnumerateFileSystemEntries(path).Any(x => RawFileName.NeedsRawListing(Path.GetFileName(x))));
+
+    /// <summary>
     /// Lists the folders of a folder, taking the raw names when .NET cannot list them
     /// </summary>
     /// <param name="path">The folder to list</param>
     /// <returns>The full paths of the folders</returns>
     public static string[] GetDirectories(string path)
-    {
-        if (!IsRaw(path))
-        {
-            var result = Directory.GetDirectories(path);
-            if (!RawFileName.IsInUse || !result.Any(x => RawFileName.NeedsRawListing(Path.GetFileName(x))))
-                return result;
-        }
-        return List(path).Folders;
-    }
+        => NeedsRawListing(path) ? List(path).Folders : Directory.GetDirectories(path);
 
     /// <summary>
     /// Lists the files of a folder, taking the raw names when .NET cannot list them
@@ -100,14 +105,18 @@ public static class RawPathIO
     /// <param name="path">The folder to list</param>
     /// <returns>The full paths of the files</returns>
     public static string[] GetFiles(string path)
+        => NeedsRawListing(path) ? List(path).Files : Directory.GetFiles(path);
+
+    /// <summary>
+    /// Moves a folder; the target must not exist, as with <see cref="Directory.Move(string, string)"/>
+    /// </summary>
+    /// <param name="source">The folder to move</param>
+    /// <param name="target">The new path</param>
+    public static void MoveDirectory(string source, string target)
     {
-        if (!IsRaw(path))
-        {
-            var result = Directory.GetFiles(path);
-            if (!RawFileName.IsInUse || !result.Any(x => RawFileName.NeedsRawListing(Path.GetFileName(x))))
-                return result;
-        }
-        return List(path).Files;
+        if (!DirectoryExists(source))
+            throw new DirectoryNotFoundException($"Could not find a part of the path '{source}'.");
+        Move(source, target);
     }
 
     /// <summary>

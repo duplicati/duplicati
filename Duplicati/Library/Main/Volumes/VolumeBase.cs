@@ -90,7 +90,15 @@ namespace Duplicati.Library.Main.Volumes
             [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
             public long? PathEncoding;
 
-            public static string GetManifestInstance(long blocksize, string blockhash, string filehash)
+            /// <summary>
+            /// Returns the manifest of a new volume
+            /// </summary>
+            /// <param name="blocksize">The block size</param>
+            /// <param name="blockhash">The block hash algorithm</param>
+            /// <param name="filehash">The file hash algorithm</param>
+            /// <param name="rawFileNames"><c>true</c> if the paths in the volume are written as in <see cref="Library.Common.IO.RawFileName"/></param>
+            /// <returns>The manifest as JSON</returns>
+            public static string GetManifestInstance(long blocksize, string blockhash, string filehash, bool rawFileNames)
             {
                 return JsonConvert.SerializeObject(new ManifestData()
                 {
@@ -101,22 +109,36 @@ namespace Duplicati.Library.Main.Volumes
                     BlockHash = blockhash,
                     FileHash = filehash,
                     AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(),
-                    PathEncoding = Library.Common.IO.RawFileName.IsInUse ? RAW_PATH_ENCODING : null
+                    PathEncoding = rawFileNames ? RAW_PATH_ENCODING : null
                 });
             }
 
             /// <summary>
-            /// Returns <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
+            /// <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
             /// </summary>
-            /// <param name="manifest">The manifest</param>
-            /// <returns><c>true</c> if the paths are in that form</returns>
-            public static bool HasRawFileNames(string manifest)
-                => JsonConvert.DeserializeObject<ManifestData>(manifest)?.PathEncoding == RAW_PATH_ENCODING;
+            [JsonIgnore]
+            public bool HasRawFileNames => PathEncoding == RAW_PATH_ENCODING;
+
+            /// <summary>
+            /// Reads a manifest
+            /// </summary>
+            /// <param name="manifest">The manifest as JSON</param>
+            /// <returns>The manifest</returns>
+            public static ManifestData Parse(string manifest)
+                => JsonConvert.DeserializeObject<ManifestData>(manifest);
 
             public static void VerifyManifest(string manifest, long blocksize, string blockhash, string filehash)
-            {
-                var d = JsonConvert.DeserializeObject<ManifestData>(manifest);
+                => VerifyManifest(Parse(manifest), blocksize, blockhash, filehash);
 
+            /// <summary>
+            /// Checks that a manifest matches the options
+            /// </summary>
+            /// <param name="d">The manifest</param>
+            /// <param name="blocksize">The block size</param>
+            /// <param name="blockhash">The block hash algorithm</param>
+            /// <param name="filehash">The file hash algorithm</param>
+            public static void VerifyManifest(ManifestData d, long blocksize, string blockhash, string filehash)
+            {
                 if (d.Version > VERSION)
                     throw new InvalidManifestException("Version", d.Version.ToString(), VERSION.ToString());
                 if (d.Encoding != ENCODING)

@@ -123,6 +123,48 @@ public class RawFileNameBackupTests : BasicSetupHelper
         }
     }
 
+    [Test]
+    public async Task ALinkToAFolderWithANameThatIsNotUtf8IsBackedUp()
+    {
+        // .NET cannot examine the link under the name it lists, so it would list the link as a file,
+        // while the raw listing sees a folder. The folder holds no other name that .NET cannot list.
+        var link = Name("L_nk", (1, 0xFC));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "target"));
+            File.WriteAllText(Path.Combine(DATAFOLDER, "target", "file.txt"), "content");
+            SystemIO.IO_OS.CreateSymlink(new PathString(TextPath(DATAFOLDER, link)), new PathString("target"), true);
+
+            var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
+            using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
+            {
+                var results = await c.BackupAsync([DATAFOLDER]);
+                Assert.That(results.Errors, Is.Empty);
+                Assert.That(results.Warnings, Is.Empty);
+            }
+
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+            {
+                var results = await c.RestoreAsync(null);
+                Assert.That(results.Errors, Is.Empty);
+                Assert.That(results.Warnings, Is.Empty);
+            }
+
+            var expected = new[] { link, "target"u8.ToArray(), "target/file.txt"u8.ToArray() }.Select(Convert.ToHexString).Order().ToList();
+            Assert.That(ListWithFind(RESTOREFOLDER).Select(Convert.ToHexString).Order().ToList(), Is.EqualTo(expected));
+            Assert.That(SystemIO.IO_OS.GetSymlinkTarget(new PathString(TextPath(RESTOREFOLDER, link))), Is.EqualTo("target"));
+        }
+        finally
+        {
+            foreach (var folder in new[] { DATAFOLDER, RESTOREFOLDER })
+                if (Directory.Exists(folder))
+                {
+                    RawPathIO.DeleteDirectory(folder, true);
+                    Directory.CreateDirectory(folder);
+                }
+        }
+    }
+
     /// <summary>
     /// Returns the bytes of the paths below a folder, as find lists them
     /// </summary>
