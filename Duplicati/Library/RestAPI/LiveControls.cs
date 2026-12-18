@@ -58,6 +58,11 @@ namespace Duplicati.Server
             /// when the system resumes rather than at <see cref="WaitTimeExpiration"/>.
             /// </summary>
             public bool PausedForSuspend { get; init; }
+            /// <summary>
+            /// A value that indicates that the pause is for a metered connection. It ends when the
+            /// connection is no longer metered rather than at <see cref="WaitTimeExpiration"/>.
+            /// </summary>
+            public bool PausedForMeteredConnection { get; init; }
         }
 
         /// <summary>
@@ -104,6 +109,25 @@ namespace Duplicati.Server
         /// The time to pause for, used to ensure that a user set pause can override the suspend pause
         /// </summary>
         private DateTime m_suspendMinimumPause = new DateTime(0, DateTimeKind.Utc);
+
+        /// <summary>
+        /// Tells whether the connection is metered, or null if that is not known
+        /// </summary>
+        private readonly Func<bool?> m_isMeteredConnection;
+
+        /// <summary>
+        /// A value that indicates that the current pause was made because the connection became
+        /// metered, so it ends when the connection is no longer metered. A pause or resume from
+        /// elsewhere takes the pause over and clears it.
+        /// </summary>
+        private bool m_pausedForMeteredConnection = false;
+
+        /// <summary>
+        /// A value that indicates that the metered connection has been handled: the server was
+        /// paused for it, or was resumed while it lasted. The server pauses when the connection
+        /// becomes metered, not again while it stays metered.
+        /// </summary>
+        private bool m_meteredConnectionHandled = false;
 
         /// <summary>
         /// Gets the current state for the control
@@ -184,8 +208,19 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The connection to use</param>
         public LiveControls(Connection connection)
+            : this(connection, null)
+        {
+        }
+
+        /// <summary>
+        /// Constructs a new instance of the LiveControl
+        /// </summary>
+        /// <param name="connection">The connection to use</param>
+        /// <param name="isMeteredConnection">Tells whether the connection is metered; defaults to <see cref="MeteredConnection.IsMetered"/></param>
+        internal LiveControls(Connection connection, Func<bool?> isMeteredConnection)
         {
             m_connection = connection;
+            m_isMeteredConnection = isMeteredConnection ?? MeteredConnection.IsMetered;
             Init();
         }
 
@@ -248,7 +283,7 @@ namespace Duplicati.Server
             }
 
             UpdatePowerModeProvider();
-            m_pauseScheduleTimer = new System.Threading.Timer(_ => CheckPauseSchedule(), null, TimeSpan.FromSeconds(1), PauseScheduleInterval);
+            m_pauseScheduleTimer = new System.Threading.Timer(_ => { CheckPauseSchedule(); CheckMeteredConnection(); }, null, TimeSpan.FromSeconds(1), PauseScheduleInterval);
         }
 
         /// <summary>
@@ -337,6 +372,80 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Checks the connection, and reports a failure instead of throwing it
+        /// </summary>
+        private void CheckMeteredConnection()
+        {
+            try
+            {
+                ApplyMeteredConnection();
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "MeteredConnectionCheckError", ex, "Failed to check whether the connection is metered: {0}", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Pauses the server, transfers included, when the connection becomes metered and the
+        /// "pause-on-metered-connection" setting is on, and resumes it when the connection is no
+        /// longer metered or the setting is turned off.
+        /// Only a pause made here is resumed here. A server that is already paused is left as it
+        /// is, and is paused if that pause ends while the connection is still metered. A resume
+        /// while the connection is metered lasts until the connection becomes metered again.
+        /// </summary>
+        /// <returns>True if the server was paused or resumed</returns>
+        public bool ApplyMeteredConnection()
+        {
+            if (!m_connection.ApplicationSettings.PauseOnMeteredConnection)
+            {
+                lock (m_lock)
+                {
+                    m_meteredConnectionHandled = false;
+                    if (!m_pausedForMeteredConnection)
+                        return false;
+
+                    Library.Logging.Log.WriteInformationMessage(LOGTAG, "MeteredConnectionPauseTurnedOff", "Resuming, as the server no longer pauses on a metered connection");
+                    Resume();
+                    return true;
+                }
+            }
+
+            // Asked outside the lock, as the operating system can take a few seconds to answer
+            var metered = m_isMeteredConnection();
+            lock (m_lock)
+            {
+                // Not known: the server stays as it is
+                if (metered == null)
+                    return false;
+
+                if (metered == false)
+                {
+                    m_meteredConnectionHandled = false;
+                    if (!m_pausedForMeteredConnection)
+                        return false;
+
+                    Library.Logging.Log.WriteInformationMessage(LOGTAG, "MeteredConnectionEnded", "Resuming, as the connection is no longer metered");
+                    Resume();
+                    return true;
+                }
+
+                // Another pause is left to end on its own; the server is paused after it
+                if (m_meteredConnectionHandled || m_state == LiveControlState.Paused)
+                    return false;
+
+                Library.Logging.Log.WriteInformationMessage(LOGTAG, "MeteredConnectionStarted", "Pausing, transfers included, as the connection is metered");
+                m_transfersPaused = true;
+                m_waitTimeExpiration = new DateTime(0, DateTimeKind.Utc);
+                ResetTimer(null);
+                m_pausedForMeteredConnection = true;
+                m_meteredConnectionHandled = true;
+                SetPauseMode();
+                return true;
+            }
+        }
+
+        /// <summary>
         /// Updates the current power mode provider, if changed
         /// </summary>
         public void UpdatePowerModeProvider()
@@ -396,7 +505,8 @@ namespace Duplicati.Server
                     State = m_state,
                     TransfersPaused = m_transfersPaused,
                     WaitTimeExpiration = m_waitTimeExpiration,
-                    PausedForSuspend = pausedForSuspend
+                    PausedForSuspend = pausedForSuspend,
+                    PausedForMeteredConnection = m_pausedForMeteredConnection
                 };
         }
 
@@ -453,6 +563,8 @@ namespace Duplicati.Server
             LiveControlEvent ev = null;
             lock (m_lock)
             {
+                // A pause or resume from elsewhere takes over a pause for a metered connection
+                m_pausedForMeteredConnection = false;
                 m_transfersPaused = alsoTransfers;
                 m_waitTimeExpiration = new DateTime(0, DateTimeKind.Utc);
 
@@ -477,6 +589,8 @@ namespace Duplicati.Server
             LiveControlEvent ev = null;
             lock (m_lock)
             {
+                // A pause or resume from elsewhere takes over a pause for a metered connection
+                m_pausedForMeteredConnection = false;
                 if (m_state == LiveControlState.Paused)
                 {
                     //Make sure that the timer is cleared
@@ -515,6 +629,8 @@ namespace Duplicati.Server
             LiveControlEvent ev = null;
             lock (m_lock)
             {
+                // A pause or resume from elsewhere takes over a pause for a metered connection
+                m_pausedForMeteredConnection = false;
                 m_waitTimeExpiration = DateTime.UtcNow.Add(timeout);
                 m_waitTimer.Change(ClampMilliseconds(timeout), System.Threading.Timeout.Infinite);
                 m_transfersPaused = alsoTransfers;

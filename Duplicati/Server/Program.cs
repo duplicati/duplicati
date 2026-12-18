@@ -57,6 +57,10 @@ namespace Duplicati.Server
         /// The option that sets the windows the server pauses in
         /// </summary>
         private const string PAUSE_SCHEDULE_OPTION = "pause-schedule";
+        /// <summary>
+        /// The option that pauses the server while the connection is metered
+        /// </summary>
+        private const string PAUSE_ON_METERED_CONNECTION_OPTION = "pause-on-metered-connection";
         /// <summary>The commandline argument name for Windows event log.</summary>
         private const string WINDOWS_EVENTLOG_OPTION = "windows-eventlog";
         /// <summary>The commandline argument name for Windows event log level.</summary>
@@ -866,6 +870,9 @@ namespace Duplicati.Server
                 }
                 connection.ApplicationSettings.PauseSchedule = string.IsNullOrWhiteSpace(pauseSchedule) ? null : pauseSchedule;
             }
+
+            if (commandlineOptions.ContainsKey(PAUSE_ON_METERED_CONNECTION_OPTION))
+                connection.ApplicationSettings.PauseOnMeteredConnection = Library.Utility.Utility.ParseBoolOption(commandlineOptions, PAUSE_ON_METERED_CONNECTION_OPTION);
 
             // The database has recorded a new version
             if (connection.ApplicationSettings.UpdatedVersion != null)
@@ -1735,10 +1742,12 @@ namespace Duplicati.Server
                         queueRunnerService.Pause();
                         foreach (var task in queueRunnerService.GetActiveTasks())
                             task.PauseAsync(e.TransfersPaused).Await();
-                        // A pause for a suspend ends when the system resumes, and has no expiration
-                        // of its own. Stored, it would be read at the next start as a pause with no
-                        // end, so a restart before the resume would leave the server paused.
-                        appSettings.PausedUntil = e.PausedForSuspend ? null : e.WaitTimeExpiration;
+                        // A pause for a suspend ends when the system resumes, and a pause for a
+                        // metered connection when the connection is no longer metered; neither has
+                        // an expiration of its own. Stored, it would be read at the next start as a
+                        // pause with no end, so a restart before the resume would leave the server
+                        // paused. A server that starts on a metered connection pauses again.
+                        appSettings.PausedUntil = e.PausedForSuspend || e.PausedForMeteredConnection ? null : e.WaitTimeExpiration;
                         break;
                     }
                 case LiveControls.LiveControlState.Running:
@@ -2033,6 +2042,7 @@ namespace Duplicati.Server
             new CommandLineArgument(WebServerLoader.OPTION_SUPPRESS_WELCOME_PAGE, CommandLineArgument.ArgumentType.Boolean, Strings.Program.SuppressWelcomePageShort, Strings.Program.SuppressWelcomePageLong),
             new CommandLineArgument(PING_PONG_KEEPALIVE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.PingpongkeepaliveShort, Strings.Program.PingpongkeepaliveLong),
             new CommandLineArgument(PAUSE_SCHEDULE_OPTION, CommandLineArgument.ArgumentType.String, Strings.Program.PausescheduleShort, Strings.Program.PausescheduleLong),
+            new CommandLineArgument(PAUSE_ON_METERED_CONNECTION_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.PauseonmeteredconnectionShort, Strings.Program.PauseonmeteredconnectionLong),
             new CommandLineArgument(DISABLE_UPDATE_CHECK_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisableupdatecheckShort, Strings.Program.DisableupdatecheckLong),
             new CommandLineArgument(DISABLE_FILE_WATCHER_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Program.DisablefilewatcherShort, Strings.Program.DisablefilewatcherLong, "false"),
             new CommandLineArgument(FILE_WATCHER_FLUSH_INTERVAL_OPTION, CommandLineArgument.ArgumentType.Timespan, Strings.Program.FilewatcherflushintervalShort, Strings.Program.FilewatcherflushintervalLong, ChangeTrackingSettings.DEFAULT_FLUSH_INTERVAL),

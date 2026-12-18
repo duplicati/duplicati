@@ -56,6 +56,7 @@ namespace Duplicati.Server.Database
         {
             public const string STARTUP_DELAY = "startup-delay";
             public const string PAUSE_SCHEDULE = "pause-schedule";
+            public const string PAUSE_ON_METERED_CONNECTION = "pause-on-metered-connection";
             public const string DOWNLOAD_SPEED_LIMIT = "max-download-speed";
             public const string UPLOAD_SPEED_LIMIT = "max-upload-speed";
             [GuardedInput]
@@ -262,6 +263,16 @@ namespace Duplicati.Server.Database
         {
             get => settings[CONST.PAUSE_SCHEDULE];
             set => SetAndSaveSetting(CONST.PAUSE_SCHEDULE, value);
+        }
+
+        /// <summary>
+        /// Whether the server pauses, transfers included, when the connection becomes metered,
+        /// and resumes when it is no longer metered
+        /// </summary>
+        public bool PauseOnMeteredConnection
+        {
+            get => Utility.ParseBool(settings[CONST.PAUSE_ON_METERED_CONNECTION], false);
+            set => SetAndSaveSetting(CONST.PAUSE_ON_METERED_CONNECTION, value.ToString());
         }
 
         public DateTime? PausedUntil

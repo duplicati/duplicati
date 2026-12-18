@@ -55,6 +55,11 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string PauseScheduleExtension = "v1:server:pause-schedule";
 
     /// <summary>
+    /// The API extension that signals the server pauses while the connection is metered, with the "pause-on-metered-connection" server setting
+    /// </summary>
+    public const string PauseOnMeteredConnectionExtension = "v1:server:pause-on-metered-connection";
+
+    /// <summary>
     /// The API extension that signals Sync jobs can keep each run in a dated snapshot folder,
     /// with the "sync-snapshot-folders" and "sync-keep-snapshots" options
     /// </summary>
@@ -215,6 +220,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         QueueCompletionActionExtension,
         SkipNextRunExtension,
         PauseScheduleExtension,
+        PauseOnMeteredConnectionExtension,
         RemoveWaitingTaskExtension,
         MoveWaitingTaskExtension,
         CopyToTempDestination.ApiExtension,
