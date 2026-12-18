@@ -950,13 +950,15 @@ namespace Duplicati.Library.Main
                         {
                             m_uploadSchedule = ThrottleSchedule.Parse(m_options.ThrottleUploadSchedule, "throttle-upload-schedule");
                             m_downloadSchedule = ThrottleSchedule.Parse(m_options.ThrottleDownloadSchedule, "throttle-download-schedule");
+                            m_uploadNetworks = ThrottleNetworks.Parse(m_options.ThrottleUploadNetworks, "throttle-upload-networks");
+                            m_downloadNetworks = ThrottleNetworks.Parse(m_options.ThrottleDownloadNetworks, "throttle-download-networks");
                             m_currentBackendManager = backend;
-                            ApplyThrottle();
+                            UpdateNetworkAndApplyThrottle();
 
-                            // The limits of a schedule change with the time of day, also while the operation runs
-                            using var throttleTimer = m_uploadSchedule == null && m_downloadSchedule == null
+                            // The limits change with the time of day and the network, also while the operation runs
+                            using var throttleTimer = m_uploadSchedule == null && m_downloadSchedule == null && m_uploadNetworks == null && m_downloadNetworks == null
                                 ? null
-                                : new Timer(_ => ApplyThrottle(), null, ThrottleScheduleCheckInterval, ThrottleScheduleCheckInterval);
+                                : new Timer(_ => UpdateNetworkAndApplyThrottle(), null, ThrottleScheduleCheckInterval, ThrottleScheduleCheckInterval);
                             var config = new RunActionData<TRes, TCon>(result, context, m_backendUrl, paths, m_options, filter, backend, logTarget);
                             await method(config).ConfigureAwait(false);
                         }
@@ -2454,7 +2456,7 @@ namespace Duplicati.Library.Main
         }
 
         /// <summary>
-        /// How often the limits of a throttle schedule are checked while an operation runs
+        /// How often the limits for the time of day and the network are checked while an operation runs
         /// </summary>
         internal static TimeSpan ThrottleScheduleCheckInterval = TimeSpan.FromSeconds(15);
 
@@ -2474,7 +2476,43 @@ namespace Duplicati.Library.Main
         private long m_scheduledUpload, m_scheduledDownload;
 
         /// <summary>
+        /// The upload limits for networks, or null if there are none
+        /// </summary>
+        private ThrottleNetworks m_uploadNetworks;
+
+        /// <summary>
+        /// The download limits for networks, or null if there are none
+        /// </summary>
+        private ThrottleNetworks m_downloadNetworks;
+
+        /// <summary>
+        /// Reads the hardware addresses of the gateways of the networks the computer is connected to
+        /// </summary>
+        internal static Func<string[]> ReadNetworkGateways = NetworkGateways.GetHardwareAddresses;
+
+        /// <summary>
+        /// The gateways that were found last
+        /// </summary>
+        private volatile string[] m_networkGateways = [];
+
+        /// <summary>
+        /// The gateways and the limits for the network that were applied last, to log only a change
+        /// </summary>
+        private string m_networkUpload, m_networkDownload;
+
+        /// <summary>
+        /// Finds the network the computer is connected to, if there are limits for networks, and applies the limits
+        /// </summary>
+        private void UpdateNetworkAndApplyThrottle()
+        {
+            if (m_uploadNetworks != null || m_downloadNetworks != null)
+                m_networkGateways = ReadNetworkGateways();
+            ApplyThrottle();
+        }
+
+        /// <summary>
         /// Gives the backend the limits of the options, lowered by the schedules for the time it is now
+        /// and by the limits for the network the computer is connected to
         /// </summary>
         private void ApplyThrottle()
         {
@@ -2486,14 +2524,39 @@ namespace Duplicati.Library.Main
             var scheduledUpload = m_uploadSchedule?.LimitAt(now) ?? 0;
             var scheduledDownload = m_downloadSchedule?.LimitAt(now) ?? 0;
 
-            if (m_uploadSchedule != null && Interlocked.Exchange(ref m_scheduledUpload, scheduledUpload) != scheduledUpload)
-                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("upload", DescribeLimit(ThrottleSchedule.Combine(m_options.MaxUploadPrSecond, scheduledUpload))));
-            if (m_downloadSchedule != null && Interlocked.Exchange(ref m_scheduledDownload, scheduledDownload) != scheduledDownload)
-                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("download", DescribeLimit(ThrottleSchedule.Combine(m_options.MaxDownloadPrSecond, scheduledDownload))));
+            var gateways = m_networkGateways;
+            var networkUpload = m_uploadNetworks?.LimitFor(gateways) ?? 0;
+            var networkDownload = m_downloadNetworks?.LimitFor(gateways) ?? 0;
 
-            backend.UpdateThrottleValues(
-                ThrottleSchedule.Combine(m_options.MaxUploadPrSecond, scheduledUpload),
-                ThrottleSchedule.Combine(m_options.MaxDownloadPrSecond, scheduledDownload));
+            var upload = ThrottleSchedule.Combine(ThrottleSchedule.Combine(m_options.MaxUploadPrSecond, scheduledUpload), networkUpload);
+            var download = ThrottleSchedule.Combine(ThrottleSchedule.Combine(m_options.MaxDownloadPrSecond, scheduledDownload), networkDownload);
+
+            if (m_uploadSchedule != null && Interlocked.Exchange(ref m_scheduledUpload, scheduledUpload) != scheduledUpload)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("upload", DescribeLimit(upload)));
+            if (m_downloadSchedule != null && Interlocked.Exchange(ref m_scheduledDownload, scheduledDownload) != scheduledDownload)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleScheduleApplied", Strings.Controller.ThrottleScheduleApplied("download", DescribeLimit(download)));
+            if (m_uploadNetworks != null)
+                LogNetworkChange(ref m_networkUpload, gateways, networkUpload, "upload", upload);
+            if (m_downloadNetworks != null)
+                LogNetworkChange(ref m_networkDownload, gateways, networkDownload, "download", download);
+
+            backend.UpdateThrottleValues(upload, download);
+        }
+
+        /// <summary>
+        /// Logs the gateways and the limit, if they changed since the last time
+        /// </summary>
+        /// <param name="last">The gateways and the limit that were logged last</param>
+        /// <param name="gateways">The gateways</param>
+        /// <param name="networkLimit">The limit for the network</param>
+        /// <param name="direction">The direction of the limit, for the log</param>
+        /// <param name="limit">The limit that applies, with all other limits</param>
+        private static void LogNetworkChange(ref string last, string[] gateways, long networkLimit, string direction, long limit)
+        {
+            var names = string.Join(", ", gateways.Select(NetworkGateways.Format));
+            var current = $"{names}={networkLimit}";
+            if (Interlocked.Exchange(ref last, current) != current)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ThrottleNetworkApplied", Strings.Controller.ThrottleNetworkApplied(names.Length == 0 ? Strings.Controller.UnknownGateway : names, direction, DescribeLimit(limit)));
         }
 
         /// <summary>

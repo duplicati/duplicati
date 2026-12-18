@@ -681,6 +681,8 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("throttle-download", CommandLineArgument.ArgumentType.Size, Strings.Options.ThrottledownloadShort, Strings.Options.ThrottledownloadLong, "0kb"),
             new CommandLineArgument("throttle-upload-schedule", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottleuploadscheduleShort, Strings.Options.ThrottleuploadscheduleLong("throttle-upload")),
             new CommandLineArgument("throttle-download-schedule", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottledownloadscheduleShort, Strings.Options.ThrottledownloadscheduleLong("throttle-download")),
+            new CommandLineArgument("throttle-upload-networks", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottleuploadnetworksShort, Strings.Options.ThrottleuploadnetworksLong("throttle-upload")),
+            new CommandLineArgument("throttle-download-networks", CommandLineArgument.ArgumentType.String, Strings.Options.ThrottledownloadnetworksShort, Strings.Options.ThrottledownloadnetworksLong("throttle-download")),
             new CommandLineArgument("max-upload-per-run", CommandLineArgument.ArgumentType.Size, Strings.Options.MaxUploadPerRunShort, Strings.Options.MaxUploadPerRunLong),
             new CommandLineArgument("max-backup-runtime", CommandLineArgument.ArgumentType.Timespan, Strings.Options.MaxBackupRuntimeShort, Strings.Options.MaxBackupRuntimeLong),
             new CommandLineArgument("throttle-disabled", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablethrottleShort, Strings.Options.DisablethrottleLong, "false"),
@@ -1531,6 +1533,16 @@ namespace Duplicati.Library.Main
         /// The download limits for times of the day, as written in the option
         /// </summary>
         public string? ThrottleDownloadSchedule => m_options.GetValueOrDefault("throttle-download-schedule");
+
+        /// <summary>
+        /// The upload limits for networks, as written in the option
+        /// </summary>
+        public string? ThrottleUploadNetworks => m_options.GetValueOrDefault("throttle-upload-networks");
+
+        /// <summary>
+        /// The download limits for networks, as written in the option
+        /// </summary>
+        public string? ThrottleDownloadNetworks => m_options.GetValueOrDefault("throttle-download-networks");
 
         /// <summary>
         /// A value indicating if the throttling is disabled
