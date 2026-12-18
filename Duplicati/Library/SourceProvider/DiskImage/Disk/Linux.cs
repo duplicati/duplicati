@@ -157,7 +157,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
         {
             resolveRealPath ??= DefaultResolveRealPath;
             getSysfsParentBlockDevice ??= DefaultGetSysfsParentBlockDevice;
-            sysfsBlockDeviceExists ??= name => Directory.Exists(Path.Combine("/sys/block", name));
+            sysfsBlockDeviceExists ??= name => Directory.Exists(Path.Combine("/sys/class/block", name));
 
             var resolvedTarget = NormalizeLinuxDevicePath(resolveRealPath(devicePath) ?? devicePath);
             if (!TryGetSysfsBlockName(resolvedTarget, out var targetBlockName) || !sysfsBlockDeviceExists(targetBlockName))

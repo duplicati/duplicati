@@ -23,6 +23,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Runtime.Versioning;
 using WindowsDisk = Duplicati.Library.SourceProvider.DiskImage.Disk.Windows;
@@ -76,6 +77,7 @@ public class DiskUnmountSelectionTests
     }
 
     [Test]
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "Tests inject all sysfs and path resolution delegates and run on all platforms.")]
     public void Linux_FindMountedPartitions_DoesNotMatchPrefixCollidingDisks()
     {
         var mounts = new[]
@@ -121,6 +123,7 @@ public class DiskUnmountSelectionTests
     }
 
     [Test]
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "Tests inject all sysfs and path resolution delegates and run on all platforms.")]
     public void Linux_FindMountedPartitions_ThrowsWhenTargetBlockDeviceCannotBeResolvedInSysfs()
     {
         var mounts = new[] { "/dev/sda1 /boot ext4 rw 0 0" };
@@ -139,5 +142,55 @@ public class DiskUnmountSelectionTests
                 p => p,
                 _ => null,
                 _ => true));
+    }
+
+    [Test]
+    [SuppressMessage("Interoperability", "CA1416:Validate platform compatibility", Justification = "Tests inject all sysfs and path resolution delegates and run on all platforms.")]
+    public void Linux_FindMountedPartitions_MatchesPartitionTargetWithoutMatchingPrefixCollisions()
+    {
+        var mounts = new[]
+        {
+            "/dev/sda1 /boot ext4 rw 0 0",
+            "/dev/sda2 / ext4 rw 0 0",
+            "/dev/sda10 /mnt/p10 ext4 rw 0 0",
+            "/dev/sdaa1 /mnt/other ext4 rw 0 0",
+            "/dev/disk/by-uuid/p1-uuid /mnt/p1-link ext4 rw 0 0",
+            "/dev/loop1p1 /mnt/loop1p1 ext4 rw 0 0",
+            "/dev/loop1p10 /mnt/loop1p10 ext4 rw 0 0",
+            "/dev/loop10p1 /mnt/loop10p1 ext4 rw 0 0"
+        };
+
+        var symlinks = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["/dev/disk/by-uuid/p1-uuid"] = "/dev/sda1"
+        };
+
+        var sysfsParents = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["sda1"] = "sda",
+            ["sda2"] = "sda",
+            ["sda10"] = "sda",
+            ["sdaa1"] = "sdaa",
+            ["loop1p1"] = "loop1",
+            ["loop1p10"] = "loop1",
+            ["loop10p1"] = "loop10"
+        };
+
+        // Models /sys/class/block containing both whole disks and partitions
+        var knownBlockDevices = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "sda", "sda1", "sda2", "sda10", "sdaa", "sdaa1",
+            "loop1", "loop1p1", "loop1p10", "loop10", "loop10p1"
+        };
+
+        string Resolve(string p) => symlinks.TryGetValue(p, out var target) ? target : p;
+        string? Parent(string name) => sysfsParents.TryGetValue(name, out var parent) ? parent : null;
+        bool Exists(string name) => knownBlockDevices.Contains(name);
+
+        var sda1Mounts = LinuxDisk.FindMountedPartitions("/dev/sda1", mounts, Resolve, Parent, Exists);
+        CollectionAssert.AreEquivalent(new[] { "/dev/sda1", "/dev/disk/by-uuid/p1-uuid" }, sda1Mounts);
+
+        var loop1p1Mounts = LinuxDisk.FindMountedPartitions("/dev/loop1p1", mounts, Resolve, Parent, Exists);
+        CollectionAssert.AreEquivalent(new[] { "/dev/loop1p1" }, loop1p1Mounts);
     }
 }
