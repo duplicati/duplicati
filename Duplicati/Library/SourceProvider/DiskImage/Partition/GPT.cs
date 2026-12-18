@@ -24,6 +24,7 @@ using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
@@ -592,13 +593,10 @@ internal class GPT : IPartitionTable
         if (m_partitions == null && m_rawDisk != null)
             await ParsePartitionEntriesAsync(cancellationToken).ConfigureAwait(false);
 
-        if (m_partitions == null)
+        if (m_partitions == null || partitionNumber < 1)
             return null;
 
-        if (partitionNumber >= 1 && partitionNumber <= m_partitions.Count)
-            return m_partitions[partitionNumber - 1];
-
-        return null;
+        return m_partitions.FirstOrDefault(p => p.PartitionNumber == partitionNumber);
     }
 
     /// <inheritdoc />
