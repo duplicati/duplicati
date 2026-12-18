@@ -62,8 +62,24 @@ public class QueueRunnerService(
     /// </summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> _immediateTurns = new(Library.Utility.Utility.ClientFilenameStringComparer);
 
+    /// <summary>
+    /// A task that the queue runs
+    /// </summary>
+    /// <param name="QueuedTask">The task</param>
+    /// <param name="LockCts">Cancels the wait for the database lock of the task</param>
+    private sealed record RunningTask(IQueuedTask QueuedTask, CancellationTokenSource LockCts)
+    {
+        /// <summary>
+        /// The work that runs the task
+        /// </summary>
+        public Task? Task { get; set; }
+    }
+
     private readonly List<IQueuedTask> _tasks = new();
-    private (Task? Task, IQueuedTask? QueuedTask, CancellationTokenSource? LockCts) _current;
+    /// <summary>
+    /// The tasks that run, in the order they started
+    /// </summary>
+    private readonly List<RunningTask> _running = new();
     private bool _isPaused;
     private bool _isTerminated;
     private readonly CancellationTokenSource _terminateCts = new();
@@ -168,10 +184,31 @@ public class QueueRunnerService(
     }
 
     public bool GetIsActive()
-        => _current.Task != null;
+    {
+        lock (_lock)
+            return _running.Count > 0;
+    }
 
+    /// <summary>
+    /// Returns the task that started first of the running tasks
+    /// </summary>
+    /// <returns>The task, or null if no task is running</returns>
     public IQueuedTask? GetCurrentTask()
-        => _current.QueuedTask;
+    {
+        lock (_lock)
+            return _running.Count == 0 ? null : _running[0].QueuedTask;
+    }
+
+    /// <inheritdoc/>
+    public IReadOnlyList<IQueuedTask> GetActiveTasks()
+    {
+        lock (_lock)
+            return _running.Select(x => x.QueuedTask).ToList();
+    }
+
+    /// <inheritdoc/>
+    public void StartWaitingTasks()
+        => StartNextTask();
 
     public List<IQueuedTask> GetCurrentTasks()
     {
@@ -199,42 +236,99 @@ public class QueueRunnerService(
         CancelTermination();
         if (wait)
         {
-            var task = _current.Task;
-            if (task != null)
+            List<Task> running;
+            lock (_lock)
+                running = _running.Select(x => x.Task).OfType<Task>().ToList();
+            foreach (var task in running)
                 task.Await();
         }
+    }
+
+    /// <summary>
+    /// Gets the number of tasks that may run at the same time
+    /// </summary>
+    /// <returns>The number of tasks, at least one</returns>
+    private int GetMaxConcurrentTasks()
+        => Math.Max(1, connection?.ApplicationSettings?.MaxConcurrentTasks ?? Duplicati.Server.Database.ServerSettings.DEFAULT_MAX_CONCURRENT_TASKS);
+
+    /// <summary>
+    /// Checks if a task must run alone. A task without a backup and a local database, such as a
+    /// custom task, may touch anything, so nothing runs beside it.
+    /// </summary>
+    /// <param name="task">The task</param>
+    /// <returns>True if the task must run alone</returns>
+    private static bool RunsAlone(IQueuedTask task)
+        => task.BackupID == null && string.IsNullOrWhiteSpace(Runner.GetEffectiveDBPath(task));
+
+    /// <summary>
+    /// Checks if two tasks use the same backup or the same local database, so they cannot run at the same time
+    /// </summary>
+    /// <param name="a">The first task</param>
+    /// <param name="b">The second task</param>
+    /// <returns>True if the tasks cannot run at the same time</returns>
+    private static bool Conflicts(IQueuedTask a, IQueuedTask b)
+    {
+        if (a.BackupID != null && a.BackupID == b.BackupID)
+            return true;
+
+        var pathA = Runner.GetEffectiveDBPath(a);
+        var pathB = Runner.GetEffectiveDBPath(b);
+        return !string.IsNullOrWhiteSpace(pathA) && !string.IsNullOrWhiteSpace(pathB)
+            && Library.Utility.Utility.ClientFilenameStringComparer.Equals(Path.GetFullPath(pathA), Path.GetFullPath(pathB));
+    }
+
+    /// <summary>
+    /// Finds the first waiting task that may start beside the running tasks. A task that must run
+    /// alone keeps its place: nothing after it starts until it has run.
+    /// </summary>
+    /// <returns>The index of the task in the queue, or -1 if none may start</returns>
+    private int FindStartableTask()
+    {
+        if (_running.Any(x => RunsAlone(x.QueuedTask)))
+            return -1;
+
+        for (var i = 0; i < _tasks.Count; i++)
+        {
+            var task = _tasks[i];
+            if (RunsAlone(task))
+                return _running.Count == 0 ? i : -1;
+
+            if (!_running.Any(x => Conflicts(x.QueuedTask, task)))
+                return i;
+        }
+
+        return -1;
     }
 
     private void StartNextTask()
     {
         lock (_lock)
         {
-            if (_isTerminated || _isPaused || (_current.Task != null && !_current.Task.IsCompleted))
+            if (_isTerminated || _isPaused)
                 return;
 
-            // Clean up completed tasks
-            if (_current.Task != null && _current.Task.IsCompleted)
+            var maxConcurrentTasks = GetMaxConcurrentTasks();
+            while (_running.Count < maxConcurrentTasks)
             {
-                _current.LockCts?.Dispose();
-                _current = (null, null, null);
+                var index = FindStartableTask();
+                if (index < 0)
+                    return;
+
+                var nextTask = _tasks[index];
+                _tasks.RemoveAt(index);
+                var running = new RunningTask(nextTask, CancellationTokenSource.CreateLinkedTokenSource(_terminateCts.Token));
+                _running.Add(running);
+                running.Task = Task.Run(() => RunTaskAsync(running), CancellationToken.None);
             }
-
-            if (_tasks.Count == 0)
-                return;
-
-            var nextTask = _tasks[0];
-            _tasks.RemoveAt(0);
-            _current = (Task.Run(() => RunTaskAsync(nextTask), CancellationToken.None), nextTask, null);
         }
     }
 
-    private async Task RunTaskAsync(IQueuedTask task)
+    private async Task RunTaskAsync(RunningTask running)
     {
+        var task = running.QueuedTask;
         var completed = false;
         IAsyncDisposable? dbLock = null;
-        var lockCts = CancellationTokenSource.CreateLinkedTokenSource(_terminateCts.Token);
-        lock (_lock)
-            _current = (_current.Task, _current.QueuedTask, lockCts);
+        var lockCts = running.LockCts;
         try
         {
             eventPollNotify.SignalNewEvent();
@@ -288,7 +382,7 @@ public class QueueRunnerService(
             lock (_lock)
             {
                 lockCts.Dispose();
-                _current = (null, null, null);
+                _running.Remove(running);
             }
             eventPollNotify.SignalNewEvent();
             eventPollNotify.SignalTaskQueueUpdate();
@@ -398,8 +492,8 @@ public class QueueRunnerService(
     {
         lock (_lock)
         {
-            if (_current.QueuedTask?.TaskID == taskID && _current.LockCts != null)
-                _current.LockCts.Cancel();
+            foreach (var running in _running.Where(x => x.QueuedTask.TaskID == taskID))
+                running.LockCts.Cancel();
         }
     }
 
