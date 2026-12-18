@@ -23,7 +23,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Threading;
@@ -53,16 +55,45 @@ internal sealed class VssDiskWrapper : IRawDisk
     /// </summary>
     private readonly IRawDisk _rawDisk;
 
+    internal interface ISnapshotHandle : IDisposable
+    {
+        bool Seek(long offset);
+        bool Read(IntPtr buffer, uint length, out uint bytesRead);
+        int GetLastError();
+    }
+
+    private sealed class Win32SnapshotHandle(SafeHFILE handle) : ISnapshotHandle
+    {
+        public bool Seek(long offset)
+            => SetFilePointerEx(handle, offset, out _, SeekOrigin.Begin);
+
+        public bool Read(IntPtr buffer, uint length, out uint bytesRead)
+            => ReadFile(handle, buffer, length, out bytesRead, IntPtr.Zero);
+
+        public int GetLastError()
+            => Marshal.GetLastWin32Error();
+
+        public void Dispose()
+            => handle.Dispose();
+    }
+
+    private sealed class SnapshotVolume(long startOffset, long endOffset, ISnapshotHandle handle)
+    {
+        public long StartOffset { get; } = startOffset;
+        public long EndOffset { get; } = endOffset;
+        public ISnapshotHandle Handle { get; } = handle;
+        public SemaphoreSlim IoLock { get; } = new(1, 1);
+    }
+
     /// <summary>
     /// Mapping from partition offset ranges to snapshot device handles.
-    /// Key is the start offset of the partition, value is a tuple of (endOffset, snapshotHandle).
     /// </summary>
-    private readonly List<(long StartOffset, long EndOffset, SafeHFILE Handle)> _snapshotVolumes = [];
+    private readonly List<SnapshotVolume> _snapshotVolumes = [];
 
     /// <summary>
     /// Indicates whether the wrapper has been disposed.
     /// </summary>
-    private bool _disposed;
+    private volatile bool _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="VssDiskWrapper"/> class.
@@ -71,6 +102,16 @@ internal sealed class VssDiskWrapper : IRawDisk
     private VssDiskWrapper(IRawDisk rawDisk)
     {
         _rawDisk = rawDisk ?? throw new ArgumentNullException(nameof(rawDisk));
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="VssDiskWrapper"/> class with pre-opened snapshot handles for testing.
+    /// </summary>
+    internal VssDiskWrapper(IRawDisk rawDisk, IEnumerable<(long StartOffset, long EndOffset, ISnapshotHandle Handle)> snapshotVolumes)
+        : this(rawDisk)
+    {
+        foreach (var (startOffset, endOffset, handle) in snapshotVolumes)
+            _snapshotVolumes.Add(new SnapshotVolume(startOffset, endOffset, handle));
     }
 
     /// <inheritdoc />
@@ -156,7 +197,7 @@ internal sealed class VssDiskWrapper : IRawDisk
                 continue;
             }
 
-            wrapper._snapshotVolumes.Add((volume.Offset, volume.Offset + volume.Size, handle));
+            wrapper._snapshotVolumes.Add(new SnapshotVolume(volume.Offset, volume.Offset + volume.Size, new Win32SnapshotHandle(handle)));
             openedAny = true;
             Duplicati.Library.Logging.Log.WriteVerboseMessage(LOGTAG, "SnapshotOpened", "Opened snapshot device {0} for partition at offset {1}", devicePath, volume.Offset);
         }
@@ -211,20 +252,23 @@ internal sealed class VssDiskWrapper : IRawDisk
         if (_disposed)
             throw new ObjectDisposedException(nameof(VssDiskWrapper));
 
-        if (offset + destination.Length > Size)
+        if (destination.Length == 0)
+            return 0;
+
+        if (offset < 0 || offset + destination.Length > Size)
             throw new InvalidOperationException($"The requested read would read beyond disk size: {offset} + {destination.Length} > {Size}");
 
         // Find the snapshot volume that contains this offset
-        foreach (var (startOffset, endOffset, handle) in _snapshotVolumes)
+        foreach (var volume in _snapshotVolumes)
         {
-            if (offset >= startOffset && offset < endOffset)
+            if (offset >= volume.StartOffset && offset < volume.EndOffset)
             {
                 // Calculate how much we can read from this snapshot
-                var bytesAvailable = (int)Math.Min(destination.Length, endOffset - offset);
-                var snapshotOffset = offset - startOffset;
+                var bytesAvailable = (int)Math.Min(destination.Length, volume.EndOffset - offset);
+                var snapshotOffset = offset - volume.StartOffset;
 
                 // Read from the snapshot device
-                var bytesRead = await ReadFromSnapshotAsync(handle, snapshotOffset, destination.Slice(0, bytesAvailable), cancellationToken).ConfigureAwait(false);
+                var bytesRead = await ReadFromSnapshotAsync(volume, snapshotOffset, destination.Slice(0, bytesAvailable), cancellationToken).ConfigureAwait(false);
 
                 // If we read everything requested, we're done
                 if (bytesRead >= destination.Length)
@@ -248,53 +292,74 @@ internal sealed class VssDiskWrapper : IRawDisk
     /// <summary>
     /// Reads data from a snapshot device handle.
     /// </summary>
-    /// <param name="handle">The snapshot device handle.</param>
+    /// <param name="volume">The snapshot volume containing the device handle and I/O lock.</param>
     /// <param name="offset">The offset within the snapshot to read from.</param>
     /// <param name="destination">The buffer to read into.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of bytes read.</returns>
-    private static async Task<int> ReadFromSnapshotAsync(SafeHFILE handle, long offset, Memory<byte> destination, CancellationToken cancellationToken)
+    private async Task<int> ReadFromSnapshotAsync(SnapshotVolume volume, long offset, Memory<byte> destination, CancellationToken cancellationToken)
     {
+        if (destination.Length == 0)
+            return 0;
+
         // Calculate aligned offset and length for unbuffered I/O (FILE_FLAG_NO_BUFFERING)
-        var sectorSize = 512; // VSS snapshot devices use 512-byte sectors
+        var sectorSize = SectorSize > 0 ? SectorSize : 512;
         long alignedOffset = (offset / sectorSize) * sectorSize;
         long offsetDelta = offset - alignedOffset;
         long alignedLength = ((offsetDelta + destination.Length + sectorSize - 1) / sectorSize) * sectorSize;
+        if (alignedLength > uint.MaxValue)
+            throw new ArgumentOutOfRangeException(nameof(destination), $"Aligned read length {alignedLength} exceeds maximum Win32 ReadFile transfer size.");
 
-        // Allocate aligned buffer
-        var buffer = new byte[alignedLength];
-        int totalBytesRead = 0;
+        var alignment = BitOperations.IsPow2((uint)sectorSize) ? (nuint)sectorSize : 4096u;
 
-        await Task.Run(() =>
+        await volume.IoLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            var seeked = SetFilePointerEx(handle, alignedOffset, out _, SeekOrigin.Begin);
-            if (!seeked)
-            {
-                var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-                throw new IOException($"Failed to seek to offset {alignedOffset} in snapshot. Win32 Error Code: {error}");
-            }
+            ObjectDisposedException.ThrowIf(_disposed, this);
 
-            unsafe
+            return await Task.Run(() =>
             {
-                fixed (byte* ptr = buffer)
+                cancellationToken.ThrowIfCancellationRequested();
+
+                unsafe
                 {
-                    var result = ReadFile(handle, (IntPtr)ptr, (uint)alignedLength, out uint bytesRead, IntPtr.Zero);
-                    if (!result)
+                    var alignedBuffer = (byte*)NativeMemory.AlignedAlloc((nuint)alignedLength, alignment);
+                    try
                     {
-                        var error = System.Runtime.InteropServices.Marshal.GetLastWin32Error();
-                        throw new IOException($"Failed to read from snapshot at offset {alignedOffset}. Win32 Error Code: {error}");
+                        var seeked = volume.Handle.Seek(alignedOffset);
+                        if (!seeked)
+                        {
+                            var error = volume.Handle.GetLastError();
+                            throw new IOException($"Failed to seek to offset {alignedOffset} in snapshot. Win32 Error Code: {error}");
+                        }
+
+                        var result = volume.Handle.Read((IntPtr)alignedBuffer, (uint)alignedLength, out uint bytesRead);
+                        if (!result)
+                        {
+                            var error = volume.Handle.GetLastError();
+                            throw new IOException($"Failed to read from snapshot at offset {alignedOffset}. Win32 Error Code: {error}");
+                        }
+
+                        long availableAfterDelta = (long)bytesRead - offsetDelta;
+                        int bytesToCopy = availableAfterDelta > 0
+                            ? (int)Math.Min(destination.Length, availableAfterDelta)
+                            : 0;
+                        if (bytesToCopy > 0)
+                            new ReadOnlySpan<byte>(alignedBuffer + offsetDelta, bytesToCopy).CopyTo(destination.Span);
+
+                        return bytesToCopy;
                     }
-                    totalBytesRead = (int)bytesRead;
+                    finally
+                    {
+                        NativeMemory.AlignedFree(alignedBuffer);
+                    }
                 }
-            }
-        }, cancellationToken).ConfigureAwait(false);
-
-        // Copy the requested portion from the aligned buffer
-        int bytesToCopy = Math.Min(destination.Length, totalBytesRead - (int)offsetDelta);
-        if (bytesToCopy > 0)
-            buffer.AsSpan((int)offsetDelta, bytesToCopy).CopyTo(destination.Span);
-
-        return Math.Max(0, bytesToCopy);
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            volume.IoLock.Release();
+        }
     }
 
     /// <inheritdoc />
@@ -315,21 +380,26 @@ internal sealed class VssDiskWrapper : IRawDisk
         if (_disposed)
             return;
 
-        foreach (var (_, _, handle) in _snapshotVolumes)
+        _disposed = true;
+
+        foreach (var volume in _snapshotVolumes)
         {
+            volume.IoLock.Wait();
             try
             {
-                handle?.Dispose();
+                volume.Handle?.Dispose();
             }
             catch
             {
                 // Ignore disposal errors
             }
+            finally
+            {
+                volume.IoLock.Release();
+            }
         }
-        _snapshotVolumes.Clear();
 
         _rawDisk?.Dispose();
-        _disposed = true;
     }
 
     /// <inheritdoc />
