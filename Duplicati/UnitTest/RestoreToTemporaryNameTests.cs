@@ -119,6 +119,32 @@ public class RestoreToTemporaryNameTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
+    public async Task AStoppedRestoreBesideAnotherFileLeavesNoFileThatLooksRestoredAsync()
+    {
+        await BackUpAsync(("first.bin", 250_000, 1), ("second.bin", 250_000, 2));
+
+        // Another file is where the second file goes, so it is restored under a new name beside it
+        Directory.CreateDirectory(RESTOREFOLDER);
+        var other = new byte[1000];
+        new Random(3).NextBytes(other);
+        File.WriteAllBytes(Path.Combine(RESTOREFOLDER, "second.bin"), other);
+
+        var newest = Directory.GetFiles(TARGETFOLDER, "*.dblock.*").OrderBy(File.GetLastWriteTimeUtc).Last();
+        File.Move(newest, Path.Combine(BASEFOLDER, Path.GetFileName(newest)));
+
+        using (var c = new Controller("file://" + TARGETFOLDER, Options(), null))
+            Assert.That(async () => await c.RestoreAsync(["*"]), Throws.Exception);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RestoredNames().Where(x => x.StartsWith("second", StringComparison.Ordinal) && !x.EndsWith(Suffix, StringComparison.Ordinal)), Is.EqualTo(new[] { "second.bin" }), "the file that was not finished is not left under its new name");
+            Assert.That(RestoredNames().Count(x => x.StartsWith("second", StringComparison.Ordinal) && x.EndsWith(Suffix, StringComparison.Ordinal)), Is.EqualTo(1), "what was written of it has the other name");
+            Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, "second.bin")), Is.EqualTo(other), "the file that was there is kept");
+        });
+    }
+
+    [Test]
+    [Category("Targeted")]
     public void ANameAtTheLimitGetsAShorterNameThatStaysTheSame()
     {
         var folder = Path.Combine(RESTOREFOLDER, "sub") + Path.DirectorySeparatorChar;
