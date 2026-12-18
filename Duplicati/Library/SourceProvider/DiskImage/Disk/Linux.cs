@@ -148,24 +148,120 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
             }
         }
 
+        internal static List<string> FindMountedPartitions(
+            string devicePath,
+            IEnumerable<string> procMountLines,
+            Func<string, string?>? resolveRealPath = null,
+            Func<string, string?>? getSysfsParentBlockDevice = null,
+            Func<string, bool>? sysfsBlockDeviceExists = null)
+        {
+            resolveRealPath ??= DefaultResolveRealPath;
+            getSysfsParentBlockDevice ??= DefaultGetSysfsParentBlockDevice;
+            sysfsBlockDeviceExists ??= name => Directory.Exists(Path.Combine("/sys/block", name));
+
+            var resolvedTarget = NormalizeLinuxDevicePath(resolveRealPath(devicePath) ?? devicePath);
+            if (!TryGetSysfsBlockName(resolvedTarget, out var targetBlockName) || !sysfsBlockDeviceExists(targetBlockName))
+                throw new InvalidDataException($"Unable to identify Linux block device in sysfs for '{devicePath}'.");
+
+            var mountedPartitions = new List<string>();
+            foreach (var line in procMountLines)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                var spaceIndex = line.IndexOfAny([' ', '\t']);
+                var mountDevice = spaceIndex > 0 ? line[..spaceIndex] : line;
+                if (!mountDevice.StartsWith("/dev/", StringComparison.Ordinal))
+                    continue;
+
+                var resolvedMount = NormalizeLinuxDevicePath(resolveRealPath(mountDevice) ?? mountDevice);
+                if (string.Equals(resolvedMount, resolvedTarget, StringComparison.Ordinal))
+                {
+                    mountedPartitions.Add(mountDevice);
+                    continue;
+                }
+
+                if (TryGetSysfsBlockName(resolvedMount, out var mountBlockName))
+                {
+                    var parentBlockName = getSysfsParentBlockDevice(mountBlockName);
+                    if (string.Equals(parentBlockName, targetBlockName, StringComparison.Ordinal))
+                        mountedPartitions.Add(mountDevice);
+                }
+            }
+
+            return mountedPartitions;
+        }
+
+        private static string NormalizeLinuxDevicePath(string path)
+            => (path ?? string.Empty).TrimEnd('/');
+
+        private static bool TryGetSysfsBlockName(string devicePath, out string blockName)
+        {
+            blockName = string.Empty;
+            if (string.IsNullOrWhiteSpace(devicePath) || !devicePath.StartsWith("/dev/", StringComparison.Ordinal))
+                return false;
+
+            var relative = devicePath["/dev/".Length..];
+            if (string.IsNullOrWhiteSpace(relative) || relative.Contains("..", StringComparison.Ordinal))
+                return false;
+
+            // Linux sysfs encodes slashes inside block device names (e.g. cciss/c0d0) as '!'
+            blockName = relative.Replace('/', '!');
+            return true;
+        }
+
+        private static string? DefaultResolveRealPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+                return path;
+
+            try
+            {
+                return File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path;
+            }
+            catch
+            {
+                return path;
+            }
+        }
+
+        private static string? DefaultGetSysfsParentBlockDevice(string blockName)
+        {
+            if (string.IsNullOrWhiteSpace(blockName))
+                return null;
+
+            try
+            {
+                var linkTarget = Directory.ResolveLinkTarget(Path.Combine("/sys/class/block", blockName), returnFinalTarget: true);
+                if (linkTarget == null)
+                    return null;
+
+                var parentDir = Path.GetDirectoryName(linkTarget.FullName.TrimEnd('/'));
+                if (string.IsNullOrEmpty(parentDir))
+                    return null;
+
+                var parentName = Path.GetFileName(parentDir);
+                return !string.IsNullOrEmpty(parentName) && Directory.Exists(Path.Combine("/sys/block", parentName))
+                    ? parentName
+                    : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         private async Task<List<string>> GetMountedPartitionsAsync(CancellationToken cancellationToken)
         {
-            var mountedPartitions = new List<string>();
-
-            // Read /proc/mounts to find mounted partitions for this device
+            var lines = new List<string>();
             using (var reader = new StreamReader("/proc/mounts"))
             {
                 string? line;
                 while ((line = await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false)) != null)
-                    if (line.StartsWith(m_devicePath))
-                    {
-                        var partitionDevice = line.Split(' ').FirstOrDefault();
-                        if (partitionDevice != null)
-                            mountedPartitions.Add(partitionDevice);
-                    }
+                    lines.Add(line);
             }
 
-            return mountedPartitions;
+            return FindMountedPartitions(m_devicePath, lines);
         }
 
         /// <inheritdoc />
