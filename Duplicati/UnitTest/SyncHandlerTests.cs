@@ -131,6 +131,61 @@ public class SyncHandlerTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// Records the uploads that the backend manager reports
+    /// </summary>
+    private sealed class UploadRecorder : IMessageSink
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<(string Path, long Size)> Started { get; } = new();
+
+        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        {
+            if (action == BackendActionType.Put && type == BackendEventType.Started)
+                Started.Enqueue((path, size));
+        }
+
+        public void SetBackendProgress(IBackendProgress progress) { }
+        public void SetOperationProgress(IOperationProgress progress) { }
+        public void WriteMessage(Duplicati.Library.Logging.LogEntry entry) { }
+    }
+
+    /// <summary>
+    /// Verifies that a synced file is uploaded with its size, so the upload is reported with it
+    /// and the check after the upload with --list-verify-uploads compares it with the size on the destination
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestSyncUploadsWithTheirSizeAsync()
+    {
+        var dataFolder = Path.Combine(BASEFOLDER, "sync_data_sizes");
+        if (Directory.Exists(dataFolder)) Directory.Delete(dataFolder, true);
+        Directory.CreateDirectory(dataFolder);
+
+        File.WriteAllText(Path.Combine(dataFolder, "file1.txt"), "Hello World");
+        File.WriteAllBytes(Path.Combine(dataFolder, "file2.bin"), new byte[12345]);
+
+        var opts = new Dictionary<string, string>
+        {
+            ["no-encryption"] = "true",
+            ["snapshot-policy"] = "off",
+            ["list-verify-uploads"] = "true",
+            ["number-of-retries"] = "0"
+        };
+
+        var recorder = new UploadRecorder();
+        using (var c = new Controller(backendUrl, opts, recorder))
+        {
+            var res = await c.SyncAsync(new[] { dataFolder }, null);
+            Assert.IsEmpty(res.Errors, string.Join(Environment.NewLine, res.Errors));
+            Assert.IsEmpty(res.Warnings, string.Join(Environment.NewLine, res.Warnings));
+            Assert.AreEqual(2, res.FilesUploaded);
+        }
+
+        var sizes = recorder.Started.ToDictionary(x => Path.GetFileName(x.Path), x => x.Size);
+        Assert.AreEqual(11, sizes["file1.txt"]);
+        Assert.AreEqual(12345, sizes["file2.bin"]);
+    }
+
+    /// <summary>
     /// Verifies that the sync handler reports its progress via
     /// <see cref="SyncResults.OperationProgressUpdater"/>: the phase transitions through
     /// the new <c>Sync_*</c> phases (<c>Sync_Begin</c> -> <c>Sync_CountingFiles</c> ->

@@ -152,8 +152,10 @@ partial class BackendManager
                     LocalTempfile = tempfile;
                 }
 
+                // A file that is not recorded has no use for the hash, which reads the whole file.
+                // The size is still known, so it is reported and checked by the verification of the upload.
                 if (!TrackedInDb)
-                    return (string.Empty, -1L);
+                    return (string.Empty, new System.IO.FileInfo(LocalFilename).Length);
 
                 return CalculateHashAndSize();
 
