@@ -1,0 +1,247 @@
+// Copyright (C) 2026, The Duplicati Team
+// https://duplicati.com, hello@duplicati.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the "Software"),
+// to deal in the Software without restriction, including without limitation
+// the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+// OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+// DEALINGS IN THE SOFTWARE.
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Raid0Backend = Duplicati.Library.Backend.Raid0Backend;
+using Duplicati.Library.DynamicLoader;
+using Duplicati.Library.Interface;
+using Duplicati.Server.Database;
+using NUnit.Framework;
+
+namespace Duplicati.UnitTest;
+
+[TestFixture]
+[Category("Raid0")]
+public class Raid0BackendTests : BasicSetupHelper
+{
+    private string First => Path.Combine(TARGETFOLDER, "first");
+    private string Second => Path.Combine(TARGETFOLDER, "second");
+
+    /// <summary>The options that make a RAID 0 of the two folders</summary>
+    private Dictionary<string, string> RaidOptions(Dictionary<string, string> options)
+        => new(options)
+        {
+            [Raid0Backend.DESTINATION_OPTION_PREFIX + 1] = "file://" + First,
+            [Raid0Backend.DESTINATION_OPTION_PREFIX + 2] = "file://" + Second,
+        };
+
+    /// <summary>Creates the backend through the loader, as an operation does</summary>
+    private IBackend CreateBackend(Dictionary<string, string>? options = null)
+        => BackendLoader.GetBackend("raid0://", RaidOptions(options ?? new Dictionary<string, string>()));
+
+    private static async Task<List<string>> Names(IBackend backend)
+    {
+        var names = new List<string>();
+        await foreach (var entry in backend.ListAsync(CancellationToken.None))
+            if (!entry.IsFolder)
+                names.Add(entry.Name);
+        names.Sort(StringComparer.Ordinal);
+        return names;
+    }
+
+    private string WriteSource(string content)
+    {
+        var path = Path.Combine(BASEFOLDER, "source-" + Guid.NewGuid().ToString("N"));
+        File.WriteAllText(path, content);
+        return path;
+    }
+
+    [Test]
+    public async Task ABackupIsSpreadOverTheDestinationsAndCanBeRestoredAndRecreatedAsync()
+    {
+        var rnd = new Random(479);
+        for (var i = 0; i < 20; i++)
+        {
+            var data = new byte[30_000];
+            rnd.NextBytes(data);
+            File.WriteAllBytes(Path.Combine(DATAFOLDER, $"f{i}.bin"), data);
+        }
+
+        // Small volumes, so there are enough remote files to spread
+        var options = RaidOptions(TestOptions.Expand(new { dblock_size = "40kb" }));
+
+        using (var c = new Library.Main.Controller("raid0://", options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        var first = Directory.GetFiles(First).Select(Path.GetFileName).ToList();
+        var second = Directory.GetFiles(Second).Select(Path.GetFileName).ToList();
+        Assert.That(first, Is.Not.Empty, "Both destinations get files");
+        Assert.That(second, Is.Not.Empty, "Both destinations get files");
+        Assert.That(first.Intersect(second), Is.Empty, "Each file is on one destination");
+        Assert.That(first.Concat(second).Where(x => x!.Contains(".dlist.")).Count(), Is.EqualTo(1));
+        foreach (var name in first)
+            Assert.That(Raid0Backend.GetPlacement(name!, 2), Is.EqualTo(0), name);
+        foreach (var name in second)
+            Assert.That(Raid0Backend.GetPlacement(name!, 2), Is.EqualTo(1), name);
+
+        // The database is recreated from the files on both destinations
+        File.Delete(DBFILE);
+        using (var c = new Library.Main.Controller("raid0://", options, null))
+            TestUtils.AssertResults(await c.RepairAsync());
+
+        using (var c = new Library.Main.Controller("raid0://", options.Expand(new { restore_path = RESTOREFOLDER }), null))
+            TestUtils.AssertResults(await c.RestoreAsync(["*"]));
+        for (var i = 0; i < 20; i++)
+            Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, $"f{i}.bin")), Is.EqualTo(File.ReadAllBytes(Path.Combine(DATAFOLDER, $"f{i}.bin"))));
+
+        // A second backup and a test of every volume find the files where the first put them
+        File.WriteAllText(Path.Combine(DATAFOLDER, "new.txt"), "new");
+        using (var c = new Library.Main.Controller("raid0://", options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        using (var c = new Library.Main.Controller("raid0://", options.Expand(new { full_remote_verification = "true" }), null))
+            TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
+    }
+
+    [Test]
+    public async Task AFileGoesWhereItsNameIsPlacedAndIsListedGotAndDeletedFromThereAsync()
+    {
+        using var backend = CreateBackend();
+        await backend.CreateFolderAsync(CancellationToken.None);
+        Assert.That(Directory.Exists(First) && Directory.Exists(Second), Is.True, "The folder is created on each destination");
+
+        var names = Enumerable.Range(0, 16).Select(i => $"file{i}").ToList();
+        foreach (var name in names)
+            await backend.PutAsync(name, WriteSource(name), CancellationToken.None);
+
+        foreach (var name in names)
+        {
+            var folder = Raid0Backend.GetPlacement(name, 2) == 0 ? First : Second;
+            Assert.That(File.Exists(Path.Combine(folder, name)), Is.True, name);
+        }
+
+        Assert.That(await Names(backend), Is.EqualTo(names.OrderBy(x => x, StringComparer.Ordinal)));
+
+        var target = Path.Combine(BASEFOLDER, "got");
+        await backend.GetAsync("file3", target, CancellationToken.None);
+        Assert.That(File.ReadAllText(target), Is.EqualTo("file3"));
+
+        await backend.DeleteAsync("file3", CancellationToken.None);
+        Assert.That(await Names(backend), Does.Not.Contain("file3"));
+        Assert.That(File.Exists(Path.Combine(First, "file3")) || File.Exists(Path.Combine(Second, "file3")), Is.False);
+        Assert.ThrowsAsync<FileMissingException>(() => backend.GetAsync("file3", target, CancellationToken.None));
+    }
+
+    [Test]
+    public async Task AFileOnTheOtherDestinationIsFoundAndReplacedThereAsync()
+    {
+        // A file that is not where its name places it, as after a destination was added
+        var name = Enumerable.Range(0, 100).Select(i => $"moved{i}").First(x => Raid0Backend.GetPlacement(x, 2) == 0);
+        Directory.CreateDirectory(First);
+        Directory.CreateDirectory(Second);
+        File.WriteAllText(Path.Combine(Second, name), "old");
+
+        var target = Path.Combine(BASEFOLDER, "got");
+        using (var backend = CreateBackend())
+        {
+            // A new instance has not listed, so it tries the placed destination first
+            await backend.GetAsync(name, target, CancellationToken.None);
+            Assert.That(File.ReadAllText(target), Is.EqualTo("old"));
+        }
+
+        using (var backend = CreateBackend())
+        {
+            await Names(backend);
+            await backend.PutAsync(name, WriteSource("new"), CancellationToken.None);
+            Assert.That(File.ReadAllText(Path.Combine(Second, name)), Is.EqualTo("new"));
+            Assert.That(File.Exists(Path.Combine(First, name)), Is.False, "It is not copied to a second destination");
+        }
+    }
+
+    [Test]
+    public async Task AFileOnBothDestinationsIsListedOnceAndDeletedFromBothAsync()
+    {
+        Directory.CreateDirectory(First);
+        Directory.CreateDirectory(Second);
+        File.WriteAllText(Path.Combine(First, "twice"), "a");
+        File.WriteAllText(Path.Combine(Second, "twice"), "a");
+
+        using var backend = CreateBackend();
+        Assert.That(await Names(backend), Is.EqualTo(new[] { "twice" }));
+
+        await backend.DeleteAsync("twice", CancellationToken.None);
+        Assert.That(File.Exists(Path.Combine(First, "twice")) || File.Exists(Path.Combine(Second, "twice")), Is.False);
+    }
+
+    [Test]
+    public void AMissingDestinationFolderFailsTheListing()
+    {
+        Directory.CreateDirectory(First);
+        using var backend = CreateBackend();
+
+        // The files on the missing destination would otherwise look deleted
+        Assert.ThrowsAsync<FolderMissingException>(() => Names(backend));
+    }
+
+    [Test]
+    public async Task TheRemoteNameSuffixIsAddedOnceAsync()
+    {
+        using var backend = CreateBackend(new Dictionary<string, string> { ["remote-filename-suffix"] = ".bin" });
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.PutAsync("x", WriteSource("x"), CancellationToken.None);
+
+        var stored = Directory.GetFiles(First).Concat(Directory.GetFiles(Second)).Select(Path.GetFileName).ToList();
+        Assert.That(stored, Is.EqualTo(new[] { "x.bin" }));
+        Assert.That(await Names(backend), Is.EqualTo(new[] { "x" }));
+    }
+
+    [Test]
+    public void TheDestinationsAreNumberedWithoutGaps()
+    {
+        var prefix = Raid0Backend.DESTINATION_OPTION_PREFIX;
+        Assert.That(Raid0Backend.GetDestinationUrls(new Dictionary<string, string?> { [prefix + 1] = "file:///a", [prefix + 2] = "file:///b" }), Is.EqualTo(new[] { "file:///a", "file:///b" }));
+
+        var tooFew = Assert.Throws<UserInformationException>(() => Raid0Backend.GetDestinationUrls(new Dictionary<string, string?> { [prefix + 1] = "file:///a" }));
+        Assert.That(tooFew!.HelpID, Is.EqualTo("Raid0TooFewDestinations"));
+
+        var gap = Assert.Throws<UserInformationException>(() => Raid0Backend.GetDestinationUrls(new Dictionary<string, string?> { [prefix + 1] = "file:///a", [prefix + 3] = "file:///c" }));
+        Assert.That(gap!.HelpID, Is.EqualTo("Raid0DestinationGap"));
+    }
+
+    [Test]
+    public void ARaidDestinationCannotHoldAnotherRaid()
+    {
+        var options = new Dictionary<string, string>
+        {
+            // The inner RAID gets its own destinations from its url
+            [Raid0Backend.DESTINATION_OPTION_PREFIX + 1] = "raid0://?" + Raid0Backend.DESTINATION_OPTION_PREFIX + "1=" + Uri.EscapeDataString("file://" + First)
+                + "&" + Raid0Backend.DESTINATION_OPTION_PREFIX + "2=" + Uri.EscapeDataString("file://" + Path.Combine(TARGETFOLDER, "third")),
+            [Raid0Backend.DESTINATION_OPTION_PREFIX + 2] = "file://" + Second,
+        };
+
+        var ex = Assert.Throws<UserInformationException>(() => BackendLoader.GetBackend("raid0://", options));
+        Assert.That(ex!.HelpID, Is.EqualTo("Raid0NestedDestination"));
+    }
+
+    [Test]
+    public void TheDestinationUrlsAreTreatedAsPasswords()
+    {
+        // The urls hold credentials, so the server encrypts them and leaves them out of exports
+        for (var i = 1; i <= Raid0Backend.MAX_DESTINATIONS; i++)
+            Assert.That(Connection.PasswordFieldNames, Does.Contain(Raid0Backend.DESTINATION_OPTION_PREFIX + i));
+    }
+}
