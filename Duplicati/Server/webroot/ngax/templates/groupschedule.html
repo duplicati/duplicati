@@ -1,0 +1,48 @@
+<!-- "add" gives the form the look of the schedule step of the backup editor -->
+<div ng-controller="GroupScheduleController" class="add groupschedule">
+    <h1 translate translate-params-tag="Tag">Schedule for the group {{tag}}</h1>
+
+    <div ng-show="Schedule != null">
+        <div translate>The schedule runs every backup with this tag, one after another, in the order they were created. If a date was missed, the backups run as soon as possible.</div>
+        <br/>
+
+        <form class="styled">
+            <div class="input text multiple">
+                <label for="groupNextRunTime" translate>Next time</label>
+                <input type="time" ng-model="Schedule.Time" id="groupNextRunTime" />
+                <input type="date" ng-model="Schedule.Time" id="groupNextRunDate" />
+            </div>
+            <div class="input text select multiple repeat">
+                <label for="group-repeat-run-number" translate>Run again every</label>
+                <input ng-show="AppUtils.contains_key(AppUtils.timerangeMultipliers, AppUtils.splitSizeString(Schedule.Repeat)[1], 'value')" type="number" parse-size-number ng-model="Schedule.Repeat" id="group-repeat-run-number" />
+                <select parse-size-multiplier ng-model="Schedule.Repeat" id="group-repeat-run-multiplier" ng-options="item.value as item.name for item in AppUtils.timerangeMultipliers">
+                    <option value="" translate>custom</option>
+                </select>
+
+                <input type="text" ng-show="!AppUtils.contains_key(AppUtils.timerangeMultipliers, AppUtils.splitSizeString(Schedule.Repeat)[1], 'value')" ng-model="Schedule.Repeat" ng-model-options="{updateOn: 'blur'}" />
+            </div>
+            <div class="input checkbox multiple">
+                <strong translate>Allowed days</strong>
+
+                <div ng-repeat="day in AppUtils.daysOfWeek">
+                  <input
+                    class="simple-checkbox"
+                    id="group_dayofweek_{{day.value}}"
+                    type="checkbox"
+                    name="group_dayofweek_{{day.value}}"
+                    value="{{day.value}}"
+                    ng-checked="Schedule.AllowedDays.indexOf(day.value) > -1"
+                    ng-click="toggleAllowedDays(day.value)"
+                  />
+                  <label for="group_dayofweek_{{day.value}}">{{day.name}}</label>
+                </div>
+            </div>
+
+            <div class="buttons">
+                <input class="submit" type="button" id="saveGroupSchedule" ng-click="save()" value="{{'Save' | translate}}" />
+                <input class="submit" type="button" id="deleteGroupSchedule" ng-show="Existing != null" ng-click="remove()" value="{{'Delete schedule' | translate}}" />
+                <input class="submit" type="button" id="cancelGroupSchedule" ng-click="cancel()" value="{{'Cancel' | translate}}" />
+            </div>
+        </form>
+    </div>
+</div>
