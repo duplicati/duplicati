@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.ResultSerialization;
+using MailKit;
 using MailKit.Net.Smtp;
 using MimeKit;
 using DnsClient;
@@ -297,6 +298,17 @@ namespace Duplicati.Library.Modules.Builtin
         #region Implementation of IGenericCallbackModule
 
         /// <summary>
+        /// Puts a recipient without a domain, such as a user on a local mail server, in angle brackets,
+        /// as MimeKit 5 no longer parses it without them
+        /// </summary>
+        /// <param name="recipient">The recipient</param>
+        /// <returns>The recipient, in angle brackets if it has no domain</returns>
+        private static string QuoteLocalRecipient(string recipient)
+            => string.IsNullOrWhiteSpace(recipient) || recipient.Contains('@') || recipient.Contains('<')
+                ? recipient
+                : $"<{recipient.Trim()}>";
+
+        /// <summary>
         /// Sends the email message
         /// </summary>
         /// <param name="subject">The subject line.</param>
@@ -315,7 +327,7 @@ namespace Duplicati.Library.Modules.Builtin
             var message = new MimeMessage();
             MailboxAddress? mailbox;
             foreach (var s in (m_to ?? "").Split(new[] { "," }, StringSplitOptions.RemoveEmptyEntries))
-                if (MailboxAddress.TryParse(s.Replace("\"", ""), out mailbox))
+                if (MailboxAddress.TryParse(QuoteLocalRecipient(s.Replace("\"", "")), out mailbox))
                     message.To.Add(mailbox);
                 else
                     Log.WriteWarningMessage(LOGTAG, "SendMailInvalidRecipient", null, Strings.SendMail.InvalidRecipient(s));
