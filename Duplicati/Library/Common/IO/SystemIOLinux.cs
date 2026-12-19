@@ -154,12 +154,12 @@ namespace Duplicati.Library.Common.IO
             PosixFile.CreateSymlink(symlinkfile, target);
         }
 
-        public string GetSymlinkTarget(PathString path)
+        public string? GetSymlinkTarget(PathString path)
         {
             return PosixFile.GetSymlinkTarget(new PathString(NormalizePath(path.Path)));
         }
 
-        public string PathGetDirectoryName(string path)
+        public string? PathGetDirectoryName(string path)
         {
             return Path.GetDirectoryName(NormalizePath(path));
         }
@@ -205,7 +205,7 @@ namespace Duplicati.Library.Common.IO
             return Path.GetExtension(path);
         }
 
-        public string PathChangeExtension(string path, string extension)
+        public string PathChangeExtension(string path, string? extension)
         {
             return Path.ChangeExtension(path, extension);
         }
@@ -354,7 +354,7 @@ namespace Duplicati.Library.Common.IO
             }
         }
 
-        public string GetPathRoot(string path)
+        public string? GetPathRoot(string path)
         {
             return Path.GetPathRoot(path);
         }

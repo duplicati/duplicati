@@ -34,9 +34,9 @@ namespace Duplicati.Library.Logging
         private static readonly string LOGTAG = "Timer";
 
         private readonly DateTime m_begin;
-        private string m_operation;
+        private string? m_operation;
         private readonly string m_logtag;
-        private readonly string m_logid;
+        private readonly string? m_logid;
 
         /// <summary>
         /// Constructs a new timer, and starts timing
@@ -44,7 +44,7 @@ namespace Duplicati.Library.Logging
         /// <param name="operation">The name of the operation being performed</param>
         /// <param name="logtag">The log tag addition to use</param>
         /// <param name="logid">The ID for this log message</param>
-        public Timer(string logtag, string logid, string operation)
+        public Timer(string logtag, string? logid, string operation)
         {
             m_operation = operation;
             m_begin = DateTime.Now;
@@ -60,7 +60,7 @@ namespace Duplicati.Library.Logging
         /// <param name="logtag">The log tag addition to use</param>
         /// <param name="logid">The ID for this log message</param>
         /// <returns><c>true</c> if the start or the end of the timer would be logged; <c>false</c> otherwise</returns>
-        public static bool IsLogged(string logtag, string logid)
+        public static bool IsLogged(string logtag, string? logid)
             => Log.IsLogged(LogMessageType.Profiling, LOGTAG + ".Begin-" + logtag, logid)
                 || Log.IsLogged(LogMessageType.Profiling, LOGTAG + ".Finished-" + logtag, logid);
 

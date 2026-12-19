@@ -65,7 +65,7 @@ public class BackendSourceFileEntry(BackendSourceProvider parent, string path, b
         => time.Kind == DateTimeKind.Local ? time.ToUniversalTime() : time;
 
     /// <inheritdoc/>
-    public string Path => SystemIO.IO_OS.PathCombine(parent?.MountedPath, NormalizePathToLocalSystem(path));
+    public string Path => SystemIO.IO_OS.PathCombine(parent.MountedPath, NormalizePathToLocalSystem(path));
 
     /// <inheritdoc/>
     public long Size => size;

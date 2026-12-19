@@ -50,6 +50,14 @@ namespace Duplicati.UnitTest
         }
 
         [Test]
+        public void TestPathGetDirectoryNameOfARootIsNull()
+        {
+            // A root has no parent folder, which is reported as null and not as an error
+            var pathRoot = OperatingSystem.IsWindows() ? "C:\\" : "/";
+            Assert.IsNull(SystemIO.IO_OS.PathGetDirectoryName(pathRoot));
+        }
+
+        [Test]
         public void TestUncBehaviourOfGetPathRoot()
         {
             if (!OperatingSystem.IsWindows())

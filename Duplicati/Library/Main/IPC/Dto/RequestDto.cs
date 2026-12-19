@@ -109,9 +109,9 @@ public class LogEntryDto
     public required string Level { get; set; }
     public required string FilterTag { get; set; }
     public required string Tag { get; set; }
-    public required string Id { get; set; }
+    public required string? Id { get; set; }
     public required ExceptionDto? Exception { get; set; }
-    public required Dictionary<string, string> Context { get; set; }
+    public required Dictionary<string, string?> Context { get; set; }
 
     /// <summary>
     /// Converts a LogEntry to a DTO

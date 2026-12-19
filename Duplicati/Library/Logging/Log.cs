@@ -72,7 +72,7 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// The key used to assign the current scope into the current call-context
         /// </summary>
-        private static readonly AsyncLocal<LogScope> _currentScope = new AsyncLocal<LogScope>();
+        private static readonly AsyncLocal<LogScope?> _currentScope = new AsyncLocal<LogScope?>();
 
         /// <summary>
         /// The root scope
@@ -118,7 +118,7 @@ namespace Duplicati.Library.Logging
         private static List<string> GetBasicHelpUrlItems(bool fromCommandLine)
         {
             var items = new List<string>();
-            items.Add("version=" + System.Uri.EscapeDataString(typeof(Log).Assembly.GetName().Version.ToString()));
+            items.Add("version=" + System.Uri.EscapeDataString(typeof(Log).Assembly.GetName().Version?.ToString() ?? ""));
             items.Add("cli=" + (fromCommandLine ? "t" : "f"));
             // TODO: Add OS type? mono version? install id? app-name?
 
@@ -161,7 +161,7 @@ namespace Duplicati.Library.Logging
         /// <param name="messageid">The message id, if any.</param>
         /// <param name="exceptionid">The exception id, if any.</param>
         /// <param name="fromCommandLine">A flag indicating if the link is for commandline</param>
-        public static string CreateHelpLink(string tag, string messageid, string exceptionid, bool fromCommandLine)
+        public static string CreateHelpLink(string? tag, string? messageid, string? exceptionid, bool fromCommandLine)
         {
             var items = GetBasicHelpUrlItems(fromCommandLine);
             if (!string.IsNullOrWhiteSpace(tag))
@@ -181,7 +181,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteExplicitMessage(string tag, string id, string message, params object[] arguments)
+        public static void WriteExplicitMessage(string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.ExplicitOnly, tag, id, null, message, arguments);
         }
@@ -194,7 +194,7 @@ namespace Duplicati.Library.Logging
         /// <param name="id">The message id</param>
         /// <param name="ex">The exception to log</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteExplicitMessage(string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteExplicitMessage(string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.ExplicitOnly, tag, id, ex, message, arguments);
         }
@@ -206,7 +206,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteVerboseMessage(string tag, string id, string message, params object[] arguments)
+        public static void WriteVerboseMessage(string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Verbose, tag, id, null, message, arguments);
         }
@@ -219,7 +219,7 @@ namespace Duplicati.Library.Logging
         /// <param name="id">The message id</param>
         /// <param name="ex">The exception to log</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteVerboseMessage(string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteVerboseMessage(string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Verbose, tag, id, ex, message, arguments);
         }
@@ -231,7 +231,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteProfilingMessage(string tag, string id, string message, params object[] arguments)
+        public static void WriteProfilingMessage(string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Profiling, tag, id, null, message, arguments);
         }
@@ -243,7 +243,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteDryrunMessage(string tag, string id, string message, params object[] arguments)
+        public static void WriteDryrunMessage(string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.DryRun, tag, id, null, message, arguments);
         }
@@ -256,7 +256,7 @@ namespace Duplicati.Library.Logging
         /// <param name="id">The message id</param>
         /// <param name="ex">The exception to attach</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteRetryMessage(string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteRetryMessage(string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Retry, tag, id, ex, message, arguments);
         }
@@ -268,7 +268,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteInformationMessage(string tag, string id, string message, params object[] arguments)
+        public static void WriteInformationMessage(string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Information, tag, id, null, message, arguments);
         }
@@ -281,7 +281,7 @@ namespace Duplicati.Library.Logging
         /// <param name="id">The message id</param>
         /// <param name="ex">The exception to attach</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteWarningMessage(string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteWarningMessage(string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Warning, tag, id, ex, message, arguments);
         }
@@ -294,7 +294,7 @@ namespace Duplicati.Library.Logging
         /// <param name="id">The message id</param>
         /// <param name="ex">The exception to attach</param>
         /// <param name="arguments">The message format arguments</param>
-        public static void WriteErrorMessage(string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteErrorMessage(string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             WriteMessage(LogMessageType.Error, tag, id, ex, message, arguments);
         }
@@ -306,7 +306,7 @@ namespace Duplicati.Library.Logging
         /// <param name="type">The type of the message</param>
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
-        public static void WriteMessage(LogMessageType type, string tag, string id, string message, params object[] arguments)
+        public static void WriteMessage(LogMessageType type, string tag, string? id, string message, params object?[]? arguments)
         {
             WriteMessage(type, tag, id, null, message, arguments);
         }
@@ -320,7 +320,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for this message</param>
         /// <param name="id">The message id</param>
         /// <param name="arguments">The arguments to format the log message with</param>
-        public static void WriteMessage(LogMessageType type, string tag, string id, Exception ex, string message, params object[] arguments)
+        public static void WriteMessage(LogMessageType type, string tag, string? id, Exception? ex, string message, params object?[]? arguments)
         {
             var msg = new LogEntry(message, arguments, type, tag, id, ex);
 
@@ -347,7 +347,7 @@ namespace Duplicati.Library.Logging
         /// <param name="tag">The tag-type for the message</param>
         /// <param name="id">The message id</param>
         /// <returns><c>true</c> if at least one destination would write the message; <c>false</c> otherwise</returns>
-        public static bool IsLogged(LogMessageType type, string tag, string id)
+        public static bool IsLogged(LogMessageType type, string tag, string? id)
         {
             var msg = new LogEntry(string.Empty, null, type, tag, id, null);
 
@@ -389,8 +389,9 @@ namespace Duplicati.Library.Logging
         {
             lock (m_lock)
             {
-                if (CurrentScope == scope && scope != null && CurrentScope.Parent != null)
-                    CurrentScope = CurrentScope.Parent;
+                // The current scope is never null, so a match means the scope is not null
+                if (CurrentScope == scope && CurrentScope.Parent is { } parent)
+                    CurrentScope = parent;
             }
 
             return scope;
@@ -402,7 +403,7 @@ namespace Duplicati.Library.Logging
         /// <returns>The new scope.</returns>
         public static IDisposable StartScope()
         {
-            return StartScope((ILogDestination)null, null);
+            return StartScope((ILogDestination?)null, null);
         }
 
         /// <summary>
@@ -411,7 +412,7 @@ namespace Duplicati.Library.Logging
         /// <param name="log">The log target</param>
         /// <param name="level">The log level</param>
         /// <returns>The new scope.</returns>
-        public static IDisposable StartScope(ILogDestination log, LogMessageType level)
+        public static IDisposable StartScope(ILogDestination? log, LogMessageType level)
         {
             return StartScope(log, new LogTagFilter(level, null, null));
         }
@@ -422,7 +423,7 @@ namespace Duplicati.Library.Logging
         /// <param name="log">The log target</param>
         /// <param name="filter">The log filter</param>
         /// <returns>The new scope.</returns>
-        public static IDisposable StartScope(ILogDestination log, ILogFilter filter = null, bool isolating = false)
+        public static IDisposable StartScope(ILogDestination? log, ILogFilter? filter = null, bool isolating = false)
         {
             return new LogScope(log, filter, CurrentScope, isolating);
         }
@@ -433,7 +434,7 @@ namespace Duplicati.Library.Logging
         /// <param name="log">The log target</param>
         /// <param name="filter">The log filter</param>
         /// <returns>The new scope.</returns>
-        public static IDisposable StartScope(Action<LogEntry> log, Func<LogEntry, bool> filter = null)
+        public static IDisposable StartScope(Action<LogEntry> log, Func<LogEntry, bool>? filter = null)
         {
             return new LogScope(new FunctionLogDestination(log), filter == null ? null : new FunctionFilter(filter), CurrentScope, false);
         }
@@ -468,7 +469,7 @@ namespace Duplicati.Library.Logging
             lock (m_lock)
             {
                 if (CurrentScope == scope && scope != m_root)
-                    CurrentScope = scope.Parent;
+                    _currentScope.Value = scope.Parent;
             }
         }
 

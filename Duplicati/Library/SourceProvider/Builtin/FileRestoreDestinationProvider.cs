@@ -428,7 +428,8 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         {
             if (permissionsApplied)
                 return;
-            SystemIO.IO_OS.SetMetadata(new PathString(path), metadata, restorePermissions);
+            // The values are passed as they are, as before
+            SystemIO.IO_OS.SetMetadata(new PathString(path), metadata!, restorePermissions);
             permissionsApplied = true;
         }
 

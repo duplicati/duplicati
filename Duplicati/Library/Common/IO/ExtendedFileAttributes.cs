@@ -163,7 +163,7 @@ public static class ExtendedFileAttributes
     /// </summary>
     /// <param name="names">The comma-separated list of file attribute names.</param>
     /// <returns>The parsed FileAttributes value.</returns>
-    public static FileAttributes Parse(string names)
+    public static FileAttributes Parse(string? names)
     {
         if (string.IsNullOrWhiteSpace(names))
             return FileAttributes.None;

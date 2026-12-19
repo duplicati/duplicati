@@ -25,7 +25,6 @@ using System.IO;
 using System.Linq;
 using Duplicati.Library.Logging;
 
-#nullable enable
 
 namespace Duplicati.Library.Common.IO
 {

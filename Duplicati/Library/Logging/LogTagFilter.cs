@@ -47,7 +47,7 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// Initializes a new instance of the <see cref="T:Duplicati.Library.Logging.LogTagFilter"/> class.
         /// </summary>
-        public LogTagFilter(LogMessageType logLevel, string[] excludeTags, string[] includeTags)
+        public LogTagFilter(LogMessageType logLevel, string[]? excludeTags, string[]? includeTags)
         {
             m_logLevel = logLevel;
             m_excludeTags = excludeTags ?? new string[0];

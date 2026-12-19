@@ -36,17 +36,17 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// The log instance assigned to this scope
         /// </summary>
-        private readonly ILogDestination m_log;
+        private readonly ILogDestination? m_log;
 
         /// <summary>
         /// The log filter
         /// </summary>
-        private readonly ILogFilter m_filter;
+        private readonly ILogFilter? m_filter;
 
         /// <summary>
         /// The log scope parent
         /// </summary>
-        public readonly LogScope Parent;
+        public readonly LogScope? Parent;
 
         /// <summary>
         /// A flag indicating if the scope is disposed
@@ -65,7 +65,7 @@ namespace Duplicati.Library.Logging
         /// <param name="filter">The log filter to use</param>
         /// <param name="parent">The parent scope</param>
         /// <param name="isolatingScope">A flag indicating if the scope is an isolating scope</param>
-        public LogScope(ILogDestination self, ILogFilter filter, LogScope parent, bool isolatingScope)
+        public LogScope(ILogDestination? self, ILogFilter? filter, LogScope? parent, bool isolatingScope)
         {
             Parent = parent;
 

@@ -112,7 +112,7 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(1, information.Count);
             Assert.AreEqual("SourceEntrySkipped", information[0].Id);
             Assert.IsNull(information[0].Exception);
-            Assert.That(information[0].FormattedMessage, Does.Contain("/some/path").And.Contain("the account may not read it"));
+            Assert.That(information[0].FormattedMessage, Is.EqualTo("Skipping path /some/path: the account may not read it"));
         }
 
         [Test]
