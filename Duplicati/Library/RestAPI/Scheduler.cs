@@ -298,14 +298,17 @@ namespace Duplicati.Server
         {
             // Disabled backups are skipped when their schedule fires, so they have no upcoming run
             var disabled = m_dataConnection.GetDisabledBackupIDs();
-            return (
-                from n in this.Schedule
-                let backupid = (from t in n.Value.Tags
-                                where t != null && t.StartsWith("ID=", StringComparison.Ordinal)
-                                select t.Substring("ID=".Length)).FirstOrDefault()
-                where !string.IsNullOrWhiteSpace(backupid) && !disabled.Contains(backupid)
-                select new Tuple<string, DateTime>(backupid, n.Key)
-            ).ToList();
+            var result = new List<Tuple<string, DateTime>>();
+            var listed = new HashSet<string>();
+
+            // A schedule for tags runs every backup with one of them. A backup that more than one
+            // schedule runs is listed once, with the earliest run.
+            foreach (var n in this.Schedule.OrderBy(x => x.Key))
+                foreach (var id in m_dataConnection.GetBackupIDsForTags(n.Value.Tags).Select(x => x.ToString()))
+                    if (!disabled.Contains(id) && listed.Add(id))
+                        result.Add(new Tuple<string, DateTime>(id, n.Key));
+
+            return result;
         }
 
         /// <summary>
