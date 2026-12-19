@@ -173,9 +173,9 @@ namespace Duplicati.Library.Utility
             {
                 var ed = (FilterGroup)e;
                 if (defaultExclude.HasFlag(ed) && ed != defaultExclude && ed != FilterGroup.None)
-                    defaultExcludeValues.Add(e.ToString());
+                    defaultExcludeValues.Add(ed.ToString());
                 if (defaultInclude.HasFlag(ed) && ed != defaultInclude && ed != FilterGroup.None)
-                    defaultIncludeValues.Add(e.ToString());
+                    defaultIncludeValues.Add(ed.ToString());
             }
 
             var ind = new string(' ', indentation);
@@ -237,9 +237,9 @@ namespace Duplicati.Library.Utility
         /// <param name="group">The group to use.</param>
         /// <param name="applicationDataFolder">The application data folder.</param>
         /// <returns>The filters from the group.</returns>
-        internal static IEnumerable<string> GetFilterStrings(FilterGroup group, string applicationDataFolder)
+        internal static IEnumerable<string> GetFilterStrings(FilterGroup group, string? applicationDataFolder)
         {
-            IEnumerable<string> osFilters;
+            IEnumerable<string?> osFilters;
 
             if (OperatingSystem.IsMacOS())
                 osFilters = CreateMacOSFilters(group);
@@ -254,6 +254,7 @@ namespace Duplicati.Library.Utility
                 FilterPrefixMatches(
                     CreateCommonFilters(group, applicationDataFolder)
                         .Concat(osFilters)
+                        .OfType<string>()
                         .Where(x => !string.IsNullOrWhiteSpace(x))
                     )
                     .Distinct(Utility.ClientFilenameStringComparer);
@@ -288,7 +289,7 @@ namespace Duplicati.Library.Utility
             // ("C:" or "D:") we can remove it if the path matches.
             HashSet<string> wildcardRootWindowsPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-            string prev = null;
+            string? prev = null;
             foreach (var n in filters.OrderBy(x => x, Utility.ClientFilenameStringComparer))
             {
                 if (n.StartsWith("?:", StringComparison.Ordinal) || n.StartsWith("*:", StringComparison.Ordinal))
@@ -311,7 +312,7 @@ namespace Duplicati.Library.Utility
         /// <param name="group">The groups to create the filters for</param>
         /// <param name="applicationDataFolder">The application data folder.</param>
         /// <returns>Common filters</returns>
-        private static IEnumerable<string> CreateCommonFilters(FilterGroup group, string applicationDataFolder)
+        private static IEnumerable<string> CreateCommonFilters(FilterGroup group, string? applicationDataFolder)
         {
             if (group.HasFlag(FilterGroup.CacheFiles))
             {
@@ -336,7 +337,7 @@ namespace Duplicati.Library.Utility
         /// Gets the application data folder without introducing a circular dependency on the AutoUpdater assembly.
         /// </summary>
         /// <returns>The application data folder, or null if it could not be resolved.</returns>
-        private static string GetApplicationDataFolder()
+        private static string? GetApplicationDataFolder()
         {
             try
             {
@@ -368,7 +369,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="applicationDataFolder">The application data folder.</param>
         /// <returns>The control directory filter.</returns>
-        private static string CreateControlDirectoryFilter(string applicationDataFolder)
+        private static string CreateControlDirectoryFilter(string? applicationDataFolder)
         {
             if (string.IsNullOrWhiteSpace(applicationDataFolder))
                 return CreateWildcardFilter(DEFAULT_CONTROL_DIRECTORY_FILTER);
@@ -381,7 +382,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="group">The groups to create the filters for</param>
         /// <returns>Windows filters</returns>
-        private static IEnumerable<string> CreateWindowsFilters(FilterGroup group)
+        private static IEnumerable<string?> CreateWindowsFilters(FilterGroup group)
         {
             if (group.HasFlag(FilterGroup.SystemFiles))
             {
@@ -626,7 +627,7 @@ namespace Duplicati.Library.Utility
             }
             if (group.HasFlag(FilterGroup.CacheFiles))
             {
-                string cacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
+                string? cacheHome = Environment.GetEnvironmentVariable("XDG_CACHE_HOME");
                 if (cacheHome != null)
                 {
                     yield return FilterGroups.CreateWildcardFilter(cacheHome);
@@ -649,7 +650,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="specialFolder">Special folder</param>
         /// <returns>Special folder filter</returns>
-        private static string CreateSpecialFolderFilter(Environment.SpecialFolder specialFolder)
+        private static string? CreateSpecialFolderFilter(Environment.SpecialFolder specialFolder)
         {
             string folderPath = Environment.GetFolderPath(specialFolder);
             if (!string.IsNullOrEmpty(folderPath))
@@ -685,7 +686,7 @@ namespace Duplicati.Library.Utility
         /// Gets a list of exclude paths from the MacOS system
         /// </summary>
         /// <returns>The list of paths to exclude on MacOS backups.</returns>
-        private static IEnumerable<string> GetMacOSExcludeFiles()
+        private static IEnumerable<string>? GetMacOSExcludeFiles()
         {
             if (!OperatingSystem.IsMacOS())
                 return null;
@@ -697,6 +698,8 @@ namespace Duplicati.Library.Utility
 
                 var doc = XDocument.Load("/System/Library/CoreServices/backupd.bundle/Contents/Resources/StdExclusions.plist");
                 var toplevel = doc.Element("plist")?.Element("dict")?.Elements("key");
+                if (toplevel == null)
+                    return null;
                 var res = new List<string>();
                 var excludes = new HashSet<string>(StringComparer.Ordinal)
                 {
@@ -754,7 +757,7 @@ namespace Duplicati.Library.Utility
         /// This method guards the call to <see cref="GetWindowsRegistryFiltersInternal"/> to avoid loader errors.
         /// </summary>
         /// <returns>The list of paths to exclude.</returns>
-        private static string[] GetWindowsRegistryFilters()
+        private static string[]? GetWindowsRegistryFilters()
         {
             if (OperatingSystem.IsWindows())
             {

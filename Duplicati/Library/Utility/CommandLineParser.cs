@@ -36,16 +36,16 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <returns>The parsed list of commandline options</returns>
         /// <param name='args'>The commandline arguments</param>
-        public static Dictionary<string, string> ExtractOptions(List<string> args, Func<string, string, bool> parserCallback = null)
+        public static Dictionary<string, string?> ExtractOptions(List<string> args, Func<string, string?, bool>? parserCallback = null)
         {
-            var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var options = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
             for (int i = 0; i < args.Count; i++)
             {
                 if (args[i].StartsWith("--", StringComparison.Ordinal))
                 {
-                    string key = null;
-                    string value = null;
+                    string key;
+                    string? value = null;
                     if (args[i].IndexOf("=", StringComparison.Ordinal) > 0)
                     {
                         key = args[i].Substring(0, args[i].IndexOf("=", StringComparison.Ordinal));

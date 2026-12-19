@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Linq;
@@ -516,7 +515,8 @@ namespace Duplicati.Library.Utility
         /// <inheritdoc />
         public string GetFilterHash()
         {
-            var hash = MD5HashHelper.GetHash(m_filters?.Select(x => x.Filter));
+            // Empty entries are left out of a filter, and only they have no text
+            var hash = MD5HashHelper.GetHash(m_filters?.Select(x => x.Filter!));
             return Utility.ByteArrayAsHexString(hash);
         }
 
@@ -687,7 +687,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="filter">The filter to evaluate</param>
         /// <param name="path">The path to evaluate</param>
-        public static bool Matches(IFilter filter, string path)
+        public static bool Matches(IFilter? filter, string path)
         {
             return Matches(filter, path, out _);
         }
