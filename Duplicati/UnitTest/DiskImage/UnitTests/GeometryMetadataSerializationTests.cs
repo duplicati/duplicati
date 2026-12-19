@@ -5,8 +5,16 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-public partial class DiskImageUnitTests : BasicSetupHelper
+/// <summary>
+/// These tests work on byte arrays and in-memory objects only, so they do not need
+/// the disks that <see cref="DiskImageUnitTests"/> creates or administrator privileges.
+/// </summary>
+[TestFixture]
+[Category("DiskImageUnit")]
+public class GeometryMetadataSerializationTests
 {
+    private const long MiB = 1024 * 1024;
+
 
     /// <summary>
     /// Tests that a fully populated GeometryMetadata can be serialized to JSON and

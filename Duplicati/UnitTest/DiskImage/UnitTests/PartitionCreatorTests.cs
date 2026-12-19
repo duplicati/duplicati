@@ -12,8 +12,16 @@ namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
 #nullable enable
 
-public partial class DiskImageUnitTests : BasicSetupHelper
+/// <summary>
+/// These tests work on byte arrays and in-memory objects only, so they do not need
+/// the disks that <see cref="DiskImageUnitTests"/> creates or administrator privileges.
+/// </summary>
+[TestFixture]
+[Category("DiskImageUnit")]
+public class PartitionCreatorTests
 {
+    private const long MiB = 1024 * 1024;
+
     [Test]
     public void Test_PartitionCreator_FindFreeSpace_FirstFit()
     {
