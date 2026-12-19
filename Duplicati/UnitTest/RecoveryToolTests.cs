@@ -523,5 +523,59 @@ namespace Duplicati.UnitTest
             var restored = Directory.GetFiles(restoreFolder, "*", SearchOption.AllDirectories).Select(Path.GetFileName).ToArray();
             Assert.That(restored, Is.EquivalentTo(new[] { "a.txt" }), "Only the files that the include filter matches are restored");
         }
+
+        [Test]
+        [Category("RecoveryTool")]
+        public async Task RestoreWithMissingBlock_SavesDamagedFileForNewTargetAndProtectsExistingFileAsync()
+        {
+            var source = Path.Combine(this.DATAFOLDER, "partial-source");
+            Directory.CreateDirectory(source);
+            var payload = new byte[300 * 1024];
+            new Random(99).NextBytes(payload);
+            var sourceFile = Path.Combine(source, "sample.bin");
+            File.WriteAllBytes(sourceFile, payload);
+
+            var options = new Dictionary<string, string>(this.TestOptions)
+            {
+                ["no-encryption"] = "true",
+                ["dblock-size"] = "60kb",
+                ["blocksize"] = "10kb"
+            };
+            options.Remove("passphrase");
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([source]));
+
+            // Remove one dblock volume so sample.bin can only be partially restored
+            var dblocks = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").OrderBy(x => x).ToArray();
+            Assert.That(dblocks.Length, Is.GreaterThanOrEqualTo(2), "Expected multiple dblock volumes");
+            File.Delete(dblocks[^1]);
+
+            var downloadFolder = Path.Combine(this.RESTOREFOLDER, "dl-partial");
+            Directory.CreateDirectory(downloadFolder);
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["download", "file://" + this.TARGETFOLDER, downloadFolder]), Is.EqualTo(0));
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["index", downloadFolder]), Is.EqualTo(0));
+
+            // 1. New target path: damaged file must actually be saved and exit code must remain 1
+            var newRestoreFolder = Path.Combine(this.RESTOREFOLDER, "restored-new");
+            Directory.CreateDirectory(newRestoreFolder);
+            var exitNew = CommandLine.RecoveryTool.Program.Main(["restore", downloadFolder, $"--targetpath={newRestoreFolder}"]);
+            Assert.AreEqual(1, exitNew, "Damaged restore must return error exit code 1");
+            var restoredNewFile = Directory.GetFiles(newRestoreFolder, "sample.bin", SearchOption.AllDirectories).SingleOrDefault();
+            Assert.IsNotNull(restoredNewFile, "Partially recovered file must be saved when destination does not exist");
+            Assert.Greater(new FileInfo(restoredNewFile!).Length, 0);
+
+            // 2. Existing target file: must NOT be overwritten by damaged output and exit code must remain 1
+            var existingRestoreFolder = Path.Combine(this.RESTOREFOLDER, "restored-existing");
+            Directory.CreateDirectory(existingRestoreFolder);
+            var relativePath = Path.GetRelativePath(newRestoreFolder, restoredNewFile!);
+            var existingTargetFile = Path.Combine(existingRestoreFolder, relativePath);
+            Directory.CreateDirectory(Path.GetDirectoryName(existingTargetFile)!);
+            var originalContent = System.Text.Encoding.UTF8.GetBytes("EXISTING-GOOD-CONTENT");
+            File.WriteAllBytes(existingTargetFile, originalContent);
+
+            var exitExisting = CommandLine.RecoveryTool.Program.Main(["restore", downloadFolder, $"--targetpath={existingRestoreFolder}"]);
+            Assert.AreEqual(1, exitExisting, "Damaged restore over existing target must return exit code 1");
+            Assert.AreEqual(originalContent, File.ReadAllBytes(existingTargetFile), "Existing destination file must not be overwritten");
+        }
     }
 }

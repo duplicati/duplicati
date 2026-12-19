@@ -118,6 +118,31 @@ public class AnalyzeSizesEndpointTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
+    public async Task TheVariablesInSourcesAndFiltersAreExpandedAsync()
+    {
+        // The UI stores sources such as %MY_DOCUMENTS%/Pictures/ unexpanded
+        const string name = "DUPLICATI_ANALYZE_SIZES_TEST";
+        System.Environment.SetEnvironmentVariable(name, DATAFOLDER);
+        try
+        {
+            var response = await AnalyzeSizes.ExecuteAsync(new AnalyzeSizesRequestDto
+            {
+                Sources = [$"%{name}%{Path.DirectorySeparatorChar}"],
+                Filters = [$"-%{name}%{Path.DirectorySeparatorChar}deep{Path.DirectorySeparatorChar}"]
+            }, CancellationToken.None);
+
+            Assert.That(response.Success, Is.True, response.Error);
+            Assert.That(response.Data!.FileCount, Is.EqualTo(3));
+            Assert.That(response.Data.FileSize, Is.EqualTo(3110));
+        }
+        finally
+        {
+            System.Environment.SetEnvironmentVariable(name, null);
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
     public async Task ARequestWithoutSourcesIsRefusedAsync()
     {
         var response = await AnalyzeSizes.ExecuteAsync(new AnalyzeSizesRequestDto { Sources = [" "] }, CancellationToken.None);

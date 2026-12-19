@@ -367,6 +367,36 @@ namespace Duplicati.Server
                 throw new UserInformationException($"The operation {operation} is not available for a sync job, as a sync job copies the files to the destination instead of keeping a backup", "SyncJobNotSupported");
         }
 
+        /// <summary>
+        /// The option that recreates a missing or empty local database before a backup
+        /// </summary>
+        private const string AUTO_RECREATE_MISSING_DB_OPTION = "auto-recreate-missing-db";
+
+        /// <summary>
+        /// Gets the options that a backup started by hand gets on top of its own.
+        /// Such a backup recreates a missing or empty local database from the destination, as someone
+        /// is there to see that it happens. A scheduled backup stops with an error instead, so two
+        /// machines that are given the same destination do not both adopt it unattended.
+        /// An option set on the backup or in the server-wide settings is left as it is.
+        /// </summary>
+        /// <param name="databaseConnection">The database connection holding the server-wide settings</param>
+        /// <param name="backup">The backup that is started</param>
+        /// <returns>The extra options, or <c>null</c> if there are none</returns>
+        public static IDictionary<string, string?>? GetManualBackupOptions(Connection databaseConnection, IBackup backup)
+        {
+            static bool IsOption(string? name)
+                => string.Equals(name?.TrimStart('-'), AUTO_RECREATE_MISSING_DB_OPTION, StringComparison.OrdinalIgnoreCase);
+
+            // A sync job has no local database of versions to recreate
+            if (backup.OperationType == OperationType.Sync)
+                return null;
+
+            if ((backup.Settings ?? []).Any(x => IsOption(x.Name)) || databaseConnection.Settings.Any(x => IsOption(x.Name)))
+                return null;
+
+            return new Dictionary<string, string?> { [AUTO_RECREATE_MISSING_DB_OPTION] = "true" };
+        }
+
         public static IRunnerData CreateTask(DuplicatiOperation operation, IBackup backup, IDictionary<string, string?>? extraOptions = null, string[]? filterStrings = null, string[]? extraArguments = null, int pageSize = 0, int pageOffset = 0, bool returnExtended = false, bool caseSensitiveSearch = false, bool includeMetadata = false)
         {
             EnsureOperationIsSupported(operation, backup);

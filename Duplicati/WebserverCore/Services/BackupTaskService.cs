@@ -51,7 +51,7 @@ public class BackupTaskService(Connection connection, IApplicationSettings appli
             return new StartedTask(t.TaskID, true, t.Operation);
 
         return new StartedTask(
-            queueRunnerService.AddTask(Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup), skipQueue),
+            queueRunnerService.AddTask(Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup, Runner.GetManualBackupOptions(connection, backup)), skipQueue),
             false,
             DuplicatiOperation.BackupOrSync);
     }

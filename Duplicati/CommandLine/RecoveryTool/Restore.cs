@@ -235,15 +235,15 @@ namespace Duplicati.CommandLine.RecoveryTool
                                         }
                                     }
 
-                                    restoredCount++;
-
                                     if (disableFileVerify)
                                     {
-                                        Console.WriteLine(" done! (not verified)");
                                         if (systemIO.FileExists(new PathString(targetfile)))
                                             systemIO.FileCopy(tf, new PathString(targetfile), true);
                                         else
                                             systemIO.FileMove(tf, new PathString(targetfile));
+
+                                        restoredCount++;
+                                        Console.WriteLine(" done! (not verified)");
                                     }
                                     else
                                     {
@@ -253,20 +253,31 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                                         if (fh == f.Hash)
                                         {
-                                            Console.WriteLine(" done!");
                                             if (systemIO.FileExists(new PathString(targetfile)))
                                                 systemIO.FileCopy(tf, new PathString(targetfile), true);
                                             else
                                                 systemIO.FileMove(tf, new PathString(targetfile));
+
+                                            restoredCount++;
+                                            Console.WriteLine(" done!");
                                         }
                                         else
                                         {
                                             fileErrors++;
                                             Console.Write(" - Restored file hash mismatch");
                                             if (systemIO.FileExists(new PathString(targetfile)))
+                                            {
                                                 Console.WriteLine(" - not overwriting existing file: {0}", targetfile);
-                                            else
+                                            }
+                                            else if (TrySaveDamagedWithoutOverwrite(tf, targetfile))
+                                            {
+                                                restoredCount++;
                                                 Console.WriteLine(" - restoring file in damaged condition");
+                                            }
+                                            else
+                                            {
+                                                Console.WriteLine(" - not overwriting existing file: {0}", targetfile);
+                                            }
                                         }
                                     }
                                 }
@@ -299,6 +310,19 @@ namespace Duplicati.CommandLine.RecoveryTool
             return errorCount != 0 || restoredCount != startedCount || fileErrors > 0
                 ? 1
                 : 0;
+        }
+
+        private static bool TrySaveDamagedWithoutOverwrite(string sourceTempFile, string targetFile)
+        {
+            try
+            {
+                File.Move(sourceTempFile, targetFile, overwrite: false);
+                return true;
+            }
+            catch (IOException) when (File.Exists(targetFile))
+            {
+                return false;
+            }
         }
 
         public static string GetLargestPrefix(IEnumerable<string> filePaths, out string sourceDirsep, out long filecount)

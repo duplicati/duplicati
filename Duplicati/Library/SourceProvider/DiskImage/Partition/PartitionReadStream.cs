@@ -82,10 +82,16 @@ internal class PartitionReadStream : Stream
         if (_position >= _length)
             return 0; // EOF
 
-        var bytesToRead = Math.Min(count, _length - _position);
+        var bytesToRead = (int)Math.Min(count, _length - _position);
         if (bytesToRead > 0)
         {
-            return await _disk.ReadBytesAsync(_startOffset + _position, buffer.AsMemory(offset, (int)bytesToRead), token).ConfigureAwait(false);
+            var bytesRead = await _disk.ReadBytesAsync(_startOffset + _position, buffer.AsMemory(offset, bytesToRead), token).ConfigureAwait(false);
+            if (bytesRead > 0)
+            {
+                bytesRead = Math.Min(bytesRead, bytesToRead);
+                _position += bytesRead;
+            }
+            return bytesRead;
         }
         return 0;
     }
