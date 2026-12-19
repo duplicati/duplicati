@@ -40,10 +40,6 @@ h3 {
     font-weight: 400;
 }
 
-a {
-    text-decoration: none;
-}
-
 button {
     border: none; /* Remove default border */
 }
@@ -82,6 +78,8 @@ textarea {
 }
 
 a {
+    text-decoration: none;
+
     .external-link-image {
         background: url('../img/external-link.png');
         background-size: 16px;
@@ -618,6 +616,20 @@ div.captcha {
 }
 
 .pauseoptions {
+    form.styled {
+        li {
+            line-height: normal;
+            padding: 0;
+
+            input {
+                height: auto;
+                margin-top: 8px;
+                margin-right: 8px;
+                width: auto;
+            }
+        }
+    }
+
     div.sublabel {
         clear: both;
         padding: 0 31px;
@@ -1332,37 +1344,6 @@ body {
                     }
                 }
 
-                /* TODO: merge these blocks with below */
-                div.add,
-                div.restore {
-                    --legends-width: 700px;
-                    --legends-padding-left: calc(calc(700px - var(--legends-width)) / 2);
-                    --circle-width: 43px;
-                    --step-width: calc(var(--legends-width) / var(--legends-steps));
-
-                    .steps {
-                        margin-left: calc(calc(calc(var(--step-width) - var(--circle-width)) / 2) + var(--legends-padding-left));
-
-                        & button,
-                        & div {
-                            padding-left: calc(var(--step-width) - var(--circle-width));
-                            padding-right: 0;
-
-                            &:first-child {
-                                padding-left: unset;
-                            }
-                        }
-                    }
-
-                    .steps-legend {
-                        padding-left: var(--legends-padding-left);
-
-                        li {
-                            width: var(--step-width);
-                        }
-                    }
-                }
-
                 div.add {
                     --legends-steps: 5;
                 }
@@ -1381,12 +1362,20 @@ body {
 
                 div.add,
                 div.restore {
+                    --legends-width: 700px;
+                    --legends-padding-left: calc(calc(700px - var(--legends-width)) / 2);
+                    --circle-width: 43px;
+                    --step-width: calc(var(--legends-width) / var(--legends-steps));
+
                     .steps {
                         width: 100%;
                         overflow: hidden;
+                        margin-left: calc(calc(calc(var(--step-width) - var(--circle-width)) / 2) + var(--legends-padding-left));
 
                         & button,
                         & div {
+                            padding-left: calc(var(--step-width) - var(--circle-width));
+                            padding-right: 0;
                             float: left;
                             background: url('../img/steps/line-out.png') no-repeat top left;
                             background-size: 485px 24px;
@@ -1417,6 +1406,10 @@ body {
                                 cursor: pointer;
                             }
 
+                            &:first-child {
+                                padding-left: unset;
+                            }
+
                             &.active {
                                 color: @lColor;
 
@@ -1434,12 +1427,14 @@ body {
                     }
 
                     .steps-legend {
+                        padding-left: var(--legends-padding-left);
                         overflow: hidden;
                         padding-bottom: 50px;
                         list-style: none;
                         margin: 0;
 
                         li {
+                            width: var(--step-width);
                             color: #c7e5f6;
                             font-size: 18px;
                             text-align: center;
@@ -2205,22 +2200,6 @@ div.modal-dialog {
     }
 }
 
-.pauseoptions {
-    form.styled {
-        li {
-            line-height: normal;
-            padding: 0;
-
-            input {
-                height: auto;
-                margin-top: 8px;
-                margin-right: 8px;
-                width: auto;
-            }
-        }
-    }
-}
-
 .confirmdelete {
     div.overview {
         width: 420px;
@@ -2685,29 +2664,6 @@ div.modal-dialog {
 @media (width <= 768px) {
     body {
         .container {
-            .body {
-                .content {
-                    .tasks {
-                        .tasklist {
-                            a {
-                                font-size: 20px;
-                                background-size: 24px;
-                                background-position: 0 4px;
-                                padding-left: 35px;
-                            }
-
-                            dl {
-                                padding-left: 35px;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    body {
-        .container {
             .header {
                 .logo {
                     padding-left: 10px;
@@ -2728,6 +2684,21 @@ div.modal-dialog {
 
             .body {
                 .content {
+                    .tasks {
+                        .tasklist {
+                            a {
+                                font-size: 20px;
+                                background-size: 24px;
+                                background-position: 0 4px;
+                                padding-left: 35px;
+                            }
+
+                            dl {
+                                padding-left: 35px;
+                            }
+                        }
+                    }
+
                     div.add,
                     div.restore,
                     div.settings {
@@ -3000,6 +2971,7 @@ div.modal-dialog {
 
                 .menubutton {
                     margin-right: 5px;
+                    padding-left: 10px;
                 }
 
                 .state {
@@ -3008,10 +2980,6 @@ div.modal-dialog {
 
                 .statepadding {
                     padding-right: 40px;
-                }
-
-                .menubutton {
-                    padding-left: 10px;
                 }
             }
 
