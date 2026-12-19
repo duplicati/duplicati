@@ -35,6 +35,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 /// </summary>
 internal class Fat32DirectoryWalker
 {
+    private static readonly string LOGTAG = Duplicati.Library.Logging.Log.LogTagFromType<Fat32DirectoryWalker>();
     /// <summary>
     /// Attribute indicating a directory entry.
     /// </summary>
@@ -158,7 +159,7 @@ internal class Fat32DirectoryWalker
     /// <param name="fatTable">The FAT table for cluster chain lookups.</param>
     /// <param name="clusterData">A function that returns cluster data for a given cluster number.</param>
     /// <exception cref="ArgumentNullException">Thrown if any parameter is null.</exception>
-    internal Fat32DirectoryWalker(Fat32BootSector bootSector, Fat32Table fatTable, Func<uint, byte[]> clusterData)
+    internal Fat32DirectoryWalker(Fat32BootSector bootSector, Fat32Table fatTable, Func<uint, byte[]> clusterData, Action<uint, ulong>? clusterFound = null)
     {
         ArgumentNullException.ThrowIfNull(fatTable);
         ArgumentNullException.ThrowIfNull(clusterData);
@@ -167,6 +168,7 @@ internal class Fat32DirectoryWalker
         m_bootSector = bootSector;
         m_fatTable = fatTable;
         m_clusterToTimestampMap = [];
+        m_clusterFound = clusterFound;
 
         // Walk the directory tree starting from the root cluster using the provided cluster data
         WalkDirectoryTreeWithData(bootSector.RootCluster, DateTime.UnixEpoch, clusterData);
@@ -201,30 +203,57 @@ internal class Fat32DirectoryWalker
     }
 
     /// <summary>
-    /// Recursively walks the directory tree using provided cluster data.
+    /// Iteratively walks the directory tree using provided cluster data, guarding against
+    /// cyclic directory references and deep directory trees.
     /// </summary>
     /// <param name="startCluster">The starting cluster number (root or subdirectory).</param>
     /// <param name="directoryTimestamp">The modification timestamp of the parent directory.</param>
     /// <param name="clusterData">Function to get cluster data.</param>
     private void WalkDirectoryTreeWithData(uint startCluster, DateTime directoryTimestamp, Func<uint, byte[]> clusterData)
     {
-        // Get the cluster chain for this directory
-        var clusterChain = m_fatTable.GetClusterChain(startCluster);
+        var visitedDirectoryClusters = new HashSet<uint>();
+        var queuedDirectoryStartClusters = new HashSet<uint> { startCluster };
+        var pendingDirectories = new Stack<(uint StartCluster, DateTime DirectoryTimestamp)>();
+        pendingDirectories.Push((startCluster, directoryTimestamp));
 
-        foreach (var cluster in clusterChain)
+        while (pendingDirectories.Count > 0)
         {
-            // Mark the directory's own cluster with its timestamp
-            if (!m_clusterToTimestampMap.ContainsKey(cluster))
+            var (dirStartCluster, dirTimestamp) = pendingDirectories.Pop();
+
+            // Get the cluster chain for this directory
+            var clusterChain = m_fatTable.GetClusterChain(dirStartCluster);
+            var childDirectories = new List<(uint StartCluster, DateTime DirectoryTimestamp)>();
+
+            foreach (var cluster in clusterChain)
             {
-                m_clusterToTimestampMap[cluster] = directoryTimestamp;
+                if (!visitedDirectoryClusters.Add(cluster))
+                {
+                    Duplicati.Library.Logging.Log.WriteWarningMessage(
+                        LOGTAG,
+                        "CyclicDirectoryCluster",
+                        null,
+                        "Skipping already visited FAT32 directory cluster {0} to prevent cyclic traversal.",
+                        cluster);
+                    continue;
+                }
+
+                // Mark the directory's own cluster with its timestamp
+                if (!m_clusterToTimestampMap.ContainsKey(cluster))
+                {
+                    m_clusterToTimestampMap[cluster] = dirTimestamp;
+                }
+
+                // Read and process the directory entries in this cluster
+                var data = clusterData(cluster);
+                if (m_clusterFound != null)
+                    m_clusterFound(cluster, HashState(data));
+
+                ProcessDirectoryEntries(data, dirTimestamp, visitedDirectoryClusters, queuedDirectoryStartClusters, childDirectories);
             }
 
-            // Read and process the directory entries in this cluster
-            var data = clusterData(cluster);
-            if (m_clusterFound != null)
-                m_clusterFound(cluster, HashState(data));
-
-            ProcessDirectoryEntries(data, directoryTimestamp, clusterData);
+            // Push in reverse order so depth-first traversal visits children in directory entry order
+            for (var i = childDirectories.Count - 1; i >= 0; i--)
+                pendingDirectories.Push(childDirectories[i]);
         }
     }
 
@@ -233,8 +262,15 @@ internal class Fat32DirectoryWalker
     /// </summary>
     /// <param name="data">The raw cluster data containing directory entries.</param>
     /// <param name="directoryTimestamp">The modification timestamp of the parent directory.</param>
-    /// <param name="clusterData">Function to get cluster data for subdirectories.</param>
-    private void ProcessDirectoryEntries(byte[] data, DateTime directoryTimestamp, Func<uint, byte[]> clusterData)
+    /// <param name="visitedDirectoryClusters">Set of directory clusters already processed during this walk.</param>
+    /// <param name="queuedDirectoryStartClusters">Set of subdirectory start clusters already queued during this walk.</param>
+    /// <param name="childDirectories">Collector for subdirectories discovered in this cluster.</param>
+    private void ProcessDirectoryEntries(
+        byte[] data,
+        DateTime directoryTimestamp,
+        HashSet<uint> visitedDirectoryClusters,
+        HashSet<uint> queuedDirectoryStartClusters,
+        List<(uint StartCluster, DateTime DirectoryTimestamp)> childDirectories)
     {
         var entryCount = data.Length / DIRECTORY_ENTRY_SIZE;
 
@@ -291,10 +327,22 @@ internal class Fat32DirectoryWalker
 
             if (isDirectory)
             {
-                // Recursively process subdirectories (only if the cluster is valid)
+                // Queue subdirectories for iterative traversal (only if the cluster is valid and not already visited)
                 if (startCluster < m_fatTable.TotalClusters)
                 {
-                    WalkDirectoryTreeWithData(startCluster, fileTimestamp, clusterData);
+                    if (visitedDirectoryClusters.Contains(startCluster) || !queuedDirectoryStartClusters.Add(startCluster))
+                    {
+                        Duplicati.Library.Logging.Log.WriteWarningMessage(
+                            LOGTAG,
+                            "CyclicDirectoryReference",
+                            null,
+                            "Skipping cyclic or duplicate FAT32 subdirectory reference to cluster {0}.",
+                            startCluster);
+                    }
+                    else
+                    {
+                        childDirectories.Add((startCluster, fileTimestamp));
+                    }
                 }
             }
             else
