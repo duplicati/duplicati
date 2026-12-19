@@ -1110,17 +1110,28 @@ namespace Duplicati.Library.Main.Operation
             using (new Logging.Timer(LOGTAG, "RestoreNetworkWait", "RestoreNetworkWait"))
             using (var kill_updater = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
+                var updaterToken = kill_updater.Token;
                 var updater = Task.Run(async () =>
                 {
-                    while (!kill_updater.Token.IsCancellationRequested)
+                    while (!updaterToken.IsCancellationRequested)
                     {
                         m_result.OperationProgressUpdater.UpdatefilesProcessed(m_result.RestoredFiles, m_result.SizeOfRestoredFiles);
-                        await Task.Delay(1000, kill_updater.Token).ConfigureAwait(false);
+                        await Task.Delay(1000, updaterToken).ConfigureAwait(false);
                     }
-                }, kill_updater.Token);
+                }, updaterToken);
 
-                await Task.WhenAll(all).ConfigureAwait(false);
-                await kill_updater.CancelAsync();
+                try
+                {
+                    await Task.WhenAll(all).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Also stop the updater when the restore fails, so it does not
+                    // outlive the token source and fail unobserved
+                    await kill_updater.CancelAsync().ConfigureAwait(false);
+                    try { await updater.ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
             }
 
             await database.Transaction
