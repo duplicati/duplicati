@@ -57,7 +57,9 @@ public class SslCertificateValidator(bool acceptAll, string[]? validHashes, bool
         {
             DateTime now = DateTime.Now;
 
-            using var certificate = cert as X509Certificate2 ?? new X509Certificate2(cert ?? throw new ArgumentNullException(nameof(cert)));
+            // Only a certificate made here is disposed; the caller may still use its own
+            using var created = cert is X509Certificate2 ? null : new X509Certificate2(cert ?? throw new ArgumentNullException(nameof(cert)));
+            var certificate = cert as X509Certificate2 ?? created!;
 
             // Validate date range before anything else, reject expired certs.
             // NotBefore/NotAfter are returned by .NET as DateTime with Kind=Local (the UTC
