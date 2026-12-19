@@ -566,7 +566,12 @@ namespace Duplicati.Server.Database
             }
         }
 
-        internal long[] GetBackupIDsForTags(string[] tags)
+        /// <summary>
+        /// Gets the IDs of the backups a schedule with the given tags runs, in the order they were created
+        /// </summary>
+        /// <param name="tags">The tags of the schedule; a single <c>ID=&lt;n&gt;</c> tag names one backup</param>
+        /// <returns>The backup IDs</returns>
+        public long[] GetBackupIDsForTags(string[] tags)
         {
             if (tags == null || tags.Length == 0)
                 return new long[0];
@@ -587,7 +592,7 @@ namespace Duplicati.Server.Database
                         sb.Append($@" (',' || ""Tags"" || ',' LIKE '%,' || @Tag{i} || ',%') ");
                     }
 
-                    cmd.SetCommandAndParameters(@"SELECT ""ID"" FROM ""Backup"" WHERE " + sb);
+                    cmd.SetCommandAndParameters(@"SELECT ""ID"" FROM ""Backup"" WHERE " + sb + @" ORDER BY ""ID""");
                     for (var i = 0; i < tags.Length; i++)
                         cmd.SetParameterValue($"@Tag{i}", tags[i]);
 
@@ -1215,7 +1220,7 @@ namespace Duplicati.Server.Database
             OnBackupChanged(item.ID);
         }
 
-        internal void AddOrUpdateSchedule(ISchedule item)
+        public void AddOrUpdateSchedule(ISchedule item)
         {
             lock (m_lock)
                 using (var tr = m_connection.BeginTransaction())
