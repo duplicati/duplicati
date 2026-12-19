@@ -98,7 +98,7 @@ internal static class Strings
     /// <summary>
     /// Long description for the image preallocate option.
     /// </summary>
-    public static string DiskRestoreImagePreallocateLong => LC.L("By default, a restored image file is created as a sparse file, so regions that contain only zeros do not use disk space. If set, the full size of a raw image is reserved up front instead, where the platform supports it. VHD and VHDX images only store the used parts of the disk.");
+    public static string DiskRestoreImagePreallocateLong => LC.L("By default, a restored image file is created as a sparse file, so regions that contain only zeros do not use disk space. If set, the full size of a raw image is reserved up front instead, where the platform supports it. VHD, VHDX and VMDK images only store the used parts of the disk.");
 
     /// <summary>
     /// Short description for the image format option.
@@ -108,7 +108,7 @@ internal static class Strings
     /// <summary>
     /// Long description for the image format option.
     /// </summary>
-    public static string DiskRestoreImageFormatLong => LC.L("The file format to write the image in: a raw disk image, or a dynamic VHD or VHDX file. With auto, a new image is written as VHD or VHDX when the file name ends in .vhd or .vhdx, and as a raw image otherwise; an existing image keeps its format.");
+    public static string DiskRestoreImageFormatLong => LC.L("The file format to write the image in: a raw disk image, a dynamic VHD or VHDX file, or a monolithic sparse VMDK file. With auto, a new image is written as VHD, VHDX or VMDK when the file name ends in .vhd, .vhdx or .vmdk, and as a raw image otherwise; an existing image keeps its format.");
 
     /// <summary>
     /// Display name for the image file restore provider.
@@ -119,7 +119,7 @@ internal static class Strings
     /// Description for the image file restore provider.
     /// </summary>
     public static string ImageFileRestoreProviderDescription => LC.L(
-        "Restore disk images to raw, VHD, or VHDX image files.");
+        "Restore disk images to raw, VHD, VHDX, or VMDK image files.");
 
     /// <summary>
     /// Error message for when platform is not supported.
