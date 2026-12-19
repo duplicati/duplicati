@@ -1162,8 +1162,11 @@ public class DuplicatiBackend : IBackend, IStreamingBackend, IQuotaEnabledBacken
     }
 
     /// <inheritdoc />
-    public Task GetAsync(string remotename, string filename, CancellationToken cancelToken)
-        => GetAsync(remotename, File.OpenWrite(filename), cancelToken);
+    public async Task GetAsync(string remotename, string filename, CancellationToken cancelToken)
+    {
+        await using var fs = File.Create(filename);
+        await GetAsync(remotename, fs, cancelToken).ConfigureAwait(false);
+    }
 
     /// <inheritdoc />
     public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken)
