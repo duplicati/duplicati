@@ -378,4 +378,83 @@ public class NtfsBitmapTests
 
         Assert.Throws<ArgumentNullException>(() => new NtfsBitmap(bootSector, null!));
     }
+
+    private static byte[] CreateBootSectorWithClusters(long totalClusters, byte sectorsPerCluster = 8, ushort bytesPerSector = 512)
+    {
+        var bootSector = CreateValidBootSector();
+        BinaryPrimitives.WriteUInt16LittleEndian(bootSector.AsSpan(0x0B, 2), bytesPerSector);
+        bootSector[0x0D] = sectorsPerCluster;
+        var totalSectors = (ulong)totalClusters * sectorsPerCluster;
+        BinaryPrimitives.WriteUInt64LittleEndian(bootSector.AsSpan(0x28, 8), totalSectors);
+        return bootSector;
+    }
+
+    [TestCase((byte)1)]
+    [TestCase((byte)8)]
+    [TestCase((byte)16)]
+    public void Test_NtfsBitmap_AboveInt32MaxClusters_HandlesLongIndicesWithoutOverflow(byte sectorsPerCluster)
+    {
+        long totalClusters = (1L << 31) + 13; // 2,147,483,661 clusters (> int.MaxValue)
+        var bootSector = new NtfsBootSector(CreateBootSectorWithClusters(totalClusters, sectorsPerCluster));
+
+        // Short bitmap data (only 2 bytes) must not overflow when constructing or querying clusters >= 2^31
+        var shortBitmap = new byte[] { 0x05, 0x00 }; // clusters 0 and 2 allocated
+        var bitmap = new NtfsBitmap(bootSector, shortBitmap);
+
+        Assert.AreEqual(totalClusters, bitmap.TotalClusters);
+        Assert.IsTrue(bitmap.IsClusterAllocated(0));
+        Assert.IsFalse(bitmap.IsClusterAllocated(1));
+        Assert.IsTrue(bitmap.IsClusterAllocated(2));
+        Assert.IsFalse(bitmap.IsClusterAllocated(int.MaxValue));
+        Assert.IsFalse(bitmap.IsClusterAllocated(1L << 31));
+        Assert.IsFalse(bitmap.IsClusterAllocated(totalClusters - 1));
+        Assert.AreEqual(2L, bitmap.AllocatedClusters);
+        Assert.AreEqual(totalClusters - 2L, bitmap.FreeClusters);
+        Assert.Throws<ArgumentOutOfRangeException>(() => bitmap.IsClusterAllocated(totalClusters));
+        Assert.Throws<ArgumentOutOfRangeException>(() => bitmap.IsClusterAllocated(-1));
+    }
+
+    [Test]
+    public void Test_NtfsBitmap_AboveInt32MaxClusters_ReadsHighBitsAndIgnoresPaddingBits()
+    {
+        long totalClusters = (1L << 31) + 11; // 11 bits in the trailing bytes; last byte has 3 valid bits (0..2) and 5 padding bits (3..7)
+        var bootSector = new NtfsBootSector(CreateBootSectorWithClusters(totalClusters, sectorsPerCluster: 8));
+
+        var byteLength = (int)((totalClusters + 7) / 8); // ~268 MiB
+        var bitmapData = new byte[byteLength];
+        // Set cluster 0 (byte 0, bit 0)
+        bitmapData[0] = 0x01;
+        // Set cluster 2^31 - 1 (last cluster within int.MaxValue)
+        long beforeBoundary = (1L << 31) - 1;
+        bitmapData[beforeBoundary >> 3] |= (byte)(1 << (int)(beforeBoundary & 7));
+        // Set cluster 2^31 (first cluster > int.MaxValue)
+        long atBoundary = 1L << 31;
+        bitmapData[atBoundary >> 3] |= (byte)(1 << (int)(atBoundary & 7));
+        // Set cluster totalClusters - 1 (bit 2 of final byte) AND set all 5 padding bits (bits 3..7 = 0xF8)
+        long lastCluster = totalClusters - 1;
+        bitmapData[lastCluster >> 3] = (byte)((1 << (int)(lastCluster & 7)) | 0xF8);
+
+        var bitmap = new NtfsBitmap(bootSector, bitmapData);
+
+        Assert.IsTrue(bitmap.IsClusterAllocated(0));
+        Assert.IsTrue(bitmap.IsClusterAllocated(beforeBoundary));
+        Assert.IsTrue(bitmap.IsClusterAllocated(atBoundary));
+        Assert.IsFalse(bitmap.IsClusterAllocated(atBoundary + 1));
+        Assert.IsTrue(bitmap.IsClusterAllocated(lastCluster));
+        Assert.AreEqual(4L, bitmap.AllocatedClusters, "Padding bits in the final bitmap byte must not be counted.");
+        Assert.AreEqual(totalClusters - 4L, bitmap.FreeClusters);
+    }
+
+    [Test]
+    public void Test_NtfsBitmap_PaddingBitsInFinalByteAndExtraTrailingBytes_ExcludedFromCount()
+    {
+        // 10 clusters => byte 0 has bits 0..7, byte 1 has valid bits 0..1 and padding bits 2..7
+        var bootSector = new NtfsBootSector(CreateBootSectorWithClusters(10, sectorsPerCluster: 8));
+        var bitmapData = new byte[] { 0xFF, 0xFF, 0xFF }; // 1 extra trailing byte + 6 padding bits in byte 1
+
+        var bitmap = new NtfsBitmap(bootSector, bitmapData);
+
+        Assert.AreEqual(10L, bitmap.AllocatedClusters);
+        Assert.AreEqual(0L, bitmap.FreeClusters);
+    }
 }
