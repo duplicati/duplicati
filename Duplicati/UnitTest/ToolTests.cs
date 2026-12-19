@@ -123,8 +123,8 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(option!.Aliases.Contains("full-results"), "The full-results alias was not registered.");
 
             using var writer = new StringWriter();
-            using var singularConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string> { ["full-result"] = "true" });
-            using var pluralConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string> { ["full-results"] = "true" });
+            using var singularConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string?> { ["full-result"] = "true" });
+            using var pluralConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string?> { ["full-results"] = "true" });
 
             Assert.IsTrue(singularConsole.FullResults, "Console output did not honor the full-result option.");
             Assert.IsTrue(pluralConsole.FullResults, "Console output did not honor the full-results alias.");
