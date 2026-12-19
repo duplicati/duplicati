@@ -40,6 +40,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['filejump']    = 'templates/backends/filejump.html';
     EditUriBackendConfig.templates['nextcloud']   = 'templates/backends/nextcloud.html';
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
+    EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -1525,5 +1526,107 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.validaters['nextcloud'] = function (scope, continuation) {
         if (EditUriBackendConfig.require_server(scope) && EditUriBackendConfig.require_username_and_password(scope))
             EditUriBackendConfig.recommend_path(scope, continuation);
+    };
+
+    // RAID 0 spreads the remote files over two or more destinations. Each destination is a
+    // full url in its own numbered option, numbered from one without gaps
+    var RAID0_DESTINATION_PREFIX = 'raid0-destination-';
+    var RAID0_MAX_DESTINATIONS = 10;
+
+    // The server sends a stored destination as a row of asterisks, and puts the stored url back
+    // by the number of its option when the backup is saved
+    var raid0_is_masked = function (url) {
+        return /^\*{4,}$/.test((url || '').trim());
+    };
+
+    // The number of the last destination that the server still holds as asterisks, or 0
+    var raid0_last_masked = function (destinations) {
+        var last = 0;
+        for (var i = 0; i < destinations.length; i++)
+            if (raid0_is_masked(destinations[i].url))
+                last = i + 1;
+        return last;
+    };
+
+    EditUriBackendConfig.loaders['raid0'] = function (scope) {
+        if (scope.raid0_destinations == null || scope.raid0_destinations.length == 0)
+            scope.raid0_destinations = [{ url: '' }, { url: '' }];
+
+        scope.raid0_max_destinations = RAID0_MAX_DESTINATIONS;
+        scope.raid0_add = function () {
+            if (scope.raid0_destinations.length < RAID0_MAX_DESTINATIONS)
+                scope.raid0_destinations.push({ url: '' });
+        };
+        // Removing a destination before a stored one would give the stored one another number,
+        // and the server would then put a different url back
+        scope.raid0_can_remove = function (index) {
+            return scope.raid0_destinations.length > 2 && index >= raid0_last_masked(scope.raid0_destinations);
+        };
+        scope.raid0_remove = function (index) {
+            if (scope.raid0_can_remove(index))
+                scope.raid0_destinations.splice(index, 1);
+        };
+    };
+
+    EditUriBackendConfig.parsers['raid0'] = function (scope, module, server, port, path, options) {
+        var destinations = [];
+        for (var i = 1; i <= RAID0_MAX_DESTINATIONS; i++) {
+            var key = '--' + RAID0_DESTINATION_PREFIX + i;
+            if ((options[key] || '') != '')
+                destinations.push({ url: options[key] });
+            delete options[key];
+        }
+
+        while (destinations.length < 2)
+            destinations.push({ url: '' });
+
+        scope.raid0_destinations = destinations;
+    };
+
+    EditUriBackendConfig.builders['raid0'] = function (scope) {
+        var opts = {};
+        EditUriBackendConfig.merge_in_advanced_options(scope, opts, false);
+
+        // The fields are the destinations; numbered options left in the advanced options would add to them
+        for (var k in opts)
+            if (k.indexOf(RAID0_DESTINATION_PREFIX) == 0)
+                delete opts[k];
+
+        // Each destination keeps the number of its place in the list, so a stored destination sent
+        // as asterisks keeps its number. Empty places are only allowed after the last destination
+        var destinations = scope.raid0_destinations || [];
+        for (var n = 0; n < destinations.length; n++) {
+            var url = (destinations[n].url || '').trim();
+            if (url != '')
+                opts[RAID0_DESTINATION_PREFIX + (n + 1)] = url;
+        }
+
+        return AppUtils.format('{0}://{1}', scope.Backend.Key, AppUtils.encodeDictAsUrl(opts));
+    };
+
+    EditUriBackendConfig.validaters['raid0'] = function (scope, continuation) {
+        var destinations = scope.raid0_destinations || [];
+        var count = 0;
+        for (var n = 0; n < destinations.length; n++)
+            if ((destinations[n].url || '').trim() != '')
+                count = n + 1;
+
+        if (count < 2)
+            return EditUriBackendConfig.show_error_dialog(gettextCatalog.getString('RAID 0 needs at least two destinations'));
+
+        for (var i = 0; i < count; i++) {
+            var url = (destinations[i].url || '').trim();
+            var number = i + 1;
+            if (url == '')
+                return EditUriBackendConfig.show_error_dialog(gettextCatalog.getString('Destination {{number}} is empty. Fill it in, or remove it', { number: number }));
+            if (raid0_is_masked(url))
+                continue;
+            if (!/^[a-z0-9+.-]+:\/\//i.test(url))
+                return EditUriBackendConfig.show_error_dialog(gettextCatalog.getString('Destination {{number}} is not a URL', { number: number }));
+            if (/^raid0:\/\//i.test(url))
+                return EditUriBackendConfig.show_error_dialog(gettextCatalog.getString('Destination {{number}} is itself a RAID destination, which is not supported', { number: number }));
+        }
+
+        continuation();
     };
 });

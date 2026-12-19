@@ -1,0 +1,10 @@
+<div class="input text" ng-repeat="destination in raid0_destinations track by $index">
+    <label for="raid0-destination-{{$index + 1}}" translate translate-params-number="$index + 1">Destination {{number}}</label>
+    <input type="text" name="raid0_destination_{{$index + 1}}" id="raid0-destination-{{$index + 1}}" ng-model="destination.url" placeholder="{{'Destination URL, e.g. file:///mnt/disk1/backup' | translate}}" />
+    <a href id="raid0-remove-{{$index + 1}}" ng-click="raid0_remove($index)" ng-show="raid0_can_remove($index)" translate>Remove</a>
+</div>
+<div class="input text" ng-show="raid0_destinations.length < raid0_max_destinations">
+    <label></label>
+    <a href id="raid0-add" ng-click="raid0_add()" translate>Add destination</a>
+</div>
+<div translate>The remote files are spread over the destinations, so their space adds up. There is no redundancy: if one destination is lost, the backup cannot be restored. A destination is written as a full URL, with its own options in the URL. To get the URL of a destination, choose that kind of destination here, fill it in, and use "Copy Destination URL to Clipboard" in the menu of this page.</div>
