@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Library\RestAPI\Duplicati.Library.RestAPI.csproj" />
     <ProjectReference Include="..\Library\RemoteControl\Duplicati.Library.RemoteControl.csproj" />
+    <ProjectReference Include="..\Library\SourceProvider\DiskImage\Duplicati.Library.SourceProvider.DiskImage.csproj" />
   </ItemGroup>
 
   <ItemGroup>
