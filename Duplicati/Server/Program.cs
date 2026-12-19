@@ -304,6 +304,9 @@ namespace Duplicati.Server
                 if (!connection.ApplicationSettings.FixedInvalidBackupId)
                     connection.FixInvalidBackupId();
 
+                if (Library.Common.IO.RawFileName.IsInUse && !connection.ApplicationSettings.HasRawFileNames)
+                    connection.RewriteRawFileNames();
+
                 connection.ApplicationSettings.UpgradePasswordToKBDF();
 
                 if (Library.Utility.Utility.ParseBoolOption(commandlineOptions, WebServerLoader.OPTION_SUPPRESS_WELCOME_PAGE))
