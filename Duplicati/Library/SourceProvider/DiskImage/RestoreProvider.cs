@@ -1603,7 +1603,13 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             {
                 try
                 {
-                    var partitionTableData = PartitionTableSynthesizer.SynthesizePartitionTable(_geometryMetadata);
+                    // The GPT headers follow the size of the target disk, which can be larger than the source
+                    var tableGeometry = PartitionTableSynthesizer.ForTargetDisk(_geometryMetadata, _targetDisk.Size);
+                    if (!ReferenceEquals(tableGeometry, _geometryMetadata))
+                        Log.WriteInformationMessage(LOGTAG, "GptResizedToTarget",
+                            $"The target disk ({_targetDisk.Size} bytes) is larger than the backed up disk ({_geometryMetadata.Disk?.Size} bytes); the secondary GPT header is written at the end of the target disk.");
+
+                    var partitionTableData = PartitionTableSynthesizer.SynthesizePartitionTable(tableGeometry);
                     if (partitionTableData != null)
                     {
                         // Write primary partition table at the start of the disk
@@ -1614,7 +1620,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                         // For GPT, also write the secondary GPT header at the end of the disk
                         if (_geometryMetadata.PartitionTable.Type == PartitionTableType.GPT)
                         {
-                            await PartitionTableSynthesizer.WriteSecondaryGPTAsync(_targetDisk, _geometryMetadata, partitionTableData, cancel).ConfigureAwait(false);
+                            await PartitionTableSynthesizer.WriteSecondaryGPTAsync(_targetDisk, tableGeometry, partitionTableData, cancel).ConfigureAwait(false);
                             Log.WriteInformationMessage(LOGTAG, "SecondaryGPTWritten",
                                 "Successfully wrote secondary GPT header and partition entries.");
                         }

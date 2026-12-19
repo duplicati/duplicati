@@ -103,6 +103,34 @@ internal static class PartitionTableSynthesizer
     }
 
     /// <summary>
+    /// Returns the geometry to build the partition table of a target disk from.
+    /// A GPT keeps its secondary header in the last sector of the disk, and the
+    /// primary header points to it and limits the usable space to the sectors before it.
+    /// On a target disk larger than the backed up disk these must follow the target size,
+    /// or the secondary header ends up in the middle of the disk and the extra space is
+    /// not usable. The partitions are not changed.
+    /// </summary>
+    /// <param name="metadata">The geometry from the backup.</param>
+    /// <param name="targetDiskSize">The size of the target disk in bytes.</param>
+    /// <returns>The geometry from the backup, or a copy with the size of the target disk.</returns>
+    public static GeometryMetadata ForTargetDisk(GeometryMetadata metadata, long targetDiskSize)
+    {
+        if (metadata.PartitionTable?.Type != PartitionTableType.GPT || metadata.Disk == null || metadata.Disk.SectorSize <= 0)
+            return metadata;
+
+        var sectorSize = metadata.Disk.SectorSize;
+        var targetSize = targetDiskSize / sectorSize * sectorSize;
+        if (targetSize <= metadata.Disk.Size)
+            return metadata;
+
+        var copy = GeometryMetadata.FromJson(metadata.ToJson())
+            ?? throw new InvalidOperationException("Failed to copy the geometry metadata.");
+        copy.Disk!.Size = targetSize;
+        copy.Disk.Sectors = targetSize / sectorSize;
+        return copy;
+    }
+
+    /// <summary>
     /// Synthesizes a partition table (MBR or GPT) from geometry metadata into a byte array.
     /// Auto-detects whether to create MBR or GPT based on the metadata.
     /// </summary>
