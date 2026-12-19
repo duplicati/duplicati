@@ -68,6 +68,7 @@ backupApp.controller('SystemSettingsController', function($rootScope, $scope, $r
         $scope.usageReporterLevel = data.data['usage-reporter-level'];
         $scope.disableTrayIconLogin =  AppUtils.parseBoolString(data.data['disable-tray-icon-login']);
         $scope.autoInstallUpdates = AppUtils.parseBoolString(data.data['auto-install-updates']);
+        $scope.pauseOnMeteredConnection = AppUtils.parseBoolString(data.data['pause-on-metered-connection']);
         $scope.remoteHostnames = data.data['allowed-hostnames'];
         $scope.timezone = data.data['server-timezone'];
         if (($scope.timezone ?? '').trim().length == 0)
@@ -245,6 +246,7 @@ backupApp.controller('SystemSettingsController', function($rootScope, $scope, $r
             'usage-reporter-level': $scope.usageReporterLevel,
             'disable-tray-icon-login': $scope.disableTrayIconLogin,
             'auto-install-updates': $scope.autoInstallUpdates,
+            'pause-on-metered-connection': $scope.pauseOnMeteredConnection,
             'server-timezone': $scope.timezone
         };
 

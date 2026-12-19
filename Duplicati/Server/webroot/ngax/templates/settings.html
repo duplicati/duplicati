@@ -92,6 +92,11 @@
             </select>
             <div class="sublabel" translate translate-params-appname="brandingService.appName">{{appname}} will run when started, but will remain in a paused state for the duration. {{appname}} will occupy minimal system resources and no backups will be run.</div>
         </div>
+        <div class="input checkbox">
+            <input type="checkbox" class="checkbox" id="pauseOnMeteredConnection" name="pauseOnMeteredConnection" ng-model="pauseOnMeteredConnection" />
+            <label for="pauseOnMeteredConnection" translate>Pause on metered connections</label>
+            <div class="sublabel" translate translate-params-appname="brandingService.appName">When the connection becomes metered, {{appname}} pauses, transfers included, and resumes when the connection is no longer metered. A pause or resume you make yourself is kept. A metered connection is one that Windows or NetworkManager reports as metered, or on macOS a connection that is expensive or in Low Data Mode.</div>
+        </div>
 
         <h2 translate>User interface settings</h2>
         <div class="input mixed multiple">
