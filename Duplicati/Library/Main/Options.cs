@@ -882,6 +882,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString()),
             new CommandLineArgument("restore-all-files", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreAllFilesShort, Strings.Options.RestoreAllFilesLong("restore-path"), nameof(RestoreAllFilesMode.False), null, Enum.GetNames(typeof(RestoreAllFilesMode))),
             new CommandLineArgument("restore-legacy", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreLegacyShort, Strings.Options.RestoreLegacyLong, "false"),
+            new CommandLineArgument(RESTORE_EXACT_TIME_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreExactTimeShort, Strings.Options.RestoreExactTimeLong("time"), "false"),
             new CommandLineArgument("disable-fast-direct-restore", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisableFastDirectRestoreShort, Strings.Options.DisableFastDirectRestoreLong, "false"),
             new CommandLineArgument("restore-files-modified-after", CommandLineArgument.ArgumentType.DateTime, Strings.Options.RestoreFilesModifiedAfterShort, Strings.Options.RestoreFilesModifiedAfterLong),
             new CommandLineArgument("restore-preallocate-size", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestorePreallocateSizeShort, Strings.Options.RestorePreallocateSizeLong, "false"),
@@ -2549,6 +2550,16 @@ namespace Duplicati.Library.Main
         /// Gets whether to use the legacy restore method
         /// </summary>
         public bool RestoreLegacy => GetBool("restore-legacy");
+
+        /// <summary>
+        /// The name of the option that restores only from the backup made at exactly the given time.
+        /// </summary>
+        public const string RESTORE_EXACT_TIME_OPTION = "restore-exact-time";
+
+        /// <summary>
+        /// Gets a value indicating if a restore uses only the backup made at exactly the given time.
+        /// </summary>
+        public bool RestoreExactTime => GetBool(RESTORE_EXACT_TIME_OPTION);
 
         /// <summary>
         /// Gets whether a restore without a local database builds its temporary database
