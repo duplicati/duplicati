@@ -404,10 +404,10 @@ public class BackendSourceProviderTests
             ["aws-secret-access-key"] = "secret",
             ["s3-server-name"] = "s3.example.com"
         };
-        using var s3 = (IFolderEnabledBackend)Library.DynamicLoader.BackendLoader.GetBackend("s3://bucket/prefix", options);
+        using var s3 = (IFolderEnabledBackend)Library.DynamicLoader.BackendLoader.GetBackend("s3://bucket/prefix", options)!;
         Assert.That(s3.HasCaseSensitivePaths, Is.True, "S3 keys are case-sensitive");
 
-        using var file = (IFolderEnabledBackend)Library.DynamicLoader.BackendLoader.GetBackend("file://" + Path.GetTempPath(), new Dictionary<string, string?>());
+        using var file = (IFolderEnabledBackend)Library.DynamicLoader.BackendLoader.GetBackend("file://" + Path.GetTempPath(), new Dictionary<string, string?>())!;
         Assert.That(file.HasCaseSensitivePaths, Is.False, "The file backend follows the operating system");
     }
 

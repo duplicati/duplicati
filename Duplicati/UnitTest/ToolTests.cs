@@ -642,9 +642,9 @@ namespace Duplicati.UnitTest
 
             public DuplicateListingBackend() { }
 
-            public DuplicateListingBackend(string url, Dictionary<string, string> options)
+            public DuplicateListingBackend(string url, Dictionary<string, string?> options)
             {
-                m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options);
+                m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options)!;
                 if (options.TryGetValue(ModeOption, out var mode) && !string.IsNullOrWhiteSpace(mode))
                     m_mode = mode;
             }
@@ -658,7 +658,7 @@ namespace Duplicati.UnitTest
             public bool SupportsStreaming => m_backend?.SupportsStreaming ?? false;
 
             public IList<ICommandLineArgument> SupportedCommands
-                => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+                => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList();
 
             public async IAsyncEnumerable<IFileEntry> ListAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancelToken)
             {
