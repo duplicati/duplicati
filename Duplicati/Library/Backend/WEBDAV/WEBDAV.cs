@@ -638,6 +638,11 @@ namespace Duplicati.Library.Backend
                         isCollection = stat.SelectSingleNode("D:resourcetype/D:collection", nm) != null;
                 }
 
+                // The URL of a collection ends with a slash. Some servers do not mark the collection in
+                // the properties read above, and a folder must not be listed as a file (issue #8395)
+                if (!isCollection && n.InnerText.Trim().EndsWith('/'))
+                    isCollection = true;
+
                 var fe = new FileEntry(name, size, lastAccess, lastModified)
                 {
                     IsFolder = isCollection
