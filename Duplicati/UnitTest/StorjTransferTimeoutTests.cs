@@ -81,22 +81,27 @@ public class StorjTransferTimeoutTests
     [Test]
     public async Task ASlowTransferThatKeepsMovingIsNotCutOff()
     {
-        long moved = 0;
+        // The transfer moves each time the wait looks, and ends once it has run for three times
+        // the timeout. It moves when the wait looks rather than on a clock of its own, so a slow
+        // runner that runs the transfer late cannot make it look still while it is moving
+        var calls = 0;
         var cancelled = false;
-        var transfer = Task.Run(async () =>
-        {
-            // Moves a little every 300 ms for three times the timeout
-            for (var i = 0; i < 10; i++)
-            {
-                await Task.Delay(300);
-                Interlocked.Increment(ref moved);
-            }
-        });
+        var transfer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sw = Stopwatch.StartNew();
 
-        var ex = await WaitGuardedAsync(Storj.WaitForTransferAsync(transfer, () => Interlocked.Read(ref moved), () => cancelled = true, IdleTimeout, CancellationToken.None));
+        long Progress()
+        {
+            calls++;
+            if (sw.Elapsed > IdleTimeout * 3)
+                transfer.TrySetResult();
+            return calls;
+        }
+
+        var ex = await WaitGuardedAsync(Storj.WaitForTransferAsync(transfer.Task, Progress, () => cancelled = true, IdleTimeout, CancellationToken.None));
 
         Assert.That(ex, Is.Null);
-        Assert.That(Interlocked.Read(ref moved), Is.EqualTo(10));
+        Assert.That(transfer.Task.IsCompleted, Is.True, "The wait returned before the transfer ended");
+        Assert.That(sw.Elapsed, Is.GreaterThan(IdleTimeout * 3), "The transfer did not run for longer than the timeout");
         Assert.That(cancelled, Is.False);
     }
 
