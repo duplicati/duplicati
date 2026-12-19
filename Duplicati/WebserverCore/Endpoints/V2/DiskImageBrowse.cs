@@ -1,0 +1,342 @@
+// Copyright (C) 2026, The Duplicati Team
+// https://duplicati.com, hello@duplicati.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the "Software"),
+// to deal in the Software without restriction, including without limitation
+// the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+// OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+// DEALINGS IN THE SOFTWARE.
+
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Duplicati.Library.Interface;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
+using Duplicati.Library.SourceProvider.DiskImage.General;
+using Duplicati.Library.Utility;
+using Duplicati.Server;
+using Duplicati.Server.Database;
+using Duplicati.Server.Serialization;
+using Duplicati.Server.Serialization.Interface;
+using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Dto.V2;
+using Duplicati.WebserverCore.Exceptions;
+using Microsoft.AspNetCore.Mvc;
+
+namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
+
+/// <summary>Read-only browsing of individual files inside NTFS disk image backups.</summary>
+public sealed class DiskImageBrowse : IEndpointV2
+{
+    private const string NtfsDirectory = "/fs_NTFS/";
+    private const int MaxPageSize = 500;
+    private const int MaxPartitionMetadataSize = 64 * 1024;
+    private const long MaxDownloadSize = 1024L * 1024 * 1024;
+
+    public static void Map(RouteGroupBuilder group)
+    {
+        group.MapPost("/backup/disk-image/partitions", async ([FromServices] Connection db, [FromServices] IQueueRunnerService queue,
+            [FromBody] DiskImageSnapshotRequestDto input, CancellationToken ct) =>
+            ResponseEnvelope.Result((await LoadCatalogAsync(db, queue, input, ct).ConfigureAwait(false)).Partitions
+                .Select(p => new DiskImagePartitionDto(p.Id, p.Label)).ToArray())).RequireAuthorization();
+
+        group.MapPost("/backup/disk-image/folders", async ([FromServices] Connection db, [FromServices] IQueueRunnerService queue,
+            [FromBody] DiskImageFolderRequestDto input, CancellationToken ct) =>
+        {
+            if (input.Page < 0 || input.PageSize is < 1 or > MaxPageSize || input.Page > int.MaxValue / input.PageSize || input.FolderRecord < 0)
+                throw new BadRequestException("Invalid folder or page.");
+            var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
+            // The folder tree does not change after loading, so listing needs no lock
+            var entries = opened.Browser.ListFolder(input.FolderRecord ?? NtfsImageBrowser.RootDirectoryRecord);
+            return ResponseEnvelope.PageResult(entries.Skip(input.Page * input.PageSize).Take(input.PageSize)
+                .Select(e => new DiskImageEntryDto(e.RecordNumber, e.ParentRecord, e.Name, e.IsDirectory, e.Size, e.LastModified)).ToArray(),
+                entries.Count, input.PageSize, input.Page, (entries.Count + input.PageSize - 1) / input.PageSize);
+        }).RequireAuthorization();
+
+        group.MapPost("/backup/disk-image/files/download", async ([FromServices] Connection db, [FromServices] IQueueRunnerService queue,
+            [FromBody] DiskImageFileRequestDto input, HttpContext context, CancellationToken ct) =>
+        {
+            if (db.ApplicationSettings.DisableRestoreDownload)
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            if (input.ParentRecord < 0 || input.FileRecord < 0 || string.IsNullOrEmpty(input.Name) || input.Name.Length > 255)
+                throw new BadRequestException("Invalid file entry.");
+
+            var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
+            // Reading a file uses the block source, which serves one reader at a time
+            await opened.Lock.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                var browser = opened.Browser;
+                var entry = browser.ListFolder(input.ParentRecord).FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
+                    ?? throw new NotFoundException("File not found in the selected directory.");
+                if (entry.Size < 0 || entry.Size > MaxDownloadSize)
+                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                if (entry.Name.Any(char.IsControl) || entry.Name.IndexOfAny(['/', '\\']) >= 0)
+                    throw new BadRequestException("Invalid download file name.");
+
+                using var temporary = new Library.Utility.TempFile();
+                var stream = new FileStream(temporary, new FileStreamOptions
+                {
+                    Mode = FileMode.Open,
+                    Access = FileAccess.ReadWrite,
+                    Share = FileShare.None,
+                    Options = FileOptions.Asynchronous | FileOptions.DeleteOnClose
+                });
+                try
+                {
+                    await browser.CopyFileAsync(entry.RecordNumber, stream, ct).ConfigureAwait(false);
+                    if (stream.Length != entry.Size)
+                        throw new ServerErrorException("The restored file size does not match the backup.");
+                    stream.Position = 0;
+                    context.Response.Headers.CacheControl = "no-store";
+                    temporary.Protected = true;
+                    return Results.File(stream, "application/octet-stream", entry.Name);
+                }
+                catch (NotSupportedException)
+                {
+                    await stream.DisposeAsync().ConfigureAwait(false);
+                    return Results.UnprocessableEntity(new { message = "This NTFS file format cannot be downloaded." });
+                }
+                catch
+                {
+                    await stream.DisposeAsync().ConfigureAwait(false);
+                    throw;
+                }
+            }
+            finally
+            {
+                opened.Lock.Release();
+            }
+        }).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// A loaded partition. Loading reads the whole MFT from the backup, which takes several
+    /// restores, so the result is kept for a while to make browsing the folders fast.
+    /// </summary>
+    private sealed class OpenedPartition(NtfsImageBrowser browser, NtfsBackupBlockSource source)
+    {
+        public NtfsImageBrowser Browser { get; } = browser;
+        public NtfsBackupBlockSource Source { get; } = source;
+        public SemaphoreSlim Lock { get; } = new(1, 1);
+        public DateTime LastUsed { get; set; } = DateTime.UtcNow;
+    }
+
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(15);
+    private const int MaxOpenPartitions = 4;
+    private static readonly object s_cacheLock = new();
+    private static readonly Dictionary<string, (Task<OpenedPartition> Task, DateTime LastUsed)> s_cache = new(StringComparer.Ordinal);
+
+    private static async Task<OpenedPartition> GetPartitionAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, string partitionId, CancellationToken ct)
+    {
+        ValidateSnapshotRequest(input);
+        ValidatePartitionId(partitionId);
+        // The backup must still exist, also when the partition is cached
+        _ = db.GetBackup(input.BackupId) ?? throw new NotFoundException("Backup not found.");
+        var key = $"{input.BackupId}|{input.SnapshotTime.ToUnixTimeSeconds()}|{partitionId}";
+
+        Task<OpenedPartition> task;
+        lock (s_cacheLock)
+        {
+            var now = DateTime.UtcNow;
+            foreach (var expired in s_cache.Where(x => now - x.Value.LastUsed > CacheLifetime).Select(x => x.Key).ToArray())
+                Evict(expired);
+
+            if (s_cache.TryGetValue(key, out var cached))
+                task = cached.Task;
+            else
+            {
+                while (s_cache.Count >= MaxOpenPartitions)
+                    Evict(s_cache.MinBy(x => x.Value.LastUsed).Key);
+                // Not bound to this request, so a closed browser tab does not break the load for the next one
+                task = LoadPartitionAsync(db, queue, input, partitionId);
+            }
+            s_cache[key] = (task, now);
+        }
+
+        try
+        {
+            return await task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        catch when (task.IsFaulted || task.IsCanceled)
+        {
+            lock (s_cacheLock)
+                if (s_cache.TryGetValue(key, out var cached) && cached.Task == task)
+                    s_cache.Remove(key);
+            throw;
+        }
+    }
+
+    private static void Evict(string key)
+    {
+        var task = s_cache[key].Task;
+        s_cache.Remove(key);
+        // Free the blocks after a download that is still reading them
+        task.ContinueWith(async t =>
+        {
+            if (!t.IsCompletedSuccessfully)
+                return;
+            await t.Result.Lock.WaitAsync().ConfigureAwait(false);
+            t.Result.Source.Dispose();
+        }, TaskScheduler.Default);
+    }
+
+    private static async Task<OpenedPartition> LoadPartitionAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, string partitionId)
+    {
+        var catalog = await LoadCatalogAsync(db, queue, input, CancellationToken.None).ConfigureAwait(false);
+        var (browser, source) = await OpenPartitionAsync(queue, catalog, partitionId, CancellationToken.None).ConfigureAwait(false);
+        return new OpenedPartition(browser, source);
+    }
+
+    private static void ValidateSnapshotRequest(DiskImageSnapshotRequestDto input)
+    {
+        if (string.IsNullOrWhiteSpace(input.BackupId) || input.SnapshotTime < DateTimeOffset.UnixEpoch || input.SnapshotTime.UtcDateTime.Ticks % TimeSpan.TicksPerSecond != 0)
+            throw new BadRequestException("A backup ID and exact fileset timestamp are required.");
+    }
+
+    private static void ValidatePartitionId(string partitionId)
+    {
+        if (partitionId == null || partitionId.Length != 64 || partitionId.Any(c => !char.IsAsciiHexDigit(c)))
+            throw new BadRequestException("Invalid partition ID.");
+    }
+
+    private sealed record Partition(string Id, string Label, string MetadataPath, IReadOnlyDictionary<long, string> Blocks);
+    private sealed record Catalog(IBackup Backup, DateTime Time, Partition[] Partitions);
+
+    private static string NormalizePath(string path) => path.Replace('\\', '/');
+
+    /// <summary>
+    /// Turns ".../disk/part_GPT_1/" into "GPT partition 1 (.../disk)".
+    /// </summary>
+    private static string PartitionLabel(string folder)
+    {
+        var path = folder.TrimEnd('/');
+        var slash = path.LastIndexOf('/');
+        var parts = path[(slash + 1)..].Split('_');
+        return parts.Length == 3 && parts[0] == "part"
+            ? $"{parts[1]} partition {parts[2]} ({(slash > 0 ? path[..slash] : "/")})"
+            : path;
+    }
+
+    private static async Task<Catalog> LoadCatalogAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, CancellationToken ct)
+    {
+        var time = input.SnapshotTime.UtcDateTime;
+        ValidateSnapshotRequest(input);
+        var backup = db.GetBackup(input.BackupId) ?? throw new NotFoundException("Backup not found.");
+        if (backup.IsTemporary || backup.OperationType != OperationType.Backup)
+            throw new BadRequestException("Disk image browsing requires a configured backup with a local database.");
+
+        ct.ThrowIfCancellationRequested();
+        // The file list selects the newest fileset at or before the time, so the exact snapshot is checked first
+        var filesets = await queue.RunImmediatelyAsync(Runner.CreateListFilesetsTask(backup, new Dictionary<string, string?> { ["number-of-retries"] = "0" })).ConfigureAwait(false) as IListFilesetResults
+            ?? throw new ServerErrorException("The backup versions could not be read.");
+        var epoch = new DateTimeOffset(time).ToUnixTimeSeconds();
+        if (!filesets.Filesets.Any(f => new DateTimeOffset(f.Time.ToUniversalTime()).ToUnixTimeSeconds() == epoch))
+            throw new NotFoundException("The requested backup snapshot does not exist.");
+
+        ct.ThrowIfCancellationRequested();
+        var task = Runner.CreateListTask(backup, [@"[.*(?:[\\/]partitioninfo\.json|[\\/]fs_NTFS[\\/][0-9A-Fa-f]{16})]"] /* the filter matches the whole path */, false, false, false, time);
+        task.ExtraOptions!["version"] = "";
+        task.ExtraOptions["list-prefix-only"] = "false";
+        task.ExtraOptions["list-folder-contents"] = "false";
+        task.ExtraOptions["list-missing-from-source"] = "false";
+        task.ExtraOptions["list-sets-only"] = "false";
+        var result = await queue.RunImmediatelyAsync(task).ConfigureAwait(false) as IListResults
+            ?? throw new ServerErrorException("The backup catalog could not be read.");
+        ct.ThrowIfCancellationRequested();
+        var sets = result.Filesets.ToArray();
+        if (sets.Length != 1 || new DateTimeOffset(sets[0].Time.ToUniversalTime()).ToUnixTimeSeconds() != epoch)
+            throw new NotFoundException("The requested backup snapshot does not exist.");
+
+        var files = (result.Files ?? []).Select(f => (Path: f.Path, Normalized: NormalizePath(f.Path)))
+            .Where(f => !f.Normalized.Any(char.IsControl) && !f.Normalized.Split('/').Any(segment => segment is "." or ".."))
+            .ToArray();
+        var metadata = files.Where(f => f.Normalized.EndsWith("/" + PartitionInfoMetadata.FileName, StringComparison.Ordinal))
+            .ToDictionary(f => f.Normalized[..^PartitionInfoMetadata.FileName.Length], f => f.Path, StringComparer.Ordinal);
+        var partitions = files.Where(f => f.Normalized.Length >= NtfsDirectory.Length + 16 && f.Normalized[..^16].EndsWith(NtfsDirectory, StringComparison.Ordinal))
+            .GroupBy(f => f.Normalized[..^(NtfsDirectory.Length + 15)], StringComparer.Ordinal)
+            .Where(g => metadata.ContainsKey(g.Key))
+            .Select(g => new Partition(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(g.Key))), PartitionLabel(g.Key), metadata[g.Key],
+                g.ToDictionary(f => long.Parse(f.Normalized.AsSpan(f.Normalized.Length - 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture), f => f.Path)))
+            .Where(p => p.Blocks.ContainsKey(0))
+            .OrderBy(p => p.Label, StringComparer.Ordinal)
+            .ToArray();
+        return new Catalog(backup, time, partitions);
+    }
+
+    private static async Task<(NtfsImageBrowser Browser, NtfsBackupBlockSource Source)> OpenPartitionAsync(IQueueRunnerService queue, Catalog catalog,
+        string partitionId, CancellationToken ct)
+    {
+        ValidatePartitionId(partitionId);
+        var partition = catalog.Partitions.FirstOrDefault(p => p.Id == partitionId) ?? throw new NotFoundException("NTFS partition not found.");
+        async Task RestoreAsync(string[] paths, string dir, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            // A plain path is looked up directly, which is much faster than a regular expression per block;
+            // a path with wildcard characters (such as \\?\ on Windows) is matched exactly with one
+            var exactPaths = paths.Select(path => path.IndexOfAny(['*', '?', '[', '{']) < 0 ? path : $@"[\A{Regex.Escape(path)}\z]").ToArray();
+            var task = Runner.CreateRestoreTask(catalog.Backup, exactPaths, null, catalog.Time, dir, false, false, true, null,
+                new Dictionary<string, string?>
+                {
+                    [Library.Main.Options.RESTORE_EXACT_TIME_OPTION] = "true",
+                    ["version"] = "",
+                    ["restore-all-files"] = "false",
+                    ["restore-legacy"] = "false",
+                    ["allow-restore-through-symlinks"] = "false",
+                    ["disable-ads-restore"] = "true",
+                    ["no-local-blocks"] = "true",
+                    ["dry-run"] = "false"
+                });
+            try
+            {
+                var response = await queue.RunImmediatelyAsync(task).ConfigureAwait(false);
+                if (response == null || response.Interrupted || response.ParsedResult is ParsedResultType.Error or ParsedResultType.Fatal)
+                    throw new ServerErrorException("Could not restore the requested disk image blocks.");
+            }
+            catch (UserInformationException ex) when (ex.HelpID == "NoBackupAtDate")
+            {
+                throw new NotFoundException("The requested backup snapshot does not exist.");
+            }
+            token.ThrowIfCancellationRequested();
+        }
+
+        using var folder = new TempFolder();
+        await RestoreAsync([partition.MetadataPath], folder, ct).ConfigureAwait(false);
+        var path = Directory.EnumerateFiles(folder, PartitionInfoMetadata.FileName, new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint
+        }).SingleOrDefault();
+        if (path == null || new FileInfo(path).Length > MaxPartitionMetadataSize)
+            throw new ServerErrorException("Could not read the partition metadata.");
+        var info = PartitionInfoMetadata.FromJson(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
+        if (info?.Version != PartitionInfoMetadata.CurrentVersion || info.Filesystem is not { BlockSize: >= 512 and <= 16 * 1024 * 1024 } fs || fs.BlockSize % 512 != 0)
+            throw new BadRequestException("Unsupported partition metadata.");
+
+        var source = new NtfsBackupBlockSource(partition.Blocks, RestoreAsync);
+        try
+        {
+            var browser = new NtfsImageBrowser(source, fs.BlockSize);
+            await browser.LoadAsync(ct).ConfigureAwait(false);
+            return (browser, source);
+        }
+        catch
+        {
+            source.Dispose();
+            throw;
+        }
+    }
+}

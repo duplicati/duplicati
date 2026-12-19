@@ -210,6 +210,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SelectionFiltersExtension,
         "v2:systemstatus",
         "v2:backup:restore-test",
+        "v2:backup:disk-image-browse",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
         ExportPostExtension,
