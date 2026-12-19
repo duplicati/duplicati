@@ -56,9 +56,16 @@ public interface IQueuedTask
     /// <summary>
     /// Updates the throttle speeds for the task.
     /// </summary>
-    /// <param name="uploadSpeed">The upload speed to set.</param>
-    /// <param name="downloadSpeed">The download speed to set.</param>
+    /// <param name="uploadSpeed">The server's upload limit, which the running tasks share.</param>
+    /// <param name="downloadSpeed">The server's download limit, which the running tasks share.</param>
     Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed);
+
+    /// <summary>
+    /// The number of running tasks that share the server's speed limits, so each gets an equal part.
+    /// Only a task whose controller runs in another process uses it; the others take their transfers
+    /// from the same limits. A task that does not use the limits ignores it.
+    /// </summary>
+    int ThrottleShares { get => 1; set { } }
     /// <summary>
     /// The time when the task was starting to execute.
     /// </summary>

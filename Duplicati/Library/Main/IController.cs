@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Interface;
+using Duplicati.StreamUtil;
 
 #nullable enable
 
@@ -302,6 +303,15 @@ public interface IController : IDisposable
     /// <param name="maxUploadPrSecond">Maximum upload speed in bytes per second</param>
     /// <param name="maxDownloadPrSecond">Maximum download speed in bytes per second</param>
     Task SetThrottleSpeedsAsync(long maxUploadPrSecond, long maxDownloadPrSecond);
+
+    /// <summary>
+    /// Limits the transfers with the given limits as well as the controller's own, so that the
+    /// controllers that get the same limits share them, instead of each having all of it
+    /// </summary>
+    /// <param name="upload">The shared upload limit</param>
+    /// <param name="download">The shared download limit</param>
+    /// <returns>False if the controller cannot share them, as a controller in another process</returns>
+    bool ShareThrottle(ThrottleManager upload, ThrottleManager download) => false;
 
     /// <summary>
     /// Stops the current operation

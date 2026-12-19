@@ -765,7 +765,7 @@ namespace Duplicati.Library.Main
                         Backend.BackendManager manager = null;
                         try
                         {
-                            var targetOptions = new Options(Operation.RemoteSyncConfig.BuildTargetOptions(options.RawOptions, dest.Target));
+                            var targetOptions = options.WithSharedThrottle(new Options(Operation.RemoteSyncConfig.BuildTargetOptions(options.RawOptions, dest.Target)));
                             manager = new Backend.BackendManager(dest.Target.Url, targetOptions, result.BackendWriter, result.TaskControl, collectDatabaseMessages: false);
                             targets.Add(new Operation.Sync.SyncTarget(
                                 manager,
@@ -2443,6 +2443,14 @@ namespace Duplicati.Library.Main
             }
             ct?.Terminate();
             return Task.CompletedTask;
+        }
+
+        /// <inheritdoc />
+        public bool ShareThrottle(StreamUtil.ThrottleManager upload, StreamUtil.ThrottleManager download)
+        {
+            m_options.SharedUploadThrottle = upload;
+            m_options.SharedDownloadThrottle = download;
+            return true;
         }
 
         /// <inheritdoc />

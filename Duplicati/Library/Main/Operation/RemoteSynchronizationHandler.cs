@@ -200,7 +200,9 @@ internal class RemoteSynchronizationHandler : IDisposable
                 progress,
                 OnTargetStarted,
                 anyPrefix: false,
-                cts.Token).ConfigureAwait(false);
+                cts.Token,
+                m_options.SharedUploadThrottle,
+                m_options.SharedDownloadThrottle).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
