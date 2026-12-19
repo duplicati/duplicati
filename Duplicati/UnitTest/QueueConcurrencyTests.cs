@@ -282,10 +282,12 @@ public class QueueConcurrencyTests
     }
 
     [Test]
-    public async Task TheRunningTasksShareTheServerSpeedLimitsAsync()
+    public async Task TheRunningOutOfProcessTasksShareTheServerSpeedLimitsAsync()
     {
+        // Only the controllers in another process need a part of the limits
         _connection.ApplicationSettings.UpdateSettings(new()
         {
+            [Duplicati.Server.Database.ServerSettings.CONST.USE_OUT_OF_PROCESS_CONTROLLER] = "true",
             [Duplicati.Server.Database.ServerSettings.CONST.MAX_CONCURRENT_TASKS] = "2",
             [Duplicati.Server.Database.ServerSettings.CONST.UPLOAD_SPEED_LIMIT] = "10KB"
         }, false);
@@ -302,6 +304,32 @@ public class QueueConcurrencyTests
         await WaitUntilAsync(() => second.ThrottleShares == 1 && second.ThrottleUpdates.Contains((1, "10KB")),
             "The task left running should get all of the server's limits again.");
         ReleaseAll(second);
+    }
+
+    [Test]
+    public async Task TheRunningInProcessTasksAreNotGivenAPartOfTheLimitsAsync()
+    {
+        _connection.ApplicationSettings.UpdateSettings(new()
+        {
+            [Duplicati.Server.Database.ServerSettings.CONST.MAX_CONCURRENT_TASKS] = "2",
+            [Duplicati.Server.Database.ServerSettings.CONST.UPLOAD_SPEED_LIMIT] = "10KB"
+        }, false);
+        var first = new GateTask("1");
+        var second = new GateTask("2");
+        _queue.AddTask(first);
+        _queue.AddTask(second);
+        await Task.WhenAll(first.Started.Task, second.Started.Task).WaitAsync(Timeout);
+        // Give the queue the time it would take to send out the parts
+        await Task.Delay(500);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.ThrottleShares, Is.EqualTo(1), "The controllers in this process take from the same limits.");
+            Assert.That(second.ThrottleShares, Is.EqualTo(1), "The controllers in this process take from the same limits.");
+            Assert.That(first.ThrottleUpdates, Is.Empty, "The queue should not change the limits of the running tasks.");
+            Assert.That(second.ThrottleUpdates, Is.Empty, "The queue should not change the limits of the running tasks.");
+        });
+        ReleaseAll(first, second);
     }
 
     [TestCase("0")]

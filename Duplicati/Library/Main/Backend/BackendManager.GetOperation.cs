@@ -248,7 +248,8 @@ partial class BackendManager
                     using (var ss = new ShaderStream(hs, true))
                     {
                         using (var ts = new ThrottleEnabledStream(ss, Context.UploadThrottleManager, Context.DownloadThrottleManager))
-                        using (var pgs = new ProgressReportingStream(ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename)))
+                        using (var sts = Context.CreateSharedThrottleStream(ts))
+                        using (var pgs = new ProgressReportingStream(sts ?? (System.IO.Stream)ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename)))
                         {
                             await streamingBackend.GetAsync(effectiveName, pgs, cancelToken).ConfigureAwait(false);
                         }

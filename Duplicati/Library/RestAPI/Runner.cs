@@ -47,6 +47,17 @@ namespace Duplicati.Server
     public static class Runner
     {
         /// <summary>
+        /// The server's upload limit. The tasks that run in this process limit their transfers with it,
+        /// so the tasks that run together share the limit, instead of each having all of it
+        /// </summary>
+        internal static Duplicati.StreamUtil.ThrottleManager ServerUploadThrottle { get; } = new();
+
+        /// <summary>
+        /// The server's download limit, shared as <see cref="ServerUploadThrottle"/>
+        /// </summary>
+        internal static Duplicati.StreamUtil.ThrottleManager ServerDownloadThrottle { get; } = new();
+
+        /// <summary>
         /// The tag used for logging
         /// </summary>
         private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType(typeof(Runner));
@@ -135,8 +146,16 @@ namespace Duplicati.Server
             /// </summary>
             private bool m_abortBeforeController;
 
+            /// <summary>
+            /// Whether the controller limits its transfers with the server's shared limits, so it
+            /// does not need its own share of them
+            /// </summary>
+            private volatile bool m_sharesServerThrottle;
+
             public void SetController(Library.Main.IController? controller)
             {
+                m_sharesServerThrottle = controller?.ShareThrottle(ServerUploadThrottle, ServerDownloadThrottle) == true;
+
                 bool stop, abort;
                 lock (m_controllerLock)
                 {
@@ -239,8 +258,17 @@ namespace Duplicati.Server
                     Library.Logging.Log.WriteErrorMessage(LOGTAG, "ParseDownloadLimitError", ex, "Failed to parse download limit: {0}", downloadSpeed);
                 }
 
-                // The running tasks share the server's limits equally
-                var shares = ThrottleShares;
+                if (m_sharesServerThrottle)
+                {
+                    // The tasks in this process take their transfers from the same server limits
+                    ServerUploadThrottle.Limit = server_upload_throttle == long.MaxValue ? 0 : Math.Max(0, server_upload_throttle);
+                    ServerDownloadThrottle.Limit = server_download_throttle == long.MaxValue ? 0 : Math.Max(0, server_download_throttle);
+                    server_upload_throttle = server_download_throttle = long.MaxValue;
+                }
+
+                // A controller in another process cannot use the shared limits, so the running
+                // tasks get an equal part of them instead
+                var shares = m_sharesServerThrottle ? 1 : ThrottleShares;
                 if (shares > 1)
                 {
                     if (server_upload_throttle > 0 && server_upload_throttle != long.MaxValue)
@@ -1812,7 +1840,11 @@ namespace Duplicati.Server
         {
             if (useOutOfProcess)
                 return await Library.Main.IPC.ControllerRpcProxy.CreateProxyAsync(url, options, sink);
-            return new Library.Main.Controller(url, options, sink);
+
+            // Every controller of the server, also the extra ones of a task, takes from the server's limits
+            var controller = new Library.Main.Controller(url, options, sink);
+            controller.ShareThrottle(ServerUploadThrottle, ServerDownloadThrottle);
+            return controller;
         }
 
         private static TempFolder? StoreTaskConfigAndGetTempFolder(Connection databaseConnection, IRunnerData data, Dictionary<string, string?> options)

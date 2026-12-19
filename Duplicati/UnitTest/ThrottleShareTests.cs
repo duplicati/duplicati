@@ -45,18 +45,26 @@ public class ThrottleShareTests
     {
         public List<(long Upload, long Download)> Speeds { get; } = new();
 
+        /// <summary>
+        /// Whether the controller takes the server's shared limits, as one in the server's process
+        /// </summary>
+        public bool Shares { get; set; }
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
             if (targetMethod!.Name == nameof(IController.SetThrottleSpeedsAsync))
                 Speeds.Add(((long)args![0]!, (long)args[1]!));
+            if (targetMethod.Name == nameof(IController.ShareThrottle))
+                return Shares;
             if (targetMethod.ReturnType == typeof(Task))
                 return Task.CompletedTask;
             return targetMethod.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null;
         }
 
-        public static (IController Controller, ThrottleController Recorder) Create()
+        public static (IController Controller, ThrottleController Recorder) Create(bool shares = false)
         {
             var proxy = Create<IController, ThrottleController>();
+            ((ThrottleController)(object)proxy).Shares = shares;
             return (proxy, (ThrottleController)(object)proxy);
         }
     }
@@ -74,6 +82,32 @@ public class ThrottleShareTests
         await task.UpdateThrottleSpeedsAsync("10KB", "4KB");
 
         Assert.That(recorder.Speeds, Is.EqualTo(new[] { (upload, download) }));
+    }
+
+    [Test]
+    public async Task AControllerThatSharesTheServerLimitsGetsNoPartOfThemAsync()
+    {
+        var task = Runner.CreateCustomTask(_ => { });
+        var (controller, recorder) = ThrottleController.Create(shares: true);
+        try
+        {
+            task.SetController(controller);
+            task.ThrottleShares = 2;
+
+            await task.UpdateThrottleSpeedsAsync("10KB", "4KB");
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(recorder.Speeds, Is.EqualTo(new[] { (0L, 0L) }), "The controller should not get a part of the server limits, as it takes them from the shared ones.");
+                Assert.That(Runner.ServerUploadThrottle.Limit, Is.EqualTo(10240), "The shared upload limit should be the whole server limit.");
+                Assert.That(Runner.ServerDownloadThrottle.Limit, Is.EqualTo(4096), "The shared download limit should be the whole server limit.");
+            });
+        }
+        finally
+        {
+            Runner.ServerUploadThrottle.Limit = 0;
+            Runner.ServerDownloadThrottle.Limit = 0;
+        }
     }
 
     [Test]

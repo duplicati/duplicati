@@ -111,7 +111,9 @@ internal partial class BackendManager : IBackendManager
             taskReader ?? throw new ArgumentNullException(nameof(taskReader)),
             isThrottleDisabled,
             options ?? throw new ArgumentNullException(nameof(options)),
-            new SharedParityProvider(options)
+            new SharedParityProvider(options),
+            isThrottleDisabled ? null : options.SharedUploadThrottle,
+            isThrottleDisabled ? null : options.SharedDownloadThrottle
         );
 
         // The checks are shared by all callers, so they are not bound to the token of the first one

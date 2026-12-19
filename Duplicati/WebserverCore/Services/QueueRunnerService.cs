@@ -323,21 +323,24 @@ public class QueueRunnerService(
     }
 
     /// <summary>
-    /// Shares the server's speed limits equally between the running tasks. A task that has not
-    /// started its operation yet takes its share when it does.
+    /// Shares the server's speed limits equally between the running tasks, when the controllers run
+    /// in another process. Controllers in this process take their transfers from the same limits
+    /// instead. A task that has not started its operation yet takes its share when it does.
     /// </summary>
     private void ShareSpeedLimits()
     {
+        var settings = connection?.ApplicationSettings;
+        if (settings?.UseOutOfProcessController != true)
+            return;
+
         List<IQueuedTask> running;
         lock (_lock)
             running = _running.Select(x => x.QueuedTask).ToList();
 
-        var settings = connection?.ApplicationSettings;
         foreach (var task in running)
         {
             task.ThrottleShares = running.Count;
-            if (settings != null)
-                _ = UpdateThrottleSpeedsAsync(task, settings.UploadSpeedLimit, settings.DownloadSpeedLimit);
+            _ = UpdateThrottleSpeedsAsync(task, settings.UploadSpeedLimit, settings.DownloadSpeedLimit);
         }
     }
 

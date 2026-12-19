@@ -33,6 +33,7 @@ using System.Diagnostics.CodeAnalysis;
 using Duplicati.Library.Snapshots;
 using System.Runtime.Versioning;
 using Duplicati.Library.Snapshots.MacOS;
+using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Main
 {
@@ -1522,6 +1523,30 @@ namespace Duplicati.Library.Main
                 lock (m_lock)
                     m_options["throttle-download"] = value <= 0 ? "" : $"{value}b";
             }
+        }
+
+        /// <summary>
+        /// Gets or sets an upload limit that is shared with other operations, such as the other
+        /// tasks of a server, on top of <see cref="MaxUploadPrSecond"/>; null when there is none
+        /// </summary>
+        public ThrottleManager? SharedUploadThrottle { get; set; }
+
+        /// <summary>
+        /// Gets or sets a download limit that is shared with other operations, such as the other
+        /// tasks of a server, on top of <see cref="MaxDownloadPrSecond"/>; null when there is none
+        /// </summary>
+        public ThrottleManager? SharedDownloadThrottle { get; set; }
+
+        /// <summary>
+        /// Gives the shared limits of these options to options made from them
+        /// </summary>
+        /// <param name="other">The options made from these</param>
+        /// <returns>The other options</returns>
+        public Options WithSharedThrottle(Options other)
+        {
+            other.SharedUploadThrottle = SharedUploadThrottle;
+            other.SharedDownloadThrottle = SharedDownloadThrottle;
+            return other;
         }
 
         /// <summary>
