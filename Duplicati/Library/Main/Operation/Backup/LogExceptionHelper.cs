@@ -69,7 +69,7 @@ public static class LogExceptionHelper
         // The provider decided the entry is to be left out, for a reason that is final and
         // expected, so the user is informed and not warned
         if (ex is SourceEntrySkippedException)
-            Log.WriteInformationMessage(logtag, "SourceEntrySkipped", null, "Skipping path {0}: {1}", path, ex.Message);
+            Log.WriteInformationMessage(logtag, "SourceEntrySkipped", "Skipping path {0}: {1}", path, ex.Message);
         else if (ex.IsPathNotFoundException())
             Log.WriteWarningMessage(logtag, "PathNotFound", null, "Excluding path due to path not found: {0}", path);
         // The provider knows why the service refused the entry, and the reason tells the user

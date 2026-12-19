@@ -254,7 +254,7 @@ namespace Duplicati.Library.Main.Operation
             try
             {
                 var dbpath = m_options.Dbpath;
-                if (!m_options.NoLocalDb && SystemIO.IO_OS.FileExists(new PathString(dbpath)))
+                if (!m_options.NoLocalDb && dbpath != null && SystemIO.IO_OS.FileExists(new PathString(dbpath)))
                 {
                     if (string.IsNullOrWhiteSpace(dbpath))
                         throw new InvalidOperationException("Unexpected empty database path");

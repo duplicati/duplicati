@@ -166,7 +166,7 @@ namespace Duplicati.UnitTest
 
             // We need to strip the root part of the path. Otherwise, Path.Combine will simply return the second argument
             // if it's determined to be an absolute path.
-            var rootString = SystemIO.IO_OS.GetPathRoot(filePath);
+            var rootString = SystemIO.IO_OS.GetPathRoot(filePath)!;
             var newPathPart = filePath.Substring(rootString.Length);
             if (OperatingSystem.IsWindows())
             {

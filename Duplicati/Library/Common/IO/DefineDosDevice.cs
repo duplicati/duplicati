@@ -91,7 +91,7 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// The drive the path is mapped to
         /// </summary>
-        private string m_drive;
+        private string? m_drive;
         /// <summary>
         /// The path that is mapped to the drive
         /// </summary>
@@ -104,7 +104,7 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// Gets the drive that this mapping represents
         /// </summary>
-        public string Drive { get { return m_drive; } }
+        public string? Drive { get { return m_drive; } }
 
         /// <summary>
         /// Creates a new mapping, using default settings
@@ -121,7 +121,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The path to map</param>
         /// <param name="drive">The drive to map to, use null to get a free drive letter</param>
         /// <param name="notifyShell">True to notify the shell of the change, false otherwise</param>
-        public DefineDosDevice(string path, string drive, bool notifyShell)
+        public DefineDosDevice(string path, string? drive, bool notifyShell)
         {
             // Picking a free letter and defining it is one step, so the letter cannot be taken in between
             lock (m_pickLock)
