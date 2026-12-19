@@ -220,7 +220,8 @@ partial class BackendManager
             var queue = backendPool.GetOrAdd(url, _ => new ConcurrentQueue<IBackend>());
             queue.TryDequeue(out var backend);
             if (backend == null)
-                backend = DynamicLoader.BackendLoader.GetBackend(url, context.Options.RawOptions);
+                backend = DynamicLoader.BackendLoader.GetBackend(url, context.Options.RawOptions)
+                    ?? throw new UserInformationException(string.Format("Backend not supported: {0}", Library.Utility.Utility.GetUrlWithoutCredentials(url)), "BackendNotSupported");
 
             return new ReclaimableBackend(
                 backend,

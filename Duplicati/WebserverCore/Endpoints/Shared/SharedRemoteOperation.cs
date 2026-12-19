@@ -121,7 +121,8 @@ public class SharedRemoteOperation
     {
         (url, var opts) = await ExpandUrlAsync(connection, applicationSettings, url, backupId, connectionStringId, null, cancelToken);
         var modules = ConfigureModules(opts);
-        var backend = Library.DynamicLoader.BackendLoader.GetBackend(AppendAdditionalPath(url, additionalPath), opts);
+        var backend = Library.DynamicLoader.BackendLoader.GetBackend(AppendAdditionalPath(url, additionalPath), opts)
+            ?? throw NotSupported(url);
         return new BackendTupleDisposeWrapper(backend, modules);
     }
 
@@ -136,7 +137,8 @@ public class SharedRemoteOperation
         var modules = ConfigureModules(opts);
         // Mount the provider at the root, so all providers report rooted paths
         // that the user interface can place under the source prefix
-        var sourceProvider = await Library.DynamicLoader.SourceProviderLoader.GetSourceProvider(AppendAdditionalPath(url, additionalPath), Util.DirectorySeparatorString, opts, cancelToken);
+        var sourceProvider = await Library.DynamicLoader.SourceProviderLoader.GetSourceProvider(AppendAdditionalPath(url, additionalPath), Util.DirectorySeparatorString, opts, cancelToken)
+            ?? throw NotSupported(url);
 
         return new SourceProviderTupleDisposeWrapper(sourceProvider, modules);
     }
@@ -145,10 +147,19 @@ public class SharedRemoteOperation
     {
         (url, var opts) = await ExpandUrlAsync(connection, applicationSettings, url, backupId, connectionStringId, sourcePrefix, cancelToken);
         var modules = ConfigureModules(opts);
-        var restoreDestinationProvider = await Library.DynamicLoader.RestoreDestinationProviderLoader.GetRestoreDestinationProviderForTesting(AppendAdditionalPath(url, additionalPath), opts, cancelToken);
+        var restoreDestinationProvider = await Library.DynamicLoader.RestoreDestinationProviderLoader.GetRestoreDestinationProviderForTesting(AppendAdditionalPath(url, additionalPath), opts, cancelToken)
+            ?? throw NotSupported(url);
 
         return new RestoreDestinationProviderTupleDisposeWrapper(restoreDestinationProvider, modules);
     }
+
+    /// <summary>
+    /// The error for a url that no backend or provider supports
+    /// </summary>
+    /// <param name="url">The url</param>
+    /// <returns>The exception to throw</returns>
+    private static UserInformationException NotSupported(string url)
+        => new(string.Format("Backend not supported: {0}", Library.Utility.Utility.GetUrlWithoutCredentials(url)), "BackendNotSupported");
 
     public static Exception GetInnerException<T>(Exception ex) where T : Exception
     {

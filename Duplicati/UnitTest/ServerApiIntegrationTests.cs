@@ -2224,6 +2224,30 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task DestinationTestReportsAnUnsupportedSchemeV2_Async()
+    {
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var request = new DestinationTestRequestDto
+            {
+                DestinationUrl = "nosuchbackend://folder",
+                Options = new Dictionary<string, string>(),
+                AutoCreate = false
+            };
+
+            var response = await httpClient.PostAsJsonAsync("/api/v2/destination/test", request, JsonOptions).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<DestinationTestResponseDto>(JsonOptions).ConfigureAwait(false)
+                         ?? throw new InvalidOperationException("destination/test response was empty");
+
+            Assert.That(result.Success, Is.False);
+            Assert.That(result.StatusCode, Is.EqualTo("BackendNotSupported"), $"Got {result.StatusCode}: {result.Error}");
+            Assert.That(result.Error, Does.Contain("nosuchbackend://folder"));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task DestinationTestDoesNotCreateWhenReadOnly_Async()
     {
         FolderExistsBackend.Reset();

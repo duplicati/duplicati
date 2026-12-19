@@ -321,7 +321,7 @@ public class DuplicatiBackendConnectionStringTests
     public void GoogleCloudStorageNeedsNoOtherCredentialsWithAnAccessToken()
     {
         // As the backend loader creates it from the connection string the storage server sends
-        using var backend = BackendLoader.GetBackend(GcsConnectionString, new Dictionary<string, string>());
+        using var backend = BackendLoader.GetBackend(GcsConnectionString, new Dictionary<string, string?>());
 
         Assert.IsInstanceOf<GoogleCloudStorage>(backend);
     }

@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -48,7 +49,7 @@ namespace Duplicati.Library.DynamicLoader
         /// <summary>
         /// A cached list of interfaces
         /// </summary>
-        protected Dictionary<string, T> m_interfaces;
+        protected Dictionary<string, T>? m_interfaces;
 
         /// <summary>
         /// List of supported commands
@@ -83,6 +84,7 @@ namespace Duplicati.Library.DynamicLoader
         /// <summary>
         /// Provides threadsafe doublelocking loading of the interface table
         /// </summary>
+        [MemberNotNull(nameof(m_interfaces))]
         protected void LoadInterfaces()
         {
             if (m_interfaces == null)
@@ -126,6 +128,7 @@ namespace Duplicati.Library.DynamicLoader
                 ),
                 Environment.GetEnvironmentVariable($"{AutoUpdateSettings.AppName}_MODULE_PATH")
             }
+            .OfType<string>()
             .Where(x => !string.IsNullOrEmpty(x) && Directory.Exists(x));
 
             // In each folder we look, search only in the subfolders containing the modules
@@ -161,7 +164,7 @@ namespace Duplicati.Library.DynamicLoader
                                     //TODO: Figure out how to support types with no default constructors
                                     if (t.GetConstructor(Type.EmptyTypes) != null)
                                     {
-                                        T i = Activator.CreateInstance(t) as T;
+                                        T? i = Activator.CreateInstance(t) as T;
                                         if (i != null)
                                             interfaces.Add(i);
                                     }
@@ -188,8 +191,8 @@ namespace Duplicati.Library.DynamicLoader
 
         private Exception GetActualException(Exception ex)
         {
-            if (ex is TargetInvocationException)
-                ex = (ex as TargetInvocationException).InnerException;
+            if (ex is TargetInvocationException { InnerException: { } inner })
+                ex = inner;
             return ex;
         }
 

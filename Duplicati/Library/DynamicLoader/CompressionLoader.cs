@@ -66,7 +66,7 @@ namespace Duplicati.Library.DynamicLoader
             /// <param name="mode">The mode for compression/decompression</param>
             /// <param name="options">The options to pass to the instance constructor</param>
             /// <returns>The instanciated encryption module or null if the file extension is not supported</returns>
-            public ICompression GetModule(string fileExtension, Stream stream, ArchiveMode mode, Dictionary<string, string> options)
+            public ICompression? GetModule(string fileExtension, Stream stream, ArchiveMode mode, Dictionary<string, string?> options)
             {
                 if (string.IsNullOrEmpty(fileExtension))
                     throw new ArgumentNullException(nameof(fileExtension));
@@ -76,7 +76,7 @@ namespace Duplicati.Library.DynamicLoader
                 lock (m_lock)
                 {
                     if (m_interfaces.ContainsKey(fileExtension))
-                        return (ICompression)Activator.CreateInstance(m_interfaces[fileExtension].GetType(), stream, mode, options);
+                        return (ICompression?)Activator.CreateInstance(m_interfaces[fileExtension].GetType(), stream, mode, options);
                     else
                         return null;
                 }
@@ -87,7 +87,7 @@ namespace Duplicati.Library.DynamicLoader
             /// </summary>
             /// <param name="key">The key to find commands for</param>
             /// <returns>The supported commands or null if the key was not found</returns>
-            public IReadOnlyList<ICommandLineArgument> GetSupportedCommands(string key)
+            public IReadOnlyList<ICommandLineArgument>? GetSupportedCommands(string key)
             {
                 if (string.IsNullOrEmpty(key))
                     throw new ArgumentNullException(nameof(key));
@@ -96,7 +96,7 @@ namespace Duplicati.Library.DynamicLoader
 
                 lock (m_lock)
                 {
-                    ICompression b;
+                    ICompression? b;
                     if (m_interfaces.TryGetValue(key, out b) && b != null)
                         return GetSupportedCommandsCached(b).ToList();
                     else
@@ -137,7 +137,7 @@ namespace Duplicati.Library.DynamicLoader
         /// </summary>
         /// <param name="key">The compression module to find the commands for</param>
         /// <returns>The supported commands or null if the key is not supported</returns>
-        public static IReadOnlyList<ICommandLineArgument> GetSupportedCommands(string key)
+        public static IReadOnlyList<ICommandLineArgument>? GetSupportedCommands(string key)
         {
             return _compressionLoader.GetSupportedCommands(key);
         }
@@ -150,7 +150,7 @@ namespace Duplicati.Library.DynamicLoader
         /// <param name="mode">The mode for compression/decompression</param>
         /// <param name="options">The options to pass to the instance constructor</param>
         /// <returns>The instanciated compression module or null if the file extension is not supported</returns>
-        public static ICompression GetModule(string fileextension, Stream stream, ArchiveMode mode, Dictionary<string, string> options)
+        public static ICompression? GetModule(string fileextension, Stream stream, ArchiveMode mode, Dictionary<string, string?> options)
         {
             return _compressionLoader.GetModule(fileextension, stream, mode, options);
         }
@@ -163,10 +163,10 @@ namespace Duplicati.Library.DynamicLoader
         /// <param name="options">The options to pass to the instance constructor</param>
         /// <param name="archiveName">The name to use for the archive in log messages, or null if it is not known</param>
         /// <returns>The instanciated compression module or null if the file extension is not supported</returns>
-        public static ICompression GetReader(string fileextension, Stream stream, Dictionary<string, string> options, string archiveName)
+        public static ICompression? GetReader(string fileextension, Stream stream, Dictionary<string, string?> options, string? archiveName)
         {
             if (!string.IsNullOrWhiteSpace(archiveName))
-                options = new Dictionary<string, string>(options, options.Comparer) { [ICompression.ARCHIVE_NAME_OPTION] = archiveName };
+                options = new Dictionary<string, string?>(options, options.Comparer) { [ICompression.ARCHIVE_NAME_OPTION] = archiveName };
 
             return _compressionLoader.GetModule(fileextension, stream, ArchiveMode.Read, options);
         }

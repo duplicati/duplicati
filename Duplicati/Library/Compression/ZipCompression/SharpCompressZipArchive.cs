@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -199,7 +198,7 @@ public class SharpCompressZipArchive : IZipArchive
     /// </summary>
     /// <param name="prefix">The prefix to match</param>
     /// <returns>A list of files matching the prefix</returns>
-    public string[] ListFiles(string prefix)
+    public string[] ListFiles(string? prefix)
     {
         return ListFilesWithSize(prefix).Select(x => x.Key).ToArray();
     }
@@ -209,7 +208,7 @@ public class SharpCompressZipArchive : IZipArchive
     /// </summary>
     /// <param name="prefix">The prefix to match</param>
     /// <returns>A list of files matching the prefix</returns>
-    public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix)
+    public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix)
     {
         var q = EntryDict.Values.AsEnumerable();
         if (!string.IsNullOrEmpty(prefix))

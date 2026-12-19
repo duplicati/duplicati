@@ -47,10 +47,10 @@ public class HoldingUploadBackend : IBackend, IStreamingBackend
 
     public HoldingUploadBackend() { }
 
-    public HoldingUploadBackend(string url, Dictionary<string, string> options)
+    public HoldingUploadBackend(string url, Dictionary<string, string?> options)
     {
         var u = new Library.Utility.RelaxedUri(url).SetScheme("file").ToString();
-        m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options);
+        m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options)!;
     }
 
     private static async Task HoldAsync()
@@ -79,7 +79,7 @@ public class HoldingUploadBackend : IBackend, IStreamingBackend
     public string DisplayName => "Holding upload test backend";
     public string ProtocolKey => Key;
     public IList<ICommandLineArgument> SupportedCommands
-        => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+        => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList();
     public string Description => "A testing backend that holds every upload until released";
     public bool SupportsStreaming => m_backend?.SupportsStreaming ?? false;
     public void Dispose() => m_backend?.Dispose();

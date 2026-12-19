@@ -33,7 +33,12 @@ namespace Duplicati.Library.Compression
     /// </summary>
     public class FileArchiveDirectory : ICompression
     {
-        string m_folder;
+        string? m_folder;
+
+        /// <summary>
+        /// The folder of the archive, until the instance is disposed
+        /// </summary>
+        private string Folder => m_folder ?? throw new ObjectDisposedException(nameof(FileArchiveDirectory));
 
         /// <summary>
         /// Constructs a new FileArchive
@@ -68,10 +73,10 @@ namespace Duplicati.Library.Compression
         /// </summary>
         /// <param name="prefix">An optional prefix that is used to filter the list</param>
         /// <returns>A filtered list of filenames</returns>
-        public string[] ListFiles(string prefix)
+        public string[] ListFiles(string? prefix)
         {
             if (prefix == null) prefix = "";
-            return Utility.Utility.EnumerateFiles(System.IO.Path.Combine(m_folder, prefix)).ToArray();
+            return Utility.Utility.EnumerateFiles(System.IO.Path.Combine(Folder, prefix)).ToArray();
         }
 
         /// <summary>
@@ -79,11 +84,11 @@ namespace Duplicati.Library.Compression
         /// </summary>
         /// <param name="prefix">An optional prefix that is used to filter the list</param>
         /// <returns>A filtered list of filenames</returns>
-        public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix)
+        public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix)
         {
             if (prefix == null) prefix = "";
             List<KeyValuePair<string, long>> res = new List<KeyValuePair<string,long>>();
-            foreach(string s in Utility.Utility.EnumerateFiles(System.IO.Path.Combine(m_folder, prefix)))
+            foreach(string s in Utility.Utility.EnumerateFiles(System.IO.Path.Combine(Folder, prefix)))
                 res.Add(new KeyValuePair<string, long>(s, new System.IO.FileInfo(s).Length));
 
             return res;
@@ -97,7 +102,7 @@ namespace Duplicati.Library.Compression
         /// <returns>A stream with the file contents</returns>
         public System.IO.Stream OpenRead(string file)
         {
-            return System.IO.File.OpenRead(System.IO.Path.Combine(m_folder, file));
+            return System.IO.File.OpenRead(System.IO.Path.Combine(Folder, file));
         }
 
         /// <summary>
@@ -109,7 +114,7 @@ namespace Duplicati.Library.Compression
         /// <returns>The stream used to access the file</returns>
         public System.IO.Stream CreateFile(string file, CompressionHint hint, DateTime lastWrite)
         {
-            string path = System.IO.Path.Combine(m_folder, file);
+            string path = System.IO.Path.Combine(Folder, file);
             System.IO.Stream res = System.IO.File.Create(path);
 
             //TODO: This should actually be set when closing the stream
@@ -124,7 +129,7 @@ namespace Duplicati.Library.Compression
         /// <returns>True if the file exists, false otherwise</returns>
         public bool FileExists(string file)
         {
-            return System.IO.File.Exists(System.IO.Path.Combine(m_folder, file));
+            return System.IO.File.Exists(System.IO.Path.Combine(Folder, file));
         }
 
         /// <summary>
@@ -132,7 +137,7 @@ namespace Duplicati.Library.Compression
         /// </summary>
         public long Size
         {
-            get { return Utility.Utility.GetDirectorySize(m_folder); }
+            get { return Utility.Utility.GetDirectorySize(Folder); }
         }
 
         /// <summary>
@@ -142,7 +147,7 @@ namespace Duplicati.Library.Compression
         /// <returns>The last write time for the file</returns>
         public DateTime GetLastWriteTime(string file)
         {
-            return System.IO.File.GetLastWriteTime(System.IO.Path.Combine(m_folder, file));
+            return System.IO.File.GetLastWriteTime(System.IO.Path.Combine(Folder, file));
         }
 
         /// <summary>

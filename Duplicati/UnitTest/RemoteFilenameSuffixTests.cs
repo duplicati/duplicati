@@ -88,7 +88,7 @@ public class RemoteFilenameSuffixTests : BasicSetupHelper
         File.WriteAllText(source, "content");
         var restored = Path.Combine(BASEFOLDER, "restored.txt");
 
-        using var backend = BackendLoader.GetBackend("file://" + TARGETFOLDER, new Dictionary<string, string> { [RemoteFilenameSuffixBackend.OptionName] = Suffix });
+        using var backend = BackendLoader.GetBackend("file://" + TARGETFOLDER, new Dictionary<string, string?> { [RemoteFilenameSuffixBackend.OptionName] = Suffix })!;
         Assert.That(backend, Is.TypeOf<RemoteFilenameSuffixBackend>());
 
         await backend.PutAsync("x", source, CancellationToken.None);
@@ -113,7 +113,7 @@ public class RemoteFilenameSuffixTests : BasicSetupHelper
         using var plain = BackendLoader.GetBackend("file://" + TARGETFOLDER, []);
         Assert.That(plain, Is.Not.InstanceOf<IWrappingBackend>());
 
-        using var empty = BackendLoader.GetBackend("file://" + TARGETFOLDER, new Dictionary<string, string> { [RemoteFilenameSuffixBackend.OptionName] = "" });
+        using var empty = BackendLoader.GetBackend("file://" + TARGETFOLDER, new Dictionary<string, string?> { [RemoteFilenameSuffixBackend.OptionName] = "" });
         Assert.That(empty, Is.Not.InstanceOf<IWrappingBackend>());
     }
 
@@ -143,7 +143,7 @@ public class RemoteFilenameSuffixTests : BasicSetupHelper
     public async Task TheWrapperSupportsWhatTheWrappedBackendSupportsAsync()
     {
         var supports = typeof(BackendCapabilityExtensions).GetMethod(nameof(BackendCapabilityExtensions.SupportsAsync))!;
-        using var file = BackendLoader.GetBackend("file://" + TARGETFOLDER, []);
+        using var file = BackendLoader.GetBackend("file://" + TARGETFOLDER, [])!;
         foreach (var inner in new IBackend[] { new MinimalBackend(), file })
         {
             var wrapper = new RemoteFilenameSuffixBackend(inner, Suffix);

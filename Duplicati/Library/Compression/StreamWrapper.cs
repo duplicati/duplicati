@@ -53,7 +53,7 @@ namespace Duplicati.Library.Compression
             if (!disposing || m_basestream == null) return;
 
             m_basestream.Dispose();
-            m_basestream = null;
+            m_basestream = null!; // Disposed; the base class field is not nullable
 
             if (m_onCloseCallback != null)
                 m_onCloseCallback(this);

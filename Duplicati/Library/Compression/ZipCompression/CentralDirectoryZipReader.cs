@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Buffers.Binary;
@@ -422,11 +421,11 @@ public sealed class CentralDirectoryZipReader : ICompression
         => m_fallback?.FileExists(file) ?? Find(file) >= 0;
 
     /// <inheritdoc />
-    public string[] ListFiles(string prefix)
+    public string[] ListFiles(string? prefix)
         => ListFilesWithSize(prefix).Select(x => x.Key).ToArray();
 
     /// <inheritdoc />
-    public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix)
+    public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix)
     {
         if (m_fallback != null)
             return m_fallback.ListFilesWithSize(prefix);

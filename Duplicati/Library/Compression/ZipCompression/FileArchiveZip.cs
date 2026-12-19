@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -232,10 +231,10 @@ namespace Duplicati.Library.Compression.ZipCompression
             m_fallbackArchive?.Dispose();
         }
 
-        public string[] ListFiles(string prefix)
+        public string[] ListFiles(string? prefix)
             => m_archive.ListFiles(prefix);
 
-        public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix)
+        public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix)
             => m_archive.ListFilesWithSize(prefix);
 
         public Stream? OpenRead(string file)

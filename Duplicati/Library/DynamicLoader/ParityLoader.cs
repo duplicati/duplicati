@@ -63,7 +63,7 @@ namespace Duplicati.Library.DynamicLoader
             /// <param name="fileExtension">The file extension to create the instance for</param>
             /// <param name="options">The options to pass to the instance constructor</param>
             /// <returns>The instanciated parity module or null if the file extension is not supported</returns>
-            public IParity GetModule(string fileExtension, Dictionary<string, string> options)
+            public IParity? GetModule(string fileExtension, Dictionary<string, string?> options)
             {
                 if (string.IsNullOrEmpty(fileExtension))
                     throw new ArgumentNullException(nameof(fileExtension));
@@ -73,7 +73,7 @@ namespace Duplicati.Library.DynamicLoader
                 lock (m_lock)
                 {
                     if (m_interfaces.ContainsKey(fileExtension))
-                        return (IParity)Activator.CreateInstance(m_interfaces[fileExtension].GetType(), options);
+                        return (IParity?)Activator.CreateInstance(m_interfaces[fileExtension].GetType(), options);
                     else
                         return null;
                 }
@@ -84,7 +84,7 @@ namespace Duplicati.Library.DynamicLoader
             /// </summary>
             /// <param name="key">The key to find commands for</param>
             /// <returns>The supported commands or null if the key was not found</returns>
-            public IReadOnlyList<ICommandLineArgument> GetSupportedCommands(string key)
+            public IReadOnlyList<ICommandLineArgument>? GetSupportedCommands(string key)
             {
                 if (string.IsNullOrEmpty(key))
                     throw new ArgumentNullException(nameof(key));
@@ -93,7 +93,7 @@ namespace Duplicati.Library.DynamicLoader
 
                 lock (m_lock)
                 {
-                    IParity b;
+                    IParity? b;
                     if (m_interfaces.TryGetValue(key, out b) && b != null)
                         return GetSupportedCommandsCached(b).ToList();
                     else
@@ -134,7 +134,7 @@ namespace Duplicati.Library.DynamicLoader
         /// </summary>
         /// <param name="key">The parity module to find the commands for</param>
         /// <returns>The supported commands or null if the key is not supported</returns>
-        public static IReadOnlyList<ICommandLineArgument> GetSupportedCommands(string key)
+        public static IReadOnlyList<ICommandLineArgument>? GetSupportedCommands(string key)
         {
             return _parityLoader.GetSupportedCommands(key);
         }
@@ -145,7 +145,7 @@ namespace Duplicati.Library.DynamicLoader
         /// <param name="fileextension">The file extension to create the instance for</param>
         /// <param name="options">The options to pass to the instance constructor</param>
         /// <returns>The instanciated parity module or null if the file extension is not supported</returns>
-        public static IParity GetModule(string fileextension, Dictionary<string, string> options)
+        public static IParity? GetModule(string fileextension, Dictionary<string, string?> options)
         {
             return _parityLoader.GetModule(fileextension, options);
         }

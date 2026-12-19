@@ -108,7 +108,7 @@ public class B2CreateFolderTests
     {
         // The loader creates the backend with two arguments through reflection
         using var backend = Library.DynamicLoader.BackendLoader.GetBackend($"b2://{BucketName}/backup",
-            new Dictionary<string, string> { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key" });
+            new Dictionary<string, string?> { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key" });
 
         Assert.That(backend, Is.Not.Null);
     }
