@@ -534,11 +534,11 @@ namespace Duplicati.Library.Main.Operation
 
             if (options.Dryrun)
             {
-                Log.WriteDryrunMessage(LOGTAG, "WouldRecreateMissingDatabase", "The local database {0} is missing and the destination holds a backup, would recreate the database", options.Dbpath);
+                Log.WriteDryrunMessage(LOGTAG, "WouldRecreateMissingDatabase", "The local database {0} is missing or empty and the destination holds a backup, would recreate the database", options.Dbpath);
                 return;
             }
 
-            Log.WriteInformationMessage(LOGTAG, "RecreatingMissingDatabase", "The local database {0} is missing and the destination holds a backup, recreating the database before the backup", options.Dbpath);
+            Log.WriteInformationMessage(LOGTAG, "RecreatingMissingDatabase", "The local database {0} is missing or empty and the destination holds a backup, recreating the database before the backup", options.Dbpath);
             result.RepairResults = new RepairResults(result);
             await new RepairHandler(options, (RepairResults)result.RepairResults)
                 .RunAsync(backendManager, null)
@@ -558,7 +558,9 @@ namespace Duplicati.Library.Main.Operation
             RemoteVolumeEntry lastTempFilelist = default;
 
             // Opening the database creates an empty one, so a missing one is recreated before that
-            if (options.AutoRecreateMissingDb && !options.NoLocalDb && !System.IO.File.Exists(options.Dbpath))
+            var autoRecreate = options.AutoRecreateMissingDb && !options.NoLocalDb;
+            var databaseExisted = System.IO.File.Exists(options.Dbpath);
+            if (autoRecreate && !databaseExisted)
                 await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
 
             using (new Logging.Timer(LOGTAG, "PreBackupVerify", "PreBackupVerify"))
@@ -567,6 +569,19 @@ namespace Duplicati.Library.Main.Operation
                 {
                     database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
                         .ConfigureAwait(false);
+
+                    // A backup that stopped on the unknown remote files leaves the empty database it created,
+                    // so a database that knows no remote files is recreated like a missing one.
+                    // This is the same test the repair uses to choose a recreate.
+                    if (autoRecreate && databaseExisted && !await database.GetRemoteVolumesAsync(result.TaskControl.ProgressToken).AnyAsync(result.TaskControl.ProgressToken).ConfigureAwait(false))
+                    {
+                        await database.DisposeAsync();
+                        database = null;
+                        await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
+                        database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
+                            .ConfigureAwait(false);
+                    }
+
                     var lastFilestTime = await database.FilesetTimesAsync(result.TaskControl.ProgressToken)
                         .Select(x => x.Value)
                         .Append(DateTime.UnixEpoch)

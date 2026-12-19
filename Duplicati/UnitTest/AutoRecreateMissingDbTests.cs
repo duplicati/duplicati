@@ -76,6 +76,58 @@ public class AutoRecreateMissingDbTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A backup that stops on the unknown remote files leaves the empty database it created.
+    /// Setting the option after that, as the error message suggests, has to recreate the database too.
+    /// </summary>
+    [Test]
+    public async Task AnEmptyDatabaseLeftByAStoppedBackupIsRecreated()
+    {
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        using (var c = new Controller(Target, Options(false), null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        var remoteFiles = Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName).ToArray();
+        File.Delete(DBFILE);
+
+        using (var c = new Controller(Target, Options(false), null))
+            Assert.That(async () => await c.BackupAsync([DATAFOLDER]), Throws.Exception.With.Message.Contains("remote files, but the local database is empty"));
+
+        Assert.That(File.Exists(DBFILE), Is.True, "The stopped backup should leave the empty database, which is the case this test covers");
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "second, longer");
+
+        using (var c = new Controller(Target, Options(true), null))
+        {
+            var results = await c.BackupAsync([DATAFOLDER]);
+            TestUtils.AssertResults(results);
+            Assert.That(results.RepairResults, Is.Not.Null, "The empty database should be recreated by the backup");
+        }
+
+        Assert.That(Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName), Is.SupersetOf(remoteFiles), "The recreate should not remove any remote file");
+        Assert.That(await VersionCountAsync(), Is.EqualTo(2), "The recreated database should keep the earlier version");
+    }
+
+    /// <summary>
+    /// A database that knows remote files is not recreated, also when the destination has more of them
+    /// </summary>
+    [Test]
+    public async Task ADatabaseWithRemoteFilesIsNotRecreated()
+    {
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        using (var c = new Controller(Target, Options(true), null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "second, longer");
+        using (var c = new Controller(Target, Options(true), null))
+        {
+            var results = await c.BackupAsync([DATAFOLDER]);
+            TestUtils.AssertResults(results);
+            Assert.That(results.RepairResults, Is.Null);
+        }
+
+        Assert.That(await VersionCountAsync(), Is.EqualTo(2));
+    }
+
+    /// <summary>
     /// Without the option, the backup stops as before
     /// </summary>
     [Test]
