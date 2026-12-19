@@ -22,6 +22,7 @@
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 using Duplicati.Library.Utility;
+using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Dto.V2;
 
@@ -65,13 +66,13 @@ public class AnalyzeSizes : IEndpointV2
     {
         try
         {
-            var sources = (request.Sources ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+            var sources = ExpandSources(request.Sources);
             if (sources.Length == 0)
                 return AnalyzeSizesResponseDto.CreateError("No source paths given", "NoSources");
 
             var options = SelectScanOptions(request.Options);
 
-            var filter = FilterExpression.Deserialize(request.Filters ?? []);
+            var filter = FilterExpression.Deserialize(ExpandFilters(request.Filters));
             var results = await RunAsync(sources, filter, options, cancelToken).ConfigureAwait(false);
             cancelToken.ThrowIfCancellationRequested();
 
@@ -96,6 +97,37 @@ public class AnalyzeSizes : IEndpointV2
                 : AnalyzeSizesResponseDto.CreateError(ex.Message, "InternalError");
         }
     }
+
+    /// <summary>
+    /// Expands the special folders and environment variables in the sources, as the backup does.
+    /// The UI stores sources such as %MY_DOCUMENTS%/Pictures/ unexpanded.
+    /// </summary>
+    internal static string[] ExpandSources(string[]? sources)
+        => (sources ?? [])
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(SpecialFolders.ExpandEnvironmentVariables)
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .ToArray();
+
+    /// <summary>
+    /// Expands the special folders and environment variables in the filters, as the backup does.
+    /// Each filter keeps its leading + or -.
+    /// </summary>
+    internal static string[] ExpandFilters(string[]? filters)
+        => (filters ?? [])
+            .Where(x => !string.IsNullOrEmpty(x))
+            .Select(x =>
+            {
+                if (x[0] != '+' && x[0] != '-')
+                    return x;
+
+                var expression = x.Substring(1);
+                var expanded = expression.StartsWith("[", StringComparison.Ordinal) && expression.EndsWith("]", StringComparison.Ordinal)
+                    ? SpecialFolders.ExpandEnvironmentVariablesRegexp(expression)
+                    : SpecialFolders.ExpandEnvironmentVariables(expression);
+                return x[0] + expanded;
+            })
+            .ToArray();
 
     /// <summary>
     /// Keeps the options that decide which files the backup takes, and drops the rest
