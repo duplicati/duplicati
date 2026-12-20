@@ -157,37 +157,60 @@ list_disks() {
     "$cli" "${args[@]}" "${EXTRA_OPTIONS[@]}" | sed -n 's#^\(.*\)[/\\]geometry\.json\( .*\)\{0,1\}$#\1#p' | sort -u
 }
 
-# Gets the disk holding a path, e.g. /dev/sda for /media/usb/backup
-disk_of_path() {
-    local source parent
-    source=$(findmnt -n -o SOURCE --target "$1" 2>/dev/null || true)
-    [ -n "$source" ] || return 0
-    parent=$(lsblk -n -o PKNAME "$source" 2>/dev/null | head -n 1 || true)
-    if [ -n "$parent" ]; then
-        echo "/dev/$parent"
-    else
-        echo "$source"
+# Prints the kernel names of the device that holds a path and of all devices
+# below it, one per line, e.g. dm-0, sda2 and sda for a folder on LVM on /dev/sda2.
+# Prints nothing for a folder that is not on a block device (tmpfs, NFS).
+# Stops when it cannot tell, so a failed check never lets the restore go on.
+devices_of_path() {
+    local source
+    source=$(findmnt -n -o SOURCE --target "$1" 2>/dev/null) || true
+    [ -n "$source" ] || die "cannot tell which device holds $1"
+    # btrfs shows the subvolume after the device: /dev/sda2[/@home]
+    source=${source%%\[*}
+    case "$source" in
+        /dev/*) ;;
+        *) return 0 ;;
+    esac
+    lsblk -n -r -s -o KNAME "$source" 2>/dev/null || die "cannot list the devices below $source (lsblk failed)"
+}
+
+# Stops when a path is on the target disk or on a partition, volume or array that uses it
+check_not_on_target() {
+    local what=$1 path=$2 target_name=$3 devices
+    devices=$(devices_of_path "$path") || exit 1
+    if grep -qx "$target_name" <<<"$devices"; then
+        die "$what is on $TARGET, which would be overwritten"
     fi
 }
 
 check_target() {
+    [ -e "$TARGET" ] || die "$TARGET does not exist"
+    # /dev/disk/by-id/... and other links are resolved, so the checks compare the real device
+    TARGET=$(readlink -f "$TARGET") || die "cannot resolve $TARGET"
     [ -b "$TARGET" ] || die "$TARGET is not a block device"
 
-    # Neither the disk nor any of its partitions may be mounted
+    local type target_name
+    type=$(lsblk -d -n -o TYPE "$TARGET" 2>/dev/null) || die "cannot read the type of $TARGET (lsblk failed)"
+    case "$type" in
+        disk|loop) ;;
+        part) die "$TARGET is a partition; give the whole disk, for example /dev/sda" ;;
+        *) die "$TARGET is a $type device, not a disk" ;;
+    esac
+    target_name=$(lsblk -d -n -r -o KNAME "$TARGET" 2>/dev/null) || die "cannot read the name of $TARGET (lsblk failed)"
+
+    # Neither the disk nor any of its partitions may be mounted or used as swap.
+    # MOUNTPOINT, not MOUNTPOINTS: older lsblk versions do not know the latter.
     local mounted
-    mounted=$(lsblk -n -o MOUNTPOINTS "$TARGET" 2>/dev/null | grep -v '^\s*$' || true)
+    mounted=$(lsblk -n -r -o MOUNTPOINT "$TARGET" 2>/dev/null) || die "cannot check whether $TARGET is in use (lsblk failed)"
+    mounted=$(echo "$mounted" | grep -v '^\s*$' || true)
     [ -z "$mounted" ] || die "$TARGET is in use; unmount it first: $(echo "$mounted" | tr '\n' ' ')"
 
-    # The backup must not be on the target
+    # The backup and the temporary folder must not be on the target
     local backup_path=${BACKUP_URL#file://}
     if [ "$backup_path" != "$BACKUP_URL" ] || [ -e "$BACKUP_URL" ]; then
-        local backup_disk
-        backup_disk=$(disk_of_path "$backup_path")
-        [ "$backup_disk" != "$TARGET" ] || die "the backup is on $TARGET, which would be overwritten"
+        check_not_on_target "the backup" "${backup_path%%\?*}" "$target_name"
     fi
-    if [ -n "$TEMP_DIR" ]; then
-        [ "$(disk_of_path "$TEMP_DIR")" != "$TARGET" ] || die "the temporary folder is on $TARGET, which would be overwritten"
-    fi
+    check_not_on_target "the temporary folder" "${TEMP_DIR:-${TMPDIR:-/tmp}}" "$target_name"
 }
 
 confirm() {
@@ -243,7 +266,7 @@ main() {
             DISK=$disks
         else
             echo "The backup holds these disks:"
-            echo "$disks" | sed 's/^/  /'
+            while IFS= read -r line; do echo "  $line"; done <<<"$disks"
             die "choose one with --disk"
         fi
     fi

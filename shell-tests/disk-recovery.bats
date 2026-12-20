@@ -28,8 +28,18 @@ EOF
     chmod -x "$PACKAGE/duplicati-cli"
 
     # No folder is mounted from a disk, unless set
-    stub findmnt 'case "$*" in *FSTYPE*) echo "${STUB_TMP_FSTYPE:-ext4}";; *SOURCE*) echo "${STUB_SOURCE:-}";; esac'
-    stub lsblk 'case "$*" in *MOUNTPOINTS*) echo "${STUB_MOUNTPOINTS:-}";; *PKNAME*) echo "${STUB_PKNAME:-}";; *) echo "lsblk $*";; esac'
+    # STUB_SOURCE is the device that holds the backup, STUB_TMP_SOURCE the one that
+    # holds the temporary folder; both default to a folder that is not on a disk
+    stub findmnt 'case "$*" in *FSTYPE*) echo "${STUB_TMP_FSTYPE:-ext4}";; *SOURCE*/scratch*) echo "${STUB_TMP_SOURCE:-tmpfs}";; *SOURCE*/mnt/backup*) echo "${STUB_SOURCE:-tmpfs}";; *SOURCE*) echo tmpfs;; esac'
+    # STUB_ANCESTORS lists the devices below the backup or temporary folder device
+    stub lsblk '
+case "$*" in
+    *" -s "*KNAME*) printf "%s\n" ${STUB_ANCESTORS:-} ;;
+    *TYPE*" /"*) echo "${STUB_TYPE:-disk}" ;;
+    *KNAME*) basename "${@: -1}" ;;
+    *MOUNTPOINT*) [ -z "${STUB_LSBLK_FAIL:-}" ] || { echo "lsblk: unknown column" >&2; exit 1; }; echo "${STUB_MOUNTPOINTS:-}" ;;
+    *) echo "lsblk $*" ;;
+esac'
     stub blockdev 'echo "blockdev $*" >> "'"$CALLS"'"'
     stub blkid 'echo gpt'
     stub sgdisk 'echo "sgdisk $*" >> "'"$CALLS"'"; echo "No problems found."'
@@ -126,9 +136,62 @@ run_script() {
 @test "refuses a target that holds the backup" {
     [ -n "$TARGET" ] || skip "no block device"
     ARGS=(--disk /dev/sda --target "$TARGET" --yes --dry-run)
-    run_script STUB_SOURCE="${TARGET}1" STUB_PKNAME="${TARGET#/dev/}"
+    run_script STUB_SOURCE="${TARGET}1" STUB_ANCESTORS="${TARGET#/dev/}1 ${TARGET#/dev/}"
     [ "$status" -eq 1 ]
     [[ "$output" == *"the backup is on $TARGET"* ]]
+}
+
+@test "refuses a target given by a link to the disk that holds the backup" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ln -s "$TARGET" "$BATS_TEST_TMPDIR/by-id-disk"
+    ARGS=(--disk /dev/sda --target "$BATS_TEST_TMPDIR/by-id-disk" --yes --dry-run)
+    run_script STUB_SOURCE="${TARGET}1" STUB_ANCESTORS="${TARGET#/dev/}1 ${TARGET#/dev/}"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the backup is on $TARGET"* ]]
+    ! grep -q '^cli \[restore\]$' "$CALLS"
+}
+
+@test "refuses a target with the backup on a volume that uses one of its partitions" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ARGS=(--disk /dev/sda --target "$TARGET" --yes --dry-run)
+    run_script STUB_SOURCE=/dev/mapper/vg-backup STUB_ANCESTORS="dm-0 ${TARGET#/dev/}2 ${TARGET#/dev/}"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the backup is on $TARGET"* ]]
+}
+
+@test "refuses a target that holds the temporary folder" {
+    [ -n "$TARGET" ] || skip "no block device"
+    mkdir -p "$BATS_TEST_TMPDIR/scratch"
+    ARGS=(--disk /dev/sda --target "$TARGET" --temp "$BATS_TEST_TMPDIR/scratch" --yes --dry-run)
+    run_script STUB_TMP_SOURCE="${TARGET}3" STUB_ANCESTORS="${TARGET#/dev/}3 ${TARGET#/dev/}"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"the temporary folder is on $TARGET"* ]]
+}
+
+@test "refuses a partition as the target" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ARGS=(--disk /dev/sda --target "$TARGET" --yes --dry-run)
+    run_script STUB_TYPE=part
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"is a partition; give the whole disk"* ]]
+}
+
+@test "stops when lsblk cannot tell whether the target is in use" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ARGS=(--disk /dev/sda --target "$TARGET" --yes --dry-run)
+    run_script STUB_LSBLK_FAIL=1
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"cannot check whether $TARGET is in use"* ]]
+    ! grep -q '^cli \[restore\]$' "$CALLS"
+}
+
+@test "stops when it cannot tell which device holds the backup" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ARGS=(--disk /dev/sda --target "$TARGET" --yes --dry-run)
+    stub findmnt 'case "$*" in *FSTYPE*) echo ext4;; *SOURCE*/mnt/backup*) exit 1;; *SOURCE*) echo tmpfs;; esac'
+    run_script
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"cannot tell which device holds /mnt/backup"* ]]
 }
 
 @test "asks to type the target name" {

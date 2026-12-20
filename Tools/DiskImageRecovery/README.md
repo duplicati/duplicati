@@ -50,9 +50,12 @@ the machine. Options after `--` are passed to Duplicati, for example
 - **Temporary files.** Live systems keep `/tmp` in memory, which can run out
   while a large disk is restored. The script warns about it; use `--temp` with
   a folder on a disk.
-- **The target.** It must be a disk that is not mounted, and that holds
-  neither the backup nor the temporary folder. The name of the disk must be
-  typed to confirm it.
+- **The target.** It must be a whole disk (not a partition) that is not
+  mounted or used as swap, and that holds neither the backup nor the temporary
+  folder, also not through a partition, LVM volume or RAID array on it. Links
+  such as `/dev/disk/by-id/...` are resolved first. When `lsblk` or `findmnt`
+  cannot answer one of these checks, the script stops instead of going on. The
+  name of the disk must be typed to confirm it.
 - **After the restore.** The partition table is re-read, its type is shown,
   and a GPT disk is checked with `sgdisk -v` when it is installed.
 
