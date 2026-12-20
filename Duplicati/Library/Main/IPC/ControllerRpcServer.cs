@@ -325,6 +325,11 @@ public class ControllerRpcServer : IController, IDisposable
     }
 
     /// <inheritdoc />
+    /// <remarks>The limits of another process cannot be shared; implemented explicitly so it is not a remote call</remarks>
+    bool IController.ShareThrottle(Duplicati.StreamUtil.ThrottleManager upload, Duplicati.StreamUtil.ThrottleManager download)
+        => false;
+
+    /// <inheritdoc />
     public async Task SetThrottleSpeedsAsync(long maxUploadPrSecond, long maxDownloadPrSecond)
     {
         if (_controller != null)

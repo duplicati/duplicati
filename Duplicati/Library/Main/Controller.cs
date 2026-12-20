@@ -59,6 +59,16 @@ namespace Duplicati.Library.Main
         /// </summary>
         private IMessageSink m_messageSink;
 
+        /// <summary>
+        /// The upload limit shared with other controllers, on top of this controller's own; null when there is none
+        /// </summary>
+        private StreamUtil.ThrottleManager m_sharedUploadThrottle;
+
+        /// <summary>
+        /// The download limit shared with other controllers, on top of this controller's own; null when there is none
+        /// </summary>
+        private StreamUtil.ThrottleManager m_sharedDownloadThrottle;
+
         // TODO: The m_current* approach here prevents us from having multiple concurrent operations
 
         /// <summary>
@@ -215,7 +225,7 @@ namespace Duplicati.Library.Main
             // read when the backend manager is made, so this has to happen before the action starts
             var temporarySpaceMessages = Operation.Backup.TemporarySpaceLimiter.Apply(m_options, m_backendUrl);
 
-            return await RunActionAsync(new BackupResults(), inputsources, inputFilter, new { lastRestoreTest = m_lastRestoreTest, changeListProvider = ChangeListProvider, temporarySpaceMessages }, static async config =>
+            return await RunActionAsync(new BackupResults(), inputsources, inputFilter, new { lastRestoreTest = m_lastRestoreTest, changeListProvider = ChangeListProvider, temporarySpaceMessages, sharedUploadThrottle = m_sharedUploadThrottle, sharedDownloadThrottle = m_sharedDownloadThrottle }, static async config =>
             {
                 Operation.Backup.TemporarySpaceLimiter.Log(config.Context.temporarySpaceMessages);
 
@@ -232,7 +242,7 @@ namespace Duplicati.Library.Main
                 // The backup handler has released the database at this point, so the restore test can open it
                 await RunPostBackupRestoreTestAsync(config.Options, config.Result, config.BackendManager, config.LogTarget, config.Context.lastRestoreTest).ConfigureAwait(false);
 
-                using (var h = new Operation.RemoteSynchronizationHandler(config.BackendUrl, config.Options, config.Result))
+                using (var h = new Operation.RemoteSynchronizationHandler(config.BackendUrl, config.Options, config.Result, config.Context.sharedUploadThrottle, config.Context.sharedDownloadThrottle))
                     await h.RunAsync()
                         .ConfigureAwait(false);
             }).ConfigureAwait(false);
@@ -736,7 +746,7 @@ namespace Duplicati.Library.Main
             SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(sourcePaths, m_options.RawOptions, true);
             SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(sourcePaths, m_options.RawOptions, true);
 
-            return await RunActionAsync(new SyncResults(), sourcePaths, filter, false, static async config =>
+            return await RunActionAsync(new SyncResults(), sourcePaths, filter, new { sharedUploadThrottle = m_sharedUploadThrottle, sharedDownloadThrottle = m_sharedDownloadThrottle }, static async config =>
             {
                 var options = config.Options;
                 var result = config.Result;
@@ -765,8 +775,8 @@ namespace Duplicati.Library.Main
                         Backend.BackendManager manager = null;
                         try
                         {
-                            var targetOptions = options.WithSharedThrottle(new Options(Operation.RemoteSyncConfig.BuildTargetOptions(options.RawOptions, dest.Target)));
-                            manager = new Backend.BackendManager(dest.Target.Url, targetOptions, result.BackendWriter, result.TaskControl, collectDatabaseMessages: false);
+                            var targetOptions = new Options(Operation.RemoteSyncConfig.BuildTargetOptions(options.RawOptions, dest.Target));
+                            manager = new Backend.BackendManager(dest.Target.Url, targetOptions, result.BackendWriter, result.TaskControl, collectDatabaseMessages: false, config.Context.sharedUploadThrottle, config.Context.sharedDownloadThrottle);
                             targets.Add(new Operation.Sync.SyncTarget(
                                 manager,
                                 new Database.Sync.LocalSyncDatabase(Operation.RemoteSyncConfig.LocateSyncDatabase(dest.Target, targetOptions, primaryDbPath)),
@@ -944,7 +954,7 @@ namespace Duplicati.Library.Main
                     using (m_options.ConcurrencyMaxThreads <= 0 ? null : new CoCoL.CappedThreadedThreadPool(m_options.ConcurrencyMaxThreads))
                     // Sync keeps its own intent journal and does not record a remote operation log,
                     // so the messages are never flushed and must not be collected in memory
-                    using (var backend = new Backend.BackendManager(m_backendUrl, m_options, result.BackendWriter, result.TaskControl, collectDatabaseMessages: !UsesSyncDatabase))
+                    using (var backend = new Backend.BackendManager(m_backendUrl, m_options, result.BackendWriter, result.TaskControl, collectDatabaseMessages: !UsesSyncDatabase, m_sharedUploadThrottle, m_sharedDownloadThrottle))
                     {
                         try
                         {
@@ -2448,8 +2458,8 @@ namespace Duplicati.Library.Main
         /// <inheritdoc />
         public bool ShareThrottle(StreamUtil.ThrottleManager upload, StreamUtil.ThrottleManager download)
         {
-            m_options.SharedUploadThrottle = upload;
-            m_options.SharedDownloadThrottle = download;
+            m_sharedUploadThrottle = upload;
+            m_sharedDownloadThrottle = download;
             return true;
         }
 

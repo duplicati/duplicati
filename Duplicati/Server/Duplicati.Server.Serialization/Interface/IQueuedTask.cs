@@ -65,7 +65,7 @@ public interface IQueuedTask
     /// Only a task whose controller runs in another process uses it; the others take their transfers
     /// from the same limits. A task that does not use the limits ignores it.
     /// </summary>
-    int ThrottleShares { get => 1; set { } }
+    int ThrottleShares { get; set; }
     /// <summary>
     /// The time when the task was starting to execute.
     /// </summary>

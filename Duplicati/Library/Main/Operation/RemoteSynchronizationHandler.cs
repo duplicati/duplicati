@@ -29,6 +29,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Database;
 using Duplicati.Library.Main.Operation.RemoteSynchronization;
 using Duplicati.Library.SQLiteHelper;
+using Duplicati.StreamUtil;
 
 #nullable enable
 
@@ -58,13 +59,27 @@ internal class RemoteSynchronizationHandler : IDisposable
     private readonly Options m_options;
 
     /// <summary>
+    /// The upload limit shared with other operations, or null
+    /// </summary>
+    private readonly ThrottleManager? m_sharedUploadThrottle;
+
+    /// <summary>
+    /// The download limit shared with other operations, or null
+    /// </summary>
+    private readonly ThrottleManager? m_sharedDownloadThrottle;
+
+    /// <summary>
     /// Configures the module with the provided command line options.
     /// </summary>
     /// <param name="backendUrl">The URL of the source backend.</param>
     /// <param name="options">The command line options dictionary.</param>
     /// <param name="results">The backup results object, used to determine whether to run the synchronization and to report results.</param>
-    public RemoteSynchronizationHandler(string backendUrl, Options options, BackupResults results)
+    /// <param name="sharedUploadThrottle">An upload limit shared with other operations, or null.</param>
+    /// <param name="sharedDownloadThrottle">A download limit shared with other operations, or null.</param>
+    public RemoteSynchronizationHandler(string backendUrl, Options options, BackupResults results, ThrottleManager? sharedUploadThrottle, ThrottleManager? sharedDownloadThrottle)
     {
+        m_sharedUploadThrottle = sharedUploadThrottle;
+        m_sharedDownloadThrottle = sharedDownloadThrottle;
         m_results = results;
         m_source = backendUrl;
         m_options = options;
@@ -201,8 +216,8 @@ internal class RemoteSynchronizationHandler : IDisposable
                 OnTargetStarted,
                 anyPrefix: false,
                 cts.Token,
-                m_options.SharedUploadThrottle,
-                m_options.SharedDownloadThrottle).ConfigureAwait(false);
+                m_sharedUploadThrottle,
+                m_sharedDownloadThrottle).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {

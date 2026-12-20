@@ -77,7 +77,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             Assert.AreEqual(1, destinations.Count);
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             Assert.AreEqual(1, destinations.Count);
@@ -130,7 +130,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -152,7 +152,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -173,7 +173,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -194,7 +194,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -215,7 +215,7 @@ namespace Duplicati.UnitTest
             };
 
             var remoteurl = $"file://{source}";
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), new BackupResults(), null, null);
 
             var stored_source = handler.GetType().GetField("m_source", BINDING_FLAGS).GetValue(handler) as string;
 
@@ -234,7 +234,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
@@ -254,7 +254,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table as we're now calling outside of the Controller
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -279,7 +279,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and simulate 2 backups
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -339,7 +339,7 @@ namespace Duplicati.UnitTest
             var sink = new LogSink();
             RemoteSynchronizationHandler handler;
             using (Duplicati.Library.Logging.Log.StartScope(sink, Duplicati.Library.Logging.LogMessageType.Warning))
-                handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+                handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             Assert.AreEqual(1, destinations.Count);
@@ -365,7 +365,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table as we're now calling outside of the Controller, and record one sync
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -391,7 +391,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -501,7 +501,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Error);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             // Create Operation table
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -533,7 +533,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -554,7 +554,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -575,7 +575,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -594,7 +594,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var syncOnWarnings = handler.GetType().GetField("m_syncOnWarnings", BINDING_FLAGS).GetValue(handler);
             Assert.IsFalse((bool)syncOnWarnings);
@@ -612,7 +612,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table with no prior syncs
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -637,7 +637,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and insert recent sync
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -672,7 +672,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and insert recent sync
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -707,7 +707,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and simulate 0 backups, which should trigger sync
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -732,7 +732,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and simulate 2 backups (less than 5)
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -788,7 +788,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table and simulate 2 backups (less than 5)
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -847,7 +847,7 @@ namespace Duplicati.UnitTest
                 ]}}"
                 // No dbpath
             };
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
@@ -870,7 +870,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             await handler.RunAsync();
 
@@ -901,7 +901,7 @@ namespace Duplicati.UnitTest
             };
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Fatal);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             await handler.RunAsync();
 
@@ -932,7 +932,7 @@ namespace Duplicati.UnitTest
                 // No dbpath
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Should not throw exception
             Assert.DoesNotThrow(() => handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]));
@@ -956,7 +956,7 @@ namespace Duplicati.UnitTest
                 // No dbpath
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
@@ -976,7 +976,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -1001,7 +1001,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}/";
             var results = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             // Create Operation table
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -1038,7 +1038,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -1065,7 +1065,7 @@ namespace Duplicati.UnitTest
             };
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             // Create Operation table and insert recent sync for dest2
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -1113,7 +1113,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}";
             var result = new BasicBackupResults(ParsedResultType.Warning);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result, null, null);
 
             // Create Operation table
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -1150,7 +1150,7 @@ namespace Duplicati.UnitTest
             };
             var remoteurl = $"file://{source}";
             var result = new BasicBackupResults(ParsedResultType.Warning);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result, null, null);
 
             // Create Operation table
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -1184,7 +1184,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -1207,7 +1207,7 @@ namespace Duplicati.UnitTest
                 ]}}"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
 
@@ -1231,7 +1231,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Create Operation table
             using var db = SQLiteLoader.LoadConnection(DBFILE);
@@ -1259,7 +1259,7 @@ namespace Duplicati.UnitTest
                 ["dbpath"] = DBFILE
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Do not create Operation table
 
@@ -1276,7 +1276,7 @@ namespace Duplicati.UnitTest
                 ["remote-sync-json-config"] = @"invalid json"
             };
 
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS).GetValue(handler);
             Assert.IsFalse((bool)enabled);
@@ -1294,7 +1294,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS).GetValue(handler);
             Assert.IsFalse((bool)enabled);
@@ -1334,7 +1334,7 @@ namespace Duplicati.UnitTest
 
             var remoteurl = $"file://{source}";
             var results = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results);
+            var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
             await handler.RunAsync();
 
@@ -1570,7 +1570,7 @@ namespace Duplicati.UnitTest
 
                 var remoteurl = $"file://{source}";
                 var result = new BasicBackupResults(ParsedResultType.Success);
-                var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result);
+                var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), result, null, null);
 
                 using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
                 using var cmd = db.CreateCommand();
@@ -1618,7 +1618,7 @@ namespace Duplicati.UnitTest
             };
 
             var parsed = new Options(options);
-            var handler = new RemoteSynchronizationHandler($"file://{source}", parsed, new BackupResults());
+            var handler = new RemoteSynchronizationHandler($"file://{source}", parsed, new BackupResults(), null, null);
             var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
             Assert.AreEqual(1, destinations.Count);
 
@@ -1885,7 +1885,7 @@ namespace Duplicati.UnitTest
             };
 
             var result = new BasicBackupResults(ParsedResultType.Success);
-            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), result);
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), result, null, null);
 
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
             using var cmd = db.CreateCommand();

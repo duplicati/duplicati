@@ -118,6 +118,7 @@ public class SchedulerMeteredConnectionTests
         public Func<Exception?, Task>? OnFinished { get; set; }
         public DateTime? TaskStarted { get; set; }
         public DateTime? TaskFinished { get; set; }
+        public int ThrottleShares { get; set; } = 1;
         public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed) => Task.CompletedTask;
         public Task StopAsync() => Task.CompletedTask;
         public Task AbortAsync() => Task.CompletedTask;

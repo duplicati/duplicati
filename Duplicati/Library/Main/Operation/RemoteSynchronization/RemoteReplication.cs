@@ -136,8 +136,8 @@ internal static class RemoteReplication
         IOperationProgressUpdater progress, Action<int, int>? onTargetStarted,
         bool anyPrefix,
         CancellationToken token,
-        ThrottleManager? sharedUploadThrottle = null,
-        ThrottleManager? sharedDownloadThrottle = null)
+        ThrottleManager? sharedUploadThrottle,
+        ThrottleManager? sharedDownloadThrottle)
     {
         if (targetWriters != null && targetWriters.Count != targets.Count)
             throw new ArgumentException("There must be one writer for each target", nameof(targetWriters));
@@ -157,7 +157,7 @@ internal static class RemoteReplication
 
         // A dedicated manager, not the one of the operation this may be a step of:
         // its lifetime is this run.
-        using var sourceManager = new BackendManager(sourceUrl, new Options(sourceManagerOptions) { SharedUploadThrottle = sharedUploadThrottle, SharedDownloadThrottle = sharedDownloadThrottle }, backendWriter, taskReader, collectDatabaseMessages: false);
+        using var sourceManager = new BackendManager(sourceUrl, new Options(sourceManagerOptions), backendWriter, taskReader, collectDatabaseMessages: false, sharedUploadThrottle, sharedDownloadThrottle);
         try
         {
             for (var i = 0; i < targets.Count; i++)
@@ -172,10 +172,10 @@ internal static class RemoteReplication
                     foreach (var (key, value) in target.Options)
                         rawOptions[key] = value;
 
-                    var targetOptions = new Options(rawOptions) { SharedUploadThrottle = sharedUploadThrottle, SharedDownloadThrottle = sharedDownloadThrottle };
+                    var targetOptions = new Options(rawOptions);
                     caseInsensitive |= targetOptions.CaseInsensitiveRemote;
 
-                    manager = new BackendManager(target.Url, targetOptions, targetWriters?[i] ?? backendWriter, taskReader, collectDatabaseMessages: false);
+                    manager = new BackendManager(target.Url, targetOptions, targetWriters?[i] ?? backendWriter, taskReader, collectDatabaseMessages: false, sharedUploadThrottle, sharedDownloadThrottle);
                     var database = new LocalSyncDatabase(RemoteSyncConfig.LocateSyncDatabase(target, targetOptions, sourceOptions.GetValueOrDefault("dbpath")));
                     syncTargets.Add(new SyncTarget(
                         manager,

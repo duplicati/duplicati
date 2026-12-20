@@ -311,7 +311,7 @@ public interface IController : IDisposable
     /// <param name="upload">The shared upload limit</param>
     /// <param name="download">The shared download limit</param>
     /// <returns>False if the controller cannot share them, as a controller in another process</returns>
-    bool ShareThrottle(ThrottleManager upload, ThrottleManager download) => false;
+    bool ShareThrottle(ThrottleManager upload, ThrottleManager download);
 
     /// <summary>
     /// Stops the current operation
