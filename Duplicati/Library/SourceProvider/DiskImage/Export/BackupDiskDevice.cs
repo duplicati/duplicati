@@ -371,48 +371,90 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     /// <summary>
     /// Restores all blocks that are not restored yet, in the order they are on
     /// the disk, while the disk is in use.
+    /// A batch that fails to restore is skipped, so one bad block does not stop
+    /// the rest; the skipped blocks are tried again after a pass over the disk,
+    /// up to <paramref name="attempts"/> passes. Blocks that still fail can be
+    /// requested again by a client, which gets a read error for them until then.
     /// </summary>
     /// <param name="batchSize">The number of blocks restored at a time.</param>
     /// <param name="progress">Receives the number of restored blocks after each batch.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
-    public async Task RestoreRemainingAsync(int batchSize, IProgress<long>? progress, CancellationToken cancellationToken)
+    /// <param name="attempts">The number of passes over the blocks that fail to restore.</param>
+    /// <param name="retryDelay">The time to wait before another pass; the default is 10 seconds.</param>
+    /// <returns>The number of blocks that could not be restored; 0 when the disk is complete.</returns>
+    public async Task<long> RestoreRemainingAsync(int batchSize, IProgress<long>? progress, CancellationToken cancellationToken, int attempts = 3, TimeSpan? retryDelay = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);
 
-        var next = 0;
-        while (true)
+        for (var attempt = 1; ; attempt++)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            List<Task> pending = [];
-            lock (m_lock)
+            var failed = new HashSet<int>();
+            var next = 0;
+            while (true)
             {
-                while (next < m_chunks.Length && m_done[next])
-                    next++;
-                if (next >= m_chunks.Length)
-                    break;
+                cancellationToken.ThrowIfCancellationRequested();
 
-                // The next blocks of the same folder that are not restored yet
-                List<int> batch = [];
-                var group = m_chunks[next].Group;
-                for (var i = next; i < m_chunks.Length && batch.Count < batchSize && m_chunks[i].Group == group; i++)
+                List<Task> pending = [];
+                List<int> considered = [];
+                lock (m_lock)
                 {
-                    if (m_done[i])
-                        continue;
-                    if (m_fetches[i] is { } running)
-                        pending.Add(running);
-                    else
-                        batch.Add(i);
+                    while (next < m_chunks.Length && (m_done[next] || failed.Contains(next)))
+                        next++;
+                    if (next >= m_chunks.Length)
+                        break;
+
+                    // The next blocks of the same folder that are not restored yet
+                    List<int> batch = [];
+                    var group = m_chunks[next].Group;
+                    for (var i = next; i < m_chunks.Length && batch.Count < batchSize && m_chunks[i].Group == group; i++)
+                    {
+                        if (m_done[i] || failed.Contains(i))
+                            continue;
+                        considered.Add(i);
+                        if (m_fetches[i] is { } running)
+                            pending.Add(running);
+                        else
+                            batch.Add(i);
+                    }
+
+                    pending.AddRange(StartFetches(batch));
                 }
 
-                pending.AddRange(StartFetches(batch));
+                try
+                {
+                    await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    // Logged by the restore that failed; go on with the next blocks
+                    lock (m_lock)
+                        foreach (var i in considered)
+                            if (!m_done[i])
+                                failed.Add(i);
+                }
+
+                progress?.Report(RestoredChunks);
             }
 
-            await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
-            progress?.Report(RestoredChunks);
-        }
+            await FlushAsync(cancellationToken).ConfigureAwait(false);
 
-        await FlushAsync(cancellationToken).ConfigureAwait(false);
+            if (failed.Count == 0)
+                return 0;
+
+            lock (m_lock)
+                failed.RemoveWhere(i => m_done[i]);
+            if (failed.Count == 0)
+                return 0;
+            if (attempt >= attempts)
+            {
+                Log.WriteErrorMessage(LOGTAG, "ExportRestoreIncomplete", null, "{0} blocks could not be restored after {1} attempts; they are restored when a client requests them", failed.Count, attempts);
+                return failed.Count;
+            }
+
+            Log.WriteWarningMessage(LOGTAG, "ExportRestoreRetry", null, "{0} blocks could not be restored; trying again", failed.Count);
+            await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>

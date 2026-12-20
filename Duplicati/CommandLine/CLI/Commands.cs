@@ -1233,7 +1233,7 @@ namespace Duplicati.CommandLine
 
             var listen = TakeOption("nbd-listen", "127.0.0.1:10809");
             var imagePath = TakeOption("nbd-image", "");
-            var readOnly = Library.Utility.Utility.ParseBool(TakeOption("nbd-read-only", "false"), true);
+            var readOnly = Library.Utility.Utility.ParseBool(TakeOption("nbd-read-only", "true"), true);
             var background = Library.Utility.Utility.ParseBool(TakeOption("nbd-restore-in-background", "true"), true);
             var exitWhenRestored = Library.Utility.Utility.ParseBool(TakeOption("nbd-exit-when-restored", "false"), true);
 
@@ -1359,7 +1359,7 @@ namespace Duplicati.CommandLine
                 output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : "")}) at nbd://{server.LocalEndpoint}/disk");
                 output.MessageEvent($"The disk is restored into {imagePath}. Press Ctrl+C or send SIGTERM to stop.");
 
-                var restored = Task.CompletedTask;
+                var restored = Task.FromResult(0L);
                 if (background)
                 {
                     var lastReport = DateTime.MinValue;
@@ -1375,12 +1375,17 @@ namespace Duplicati.CommandLine
 
                 try
                 {
-                    await restored.ConfigureAwait(false);
-                    if (background)
+                    var missing = await restored.ConfigureAwait(false);
+                    if (background && missing == 0)
                     {
                         output.MessageEvent($"The disk is fully restored into {imagePath}, including the changes made through NBD.");
                         if (exitWhenRestored)
                             return 0;
+                    }
+                    else if (background)
+                    {
+                        // The export goes on: a client that reads these blocks requests them again
+                        output.MessageEvent($"{missing} of {chunks.Count} blocks could not be restored from the backup; see the log. The disk is still served, and a block is tried again when it is read.");
                     }
 
                     await Task.Delay(Timeout.Infinite, stop.Token).ConfigureAwait(false);

@@ -334,6 +334,10 @@ public class NbdExportTests
         public readonly ConcurrentQueue<string[]> Calls = new();
         public int FailNext;
         public int DelayMs;
+        /// <summary>
+        /// Items whose restore fails the given number of times, like a damaged volume.
+        /// </summary>
+        public readonly ConcurrentDictionary<string, int> FailingItems = new(StringComparer.Ordinal);
 
         public FakeBackup()
         {
@@ -384,6 +388,9 @@ public class NbdExportTests
                 await Task.Delay(DelayMs, cancellationToken);
             if (Interlocked.Exchange(ref FailNext, 0) == 1)
                 throw new IOException("The remote volume could not be downloaded.");
+            foreach (var path in paths)
+                if (FailingItems.TryGetValue(path, out var left) && left > 0 && FailingItems.TryUpdate(path, left - 1, left))
+                    throw new IOException($"The volume with {path} is damaged.");
 
             foreach (var path in paths)
             {
@@ -518,6 +525,45 @@ public class NbdExportTests
             Assert.ThrowsAsync<IOException>(() => ReadAsync(device, 2 * MiB, 512));
             CollectionAssert.AreEqual(backup.Expected.AsSpan((int)(2 * MiB), 512).ToArray(), await ReadAsync(device, 2 * MiB, 512));
             Assert.AreEqual(2, backup.Calls.Count);
+        }
+    }
+
+    [Test]
+    public async Task Test_Device_BackgroundRestore_RetriesAFailedBatch()
+    {
+        var (backup, device) = await CreateDeviceAsync();
+        await using (device)
+        {
+            backup.FailingItems[DiskRoot + "part_GPT_1/fs_Unknown/0000000000200000"] = 1;
+            var missing = await device.RestoreRemainingAsync(4, null, CancellationToken.None, attempts: 3, retryDelay: TimeSpan.Zero);
+
+            Assert.AreEqual(0, missing);
+            Assert.AreEqual(device.ChunkCount, device.RestoredChunks);
+            AssertDiskEquals(backup.Expected, await ReadAsync(device, 0, (int)device.Size));
+        }
+    }
+
+    [Test]
+    public async Task Test_Device_BackgroundRestore_SkipsABlockThatKeepsFailing()
+    {
+        var (backup, device) = await CreateDeviceAsync();
+        await using (device)
+        {
+            var bad = DiskRoot + "part_GPT_2/fs_NTFS/0000000000500000";
+            backup.FailingItems[bad] = int.MaxValue;
+
+            // The export goes on: the restore does not throw, and restores everything else
+            var missing = await device.RestoreRemainingAsync(1, null, CancellationToken.None, attempts: 2, retryDelay: TimeSpan.Zero);
+            Assert.AreEqual(1, missing);
+            Assert.AreEqual(device.ChunkCount - 1, device.RestoredChunks);
+            Assert.AreEqual(2, backup.Calls.Count(c => c.Contains(bad)), "One try per pass.");
+
+            // Other blocks can still be read; the bad one gives a read error, and can be read once the volume is back
+            CollectionAssert.AreEqual(backup.Expected.AsSpan((int)(9 * MiB + 6 * MiB), 512).ToArray(), await ReadAsync(device, 9 * MiB + 6 * MiB, 512));
+            Assert.ThrowsAsync<IOException>(() => ReadAsync(device, 9 * MiB + 5 * MiB, 512));
+            backup.FailingItems[bad] = 0;
+            CollectionAssert.AreEqual(backup.Expected.AsSpan((int)(9 * MiB + 5 * MiB), 512).ToArray(), await ReadAsync(device, 9 * MiB + 5 * MiB, 512));
+            Assert.AreEqual(device.ChunkCount, device.RestoredChunks);
         }
     }
 

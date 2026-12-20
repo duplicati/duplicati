@@ -425,15 +425,15 @@ Usage: %CLI_EXE% serve-disk-image <storage-URL> <disk-path> [<options>]
   NBD has no authentication or encryption here: listen only on an address that untrusted hosts cannot reach.
 
   --nbd-image=<path>
-    The image file the disk is restored into. It must not exist. The format is chosen by the extension, as for an image file restore: .vhd, .vhdx, .vmdk, or a raw image otherwise.
+    The image file the disk is restored into. It must not exist. The format is chosen by the extension, as for an image file restore: .vhd, .vhdx, or a raw image otherwise.
   --nbd-listen=<address:port>
     The address and port to listen on. The default is 127.0.0.1:10809.
   --nbd-read-only=<boolean>
-    Only allow reading the disk. The default is false.
+    Only allow reading the disk. The default is true, because the export has no authentication. To boot a virtual machine from a read-only export, let the hypervisor keep the writes in an overlay (for example qemu with snapshot=on), or set --nbd-read-only=false to write them to the image file.
   --nbd-restore-in-background=<boolean>
     Restore the blocks that are not requested in the background. If false, only the requested blocks are restored. The default is true.
   --nbd-exit-when-restored=<boolean>
-    Stop serving once all blocks are restored. The default is false.
+    Stop serving once all blocks are restored. The default is false. When some blocks cannot be restored, the disk is still served.
 
   The return code is 0 when the disk was fully restored, 2 when the command was stopped before that, and 100 when the disk could not be served.
 
