@@ -1336,6 +1336,8 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
             list.EnsureSuccessStatusCode();
             var item = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+            // Plain folders carry no partition name, so the label falls back to the table type, number and disk folder
+            Assert.That(item.Label, Does.StartWith("GPT partition 1 (").And.EndWith("/disk)"));
 
             using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, PageSize: 1), JsonOptions).ConfigureAwait(false);
             root.EnsureSuccessStatusCode();

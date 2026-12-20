@@ -42,6 +42,8 @@ namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 public sealed class DiskImageBrowse : IEndpointV2
 {
     private const string NtfsDirectory = "/fs_NTFS/";
+    private const string PartitionNameMetadata = "diskimage:Name";
+    private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType<DiskImageBrowse>();
     private const int MaxPageSize = 500;
     private const int MaxPartitionMetadataSize = 64 * 1024;
     private const long MaxDownloadSize = 1024L * 1024 * 1024;
@@ -239,16 +241,67 @@ public sealed class DiskImageBrowse : IEndpointV2
     private static string NormalizePath(string path) => path.Replace('\\', '/');
 
     /// <summary>
-    /// Turns ".../disk/part_GPT_1/" into "GPT partition 1 (.../disk)".
+    /// Returns the folder above a folder path, in the path's own form, keeping the trailing separator.
     /// </summary>
-    private static string PartitionLabel(string folder)
+    private static string ParentFolder(string folder)
+    {
+        var trimmed = folder.TrimEnd('/', '\\');
+        var separator = trimmed.LastIndexOfAny(['/', '\\']);
+        return separator >= 0 ? trimmed[..(separator + 1)] : folder;
+    }
+
+    /// <summary>
+    /// Splits ".../disk/part_GPT_1/" into the disk folder ".../disk", the table type "GPT" and the number 1.
+    /// </summary>
+    private static (string Disk, string? Table, int Number) ParsePartitionFolder(string folder)
     {
         var path = folder.TrimEnd('/');
         var slash = path.LastIndexOf('/');
+        var disk = slash > 0 ? path[..slash] : "/";
         var parts = path[(slash + 1)..].Split('_');
-        return parts.Length == 3 && parts[0] == "part"
-            ? $"{parts[1]} partition {parts[2]} ({(slash > 0 ? path[..slash] : "/")})"
-            : path;
+        return parts.Length == 3 && parts[0] == "part" && int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out var number)
+            ? (disk, parts[1], number)
+            : (disk, null, int.MaxValue);
+    }
+
+    /// <summary>
+    /// Names a partition the way the restore tree does ("Windows (Primary, 300 MiB)"), from the metadata the backup stored
+    /// for the partition folder. Without that name it falls back to "GPT partition 1". The disk is added when the version
+    /// holds more than one disk, so the partitions can be told apart.
+    /// </summary>
+    private static string PartitionLabel(string folder, string? storedName, bool includeDisk)
+    {
+        var (disk, table, number) = ParsePartitionFolder(folder);
+        var name = !string.IsNullOrWhiteSpace(storedName) ? storedName.Trim()
+            : table != null ? $"{table} partition {number}"
+            : folder.TrimEnd('/');
+        return includeDisk || (string.IsNullOrWhiteSpace(storedName) && table != null) ? $"{name} ({disk})" : name;
+    }
+
+    /// <summary>
+    /// Reads the display names ("diskimage:Name") the disk image source stored as metadata of the partition folders.
+    /// The names are only cosmetic, so a failure leaves them out instead of failing the request.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<string, string>> LoadPartitionNamesAsync(IQueueRunnerService queue, IBackup backup, DateTime time, IEnumerable<string> diskFolders, CancellationToken ct)
+    {
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var disk in diskFolders)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
+            {
+                if (await queue.RunImmediatelyAsync(Runner.CreateListFolderContents(backup, [disk], time, 1000, 0, true)).ConfigureAwait(false) is not IListFolderResults result)
+                    continue;
+                foreach (var entry in result.Entries.Items)
+                    if (entry.IsDirectory && entry.Metadata != null && entry.Metadata.TryGetValue(PartitionNameMetadata, out var name) && !string.IsNullOrWhiteSpace(name))
+                        names[NormalizePath(entry.Path).TrimEnd('/') + "/"] = name;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "DiskImagePartitionNames", ex, "The partition names of {0} could not be read", disk);
+            }
+        }
+        return names;
     }
 
     private static async Task<Catalog> LoadCatalogAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, CancellationToken ct)
@@ -286,13 +339,24 @@ public sealed class DiskImageBrowse : IEndpointV2
             .ToArray();
         var metadata = files.Where(f => f.Normalized.EndsWith("/" + PartitionInfoMetadata.FileName, StringComparison.Ordinal))
             .ToDictionary(f => f.Normalized[..^PartitionInfoMetadata.FileName.Length], f => f.Path, StringComparer.Ordinal);
-        var partitions = files.Where(f => f.Normalized.Length >= NtfsDirectory.Length + 16 && f.Normalized[..^16].EndsWith(NtfsDirectory, StringComparison.Ordinal))
+        var found = files.Where(f => f.Normalized.Length >= NtfsDirectory.Length + 16 && f.Normalized[..^16].EndsWith(NtfsDirectory, StringComparison.Ordinal))
             .GroupBy(f => f.Normalized[..^(NtfsDirectory.Length + 15)], StringComparer.Ordinal)
             .Where(g => metadata.ContainsKey(g.Key))
-            .Select(g => new Partition(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(g.Key))), PartitionLabel(g.Key), metadata[g.Key],
-                g.ToDictionary(f => long.Parse(f.Normalized.AsSpan(f.Normalized.Length - 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture), f => f.Path)))
+            .Select(g => (Folder: g.Key, Blocks: g.ToDictionary(f => long.Parse(f.Normalized.AsSpan(f.Normalized.Length - 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture), f => f.Path)))
             .Where(p => p.Blocks.ContainsKey(0))
-            .OrderBy(p => p.Label, StringComparer.Ordinal)
+            .ToArray();
+
+        // The list operation takes the paths as stored, so the disk folders are taken from the stored partitioninfo.json paths
+        var diskFolders = found.Select(p => ParentFolder(metadata[p.Folder][..^PartitionInfoMetadata.FileName.Length])).Distinct(StringComparer.Ordinal).ToArray();
+        var names = found.Length == 0 ? new Dictionary<string, string>() : await LoadPartitionNamesAsync(queue, backup, time, diskFolders, ct).ConfigureAwait(false);
+        var severalDisks = found.Select(p => ParsePartitionFolder(p.Folder).Disk).Distinct(StringComparer.Ordinal).Count() > 1;
+
+        var partitions = found
+            .OrderBy(p => ParsePartitionFolder(p.Folder).Disk, StringComparer.Ordinal)
+            .ThenBy(p => ParsePartitionFolder(p.Folder).Number)
+            .ThenBy(p => p.Folder, StringComparer.Ordinal)
+            .Select(p => new Partition(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Folder))),
+                PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), metadata[p.Folder], p.Blocks))
             .ToArray();
         return new Catalog(backup, time, partitions);
     }
