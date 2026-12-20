@@ -2501,12 +2501,37 @@ namespace Duplicati.Library.Main
         private string m_networkUpload, m_networkDownload;
 
         /// <summary>
+        /// Guards the limits that are given to the backend and logged, as they are applied from the timer and from the user
+        /// </summary>
+        private readonly object m_throttleLock = new();
+
+        /// <summary>
+        /// The number of the last check of the network that was started, and of the last one whose network was used
+        /// </summary>
+        private long m_networkCheckStarted, m_networkCheckUsed;
+
+        /// <summary>
         /// Finds the network the computer is connected to, if there are limits for networks, and applies the limits
         /// </summary>
         private void UpdateNetworkAndApplyThrottle()
         {
             if (m_uploadNetworks != null || m_downloadNetworks != null)
-                m_networkGateways = ReadNetworkGateways();
+            {
+                // The checks run on a timer, so a slow check can end after the next one. The network it read is
+                // then older than the one in use, and is dropped, so the limit does not go back to it for a while.
+                var check = Interlocked.Increment(ref m_networkCheckStarted);
+                var gateways = ReadNetworkGateways();
+                lock (m_throttleLock)
+                {
+                    if (check < m_networkCheckUsed)
+                        return;
+                    m_networkCheckUsed = check;
+                    m_networkGateways = gateways;
+                    ApplyThrottle();
+                }
+                return;
+            }
+
             ApplyThrottle();
         }
 
@@ -2515,6 +2540,15 @@ namespace Duplicati.Library.Main
         /// and by the limits for the network the computer is connected to
         /// </summary>
         private void ApplyThrottle()
+        {
+            lock (m_throttleLock)
+                ApplyThrottleLocked();
+        }
+
+        /// <summary>
+        /// Gives the backend the limits, see <see cref="ApplyThrottle"/>; the caller holds <see cref="m_throttleLock"/>
+        /// </summary>
+        private void ApplyThrottleLocked()
         {
             var backend = m_currentBackendManager;
             if (backend == null)
