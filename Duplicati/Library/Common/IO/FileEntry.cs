@@ -32,7 +32,7 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// Gets or sets the file or folder name
         /// </summary>
-        public string Name { get; set; } = null;
+        public string Name { get; set; } = null!; // Set by the constructor, or by the caller of the parameterless one
 
         /// <summary>
         /// Gets or sets the time the file or folder was last accessed
@@ -78,9 +78,10 @@ namespace Duplicati.Library.Common.IO
         /// <param name="lastModified">The time the file or folder was last modified</param>
         /// <param name="isFolder">A value indicating if the entry is a folder</param>
         /// <param name="isArchived">A value indicating if the entry is archived</param>
-        public FileEntry(string filename, long size = -1, DateTime lastAccess = default, DateTime lastModified = default, bool isFolder = false, bool isArchived = false)
+        public FileEntry(string? filename, long size = -1, DateTime lastAccess = default, DateTime lastModified = default, bool isFolder = false, bool isArchived = false)
         {
-            Name = filename;
+            // A listing can lack a name, which is kept as before
+            Name = filename!;
             Size = size;
             LastAccess = lastAccess;
             LastModification = lastModified;

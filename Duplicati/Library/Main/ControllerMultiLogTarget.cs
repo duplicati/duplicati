@@ -181,7 +181,7 @@ namespace Duplicati.Library.Main
         /// <returns>The entry to write</returns>
         private LogEntry ApplyWarningSuppression(LogEntry entry)
         {
-            if (m_supressWarningFilter != null && entry.Level == LogMessageType.Warning && m_supressWarningFilter.Contains(entry.Id))
+            if (m_supressWarningFilter != null && entry.Level == LogMessageType.Warning && entry.Id != null && m_supressWarningFilter.Contains(entry.Id))
                 return new LogEntry(entry.Message, entry.Arguments, LogMessageType.Information, entry.Tag, entry.Id, entry.Exception);
 
             return entry;

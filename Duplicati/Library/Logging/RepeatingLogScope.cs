@@ -52,7 +52,7 @@ namespace Duplicati.Library.Logging
         /// <summary>
         /// The last log entry seen
         /// </summary>
-        private LogEntry m_lastEntry;
+        private LogEntry? m_lastEntry;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="T:Duplicati.Library.Logging.RepeatingLogScope"/> class.

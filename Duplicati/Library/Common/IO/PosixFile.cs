@@ -348,7 +348,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The full path to look up</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
-        public static Dictionary<string, byte[]> GetExtendedAttributes(PathString path, bool isSymlink, bool followSymlink)
+        public static Dictionary<string, byte[]>? GetExtendedAttributes(PathString path, bool isSymlink, bool followSymlink)
         {
             // If we get a symlink that we should not follow, we need llistxattr support
             if (isSymlink && !followSymlink && !SUPPORTS_LLISTXATTR)
@@ -405,8 +405,8 @@ namespace Duplicati.Library.Common.IO
             public readonly long UID;
             public readonly long GID;
             public readonly long Permissions;
-            public readonly string OwnerName;
-            public readonly string GroupName;
+            public readonly string? OwnerName;
+            public readonly string? GroupName;
 
             internal FileInfo(Mono.Unix.UnixFileSystemInfo fse)
             {
@@ -597,7 +597,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         [SupportedOSPlatform("macos")]
-        public static string GetAcl(PathString path, bool isSymlink, bool followSymlink)
+        public static string? GetAcl(PathString path, bool isSymlink, bool followSymlink)
         {
             if (!OperatingSystem.IsMacOS())
                 return null;
