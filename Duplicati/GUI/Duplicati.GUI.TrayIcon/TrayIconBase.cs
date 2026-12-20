@@ -215,6 +215,20 @@ namespace Duplicati.GUI.TrayIcon
 
         public void ShowStatusWindow()
         {
+            // Show the tab that already holds the user interface, if there is one, instead of opening another.
+            // Looking through the tabs of the browsers takes a moment, so it is not done on the UI thread.
+            Task.Run(() => OperatingSystem.IsWindows() && BrowserTabActivator.TryShowTab()).ContinueWith(t =>
+            {
+                if (t.Status != TaskStatus.RanToCompletion || !t.Result)
+                    OpenStatusWindow();
+            });
+        }
+
+        /// <summary>
+        /// Opens the user interface in a new browser tab
+        /// </summary>
+        private void OpenStatusWindow()
+        {
             Program.Connection.GetStatusWindowURLAsync().ContinueWith(t =>
             {
                 if (t.IsFaulted)
