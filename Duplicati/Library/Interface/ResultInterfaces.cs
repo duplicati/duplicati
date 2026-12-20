@@ -171,6 +171,49 @@ namespace Duplicati.Library.Interface
     }
 
     /// <summary>
+    /// A source path the backup of a version failed on
+    /// </summary>
+    public interface IListFailedPathsResultPath
+    {
+        /// <summary>
+        /// The path
+        /// </summary>
+        string Path { get; }
+        /// <summary>
+        /// The id of the warning that tells why the path failed, such as FileLocked
+        /// </summary>
+        string Reason { get; }
+        /// <summary>
+        /// True if the path is in the version anyway, such as a file whose metadata could not be read
+        /// </summary>
+        bool InVersion { get; }
+    }
+
+    /// <summary>
+    /// The result of listing the source paths the backup of a version failed on
+    /// </summary>
+    public interface IListFailedPathsResults : IBasicResults
+    {
+        /// <summary>
+        /// The backup version
+        /// </summary>
+        long BackupVersion { get; }
+        /// <summary>
+        /// The timestamp of the version
+        /// </summary>
+        DateTime Time { get; }
+        /// <summary>
+        /// False if the version does not record the paths, as it was made by an older release
+        /// or the backup failed on too many paths to keep them
+        /// </summary>
+        bool Recorded { get; }
+        /// <summary>
+        /// The paths, ordered by path
+        /// </summary>
+        IEnumerable<IListFailedPathsResultPath> Paths { get; }
+    }
+
+    /// <summary>
     /// The result of a set version label operation
     /// </summary>
     public interface ISetVersionLabelResults : IBasicResults

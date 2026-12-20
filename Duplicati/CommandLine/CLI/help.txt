@@ -16,7 +16,7 @@ See %CLI_EXE% help <topic> for more information.
   Searching: list-filesets, list-folder-contents, list-file-versions, search-files
   Repair: repair, affected, list-broken-files, purge-broken-files, list-restore-volumes, unfreeze
   Locking: set-locks, read-lock-info
-  Versions: set-version-label
+  Versions: set-version-label, list-failed-paths
   Debug: debug, logging, create-report, test-filters, system-info, send-mail
   Targets: %BACKENDS%
   Modules: %ENCRYPTIONMODULES%, %COMPRESSIONMODULES%, %GENERICMODULES%
@@ -515,6 +515,23 @@ Usage: %CLI_EXE% set-version-label <storage-URL> <version> <label> [<options>]
 
   The label is stored in the local database and included in the fileset
   of the next backup. Labels could be lost if no new backup is made.
+
+# =============================================================================
+> duplicati.commandline.exe help list-failed-paths
+> duplicati.commandline.exe help listfailedpaths
+
+Usage: %CLI_EXE% list-failed-paths <storage-URL> [<version>] [<options>]
+
+  Lists the source paths the backup of a version failed on, such as a file
+  that was locked. A skipped path is not in the version; restore it from an
+  earlier version. A path marked "in version" is in the version, but the
+  backup had a problem with it, such as metadata it could not read.
+  The newest version is listed if no version is given.
+
+  The version is the number reported by the list-filesets command.
+  This operation requires a local database (set --dbpath if it is not found
+  automatically). Without one, recreate it with the repair command: the
+  paths are stored with each version at the destination.
 
 # =============================================================================
 > duplicati.commandline.exe help read-lock-info

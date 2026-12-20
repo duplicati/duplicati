@@ -219,6 +219,15 @@ public class FilesetPathCountsTests : BasicSetupHelper
         }
     }
 
+    private async Task<(bool Recorded, (string Path, string Reason, bool InVersion)[] Paths)> ListFailedPathsAsync(long version)
+    {
+        var options = new Dictionary<string, string>(Options) { ["version"] = version.ToString() };
+        using var c = new Library.Main.Controller(Target, options, null);
+        var result = await c.ListFailedPathsAsync();
+        Assert.That(result.BackupVersion, Is.EqualTo(version));
+        return (result.Recorded, result.Paths.Select(x => (x.Path, x.Reason, x.InVersion)).ToArray());
+    }
+
     private async Task RecreateDatabaseAsync()
     {
         File.Delete(DBFILE);
@@ -244,6 +253,41 @@ public class FilesetPathCountsTests : BasicSetupHelper
         await RecreateDatabaseAsync();
         Assert.That(await GetCountsAsync(), Is.EqualTo(expected));
         Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), skipped }));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ListFailedPathsNamesTheSkippedFileAsync()
+    {
+        await BackupWithASkippedFileAsync();
+
+        // Read from a recreated database, as after losing the machine
+        await RecreateDatabaseAsync();
+        Assert.That(await ListFailedPathsAsync(0), Is.EqualTo((true, new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) })));
+        Assert.That(await ListFailedPathsAsync(1), Is.EqualTo((true, Array.Empty<(string, string, bool)>())));
+
+        using var c = new Library.Main.Controller(Target, new Dictionary<string, string>(Options) { ["version"] = "2" }, null);
+        Assert.ThrowsAsync<Library.Interface.UserInformationException>(() => c.ListFailedPathsAsync());
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public void ListFailedPathsResultsSurviveTheControllerProcess()
+    {
+        var dto = new Library.Main.IPC.Dto.ListFailedPathsResultsDto
+        {
+            BackupVersion = 3,
+            Time = new DateTime(2026, 12, 20, 1, 2, 3, DateTimeKind.Utc),
+            Recorded = true,
+            Paths = [new() { Path = "/a/b.pst", Reason = "FileLocked", InVersion = false }, new() { Path = "/a/", Reason = "PathProcessingErrorEnumerate", InVersion = true }],
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize<Library.Interface.IListFailedPathsResults>(new Library.Main.IPC.ListFailedPathsResultsWrapper(dto), Library.Main.IPC.RpcJsonOptions.Options);
+        var read = System.Text.Json.JsonSerializer.Deserialize<Library.Interface.IListFailedPathsResults>(json, Library.Main.IPC.RpcJsonOptions.Options)!;
+
+        Assert.That(read.BackupVersion, Is.EqualTo(3));
+        Assert.That(read.Time, Is.EqualTo(dto.Time));
+        Assert.That(read.Recorded, Is.True);
+        Assert.That(read.Paths.Select(x => (x.Path, x.Reason, x.InVersion)), Is.EqualTo(new[] { ("/a/b.pst", "FileLocked", false), ("/a/", "PathProcessingErrorEnumerate", true) }));
     }
 
     [Test]
@@ -322,6 +366,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
 
         await RecreateDatabaseAsync();
         Assert.That(await GetCountsAsync(), Is.EqualTo(new (long, long?, long?)[] { (0, null, null) }));
+        Assert.That(await ListFailedPathsAsync(0), Is.EqualTo((false, Array.Empty<(string, string, bool)>())));
     }
 
     /// <summary>

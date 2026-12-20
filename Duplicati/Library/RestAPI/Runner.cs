@@ -558,6 +558,18 @@ namespace Duplicati.Server
                 dict);
         }
 
+        /// <summary>
+        /// Creates a task that lists the source paths the backup of a version failed on.
+        /// </summary>
+        /// <param name="backup">The backup to list the failed paths for</param>
+        /// <param name="version">The version to list</param>
+        /// <returns>The runner task</returns>
+        public static IRunnerData CreateListFailedPathsTask(IBackup backup, long version)
+            => CreateTask(
+                DuplicatiOperation.ListFailedPaths,
+                backup,
+                new Dictionary<string, string?> { ["version"] = version.ToString(CultureInfo.InvariantCulture) });
+
         public static IRunnerData CreateListFolderContents(IBackup backup, string[]? folders, DateTime time, int pageSize, int pageOffset, bool returnExtended, bool pageRoots = false)
         {
             var dict = new Dictionary<string, string?>();
@@ -1563,6 +1575,8 @@ namespace Duplicati.Server
                                 UpdateMetadataBase(databaseConnection, eventPollNotify, notificationUpdateService, backup, r);
                                 return r;
                             }
+                        case DuplicatiOperation.ListFailedPaths:
+                            return await controller.ListFailedPathsAsync().ConfigureAwait(false);
                         case DuplicatiOperation.ListFolderContents:
                             {
                                 if (backup.OperationType == OperationType.Sync)
