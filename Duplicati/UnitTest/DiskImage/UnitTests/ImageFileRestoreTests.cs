@@ -854,6 +854,27 @@ public class ImageFileRestoreTests
     }
 
     [Test]
+    public async Task Test_Vmdk_DeltaDisk_IsRejected()
+    {
+        // In a snapshot (delta disk) an empty grain reads from the parent disk, so
+        // a restore that skips zero blocks would leave the parent's data there
+        var imagePath = Path.Combine(_folder, "snapshot.vmdk");
+        await RestoreFullDiskAsync(imagePath, Options(overwrite: false), CreateGptGeometry());
+
+        var file = await File.ReadAllBytesAsync(imagePath);
+        var marker = "parentCID=ffffffff"u8.ToArray();
+        var at = file.AsSpan(0, 512 + 20 * 512).IndexOf(marker);
+        Assert.Greater(at, 0, "The descriptor names no parent.");
+        "parentCID=1a2b3c4d"u8.ToArray().CopyTo(file, at);
+        await File.WriteAllBytesAsync(imagePath, file);
+
+        using var disk = new ImageFile(imagePath, imagePath, createNew: false, sparse: true, format: null);
+        var ex = Assert.ThrowsAsync<UserInformationException>(async () => await disk.InitializeAsync(true, CancellationToken.None));
+        Assert.AreEqual("DiskImageFileInvalidVmdk", ex!.HelpID);
+        StringAssert.Contains("delta disk", ex.Message);
+    }
+
+    [Test]
     public async Task Test_Vmdk_UnsupportedFiles_AreRejected()
     {
         // A descriptor file of a flat disk holds no data; writing it as a raw
@@ -885,11 +906,15 @@ public class ImageFileRestoreTests
     {
         // qemu-img creates monolithic sparse files with a redundant grain
         // directory, which must be kept in step with the primary one
-        var path = Path.Combine(_folder, "qemu.vmdk");
-        var create = await RunQemuImgAsync("create", "-f", "vmdk", path, "64M");
+        var created = Path.Combine(_folder, "qemu-created.vmdk");
+        var create = await RunQemuImgAsync("create", "-f", "vmdk", created, "64M");
         if (create == null)
             Assert.Ignore("Neither qemu-img nor Docker is available.");
         Assert.AreEqual(0, create!.Value.ExitCode, create.Value.Output);
+
+        // qemu-img in a container creates the file as root, so it is copied to a file the test can write
+        var path = Path.Combine(_folder, "qemu.vmdk");
+        File.Copy(created, path);
 
         var data = Enumerable.Range(0, (int)MiB).Select(i => (byte)(i % 251 + 1)).ToArray();
         using (var disk = new ImageFile(path, path, createNew: false, sparse: true, format: null))

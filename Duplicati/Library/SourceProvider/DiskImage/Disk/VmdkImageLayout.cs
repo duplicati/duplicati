@@ -533,6 +533,26 @@ internal sealed class VmdkImageLayout : DynamicImageLayout
         if (capacity == 0 || capacity > (ulong)(long.MaxValue / VmdkSectorSize))
             throw Invalid($"the disk size of {capacity} sectors is not valid.");
 
+        // A delta disk (a snapshot) reads an empty grain from its parent, so blocks
+        // that are skipped because they are zero would show the parent's data
+        var descriptorOffset = BinaryPrimitives.ReadUInt64LittleEndian(span[28..]);
+        var descriptorSectors = BinaryPrimitives.ReadUInt64LittleEndian(span[36..]);
+        if (descriptorOffset != 0 && descriptorSectors is > 0 and <= 2048 && (long)(descriptorOffset + descriptorSectors) * VmdkSectorSize <= length)
+        {
+            var descriptor = new byte[(int)descriptorSectors * VmdkSectorSize];
+            ReadExactly(handle, descriptor, (long)descriptorOffset * VmdkSectorSize);
+            var text = System.Text.Encoding.ASCII.GetString(descriptor).TrimEnd('\0');
+            foreach (var line in text.Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (!trimmed.StartsWith("parentCID", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                var value = trimmed[(trimmed.IndexOf('=') + 1)..].Trim().Trim('"');
+                if (trimmed.Contains('=') && !value.Equals("ffffffff", StringComparison.OrdinalIgnoreCase))
+                    throw Invalid("it is a delta disk (a snapshot) of another disk. Restore into the base disk, or into a new .vmdk file.");
+            }
+        }
+
         var grainSize = (long)grainSectors * VmdkSectorSize;
         var coverage = grainSize * entriesPerTable;
         var size = (long)capacity * VmdkSectorSize;
