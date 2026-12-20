@@ -284,6 +284,27 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("RestoreTest")]
+        public async Task RegularFilesNamedLikeADiskImageAreNotCheckedAsDisksAsync()
+        {
+            // Only a folder that holds the disk description next to partition folders is a disk image
+            File.WriteAllText(Path.Combine(DATAFOLDER, "geometry.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "sub"));
+            File.WriteAllText(Path.Combine(DATAFOLDER, "sub", "geometry.json"), "{}");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "sub", "partition"), "not a partition");
+            await RunBackupAsync();
+
+            var options = RestoreTestOptions();
+            options["restore-test-compare-source"] = "true";
+            var results = await RunRestoreTestAsync(options);
+
+            Assert.AreEqual(0, results.DiskImagesTested);
+            Assert.AreEqual(0, results.Warnings.Count(), string.Join(Environment.NewLine, results.Warnings));
+            Assert.AreEqual(ParsedResultType.Success, results.ParsedResult);
+            Assert.AreEqual(3, results.FilesPassed);
+        }
+
+        [Test]
+        [Category("RestoreTest")]
         public async Task AllModesPassOnHealthyBackupAsync([Values("RandomFiles", "RandomSize", "Full", "Rolling")] string mode, [Values(false, true)] bool dontCompressRestorePaths)
         {
             var files = CreateSourceFiles(12);

@@ -76,6 +76,7 @@ namespace Duplicati.CommandLine.Strings
         public static string BackupRestoreTestSummary(long tested, long passed, long failed, long skipped) { return LC.L(@"  Restore test: {0} file(s) tested, {1} passed, {2} failed, {3} skipped", tested, passed, failed, skipped); }
         public static string RestoreTestSummary(string mode, long version, int seed) { return LC.L(@"Restore test completed for version {0} in {1} mode (seed {2})", version, mode, seed); }
         public static string RestoreTestFilesSummary(long tested, long passed, long failed, long skipped) { return LC.L(@"  Files tested: {0}, passed: {1}, failed: {2}, skipped: {3}", tested, passed, failed, skipped); }
+        public static string RestoreTestDiskImagesSummary(long tested, long failed) { return LC.L(@"  Disk images checked: {0}, failed: {1}", tested, failed); }
         public static string RestoreTestDataSummary(string restored, string downloaded, long volumes) { return LC.L(@"  Data verified: {0}, downloaded: {1} in {2} remote volume(s)", restored, downloaded, volumes); }
         public static string RestoreTestDatabaseRecreated { get { return LC.L(@"  Database: recreated from the remote destination"); } }
         public static string RestoreTestDatabaseReused { get { return LC.L(@"  Database: existing local database used"); } }

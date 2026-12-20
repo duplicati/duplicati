@@ -1948,6 +1948,8 @@ namespace Duplicati.Server
             var isWarning = r.ParsedResult == ParsedResultType.Warning;
             var message = r.FilesFailed > 0
                 ? $"{r.FilesFailed} of {r.FilesTested} restored file(s) failed verification."
+                : r.DiskImagesFailed > 0
+                ? $"{r.DiskImagesFailed} of {r.DiskImagesTested} restored disk image(s) are not usable disks."
                 : r.Errors?.FirstOrDefault() ?? r.Warnings?.FirstOrDefault() ?? $"The restore test completed with status {r.ParsedResult}.";
 
             databaseConnection.RegisterNotification(

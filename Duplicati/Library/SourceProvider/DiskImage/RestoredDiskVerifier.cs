@@ -1,0 +1,442 @@
+// Copyright (C) 2026, The Duplicati Team
+// https://duplicati.com, hello@duplicati.com
+//
+// Permission is hereby granted, free of charge, to any person obtaining a
+// copy of this software and associated documentation files (the "Software"),
+// to deal in the Software without restriction, including without limitation
+// the rights to use, copy, modify, merge, publish, distribute, sublicense,
+// and/or sell copies of the Software, and to permit persons to whom the
+// Software is furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in
+// all copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+// OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+// FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+// DEALINGS IN THE SOFTWARE.
+
+
+using System;
+using System.Buffers.Binary;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using Duplicati.Library.Interface;
+using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
+using Duplicati.Library.SourceProvider.DiskImage.General;
+using Duplicati.Library.SourceProvider.DiskImage.Partition;
+
+#nullable enable
+
+namespace Duplicati.Library.SourceProvider.DiskImage;
+
+/// <summary>
+/// Checks that a disk restored from a backup is a usable disk: that the partition table matches the
+/// one recorded in <c>geometry.json</c>, with valid checksums, and that the file systems start where
+/// they should. The checks read the restored disk directly and do not use the code that wrote it, so
+/// a fault in the restore shows up as a problem. Booting the disk is out of reach, as it needs a
+/// hypervisor, but the checks cover what made restored disks fail to boot before, such as a wrong
+/// disk GUID.
+/// </summary>
+internal static class RestoredDiskVerifier
+{
+    /// <summary>The signature of a GPT header</summary>
+    private static readonly byte[] GptSignature = Encoding.ASCII.GetBytes("EFI PART");
+    /// <summary>The size of the GPT header fields covered by the header checksum, at least</summary>
+    private const int GptMinHeaderSize = 92;
+    /// <summary>The size of a GPT partition entry that is understood</summary>
+    private const int GptMinEntrySize = 128;
+    /// <summary>The offset of the partition entries in an MBR</summary>
+    private const int MbrEntriesOffset = 446;
+    /// <summary>The size of a boot sector that is read</summary>
+    private const int BootSectorSize = 512;
+    /// <summary>The signature of an NTFS file record</summary>
+    private static readonly byte[] MftRecordSignature = Encoding.ASCII.GetBytes("FILE");
+    /// <summary>The name of the partition table in the problems</summary>
+    private const string PartitionTableItem = "partition table";
+
+    /// <summary>
+    /// Tells whether an item of a disk image backup is restored for the quick check: the disk and
+    /// partition descriptions, the partition table, and the first block of each file system, which
+    /// holds its boot sector.
+    /// </summary>
+    /// <param name="relativePath">The path of the item below the disk folder</param>
+    /// <returns><c>true</c> if the quick check needs the item</returns>
+    public static bool IsNeededForPartialVerification(string relativePath)
+    {
+        var parts = relativePath.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length switch
+        {
+            1 => parts[0] == GeometryMetadata.FileName || parts[0].StartsWith("partition_table_", StringComparison.Ordinal),
+            2 => IsPartition(parts[0]) && parts[1] == PartitionInfoMetadata.FileName,
+            3 => IsPartition(parts[0]) && parts[1].StartsWith("fs_", StringComparison.Ordinal) && parts[2] == 0L.ToString("X016"),
+            _ => false
+        };
+
+        static bool IsPartition(string segment) => PartitionSegment.TryParse(segment, out _, out _);
+    }
+
+    /// <summary>
+    /// Checks a restored disk against the geometry recorded in the backup.
+    /// </summary>
+    /// <param name="disk">The restored disk, opened for reading</param>
+    /// <param name="geometry">The geometry recorded in the backup, as it was restored</param>
+    /// <param name="partial"><c>true</c> if only the items for the quick check were restored</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>The problems found, empty if the disk is usable</returns>
+    public static async Task<IReadOnlyList<RestoreVerificationProblem>> VerifyAsync(IRawDisk disk, GeometryMetadata geometry, bool partial, CancellationToken cancel)
+    {
+        var problems = new List<RestoreVerificationProblem>();
+        var recordedSize = geometry.Disk?.Size ?? 0;
+        if (recordedSize > 0 && disk.Size < recordedSize)
+            problems.Add(new("disk", $"at least {recordedSize} bytes", $"{disk.Size} bytes"));
+
+        var sectorSize = geometry.Disk?.SectorSize is int s and > 0 ? s : geometry.PartitionTable?.SectorSize is int t and > 0 ? t : disk.SectorSize;
+        var partitions = geometry.Partitions ?? [];
+
+        switch (geometry.PartitionTable?.Type)
+        {
+            case PartitionTableType.GPT:
+                await VerifyGptAsync(disk, geometry, partitions.Where(p => p.TableType == PartitionTableType.GPT).ToList(), sectorSize, problems, cancel).ConfigureAwait(false);
+                break;
+            case PartitionTableType.MBR:
+                await VerifyMbrAsync(disk, geometry, partitions.Where(p => p.TableType == PartitionTableType.MBR).ToList(), sectorSize, problems, cancel).ConfigureAwait(false);
+                break;
+        }
+
+        foreach (var partition in partitions.OrderBy(p => p.Number))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var item = PartitionSegment.Format(partition.TableType, partition.Number);
+            switch (partition.FilesystemType)
+            {
+                case FileSystemType.NTFS:
+                    await VerifyNtfsAsync(disk, partition, item, partial, problems, cancel).ConfigureAwait(false);
+                    break;
+                case FileSystemType.FAT32:
+                    await VerifyFat32Async(disk, partition, item, partial, problems, cancel).ConfigureAwait(false);
+                    break;
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// Checks a GPT: the protective MBR, both headers with their checksums and positions, both entry
+    /// arrays, the disk GUID, and an entry for each recorded partition.
+    /// </summary>
+    private static async Task VerifyGptAsync(IRawDisk disk, GeometryMetadata geometry, List<PartitionGeometry> partitions, int sectorSize, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    {
+        var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
+        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || mbr[MbrEntriesOffset + 4] != 0xEE)
+            problems.Add(new(PartitionTableItem, "a protective MBR", "no protective MBR"));
+        else
+            VerifyBootCode(geometry, mbr, problems);
+
+        var lastLba = disk.Size / sectorSize - 1;
+        var primary = await ReadGptHeaderAsync(disk, 1, sectorSize, "primary GPT header", problems, cancel).ConfigureAwait(false);
+        if (primary == null)
+            return;
+
+        if (primary.BackupLba != lastLba)
+            problems.Add(new("primary GPT header", $"the backup header at sector {lastLba}", $"the backup header at sector {primary.BackupLba}"));
+
+        var recordedGuid = geometry.PartitionTable?.DiskGuid;
+        if (recordedGuid is Guid guid && guid != Guid.Empty && primary.DiskGuid != guid)
+            problems.Add(new(PartitionTableItem, $"disk GUID {guid}", $"disk GUID {primary.DiskGuid}"));
+
+        var backup = await ReadGptHeaderAsync(disk, lastLba, sectorSize, "backup GPT header", problems, cancel).ConfigureAwait(false);
+        if (backup != null)
+        {
+            if (backup.BackupLba != 1)
+                problems.Add(new("backup GPT header", "a reference to the primary header at sector 1", $"a reference to sector {backup.BackupLba}"));
+            if (backup.DiskGuid != primary.DiskGuid)
+                problems.Add(new("backup GPT header", $"disk GUID {primary.DiskGuid}", $"disk GUID {backup.DiskGuid}"));
+            if (backup.EntriesCrc != primary.EntriesCrc)
+                problems.Add(new("backup GPT header", "the partition entries of the primary header", "different partition entries"));
+        }
+
+        var entries = primary.Entries;
+        var used = new List<(Guid Type, Guid Unique, long First, long Last)>();
+        for (var i = 0; i < primary.EntryCount; i++)
+        {
+            var entry = entries.AsSpan(i * primary.EntrySize, primary.EntrySize);
+            var type = new Guid(entry.Slice(0, 16));
+            if (type == Guid.Empty)
+                continue;
+            used.Add((type, new Guid(entry.Slice(16, 16)), BinaryPrimitives.ReadInt64LittleEndian(entry.Slice(32, 8)), BinaryPrimitives.ReadInt64LittleEndian(entry.Slice(40, 8))));
+        }
+
+        if (used.Count != partitions.Count)
+            problems.Add(new(PartitionTableItem, $"{partitions.Count} partition(s)", $"{used.Count} partition(s)"));
+
+        foreach (var partition in partitions)
+        {
+            var item = PartitionSegment.Format(partition.TableType, partition.Number);
+            var first = partition.StartOffset / sectorSize;
+            var last = first + partition.Size / sectorSize - 1;
+            var match = used.FirstOrDefault(e => e.First == first);
+            if (match.Type == Guid.Empty)
+            {
+                problems.Add(new(item, $"a partition table entry starting at sector {first}", "no such entry"));
+                continue;
+            }
+
+            if (match.Last != last)
+                problems.Add(new(item, $"end at sector {last}", $"end at sector {match.Last}"));
+
+            var expectedType = GptPartitionTypeGuids.ToGuid(partition.GptTypeGuid, partition.Type);
+            if (match.Type != expectedType)
+                problems.Add(new(item, $"type {expectedType}", $"type {match.Type}"));
+
+            if (partition.VolumeGuid is Guid unique && unique != Guid.Empty && match.Unique != unique)
+                problems.Add(new(item, $"partition GUID {unique}", $"partition GUID {match.Unique}"));
+        }
+    }
+
+    /// <summary>
+    /// The fields of a valid GPT header, and its partition entries
+    /// </summary>
+    private sealed record GptHeader(long BackupLba, Guid DiskGuid, uint EntriesCrc, int EntryCount, int EntrySize, byte[] Entries);
+
+    /// <summary>
+    /// Reads a GPT header and its partition entries, and checks the signature, both checksums and the
+    /// position recorded in the header.
+    /// </summary>
+    /// <returns>The header, or <c>null</c> if it is not valid, in which case a problem is added</returns>
+    private static async Task<GptHeader?> ReadGptHeaderAsync(IRawDisk disk, long lba, int sectorSize, string item, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    {
+        var sector = await ReadAsync(disk, lba * sectorSize, sectorSize, cancel).ConfigureAwait(false);
+        if (!sector.AsSpan(0, GptSignature.Length).SequenceEqual(GptSignature))
+        {
+            problems.Add(new(item, $"a GPT header at sector {lba}", "no GPT header"));
+            return null;
+        }
+
+        var headerSize = BinaryPrimitives.ReadInt32LittleEndian(sector.AsSpan(12, 4));
+        if (headerSize < GptMinHeaderSize || headerSize > sectorSize)
+        {
+            problems.Add(new(item, $"a header size between {GptMinHeaderSize} and {sectorSize}", headerSize.ToString()));
+            return null;
+        }
+
+        var storedCrc = BinaryPrimitives.ReadUInt32LittleEndian(sector.AsSpan(16, 4));
+        var header = sector.AsSpan(0, headerSize).ToArray();
+        BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(16, 4), 0);
+        var crc = System.IO.Hashing.Crc32.HashToUInt32(header);
+        if (crc != storedCrc)
+        {
+            problems.Add(new(item, $"header checksum {crc:X8}", $"{storedCrc:X8}"));
+            return null;
+        }
+
+        var currentLba = BinaryPrimitives.ReadInt64LittleEndian(sector.AsSpan(24, 8));
+        if (currentLba != lba)
+            problems.Add(new(item, $"its own position, sector {lba}", $"sector {currentLba}"));
+
+        var entryLba = BinaryPrimitives.ReadInt64LittleEndian(sector.AsSpan(72, 8));
+        var entryCount = BinaryPrimitives.ReadInt32LittleEndian(sector.AsSpan(80, 4));
+        var entrySize = BinaryPrimitives.ReadInt32LittleEndian(sector.AsSpan(84, 4));
+        var entriesCrc = BinaryPrimitives.ReadUInt32LittleEndian(sector.AsSpan(88, 4));
+        var entriesLength = (long)entryCount * entrySize;
+        if (entryCount <= 0 || entrySize < GptMinEntrySize || entriesLength > 16 * 1024 * 1024 || entryLba <= 0 || (entryLba + (entriesLength + sectorSize - 1) / sectorSize) * sectorSize > disk.Size)
+        {
+            problems.Add(new(item, "a valid partition entry array", $"{entryCount} entries of {entrySize} bytes at sector {entryLba}"));
+            return null;
+        }
+
+        var entries = await ReadAsync(disk, entryLba * sectorSize, (int)entriesLength, cancel).ConfigureAwait(false);
+        var actualEntriesCrc = System.IO.Hashing.Crc32.HashToUInt32(entries);
+        if (actualEntriesCrc != entriesCrc)
+        {
+            problems.Add(new(item, $"partition entries checksum {entriesCrc:X8}", $"{actualEntriesCrc:X8}"));
+            return null;
+        }
+
+        return new GptHeader(BinaryPrimitives.ReadInt64LittleEndian(sector.AsSpan(32, 8)), new Guid(sector.AsSpan(56, 16)), entriesCrc, entryCount, entrySize, entries);
+    }
+
+    /// <summary>
+    /// Checks an MBR: the signature, the recorded boot code and disk signature, and an entry for each
+    /// recorded primary partition. Logical partitions are described in extended boot records, which
+    /// are not checked.
+    /// </summary>
+    private static async Task VerifyMbrAsync(IRawDisk disk, GeometryMetadata geometry, List<PartitionGeometry> partitions, int sectorSize, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    {
+        var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
+        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55)
+        {
+            problems.Add(new(PartitionTableItem, "an MBR signature", "none"));
+            return;
+        }
+
+        VerifyBootCode(geometry, mbr, problems);
+
+        var used = new List<(byte Status, byte Type, long First, long Count)>();
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = mbr.AsSpan(MbrEntriesOffset + i * 16, 16);
+            if (entry[4] == 0)
+                continue;
+            used.Add((entry[0], entry[4], BinaryPrimitives.ReadUInt32LittleEndian(entry.Slice(8, 4)), BinaryPrimitives.ReadUInt32LittleEndian(entry.Slice(12, 4))));
+        }
+
+        foreach (var partition in partitions.Where(p => p.Type != PartitionType.Logical))
+        {
+            var item = PartitionSegment.Format(partition.TableType, partition.Number);
+            var first = partition.StartOffset / sectorSize;
+            var match = used.FirstOrDefault(e => e.First == first);
+            if (match.Type == 0)
+            {
+                problems.Add(new(item, $"a partition table entry starting at sector {first}", "no such entry"));
+                continue;
+            }
+
+            var count = partition.Size / sectorSize;
+            if (match.Count != count)
+                problems.Add(new(item, $"{count} sectors", $"{match.Count} sectors"));
+            if (partition.MbrTypeByte is byte type and not 0 && match.Type != type)
+                problems.Add(new(item, $"type 0x{type:X2}", $"type 0x{match.Type:X2}"));
+            if (partition.Bootable is bool bootable && (match.Status == 0x80) != bootable)
+                problems.Add(new(item, bootable ? "active" : "not active", bootable ? "not active" : "active"));
+        }
+    }
+
+    /// <summary>
+    /// Checks that the boot code and the disk signature in the first sector are the recorded ones.
+    /// Windows refers to an MBR disk by its signature, and a BIOS system needs the boot code.
+    /// </summary>
+    private static void VerifyBootCode(GeometryMetadata geometry, byte[] mbr, List<RestoreVerificationProblem> problems)
+    {
+        var bootCode = geometry.PartitionTable?.BootCode;
+        if (bootCode == null || bootCode.Length != PartitionTableSynthesizer.MbrBootCodeSize)
+            return;
+
+        if (!mbr.AsSpan(0, 440).SequenceEqual(bootCode.AsSpan(0, 440)))
+            problems.Add(new(PartitionTableItem, "the recorded boot code", "different boot code"));
+        if (!mbr.AsSpan(440, 4).SequenceEqual(bootCode.AsSpan(440, 4)))
+            problems.Add(new(PartitionTableItem, $"disk signature {BinaryPrimitives.ReadUInt32LittleEndian(bootCode.AsSpan(440)):X8}", $"{BinaryPrimitives.ReadUInt32LittleEndian(mbr.AsSpan(440)):X8}"));
+    }
+
+    /// <summary>
+    /// Checks an NTFS file system: the boot sector, and for a full restore also the backup boot sector
+    /// after the end of the volume and the first record of the <c>$MFT</c>.
+    /// </summary>
+    private static async Task VerifyNtfsAsync(IRawDisk disk, PartitionGeometry partition, string item, bool partial, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    {
+        var bootSector = await ReadAsync(disk, partition.StartOffset, BootSectorSize, cancel).ConfigureAwait(false);
+        NtfsBootSector boot;
+        try
+        {
+            boot = new NtfsBootSector(bootSector);
+        }
+        catch (ArgumentException ex)
+        {
+            problems.Add(new(item, "an NTFS boot sector", ex.Message));
+            return;
+        }
+
+        if (boot.TotalSize > partition.Size)
+        {
+            problems.Add(new(item, $"an NTFS volume of at most {partition.Size} bytes", $"{boot.TotalSize} bytes"));
+            return;
+        }
+
+        if (partial)
+            return;
+
+        // The backup boot sector is in the sector after the volume, which Windows checks
+        if (boot.TotalSize + boot.BytesPerSector <= partition.Size)
+        {
+            var backup = await ReadAsync(disk, partition.StartOffset + boot.TotalSize, BootSectorSize, cancel).ConfigureAwait(false);
+            if (!backup.AsSpan().SequenceEqual(bootSector))
+                problems.Add(new(item, "a backup boot sector equal to the boot sector", backup.All(b => b == 0) ? "an empty sector" : "a different sector"));
+        }
+
+        if (boot.MftByteOffset + MftRecordSignature.Length > boot.TotalSize)
+        {
+            problems.Add(new(item, "the $MFT inside the volume", $"the $MFT at byte {boot.MftByteOffset}"));
+            return;
+        }
+
+        var record = await ReadAsync(disk, partition.StartOffset + boot.MftByteOffset, MftRecordSignature.Length, cancel).ConfigureAwait(false);
+        if (!record.AsSpan().SequenceEqual(MftRecordSignature))
+            problems.Add(new(item, $"an $MFT record at byte {boot.MftByteOffset}", "no $MFT record"));
+    }
+
+    /// <summary>
+    /// Checks a FAT32 file system: the boot sector, the FSInfo sector and the start of the first FAT,
+    /// and for a full restore also the backup boot sector.
+    /// </summary>
+    private static async Task VerifyFat32Async(IRawDisk disk, PartitionGeometry partition, string item, bool partial, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    {
+        var bootSector = await ReadAsync(disk, partition.StartOffset, BootSectorSize, cancel).ConfigureAwait(false);
+        Fat32BootSector boot;
+        try
+        {
+            boot = new Fat32BootSector(bootSector);
+        }
+        catch (ArgumentException ex)
+        {
+            problems.Add(new(item, "a FAT32 boot sector", ex.Message));
+            return;
+        }
+
+        var volumeSize = (long)boot.TotalSectors32 * boot.BytesPerSector;
+        if (volumeSize > partition.Size)
+        {
+            problems.Add(new(item, $"a FAT32 volume of at most {partition.Size} bytes", $"{volumeSize} bytes"));
+            return;
+        }
+
+        // The FSInfo sector and the FATs are in the reserved area at the start, which the quick check restores
+        if (boot.FsInfoSector is > 0 and < 0xFFFF)
+        {
+            var fsInfo = await ReadAsync(disk, partition.StartOffset + (long)boot.FsInfoSector * boot.BytesPerSector, BootSectorSize, cancel).ConfigureAwait(false);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(0, 4)) != 0x41615252 || BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(484, 4)) != 0x61417272)
+                problems.Add(new(item, $"an FSInfo sector at sector {boot.FsInfoSector}", "no FSInfo sector"));
+        }
+
+        var fat = await ReadAsync(disk, partition.StartOffset + boot.FatStartOffset, 8, cancel).ConfigureAwait(false);
+        var media = bootSector[0x15];
+        if ((BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)) & 0x0FFFFFFF) != (0x0FFFFF00u | media))
+            problems.Add(new(item, $"a FAT starting with media type 0x{media:X2}", $"0x{BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)):X8}"));
+
+        if (partial)
+            return;
+
+        var backupSector = BinaryPrimitives.ReadUInt16LittleEndian(bootSector.AsSpan(0x32, 2));
+        if (backupSector is > 0 and < 0xFFFF && backupSector < boot.ReservedSectorCount)
+        {
+            var backup = await ReadAsync(disk, partition.StartOffset + (long)backupSector * boot.BytesPerSector, BootSectorSize, cancel).ConfigureAwait(false);
+            if (!backup.AsSpan().SequenceEqual(bootSector))
+                problems.Add(new(item, $"a backup boot sector at sector {backupSector} equal to the boot sector", backup.All(b => b == 0) ? "an empty sector" : "a different sector"));
+        }
+    }
+
+    /// <summary>
+    /// Reads bytes from the disk, treating the part past the end as zeros
+    /// </summary>
+    private static async Task<byte[]> ReadAsync(IRawDisk disk, long offset, int length, CancellationToken cancel)
+    {
+        var buffer = new byte[length];
+        var read = 0;
+        while (read < length && offset + read < disk.Size)
+        {
+            var count = await disk.ReadBytesAsync(offset + read, buffer.AsMemory(read, (int)Math.Min(length - read, disk.Size - offset - read)), cancel).ConfigureAwait(false);
+            if (count <= 0)
+                break;
+            read += count;
+        }
+        return buffer;
+    }
+}

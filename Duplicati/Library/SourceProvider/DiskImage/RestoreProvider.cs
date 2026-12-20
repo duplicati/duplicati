@@ -1745,6 +1745,32 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
     }
 
     /// <summary>
+    /// Checks the image file written by a completed whole-disk restore against the geometry
+    /// recorded in the backup. Must be called after <see cref="Finalize"/>.
+    /// </summary>
+    /// <param name="partial"><c>true</c> if only the items for the quick check were restored</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>The problems found, empty if the image is a usable disk</returns>
+    internal async Task<IReadOnlyList<RestoreVerificationProblem>> VerifyRestoredImageAsync(bool partial, CancellationToken cancel)
+    {
+        if (_targetKind != RestoreTargetKind.ImageFile || !string.IsNullOrEmpty(_subpath))
+            throw new InvalidOperationException("Only a whole-disk restore to an image file can be checked.");
+
+        if (_geometryMetadata == null)
+            return [new RestoreVerificationProblem(GeometryMetadata.FileName, "the description of the disk", "not restored")];
+
+        if (!File.Exists(_devicePath))
+            return [new RestoreVerificationProblem("disk", $"an image file at {_devicePath}", "no image file")];
+
+        using var image = new ImageFile(_devicePath, _devicePath, createNew: false, sparse: true, format: null);
+        var error = await image.InitializeAsync(false, cancel).ConfigureAwait(false);
+        if (error != null)
+            return [new RestoreVerificationProblem("disk", "a readable image file", error)];
+
+        return await RestoredDiskVerifier.VerifyAsync(image, _geometryMetadata, partial, cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>
     /// Completes a whole-disk restore to an image file by flushing the temporary
     /// ".partial" file and renaming it to the image path, replacing any existing
     /// image. When the restore did not complete, the ".partial" file is kept and

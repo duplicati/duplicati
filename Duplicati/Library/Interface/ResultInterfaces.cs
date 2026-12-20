@@ -684,6 +684,25 @@ namespace Duplicati.Library.Interface
     }
 
     /// <summary>
+    /// How the restore test checks the disk images in the tested version
+    /// </summary>
+    public enum RestoreTestDiskImageMode
+    {
+        /// <summary>
+        /// Disk images are not checked beyond the files in the sample
+        /// </summary>
+        None,
+        /// <summary>
+        /// The partition table and the start of each partition are restored to an image file and checked
+        /// </summary>
+        Structure,
+        /// <summary>
+        /// The whole disk is restored to an image file and checked
+        /// </summary>
+        Full
+    }
+
+    /// <summary>
     /// The reason a restored file failed verification
     /// </summary>
     public enum RestoreTestFailureReason
@@ -707,7 +726,11 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The restored metadata did not match the metadata recorded in the backup
         /// </summary>
-        MetadataMismatch
+        MetadataMismatch,
+        /// <summary>
+        /// A disk image restored from the backup is not a usable disk, for example its partition table is damaged
+        /// </summary>
+        DiskImageInvalid
     }
 
     /// <summary>
@@ -827,6 +850,14 @@ namespace Duplicati.Library.Interface
         /// The number of bytes of verified file content
         /// </summary>
         long BytesRestored { get; }
+        /// <summary>
+        /// The number of disk images that were restored to an image file and checked
+        /// </summary>
+        long DiskImagesTested { get; }
+        /// <summary>
+        /// The number of checked disk images that are not usable disks
+        /// </summary>
+        long DiskImagesFailed { get; }
         /// <summary>
         /// The number of bytes downloaded from the remote destination during the test
         /// </summary>

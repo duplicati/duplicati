@@ -563,6 +563,97 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Finds the disk images among the candidate entries. A disk image is a folder that holds
+        /// the disk description file next to partition folders, as written by the disk image source;
+        /// a regular file with the same name is not taken for one.
+        /// </summary>
+        /// <param name="descriptionFileName">The name of the disk description file.</param>
+        /// <param name="partitionPrefix">The name prefix of the partition folders.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the folders of the disk images, each with a trailing separator, ordered by path.</returns>
+        public async Task<List<string>> GetDiskImageRootsAsync(string descriptionFileName, string partitionPrefix, CancellationToken token)
+        {
+            if (m_candidateTable == null)
+                throw new InvalidOperationException("The candidate table has not been created");
+
+            var roots = new List<string>();
+            await using (var cmd = m_connection.CreateCommand(m_rtr))
+            {
+                cmd.SetCommandAndParameters($@"
+                    SELECT ""File"".""Path""
+                    FROM ""{m_candidateTable}"" ""C""
+                    JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
+                    WHERE ""File"".""Path"" LIKE @Pattern ESCAPE '\'
+                    ORDER BY ""File"".""Path""
+                ")
+                    .SetParameterValue("@Pattern", "%" + descriptionFileName.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_"));
+
+                await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+                while (await rd.ReadAsync(token).ConfigureAwait(false))
+                {
+                    var path = rd.ConvertValueToString(0) ?? string.Empty;
+                    // LIKE ignores case, and the name must follow a separator
+                    if (path.Length <= descriptionFileName.Length || !path.EndsWith(descriptionFileName, StringComparison.Ordinal))
+                        continue;
+                    var root = path.Substring(0, path.Length - descriptionFileName.Length);
+                    if (root.EndsWith('/') || root.EndsWith('\\'))
+                        roots.Add(root);
+                }
+            }
+
+            var result = new List<string>();
+            await using var check = m_connection.CreateCommand(m_rtr);
+            check.SetCommandAndParameters($@"
+                SELECT COUNT(*)
+                FROM ""{m_candidateTable}"" ""C""
+                JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
+                WHERE SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+            ");
+            foreach (var root in roots)
+            {
+                var count = await check
+                    .SetParameterValue("@Prefix", root + partitionPrefix)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false);
+                if (count > 0)
+                    result.Add(root);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Streams the regular files among the candidates whose path starts with a prefix.
+        /// </summary>
+        /// <param name="prefix">The path prefix.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>An asynchronous enumerable of the paths and sizes of the files.</returns>
+        public async IAsyncEnumerable<(string Path, long Size)> GetCandidateFilesBelowAsync(string prefix, [EnumeratorCancellation] CancellationToken token)
+        {
+            if (m_candidateTable == null)
+                throw new InvalidOperationException("The candidate table has not been created");
+
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            cmd.SetCommandAndParameters($@"
+                SELECT ""File"".""Path"", ""Blockset"".""Length""
+                FROM ""{m_candidateTable}"" ""C""
+                JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
+                JOIN ""Blockset"" ON ""Blockset"".""ID"" = ""File"".""BlocksetID""
+                WHERE
+                    SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+                    AND ""C"".""BlocksetID"" != @FolderBlocksetId
+                    AND ""C"".""BlocksetID"" != @SymlinkBlocksetId
+            ")
+                .SetParameterValue("@Prefix", prefix)
+                .SetParameterValue("@FolderBlocksetId", FOLDER_BLOCKSET_ID)
+                .SetParameterValue("@SymlinkBlocksetId", SYMLINK_BLOCKSET_ID);
+
+            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+                yield return (rd.ConvertValueToString(0) ?? string.Empty, rd.ConvertValueToInt64(1, 0));
+        }
+
+        /// <summary>
         /// Records the verification of a file, replacing any previous record for the same path.
         /// </summary>
         /// <param name="path">The verified path.</param>

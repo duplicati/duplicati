@@ -1157,6 +1157,8 @@ namespace Duplicati.CommandLine
                 {
                     console.MessageEvent(Strings.Program.RestoreTestSummary(result.Mode.ToString(), result.Version, result.Seed));
                     console.MessageEvent(Strings.Program.RestoreTestFilesSummary(result.FilesTested, result.FilesPassed, result.FilesFailed, result.FilesSkipped));
+                    if (result.DiskImagesTested > 0)
+                        console.MessageEvent(Strings.Program.RestoreTestDiskImagesSummary(result.DiskImagesTested, result.DiskImagesFailed));
                     console.MessageEvent(Strings.Program.RestoreTestDataSummary(Library.Utility.Utility.FormatSizeString(result.BytesRestored), Library.Utility.Utility.FormatSizeString(result.BytesDownloaded), result.RemoteVolumesDownloaded));
                     console.MessageEvent(result.DatabaseRecreated ? Strings.Program.RestoreTestDatabaseRecreated : Strings.Program.RestoreTestDatabaseReused);
                     console.MessageEvent(Strings.Program.RestoreTestDuration(result.Duration));

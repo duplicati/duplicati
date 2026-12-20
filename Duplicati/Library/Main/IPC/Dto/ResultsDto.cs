@@ -1111,6 +1111,8 @@ public class RestoreTestResultsDto : BasicResultsDto
     public long FilesFailed { get; set; }
     public long FilesSkipped { get; set; }
     public long BytesRestored { get; set; }
+    public long DiskImagesTested { get; set; }
+    public long DiskImagesFailed { get; set; }
     public long BytesDownloaded { get; set; }
     public long RemoteVolumesDownloaded { get; set; }
     public bool DatabaseRecreated { get; set; }
@@ -1141,6 +1143,8 @@ public class RestoreTestResultsDto : BasicResultsDto
             FilesFailed = results.FilesFailed,
             FilesSkipped = results.FilesSkipped,
             BytesRestored = results.BytesRestored,
+            DiskImagesTested = results.DiskImagesTested,
+            DiskImagesFailed = results.DiskImagesFailed,
             BytesDownloaded = results.BytesDownloaded,
             RemoteVolumesDownloaded = results.RemoteVolumesDownloaded,
             DatabaseRecreated = results.DatabaseRecreated,

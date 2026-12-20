@@ -926,6 +926,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("restore-test-rolling-window", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RestoreTestRollingWindowShort, Strings.Options.RestoreTestRollingWindowLong, DEFAULT_RESTORE_TEST_ROLLING_WINDOW),
             new CommandLineArgument("restore-test-version", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreTestVersionShort, Strings.Options.RestoreTestVersionLong("version"), "0"),
             new CommandLineArgument("restore-test-recreate-database", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestRecreateDatabaseShort, Strings.Options.RestoreTestRecreateDatabaseLong, "false"),
+            new CommandLineArgument("restore-test-diskimage", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreTestDiskImageShort, Strings.Options.RestoreTestDiskImageLong, Enum.GetName(typeof(RestoreTestDiskImageMode), RestoreTestDiskImageMode.Structure), null, Enum.GetNames(typeof(RestoreTestDiskImageMode))),
             new CommandLineArgument("restore-test-compare-source", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestCompareSourceShort, Strings.Options.RestoreTestCompareSourceLong, "false"),
             new CommandLineArgument("restore-test-verify-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestVerifyMetadataShort, Strings.Options.RestoreTestVerifyMetadataLong, "false"),
             new CommandLineArgument("restore-test-max-download-size", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreTestMaxDownloadSizeShort, Strings.Options.RestoreTestMaxDownloadSizeLong),
@@ -2626,6 +2627,11 @@ namespace Duplicati.Library.Main
         /// Gets whether the restore test compares restored files with the live source
         /// </summary>
         public bool RestoreTestCompareSource => GetBool("restore-test-compare-source");
+
+        /// <summary>
+        /// Gets how the restore test checks the disk images in the tested version
+        /// </summary>
+        public RestoreTestDiskImageMode RestoreTestDiskImage => GetEnum("restore-test-diskimage", RestoreTestDiskImageMode.Structure);
 
         /// <summary>
         /// Gets whether the restore test verifies restored metadata
