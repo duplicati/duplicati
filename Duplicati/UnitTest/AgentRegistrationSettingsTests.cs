@@ -188,6 +188,64 @@ public class AgentRegistrationSettingsTests
         Assert.IsNull(Settings.Load(settingsPath, null).GetPendingSettings());
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ConsoleUpdateWaitsForPendingRegistrationAttempt(bool applied)
+    {
+        var path = Path.Combine(_tempDir, "agent.json");
+        var settings = Settings.Load(path, null).WithPendingSettings(new()
+        {
+            [ControlRequestMessage.SettingsVersionKey] = "42"
+        });
+        settings.Save();
+
+        var versions = new List<string?>();
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = Agent.Program.ApplyPendingSettingsAsync(settings, path, null, async (msg, _) =>
+        {
+            await release.Task;
+            if (applied)
+                versions.Add(msg.ControlRequestMessage.Parameters[ControlRequestMessage.SettingsVersionKey]);
+            msg.Respond(new ControlResponseMessage(applied, null, null));
+            return true;
+        }, CancellationToken.None);
+
+        var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(new()
+        {
+            [ControlRequestMessage.SettingsVersionKey] = "43"
+        });
+        var update = Agent.Program.OnControlAsync(message, pending, (msg, _) =>
+        {
+            versions.Add(msg.ControlRequestMessage.Parameters[ControlRequestMessage.SettingsVersionKey]);
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+
+        Assert.IsFalse(update.IsCompleted);
+        Assert.IsEmpty(versions);
+        release.SetResult();
+        await update.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.AreEqual(applied ? new[] { "42", "43" } : new[] { "43" }, versions);
+        Assert.AreEqual(applied, Settings.Load(path, null).GetPendingSettings() == null);
+    }
+
+    [Test]
+    public async Task ShutdownWhileWaitingForRegistrationDropsConsoleUpdate()
+    {
+        using var cts = new CancellationTokenSource();
+        var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(new());
+        var dispatched = false;
+        var update = Agent.Program.OnControlAsync(message, pending.Task, (_, _) =>
+        {
+            dispatched = true;
+            return Task.FromResult(true);
+        }, cts.Token);
+
+        cts.Cancel();
+        await update.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsFalse(dispatched);
+    }
+
     [Test]
     public async Task ClaimedRegistration_WithoutSettings_DoesNotInvokeHandler()
     {

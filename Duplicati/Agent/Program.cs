@@ -448,12 +448,13 @@ public static class Program
                 return 0;
             }
 
+            var shutdownToken = cts.Token;
             var pendingSettingsTask = ApplyPendingSettingsAsync(
                 settings,
                 agentConfig.AgentSettingsFile.FullName,
                 agentConfig.AgentSettingsFilePassphrase,
                 OnControlWithStatusAsync,
-                cts.Token);
+                shutdownToken);
 
             var t = await Task.WhenAny(
                 Task.Run(() => StartLocalServerAsync(agentConfig, applicationSettings, settings, cts.Token)),
@@ -467,7 +468,7 @@ public static class Program
                     cts.Token,
                     OnConnectAsync,
                     m => ReKeyAsync(applicationSettings, m, agentConfig),
-                    OnControlAsync,
+                    m => OnControlAsync(m, pendingSettingsTask, OnControlWithStatusAsync, shutdownToken),
                     OnMessageAsync
                 )
             );
@@ -525,8 +526,25 @@ public static class Program
         return await server.Provider.GetRequiredService<IRemoteControllerHandler>().OnConnectAsync(metadata);
     }
 
-    private static Task OnControlAsync(KeepRemoteConnection.ControlMessage message)
-        => OnControlWithStatusAsync(message, CancellationToken.None);
+    internal static async Task OnControlAsync(
+        KeepRemoteConnection.ControlMessage message,
+        Task pendingSettingsTask,
+        Func<KeepRemoteConnection.ControlMessage, CancellationToken, Task<bool>> dispatch,
+        CancellationToken cancellationToken)
+    {
+        // A late registration update would overwrite newer settings from the console.
+        try
+        {
+            await pendingSettingsTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (!cancellationToken.IsCancellationRequested)
+            await dispatch(message, cancellationToken).ConfigureAwait(false);
+    }
 
     private static async Task<bool> OnControlWithStatusAsync(KeepRemoteConnection.ControlMessage message, CancellationToken cancellationToken)
     {
