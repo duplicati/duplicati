@@ -91,6 +91,16 @@ internal static class Strings
     public static string DiskRestoreSkipZeroBlocksLong => LC.L("A disk restore writes every block, including the blocks of unused space that contain only zeros. If set, such a block is first read from the target disk and is only written if the target does not already contain zeros there. This makes restores to new, trimmed or thinly provisioned disks faster and keeps thin virtual disks small, but it adds a read for each zero block, which can make restores to disks that contain old data slower. It does not apply to image file targets, which always skip such blocks unless the image is preallocated.");
 
     /// <summary>
+    /// Short description for the restore disk GUID option.
+    /// </summary>
+    public static string DiskRestoreDiskGuidShort => LC.L("The GPT disk GUID to write on restore.");
+
+    /// <summary>
+    /// Long description for the restore disk GUID option.
+    /// </summary>
+    public static string DiskRestoreDiskGuidLong => LC.L("A whole-disk restore writes the GPT disk GUID recorded in the backup. Backups made before the disk GUID was recorded get a new random GUID, and Windows boot configuration that refers to the disk then fails with 0xc000000e. Use this option to write the given GUID instead, for example the one shown by Get-Disk on the original system. It has no effect on MBR disks or when the partition table is not restored.");
+
+    /// <summary>
     /// Short description for the image preallocate option.
     /// </summary>
     public static string DiskRestoreImagePreallocateShort => LC.L("Reserve the full size of the image file.");

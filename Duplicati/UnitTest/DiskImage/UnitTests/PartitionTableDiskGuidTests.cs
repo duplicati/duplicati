@@ -19,6 +19,8 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+#nullable enable
+
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -104,6 +106,69 @@ public class PartitionTableDiskGuidTests
         var gpt = new GPT(null);
         Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(metadata), 512, CancellationToken.None));
         Assert.AreNotEqual(Guid.Empty, gpt.DiskGuid);
+    }
+
+    [TestCase("{A52F0BBB-F6F0-4C7A-B70C-D1E03A777312}")]
+    [TestCase("a52f0bbb-f6f0-4c7a-b70c-d1e03a777312")]
+    [TestCase(" A52F0BBB-F6F0-4C7A-B70C-D1E03A777312 ")]
+    public async Task Test_RestoreDiskGuidOption_IsWrittenForOlderBackup_Async(string value)
+    {
+        // A backup made before the disk GUID was recorded: the GUID from Get-Disk
+        // (with braces) or sgdisk (without) is written instead of a random one.
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.GPT);
+        var options = new Dictionary<string, string?> { [OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION] = value };
+
+        RestoreProvider.ApplyDiskGuidOverride(metadata, RestoreProvider.ParseDiskGuid(options));
+
+        var gpt = new GPT(null);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(metadata), 512, CancellationToken.None));
+        Assert.AreEqual(Guid.Parse("a52f0bbb-f6f0-4c7a-b70c-d1e03a777312"), gpt.DiskGuid);
+    }
+
+    [Test]
+    public void Test_RestoreDiskGuidOption_ReplacesRecordedGuid()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.GPT);
+        metadata.PartitionTable!.DiskGuid = Guid.NewGuid();
+        var given = Guid.NewGuid();
+
+        RestoreProvider.ApplyDiskGuidOverride(metadata, given);
+
+        Assert.AreEqual(given, metadata.PartitionTable.DiskGuid);
+    }
+
+    [Test]
+    public void Test_RestoreDiskGuidOption_NotSet_KeepsRecordedGuid()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.GPT);
+        var recorded = Guid.NewGuid();
+        metadata.PartitionTable!.DiskGuid = recorded;
+
+        RestoreProvider.ApplyDiskGuidOverride(metadata, RestoreProvider.ParseDiskGuid(new Dictionary<string, string?>()));
+        Assert.AreEqual(recorded, metadata.PartitionTable.DiskGuid);
+
+        RestoreProvider.ApplyDiskGuidOverride(metadata, RestoreProvider.ParseDiskGuid(new Dictionary<string, string?> { [OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION] = " " }));
+        Assert.AreEqual(recorded, metadata.PartitionTable.DiskGuid);
+    }
+
+    [Test]
+    public void Test_RestoreDiskGuidOption_IgnoredOnMbr()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+
+        RestoreProvider.ApplyDiskGuidOverride(metadata, Guid.NewGuid());
+
+        Assert.IsNull(metadata.PartitionTable!.DiskGuid);
+    }
+
+    [TestCase("not-a-guid")]
+    [TestCase("00000000-0000-0000-0000-000000000000")]
+    public void Test_RestoreDiskGuidOption_RejectsInvalidValue(string value)
+    {
+        var options = new Dictionary<string, string?> { [OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION] = value };
+
+        var ex = Assert.Throws<Library.Interface.UserInformationException>(() => RestoreProvider.ParseDiskGuid(options));
+        Assert.AreEqual("DiskImageRestoreInvalidDiskGuid", ex!.HelpID);
     }
 
     [Test]
