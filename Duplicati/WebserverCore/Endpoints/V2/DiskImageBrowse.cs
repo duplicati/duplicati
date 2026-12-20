@@ -70,20 +70,28 @@ public sealed class DiskImageBrowse : IEndpointV2
             [FromBody] DiskImageFileRequestDto input, HttpContext context, CancellationToken ct) =>
         {
             if (db.ApplicationSettings.DisableRestoreDownload)
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
+                throw new ForbiddenException("Downloading restored files is disabled on this server.");
             if (input.ParentRecord < 0 || input.FileRecord < 0 || string.IsNullOrEmpty(input.Name) || input.Name.Length > 255)
                 throw new BadRequestException("Invalid file entry.");
 
-            var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
-            // Reading a file uses the block source, which serves one reader at a time
-            await opened.Lock.WaitAsync(ct).ConfigureAwait(false);
+            // Reading a file uses the block source, which serves one reader at a time.
+            // A partition that is evicted from the cache meanwhile is loaded again.
+            OpenedPartition opened;
+            while (true)
+            {
+                opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
+                await opened.Lock.WaitAsync(ct).ConfigureAwait(false);
+                if (!opened.Closed)
+                    break;
+                opened.Lock.Release();
+            }
             try
             {
                 var browser = opened.Browser;
                 var entry = browser.ListFolder(input.ParentRecord).FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
                     ?? throw new NotFoundException("File not found in the selected directory.");
                 if (entry.Size < 0 || entry.Size > MaxDownloadSize)
-                    return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+                    throw new UserInformationException($"The file is larger than {MaxDownloadSize / (1024 * 1024)} MiB; restore the disk to get it.", "DiskImageBrowseFileTooLarge");
                 if (entry.Name.Any(char.IsControl) || entry.Name.IndexOfAny(['/', '\\']) >= 0)
                     throw new BadRequestException("Invalid download file name.");
 
@@ -105,10 +113,10 @@ public sealed class DiskImageBrowse : IEndpointV2
                     temporary.Protected = true;
                     return Results.File(stream, "application/octet-stream", entry.Name);
                 }
-                catch (NotSupportedException)
+                catch (NotSupportedException ex)
                 {
                     await stream.DisposeAsync().ConfigureAwait(false);
-                    return Results.UnprocessableEntity(new { message = "This NTFS file format cannot be downloaded." });
+                    throw new UserInformationException($"This file cannot be downloaded from the disk image: {ex.Message}", "DiskImageBrowseUnsupportedFile");
                 }
                 catch
                 {
@@ -133,6 +141,8 @@ public sealed class DiskImageBrowse : IEndpointV2
         public NtfsBackupBlockSource Source { get; } = source;
         public SemaphoreSlim Lock { get; } = new(1, 1);
         public DateTime LastUsed { get; set; } = DateTime.UtcNow;
+        /// <summary>Set, with <see cref="Lock"/> held, when the partition is evicted and its blocks are freed.</summary>
+        public bool Closed { get; set; }
     }
 
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(15);
@@ -189,8 +199,18 @@ public sealed class DiskImageBrowse : IEndpointV2
         {
             if (!t.IsCompletedSuccessfully)
                 return;
-            await t.Result.Lock.WaitAsync().ConfigureAwait(false);
-            t.Result.Source.Dispose();
+            var opened = t.Result;
+            await opened.Lock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                opened.Closed = true;
+                opened.Source.Dispose();
+            }
+            finally
+            {
+                // A download that waits for the lock sees Closed and loads the partition again
+                opened.Lock.Release();
+            }
         }, TaskScheduler.Default);
     }
 

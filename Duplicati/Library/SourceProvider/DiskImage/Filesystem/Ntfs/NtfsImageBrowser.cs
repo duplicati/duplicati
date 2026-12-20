@@ -114,6 +114,11 @@ public sealed class NtfsImageBrowser
         public readonly List<(long Parent, string Name, byte Namespace)> Names = new();
         public byte[]? ResidentData;
         public long DataSize;
+        /// <summary>
+        /// The number of bytes of a non-resident stream that were written; the rest
+        /// up to <see cref="DataSize"/> reads as zeros, whatever the clusters hold.
+        /// </summary>
+        public long InitializedSize = -1;
         public ushort DataFlags;
         public readonly List<(long StartVcn, List<(long startCluster, long clusterCount)> Runs)> DataRuns = new();
     }
@@ -272,8 +277,9 @@ public sealed class NtfsImageBrowser
 
         try
         {
-            // Fetch all the blocks of the file in one read of the backup
-            await FetchRunsAsync(OrderedRuns(record), record.DataSize, cancellationToken).ConfigureAwait(false);
+            // Fetch all the blocks of the file in one read of the backup; the part
+            // past the initialized size is not read, as it is returned as zeros
+            await FetchRunsAsync(OrderedRuns(record), ValidSize(record), cancellationToken).ConfigureAwait(false);
             await CopyRunsAsync(record, target, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -286,6 +292,8 @@ public sealed class NtfsImageBrowser
     {
         var clusterSize = (long)m_bootSector.ClusterSize;
         var remaining = record.DataSize;
+        var valid = ValidSize(record);
+        var fileOffset = 0L;
         var chunkSize = (long)m_blockSize * ChunkBlocks;
         foreach (var (startCluster, clusterCount) in OrderedRuns(record))
         {
@@ -293,10 +301,19 @@ public sealed class NtfsImageBrowser
             for (long pos = 0; pos < runBytes; pos += chunkSize)
             {
                 var length = (int)Math.Min(chunkSize, runBytes - pos);
-                var data = startCluster == 0
-                    ? new byte[length] // Sparse run
-                    : await ReadAsync(startCluster * clusterSize + pos, length, cancellationToken).ConfigureAwait(false);
+                // Bytes past the initialized size read as zeros, as on Windows
+                var readable = (int)Math.Clamp(valid - fileOffset, 0, length);
+                byte[] data;
+                if (startCluster == 0 || readable == 0)
+                    data = new byte[length]; // Sparse run, or not initialized
+                else
+                {
+                    data = await ReadAsync(startCluster * clusterSize + pos, readable, cancellationToken).ConfigureAwait(false);
+                    if (readable < length)
+                        Array.Resize(ref data, length);
+                }
                 await target.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+                fileOffset += length;
             }
 
             remaining -= runBytes;
@@ -308,6 +325,12 @@ public sealed class NtfsImageBrowser
         if (remaining > 0)
             await target.WriteAsync(new byte[remaining], cancellationToken).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// The number of bytes of a non-resident stream that hold data, see <see cref="FileRecord.InitializedSize"/>.
+    /// </summary>
+    private static long ValidSize(FileRecord record)
+        => record.InitializedSize < 0 ? record.DataSize : Math.Min(record.InitializedSize, record.DataSize);
 
     private void EnsureLoaded()
     {
@@ -349,6 +372,7 @@ public sealed class NtfsImageBrowser
             if (temp.DataRuns.Any(x => x.StartVcn == 0))
             {
                 target.DataSize = temp.DataSize;
+                target.InitializedSize = temp.InitializedSize;
                 target.DataFlags = temp.DataFlags;
             }
         }
@@ -452,6 +476,7 @@ public sealed class NtfsImageBrowser
                     if (startVcn == 0)
                     {
                         record.DataSize = BinaryPrimitives.ReadInt64LittleEndian(attribute.Slice(0x30));
+                        record.InitializedSize = BinaryPrimitives.ReadInt64LittleEndian(attribute.Slice(0x38));
                         record.DataFlags = attributeFlags;
                     }
                     record.DataRuns.Add((startVcn, NtfsBitmap.ParseDataRuns(attribute, runsOffset)));

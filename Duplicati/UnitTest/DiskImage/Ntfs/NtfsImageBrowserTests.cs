@@ -48,7 +48,7 @@ public class NtfsImageBrowserTests
     private const int RecordSize = 1024;
     private const int BlockSize = 64 * 1024;
     private const long MftCluster = 4;
-    private const int MftRecords = 32;
+    private const int MftRecords = 36;
     private const int VolumeSize = 1024 * 1024;
 
     private const long DocsFolder = 24;
@@ -59,6 +59,7 @@ public class NtfsImageBrowserTests
     private const long ShortNameFile = 29;
     private const long SparseFile = 30;
     private const long CompressedFile = 31;
+    private const long PartlyWrittenFile = 32;
 
     private static readonly DateTime Modified = new(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc);
 
@@ -125,7 +126,7 @@ public class NtfsImageBrowserTests
     {
         var browser = await LoadAsync();
 
-        // The entire MFT (16–48 KiB) shares the 64 KiB boot sector block in this fixture.
+        // The entire MFT (16–52 KiB) shares the 64 KiB boot sector block in this fixture.
         Assert.AreEqual(1, m_source.FetchCalls.Count);
         CollectionAssert.AreEqual(new long[] { 0 }, m_source.FetchCalls[0]);
         Assert.AreEqual(1, m_source.ReleaseCalls);
@@ -136,7 +137,7 @@ public class NtfsImageBrowserTests
         Assert.IsTrue(root[0].IsDirectory);
 
         var docs = browser.ListFolder(DocsFolder);
-        CollectionAssert.AreEqual(new[] { "a.txt", "big.bin" }, docs.Select(x => x.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "a.txt", "big.bin", "partial.bin" }, docs.Select(x => x.Name).ToArray());
         Assert.AreEqual(Modified, docs[0].LastModified);
         Assert.AreEqual(5, docs[0].Size);
         Assert.AreEqual(10000, docs[1].Size);
@@ -189,6 +190,24 @@ public class NtfsImageBrowserTests
         CollectionAssert.AreEqual(m_volume.AsSpan(50 * ClusterSize, ClusterSize).ToArray(), data.AsSpan(0, ClusterSize).ToArray());
         Assert.IsTrue(data.AsSpan(ClusterSize, ClusterSize).ToArray().All(x => x == 0));
         CollectionAssert.AreEqual(m_volume.AsSpan(51 * ClusterSize, ClusterSize).ToArray(), data.AsSpan(2 * ClusterSize, ClusterSize).ToArray());
+    }
+
+    [Test]
+    public async Task Test_NtfsImageBrowser_ReadsPastInitializedSizeAsZeros_Async()
+    {
+        var browser = await LoadAsync();
+        m_source.FetchCalls.Clear();
+        var data = await ReadFileAsync(browser, PartlyWrittenFile);
+
+        // Only the first 1000 bytes were written; Windows returns zeros for the rest,
+        // whatever the clusters hold
+        Assert.AreEqual(2 * ClusterSize, data.Length);
+        CollectionAssert.AreEqual(m_volume.AsSpan(70 * ClusterSize, 1000).ToArray(), data.AsSpan(0, 1000).ToArray());
+        Assert.IsTrue(data.AsSpan(1000).ToArray().All(x => x == 0), "The part past the initialized size reads as zeros");
+
+        // The block of the second run holds no initialized data and is not fetched
+        Assert.AreEqual(1, m_source.FetchCalls.Count);
+        CollectionAssert.AreEquivalent(new long[] { 70 * ClusterSize / BlockSize * BlockSize }, m_source.FetchCalls[0]);
     }
 
     [Test]
@@ -258,6 +277,8 @@ public class NtfsImageBrowserTests
                 NonResident(0x80, 0, 2, Runs((50, 1), (0, 1), (51, 1)), 3 * ClusterSize)),
             [CompressedFile] = Record(0, 0x01, StdInfo(), FileName(5, "zipped.bin"),
                 NonResident(0x80, 0, 0, Runs((60, 1)), ClusterSize, flags: 0x0001)),
+            [PartlyWrittenFile] = Record(0, 0x01, StdInfo(), FileName(DocsFolder, "partial.bin"),
+                NonResident(0x80, 0, 1, Runs((70, 1), (90, 1)), 2 * ClusterSize, initializedSize: 1000)),
         };
 
         // Unused records are left empty, as after formatting
@@ -301,7 +322,7 @@ public class NtfsImageBrowserTests
         return attribute;
     }
 
-    private static byte[] NonResident(uint type, long startVcn, long endVcn, byte[] runs, long realSize, ushort flags = 0)
+    private static byte[] NonResident(uint type, long startVcn, long endVcn, byte[] runs, long realSize, ushort flags = 0, long? initializedSize = null)
     {
         var length = Align8(0x40 + runs.Length);
         var attribute = new byte[length];
@@ -315,7 +336,7 @@ public class NtfsImageBrowserTests
         BinaryPrimitives.WriteUInt16LittleEndian(attribute.AsSpan(0x20), 0x40);
         BinaryPrimitives.WriteInt64LittleEndian(attribute.AsSpan(0x28), (endVcn + 1) * ClusterSize);
         BinaryPrimitives.WriteInt64LittleEndian(attribute.AsSpan(0x30), realSize);
-        BinaryPrimitives.WriteInt64LittleEndian(attribute.AsSpan(0x38), realSize);
+        BinaryPrimitives.WriteInt64LittleEndian(attribute.AsSpan(0x38), initializedSize ?? realSize);
         runs.CopyTo(attribute, 0x40);
         return attribute;
     }
