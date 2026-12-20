@@ -121,9 +121,7 @@ namespace Duplicati.Service
                     }
                     else if (m_executable == PackageHelper.NamedExecutable.Server)
                     {
-                        var appSettings = new Duplicati.WebserverCore.Services.ApplicationSettings();
-                        using var reg = m_inProcessStopCts.Token.Register(() => appSettings.SignalApplicationExit());
-                        exitCode = Server.Program.Main(appSettings, args);
+                        exitCode = Server.Program.Main(null, args, m_inProcessStopCts.Token);
                     }
                     else if (m_executable == PackageHelper.NamedExecutable.Agent)
                     {

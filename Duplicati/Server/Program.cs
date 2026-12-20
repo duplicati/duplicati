@@ -210,6 +210,13 @@ namespace Duplicati.Server
         /// <param name="_args"> The command line arguments</param>
         [STAThread]
         public static int Main(IApplicationSettings applicationSettings, string[] _args)
+            => Main(applicationSettings, _args, CancellationToken.None);
+
+        /// <summary>
+        /// Runs the server until the host requests shutdown.
+        /// </summary>
+        [STAThread]
+        public static int Main(IApplicationSettings applicationSettings, string[] _args, CancellationToken cancellationToken)
         {
             // Reset the started event and clear any stale webserver reference so that
             // waiters (e.g. the agent's remote-control callbacks) do not observe a
@@ -220,6 +227,7 @@ namespace Duplicati.Server
             PreloadSettingsLoader.ConfigurePreloadSettings(ref _args, PackageHelper.NamedExecutable.Server, out var preloadDbSettings);
 
             applicationSettings ??= new ApplicationSettings();
+            using var exitRegistration = cancellationToken.Register(applicationSettings.SignalApplicationExit);
 
             //If this executable is invoked directly, write to console, otherwise throw exceptions
             var writeToConsoleOnException = applicationSettings.Origin == "Server";

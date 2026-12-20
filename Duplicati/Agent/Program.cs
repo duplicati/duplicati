@@ -316,8 +316,9 @@ public static class Program
     /// <param name="agentSettingsFilePassphrase">The passphrase for the settings file</param>
     /// <param name="secretProvider">The secret provider to use</param>
     /// <param name="secretProviderPattern">The secret provider pattern</param>
+    /// <param name="cancellationToken">Signals that registration should stop</param>
     /// <returns></returns>
-    private static Task<int> RegisterAgentAsync(string agentRegistrationUrl, FileInfo agentSettingsFile, string? agentSettingsFilePassphrase, string? secretProvider, string secretProviderPattern, CancellationToken cancellationToken = default)
+    private static Task<int> RegisterAgentAsync(string agentRegistrationUrl, FileInfo agentSettingsFile, string? agentSettingsFilePassphrase, string? secretProvider, string secretProviderPattern, CancellationToken cancellationToken)
         => RunAgentAsync(new CommandLineArguments(
             AgentRegistrationUrl: string.IsNullOrWhiteSpace(agentRegistrationUrl)
                 ? GetDefaultRegistrationUrl()
@@ -354,7 +355,7 @@ public static class Program
     /// <param name="agentConfig">The configuration from the commandline</param>
     /// <param name="cancellationToken">External cancellation token used to request graceful shutdown</param>
     /// <returns>The exit code</returns>
-    private static async Task<int> RunAgentAsync(CommandLineArguments agentConfig, CancellationToken cancellationToken = default)
+    private static async Task<int> RunAgentAsync(CommandLineArguments agentConfig, CancellationToken cancellationToken)
     {
         // Read the environment variable for the encryption key
         if (string.IsNullOrWhiteSpace(agentConfig.SettingsEncryptionKey))
@@ -457,7 +458,7 @@ public static class Program
                 return 0;
             }
 
-            var t = await Task.WhenAny(
+            await WaitForShutdownAsync(
                 Task.Run(() => StartLocalServerAsync(agentConfig, applicationSettings, settings, cts.Token)),
                 KeepRemoteConnection.StartAsync(
                     settings.ServerUrl,
@@ -471,13 +472,20 @@ public static class Program
                     m => ReKeyAsync(applicationSettings, m, agentConfig),
                     OnControlAsync,
                     OnMessageAsync
-                )
+                ),
+                cts
             );
-
-            await t;
 
             return 0;
         }
+    }
+
+    internal static async Task WaitForShutdownAsync(Task localServer, Task remoteConnection, CancellationTokenSource cts)
+    {
+        await Task.WhenAny(localServer, remoteConnection);
+        cts.Cancel();
+        // The hosted server may still be closing the database after the connection stops.
+        await Task.WhenAll(localServer, remoteConnection);
     }
 
     private static async Task<Duplicati.WebserverCore.DuplicatiWebserver?> WaitForServerAsync()
@@ -601,10 +609,7 @@ public static class Program
     {
         runServer ??= Server.Program.Main;
 
-        cancellationToken.Register(() =>
-        {
-            applicationSettings.SignalApplicationExit();
-        });
+        using var exitRegistration = cancellationToken.Register(applicationSettings.SignalApplicationExit);
 
         var lastRestart = DateTime.Now;
         // Once the server has signalled the exit event, it cannot be reset,
@@ -626,7 +631,10 @@ public static class Program
                         waitTime = TimeSpan.FromSeconds(0);
                     Log.WriteMessage(LogMessageType.Error, LogTag, "ServerCrash", ex, "Server crashed, restarting in {0} seconds", waitTime.TotalSeconds);
                     if (waitTime.TotalSeconds > 0)
-                        await Task.Delay(waitTime);
+                    {
+                        try { await Task.Delay(waitTime, cancellationToken); }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                    }
                 }
             }
         }

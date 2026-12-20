@@ -260,7 +260,7 @@ namespace Duplicati.WindowsService
             }
 
             if (runner != null && !runner.Wait(TimeSpan.FromSeconds(25)))
-                m_eventLog.WriteEntry($"Timed out waiting for in-process {m_executable} to stop cleanly", System.Diagnostics.EventLogEntryType.Warning);
+                m_eventLog.WriteEntry($"Timed out waiting for {m_executable} to stop cleanly", System.Diagnostics.EventLogEntryType.Warning);
         }
 
         /// <summary>
