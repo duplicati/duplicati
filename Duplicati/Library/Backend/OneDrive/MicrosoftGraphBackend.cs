@@ -138,14 +138,25 @@ namespace Duplicati.Library.Backend
             var authId = AuthIdOptionsHelper.Parse(options)
                 .RequireCredentials(TokenUrl);
 
-            if (options.TryGetValue(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, out var fragmentSizeStr) && int.TryParse(fragmentSizeStr, out this.fragmentSize))
+            if (options.TryGetValue(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, out var fragmentSizeStr) && !string.IsNullOrWhiteSpace(fragmentSizeStr))
             {
-                // Make sure the fragment size is a multiple of the desired multiple size.
-                // If it isn't, we round down to the nearest multiple below it.
-                this.fragmentSize = (this.fragmentSize / UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE) * UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE;
+                // A plain number is in bytes, as before; a size such as 20MB is read as one
+                long requestedSize;
+                try
+                {
+                    requestedSize = Sizeparser.ParseSize(fragmentSizeStr, "b");
+                }
+                catch (Exception ex)
+                {
+                    throw new UserInformationException(Strings.MicrosoftGraph.InvalidFragmentSize(fragmentSizeStr), "MicrosoftGraphInvalidFragmentSize", ex);
+                }
 
                 // Make sure the fragment size isn't larger than the maximum, or smaller than the minimum
-                this.fragmentSize = Math.Max(Math.Min(this.fragmentSize, UPLOAD_SESSION_FRAGMENT_MAX_SIZE), UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE);
+                requestedSize = Math.Max(Math.Min(requestedSize, UPLOAD_SESSION_FRAGMENT_MAX_SIZE), UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE);
+
+                // Make sure the fragment size is a multiple of the desired multiple size.
+                // If it isn't, we round down to the nearest multiple below it.
+                this.fragmentSize = (int)(requestedSize / UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE) * UPLOAD_SESSION_FRAGMENT_MULTIPLE_SIZE;
             }
             else
             {
@@ -195,7 +206,7 @@ namespace Duplicati.Library.Backend
         /// <inheritdoc/>
         public IList<ICommandLineArgument> SupportedCommands => [
             .. AuthIdOptionsHelper.GetOptions(TokenUrl),
-            new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.MicrosoftGraph.FragmentSizeShort, Strings.MicrosoftGraph.FragmentSizeLong, Library.Utility.Utility.FormatSizeString(UPLOAD_SESSION_FRAGMENT_DEFAULT_SIZE)),
+            new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_SIZE_OPTION, CommandLineArgument.ArgumentType.Size, Strings.MicrosoftGraph.FragmentSizeShort, Strings.MicrosoftGraph.FragmentSizeLong, Library.Utility.Utility.FormatSizeString(UPLOAD_SESSION_FRAGMENT_DEFAULT_SIZE)),
             new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_RETRY_COUNT_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.MicrosoftGraph.FragmentRetryCountShort, Strings.MicrosoftGraph.FragmentRetryCountLong, UPLOAD_SESSION_FRAGMENT_DEFAULT_RETRY_COUNT.ToString()),
             new CommandLineArgument(UPLOAD_SESSION_FRAGMENT_RETRY_DELAY_OPTION, CommandLineArgument.ArgumentType.Integer, Strings.MicrosoftGraph.FragmentRetryDelayShort, Strings.MicrosoftGraph.FragmentRetryDelayLong, UPLOAD_SESSION_FRAGMENT_DEFAULT_RETRY_DELAY.ToString()),
             new CommandLineArgument("use-http-client", CommandLineArgument.ArgumentType.Boolean, Strings.MicrosoftGraph.UseHttpClientShort, Strings.MicrosoftGraph.UseHttpClientLong, "true", null, null, Strings.MicrosoftGraph.UseHttpClientDeprecated),
