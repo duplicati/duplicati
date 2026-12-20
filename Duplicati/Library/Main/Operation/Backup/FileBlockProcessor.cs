@@ -130,7 +130,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                             if (hasPrevious)
                                 await database.AddUnmodifiedAsync(e.OldId, e.OldModified, taskreader.ProgressToken).ConfigureAwait(false);
 
-                            FailedPathRecorder.Record(e.Entry.Path);
+                            FailedPathRecorder.Record(e.Entry.Path, "StreamedSourceFailed");
                             Logging.Log.WriteWarningMessage(FILELOGTAG, "StreamedSourceFailed", filestreamdata.StreamFailure,
                                 "The source {0} failed after {1} was read: {2}. {3} {4}",
                                 e.Entry.Path,
@@ -189,7 +189,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                             }
                             catch (Exception ex)
                             {
-                                FailedPathRecorder.Record(e.Entry.Path);
+                                FailedPathRecorder.Record(e.Entry.Path, "FailedToAddFile");
                                 Logging.Log.WriteWarningMessage(FILELOGTAG, "FailedToAddFile", ex, "Failed while attempting to add unmodified file to database: {0}", e.Entry.Path);
                             }
                         }

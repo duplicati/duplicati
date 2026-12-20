@@ -22,6 +22,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Newtonsoft.Json;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 
@@ -177,6 +178,30 @@ namespace Duplicati.Library.Main.Volumes
         /// </summary>
         /// <param name="compressor">The compressor to use</param>
         /// <returns>A dictionary mapping backup timestamps (UTC) to labels; empty if the volume has no labels file or the file cannot be parsed</returns>
+        public static IReadOnlyList<FilesetFailedPath> GetFailedPathsData(ICompression compressor)
+        {
+            using (var s = compressor.OpenRead(FAILED_PATHS_FILENAME))
+            {
+                if (s == null)
+                    return [];
+                using (var fs = new StreamReader(s, ENCODING))
+                {
+                    try
+                    {
+                        return JsonConvert.DeserializeObject<List<FilesetFailedPath>>(fs.ReadToEnd())?
+                            .Where(x => !string.IsNullOrWhiteSpace(x?.Path))
+                            .ToList() ?? [];
+                    }
+                    catch (Exception ex)
+                    {
+                        // A damaged list should not fail the operation using the volume, as the version is still usable
+                        Logging.Log.WriteWarningMessage(LOGTAG, "InvalidFailedPathsFile", ex, "Failed to parse the {0} file in the volume, ignoring it", FAILED_PATHS_FILENAME);
+                        return [];
+                    }
+                }
+            }
+        }
+
         public static IReadOnlyDictionary<DateTime, string> GetLabelsData(ICompression compressor)
         {
             using (var s = compressor.OpenRead(LABELS_FILENAME))

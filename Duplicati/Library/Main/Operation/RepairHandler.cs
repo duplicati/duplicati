@@ -539,6 +539,7 @@ namespace Duplicati.Library.Main.Operation
                         // The replacement file has a new name, and therefore a new time,
                         // but it still describes the fileset at its original time.
                         fsw.CreateFilesetFile(isfull, timestamp, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
+                        fsw.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(filesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
                         await db
                             .WriteFilesetAsync(fsw, filesetId, cancellationToken)
                             .ConfigureAwait(false);
@@ -810,6 +811,7 @@ namespace Duplicati.Library.Main.Operation
                     volumeWriter.AddControlFile(p, m_options.GetCompressionHintFromFilename(p));
 
             volumeWriter.CreateFilesetFile(isFull, filesetTime, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
+            volumeWriter.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(filesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
             await db
                 .WriteFilesetAsync(volumeWriter, filesetId, cancellationToken)
                 .ConfigureAwait(false);
@@ -867,6 +869,7 @@ namespace Duplicati.Library.Main.Operation
             // a database recreate, which takes the time from the filename otherwise.
             var pathCounts = await db.GetFilesetPathCountsAsync(prevFilesetId, cancellationToken).ConfigureAwait(false);
             volumeWriter.CreateFilesetFile(isPrevFull, filesetTime, pathCounts);
+            volumeWriter.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(prevFilesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
             var newFilesetID = await db
                 .CreateFilesetAsync(volumeWriter.VolumeID, filesetTime, cancellationToken)
                 .ConfigureAwait(false);
@@ -875,6 +878,9 @@ namespace Duplicati.Library.Main.Operation
                 .ConfigureAwait(false);
             await db
                 .UpdateFilesetPathCountsAsync(newFilesetID, pathCounts, cancellationToken)
+                .ConfigureAwait(false);
+            await db
+                .CopyFilesetFailedPathsAsync(prevFilesetId, newFilesetID, cancellationToken)
                 .ConfigureAwait(false);
             await db
                 .LinkFilesetToVolumeAsync(newFilesetID, volumeWriter.VolumeID, cancellationToken)

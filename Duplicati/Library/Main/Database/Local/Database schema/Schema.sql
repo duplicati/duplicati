@@ -332,4 +332,17 @@ CREATE TABLE "SourceProviderState" (
 );
 CREATE INDEX "SourceProviderStateFilesetID" ON "SourceProviderState" ("FilesetID");
 
-INSERT INTO "Version" ("Version") VALUES (24);
+/*
+The source paths a backup failed on, with the id of the
+warning that tells why, and whether the path is in the
+fileset anyway, such as a file whose metadata could not be read
+*/
+CREATE TABLE "FilesetFailedPath" (
+    "FilesetID" INTEGER NOT NULL,
+    "Path" TEXT NOT NULL,
+    "Reason" TEXT NOT NULL,
+    "InFileset" INTEGER NOT NULL
+);
+CREATE INDEX "FilesetFailedPathFilesetID" ON "FilesetFailedPath" ("FilesetID");
+
+INSERT INTO "Version" ("Version") VALUES (25);

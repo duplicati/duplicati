@@ -29,6 +29,7 @@ using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
@@ -157,6 +158,46 @@ public class FilesetPathCountsTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// The reason a file that cannot be read is recorded with
+    /// </summary>
+    private static string UnreadableReason => OperatingSystem.IsWindows() ? "FileLocked" : "PermissionDenied";
+
+    private static (string Path, string Reason, bool InFileset)[] FailedPathsIn(string dlist)
+    {
+        using var zip = ZipFile.OpenRead(dlist);
+        var entry = zip.GetEntry("failed-paths.json");
+        if (entry == null)
+            return [];
+        using var reader = new StreamReader(entry.Open());
+        return JArray.Parse(reader.ReadToEnd())
+            .Select(x => ((string)x["Path"]!, (string)x["Reason"]!, (bool)x["InFileset"]!))
+            .ToArray();
+    }
+
+    /// <summary>
+    /// The failed paths the local database has, by the time of their fileset, oldest first
+    /// </summary>
+    private (string Path, string Reason, bool InFileset)[][] FailedPathsInDatabase()
+    {
+        using var con = new SqliteConnection($"Data Source={DBFILE};Pooling=False");
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = @"
+            SELECT ""f"".""ID"", ""p"".""Path"", ""p"".""Reason"", ""p"".""InFileset""
+            FROM ""Fileset"" ""f""
+            LEFT JOIN ""FilesetFailedPath"" ""p"" ON ""p"".""FilesetID"" = ""f"".""ID""
+            ORDER BY ""f"".""Timestamp"", ""p"".""Path""";
+        var rows = new List<(long, string?, string?, long?)>();
+        using (var rd = cmd.ExecuteReader())
+            while (rd.Read())
+                rows.Add((rd.GetInt64(0), rd.IsDBNull(1) ? null : rd.GetString(1), rd.IsDBNull(2) ? null : rd.GetString(2), rd.IsDBNull(3) ? null : rd.GetInt64(3)));
+        return rows
+            .GroupBy(x => x.Item1)
+            .Select(g => g.Where(x => x.Item2 != null).Select(x => (x.Item2!, x.Item3!, x.Item4 != 0)).ToArray())
+            .ToArray();
+    }
+
+    /// <summary>
     /// Backs up a folder with two files, then again with one of them changed and impossible to read
     /// </summary>
     private async Task BackupWithASkippedFileAsync()
@@ -192,12 +233,17 @@ public class FilesetPathCountsTests : BasicSetupHelper
         await BackupWithASkippedFileAsync();
 
         var expected = new (long, long?, long?)[] { (0, 1, 0), (1, 0, 0) };
+        var skipped = new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) };
         Assert.That(await GetCountsAsync(), Is.EqualTo(expected));
         Assert.That(DlistFiles.Select(CountsIn), Is.EqualTo(new (long?, long?)[] { (0, 0), (1, 0) }), "The dlist files carry the counts");
+        Assert.That(FailedPathsIn(DlistFiles.First()), Is.Empty, "The first backup failed on nothing");
+        Assert.That(FailedPathsIn(DlistFiles.Last()), Is.EqualTo(skipped), "The dlist file names the skipped file");
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), skipped }));
 
-        // Without the local database, the counts come back from the dlist files
+        // Without the local database, the counts and paths come back from the dlist files
         await RecreateDatabaseAsync();
         Assert.That(await GetCountsAsync(), Is.EqualTo(expected));
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), skipped }));
     }
 
     [Test]
@@ -219,6 +265,8 @@ public class FilesetPathCountsTests : BasicSetupHelper
         }
 
         Assert.That(await GetCountsAsync(), Is.EqualTo(new (long, long?, long?)[] { (0, 0, 1) }));
+        var failed = FailedPathsInDatabase().Single();
+        Assert.That(failed.Select(x => (x.Path.TrimEnd(Path.DirectorySeparatorChar), x.InFileset)), Is.EqualTo(new[] { (folder, true) }));
     }
 
     [Test]
@@ -231,10 +279,14 @@ public class FilesetPathCountsTests : BasicSetupHelper
             TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(Path.Combine(DATAFOLDER, "a.txt"))));
 
         var expected = new (long, long?, long?)[] { (0, 1, 0), (1, 0, 0) };
+        var skipped = new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) };
         Assert.That(await GetCountsAsync(), Is.EqualTo(expected));
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), skipped }), "The replacing fileset has the paths, and the replaced one is gone");
+        Assert.That(FailedPathsIn(DlistFiles.Last()), Is.EqualTo(skipped));
 
         await RecreateDatabaseAsync();
         Assert.That(await GetCountsAsync(), Is.EqualTo(expected));
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), skipped }));
     }
 
     [Test]
@@ -250,6 +302,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
 
         Assert.That(File.Exists(newest), Is.True, "Repair writes the dlist file again");
         Assert.That(CountsIn(newest), Is.EqualTo(((long?)1, (long?)0)));
+        Assert.That(FailedPathsIn(newest), Is.EqualTo(new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) }));
     }
 
     [Test]
