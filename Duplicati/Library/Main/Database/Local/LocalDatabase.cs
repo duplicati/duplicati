@@ -2429,6 +2429,15 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
         /// <returns><c>true</c> if no fileset differs from its list; <c>false</c> if the filesets have to be compared one by one to tell which do.</returns>
+        /// <summary>
+        /// Copies the job log of a database that is not in use into this database, after the entries already in it
+        /// </summary>
+        /// <param name="sourcePath">The path to the database to copy from</param>
+        /// <param name="token">The cancellation token</param>
+        /// <returns>True if there was a job log to copy</returns>
+        internal async Task<bool> ImportJobLogAsync(string sourcePath, CancellationToken token)
+            => await LocalJobLog.CopyFromAsync(sourcePath, m_connection, m_rtr.Transaction, token).ConfigureAwait(false);
+
         internal async Task<bool> EveryFilesetListsItsEntriesAsync(CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand()

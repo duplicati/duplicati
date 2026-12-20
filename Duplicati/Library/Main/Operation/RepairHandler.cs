@@ -98,6 +98,7 @@ namespace Duplicati.Library.Main.Operation
 
             if (knownRemotes <= 0)
             {
+                string previousDatabase = null;
                 if (m_options.Dryrun)
                 {
                     Logging.Log.WriteDryrunMessage(LOGTAG, "PerformingDryrunRecreate", "Performing dryrun recreate");
@@ -111,9 +112,10 @@ namespace Duplicati.Library.Main.Operation
 
                     Logging.Log.WriteInformationMessage(LOGTAG, "RenamingDatabase", "Renaming existing db from {0} to {1}", m_options.Dbpath, baseName);
                     File.Move(m_options.Dbpath, baseName);
+                    previousDatabase = baseName;
                 }
 
-                await RunRepairLocalAsync(backendManager, filter).ConfigureAwait(false);
+                await RunRepairLocalAsync(backendManager, filter, previousDatabase).ConfigureAwait(false);
                 await RunRepairCommonOnRecreatedDatabaseAsync().ConfigureAwait(false);
                 await RunRefreshLockInfoAfterRecreateAsync(backendManager).ConfigureAwait(false);
 
@@ -182,7 +184,7 @@ namespace Duplicati.Library.Main.Operation
             await RunRepairCommonAsync().ConfigureAwait(false);
         }
 
-        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter filter)
+        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter filter, string previousDatabase = null)
         {
             m_result.RecreateDatabaseResults = new RecreateDatabaseResults(m_result);
             using (new Logging.Timer(LOGTAG, "RecreateDbForRepair", "Recreate database for repair"))
@@ -194,7 +196,7 @@ namespace Duplicati.Library.Main.Operation
                 var filelistfilter = RestoreHandler.GetNumberedFilelistFilterDelegate(m_options.Time, m_options.Version);
 
                 await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null)
+                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase)
                     .ConfigureAwait(false);
 
                 // A full recreate describes the whole destination, so report it as a backup does, for the

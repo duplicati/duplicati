@@ -1507,6 +1507,9 @@ namespace Duplicati.Server
 
                                         if (!string.IsNullOrWhiteSpace(dbpath) && System.IO.File.Exists(dbpath))
                                             System.IO.File.Delete(dbpath);
+                                        // The job log kept when the database was deleted earlier
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            Library.Main.Database.Local.LocalJobLog.DeleteSetAside(dbpath);
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher
