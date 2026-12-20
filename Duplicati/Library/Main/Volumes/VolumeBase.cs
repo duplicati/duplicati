@@ -41,16 +41,42 @@ namespace Duplicati.Library.Main.Volumes
             [JsonProperty("Timestamp", NullValueHandling = NullValueHandling.Ignore)]
             public string Timestamp { get; set; }
 
-            public static string GetFilesetInstance(bool isFullBackup = true, DateTime? filesetTime = null)
+            /// <summary>
+            /// The number of source paths the backup could not read and left out of this version.
+            /// Absent when the version was written by an older version, or the backup failed
+            /// on too many paths to tell.
+            /// </summary>
+            [JsonProperty("SkippedPaths", NullValueHandling = NullValueHandling.Ignore)]
+            public long? SkippedPaths { get; set; }
+
+            /// <summary>
+            /// The number of source paths that are in this version, but had a problem when
+            /// the backup read them, such as metadata that could not be read. Absent like <see cref="SkippedPaths"/>.
+            /// </summary>
+            [JsonProperty("IncompletePaths", NullValueHandling = NullValueHandling.Ignore)]
+            public long? IncompletePaths { get; set; }
+
+            public static string GetFilesetInstance(bool isFullBackup = true, DateTime? filesetTime = null, FilesetPathCounts? pathCounts = null)
             {
                 return JsonConvert.SerializeObject(new FilesetData
                 {
                     IsFullBackup = isFullBackup,
                     Timestamp = filesetTime.HasValue
                         ? Library.Utility.Utility.SerializeDateTime(filesetTime.Value)
-                        : null
+                        : null,
+                    SkippedPaths = pathCounts?.Skipped,
+                    IncompletePaths = pathCounts?.Incomplete
                 });
             }
+
+            /// <summary>
+            /// Gets the recorded path counts, if the dlist file carries them.
+            /// </summary>
+            /// <returns>The path counts, or null when they are absent.</returns>
+            public FilesetPathCounts? GetPathCounts()
+                => SkippedPaths.HasValue && IncompletePaths.HasValue
+                    ? new FilesetPathCounts(SkippedPaths.Value, IncompletePaths.Value)
+                    : null;
 
             /// <summary>
             /// Gets the recorded fileset time, if the dlist file carries one.

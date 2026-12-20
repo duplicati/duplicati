@@ -529,7 +529,7 @@ namespace Duplicati.Library.Main.Operation
 
                         // The replacement file has a new name, and therefore a new time,
                         // but it still describes the fileset at its original time.
-                        fsw.CreateFilesetFile(isfull, timestamp);
+                        fsw.CreateFilesetFile(isfull, timestamp, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
                         await db
                             .WriteFilesetAsync(fsw, filesetId, cancellationToken)
                             .ConfigureAwait(false);
@@ -800,7 +800,7 @@ namespace Duplicati.Library.Main.Operation
                 foreach (var p in m_options.ControlFiles.Split(new char[] { System.IO.Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries))
                     volumeWriter.AddControlFile(p, m_options.GetCompressionHintFromFilename(p));
 
-            volumeWriter.CreateFilesetFile(isFull, filesetTime);
+            volumeWriter.CreateFilesetFile(isFull, filesetTime, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
             await db
                 .WriteFilesetAsync(volumeWriter, filesetId, cancellationToken)
                 .ConfigureAwait(false);
@@ -856,12 +856,16 @@ namespace Duplicati.Library.Main.Operation
             // The replacement file has a new name, and therefore a new time, but it still
             // describes the fileset at its original time. Recording it keeps the time after
             // a database recreate, which takes the time from the filename otherwise.
-            volumeWriter.CreateFilesetFile(isPrevFull, filesetTime);
+            var pathCounts = await db.GetFilesetPathCountsAsync(prevFilesetId, cancellationToken).ConfigureAwait(false);
+            volumeWriter.CreateFilesetFile(isPrevFull, filesetTime, pathCounts);
             var newFilesetID = await db
                 .CreateFilesetAsync(volumeWriter.VolumeID, filesetTime, cancellationToken)
                 .ConfigureAwait(false);
             await db
                 .UpdateFullBackupStateInFilesetAsync(newFilesetID, isPrevFull, cancellationToken)
+                .ConfigureAwait(false);
+            await db
+                .UpdateFilesetPathCountsAsync(newFilesetID, pathCounts, cancellationToken)
                 .ConfigureAwait(false);
             await db
                 .LinkFilesetToVolumeAsync(newFilesetID, volumeWriter.VolumeID, cancellationToken)

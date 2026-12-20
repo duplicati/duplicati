@@ -3536,6 +3536,59 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Records the source paths a backup had problems with for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset to update.</param>
+        /// <param name="counts">The path counts, or null when they are not known.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the update is finished.</returns>
+        public async Task UpdateFilesetPathCountsAsync(long filesetId, Volumes.FilesetPathCounts? counts, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                UPDATE ""Fileset""
+                SET
+                    ""SkippedPaths"" = @SkippedPaths,
+                    ""IncompletePaths"" = @IncompletePaths
+                WHERE ""ID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .SetParameterValue("@SkippedPaths", counts?.Skipped)
+                .SetParameterValue("@IncompletePaths", counts?.Incomplete)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gets the source paths a backup had problems with for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset to look up.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The path counts, or null when they are not known.</returns>
+        public async Task<Volumes.FilesetPathCounts?> GetFilesetPathCountsAsync(long filesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                SELECT
+                    ""SkippedPaths"",
+                    ""IncompletePaths""
+                FROM ""Fileset""
+                WHERE ""ID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await using var rd = await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .ExecuteReaderAsync(writeLog: false, token)
+                .ConfigureAwait(false);
+            if (!await rd.ReadAsync(token).ConfigureAwait(false) || await rd.IsDBNullAsync(0, token).ConfigureAwait(false) || await rd.IsDBNullAsync(1, token).ConfigureAwait(false))
+                return null;
+
+            return new Volumes.FilesetPathCounts(rd.ConvertValueToInt64(0), rd.ConvertValueToInt64(1));
+        }
+
+        /// <summary>
         /// Gets the timestamp and label of all filesets that have a non-null label.
         /// </summary>
         /// <param name="token">Cancellation token to monitor for cancellation requests.</param>

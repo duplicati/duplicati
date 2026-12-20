@@ -991,7 +991,9 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="FileCount">The number of files in the fileset.</param>
         /// <param name="FileSizes">>The total size of files in the fileset.</param>
         /// <param name="Label">The label assigned to the fileset, if any.</param>
-        private sealed record FilesetEntry(long Version, long ID, bool? IsFullBackup, DateTime Time, long? FileCount, long? FileSizes, string? Label) : IListFilesetResultFileset;
+        /// <param name="SkippedPaths">The number of source paths left out of the fileset, if recorded.</param>
+        /// <param name="IncompletePaths">The number of source paths in the fileset that had a problem, if recorded.</param>
+        private sealed record FilesetEntry(long Version, long ID, bool? IsFullBackup, DateTime Time, long? FileCount, long? FileSizes, string? Label, long? SkippedPaths, long? IncompletePaths) : IListFilesetResultFileset;
 
         /// <summary>
         /// Lists all filesets with summary data.
@@ -1007,7 +1009,9 @@ namespace Duplicati.Library.Main.Database.Local
                     ""f"".""IsFullBackup"",
                     COUNT(""fe"".""FileID"") AS ""NumberOfFiles"",
                     COALESCE(SUM(""b"".""Length""), 0) AS ""TotalFileSize"",
-                    ""f"".""Label""
+                    ""f"".""Label"",
+                    ""f"".""SkippedPaths"",
+                    ""f"".""IncompletePaths""
                 FROM ""Fileset"" ""f""
                 LEFT JOIN ""FilesetEntry"" ""fe""
                     ON ""f"".""ID"" = ""fe"".""FilesetID""
@@ -1029,6 +1033,8 @@ namespace Duplicati.Library.Main.Database.Local
                 var filecount = rd.ConvertValueToInt64(3, -1L);
                 var filesizes = rd.ConvertValueToInt64(4, -1L);
                 var label = rd.ConvertValueToString(5);
+                long? skippedPaths = rd.IsDBNull(6) ? null : rd.ConvertValueToInt64(6);
+                long? incompletePaths = rd.IsDBNull(7) ? null : rd.ConvertValueToInt64(7);
 
                 yield return new FilesetEntry(
                     version++, id,
@@ -1036,7 +1042,9 @@ namespace Duplicati.Library.Main.Database.Local
                     time,
                     filecount,
                     filesizes,
-                    label
+                    label,
+                    skippedPaths,
+                    incompletePaths
                 );
             }
         }

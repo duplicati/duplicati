@@ -201,7 +201,11 @@ namespace Duplicati.Library.Main.Operation
                             vol.VolumeID = newids.Item1;
                             // A later version is placed between its neighbours, so they must have their new times
                             filesets[ix] = new KeyValuePair<long, DateTime>(newids.Item2, ts);
-                            vol.CreateFilesetFile(isOriginalFilesetFullBackup);
+                            var pathCounts = await db.GetFilesetPathCountsAsync(versionid, m_result.TaskControl.ProgressToken)
+                                .ConfigureAwait(false);
+                            await db.UpdateFilesetPathCountsAsync(newids.Item2, pathCounts, m_result.TaskControl.ProgressToken)
+                                .ConfigureAwait(false);
+                            vol.CreateFilesetFile(isOriginalFilesetFullBackup, pathCounts: pathCounts);
 
                             Logging.Log.WriteInformationMessage(LOGTAG, "ReplacingFileset", "Replacing fileset {0} with {1} which has with {2} fewer file(s) ({3} reduction)", prevfilename, vol.RemoteFilename, tempset.RemovedFileCount, Library.Utility.Utility.FormatSizeString(tempset.RemovedFileSize));
 

@@ -529,8 +529,9 @@ namespace Duplicati.CommandLine
                 foreach (var e in res.Filesets)
                 {
                     var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
+                    var problems = (e.SkippedPaths > 0 ? $", {e.SkippedPaths} skipped" : "") + (e.IncompletePaths > 0 ? $", {e.IncompletePaths} with warnings" : "");
                     if (e.FileCount != null && e.FileSizes != null && e.IsFullBackup != null)
-                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}");
+                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}{problems}");
                     else
                         outwriter.WriteLine($"{e.Version}\t: {e.Time}{label}");
                 }
