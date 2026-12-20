@@ -236,6 +236,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:purge-files:suppress-compact",
         TemporaryBackupListExtension,
         Endpoints.V2.TestEmail.ApiExtension,
+        Endpoints.V2.TestTelegram.ApiExtension,
 
         // "v1:subscribe:scheduler",
     ];
