@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Enumeration;
 using System.Linq;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -79,17 +80,59 @@ public static class RawPathIO
     }
 
     /// <summary>
-    /// Returns <c>true</c> if a folder must be listed through <see cref="List"/>: on Linux and macOS, a
-    /// folder whose path is in raw form, or one that holds a name .NET cannot list as it is. The decision
-    /// is taken from all the entries of the folder, as .NET can sort an entry with such a name into
-    /// the wrong list: it cannot examine a symbolic link to a folder, or an entry whose type the file
-    /// system does not give, and lists it as a file.
+    /// The options <see cref="Directory.GetDirectories(string)"/> and <see cref="Directory.GetFiles(string)"/> list with
     /// </summary>
-    /// <param name="path">The folder</param>
-    /// <returns><c>true</c> if the folder is to be listed with the raw names</returns>
-    private static bool NeedsRawListing(string path)
-        => RawFileName.IsInUse
-            && (IsRaw(path) || Directory.EnumerateFileSystemEntries(path).Any(x => RawFileName.NeedsRawListing(Path.GetFileName(x))));
+    private static readonly EnumerationOptions ListOptions = new()
+    {
+        AttributesToSkip = 0,
+        IgnoreInaccessible = false,
+        MatchType = MatchType.Win32,
+        RecurseSubdirectories = false,
+        ReturnSpecialDirectories = false
+    };
+
+    /// <summary>
+    /// Lists the folders or the files of a folder. On Linux and macOS the folder is listed through
+    /// <see cref="List"/> when its path is in raw form, or when it holds a name .NET cannot list as it is.
+    /// That is decided from all the entries of the folder, as .NET can sort an entry with such a name into
+    /// the wrong list: it cannot examine a symbolic link to a folder, or an entry whose type the file
+    /// system does not give, and lists it as a file. The names are examined in the same read of the
+    /// folder that lists it, so a folder without such names is read once, as .NET does.
+    /// </summary>
+    /// <param name="path">The folder to list</param>
+    /// <param name="folders"><c>true</c> to list the folders, <c>false</c> to list the files</param>
+    /// <returns>The full paths of the folders or of the files</returns>
+    private static string[] ListEntries(string path, bool folders)
+    {
+        if (!RawFileName.IsInUse)
+            return folders ? Directory.GetDirectories(path) : Directory.GetFiles(path);
+
+        if (!IsRaw(path))
+        {
+            var needsRaw = false;
+            var entries = new FileSystemEnumerable<string>(path, (ref FileSystemEntry entry) => entry.ToSpecifiedFullPath(), ListOptions)
+            {
+                ShouldIncludePredicate = (ref FileSystemEntry entry) =>
+                {
+                    // Once a name needs the raw listing the result is dropped, so the rest is
+                    // skipped without examining it
+                    if (needsRaw || RawFileName.NeedsRawListing(entry.FileName))
+                    {
+                        needsRaw = true;
+                        return false;
+                    }
+                    return entry.IsDirectory == folders;
+                }
+            };
+
+            var result = entries.ToArray();
+            if (!needsRaw)
+                return result;
+        }
+
+        var (rawFolders, rawFiles) = List(path);
+        return folders ? rawFolders : rawFiles;
+    }
 
     /// <summary>
     /// Lists the folders of a folder, taking the raw names when .NET cannot list them
@@ -97,7 +140,7 @@ public static class RawPathIO
     /// <param name="path">The folder to list</param>
     /// <returns>The full paths of the folders</returns>
     public static string[] GetDirectories(string path)
-        => NeedsRawListing(path) ? List(path).Folders : Directory.GetDirectories(path);
+        => ListEntries(path, true);
 
     /// <summary>
     /// Lists the files of a folder, taking the raw names when .NET cannot list them
@@ -105,7 +148,7 @@ public static class RawPathIO
     /// <param name="path">The folder to list</param>
     /// <returns>The full paths of the files</returns>
     public static string[] GetFiles(string path)
-        => NeedsRawListing(path) ? List(path).Files : Directory.GetFiles(path);
+        => ListEntries(path, false);
 
     /// <summary>
     /// Moves a folder; the target must not exist, as with <see cref="Directory.Move(string, string)"/>

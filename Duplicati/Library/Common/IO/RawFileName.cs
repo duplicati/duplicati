@@ -187,8 +187,8 @@ public static class RawFileName
     /// </summary>
     /// <param name="name">The name as .NET listed it</param>
     /// <returns><c>true</c> if the name needs the raw listing</returns>
-    public static bool NeedsRawListing(string name)
-        => name.IndexOf('�') >= 0 || HasEscapes(name);
+    public static bool NeedsRawListing(ReadOnlySpan<char> name)
+        => name.IndexOf('\uFFFD') >= 0 || name.IndexOfAnyInRange(FirstEscape, LastEscape) >= 0;
 
     /// <summary>
     /// Returns the length of the valid UTF-8 sequence at the start of the bytes, or 0 if the
