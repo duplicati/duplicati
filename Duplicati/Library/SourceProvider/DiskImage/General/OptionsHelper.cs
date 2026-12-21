@@ -82,7 +82,7 @@ internal static class OptionsHelper
     /// <summary>
     /// The values accepted by the image format option.
     /// </summary>
-    internal static readonly string[] ImageFormatValues = [ImageFormatAuto, "raw", "vhd", "vhdx"];
+    internal static readonly string[] ImageFormatValues = [ImageFormatAuto, "raw", "vhd", "vhdx", "vmdk"];
 
     /// <summary>
     /// Option to treat filesystem as unknown (force raw block-based backup).

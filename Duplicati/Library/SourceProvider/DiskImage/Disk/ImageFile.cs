@@ -165,7 +165,7 @@ internal sealed partial class ImageFile : IRawDisk
             if (m_createNew)
             {
                 m_handle = File.OpenHandle(m_filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.RandomAccess);
-                m_layout = ImageLayout.Create(m_format!.Value, m_sparse);
+                m_layout = ImageLayout.Create(m_format!.Value, m_sparse, Path.GetFileName(m_devicePath));
 
                 // Windows refuses to attach VHD and VHDX files that are sparse
                 if (m_format == ImageFormat.Raw && m_sparse)
