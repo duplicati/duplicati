@@ -1136,6 +1136,11 @@ namespace Duplicati.Library.Main.Operation
                     .UpdateFilesetTimestampAsync(filesetid, recordedTime.Value, cancellationToken)
                     .ConfigureAwait(false);
 
+            // The source paths the backup had problems with, when the dlist file records them
+            await restoredb
+                .UpdateFilesetPathCountsAsync(filesetid, filesetData.GetPathCounts(), cancellationToken)
+                .ConfigureAwait(false);
+
             // clear any existing fileset entries
             await restoredb.ClearFilesetEntriesAsync(filesetid, cancellationToken).ConfigureAwait(false);
 

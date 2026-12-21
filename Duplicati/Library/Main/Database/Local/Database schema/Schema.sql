@@ -65,7 +65,9 @@ CREATE TABLE "Fileset" (
 	"VolumeID" INTEGER NOT NULL,
 	"IsFullBackup" INTEGER NOT NULL,
 	"Timestamp" INTEGER NOT NULL,
-	"Label" TEXT NULL
+	"Label" TEXT NULL,
+	"SkippedPaths" INTEGER NULL,
+	"IncompletePaths" INTEGER NULL
 );
 
 /*
@@ -330,4 +332,4 @@ CREATE TABLE "SourceProviderState" (
 );
 CREATE INDEX "SourceProviderStateFilesetID" ON "SourceProviderState" ("FilesetID");
 
-INSERT INTO "Version" ("Version") VALUES (23);
+INSERT INTO "Version" ("Version") VALUES (24);

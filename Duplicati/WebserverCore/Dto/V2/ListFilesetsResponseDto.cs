@@ -101,4 +101,16 @@ public sealed record ListFilesetsResponseItem
     /// The label assigned to the version, or null if no label is set
     /// </summary>
     public string? Label { get; init; }
+
+    /// <summary>
+    /// The number of source paths the backup could not read and left out of the version,
+    /// or null if the version does not record it
+    /// </summary>
+    public long? SkippedPaths { get; init; }
+
+    /// <summary>
+    /// The number of source paths that are in the version, but had a problem when the backup
+    /// read them, or null if the version does not record it
+    /// </summary>
+    public long? IncompletePaths { get; init; }
 }
