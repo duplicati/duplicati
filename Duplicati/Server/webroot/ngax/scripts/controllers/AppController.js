@@ -1,4 +1,5 @@
-backupApp.controller('AppController', function($rootScope, $scope, $cookies, $location, AppService, BrandingService, ServerStatus, SystemInfo, AppUtils, DialogService, gettextCatalog) {
+backupApp.controller('AppController', function($rootScope, $scope, $cookies, $location, AppService, BrandingService, ServerStatus, SystemInfo, AppUtils, DialogService, OtherTabService, gettextCatalog) {
+    $scope.otherTab = OtherTabService;
     $scope.brandingService = BrandingService.watch($scope);
     $scope.state = ServerStatus.watch($scope);
     $scope.systemInfo = SystemInfo.watch($scope);
