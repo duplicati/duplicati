@@ -859,6 +859,10 @@ namespace Duplicati.Library.Interface
         /// </summary>
         long DiskImagesFailed { get; }
         /// <summary>
+        /// The number of disk images that were not checked, because they did not fit the download budget or the free space
+        /// </summary>
+        long DiskImagesSkipped { get; }
+        /// <summary>
         /// The number of bytes downloaded from the remote destination during the test
         /// </summary>
         long BytesDownloaded { get; }

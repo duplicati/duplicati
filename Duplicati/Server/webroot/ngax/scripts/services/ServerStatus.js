@@ -70,6 +70,7 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
             'RestoreTest_Restore': gettextCatalog.getString('Restoring sample files …'),
             'RestoreTest_Verify': gettextCatalog.getString('Verifying restored files …'),
             'RestoreTest_CompareSource': gettextCatalog.getString('Comparing restored files with source …'),
+            'RestoreTest_VerifyDiskImage': gettextCatalog.getString('Checking restored disk images …'),
             'RestoreTest_Cleanup': gettextCatalog.getString('Cleaning up restore test …'),
             'RestoreTest_Complete': gettextCatalog.getString('Restore test complete!'),
             'Sync_Begin': gettextCatalog.getString('Starting sync …'),

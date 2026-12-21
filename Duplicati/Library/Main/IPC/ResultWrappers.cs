@@ -607,6 +607,7 @@ public class RestoreTestResultsWrapper : BasicResultsWrapper, IRestoreTestResult
     public long BytesRestored => _dto.BytesRestored;
     public long DiskImagesTested => _dto.DiskImagesTested;
     public long DiskImagesFailed => _dto.DiskImagesFailed;
+    public long DiskImagesSkipped => _dto.DiskImagesSkipped;
     public long BytesDownloaded => _dto.BytesDownloaded;
     public long RemoteVolumesDownloaded => _dto.RemoteVolumesDownloaded;
     public bool DatabaseRecreated => _dto.DatabaseRecreated;

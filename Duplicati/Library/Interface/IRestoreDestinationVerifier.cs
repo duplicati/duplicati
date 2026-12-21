@@ -34,7 +34,9 @@ namespace Duplicati.Library.Interface;
 /// <param name="Item">The part of the restored data with the problem, for example a partition</param>
 /// <param name="Expected">What the backup describes</param>
 /// <param name="Actual">What the restored data holds</param>
-public sealed record RestoreVerificationProblem(string Item, string Expected, string Actual);
+/// <param name="DescribesSource"><c>true</c> if the problem is in the data as it was backed up, for example two copies of
+/// a structure that already differed on the source, rather than a fault of the restore</param>
+public sealed record RestoreVerificationProblem(string Item, string Expected, string Actual, bool DescribesSource = false);
 
 /// <summary>
 /// A restore destination that can check the data it has written, after <see cref="IRestoreDestinationProvider.Finalize"/>.

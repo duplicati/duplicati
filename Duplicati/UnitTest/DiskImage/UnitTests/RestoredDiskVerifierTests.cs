@@ -362,6 +362,51 @@ public class RestoredDiskVerifierTests
     }
 
     [Test]
+    public async Task Test_RestoredDiskVerifier_Fat32DirtyFlag_IsNotReported_Async()
+    {
+        // Linux sets the dirty flag in the state byte of the boot sector while the volume is
+        // mounted read-write, and leaves the backup copy alone
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+        await image.WriteBytesAsync(FatStart + 0x41, new byte[] { 0x01 }, CancellationToken.None);
+
+        var problems = await VerifyAsync(image, metadata, partial: false);
+
+        Assert.AreEqual(0, problems.Count, Describe(problems));
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_DifferentBackupBootSectors_DescribeTheSource_Async()
+    {
+        // Copies that differ were restored as they were backed up, so the problem is in the source
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+        await image.WriteBytesAsync(FatStart + 6 * SectorSize + 0x20, new byte[] { 0x01 }, CancellationToken.None);
+        await image.WriteBytesAsync(NtfsStart + NtfsSize - SectorSize, new byte[SectorSize], CancellationToken.None);
+        await image.WriteBytesAsync(NtfsStart + MftCluster * 4096, new byte[4], CancellationToken.None);
+
+        var problems = await VerifyAsync(image, metadata, partial: false);
+
+        AssertProblem(problems, "part_GPT_1", "a different sector");
+        AssertProblem(problems, "part_GPT_2", "an empty sector");
+        AssertProblem(problems, "part_GPT_2", "no $MFT record");
+        Assert.IsTrue(problems.Where(p => p.Expected.Contains("backup boot sector", StringComparison.Ordinal)).All(p => p.DescribesSource), Describe(problems));
+        Assert.IsFalse(problems.Single(p => p.Actual.Contains("$MFT", StringComparison.Ordinal)).DescribesSource, "A missing $MFT record is a fault of the restored disk.");
+    }
+
+    [TestCase(0x41, true)]
+    [TestCase(0x40, false)]
+    [TestCase(0x42, false)]
+    public void Test_RestoredDiskVerifier_Fat32BootSectorsMatch_IgnoresOnlyTheStateByte(int offset, bool expected)
+    {
+        var bootSector = CreateFat32BootSector();
+        var backup = (byte[])bootSector.Clone();
+        backup[offset] ^= 0x01;
+
+        Assert.AreEqual(expected, RestoredDiskVerifier.Fat32BootSectorsMatch(bootSector, backup));
+    }
+
+    [Test]
     public async Task Test_RestoredDiskVerifier_Fat32PastFirstBlock_IsCheckedOnlyWhenFull_Async()
     {
         // With blocks of 4 KiB, the FAT after 32 reserved sectors is not in the first block,

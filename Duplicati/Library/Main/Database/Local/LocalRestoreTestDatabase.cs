@@ -612,15 +612,18 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Finds the disk images among the candidate entries. A disk image is a folder that holds
-        /// the disk description file next to partition folders, as written by the disk image source;
-        /// a regular file with the same name is not taken for one.
+        /// Finds the disk images in a version that the filter selects. A disk image is a folder that
+        /// holds the disk description file next to partition folders, as written by the disk image
+        /// source; a regular file with the same name is not taken for one. The disk images are looked
+        /// up in the version, and one is taken when any of its entries is among the candidates, so a
+        /// filter that selects only part of a disk still selects the disk.
         /// </summary>
+        /// <param name="filesetId">The fileset of the version.</param>
         /// <param name="descriptionFileName">The name of the disk description file.</param>
         /// <param name="partitionPrefix">The name prefix of the partition folders.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that when awaited returns the folders of the disk images, each with a trailing separator, ordered by path.</returns>
-        public async Task<List<string>> GetDiskImageRootsAsync(string descriptionFileName, string partitionPrefix, CancellationToken token)
+        public async Task<List<string>> GetDiskImageRootsAsync(long filesetId, string descriptionFileName, string partitionPrefix, CancellationToken token)
         {
             if (m_candidateTable == null)
                 throw new InvalidOperationException("The candidate table has not been created");
@@ -628,13 +631,16 @@ namespace Duplicati.Library.Main.Database.Local
             var roots = new List<string>();
             await using (var cmd = m_connection.CreateCommand(m_rtr))
             {
-                cmd.SetCommandAndParameters($@"
+                cmd.SetCommandAndParameters(@"
                     SELECT ""File"".""Path""
-                    FROM ""{m_candidateTable}"" ""C""
-                    JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
-                    WHERE ""File"".""Path"" LIKE @Pattern ESCAPE '\'
+                    FROM ""FilesetEntry""
+                    JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = @FilesetId
+                        AND ""File"".""Path"" LIKE @Pattern ESCAPE '\'
                     ORDER BY ""File"".""Path""
                 ")
+                    .SetParameterValue("@FilesetId", filesetId)
                     .SetParameterValue("@Pattern", "%" + descriptionFileName.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_"));
 
                 await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
@@ -651,8 +657,18 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             var result = new List<string>();
-            await using var check = m_connection.CreateCommand(m_rtr);
-            check.SetCommandAndParameters($@"
+            await using var partitions = m_connection.CreateCommand(m_rtr);
+            partitions.SetCommandAndParameters(@"
+                SELECT COUNT(*)
+                FROM ""FilesetEntry""
+                JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
+                WHERE
+                    ""FilesetEntry"".""FilesetID"" = @FilesetId
+                    AND SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+            ")
+                .SetParameterValue("@FilesetId", filesetId);
+            await using var selected = m_connection.CreateCommand(m_rtr);
+            selected.SetCommandAndParameters($@"
                 SELECT COUNT(*)
                 FROM ""{m_candidateTable}"" ""C""
                 JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
@@ -660,11 +676,15 @@ namespace Duplicati.Library.Main.Database.Local
             ");
             foreach (var root in roots)
             {
-                var count = await check
+                var hasPartitions = await partitions
                     .SetParameterValue("@Prefix", root + partitionPrefix)
                     .ExecuteScalarInt64Async(0, token)
-                    .ConfigureAwait(false);
-                if (count > 0)
+                    .ConfigureAwait(false) > 0;
+                var isSelected = hasPartitions && await selected
+                    .SetParameterValue("@Prefix", root)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false) > 0;
+                if (isSelected)
                     result.Add(root);
             }
 
@@ -672,27 +692,27 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Streams the regular files among the candidates whose path starts with a prefix.
+        /// Streams the regular files of a version whose path starts with a prefix, regardless of the filter.
         /// </summary>
+        /// <param name="filesetId">The fileset of the version.</param>
         /// <param name="prefix">The path prefix.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>An asynchronous enumerable of the IDs, paths and sizes of the files.</returns>
-        public async IAsyncEnumerable<(long FileId, string Path, long Size)> GetCandidateFilesBelowAsync(string prefix, [EnumeratorCancellation] CancellationToken token)
+        public async IAsyncEnumerable<(long FileId, string Path, long Size)> GetVersionFilesBelowAsync(long filesetId, string prefix, [EnumeratorCancellation] CancellationToken token)
         {
-            if (m_candidateTable == null)
-                throw new InvalidOperationException("The candidate table has not been created");
-
             await using var cmd = m_connection.CreateCommand(m_rtr);
-            cmd.SetCommandAndParameters($@"
+            cmd.SetCommandAndParameters(@"
                 SELECT ""File"".""ID"", ""File"".""Path"", ""Blockset"".""Length""
-                FROM ""{m_candidateTable}"" ""C""
-                JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
+                FROM ""FilesetEntry""
+                JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
                 JOIN ""Blockset"" ON ""Blockset"".""ID"" = ""File"".""BlocksetID""
                 WHERE
-                    SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
-                    AND ""C"".""BlocksetID"" != @FolderBlocksetId
-                    AND ""C"".""BlocksetID"" != @SymlinkBlocksetId
+                    ""FilesetEntry"".""FilesetID"" = @FilesetId
+                    AND SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+                    AND ""File"".""BlocksetID"" != @FolderBlocksetId
+                    AND ""File"".""BlocksetID"" != @SymlinkBlocksetId
             ")
+                .SetParameterValue("@FilesetId", filesetId)
                 .SetParameterValue("@Prefix", prefix)
                 .SetParameterValue("@FolderBlocksetId", FOLDER_BLOCKSET_ID)
                 .SetParameterValue("@SymlinkBlocksetId", SYMLINK_BLOCKSET_ID);
