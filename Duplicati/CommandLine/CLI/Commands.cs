@@ -1212,6 +1212,19 @@ namespace Duplicati.CommandLine
         }
 
         /// <summary>
+        /// The number of blocks the background pass of serve-disk-image restores at a time
+        /// </summary>
+        private const int BackgroundRestoreBatchSize = 16;
+        /// <summary>
+        /// The number of passes the background restore makes over blocks that fail to restore
+        /// </summary>
+        private const int BackgroundRestoreAttempts = 3;
+        /// <summary>
+        /// The time the background restore waits before another pass over blocks that failed
+        /// </summary>
+        private static readonly TimeSpan BackgroundRestoreRetryDelay = TimeSpan.FromSeconds(10);
+
+        /// <summary>
         /// Exports a disk from a disk image backup over NBD while it is restored
         /// into an image file, so a virtual machine can start from it right away.
         /// </summary>
@@ -1231,11 +1244,19 @@ namespace Duplicati.CommandLine
                 return string.IsNullOrWhiteSpace(value) ? defaultValue : value;
             }
 
+            // Flags are false by default, so giving a flag without a value turns it on
+            bool TakeFlag(string name)
+            {
+                var value = Library.Utility.Utility.ParseBoolOption(options, name);
+                options.Remove(name);
+                return value;
+            }
+
             var listen = TakeOption("nbd-listen", "127.0.0.1:10809");
             var imagePath = TakeOption("nbd-image", "");
-            var readOnly = Library.Utility.Utility.ParseBool(TakeOption("nbd-read-only", "true"), true);
-            var background = Library.Utility.Utility.ParseBool(TakeOption("nbd-restore-in-background", "true"), true);
-            var exitWhenRestored = Library.Utility.Utility.ParseBool(TakeOption("nbd-exit-when-restored", "false"), true);
+            var readOnly = !TakeFlag("nbd-allow-write");
+            var background = !TakeFlag("nbd-no-background-restore");
+            var exitWhenRestored = TakeFlag("nbd-exit-when-restored");
 
             if (!System.Net.IPEndPoint.TryParse(listen, out var endpoint))
             {
@@ -1261,7 +1282,10 @@ namespace Duplicati.CommandLine
                 ["all-versions"] = "false"
             };
             using (var c = new Library.Main.Controller(backend, listOptions, output))
+            {
+                setup(c);
                 list = c.ListAsync([diskRoot + "*"], null).Await();
+            }
 
             var fileset = list.Filesets?.FirstOrDefault();
             var items = list.Files?
@@ -1274,6 +1298,8 @@ namespace Duplicati.CommandLine
                 return 100;
             }
 
+            // The device runs one restore at a time and puts the blocks a client waits for first;
+            // the lock also covers the restore of the geometry before the device exists
             var restoreLock = new SemaphoreSlim(1, 1);
             async Task RestoreItemsAsync(IReadOnlyList<string> paths, string folder, CancellationToken cancellationToken)
             {
@@ -1300,6 +1326,7 @@ namespace Duplicati.CommandLine
                 try
                 {
                     using var c = new Library.Main.Controller(backend, restoreOptions, null);
+                    setup(c);
                     var result = await c.RestoreAsync(exactPaths).ConfigureAwait(false);
                     if (result.Errors.Any())
                         throw new IOException($"Restoring blocks from the backup failed: {result.Errors.First()}");
@@ -1356,7 +1383,7 @@ namespace Duplicati.CommandLine
                 await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk");
                 server.Start();
 
-                output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : "")}) at nbd://{server.LocalEndpoint}/disk");
+                output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : ", writable")}) at nbd://{server.LocalEndpoint}/disk");
                 output.MessageEvent($"The disk is restored into {imagePath}. Press Ctrl+C or send SIGTERM to stop.");
 
                 var restored = Task.FromResult(0L);
@@ -1370,7 +1397,8 @@ namespace Duplicati.CommandLine
                         lastReport = DateTime.UtcNow;
                         output.MessageEvent($"Restored {done} of {chunks.Count} blocks");
                     });
-                    restored = device.RestoreRemainingAsync(64, progress, stop.Token);
+                    // Small batches keep the wait short for a block the client needs while a batch runs
+                    restored = device.RestoreRemainingAsync(BackgroundRestoreBatchSize, progress, stop.Token, BackgroundRestoreAttempts, BackgroundRestoreRetryDelay);
                 }
 
                 try

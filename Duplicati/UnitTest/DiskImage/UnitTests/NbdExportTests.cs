@@ -335,6 +335,10 @@ public class NbdExportTests
         public int FailNext;
         public int DelayMs;
         /// <summary>
+        /// Holds the next restore until it is completed.
+        /// </summary>
+        public TaskCompletionSource? Hold;
+        /// <summary>
         /// Items whose restore fails the given number of times, like a damaged volume.
         /// </summary>
         public readonly ConcurrentDictionary<string, int> FailingItems = new(StringComparer.Ordinal);
@@ -384,6 +388,8 @@ public class NbdExportTests
         public async Task RestoreAsync(IReadOnlyList<string> paths, string folder, CancellationToken cancellationToken)
         {
             Calls.Enqueue([.. paths]);
+            if (Interlocked.Exchange(ref Hold, null) is { } hold)
+                await hold.Task;
             if (DelayMs > 0)
                 await Task.Delay(DelayMs, cancellationToken);
             if (Interlocked.Exchange(ref FailNext, 0) == 1)
@@ -516,6 +522,104 @@ public class NbdExportTests
     }
 
     [Test]
+    public async Task Test_Device_ReadGoesBeforeQueuedBackgroundRestore()
+    {
+        var (backup, device) = await CreateDeviceAsync();
+        await using (device)
+        {
+            // A read is being restored, and the background pass queues its first batch behind it
+            var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            backup.Hold = hold;
+            var first = ReadAsync(device, 9 * MiB + 5 * MiB, 512);
+            await WaitUntilAsync(() => backup.Calls.Count == 1);
+            var background = device.RestoreRemainingAsync(1, null, CancellationToken.None, attempts: 1, retryDelay: TimeSpan.Zero);
+            await WaitUntilAsync(() => device.WaitingRestores == 1);
+
+            // A read that comes later is restored before the background batch
+            var second = ReadAsync(device, 9 * MiB + 12 * MiB, 512);
+            await WaitUntilAsync(() => device.WaitingRestores == 2);
+            hold.SetResult();
+            await Task.WhenAll(first, second);
+            Assert.AreEqual(0, await background);
+
+            var calls = backup.Calls.ToArray();
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_2/fs_NTFS/0000000000500000" }, calls[0]);
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_2/fs_NTFS/0000000000C00000" }, calls[1], "The read the client waits for goes first.");
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_1/fs_Unknown/0000000000000000" }, calls[2]);
+        }
+    }
+
+    [Test]
+    public async Task Test_Device_ReadOfQueuedBackgroundBlockMovesItForward()
+    {
+        var (backup, device) = await CreateDeviceAsync();
+        await using (device)
+        {
+            var hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            backup.Hold = hold;
+            var first = ReadAsync(device, 9 * MiB + 5 * MiB, 512);
+            await WaitUntilAsync(() => backup.Calls.Count == 1);
+
+            // The background batch is queued, and a read is queued after it. A read
+            // of the background block moves the batch forward, ahead of a read that
+            // comes after it
+            var background = device.RestoreRemainingAsync(1, null, CancellationToken.None, attempts: 1, retryDelay: TimeSpan.Zero);
+            await WaitUntilAsync(() => device.WaitingRestores == 1);
+            var other = ReadAsync(device, 9 * MiB + 19 * MiB, 512);
+            await WaitUntilAsync(() => device.WaitingRestores == 2);
+            var promoted = ReadAsync(device, 1 * MiB, 512);
+            var later = ReadAsync(device, 9 * MiB + 12 * MiB, 512);
+            await WaitUntilAsync(() => device.WaitingRestores == 3);
+            hold.SetResult();
+            await Task.WhenAll(first, other, promoted, later);
+            Assert.AreEqual(0, await background);
+
+            var calls = backup.Calls.ToArray();
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_2/fs_NTFS/0000000001300000" }, calls[1]);
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_1/fs_Unknown/0000000000000000" }, calls[2], "The background block a client waits for goes before the later read.");
+            CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_2/fs_NTFS/0000000000C00000" }, calls[3]);
+            Assert.AreEqual(1, calls.Count(c => c.Contains(DiskRoot + "part_GPT_1/fs_Unknown/0000000000000000")), "The block is restored once.");
+        }
+    }
+
+    [Test]
+    public void Test_RestoreGate_OrdersUrgentFirst()
+    {
+        var gate = new RestoreGate();
+        var running = gate.Enter(urgent: false);
+        Assert.IsTrue(running.WaitAsync().IsCompleted, "The first restore runs at once.");
+
+        var background = gate.Enter(urgent: false);
+        var urgent = gate.Enter(urgent: true);
+        var promoted = gate.Enter(urgent: false);
+        var urgent2 = gate.Enter(urgent: true);
+        promoted.Promote();
+        Assert.AreEqual(4, gate.Waiting);
+
+        var order = new List<RestoreGate.Ticket>();
+        foreach (var _ in Enumerable.Range(0, 4))
+        {
+            (order.Count == 0 ? running : order[^1]).Release();
+            order.Add(new[] { background, urgent, promoted, urgent2 }.Single(t => t.WaitAsync().IsCompleted && !order.Contains(t)));
+        }
+        CollectionAssert.AreEqual(new[] { urgent, urgent2, promoted, background }, order);
+
+        order[^1].Release();
+        Assert.IsTrue(gate.Enter(urgent: false).WaitAsync().IsCompleted, "The gate is free once every restore is released.");
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        var timeout = DateTime.UtcNow.AddSeconds(10);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > timeout)
+                Assert.Fail("The condition was not met in time.");
+            await Task.Delay(10);
+        }
+    }
+
+    [Test]
     public async Task Test_Device_FailedRestoreCanBeRetried()
     {
         var (backup, device) = await CreateDeviceAsync();
@@ -588,7 +692,7 @@ public class NbdExportTests
             Assert.AreEqual(2, device.RestoredChunks, "The blocks are restored before the write.");
 
             var reports = new ConcurrentQueue<long>();
-            await device.RestoreRemainingAsync(4, new SynchronousProgress(reports.Enqueue), CancellationToken.None);
+            await device.RestoreRemainingAsync(4, new SynchronousProgress(reports.Enqueue), CancellationToken.None, attempts: 3, retryDelay: TimeSpan.Zero);
             Assert.AreEqual(device.ChunkCount, reports.Last(), "The last report counts all blocks.");
             Assert.AreEqual(device.ChunkCount, device.RestoredChunks);
 

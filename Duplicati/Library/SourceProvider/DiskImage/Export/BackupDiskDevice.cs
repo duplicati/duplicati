@@ -73,7 +73,8 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     private readonly BackupItemRestorer m_restore;
     private readonly string m_tempFolder;
     private readonly Lock m_lock = new();
-    private readonly SemaphoreSlim m_imageLock = new(1, 1);
+    private readonly RestoreGate m_gate = new();
+    private readonly RestoreGate.Ticket?[] m_tickets;
     private long m_restoredChunks;
     private long m_restoreCalls;
 
@@ -84,6 +85,7 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
         m_starts = chunks.Select(c => c.DiskOffset).ToArray();
         m_fetches = new Task?[chunks.Length];
         m_done = new bool[chunks.Length];
+        m_tickets = new RestoreGate.Ticket?[chunks.Length];
         m_restore = restore;
         m_tempFolder = tempFolder;
         ReadOnly = readOnly;
@@ -240,18 +242,16 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     }
 
     /// <inheritdoc />
-    public async Task FlushAsync(CancellationToken cancellationToken)
+    public Task FlushAsync(CancellationToken cancellationToken)
     {
-        await m_imageLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            m_image.Commit();
-        }
-        finally
-        {
-            m_imageLock.Release();
-        }
+        m_image.Commit();
+        return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// The number of restores waiting for the one that runs.
+    /// </summary>
+    internal int WaitingRestores => m_gate.Waiting;
 
     /// <summary>
     /// Restores the blocks that overlap a region of the disk, if they are not restored yet.
@@ -278,33 +278,45 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
                     continue;
 
                 if (m_fetches[i] is { } running)
+                {
+                    // A queued restore of the background pass is moved forward, as a client now waits for it
+                    m_tickets[i]?.Promote();
                     pending.Add(running);
+                }
                 else
+                {
                     missing.Add(i);
+                }
             }
 
-            pending.AddRange(StartFetches(missing));
+            pending.AddRange(StartFetches(missing, urgent: true));
         }
 
         await Task.WhenAll(pending).WaitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
-    /// Starts restoring blocks, one restore per folder of items. Called with the lock held.
+    /// Starts restoring blocks, one restore per folder of items. The restores run
+    /// one at a time, and the ones a client waits for go first. Called with the lock held.
     /// </summary>
     /// <param name="indices">The blocks to restore, none of which is being restored.</param>
+    /// <param name="urgent"><c>true</c> if a client waits for the blocks, <c>false</c> for the background pass.</param>
     /// <returns>The restore tasks.</returns>
-    private List<Task> StartFetches(IEnumerable<int> indices)
+    private List<Task> StartFetches(IEnumerable<int> indices, bool urgent)
     {
         List<Task> tasks = [];
         foreach (var group in indices.GroupBy(i => m_chunks[i].Group))
         {
             var batch = group.ToArray();
+            var ticket = m_gate.Enter(urgent);
             // The restore runs outside the lock; it is not cancelled when one
             // waiting request is, as other requests may wait for it as well
-            var task = Task.Run(() => FetchAsync(batch));
+            var task = Task.Run(() => FetchAsync(batch, ticket));
             foreach (var i in batch)
+            {
                 m_fetches[i] = task;
+                m_tickets[i] = ticket;
+            }
             tasks.Add(task);
         }
 
@@ -315,14 +327,27 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     /// Restores blocks of one folder and writes them to the image.
     /// </summary>
     /// <param name="indices">The blocks.</param>
-    private async Task FetchAsync(int[] indices)
+    /// <param name="ticket">The place of the restore in the queue.</param>
+    private async Task FetchAsync(int[] indices, RestoreGate.Ticket ticket)
     {
         var folder = Path.Combine(m_tempFolder, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
         try
         {
-            Interlocked.Increment(ref m_restoreCalls);
-            await m_restore(indices.Select(i => m_chunks[i].Path).ToArray(), folder, CancellationToken.None).ConfigureAwait(false);
+            await ticket.WaitAsync().ConfigureAwait(false);
+            lock (m_lock)
+                foreach (var i in indices)
+                    m_tickets[i] = null;
+
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Interlocked.Increment(ref m_restoreCalls);
+                await m_restore(indices.Select(i => m_chunks[i].Path).ToArray(), folder, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                ticket.Release();
+            }
 
             var restored = Directory.EnumerateFiles(folder, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint })
                 .GroupBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase)
@@ -380,9 +405,9 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     /// <param name="progress">Receives the number of restored blocks after each batch.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <param name="attempts">The number of passes over the blocks that fail to restore.</param>
-    /// <param name="retryDelay">The time to wait before another pass; the default is 10 seconds.</param>
+    /// <param name="retryDelay">The time to wait before another pass.</param>
     /// <returns>The number of blocks that could not be restored; 0 when the disk is complete.</returns>
-    public async Task<long> RestoreRemainingAsync(int batchSize, IProgress<long>? progress, CancellationToken cancellationToken, int attempts = 3, TimeSpan? retryDelay = null)
+    public async Task<long> RestoreRemainingAsync(int batchSize, IProgress<long>? progress, CancellationToken cancellationToken, int attempts, TimeSpan retryDelay)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(attempts, 1);
@@ -418,7 +443,7 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
                             batch.Add(i);
                     }
 
-                    pending.AddRange(StartFetches(batch));
+                    pending.AddRange(StartFetches(batch, urgent: false));
                 }
 
                 try
@@ -453,7 +478,7 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
             }
 
             Log.WriteWarningMessage(LOGTAG, "ExportRestoreRetry", null, "{0} blocks could not be restored; trying again", failed.Count);
-            await Task.Delay(retryDelay ?? TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            await Task.Delay(retryDelay, cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -478,7 +503,6 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
 
         m_image.Commit();
         m_image.Dispose();
-        m_imageLock.Dispose();
         try { Directory.Delete(m_tempFolder, true); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
