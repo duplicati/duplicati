@@ -36,7 +36,7 @@ namespace Duplicati.Library.Utility
         /// <summary>
         /// The file path to the system browser selected
         /// </summary>
-        public static readonly string SystemBrowser = null;
+        public static readonly string? SystemBrowser = null;
 
         /// <summary>
         /// A delegate for handing error messages
@@ -47,7 +47,7 @@ namespace Duplicati.Library.Utility
         /// <summary>
         /// The errorhandler callback method
         /// </summary>
-        public static ErrorHandlerDelegate ErrorHandler;
+        public static ErrorHandlerDelegate? ErrorHandler;
 
         /// <summary>
         /// The first part of the name of the files that send the browser on to a url
@@ -68,7 +68,7 @@ namespace Duplicati.Library.Utility
         /// Opens the given URL in a browser
         /// </summary>
         /// <param name="url">The url to open, must start with http:// or https://</param>
-        public static void OpenURL(string url, string browserprogram = null)
+        public static void OpenURL(string url, string? browserprogram = null)
         {
             if (!url.StartsWith("http://", StringComparison.Ordinal) && !url.StartsWith("https://", StringComparison.Ordinal))
                 throw new Exception("Malformed URL");
@@ -198,7 +198,7 @@ namespace Duplicati.Library.Utility
         /// <param name="browserprogram">The browser to use, or an empty value to use the default browser</param>
         /// <param name="manualUrl">The url to show to the user, if the browser cannot be started</param>
         /// <param name="isFile">A flag indicating if the target is a file, and not a web address</param>
-        private static void Launch(string target, string browserprogram, string manualUrl, bool isFile)
+        private static void Launch(string target, string? browserprogram, string manualUrl, bool isFile)
         {
             if (string.IsNullOrWhiteSpace(browserprogram))
                 browserprogram = SystemBrowser;
@@ -221,7 +221,7 @@ namespace Duplicati.Library.Utility
             {
                 try
                 {
-                    var apps = new string[] { browserprogram, "xdg-open", "chromium-browser", "google-chrome", "firefox", "mozilla", "konqueror", "netscape", "opera", "epiphany" };
+                    var apps = new string?[] { browserprogram, "xdg-open", "chromium-browser", "google-chrome", "firefox", "mozilla", "konqueror", "netscape", "opera", "epiphany" };
                     foreach (var n in apps)
                         if (!string.IsNullOrWhiteSpace(n) && Duplicati.Library.Utility.Utility.Which(n))
                         {
@@ -258,7 +258,7 @@ namespace Duplicati.Library.Utility
         /// <param name="manualUrl">The url to show to the user, if the browser cannot be started</param>
         /// <param name="isFile">A flag indicating if the target is a file, and not a web address</param>
         [SupportedOSPlatform("windows")]
-        private static void LaunchWindows(string target, string browserprogram, string manualUrl, bool isFile)
+        private static void LaunchWindows(string target, string? browserprogram, string manualUrl, bool isFile)
         {
             try
             {
@@ -321,7 +321,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <returns>The path to the program, or <c>null</c> if it is not found</returns>
         [SupportedOSPlatform("windows")]
-        private static string GetDefaultBrowserWindows()
+        private static string? GetDefaultBrowserWindows()
         {
             try
             {

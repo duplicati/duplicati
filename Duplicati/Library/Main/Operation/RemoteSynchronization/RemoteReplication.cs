@@ -30,6 +30,7 @@ using Duplicati.Library.Main.Database.Sync;
 using Duplicati.Library.Main.Operation.Common;
 using Duplicati.Library.Main.Operation.Sync;
 using Duplicati.Library.Utility;
+using Duplicati.StreamUtil;
 
 #nullable enable
 
@@ -124,6 +125,8 @@ internal static class RemoteReplication
     /// <param name="onTargetStarted">Invoked with the index of the target and the number of targets when the work moves to another target</param>
     /// <param name="anyPrefix">Whether the volumes of every backup in the source are mirrored, instead of those with the prefix of the options</param>
     /// <param name="token">The cancellation token</param>
+    /// <param name="sharedUploadThrottle">An upload limit shared with other operations, or null</param>
+    /// <param name="sharedDownloadThrottle">A download limit shared with other operations, or null</param>
     /// <returns>What was done to each target, in the order of <paramref name="targets"/></returns>
     public static async Task<IReadOnlyList<RemoteReplicationSummary>> RunAsync(
         string sourceUrl, Dictionary<string, string?> sourceOptions,
@@ -132,7 +135,9 @@ internal static class RemoteReplication
         IBackendWriter backendWriter, IReadOnlyList<IBackendWriter>? targetWriters, ITaskReader taskReader,
         IOperationProgressUpdater progress, Action<int, int>? onTargetStarted,
         bool anyPrefix,
-        CancellationToken token)
+        CancellationToken token,
+        ThrottleManager? sharedUploadThrottle,
+        ThrottleManager? sharedDownloadThrottle)
     {
         if (targetWriters != null && targetWriters.Count != targets.Count)
             throw new ArgumentException("There must be one writer for each target", nameof(targetWriters));
@@ -152,7 +157,7 @@ internal static class RemoteReplication
 
         // A dedicated manager, not the one of the operation this may be a step of:
         // its lifetime is this run.
-        using var sourceManager = new BackendManager(sourceUrl, new Options(sourceManagerOptions), backendWriter, taskReader, collectDatabaseMessages: false);
+        using var sourceManager = new BackendManager(sourceUrl, new Options(sourceManagerOptions), backendWriter, taskReader, collectDatabaseMessages: false, sharedUploadThrottle, sharedDownloadThrottle);
         try
         {
             for (var i = 0; i < targets.Count; i++)
@@ -170,7 +175,7 @@ internal static class RemoteReplication
                     var targetOptions = new Options(rawOptions);
                     caseInsensitive |= targetOptions.CaseInsensitiveRemote;
 
-                    manager = new BackendManager(target.Url, targetOptions, targetWriters?[i] ?? backendWriter, taskReader, collectDatabaseMessages: false);
+                    manager = new BackendManager(target.Url, targetOptions, targetWriters?[i] ?? backendWriter, taskReader, collectDatabaseMessages: false, sharedUploadThrottle, sharedDownloadThrottle);
                     var database = new LocalSyncDatabase(RemoteSyncConfig.LocateSyncDatabase(target, targetOptions, sourceOptions.GetValueOrDefault("dbpath")));
                     syncTargets.Add(new SyncTarget(
                         manager,

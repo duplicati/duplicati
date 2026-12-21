@@ -347,7 +347,9 @@ auth-password=$name. The names are replaced with the values from the provider.
                 progress,
                 null,
                 any_prefix,
-                token).ConfigureAwait(false);
+                token,
+                null,
+                null).ConfigureAwait(false);
 
             if (config.Progress && !dryRun)
                 Console.WriteLine();

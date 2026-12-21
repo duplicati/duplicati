@@ -74,7 +74,8 @@ partial class BackendManager
         /// <summary>
         /// The local filename as a string
         /// </summary>
-        public string LocalFilename => LocalTempfile;
+        // Set from the creation of the operation until the file is deleted after the upload
+        public string LocalFilename => LocalTempfile!;
         /// <summary>
         /// Flag to indicate if the file is not tracked in the database
         /// </summary>
@@ -313,14 +314,16 @@ partial class BackendManager
                 {
                     using var fs = System.IO.File.OpenRead(LocalFilename);
                     using var ts = new ThrottleEnabledStream(fs, Context.UploadThrottleManager, Context.DownloadThrottleManager);
-                    using var pgs = new ProgressReportingStream(ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename));
+                    using var sts = Context.CreateSharedThrottleStream(ts);
+                    using var pgs = new ProgressReportingStream(sts ?? (System.IO.Stream)ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename));
                     await timeBackend.PutAsync(effectiveName, pgs, LastModifiedUtc.Value, cancelToken).ConfigureAwait(false);
                 }
                 else if (await backend.GetCapabilityAsync<IStreamingBackend>(cancelToken).ConfigureAwait(false) is { } streamingBackend && streamingBackend.SupportsStreaming && !Context.Options.DisableStreamingTransfers)
                 {
                     using var fs = System.IO.File.OpenRead(LocalFilename);
                     using var ts = new ThrottleEnabledStream(fs, Context.UploadThrottleManager, Context.DownloadThrottleManager);
-                    using var pgs = new ProgressReportingStream(ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename));
+                    using var sts = Context.CreateSharedThrottleStream(ts);
+                    using var pgs = new ProgressReportingStream(sts ?? (System.IO.Stream)ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename));
                     await streamingBackend.PutAsync(effectiveName, pgs, cancelToken).ConfigureAwait(false);
                 }
                 else

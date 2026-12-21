@@ -841,6 +841,11 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
     }
 
     /// <inheritdoc />
+    /// <remarks>The controller runs in another process, which cannot take from the limits of this one</remarks>
+    public bool ShareThrottle(Duplicati.StreamUtil.ThrottleManager upload, Duplicati.StreamUtil.ThrottleManager download)
+        => false;
+
+    /// <inheritdoc />
     public async Task SetThrottleSpeedsAsync(long maxUploadPrSecond, long maxDownloadPrSecond)
     {
         if (_rpc != null)

@@ -100,6 +100,7 @@ public class TaskQueueServiceTests
         public DateTime? TaskFinished { get; set; }
         public List<string>? Calls { get; set; }
 
+        public int ThrottleShares { get; set; } = 1;
         public Task UpdateThrottleSpeedsAsync(string? uploadSpeed, string? downloadSpeed) => Task.CompletedTask;
         public Task StopAsync() { Calls?.Add($"stop {TaskID}"); return Task.CompletedTask; }
         public Task AbortAsync() { Calls?.Add($"abort {TaskID}"); return Task.CompletedTask; }

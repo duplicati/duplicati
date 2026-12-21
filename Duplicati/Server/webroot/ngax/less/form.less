@@ -1,18 +1,6 @@
 /* form.css for duplicati 2.0 | Alex Franzelin 2015 */
 
 form.styled {
-    div.leftflush {
-        & input {
-            width: auto;
-            margin-top: 10px;
-        }
-
-        & label {
-            width: auto;
-            min-width: 190px;
-        }
-    }
-
     label {
         display: block;
         width: 190px;
@@ -40,40 +28,6 @@ form.styled {
     .input {
         padding-bottom: 18px;
         overflow: hidden;
-    }
-
-    .input.text input,
-    .input.password input,
-    .input.select > select + input { /* For input area under select element */
-        height: 35px;
-        line-height: 35px;
-        padding: 0 12px;
-    }
-
-    .input.text.text-browse {
-        input {
-            width: 375px;
-            border-top-right-radius: 0;
-            border-bottom-right-radius: 0;
-            border-right: 0;
-        }
-
-        a.browse {
-            width: 45px;
-            display: block;
-            float: left;
-            height: 37px;
-            border-radius: 2px;
-            border-top-left-radius: 0;
-            border-bottom-left-radius: 0;
-            color: white;
-            background: @lColor;
-            line-height: 37px;
-
-            &:hover {
-                background: darken(@lColor, 20%);
-            }
-        }
     }
 
     .input.textarea {
@@ -121,10 +75,56 @@ form.styled {
         input {
             padding: 4px 15px;
         }
+    }
 
-        input:hover,
-        a:hover {
-            background: darken(@lColor, 25%);
+    div.leftflush {
+        & input {
+            width: auto;
+            margin-top: 10px;
+        }
+
+        & label {
+            width: auto;
+            min-width: 190px;
+        }
+    }
+
+    .buttons input:hover,
+    .buttons a:hover {
+        background: darken(@lColor, 25%);
+    }
+
+    .input.text input,
+    .input.password input,
+    .input.select > select + input { /* For input area under select element */
+        height: 35px;
+        line-height: 35px;
+        padding: 0 12px;
+    }
+
+    .input.text.text-browse {
+        input {
+            width: 375px;
+            border-top-right-radius: 0;
+            border-bottom-right-radius: 0;
+            border-right: 0;
+        }
+
+        a.browse {
+            width: 45px;
+            display: block;
+            float: left;
+            height: 37px;
+            border-radius: 2px;
+            border-top-left-radius: 0;
+            border-bottom-left-radius: 0;
+            color: white;
+            background: @lColor;
+            line-height: 37px;
+
+            &:hover {
+                background: darken(@lColor, 20%);
+            }
         }
     }
 }
