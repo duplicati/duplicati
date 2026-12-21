@@ -38,6 +38,11 @@ namespace Duplicati.GUI.TrayIcon
     internal static class BrowserTabActivator
     {
         /// <summary>
+        /// The log tag used for log messages
+        /// </summary>
+        private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType(typeof(BrowserTabActivator));
+
+        /// <summary>
         /// The invisible character at the end of the page title of the user interface, in the tab that is in use
         /// </summary>
         public const char TitleMark = '\u2063';
@@ -90,7 +95,7 @@ namespace Duplicati.GUI.TrayIcon
             catch (Exception ex)
             {
                 // A browser that is closing, or one that does not answer, makes the tray open a new tab as before
-                Console.WriteLine("Could not look for the tab of the user interface: " + ex.Message);
+                Duplicati.Library.Logging.Log.WriteVerboseMessage(LOGTAG, "ActiveTabSearchFailed", ex, "Failed to locate the active tab");
             }
 
             return false;
