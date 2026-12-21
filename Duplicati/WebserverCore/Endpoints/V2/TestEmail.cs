@@ -19,11 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using System.Collections.Concurrent;
-using Duplicati.Library.Interface;
-using Duplicati.Library.Logging;
-using Duplicati.Library.Main;
-using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Dto.V2;
@@ -72,118 +67,15 @@ public class TestEmail : IEndpointV2
     /// <returns>The response DTO</returns>
     private static async Task<TestEmailResponseDto> ExecuteAsync(Connection connection, IApplicationSettings applicationSettings, TestEmailRequestDto input, CancellationToken cancelToken)
     {
-        if (Library.DynamicLoader.GenericLoader.GetModule(SendMailModuleKey) is not ITestMessageModule module)
-            return TestEmailResponseDto.CreateFailure("The email module is not available", "module-not-found");
+        var outcome = await ReportTestMessage.SendAsync(connection, applicationSettings, SendMailModuleKey, SendMailOptionPrefix,
+            input.Options, input.BackupId, input.IncludeGlobalOptions,
+            options => string.IsNullOrWhiteSpace(options.GetValueOrDefault("send-mail-to"))
+                ? ("No recipient is set", "missing-recipient")
+                : null,
+            cancelToken).ConfigureAwait(false);
 
-        Dictionary<string, string?> options;
-        try
-        {
-            options = BuildOptions(connection, input);
-        }
-        catch (UserInformationException ex)
-        {
-            return TestEmailResponseDto.CreateFailure(ex.Message, ex.HelpID ?? "invalid-options");
-        }
-
-        if (string.IsNullOrWhiteSpace(options.GetValueOrDefault("send-mail-to")))
-            return TestEmailResponseDto.CreateFailure("No recipient is set", "missing-recipient");
-
-        // Only messages from the module, and not the protocol log, which is logged as
-        // profiling and has the login details
-        var log = new ConcurrentQueue<string>();
-        var moduleTag = Log.LogTagFromType(module.GetType());
-        using (Log.StartScope(
-            entry => log.Enqueue(entry.Exception == null
-                ? entry.FormattedMessage
-                : $"{entry.FormattedMessage} => {entry.Exception.Message}"),
-            entry => entry.Level >= LogMessageType.Information && entry.FilterTag.Contains(moduleTag, StringComparison.Ordinal)))
-        {
-            try
-            {
-                await SecretProviderHelper.ApplySecretProviderAsync([], [], options, applicationSettings.SecretProvider, cancelToken).ConfigureAwait(false);
-                await module.SendTestMessageAsync(options, cancelToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (cancelToken.IsCancellationRequested)
-            {
-                // The client went away, so there is no one to answer
-                throw;
-            }
-            catch (Exception ex)
-            {
-                return TestEmailResponseDto.CreateFailure(GetMessage(ex), "send-failed", log);
-            }
-        }
-
-        return TestEmailResponseDto.Create(log);
-    }
-
-    /// <summary>
-    /// Builds the options for the module from the request and the stored settings
-    /// </summary>
-    /// <param name="connection">The database connection</param>
-    /// <param name="input">The request</param>
-    /// <returns>The options, with names without leading dashes</returns>
-    internal static Dictionary<string, string?> BuildOptions(Connection connection, TestEmailRequestDto input)
-    {
-        var globalOptions = new Dictionary<string, string?>(Runner.GetCommonOptions(connection), StringComparer.OrdinalIgnoreCase);
-
-        // The global options are kept for settings such as the secret provider,
-        // but the send-mail options only if the caller asks for them
-        var options = new Dictionary<string, string?>(globalOptions, StringComparer.OrdinalIgnoreCase);
-        if (input.IncludeGlobalOptions != true)
-            foreach (var key in options.Keys.Where(IsSendMailOption).ToList())
-                options.Remove(key);
-
-        var backupOptions = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        if (!string.IsNullOrWhiteSpace(input.BackupId))
-        {
-            var backup = connection.GetBackup(input.BackupId)
-                ?? throw new UserInformationException("The backup was not found", "backup-not-found");
-            foreach (var setting in backup.Settings ?? [])
-                backupOptions[TrimDashes(setting.Name)] = setting.Value;
-        }
-
-        foreach (var (rawKey, value) in input.Options ?? [])
-        {
-            var key = TrimDashes(rawKey);
-            if (!IsSendMailOption(key))
-                continue;
-
-            if (Connection.IsPasswordPlaceholder(value))
-            {
-                // The client only has the masked value, so the stored one is used
-                var stored = !string.IsNullOrWhiteSpace(input.BackupId)
-                    ? backupOptions.GetValueOrDefault(key)
-                    : globalOptions.GetValueOrDefault(key);
-                if (string.IsNullOrEmpty(stored) || Connection.IsPasswordPlaceholder(stored))
-                    throw new UserInformationException($"The stored value for --{key} was not found, please enter it again", "password-not-found");
-                options[key] = stored;
-            }
-            else
-            {
-                options[key] = value;
-            }
-        }
-
-        return options;
-    }
-
-    private static bool IsSendMailOption(string key)
-        => key.StartsWith(SendMailOptionPrefix, StringComparison.OrdinalIgnoreCase);
-
-    private static string TrimDashes(string key)
-        => key.StartsWith("--", StringComparison.Ordinal) ? key.Substring(2) : key;
-
-    private static string GetMessage(Exception ex)
-    {
-        if (ex is AggregateException { InnerExceptions.Count: 1 } aggregate)
-            ex = aggregate.InnerExceptions[0];
-
-        var messages = new List<string>();
-        for (var e = ex; e != null; e = e.InnerException)
-            if (!messages.Contains(e.Message))
-                messages.Add(e.Message);
-
-        return string.Join(" => ", messages);
+        return outcome.Success
+            ? TestEmailResponseDto.Create(outcome.Log)
+            : TestEmailResponseDto.CreateFailure(outcome.Error!, outcome.StatusCode, outcome.Log);
     }
 }
