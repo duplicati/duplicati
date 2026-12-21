@@ -15,7 +15,7 @@ internal class RootSourceEntry(SourceProvider provider)
         string MachineId,
         string PackageTypeId,
         string OSType,
-        string OSVersion,
+        string? OSVersion,
         string DirectorySeparator,
         string MountPoint
     );

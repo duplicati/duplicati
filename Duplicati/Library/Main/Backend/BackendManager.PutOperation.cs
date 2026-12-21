@@ -74,7 +74,8 @@ partial class BackendManager
         /// <summary>
         /// The local filename as a string
         /// </summary>
-        public string LocalFilename => LocalTempfile;
+        // Set from the creation of the operation until the file is deleted after the upload
+        public string LocalFilename => LocalTempfile!;
         /// <summary>
         /// Flag to indicate if the file is not tracked in the database
         /// </summary>
