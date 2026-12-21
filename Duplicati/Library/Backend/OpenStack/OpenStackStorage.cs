@@ -114,7 +114,9 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
         var uri = new RelaxedUri(url);
 
         m_container = uri.Host ?? "";
-        m_prefix = Util.AppendDirSeparator("/" + uri.Path, "/");
+        // Redundant trailing slashes would otherwise produce empty segments,
+        // e.g. "folder//" would address the container root of "folder"
+        m_prefix = Util.AppendDirSeparator("/" + uri.Path.TrimEnd('/'), "/");
         _timeouts = TimeoutOptionsHelper.Parse(options);
 
         // For OpenStack we do not use a leading slash
@@ -483,8 +485,19 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
     }
 
     /// <inheritdoc />
-    public Task TestAsync(bool alsoWrite, CancellationToken cancelToken)
-        => this.TestBackendAsync(alsoWrite, cancelToken);
+    public async Task TestAsync(bool alsoWrite, CancellationToken cancelToken)
+    {
+        await this.TestBackendAsync(alsoWrite, cancelToken).ConfigureAwait(false);
+
+        // Swift reports a missing folder as a success with an empty listing,
+        // so the folder's existence is verified here. The check uses a listing
+        // without a delimiter, so a folder that exists only as a marker object
+        // (a zero-byte entry named like the folder) is also found. Without a
+        // prefix the container is the folder, and a missing container makes
+        // the listing throw a FolderMissingException already.
+        if (!string.IsNullOrEmpty(m_prefix) && !await FolderHasEntriesAsync(cancelToken).ConfigureAwait(false))
+            throw new FolderMissingException();
+    }
 
     /// <inheritdoc />
     public async Task CreateFolderAsync(CancellationToken cancelToken)
@@ -494,6 +507,39 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
         using var response = await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancelToken,
             ct => m_helper.GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, ct)).ConfigureAwait(false);
         response.EnsureSuccessStatusCode();
+
+        // Swift has no real folders; a folder is represented by a zero-byte
+        // marker object that is named like the folder path. Without the
+        // marker, the folder does not exist and the next test would report
+        // it as missing.
+        if (!string.IsNullOrEmpty(m_prefix))
+        {
+            var markerUrl = JoinUrls(await GetSimpleStorageEndPoint(cancelToken).ConfigureAwait(false), m_container, UrlEncoding.UrlPathEncode(m_prefix));
+            using var markerReq = m_helper.CreateRequest(markerUrl, "PUT");
+            markerReq.Content = new ByteArrayContent([]);
+            markerReq.Content.Headers.Add("Content-Type", "application/directory");
+            markerReq.Content.Headers.Add("Content-Length", "0");
+            using var markerResponse = await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancelToken,
+                ct => m_helper.GetResponseAsync(markerReq, HttpCompletionOption.ResponseContentRead, ct)).ConfigureAwait(false);
+            markerResponse.EnsureSuccessStatusCode();
+        }
+    }
+
+    /// <summary>
+    /// Checks if the folder given by the prefix has any entries, including the
+    /// folder marker object itself.
+    /// </summary>
+    /// <param name="cancelToken">Token to cancel the operation.</param>
+    /// <returns><c>true</c> if the folder has entries</returns>
+    private async Task<bool> FolderHasEntriesAsync(CancellationToken cancelToken)
+    {
+        var url = JoinUrls(await GetSimpleStorageEndPoint(cancelToken).ConfigureAwait(false), m_container) + string.Format("?format=json&limit=1&prefix={0}", UrlEncoding.UrlEncode(m_prefix));
+
+        using var req = m_helper.CreateRequest(url);
+        req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        var items = await HandleListExceptions(async () => await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, ct => m_helper.ReadListingPageAsync(req, ct))).ConfigureAwait(false);
+        return items.Length > 0;
     }
 
     /// <inheritdoc />
