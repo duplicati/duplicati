@@ -21,7 +21,7 @@ form.styled {
         width: 420px;
 
         &:focus {
-            border: 1px darken(@border, 20%) solid;
+            border: 1px @borderDark20 solid;
         }
     }
 
@@ -91,7 +91,7 @@ form.styled {
 
     .buttons input:hover,
     .buttons a:hover {
-        background: darken(@lColor, 25%);
+        background: @lColorDark25;
     }
 
     .input.text input,
@@ -123,7 +123,7 @@ form.styled {
             line-height: 37px;
 
             &:hover {
-                background: darken(@lColor, 20%);
+                background: @lColorDark20;
             }
         }
     }
