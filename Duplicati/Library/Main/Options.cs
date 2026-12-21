@@ -767,6 +767,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("index-file-policy", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.IndexfilepolicyShort, Strings.Options.IndexfilepolicyLong, IndexFileStrategy.Full.ToString(), null, Enum.GetNames(typeof(IndexFileStrategy))),
             new CommandLineArgument("no-backend-verification", CommandLineArgument.ArgumentType.Boolean, Strings.Options.NobackendverificationShort, Strings.Options.NobackendverificationLong, "false"),
             new CommandLineArgument("case-insensitive-remote", CommandLineArgument.ArgumentType.Boolean, Strings.Options.CaseinsensitiveremoteShort, Strings.Options.CaseinsensitiveremoteLong, "false"),
+            new CommandLineArgument("backup-temp-tables-on-disk", CommandLineArgument.ArgumentType.Boolean, Strings.Options.BackupTempTablesOnDiskShort, Strings.Options.BackupTempTablesOnDiskLong, "false"),
             new CommandLineArgument("backup-test-samples", CommandLineArgument.ArgumentType.Integer, Strings.Options.BackendtestsamplesShort, Strings.Options.BackendtestsamplesLong("no-backend-verification"), DEFAULT_BACKUP_TEST_SAMPLES.ToString())
             {
                 ValueRange = AtLeast(MIN_BACKUP_TEST_SAMPLES)
@@ -2130,6 +2131,11 @@ namespace Duplicati.Library.Main
                 return percentage;
             }
         }
+
+        /// <summary>
+        /// Whether SQLite should keep the temporary tables of a backup on disk.
+        /// </summary>
+        public bool BackupTempTablesOnDisk => GetBool("backup-temp-tables-on-disk");
 
         /// <summary>
         /// Gets the number of samples to test during a backup operation

@@ -176,6 +176,15 @@ namespace Duplicati.Library.Main.Database.Local
                 .ConfigureAwait(false);
             try
             {
+                // Post-backup verification shares this connection. Changing temp_store drops
+                // existing temporary tables, so set it before the backup creates any.
+                if (options.BackupTempTablesOnDisk)
+                {
+                    await using var cmd = dbnew.Connection.CreateCommand(dbnew.m_rtr);
+                    await cmd.ExecuteNonQueryAsync("PRAGMA temp_store = FILE", token).ConfigureAwait(false);
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "BackupTempTablesOnDisk", null, "Keeping the temporary tables of the backup in a file");
+                }
+
                 dbnew = await CreateAsync(dbnew, options, null, token).ConfigureAwait(false);
             }
             catch
