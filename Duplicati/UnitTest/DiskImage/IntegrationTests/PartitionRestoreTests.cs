@@ -86,7 +86,10 @@ public class PartitionRestoreTests : DiskImageTests
     /// <summary>
     /// Restores the first partition into the larger second partition of an
     /// existing image. The data lands at the start of the target partition, and
-    /// the other partition of the image is not touched.
+    /// the other partition of the image is not touched. The first partition of
+    /// the image gets a marker before the restore, as it already holds the same
+    /// data after the full restore, and a restore that also wrote it would
+    /// otherwise go unnoticed.
     /// </summary>
     [Test, Category("DiskImage")]
     public async Task Test_PartitionRestore_IntoLargerPartitionOfImage_Async()
@@ -96,6 +99,15 @@ public class PartitionRestoreTests : DiskImageTests
         try
         {
             TestUtils.AssertResults(await RunImageRestoreAsync($"@diskimage-file://{imagePath}", ["*"]));
+
+            IPartition untouched;
+            using (var imageBefore = OpenImage(imagePath))
+            {
+                Assert.IsNull(await imageBefore.InitializeAsync(false, CancellationToken.None), "The image should open.");
+                untouched = (await ReadPartitionsAsync(imageBefore))[0];
+            }
+            WriteMarker(imagePath, untouched.StartOffset + untouched.Size / 2);
+            var untouchedBefore = HashRange(imagePath, untouched.StartOffset, untouched.Size);
 
             var results = await RunPartitionRestoreAsync($"{imagePath}{Path.DirectorySeparatorChar}part_GPT_2", partitionNumber: 1);
             TestUtils.AssertResults(results);
@@ -114,8 +126,9 @@ public class PartitionRestoreTests : DiskImageTests
 
             // The first partition of the source now fills the start of the second partition of the image
             await CompareRangeAsync(sourceDisk, source[0].StartOffset, imageDisk, image[1].StartOffset, source[0].Size);
-            // The first partition of the image still holds the full restore
-            await CompareRangeAsync(sourceDisk, source[0].StartOffset, imageDisk, image[0].StartOffset, source[0].Size);
+            // The first partition of the image, with its marker, is not written again
+            Assert.AreEqual(untouched.StartOffset, image[0].StartOffset, "The other partition should not move.");
+            Assert.AreEqual(untouchedBefore, HashRange(imagePath, untouched.StartOffset, untouched.Size), "The other partition of the image should not be written.");
         }
         finally
         {
@@ -222,6 +235,38 @@ public class PartitionRestoreTests : DiskImageTests
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    /// <summary>
+    /// Hashes a range of a raw image file.
+    /// </summary>
+    private static string HashRange(string path, long offset, long length)
+    {
+        using var stream = File.OpenRead(path);
+        stream.Position = offset;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[(int)MiB];
+        while (length > 0)
+        {
+            var read = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, length));
+            if (read <= 0)
+                break;
+            hash.AppendData(buffer, 0, read);
+            length -= read;
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    /// <summary>
+    /// Writes a marker that differs from anything a restore would write into a raw image file.
+    /// </summary>
+    private static void WriteMarker(string path, long offset)
+    {
+        using var stream = File.OpenWrite(path);
+        stream.Position = offset;
+        var marker = new byte[4096];
+        Array.Fill(marker, (byte)0x5A);
+        stream.Write(marker);
     }
 
     /// <summary>
