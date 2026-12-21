@@ -106,7 +106,7 @@ namespace Duplicati.UnitTest
                 ["repair-refresh-lock-info"] = "true",
             });
             var results = new RepairResults();
-            using var backend = new LockingFileBackendManager(new BackendManager("file://" + TARGETFOLDER, repairOptions, results.BackendWriter, results.TaskControl, false));
+            using var backend = new LockingFileBackendManager(new BackendManager("file://" + TARGETFOLDER, repairOptions, results.BackendWriter, results.TaskControl, false, null, null));
 
             await new RepairHandler(repairOptions, results).RunAsync(backend, null!).ConfigureAwait(false);
 
