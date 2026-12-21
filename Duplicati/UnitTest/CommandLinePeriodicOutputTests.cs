@@ -42,7 +42,7 @@ public class CommandLinePeriodicOutputTests
     private static IDisposable CreatePeriodicOutput()
     {
         var type = typeof(ConsoleOutput).Assembly.GetType("Duplicati.CommandLine.Commands+PeriodicOutput", throwOnError: true)!;
-        var sink = new ConsoleOutput(TextWriter.Null, new Dictionary<string, string>());
+        var sink = new ConsoleOutput(TextWriter.Null, new Dictionary<string, string?>());
         return (IDisposable)Activator.CreateInstance(type, sink, TimeSpan.FromSeconds(5))!;
     }
 
