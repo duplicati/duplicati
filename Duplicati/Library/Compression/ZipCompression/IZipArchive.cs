@@ -38,4 +38,9 @@ public interface IZipArchive : IDisposable
     string[] ListFiles(string? prefix);
     IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix);
     Stream? OpenRead(string file);
+
+    /// <summary>
+    /// Returns how a file was stored, see <see cref="IArchiveReader.GetCompressionHint"/>
+    /// </summary>
+    CompressionHint GetCompressionHint(string file) => CompressionHint.Default;
 }

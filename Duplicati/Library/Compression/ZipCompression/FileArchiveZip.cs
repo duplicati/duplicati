@@ -237,6 +237,10 @@ namespace Duplicati.Library.Compression.ZipCompression
         public IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix)
             => m_archive.ListFilesWithSize(prefix);
 
+        /// <inheritdoc/>
+        public CompressionHint GetCompressionHint(string file)
+            => (m_fallbackArchive ?? m_archive).GetCompressionHint(file);
+
         public Stream? OpenRead(string file)
         {
             // If we have started the fallback archive, we should continue using it

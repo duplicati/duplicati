@@ -123,7 +123,8 @@ namespace Duplicati.Library.Main.Operation.Backup
                                 target = await GetNextTarget(source).ConfigureAwait(false);
 
                             var len = rd.ReadBlock(file.Key, buffer);
-                            await target.BlockVolume.AddBlockAsync(file.Key, buffer, 0, len, Duplicati.Library.Interface.CompressionHint.Default).ConfigureAwait(false);
+                            // Keep a block that was stored without compression, such as one of a zip file, uncompressed
+                            await target.BlockVolume.AddBlockAsync(file.Key, buffer, 0, len, rd.GetCompressionHint(file.Key)).ConfigureAwait(false);
                             await database.MoveBlockToVolumeAsync(file.Key, len, source.BlockVolume.VolumeID, target.BlockVolume.VolumeID, taskreader.ProgressToken).ConfigureAwait(false);
 
                             if (target.IndexVolume != null)
