@@ -87,7 +87,6 @@ public class AgentRegistrationSettingsTests
         KeepRemoteConnection.ControlMessage? received = null;
         var applied = await Agent.Program.ApplyPendingSettingsAsync(
             reloaded,
-            settingsPath,
             passphrase,
             (msg, _) =>
             {
@@ -130,7 +129,6 @@ public class AgentRegistrationSettingsTests
         // 1. Handler throws error -> pending settings must be kept for retry
         var failedApply = await Agent.Program.ApplyPendingSettingsAsync(
             persisted,
-            settingsPath,
             null,
             (_, _) => throw new InvalidOperationException("server not ready"),
             CancellationToken.None);
@@ -140,7 +138,6 @@ public class AgentRegistrationSettingsTests
         // 2. Handler reports failure via ControlResponseMessage(false) without throwing (real RemoteControllerHandler behavior) -> still kept
         var rejectedApply = await Agent.Program.ApplyPendingSettingsAsync(
             Settings.Load(settingsPath, null),
-            settingsPath,
             null,
             (msg, _) =>
             {
@@ -154,7 +151,6 @@ public class AgentRegistrationSettingsTests
         // 3. Handler reports not dispatched (e.g. shutdown before server ready) -> still kept
         var droppedApply = await Agent.Program.ApplyPendingSettingsAsync(
             Settings.Load(settingsPath, null),
-            settingsPath,
             null,
             (_, _) => Task.FromResult(false),
             CancellationToken.None);
@@ -167,7 +163,6 @@ public class AgentRegistrationSettingsTests
         Assert.CatchAsync<OperationCanceledException>(async () =>
             await Agent.Program.ApplyPendingSettingsAsync(
                 Settings.Load(settingsPath, null),
-                settingsPath,
                 null,
                 (_, ct) => Task.FromCanceled<bool>(ct),
                 cts.Token));
@@ -176,7 +171,6 @@ public class AgentRegistrationSettingsTests
         // 5. Subsequent start succeeds via ControlResponseMessage(true) and clears pending settings
         var retryApply = await Agent.Program.ApplyPendingSettingsAsync(
             Settings.Load(settingsPath, null),
-            settingsPath,
             null,
             (msg, _) =>
             {
@@ -201,7 +195,7 @@ public class AgentRegistrationSettingsTests
 
         var versions = new List<string?>();
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var pending = Agent.Program.ApplyPendingSettingsAsync(settings, path, null, async (msg, _) =>
+        var pending = Agent.Program.ApplyPendingSettingsAsync(settings, null, async (msg, _) =>
         {
             await release.Task;
             if (applied)
@@ -214,18 +208,114 @@ public class AgentRegistrationSettingsTests
         {
             [ControlRequestMessage.SettingsVersionKey] = "43"
         });
-        var update = Agent.Program.OnControlAsync(message, pending, (msg, _) =>
+        var onControl = Agent.Program.CreateControlHandler(pending, settings, null, (msg, _) =>
         {
             versions.Add(msg.ControlRequestMessage.Parameters[ControlRequestMessage.SettingsVersionKey]);
+            msg.Respond(new ControlResponseMessage(true, null, null));
             return Task.FromResult(true);
         }, CancellationToken.None);
 
+        var update = onControl(message);
         Assert.IsFalse(update.IsCompleted);
         Assert.IsEmpty(versions);
         release.SetResult();
         await update.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.AreEqual(applied ? new[] { "42", "43" } : new[] { "43" }, versions);
-        Assert.AreEqual(applied, Settings.Load(path, null).GetPendingSettings() == null);
+        // On restart, even a rejected claim must not overwrite the console update.
+        Assert.IsNull(Settings.Load(path, null).GetPendingSettings());
+    }
+
+    [TestCase("UPDATESETTINGS", true, true)]
+    [TestCase(ControlRequestMessage.UpdateSettingsCommand, false, false)]
+    [TestCase(ControlRequestMessage.RestoreTestCommand, true, false)]
+    public async Task OnlySuccessfulConsoleSettingsReplaceRejectedClaim(string command, bool success, bool cleared)
+    {
+        var path = Path.Combine(_tempDir, "agent.json");
+        const string passphrase = "test-passphrase-for-agent";
+        var settings = Settings.Load(path, passphrase).WithPendingSettings(new()
+        {
+            [ControlRequestMessage.SettingsVersionKey] = "42"
+        });
+        settings.Save();
+
+        var response = new ControlResponseMessage(success, null, null);
+        ControlResponseMessage? received = null;
+        var refresh = DateTimeOffset.UtcNow.AddHours(1);
+        DateTimeOffset? disconnect = null;
+        var message = new KeepRemoteConnection.ControlMessage(
+            new ControlRequestMessage(command, new()),
+            reply => { received = reply; return false; },
+            time => disconnect = time);
+
+        var onControl = Agent.Program.CreateControlHandler(Task.FromResult(false), settings, passphrase, async (msg, _) =>
+        {
+            await Task.Yield();
+            // A key refresh may have saved newer credentials while the handler was running.
+            (settings with { JWT = "refreshed" }).Save();
+            Assert.IsFalse(msg.Respond(response));
+            msg.RequestDisconnect(refresh);
+            return true;
+        }, CancellationToken.None);
+
+        await onControl(message);
+        Assert.AreSame(response, received);
+        Assert.AreEqual(refresh, disconnect);
+        var reloaded = Settings.Load(path, passphrase);
+        Assert.AreEqual("refreshed", reloaded.JWT);
+        Assert.AreEqual(cleared ? null : settings.PendingSettings, reloaded.PendingSettings);
+    }
+
+    [Test]
+    public async Task CleanupFailureDoesNotFailAnAcknowledgedConsoleUpdate()
+    {
+        var path = Path.Combine(_tempDir, "agent.json");
+        var settings = Settings.Load(path, null).WithPendingSettings(new() { [ControlRequestMessage.SettingsVersionKey] = "42" });
+        settings.Save();
+        var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(new());
+        var pending = Task.FromResult(false);
+
+        var onControl = Agent.Program.CreateControlHandler(pending, settings, null, (msg, _) =>
+        {
+            msg.Respond(new ControlResponseMessage(true, null, null));
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+
+        // A file read error after the response must not tear down the remote connection.
+        using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await onControl(message);
+
+        Assert.IsNotNull(Settings.Load(path, null).GetPendingSettings());
+        await onControl(message);
+        Assert.IsNull(Settings.Load(path, null).GetPendingSettings());
+
+        // Further updates on this connection must not clear a subsequent registration.
+        var next = settings.WithPendingSettings(new() { [ControlRequestMessage.SettingsVersionKey] = "44" });
+        next.Save();
+        await onControl(message);
+        Assert.AreEqual(next.PendingSettings, Settings.Load(path, null).PendingSettings);
+    }
+
+    [Test]
+    public async Task UnrelatedCancellationDoesNotBlockLaterConsoleMessages()
+    {
+        var path = Path.Combine(_tempDir, "agent.json");
+        var settings = Settings.Load(path, null).WithPendingSettings(new() { [ControlRequestMessage.SettingsVersionKey] = "42" });
+        settings.Save();
+        var pending = Agent.Program.ApplyPendingSettingsAsync(settings, null,
+            (_, _) => Task.FromCanceled<bool>(new CancellationToken(true)), CancellationToken.None);
+
+        var dispatched = 0;
+        var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(new());
+        var onControl = Agent.Program.CreateControlHandler(pending, settings, null, (_, _) =>
+        {
+            dispatched++;
+            return Task.FromResult(true);
+        }, CancellationToken.None);
+
+        await onControl(message);
+        await onControl(message);
+        Assert.AreEqual(2, dispatched);
+        Assert.IsNotNull(Settings.Load(path, null).GetPendingSettings());
     }
 
     [Test]
@@ -235,12 +325,14 @@ public class AgentRegistrationSettingsTests
         var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(new());
         var dispatched = false;
-        var update = Agent.Program.OnControlAsync(message, pending.Task, (_, _) =>
+        var settings = Settings.Load(Path.Combine(_tempDir, "agent.json"), null);
+        var onControl = Agent.Program.CreateControlHandler(pending.Task, settings, null, (_, _) =>
         {
             dispatched = true;
             return Task.FromResult(true);
         }, cts.Token);
 
+        var update = onControl(message);
         cts.Cancel();
         await update.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.IsFalse(dispatched);
@@ -261,10 +353,11 @@ public class AgentRegistrationSettingsTests
             Settings: null);
 
         var persisted = Agent.Program.PersistClaimedRegistration(initial, claimed);
+        Assert.That(File.ReadAllText(settingsPath), Does.Not.Contain("pendingSettings"));
+        Assert.IsNull(Settings.Load(settingsPath, null).PendingSettings);
         var invoked = false;
         var applied = await Agent.Program.ApplyPendingSettingsAsync(
             persisted,
-            settingsPath,
             null,
             (_, _) =>
             {

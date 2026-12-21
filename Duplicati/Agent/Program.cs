@@ -52,6 +52,11 @@ public static class Program
     private static CancellationToken s_shutdownToken;
 
     /// <summary>
+    /// Serializes settings file changes made by rekeying and pending settings cleanup.
+    /// </summary>
+    private static readonly Lock SettingsFileLock = new();
+
+    /// <summary>
     /// Commandline arguments for the agent
     /// </summary>
     /// <param name="AgentRegistrationUrl">The server URL to connect to</param>
@@ -461,7 +466,6 @@ public static class Program
             var shutdownToken = cts.Token;
             var pendingSettingsTask = ApplyPendingSettingsAsync(
                 settings,
-                agentConfig.AgentSettingsFile.FullName,
                 agentConfig.AgentSettingsFilePassphrase,
                 OnControlWithStatusAsync,
                 shutdownToken);
@@ -478,7 +482,7 @@ public static class Program
                     cts.Token,
                     OnConnectAsync,
                     m => ReKeyAsync(applicationSettings, m, agentConfig),
-                    m => OnControlAsync(m, pendingSettingsTask, OnControlWithStatusAsync, shutdownToken),
+                    CreateControlHandler(pendingSettingsTask, settings, agentConfig.AgentSettingsFilePassphrase, OnControlWithStatusAsync, shutdownToken),
                     OnMessageAsync
                 ),
                 cts
@@ -543,30 +547,88 @@ public static class Program
         return await server.Provider.GetRequiredService<IRemoteControllerHandler>().OnConnectAsync(metadata);
     }
 
-    internal static async Task OnControlAsync(
-        KeepRemoteConnection.ControlMessage message,
-        Task pendingSettingsTask,
+    internal static Func<KeepRemoteConnection.ControlMessage, Task> CreateControlHandler(
+        Task<bool> pendingSettingsTask,
+        Settings settings,
+        string? settingsPassphrase,
         Func<KeepRemoteConnection.ControlMessage, CancellationToken, Task<bool>> dispatch,
         CancellationToken cancellationToken)
     {
-        // A late registration update would overwrite newer settings from the console.
+        var needsCleanup = settings.PendingSettings != null;
+        return async message =>
+        {
+            // A late registration update would overwrite newer settings from the console.
+            bool applied;
+            try
+            {
+                applied = await pendingSettingsTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+                return;
+
+            if (applied || !Volatile.Read(ref needsCleanup) ||
+                !string.Equals(message.ControlRequestMessage.Command, ControlRequestMessage.UpdateSettingsCommand, StringComparison.OrdinalIgnoreCase))
+            {
+                await dispatch(message, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
+            // A successful console update supersedes a rejected claim, including its backup configurations.
+            if (await DispatchSettingsAsync(message, dispatch, cancellationToken).ConfigureAwait(false)
+                && TryClearPendingSettings(settings, settingsPassphrase))
+                Volatile.Write(ref needsCleanup, false);
+        };
+    }
+
+    private static async Task<bool> DispatchSettingsAsync(
+        KeepRemoteConnection.ControlMessage message,
+        Func<KeepRemoteConnection.ControlMessage, CancellationToken, Task<bool>> dispatch,
+        CancellationToken cancellationToken)
+    {
+        var success = false;
+        var tracked = new KeepRemoteConnection.ControlMessage(
+            message.ControlRequestMessage,
+            response =>
+            {
+                success = response.Success;
+                return message.Respond(response);
+            },
+            message.RequestDisconnect);
+
+        return await dispatch(tracked, cancellationToken).ConfigureAwait(false) && success;
+    }
+
+    private static bool TryClearPendingSettings(Settings settings, string? settingsPassphrase)
+    {
         try
         {
-            await pendingSettingsTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            lock (SettingsFileLock)
+            {
+                var latest = Settings.Load(settings.Filename, settingsPassphrase);
+                if (latest.PendingSettings == settings.PendingSettings)
+                    latest.WithPendingSettings(null).Save();
+            }
+            return true;
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (Exception ex)
         {
-            return;
+            Log.WriteMessage(LogMessageType.Warning, LogTag, "PendingRegistrationSettingsClearFailed", ex, "Failed to clear pending registration settings after applying settings");
+            return false;
         }
-
-        if (!cancellationToken.IsCancellationRequested)
-            await dispatch(message, cancellationToken).ConfigureAwait(false);
     }
 
     private static async Task<bool> OnControlWithStatusAsync(KeepRemoteConnection.ControlMessage message, CancellationToken cancellationToken)
     {
         var server = await WaitForServerAsync();
-        if (server == null || cancellationToken.IsCancellationRequested)
+        if (cancellationToken.IsCancellationRequested)
+            return false;
+
+        if (server == null)
         {
             Log.WriteMessage(LogMessageType.Warning, LogTag, "RemoteControlNoServer", null, "Local webserver not available, dropping control message");
             return false;
@@ -582,7 +644,6 @@ public static class Program
     /// </summary>
     internal static async Task<bool> ApplyPendingSettingsAsync(
         Settings settings,
-        string settingsFile,
         string? settingsPassphrase,
         Func<KeepRemoteConnection.ControlMessage, CancellationToken, Task<bool>> applyControlAsync,
         CancellationToken cancellationToken)
@@ -593,31 +654,17 @@ public static class Program
 
         try
         {
-            var responseSuccess = false;
-            var message = new KeepRemoteConnection.ControlMessage(
-                new ControlRequestMessage(ControlRequestMessage.UpdateSettingsCommand, pending),
-                response =>
-                {
-                    responseSuccess = response.Success;
-                    return true;
-                },
-                _ => { }
-            );
-
-            var dispatched = await applyControlAsync(message, cancellationToken).ConfigureAwait(false);
-            if (!dispatched || !responseSuccess)
+            var message = KeepRemoteConnection.ControlMessage.CreateSettingsControlMessage(pending);
+            if (!await DispatchSettingsAsync(message, applyControlAsync, cancellationToken).ConfigureAwait(false))
             {
-                if (dispatched && !responseSuccess)
-                    Log.WriteMessage(LogMessageType.Warning, LogTag, "PendingRegistrationSettingsRejected", null, "Local server handler reported failure while applying pending registration settings; keeping them for retry");
+                if (!cancellationToken.IsCancellationRequested)
+                    Log.WriteMessage(LogMessageType.Warning, LogTag, "PendingRegistrationSettingsRejected", null, "Pending registration settings were not applied; keeping them for retry");
                 return false;
             }
 
-            // Reload before clearing so concurrent updates (e.g. ReKey) are preserved
-            var latest = Settings.Load(settingsFile, settingsPassphrase);
-            latest.WithPendingSettings(null).Save();
-            return true;
+            return TryClearPendingSettings(settings, settingsPassphrase);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
@@ -644,24 +691,27 @@ public static class Program
     {
         // ReKey is handled here because we store the config outside of the database
         Log.WriteMessage(LogMessageType.Verbose, LogTag, "ReKey", "Rekeying the settings");
-        var settings = Settings.Load(agentConfig.AgentSettingsFile.FullName, agentConfig.AgentSettingsFilePassphrase);
-        if (!string.IsNullOrWhiteSpace(keydata.JWT) && settings.JWT != keydata.JWT)
-            settings = settings with { JWT = keydata.JWT };
-        if (keydata.ServerCertificates != null && keydata.ServerCertificates.Any())
-            settings = settings with { ServerCertificates = keydata.ServerCertificates };
-
-        // Only allow re-keying if the settings encryption key is not set
-        if (!applicationSettings.SettingsEncryptionKeyProvidedExternally)
+        lock (SettingsFileLock)
         {
-            if (!string.IsNullOrWhiteSpace(keydata.LocalEncryptionKey) && settings.SettingsEncryptionKey != keydata.LocalEncryptionKey)
+            var settings = Settings.Load(agentConfig.AgentSettingsFile.FullName, agentConfig.AgentSettingsFilePassphrase);
+            if (!string.IsNullOrWhiteSpace(keydata.JWT) && settings.JWT != keydata.JWT)
+                settings = settings with { JWT = keydata.JWT };
+            if (keydata.ServerCertificates != null && keydata.ServerCertificates.Any())
+                settings = settings with { ServerCertificates = keydata.ServerCertificates };
+
+            // Only allow re-keying if the settings encryption key is not set
+            if (!applicationSettings.SettingsEncryptionKeyProvidedExternally)
             {
-                // Log.WriteMessage(LogMessageType.Verbose, LogTag, "ReKey", "Changing the local settings encryption key");
-                // TODO: Implement changing the database encryption key
-                // FIXMEGlobal.Provider.GetRequiredService<Connection>().ChangeDbKey(keydata.LocalEncryptionKey);
-                // settings = settings with { SettingsEncryptionKey = keydata.LocalEncryptionKey };
+                if (!string.IsNullOrWhiteSpace(keydata.LocalEncryptionKey) && settings.SettingsEncryptionKey != keydata.LocalEncryptionKey)
+                {
+                    // Log.WriteMessage(LogMessageType.Verbose, LogTag, "ReKey", "Changing the local settings encryption key");
+                    // TODO: Implement changing the database encryption key
+                    // FIXMEGlobal.Provider.GetRequiredService<Connection>().ChangeDbKey(keydata.LocalEncryptionKey);
+                    // settings = settings with { SettingsEncryptionKey = keydata.LocalEncryptionKey };
+                }
             }
+            settings.Save();
         }
-        settings.Save();
 
         return Task.CompletedTask;
     }

@@ -39,6 +39,7 @@ namespace Duplicati.Agent;
 /// <param name="SettingsEncryptionKey">The encryption key for the local settings</param>
 /// <param name="ServerCertificates">The server certificates</param>
 /// <param name="Key">The encryption key to use for agent settings</param>
+/// <param name="PendingSettings">Serialized registration settings awaiting application</param>
 public sealed record Settings(
     string Filename,
     string JWT,
@@ -47,7 +48,7 @@ public sealed record Settings(
     string? SettingsEncryptionKey,
     IEnumerable<MiniServerCertificate> ServerCertificates,
     EncryptedFieldHelper.KeyInstance? Key,
-    string? PendingSettings = null
+    string? PendingSettings
 )
 {
     /// <summary>
@@ -88,7 +89,7 @@ public sealed record Settings(
             : EncryptedFieldHelper.KeyInstance.CreateKey(key);
 
         var tmp = (File.Exists(path) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions) : null)
-            ?? new Settings(path, string.Empty, string.Empty, string.Empty, string.Empty, Array.Empty<MiniServerCertificate>(), null);
+            ?? new Settings(path, string.Empty, string.Empty, string.Empty, string.Empty, Array.Empty<MiniServerCertificate>(), null, null);
 
         try
         {
