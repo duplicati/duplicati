@@ -22,7 +22,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using Duplicati.Library.AutoUpdater;
+
+[assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
 namespace Duplicati.Service
 {
@@ -46,6 +50,8 @@ namespace Duplicati.Service
         private readonly int WAIT_POLL_TIME = (int)TimeSpan.FromMinutes(15).TotalMilliseconds;
 
         private readonly bool m_inProcess;
+        private readonly CancellationTokenSource m_inProcessStopCts = new();
+        private readonly Func<CancellationToken, int> m_inProcessRunOverride;
 
         public Runner(
             PackageHelper.NamedExecutable executable,
@@ -55,6 +61,20 @@ namespace Duplicati.Service
             Action<int?> onStoppedAction = null,
             Action<string, bool> logMessage = null,
             string[] secretArgs = null
+        )
+            : this(executable, cmdargs, inProcess, onStartedAction, onStoppedAction, logMessage, secretArgs, null)
+        {
+        }
+
+        internal Runner(
+            PackageHelper.NamedExecutable executable,
+            string[] cmdargs,
+            bool inProcess,
+            Action onStartedAction,
+            Action<int?> onStoppedAction,
+            Action<string, bool> logMessage,
+            string[] secretArgs,
+            Func<CancellationToken, int> inProcessRunOverride
         )
         {
             // Secret arguments, such as a password, are passed to an in-process run only, and are not logged.
@@ -68,6 +88,7 @@ namespace Duplicati.Service
             m_reportMessage = logMessage;
             m_secretArgs = secretArgs ?? [];
             m_executable = executable;
+            m_inProcessRunOverride = inProcessRunOverride;
             if (m_reportMessage == null)
                 m_reportMessage = (x, y) => Console.WriteLine(x);
 
@@ -91,13 +112,21 @@ namespace Duplicati.Service
                 m_onStartedAction?.Invoke();
 
                 var exitCode = 0;
-                if (!m_terminate && !m_softstop)
+                if (!m_terminate && !m_softstop && !m_inProcessStopCts.IsCancellationRequested)
                 {
                     var args = (m_cmdargs ?? []).Concat(m_secretArgs).ToArray();
-                    if (m_executable == PackageHelper.NamedExecutable.Server)
-                        exitCode = Server.Program.Main(args);
+                    if (m_inProcessRunOverride != null)
+                    {
+                        exitCode = m_inProcessRunOverride(m_inProcessStopCts.Token);
+                    }
+                    else if (m_executable == PackageHelper.NamedExecutable.Server)
+                    {
+                        exitCode = Server.Program.Main(null, args, m_inProcessStopCts.Token);
+                    }
                     else if (m_executable == PackageHelper.NamedExecutable.Agent)
-                        exitCode = Agent.Program.MainAsync(args).ConfigureAwait(false).GetAwaiter().GetResult();
+                    {
+                        exitCode = Agent.Program.MainAsync(args, m_inProcessStopCts.Token).ConfigureAwait(false).GetAwaiter().GetResult();
+                    }
                     else
                         throw new NotImplementedException($"In-process execution of {m_executable} is not implemented");
                 }
@@ -296,7 +325,22 @@ namespace Duplicati.Service
 
         public void Wait()
         {
+            if (Thread.CurrentThread.ManagedThreadId == m_thread.ManagedThreadId)
+                return;
+
             m_thread.Join();
+        }
+
+        /// <summary>
+        /// Waits up to <paramref name="timeout"/> for the runner thread to finish.
+        /// Returns <c>true</c> immediately if called on the runner thread itself to avoid self-deadlock.
+        /// </summary>
+        public bool Wait(TimeSpan timeout)
+        {
+            if (Thread.CurrentThread.ManagedThreadId == m_thread.ManagedThreadId)
+                return true;
+
+            return m_thread.Join(timeout);
         }
 
         public void Stop()
@@ -304,7 +348,7 @@ namespace Duplicati.Service
             m_softstop = true;
             if (m_inProcess)
             {
-
+                m_inProcessStopCts.Cancel();
             }
             else
             {
