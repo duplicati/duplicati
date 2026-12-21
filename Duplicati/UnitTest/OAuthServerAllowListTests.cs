@@ -132,7 +132,7 @@ public class OAuthServerAllowListTests
     [Test]
     public void TheOptionOfACommandLineToolAddsServersAndIsRemoved()
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             [OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION] = Other,
             ["oauth-url"] = Other
@@ -144,7 +144,7 @@ public class OAuthServerAllowListTests
         Assert.IsFalse(options.ContainsKey(OAuthServerAllowList.OAUTH_ALLOWED_SERVERS_OPTION), "The option is not passed on to the backend");
         Assert.IsTrue(options.ContainsKey("oauth-url"));
 
-        OAuthServerAllowList.RestrictFromOptions(new Dictionary<string, string>());
+        OAuthServerAllowList.RestrictFromOptions(new Dictionary<string, string?>());
         Assert.IsFalse(OAuthServerAllowList.IsAllowed(Other), "Without the option only the built-in servers are allowed");
     }
 

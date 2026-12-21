@@ -42,7 +42,7 @@ namespace Duplicati.CommandLine
         static Help()
         {
             _document = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            using (var sr = new StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(Help), RESOURCE_NAME)))
+            using (var sr = new StreamReader(System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(typeof(Help), RESOURCE_NAME) ?? throw new InvalidOperationException("The help text resource is missing")))
             {
                 List<string> keywords = new List<string>();
                 StringBuilder sb = new StringBuilder();
@@ -84,7 +84,7 @@ namespace Duplicati.CommandLine
             }
         }
 
-        public static void PrintUsage(TextWriter outwriter, string topic, IDictionary<string, string> options)
+        public static void PrintUsage(TextWriter outwriter, string topic, IDictionary<string, string?> options)
         {
             try
             {
@@ -115,7 +115,7 @@ namespace Duplicati.CommandLine
             if (_document.ContainsKey(topic))
             {
                 string tp = _document[topic];
-                Library.Main.Options opts = new Library.Main.Options(new Dictionary<string, string>());
+                Library.Main.Options opts = new Library.Main.Options(new Dictionary<string, string?>());
 
                 tp = tp.Replace("%CLI_EXE%", PackageHelper.GetExecutableName(PackageHelper.NamedExecutable.CommandLine));
                 tp = tp.Replace("%VERSION%", License.VersionNumbers.VERSION_NAME);
@@ -219,7 +219,7 @@ namespace Duplicati.CommandLine
                 if (tp.Contains("%MODULEOPTIONS%"))
                 {
                     //Figure out which module we are in
-                    IList<Library.Interface.ICommandLineArgument> args = null;
+                    IList<Library.Interface.ICommandLineArgument>? args = null;
                     bool found = false;
                     foreach (Duplicati.Library.Interface.IBackend backend in Library.DynamicLoader.BackendLoader.Backends)
                         if (string.Equals(backend.ProtocolKey, topic, StringComparison.OrdinalIgnoreCase))
@@ -267,14 +267,14 @@ namespace Duplicati.CommandLine
 
                     //If the module is not found, we do not display the description
                     if (found)
-                        tp = tp.Replace("%MODULEOPTIONS%", PrintArgsSimple(args));
+                        tp = tp.Replace("%MODULEOPTIONS%", PrintArgsSimple(args!)); // found is set together with args
                     else
                     {
                         outwriter.WriteLine("Topic not found: {0}", topic);
                         outwriter.WriteLine();
                         //Prevent recursive lookups
                         if (topic != "help")
-                            PrintUsage(outwriter, "help", new Dictionary<string, string>());
+                            PrintUsage(outwriter, "help", new Dictionary<string, string?>());
                         return;
                     }
                 }
@@ -359,7 +359,7 @@ namespace Duplicati.CommandLine
                 {
                     outwriter.WriteLine("Topic not found: {0}", topic);
                     outwriter.WriteLine();
-                    PrintUsage(outwriter, "help", new Dictionary<string, string>());
+                    PrintUsage(outwriter, "help", new Dictionary<string, string?>());
                 }
             }
         }
@@ -532,7 +532,7 @@ namespace Duplicati.CommandLine
             {
                 List<IList<Library.Interface.ICommandLineArgument>> foundArgs = new List<IList<Library.Interface.ICommandLineArgument>>
                 {
-                    new Library.Main.Options(new Dictionary<string, string>()).SupportedCommands,
+                    new Library.Main.Options(new Dictionary<string, string?>()).SupportedCommands,
                     Program.SupportedOptions
                 };
 
@@ -572,7 +572,7 @@ namespace Duplicati.CommandLine
                 if (!m.Success || !m.Groups["name"].Success)
                     return "";
 
-                Duplicati.Library.Interface.ICommandLineArgument arg;
+                Duplicati.Library.Interface.ICommandLineArgument? arg;
                 if (!args.TryGetValue(m.Groups["name"].Value, out arg))
                     return "";
                 else

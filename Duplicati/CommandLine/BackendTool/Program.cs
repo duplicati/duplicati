@@ -45,7 +45,7 @@ namespace Duplicati.CommandLine.BackendTool
                 Library.AutoUpdater.PreloadSettingsLoader.ConfigurePreloadSettings(ref _args, Library.AutoUpdater.PackageHelper.NamedExecutable.BackendTool);
 
                 List<string> args = new List<string>(_args);
-                Dictionary<string, string> options = Library.Utility.CommandLineParser.ExtractOptions(args);
+                Dictionary<string, string?> options = Library.Utility.CommandLineParser.ExtractOptions(args);
 
                 // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
                 Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
@@ -56,12 +56,12 @@ namespace Duplicati.CommandLine.BackendTool
                 if (!options.ContainsKey("auth_username") && !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("AUTH_USERNAME")))
                     options["auth_username"] = System.Environment.GetEnvironmentVariable("AUTH_USERNAME");
 
-                if (options.ContainsKey("tempdir") && !string.IsNullOrEmpty(options["tempdir"]))
-                    Library.Utility.TempFolder.SystemTempPath = options["tempdir"];
+                if (options.TryGetValue("tempdir", out var tempdir) && !string.IsNullOrEmpty(tempdir))
+                    Library.Utility.TempFolder.SystemTempPath = tempdir;
 
                 debugoutput = Duplicati.Library.Utility.Utility.ParseBoolOption(options, "debug-output");
 
-                string command = null;
+                string? command = null;
                 if (args.Count >= 2)
                 {
                     if (args[0].Equals("list", StringComparison.OrdinalIgnoreCase))
@@ -110,7 +110,7 @@ namespace Duplicati.CommandLine.BackendTool
                 var uri = new Library.Utility.RelaxedUri(args[1]);
                 var qp = uri.QueryParameters;
 
-                var backendOpts = new Dictionary<string, string>();
+                var backendOpts = new Dictionary<string, string?>();
                 foreach (var k in qp.Keys.Cast<string>())
                     backendOpts[k] = qp[k];
 
