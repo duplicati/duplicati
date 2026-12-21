@@ -87,6 +87,111 @@ namespace Duplicati.UnitTest
         }
 
         [Test]
+        public void AMountPointBelowTheTargetOfALinkedSourceIsReturnedBelowTheSource()
+        {
+            // On macOS /Volumes/Macintosh HD is a link to /, and the system lists the mount points
+            // by their real paths, such as /Volumes/Disk for a disk that is found as
+            // /Volumes/Macintosh HD/Volumes/Disk in a backup of the link (#2267)
+            var link = Util.AppendDirSeparator(P("Volumes", "Macintosh HD"));
+            var real = Util.AppendDirSeparator(P("data"));
+            string Resolve(string path)
+                => path.StartsWith(link, StringComparison.Ordinal) ? real + path.Substring(link.Length) : path;
+
+            var mountPoints = new[]
+            {
+                // The folder the link leads to, and its ancestors, hold the source
+                OperatingSystem.IsWindows() ? "C:\\" : "/",
+                P("data"),
+                P("data", "Volumes", "Disk"),
+                P("data2"),
+            };
+
+            var result = OtherFileSystems.GetMountPointsBelowSources([link], mountPoints, Resolve);
+
+            CollectionAssert.AreEqual(new[] { Util.AppendDirSeparator(link + Path.Combine("Volumes", "Disk")) }, result);
+        }
+
+        [Test]
+        public void AMountPointBelowTwoSourcesIsReturnedOnce()
+        {
+            var source = Util.AppendDirSeparator(P("data"));
+            var result = OtherFileSystems.GetMountPointsBelowSources([source, P("data", "sub")], [P("data", "sub", "disk")], p => p);
+            CollectionAssert.AreEqual(new[] { Util.AppendDirSeparator(P("data", "sub", "disk")) }, result);
+        }
+
+        [Test]
+        public void TheLinksAreNotResolvedWithoutMountPoints()
+        {
+            // Resolving examines the folders of the source on disk, which is not needed when
+            // there is nothing to compare with, as for a backup without --one-file-system
+            var resolved = 0;
+            string Resolve(string path)
+            {
+                resolved++;
+                return path;
+            }
+
+            var result = OtherFileSystems.GetMountPointsBelowSources([P("data")], ["", " "], Resolve);
+
+            CollectionAssert.IsEmpty(result);
+            Assert.That(resolved, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ASourceWhereTheLinksCannotBeResolvedIsComparedAsWritten()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Creating a symbolic link on Windows needs extra rights");
+
+            var folder = Path.Combine(Path.GetTempPath(), "dupl-onefs-" + Guid.NewGuid().ToString("N"));
+            var a = Path.Combine(folder, "a");
+            var b = Path.Combine(folder, "b");
+            Directory.CreateDirectory(folder);
+            try
+            {
+                // Two links that point at each other cannot be followed
+                Directory.CreateSymbolicLink(a, b);
+                Directory.CreateSymbolicLink(b, a);
+
+                var result = OtherFileSystems.GetMountPointsBelowSources([a], [Path.Combine(a, "disk")]);
+
+                CollectionAssert.AreEqual(new[] { Util.AppendDirSeparator(Path.Combine(a, "disk")) }, result);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
+        public void TheLinksInASourceAreResolvedOnDisk()
+        {
+            if (OperatingSystem.IsWindows())
+                Assert.Ignore("Creating a symbolic link on Windows needs extra rights");
+
+            var folder = Path.Combine(Path.GetTempPath(), "dupl-onefs-" + Guid.NewGuid().ToString("N"));
+            var real = Path.Combine(folder, "real");
+            var link = Path.Combine(folder, "link");
+            Directory.CreateDirectory(real);
+            try
+            {
+                Directory.CreateSymbolicLink(link, real);
+
+                // The mount point is listed by its real path, and the temporary folder can itself be
+                // reached through a link, as /var is on macOS
+                var mountPoint = Path.Combine(Util.ResolveAllLinks(real), "disk");
+
+                var result = OtherFileSystems.GetMountPointsBelowSources([link], [mountPoint]);
+
+                CollectionAssert.AreEqual(new[] { Util.AppendDirSeparator(Path.Combine(link, "disk")) }, result);
+            }
+            finally
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
         public void TheSystemRootIsListedAsAMountPoint()
         {
             var root = Path.GetPathRoot(Path.GetTempPath())!;
