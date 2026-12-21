@@ -24,6 +24,12 @@ public class PartitionRestoreTests : DiskImageTests
 {
     private const long DiskSize = 160 * MiB;
     private const long FirstPartitionSize = 50 * MiB;
+    /// <summary>
+    /// A partition size that is not a whole number of 1 MiB blocks, as the
+    /// reserved partition Windows creates on a GPT disk (16 MiB - 17 KiB), so
+    /// the last block in the backup is shorter than a block.
+    /// </summary>
+    private const long UnalignedPartitionSize = FirstPartitionSize - 17 * 1024;
 
     /// <summary>
     /// Restores the second partition to a new image file. The image gets that
@@ -89,25 +95,43 @@ public class PartitionRestoreTests : DiskImageTests
     /// the other partition of the image is not touched. The first partition of
     /// the image gets a marker before the restore, as it already holds the same
     /// data after the full restore, and a restore that also wrote it would
-    /// otherwise go unnoticed.
+    /// otherwise go unnoticed. The first partition does not end on a block
+    /// boundary, so its last block is shorter than the block in the target
+    /// partition, and the rest of that block must keep its content.
     /// </summary>
     [Test, Category("DiskImage")]
     public async Task Test_PartitionRestore_IntoLargerPartitionOfImage_Async()
     {
-        var sourceDrivePath = await CreateBackedUpSourceAsync(rawBlocks: true);
+        var sourceDrivePath = await CreateBackedUpSourceAsync(rawBlocks: true, firstPartitionSize: UnalignedPartitionSize);
         var imagePath = NewImagePath();
         try
         {
             TestUtils.AssertResults(await RunImageRestoreAsync($"@diskimage-file://{imagePath}", ["*"]));
 
             IPartition untouched;
+            IPartition target;
             using (var imageBefore = OpenImage(imagePath))
             {
                 Assert.IsNull(await imageBefore.InitializeAsync(false, CancellationToken.None), "The image should open.");
-                untouched = (await ReadPartitionsAsync(imageBefore))[0];
+                var partitions = await ReadPartitionsAsync(imageBefore);
+                untouched = partitions[0];
+                target = partitions[1];
             }
             WriteMarker(imagePath, untouched.StartOffset + untouched.Size / 2);
             var untouchedBefore = HashRange(imagePath, untouched.StartOffset, untouched.Size);
+
+            // The source partition does not end on a block boundary, so its last block
+            // is shorter than the block in the target partition. The rest of that block
+            // in the target is not part of the restored data and must keep its content
+            var restoredEnd = target.StartOffset + untouched.Size;
+            // (macOS may round the partition size to a whole block; then there is no rest)
+            var tailLength = (MiB - untouched.Size % MiB) % MiB;
+            string tailBefore = null;
+            if (tailLength > 0)
+            {
+                WriteMarker(imagePath, restoredEnd, (int)tailLength);
+                tailBefore = HashRange(imagePath, restoredEnd, tailLength);
+            }
 
             var results = await RunPartitionRestoreAsync($"{imagePath}{Path.DirectorySeparatorChar}part_GPT_2", partitionNumber: 1);
             TestUtils.AssertResults(results);
@@ -120,7 +144,7 @@ public class PartitionRestoreTests : DiskImageTests
 
             var source = await ReadPartitionsAsync(sourceDisk);
             var image = await ReadPartitionsAsync(imageDisk);
-            Assert.AreEqual(2, image.Count, "The image should keep both partitions.");
+            Assert.AreEqual(source.Count, image.Count, "The image should keep all partitions.");
             Assert.AreEqual(source[1].StartOffset, image[1].StartOffset, "The target partition should not move.");
             Assert.AreEqual(source[1].Size, image[1].Size, "The target partition should not be resized.");
 
@@ -129,6 +153,8 @@ public class PartitionRestoreTests : DiskImageTests
             // The first partition of the image, with its marker, is not written again
             Assert.AreEqual(untouched.StartOffset, image[0].StartOffset, "The other partition should not move.");
             Assert.AreEqual(untouchedBefore, HashRange(imagePath, untouched.StartOffset, untouched.Size), "The other partition of the image should not be written.");
+            if (tailBefore != null)
+                Assert.AreEqual(tailBefore, HashRange(imagePath, restoredEnd, tailLength), "The target partition after the restored data should not be written.");
         }
         finally
         {
@@ -176,7 +202,7 @@ public class PartitionRestoreTests : DiskImageTests
     /// them with test data, and backs it up.
     /// </summary>
     /// <returns>The identifier of the source disk.</returns>
-    private async Task<string> CreateBackedUpSourceAsync(bool rawBlocks)
+    private async Task<string> CreateBackedUpSourceAsync(bool rawBlocks, long firstPartitionSize = FirstPartitionSize)
     {
         var (isSupported, reason) = _diskHelper.IsFileSystemTypeSupported(FileSystemType.FAT32);
         if (!isSupported)
@@ -184,7 +210,7 @@ public class PartitionRestoreTests : DiskImageTests
 
         var sourceDrivePath = _diskHelper.CreateDisk(_sourceImagePath, DiskSize);
         var partitions = _diskHelper.InitializeDisk(sourceDrivePath, PartitionTableType.GPT,
-            [(FileSystemType.FAT32, FirstPartitionSize), (FileSystemType.FAT32, 0)]);
+            [(FileSystemType.FAT32, firstPartitionSize), (FileSystemType.FAT32, 0)]);
         foreach (var partition in partitions)
             await ToolTests.GenerateTestDataAsync(partition, 10, 5, 2, 1024);
         _diskHelper.FlushDisk(sourceDrivePath);
@@ -260,11 +286,11 @@ public class PartitionRestoreTests : DiskImageTests
     /// <summary>
     /// Writes a marker that differs from anything a restore would write into a raw image file.
     /// </summary>
-    private static void WriteMarker(string path, long offset)
+    private static void WriteMarker(string path, long offset, int length = 4096)
     {
         using var stream = File.OpenWrite(path);
         stream.Position = offset;
-        var marker = new byte[4096];
+        var marker = new byte[length];
         Array.Fill(marker, (byte)0x5A);
         stream.Write(marker);
     }
