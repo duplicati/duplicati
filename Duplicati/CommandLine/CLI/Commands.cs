@@ -1229,6 +1229,14 @@ namespace Duplicati.CommandLine
         /// The time the background restore waits before another pass over blocks that failed
         /// </summary>
         private static readonly TimeSpan BackgroundRestoreRetryDelay = TimeSpan.FromSeconds(10);
+        /// <summary>
+        /// The number of NBD connections serve-disk-image serves at a time
+        /// </summary>
+        private const int NbdMaximumConnections = 8;
+        /// <summary>
+        /// The time an NBD client has to finish the handshake
+        /// </summary>
+        private static readonly TimeSpan NbdHandshakeTimeout = TimeSpan.FromSeconds(30);
 
         /// <summary>
         /// Exports a disk from a disk image backup over NBD while it is restored
@@ -1333,7 +1341,11 @@ namespace Duplicati.CommandLine
                 {
                     using var c = new Library.Main.Controller(backend, restoreOptions, null);
                     setup(c);
+                    // Stopping the export aborts the running restore, so Ctrl+C or SIGTERM
+                    // does not wait for the restore to download its volumes
+                    using var abort = cancellationToken.Register(() => c.AbortAsync());
                     var result = await c.RestoreAsync(exactPaths).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (result.Errors.Any())
                         throw new IOException($"Restoring blocks from the backup failed: {result.Errors.First()}");
                 }
@@ -1386,7 +1398,7 @@ namespace Duplicati.CommandLine
             {
                 await using var device = await Library.SourceProvider.DiskImage.Export.BackupDiskDevice.CreateAsync(
                     imagePath, geometry, chunks, RestoreItemsAsync, Path.Combine(tempFolder, "blocks"), readOnly, stop.Token).ConfigureAwait(false);
-                await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk");
+                await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk", NbdMaximumConnections, NbdHandshakeTimeout);
                 server.Start();
 
                 output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : ", writable")}) at nbd://{server.LocalEndpoint}/disk");

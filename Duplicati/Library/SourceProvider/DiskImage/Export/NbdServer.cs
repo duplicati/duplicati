@@ -144,6 +144,8 @@ public sealed class NbdServer : IAsyncDisposable
     private readonly TcpListener m_listener;
     private readonly CancellationTokenSource m_stop = new();
     private readonly List<Task> m_connections = [];
+    private readonly int m_maximumConnections;
+    private readonly TimeSpan m_handshakeTimeout;
     private Task? m_acceptLoop;
 
     /// <summary>
@@ -152,11 +154,17 @@ public sealed class NbdServer : IAsyncDisposable
     /// <param name="device">The disk to export.</param>
     /// <param name="endpoint">The address and port to listen on; port 0 picks a free port.</param>
     /// <param name="exportName">The name of the export; clients that ask for the default export get it as well.</param>
-    public NbdServer(IExportDevice device, IPEndPoint endpoint, string exportName)
+    /// <param name="maximumConnections">The number of connections served at a time; further connections are closed at once.</param>
+    /// <param name="handshakeTimeout">The time a client has to finish the handshake and choose an export before the connection is closed.</param>
+    public NbdServer(IExportDevice device, IPEndPoint endpoint, string exportName, int maximumConnections, TimeSpan handshakeTimeout)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(maximumConnections, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(handshakeTimeout, TimeSpan.Zero);
         m_device = device;
         m_exportName = exportName;
         m_listener = new TcpListener(endpoint);
+        m_maximumConnections = maximumConnections;
+        m_handshakeTimeout = handshakeTimeout;
     }
 
     /// <summary>
@@ -187,25 +195,44 @@ public sealed class NbdServer : IAsyncDisposable
                 return;
             }
 
-            Log.WriteInformationMessage(LOGTAG, "NbdClientConnected", "NBD client connected from {0}", client.Client.RemoteEndPoint?.ToString() ?? "an unknown address");
+            var remote = client.Client.RemoteEndPoint?.ToString() ?? "an unknown address";
             lock (m_connections)
             {
                 m_connections.RemoveAll(t => t.IsCompleted);
-                m_connections.Add(HandleClientAsync(client, cancellationToken));
+                if (m_connections.Count >= m_maximumConnections)
+                {
+                    Log.WriteWarningMessage(LOGTAG, "NbdTooManyClients", null, "NBD connection from {0} refused: {1} connections are open already", remote, m_connections.Count);
+                    client.Dispose();
+                    continue;
+                }
+
+                Log.WriteInformationMessage(LOGTAG, "NbdClientConnected", "NBD client connected from {0}", remote);
+                m_connections.Add(HandleClientAsync(client, remote, cancellationToken));
             }
         }
     }
 
-    private async Task HandleClientAsync(TcpClient client, CancellationToken cancellationToken)
+    private async Task HandleClientAsync(TcpClient client, string remote, CancellationToken cancellationToken)
     {
         using (client)
         {
             client.NoDelay = true;
             var stream = client.GetStream();
+            using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var inHandshake = true;
             try
             {
-                if (await NegotiateAsync(stream, cancellationToken).ConfigureAwait(false))
+                // A client that connects and then stays silent would hold a connection forever
+                handshake.CancelAfter(m_handshakeTimeout);
+                var negotiated = await NegotiateAsync(stream, handshake.Token).ConfigureAwait(false);
+                inHandshake = false;
+                if (negotiated)
                     await TransmitAsync(stream, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or SocketException
+                && inHandshake && handshake.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+            {
+                Log.WriteWarningMessage(LOGTAG, "NbdHandshakeTimeout", null, "NBD connection from {0} closed: the handshake did not finish within {1}", remote, m_handshakeTimeout);
             }
             catch (Exception ex) when (ex is IOException or EndOfStreamException or OperationCanceledException or InvalidDataException or SocketException)
             {

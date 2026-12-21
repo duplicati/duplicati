@@ -224,9 +224,9 @@ public class NbdExportTests
         }
     }
 
-    private static NbdServer StartServer(IExportDevice device, string name = "disk")
+    private static NbdServer StartServer(IExportDevice device, string name = "disk", int maximumConnections = 8, TimeSpan? handshakeTimeout = null)
     {
-        var server = new NbdServer(device, new IPEndPoint(IPAddress.Loopback, 0), name);
+        var server = new NbdServer(device, new IPEndPoint(IPAddress.Loopback, 0), name, maximumConnections, handshakeTimeout ?? TimeSpan.FromSeconds(30));
         server.Start();
         return server;
     }
@@ -319,6 +319,93 @@ public class NbdExportTests
         Assert.AreEqual(0u, (await client.RequestAsync(0, MiB - 512, 512)).Error, "The connection stays usable.");
     }
 
+    /// <summary>
+    /// Reads from a connection until the server closes it.
+    /// </summary>
+    /// <returns><c>true</c> if the server closed the connection within the time.</returns>
+    private static async Task<bool> IsClosedByServerAsync(NetworkStream stream, TimeSpan within)
+    {
+        var buffer = new byte[64];
+        using var timeout = new CancellationTokenSource(within);
+        try
+        {
+            while (await stream.ReadAsync(buffer, timeout.Token) > 0)
+            {
+            }
+            return true;
+        }
+        catch (IOException)
+        {
+            return !timeout.IsCancellationRequested;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    [Test]
+    public async Task Test_Nbd_RefusesConnectionsOverTheLimit()
+    {
+        var device = new MemoryDevice((int)MiB);
+        await using var server = StartServer(device, maximumConnections: 2);
+        var first = await NbdClient.ConnectAsync(server.LocalEndpoint);
+        await using var second = await NbdClient.ConnectAsync(server.LocalEndpoint);
+        await second.GoAsync("disk");
+
+        using (var third = new TcpClient())
+        {
+            await third.ConnectAsync(server.LocalEndpoint);
+            Assert.IsTrue(await IsClosedByServerAsync(third.GetStream(), TimeSpan.FromSeconds(10)), "A connection over the limit is closed without a greeting.");
+        }
+
+        Assert.AreEqual(0u, (await second.RequestAsync(0, 0, 512)).Error, "The open connections are still served.");
+
+        // Once a connection closes, a new one is served again
+        await first.DisposeAsync();
+        NbdClient? again = null;
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        while (again == null)
+        {
+            try
+            {
+                again = await NbdClient.ConnectAsync(server.LocalEndpoint);
+            }
+            catch (Exception ex) when (ex is EndOfStreamException or IOException && DateTime.UtcNow < deadline)
+            {
+                // The server has not noticed the closed connection yet
+                await Task.Delay(50);
+            }
+        }
+        await using (again)
+        {
+            await again.GoAsync("disk");
+            Assert.AreEqual(0u, (await again.RequestAsync(0, 0, 512)).Error);
+        }
+    }
+
+    [Test]
+    public async Task Test_Nbd_SilentClientIsDisconnectedAfterTheHandshakeTimeout()
+    {
+        var device = new MemoryDevice((int)MiB);
+        await using var server = StartServer(device, handshakeTimeout: TimeSpan.FromMilliseconds(500));
+
+        // A client that connects and never answers the greeting
+        using (var silent = new TcpClient())
+        {
+            await silent.ConnectAsync(server.LocalEndpoint);
+            var stream = silent.GetStream();
+            await stream.ReadExactlyAsync(new byte[18]);
+            Assert.IsTrue(await IsClosedByServerAsync(stream, TimeSpan.FromSeconds(10)), "The silent client is disconnected.");
+        }
+
+        // The timeout covers only the handshake: an idle client that chose the export stays connected
+        await using var client = await NbdClient.ConnectAsync(server.LocalEndpoint);
+        await client.GoAsync("disk");
+        await Task.Delay(1500);
+        Assert.AreEqual(0u, (await client.RequestAsync(0, 0, 512)).Error, "The idle client is still served.");
+    }
+
     #endregion
 
     #region Disk from a backup
@@ -338,6 +425,10 @@ public class NbdExportTests
         /// Holds the next restore until it is completed.
         /// </summary>
         public TaskCompletionSource? Hold;
+        /// <summary>
+        /// Set when a held restore was cancelled.
+        /// </summary>
+        public volatile bool Cancelled;
         /// <summary>
         /// Items whose restore fails the given number of times, like a damaged volume.
         /// </summary>
@@ -389,7 +480,17 @@ public class NbdExportTests
         {
             Calls.Enqueue([.. paths]);
             if (Interlocked.Exchange(ref Hold, null) is { } hold)
-                await hold.Task;
+            {
+                try
+                {
+                    await hold.Task.WaitAsync(cancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Cancelled = true;
+                    throw;
+                }
+            }
             if (DelayMs > 0)
                 await Task.Delay(DelayMs, cancellationToken);
             if (Interlocked.Exchange(ref FailNext, 0) == 1)
@@ -580,6 +681,33 @@ public class NbdExportTests
             CollectionAssert.AreEqual(new[] { DiskRoot + "part_GPT_2/fs_NTFS/0000000000C00000" }, calls[3]);
             Assert.AreEqual(1, calls.Count(c => c.Contains(DiskRoot + "part_GPT_1/fs_Unknown/0000000000000000")), "The block is restored once.");
         }
+    }
+
+    [Test]
+    public async Task Test_Device_DisposeStopsTheRunningRestore()
+    {
+        var (backup, device) = await CreateDeviceAsync();
+        using var stop = new CancellationTokenSource();
+
+        // A restore that only ends when it is cancelled, and a background batch queued behind it
+        backup.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var read = ReadAsync(device, 9 * MiB + 5 * MiB, 512);
+        await WaitUntilAsync(() => backup.Calls.Count == 1);
+        var background = device.RestoreRemainingAsync(1, null, stop.Token, attempts: 1, retryDelay: TimeSpan.Zero);
+        await WaitUntilAsync(() => device.WaitingRestores == 1);
+
+        // Stopping as the command does: the background pass first, then the device
+        stop.Cancel();
+        var dispose = device.DisposeAsync().AsTask();
+        Assert.AreSame(dispose, await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(10))), "Disposing does not wait for the running restore to finish.");
+        await dispose;
+
+        Assert.IsTrue(backup.Cancelled, "The running restore is cancelled.");
+        Assert.AreEqual(1, backup.Calls.Count, "The queued restore does not start.");
+        Assert.AreEqual(0, device.RestoredChunks);
+        Assert.CatchAsync(async () => await read, "The read of the stopped restore fails.");
+        Assert.CatchAsync<OperationCanceledException>(async () => await background);
+        Assert.IsTrue(File.Exists(Path.Combine(_folder, "disk.img")), "The image file stays.");
     }
 
     [Test]
