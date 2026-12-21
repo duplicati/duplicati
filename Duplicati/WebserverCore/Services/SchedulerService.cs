@@ -33,6 +33,9 @@ public class SchedulerService : ISchedulerService
     public SchedulerService(Connection connection, EventPollNotify eventPollNotify, INotificationUpdateService notificationUpdateService, IQueueRunnerService queueRunnerService)
     {
         this.scheduler = new Scheduler(connection, queueRunnerService);
+        // The status sent to the clients carries the next runs, which the scheduler works out after
+        // the change that caused them was announced
+        scheduler.ProposedScheduleChanged += (sender, e) => eventPollNotify.SignalNewEvent();
         var lastScheduleId = notificationUpdateService.LastDataUpdateId;
         eventPollNotify.NewEvent += (sender, e) =>
         {
