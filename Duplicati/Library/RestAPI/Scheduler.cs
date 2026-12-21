@@ -177,6 +177,12 @@ namespace Duplicati.Server
         internal Action? AfterScheduleSet { get; set; }
 
         /// <summary>
+        /// Raised when a pass sets next runs that differ from the ones before. The pass runs after
+        /// the change that caused it has been announced, so the clients learn the new runs from this.
+        /// </summary>
+        public event EventHandler? ProposedScheduleChanged;
+
+        /// <summary>
         /// Called when a skipped run has its new time in memory, before it is saved
         /// </summary>
         internal Action? BeforeSkipSaved { get; set; }
@@ -1293,6 +1299,7 @@ namespace Duplicati.Server
 
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
+                bool changed;
                 lock (m_lock)
                 {
                     var schedule = (from n in scheduled
@@ -1313,9 +1320,13 @@ namespace Duplicati.Server
                         m_event.Set();
                     }
 
-                    m_schedule = schedule.OrderBy(x => x.Key).ToArray();
+                    var sorted = schedule.OrderBy(x => x.Key).ToArray();
+                    changed = !sorted.Select(x => (x.Value.ID, x.Key)).SequenceEqual((m_schedule ?? []).Select(x => (x.Value.ID, x.Key)));
+                    m_schedule = sorted;
                 }
                 AfterScheduleSet?.Invoke();
+                if (changed)
+                    ProposedScheduleChanged?.Invoke(this, EventArgs.Empty);
 
                 // Remove unused entries                        
                 foreach (var c in (from n in scheduled where !existing.ContainsKey(n.Key) select n.Key).ToArray())
