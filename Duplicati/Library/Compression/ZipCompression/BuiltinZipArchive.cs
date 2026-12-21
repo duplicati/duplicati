@@ -176,4 +176,14 @@ public class BuiltinZipArchive : IZipArchive
 
     public Stream? OpenRead(string file)
         => GetEntry(file)?.Open();
+
+    public CompressionHint GetCompressionHint(string file)
+    {
+        // An entry that did not get smaller was stored, or did not compress, so it is not compressed again.
+        // The built-in library does not tell the compression method, so the sizes are compared.
+        var entry = GetEntry(file);
+        if (entry == null)
+            return CompressionHint.Default;
+        return entry.CompressedLength >= entry.Length ? CompressionHint.Noncompressible : CompressionHint.Compressible;
+    }
 }
