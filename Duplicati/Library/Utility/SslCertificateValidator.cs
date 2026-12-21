@@ -73,10 +73,11 @@ public class SslCertificateValidator(bool acceptAll, string[]? validHashes, bool
                 if (IsTrustedHash(Utility.ByteArrayAsHexString(certificate.GetCertHash())))
                     return true;
 
-                // Check chain certificate from root for the hash (this allows custom CA certificates hashes to be added)
-                if (chain?.ChainElements != null)
-                    if (chain.ChainElements.Any(element => IsTrustedHash(Utility.ByteArrayAsHexString(element.Certificate.GetCertHash())) && IsDateValid(element.Certificate, now)))
-                        return true;
+                // Check the issuing certificates for the hash (this allows custom CA certificate hashes to be added).
+                // Unlike the direct match above, this only replaces the trust in the root: the certificate
+                // must still be for the requested host and the chain up to the trusted certificate must be valid.
+                if (IsTrustedThroughChain(certificate, chain, sslPolicyErrors, now))
+                    return true;
             }
 
 
@@ -198,6 +199,110 @@ public class SslCertificateValidator(bool acceptAll, string[]? validHashes, bool
             return sslPolicyErrors & ~SslPolicyErrors.RemoteCertificateChainErrors;
 
         return sslPolicyErrors;
+    }
+
+    /// <summary>
+    /// The chain status flags that are accepted on a chain that is trusted because one of
+    /// its issuing certificates has a trusted hash. The trusted hash replaces the missing
+    /// trust in the root, and the revocation status of a privately issued certificate
+    /// can usually not be checked. A confirmed revocation is not accepted.
+    /// </summary>
+    private static readonly X509ChainStatusFlags TrustedIssuerChainFlags =
+        X509ChainStatusFlags.UntrustedRoot | X509ChainStatusFlags.PartialChain | RevocationFailureFlags;
+
+    /// <summary>
+    /// Checks if the certificate is issued through a certificate with a trusted hash.
+    /// The chain is the one the TLS stack built from the certificates the server sent,
+    /// and its elements are linked by name, so finding the trusted certificate in the chain
+    /// does not show that it issued the certificate. The chain is only accepted if the TLS
+    /// stack found no error in it other than the root not being trusted.
+    /// </summary>
+    /// <param name="certificate">The server certificate</param>
+    /// <param name="chain">The chain the TLS stack built</param>
+    /// <param name="sslPolicyErrors">The errors the TLS stack reported</param>
+    /// <param name="now">The time to validate the certificates for</param>
+    /// <returns><c>true</c> if the certificate is trusted through the chain, <c>false</c> otherwise</returns>
+    private bool IsTrustedThroughChain(X509Certificate2 certificate, X509Chain? chain, SslPolicyErrors sslPolicyErrors, DateTime now)
+    {
+        if (chain?.ChainElements == null)
+            return false;
+
+        // The first element is the server certificate, which is compared directly by the caller
+        var trustedIndex = -1;
+        for (var i = 1; i < chain.ChainElements.Count; i++)
+            if (IsTrustedHash(Utility.ByteArrayAsHexString(chain.ChainElements[i].Certificate.GetCertHash())))
+            {
+                trustedIndex = i;
+                break;
+            }
+
+        if (trustedIndex < 0)
+            return false;
+
+        var reason = GetTrustedChainRejection(chain, trustedIndex, sslPolicyErrors, now);
+        if (reason == null)
+            return true;
+
+        Duplicati.Library.Logging.Log.WriteWarningMessage(
+            "SslCertificateValidator",
+            "TrustedIssuerRejected",
+            null,
+            $"The certificate {certificate.Subject} (thumbprint={certificate.Thumbprint}) names the trusted certificate " +
+            $"{chain.ChainElements[trustedIndex].Certificate.Subject} as an issuer, but is not accepted through it: {reason}");
+
+        return false;
+    }
+
+    /// <summary>
+    /// Finds the reason a chain with a trusted issuing certificate cannot be accepted
+    /// </summary>
+    /// <param name="chain">The chain the TLS stack built</param>
+    /// <param name="trustedIndex">The index of the chain element with the trusted hash</param>
+    /// <param name="sslPolicyErrors">The errors the TLS stack reported</param>
+    /// <param name="now">The time to validate the certificates for</param>
+    /// <returns>The reason the chain is rejected, or <c>null</c> if it is accepted</returns>
+    private string? GetTrustedChainRejection(X509Chain chain, int trustedIndex, SslPolicyErrors sslPolicyErrors, DateTime now)
+    {
+        if (sslPolicyErrors.HasFlag(SslPolicyErrors.RemoteCertificateNameMismatch))
+            return "the certificate is not issued for the requested host";
+        if (sslPolicyErrors.HasFlag(SslPolicyErrors.RemoteCertificateNotAvailable))
+            return "the server did not provide a certificate";
+
+        var trusted = chain.ChainElements[trustedIndex].Certificate;
+
+        // Only a certificate authority can issue certificates. Without this, any certificate
+        // with a trusted hash could be named as the issuer of another certificate.
+        var basicConstraints = trusted.Extensions.OfType<X509BasicConstraintsExtension>().FirstOrDefault();
+        if (basicConstraints == null || !basicConstraints.CertificateAuthority)
+            return "the trusted certificate is not a certificate authority";
+
+        for (var i = 0; i <= trustedIndex; i++)
+            if (!IsDateValid(chain.ChainElements[i].Certificate, now))
+                return $"the certificate {chain.ChainElements[i].Certificate.Subject} is expired or not yet valid";
+
+        // The certificates below the trusted one must be without errors, which includes
+        // that their signatures are made by the certificate above them
+        for (var i = 0; i < trustedIndex; i++)
+        {
+            var elementErrors = chain.ChainElements[i].ChainElementStatus
+                .Aggregate(X509ChainStatusFlags.NoError, (flags, s) => flags | s.Status) & ~RevocationFailureFlags;
+            if (elementErrors != X509ChainStatusFlags.NoError)
+                return $"the certificate {chain.ChainElements[i].Certificate.Subject} has the error {elementErrors}";
+        }
+
+        // Not all platforms report every error on the element it belongs to,
+        // so the chain as a whole must also be without other errors
+        var chainErrors = chain.ChainStatus
+            .Aggregate(X509ChainStatusFlags.NoError, (flags, s) => flags | s.Status) & ~TrustedIssuerChainFlags;
+        if (chainErrors != X509ChainStatusFlags.NoError)
+            return $"the chain has the error {chainErrors}";
+
+        // If the TLS stack reports a chain error that is not described by the chain status,
+        // there is nothing to show that the error is only the missing trust in the root
+        if (sslPolicyErrors.HasFlag(SslPolicyErrors.RemoteCertificateChainErrors) && chain.ChainStatus.Length == 0)
+            return "the TLS stack reported a chain error without a chain status";
+
+        return null;
     }
 
     private bool IsTrustedHash(string hash) =>
