@@ -215,6 +215,21 @@ public class SslCertificateValidatorTests
     }
 
     [Test]
+    public void PinnedHash_LeavesTheCallersCertificateUsable()
+    {
+        // FluentFTP reads the certificate again after the validation event,
+        // to compare the certificates of the control and data connections
+        var caPair = CertificateGenerator.GenerateCACertificate();
+        var hash = caPair.Certificate.GetCertHashString();
+        var validator = new SslCertificateValidator(false, new[] { hash }, false);
+
+        validator.ValidateServerCertificate(
+            null, caPair.Certificate, null, SslPolicyErrors.RemoteCertificateChainErrors);
+
+        Assert.That(() => caPair.Certificate.GetRawCertData(), Throws.Nothing);
+    }
+
+    [Test]
     public void PinnedHash_MatchingHash_ExpiredCertificate_ReturnsFalse()
     {
         // Date validity is checked before the pinned hash, so an expired certificate is
