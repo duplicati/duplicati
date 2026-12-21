@@ -98,6 +98,13 @@
             <div class="sublabel" translate translate-params-appname="brandingService.appName">When the connection becomes metered, {{appname}} pauses, transfers included, and resumes when the connection is no longer metered. A pause or resume you make yourself is kept. A metered connection is one that Windows or NetworkManager reports as metered, or on macOS a connection that is expensive or in Low Data Mode.</div>
         </div>
 
+        <h2 translate>Running tasks</h2>
+        <div class="input mixed multiple">
+            <label for="maxConcurrentTasks" translate>Tasks that run at the same time</label>
+            <input type="number" id="maxConcurrentTasks" name="maxConcurrentTasks" min="1" step="1" ng-model="maxConcurrentTasks" />
+            <div class="sublabel" translate>Backups and other tasks wait in the queue until one of these places is free. Two tasks for the same backup never run at the same time, and the upload and download limits are shared between the running tasks.</div>
+        </div>
+
         <h2 translate>User interface settings</h2>
         <div class="input mixed multiple">
             <label for="userinterfacelanguage" translate>Language in user interface</label>

@@ -90,6 +90,7 @@ test("ngax shows queued and running backups instead of the run link", async ({ p
       server.onMessage((message) => {
         const data = JSON.parse(String(message));
         data.ActiveTask = { Item1: 999999, Item2: id };
+        data.ActiveTasks = [data.ActiveTask];
         data.SchedulerQueueIds = [];
         ws.send(JSON.stringify(data));
       });

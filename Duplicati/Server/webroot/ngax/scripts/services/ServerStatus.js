@@ -12,6 +12,7 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
         lastNotificationUpdateId: -1,
         estimatedPauseEnd: new Date("0001-01-01T00:00:00"),
         activeTask: null,
+        activeTasks: [],
         programState: null,
         lastErrorMessage: null,
         connectionState: 'connected',
@@ -295,6 +296,14 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
             notifyIfChanged(response.data, 'UpdatedVersion', 'updatedVersion') |
             notifyIfChanged(response.data, 'UpdateDownloadProgress', 'updateDownloadProgress');
 
+
+        // Every running task; a server that runs one task at a time does not send the list
+        var activeTasks = response.data.ActiveTasks || (response.data.ActiveTask == null ? [] : [response.data.ActiveTask]);
+        if (!angular.equals(state.activeTasks, activeTasks)) {
+            state.activeTasks = activeTasks;
+            $rootScope.$broadcast('serverstatechanged.activeTasks', state.activeTasks);
+            anychanged = true;
+        }
 
         if (!angular.equals(state.proposedSchedule, response.data.ProposedSchedule)) {
             state.proposedSchedule.length = 0;
