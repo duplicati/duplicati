@@ -37,7 +37,7 @@ namespace Duplicati.Library.Utility
         /// The key which was expected
         /// </summary>
         /// <value>The acceptable host key.</value>
-        public string AcceptedHostKey { get; set; }
+        public string? AcceptedHostKey { get; set; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="T:Duplicati.Library.Utility.HostKeyException"/> class.
@@ -46,7 +46,7 @@ namespace Duplicati.Library.Utility
         /// <param name="reportedkey">The reported host key.</param>
         /// <param name="acceptedkey">The acceptable host key.</param>
         /// <param name="innerexception">The inner exception.</param>
-        public HostKeyException(string message, string reportedkey, string acceptedkey, Exception innerexception)
+        public HostKeyException(string message, string reportedkey, string? acceptedkey, Exception innerexception)
             : base(message, innerexception)
         {
             ReportedHostKey = reportedkey;
@@ -59,7 +59,7 @@ namespace Duplicati.Library.Utility
         /// <param name="message">The error message to report.</param>
         /// <param name="reportedkey">The reported host key.</param>
         /// <param name="acceptedkey">The acceptable host key.</param>
-        public HostKeyException(string message, string reportedkey, string acceptedkey)
+        public HostKeyException(string message, string reportedkey, string? acceptedkey)
             : base(message)
         {
             ReportedHostKey = reportedkey;

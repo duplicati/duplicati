@@ -33,7 +33,7 @@ namespace Duplicati.Library.Utility
         /// <summary>
         /// The prefix applied to all temporary files
         /// </summary>
-        public static string APPLICATION_PREFIX = Utility.getEntryAssembly().FullName.Substring(0, 3).ToLower(System.Globalization.CultureInfo.InvariantCulture) + "-";
+        public static string APPLICATION_PREFIX = Utility.getEntryAssembly().FullName!.Substring(0, 3).ToLower(System.Globalization.CultureInfo.InvariantCulture) + "-";
 
         private string m_path;
         private bool m_protect;
@@ -51,7 +51,7 @@ namespace Duplicati.Library.Utility
         // and throw from the m_fileTrace.Add below.
         private static long m_uniqueCounter;
 
-        public static System.Diagnostics.StackTrace GetStackTraceForTempFile(string filename)
+        public static System.Diagnostics.StackTrace? GetStackTraceForTempFile(string filename)
         {
             lock (m_lock)
                 if (m_fileTrace.ContainsKey(filename))
@@ -68,12 +68,12 @@ namespace Duplicati.Library.Utility
             var st = new System.Diagnostics.StackTrace();
             foreach (var f in st.GetFrames())
             {
-                var asm = f.GetMethod()?.DeclaringType?.Assembly;
-                if (asm != null && asm != typeof(TempFile).Assembly)
+                var method = f.GetMethod();
+                if (method?.DeclaringType is { } type && type.Assembly != typeof(TempFile).Assembly)
                 {
-                    var n = string.Format("{0}_{1}_{2}_{3}_{4}", f.GetMethod().DeclaringType.FullName, f.GetMethod().Name, Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow), Guid.NewGuid().ToString().Substring(0, 8), seq);
+                    var n = string.Format("{0}_{1}_{2}_{3}_{4}", type.FullName, method.Name, Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow), Guid.NewGuid().ToString().Substring(0, 8), seq);
                     if (n.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
-                        n = string.Format("{0}_{1}_{2}_{3}_{4}", f.GetMethod().DeclaringType.Name, f.GetMethod().Name, Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow), Guid.NewGuid().ToString().Substring(0, 8), seq);
+                        n = string.Format("{0}_{1}_{2}_{3}_{4}", type.Name, method.Name, Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow), Guid.NewGuid().ToString().Substring(0, 8), seq);
                     if (n.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) < 0)
                     {
                         lock (m_lock)
@@ -116,7 +116,7 @@ namespace Duplicati.Library.Utility
         /// Removes all old temporary files for this application.
         /// </summary>
         /// <param name="errorcallback">An optional callback method for logging errors</param>
-        public static void RemoveOldApplicationTempFiles(Action<string, Exception> errorcallback = null)
+        public static void RemoveOldApplicationTempFiles(Action<string, Exception>? errorcallback = null)
         {
 #if DEBUG
             var expires = TimeSpan.FromHours(3);
@@ -216,7 +216,8 @@ namespace Duplicati.Library.Utility
             set { m_protect = value; }
         }
 
-        public static implicit operator string(TempFile path)
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(path))]
+        public static implicit operator string?(TempFile? path)
         {
             return path == null ? null : path.m_path;
         }
@@ -229,7 +230,7 @@ namespace Duplicati.Library.Utility
         /// <returns>The path of the temporary file.</returns>
         public static implicit operator PathString(TempFile path)
         {
-            return new PathString(path?.m_path);
+            return new PathString(path?.m_path!);
         }
 
         public static implicit operator TempFile(string path)
@@ -266,7 +267,8 @@ namespace Duplicati.Library.Utility
             {
                 if (!m_protect && m_path != null && System.IO.File.Exists(m_path))
                     System.IO.File.Delete(m_path);
-                m_path = null;
+                // Cleared on dispose; a disposed file is not used
+                m_path = null!;
             }
             catch
             {

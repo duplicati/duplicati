@@ -106,7 +106,8 @@ namespace Duplicati.Library.Utility
         protected override void Dispose(bool disposing)
         {
             m_basestream?.Dispose();
-            m_basestream = null;
+            // Cleared on dispose; a disposed stream is not used
+            m_basestream = null!;
             base.Dispose(disposing);
         }
 

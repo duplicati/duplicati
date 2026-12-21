@@ -27,20 +27,21 @@ namespace Duplicati.Library.Utility
     [SupportedOSPlatform("windows")]
     public static class RegistryUtility
     {
-        public static string GetDataByValueName(string parentKeyName, string name)
+        public static string? GetDataByValueName(string parentKeyName, string name)
         {
             try
             {
                 // check currentUser first, if null, then check LocalMachine
                 // if a registry item does not exist a null is returned
                 var cuParentKey = Registry.CurrentUser.OpenSubKey(parentKeyName, RegistryKeyPermissionCheck.ReadSubTree);
-                if (cuParentKey?.GetValue(name) != null)
+                var cuValue = cuParentKey?.GetValue(name);
+                if (cuValue != null)
                 {
-                    return cuParentKey.GetValue(name).ToString();
+                    return cuValue.ToString();
                 }
 
                 var lmParentKey = Registry.LocalMachine.OpenSubKey(parentKeyName, RegistryKeyPermissionCheck.ReadSubTree);
-                return lmParentKey?.GetValue(name).ToString();
+                return lmParentKey?.GetValue(name)?.ToString();
             }
             catch
             {

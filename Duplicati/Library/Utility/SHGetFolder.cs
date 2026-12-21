@@ -3,7 +3,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
-#nullable enable
 
 namespace Duplicati.Library.Utility;
 /// <summary>

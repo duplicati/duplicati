@@ -37,7 +37,7 @@ namespace Duplicati.Library.Utility
         /// <param name="entry">The entry to match</param>
         /// <param name="result">The match result</param>
         /// <param name="match">The filter that matched</param>
-        bool Matches(string entry, out bool result, out IFilter match);
+        bool Matches(string entry, out bool result, out IFilter? match);
 
         /// <summary>
         /// Returns a MD5 hash string representing the filter

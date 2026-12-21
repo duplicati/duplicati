@@ -28,11 +28,11 @@ namespace Duplicati.Library.Utility
 {
     public static class SystemContextSettings
     {
-        private static string defaultTempPath = null;
+        private static string? defaultTempPath = null;
 
         private struct SystemSettings
         {
-            public string Tempdir;
+            public string? Tempdir;
             public long Buffersize;
         }
 
@@ -50,7 +50,7 @@ namespace Duplicati.Library.Utility
             }
         }
 
-        public static IDisposable StartSession(string tempdir = null, long buffersize = 0)
+        public static IDisposable StartSession(string? tempdir = null, long buffersize = 0)
         {
             if (buffersize < 1024)
                 buffersize = 64 * 1024;
@@ -98,7 +98,7 @@ namespace Duplicati.Library.Utility
     /// <summary>
     /// Help class for providing settings in the current call context
     /// </summary>
-    public static class CallContextSettings<T>
+    public static class CallContextSettings<T> where T : struct
     {
         /// <summary>
         /// The call context settings for OAuth
@@ -108,7 +108,7 @@ namespace Duplicati.Library.Utility
         /// <summary>
         /// The instances that are currently active
         /// </summary>
-        private static readonly ConcurrentDictionary<T, object> _instances = new ConcurrentDictionary<T, object>();
+        private static readonly ConcurrentDictionary<T, object?> _instances = new ConcurrentDictionary<T, object?>();
 
         /// <summary>
         /// Disposable class for setting call context settings

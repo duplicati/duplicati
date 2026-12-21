@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -1472,7 +1471,7 @@ namespace Duplicati.Library.Utility
         /// <param name="salt">The salt to apply</param>
         /// <param name="repeats">The number of times to repeat the hashing</param>
         /// <returns>The salted hash</returns>
-        public static byte[] RepeatedHashWithSalt(string data, string salt, int repeats = 1200)
+        public static byte[] RepeatedHashWithSalt(string? data, string? salt, int repeats = 1200)
         {
             return RepeatedHashWithSalt(
                 Encoding.UTF8.GetBytes(data ?? ""),

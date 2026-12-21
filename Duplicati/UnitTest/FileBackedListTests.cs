@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 
+using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -85,5 +86,15 @@ public class FileBackedListTests
         Assert.That(list.Count, Is.EqualTo(WRITERS * PER_WRITER));
         var expected = Enumerable.Range(0, WRITERS).SelectMany(w => Enumerable.Range(0, PER_WRITER).Select(i => $"item-{w}-{i}"));
         Assert.That(list.ToHashSet(), Is.EquivalentTo(expected));
+    }
+
+    [Test]
+    [Category("Utility")]
+    public void AddingToADisposedListReportsThatItIsDisposed()
+    {
+        var list = new FileBackedStringList();
+        list.Dispose();
+
+        Assert.Throws<ObjectDisposedException>(() => list.Add("item"));
     }
 }

@@ -29,12 +29,12 @@ namespace Duplicati.Library.Utility
     public class HashCalculatingStream : OverrideableStream
     {
         private System.Security.Cryptography.HashAlgorithm m_hash;
-        private byte[] m_finalHash = null;
+        private byte[]? m_finalHash = null;
 
         bool m_hasRead = false;
         bool m_hasWritten = false;
 
-        private byte[] m_hashbuffer = null;
+        private byte[] m_hashbuffer;
         private int m_hashbufferLength = 0;
 
         public HashCalculatingStream(System.IO.Stream basestream, System.Security.Cryptography.HashAlgorithm algorithm)
@@ -52,9 +52,10 @@ namespace Duplicati.Library.Utility
             if (m_hash != null)
             {
                 m_hash.Clear();
-                m_hash = null;
+                // Cleared on dispose; a disposed stream is not used
+                m_hash = null!;
 
-                m_hashbuffer = null;
+                m_hashbuffer = null!;
                 m_hashbufferLength = 0;
             }
         }
@@ -128,7 +129,8 @@ namespace Duplicati.Library.Utility
             if (m_finalHash == null)
             {
                 m_hash.TransformFinalBlock(m_hashbuffer, 0, m_hashbufferLength);
-                m_finalHash = m_hash.Hash;
+                // Set by TransformFinalBlock
+                m_finalHash = m_hash.Hash!;
             }
             return m_finalHash;
         }

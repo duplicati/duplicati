@@ -24,7 +24,6 @@ using System.Collections.Specialized;
 using System.Linq;
 using System.Text;
 
-#nullable enable
 
 namespace Duplicati.Library.Utility
 {

@@ -22,7 +22,6 @@
 using System;
 using Duplicati.Library.Interface;
 
-#nullable enable
 
 namespace Duplicati.Library.Utility
 {

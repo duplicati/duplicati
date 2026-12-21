@@ -32,7 +32,7 @@ namespace Duplicati.Library.Utility
             this.Second = second ?? new FilterExpression();
         }
 
-        public bool Matches(string entry, out bool result, out IFilter match)
+        public bool Matches(string entry, out bool result, out IFilter? match)
         {
             return First.Matches(entry, out result, out match) || Second.Matches(entry, out result, out match);
         }
@@ -49,7 +49,9 @@ namespace Duplicati.Library.Utility
 
         public bool Empty { get { return First.Empty && Second.Empty; } }
         
-        public static IFilter Join(IFilter first, IFilter second)
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(first))]
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(second))]
+        public static IFilter? Join(IFilter? first, IFilter? second)
         {
             if (first == null && second == null)
                 return null;
@@ -64,7 +66,8 @@ namespace Duplicati.Library.Utility
             else
             {
                 if (first is FilterExpression expression && second is FilterExpression filterExpression && expression.Result == filterExpression.Result)
-                    return FilterExpression.Combine(expression, filterExpression);
+                    // Both are set, so the result is set
+                    return FilterExpression.Combine(expression, filterExpression)!;
                 
                 return new JoinedFilterExpression(first, second);
             }
@@ -73,9 +76,9 @@ namespace Duplicati.Library.Utility
         public override string ToString()
         {
             if (this.First.Empty)
-                return this.Second.ToString();
+                return this.Second.ToString() ?? "";
             else if (this.Second.Empty)
-                return this.First.ToString();
+                return this.First.ToString() ?? "";
             else
                 return "(" + this.First + ") || (" + this.Second + ")";
         }

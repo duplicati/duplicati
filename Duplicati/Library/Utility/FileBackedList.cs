@@ -47,7 +47,8 @@ namespace Duplicati.Library.Utility
             /// <summary>The stream offset where the items present at creation end</summary>
             private readonly long m_end;
             private readonly FileBackedList<T> m_parent;
-            private T m_current;
+            // Only read after MoveNext returned true
+            private T m_current = default!;
 
             public StreamEnumerator(FileBackedList<T> parent)
             {
@@ -69,14 +70,14 @@ namespace Duplicati.Library.Utility
 
             object System.Collections.IEnumerator.Current
             {
-                get { return this.Current; }
+                get { return this.Current!; }
             }
 
             public bool MoveNext()
             {
                 if (m_position >= m_end)
                 {
-                    m_current = default(T);
+                    m_current = default!;
                     return false;
                 }
 
@@ -102,12 +103,13 @@ namespace Duplicati.Library.Utility
             public void Reset()
             {
                 m_position = 0;
-                m_current = default(T);
+                m_current = default!;
             }
         }
 
-        private Library.Utility.TempFile m_file;
-        private Stream m_stream;
+        private Library.Utility.TempFile? m_file;
+        // Null once the list is disposed
+        private Stream? m_stream;
         private long m_count;
         /// <summary>
         /// Guards the stream, the count and the serialization buffers, so items can be added
@@ -135,24 +137,25 @@ namespace Duplicati.Library.Utility
 
         private void AddUnderLock(T value)
         {
+            var stream = m_stream ?? throw new ObjectDisposedException(nameof(FileBackedList<T>));
             long size = GetSize(value);
-            if (m_stream is MemoryStream && (m_stream.Length + size) > this.SwitchToFileLimit)
+            if (stream is MemoryStream && (stream.Length + size) > this.SwitchToFileLimit)
             {
                 m_file = new Library.Utility.TempFile();
-                using(var oldstream = m_stream)
+                using(var oldstream = stream)
                 {
-                    m_stream = System.IO.File.Open(m_file, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
+                    m_stream = stream = System.IO.File.Open(m_file, FileMode.Create, FileAccess.ReadWrite, FileShare.None);
                     oldstream.Position = 0;
-                    oldstream.CopyTo(m_stream);
+                    oldstream.CopyTo(stream);
                 }
             }
 
-            m_stream.Position = m_stream.Length;
-            m_stream.Write(BitConverter.GetBytes(size), 0, 8);
-            var pos = m_stream.Position;
-            Serialize(value, m_stream);
-            if (m_stream.Position - pos != size)
-                throw new Exception(string.Format("Stream serializer wrote a different set of bytes than it was supposed to. Expected {0} bytes, but wrote {1} bytes", m_stream.Position - pos, size));
+            stream.Position = stream.Length;
+            stream.Write(BitConverter.GetBytes(size), 0, 8);
+            var pos = stream.Position;
+            Serialize(value, stream);
+            if (stream.Position - pos != size)
+                throw new Exception(string.Format("Stream serializer wrote a different set of bytes than it was supposed to. Expected {0} bytes, but wrote {1} bytes", stream.Position - pos, size));
 
             m_count++;
         }
@@ -222,7 +225,7 @@ namespace Duplicati.Library.Utility
     /// </summary>
     public class FileBackedStringList : FileBackedList<string>
     {
-        private byte[] m_buf;
+        private byte[] m_buf = [];
         public readonly System.Text.Encoding m_encoding;
         private const int MIN_BUF_SIZE = 1024;
         private const int BUFFER_OVERSHOOT = 32;
@@ -231,7 +234,7 @@ namespace Duplicati.Library.Utility
         /// Initializes a new instance of the <see cref="Duplicati.Library.Utility.FileBackedStringList"/> class.
         /// </summary>
         /// <param name="encoding">The text encoding to use, defaults to UTF8</param>
-        public FileBackedStringList(System.Text.Encoding encoding = null)
+        public FileBackedStringList(System.Text.Encoding? encoding = null)
         {
             m_encoding = encoding ?? System.Text.Encoding.UTF8;
         }
