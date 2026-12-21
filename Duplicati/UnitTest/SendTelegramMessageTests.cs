@@ -64,6 +64,7 @@ namespace Duplicati.UnitTest
             public ConcurrentQueue<string> Texts { get; } = new();
             public ConcurrentQueue<ReceivedRequest> Requests { get; } = new();
             public TimeSpan Delay { get; set; }
+            public string Response { get; set; } = "{\"ok\":true}";
             public int Attempts => m_attempts;
             private int m_attempts;
 
@@ -84,7 +85,7 @@ namespace Duplicati.UnitTest
 
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = new StringContent("{\"ok\":true}")
+                    Content = new StringContent(Response)
                 };
             }
         }
@@ -251,6 +252,55 @@ namespace Duplicati.UnitTest
 
             Assert.AreEqual(1, m_telegram.Attempts, "Only the first part should have been tried");
             Assert.AreEqual(0, m_telegram.Texts.Count);
+        }
+
+        /// <summary>
+        /// The user interface can check the settings with a test message, which fails
+        /// with the reason Telegram gives, where a report only logs a warning
+        /// </summary>
+        [Test]
+        public async Task ATestMessageFailsWithTheReasonTelegramGives()
+        {
+            var options = new Dictionary<string, string>
+            {
+                ["send-telegram-channel-id"] = "-100123",
+                ["send-telegram-bot-id"] = "123456",
+                ["send-telegram-api-key"] = "AAbbCC",
+            };
+
+            await new SendTelegramMessage().SendTestMessageAsync(options, CancellationToken.None);
+            var request = m_telegram.Requests.Single();
+            Assert.AreEqual("https://api.telegram.org/bot123456:AAbbCC/sendMessage", request.Uri.ToString());
+            Assert.AreEqual("-100123", request.Form["chat_id"]);
+            NUnit.Framework.Legacy.StringAssert.Contains("test message", request.Form["text"]);
+
+            m_telegram.Response = "{\"ok\":false,\"error_code\":401,\"description\":\"Unauthorized\"}";
+            var ex = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(
+                () => new SendTelegramMessage().SendTestMessageAsync(options, CancellationToken.None));
+            NUnit.Framework.Legacy.StringAssert.Contains("Unauthorized", ex.Message);
+
+            options.Remove("send-telegram-api-key");
+            var missing = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(
+                () => new SendTelegramMessage().SendTestMessageAsync(options, CancellationToken.None));
+            NUnit.Framework.Legacy.StringAssert.Contains("send-telegram-api-key", missing.Message);
+            Assert.AreEqual(2, m_telegram.Attempts, "A message without an API key should not be sent");
+        }
+
+        /// <summary>
+        /// A test message that Telegram does not answer fails with a timeout, not as cancelled
+        /// </summary>
+        [Test]
+        public void ATestMessageWithoutAnAnswerTimesOut()
+        {
+            m_telegram.Delay = TimeSpan.FromSeconds(30);
+            var module = new SendTelegramMessage { RequestTimeout = TimeSpan.FromMilliseconds(200) };
+
+            Assert.ThrowsAsync<TimeoutException>(() => module.SendTestMessageAsync(new Dictionary<string, string>
+            {
+                ["send-telegram-channel-id"] = "1",
+                ["send-telegram-bot-id"] = "1",
+                ["send-telegram-api-key"] = "test",
+            }, CancellationToken.None));
         }
 
         /// <summary>

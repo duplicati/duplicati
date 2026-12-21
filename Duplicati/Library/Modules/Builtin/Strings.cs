@@ -170,6 +170,10 @@ You can supply multiple options with a comma separator, e.g. ""{0},{1}"". The sp
     {
         public static string Description => LC.L(@"This module provides support for sending status reports via Telegram messages");
         public static string DisplayName => LC.L(@"Telegram report module");
+        public static string MissingOption(string optionname) => LC.L(@"The option --{0} is not set.", optionname);
+        public static string TestMessage => LC.L(@"This is a test message from {AppName}. The Telegram report settings work, and reports will be sent to this chat.");
+        public static string TestMessageRejected(string reason) => LC.L(@"Telegram did not send the message: {0}", reason);
+        public static string TestMessageTimeout(TimeSpan timeout) => LC.L(@"Telegram did not answer within {0}.", timeout);
         public static string SendTelegramChannelLong => LC.L(@"Use this option to set the channel ID.");
         public static string SendTelegramChannelShort => LC.L(@"Telegram channel ID");
         public static string SendTelegramMessageLong =>
