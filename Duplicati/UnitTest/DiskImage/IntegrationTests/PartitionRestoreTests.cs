@@ -22,8 +22,8 @@ namespace Duplicati.UnitTest.DiskImage.IntegrationTests;
 /// </summary>
 public class PartitionRestoreTests : DiskImageTests
 {
-    private const long DiskSize = 100 * MiB;
-    private const long FirstPartitionSize = 30 * MiB;
+    private const long DiskSize = 160 * MiB;
+    private const long FirstPartitionSize = 50 * MiB;
 
     /// <summary>
     /// Restores the second partition to a new image file. The image gets that
