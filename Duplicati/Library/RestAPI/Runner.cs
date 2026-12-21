@@ -2444,9 +2444,13 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="databaseConnection">The database connection</param>
         /// <param name="reportedBackupId">The backup id as it appears in the backup's reports</param>
-        /// <returns>The interval as a timespan string, or null when the remote controller sent none</returns>
+        /// <returns>The interval as a timespan string, or null when the remote controller sent none or is not allowed to set it</returns>
         internal static string? GetRemoteControlRestoreTestInterval(Connection databaseConnection, string reportedBackupId)
         {
+            // Intervals stored before the console was restricted are kept, and used again if it is allowed later
+            if (!databaseConnection.ApplicationSettings.ConsoleControlLevel.AllowsJobSettings())
+                return null;
+
             var intervals = databaseConnection.ApplicationSettings.RemoteControlRestoreTestIntervals;
             if (string.IsNullOrWhiteSpace(intervals))
                 return null;

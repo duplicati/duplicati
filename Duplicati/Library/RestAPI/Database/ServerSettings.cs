@@ -121,7 +121,14 @@ namespace Duplicati.Server.Database
             public const string BACKUP_LIST_SORT_ORDER = "backup-list-sort-order";
             public const string DISABLE_API_EXTENSIONS = "disable-api-extensions";
             public const string POWER_MODE_PROVIDER = "power-mode-provider";
+            /// <summary>
+            /// The legacy on/off switch for console control; kept in step with <see cref="CONSOLE_CONTROL_LEVEL"/>
+            /// </summary>
             public const string DISABLE_CONSOLE_CONTROL = "disable-console-control";
+            /// <summary>
+            /// How much a connected console may do, as the name of a <see cref="Database.ConsoleControlLevel"/>
+            /// </summary>
+            public const string CONSOLE_CONTROL_LEVEL = "console-control-level";
             /// <summary>
             /// Installs an update found by the update check without asking, once no task is running
             /// </summary>
@@ -211,8 +218,18 @@ namespace Duplicati.Server.Database
                 && newInterval != settings[CONST.UPDATE_CHECK_INTERVAL])
                 ValidateUpdateCheckInterval(newInterval);
 
+            // An empty level is a client sending back a setting that was never set, and is the same as not sending it
+            var newConsoleControlLevel = ConsoleControlLevel.Full;
+            var hasConsoleControlLevel = newsettings.TryGetValue(CONST.CONSOLE_CONTROL_LEVEL, out var newConsoleControlLevelValue)
+                && !string.IsNullOrWhiteSpace(newConsoleControlLevelValue);
+            if (hasConsoleControlLevel && !ConsoleControlLevelExtensions.TryParse(newConsoleControlLevelValue, out newConsoleControlLevel))
+                throw new Library.Interface.UserInformationException(Strings.Program.InvalidConsoleControlLevel(newConsoleControlLevelValue ?? string.Empty, string.Join(", ", Enum.GetNames<ConsoleControlLevel>())), "InvalidConsoleControlLevel");
+
             lock (databaseConnection.m_lock)
             {
+                var previousConsoleControlLevel = ConsoleControlLevel;
+                var previousConsoleControlLevelValue = settings.GetValueOrDefault(CONST.CONSOLE_CONTROL_LEVEL);
+
                 latestUpdate = null;
                 if (clearExisting)
                     settings.Clear();
@@ -228,9 +245,35 @@ namespace Duplicati.Server.Database
                     settings[CONST.DISABLE_TRAY_ICON_LOGIN] = false.ToString();
 
                 RemoveMcpTokensIfDisabled();
+
+                // The level and the legacy switch are stored together. A client that knows the levels sends a new level,
+                // which then decides. A client from before the levels sends the switch, alone or with the level
+                // it read, and then the switch decides.
+                if (hasConsoleControlLevel && newConsoleControlLevel != previousConsoleControlLevel)
+                    StoreConsoleControlLevel(newConsoleControlLevel);
+                else if (hasConsoleControlLevel || newsettings.ContainsKey(CONST.DISABLE_CONSOLE_CONTROL))
+                {
+                    // An empty level must not replace the stored one, or the switch would be read without it
+                    if (!hasConsoleControlLevel)
+                        settings[CONST.CONSOLE_CONTROL_LEVEL] = previousConsoleControlLevelValue;
+                    StoreConsoleControlLevel(ConsoleControlLevel);
+                }
+                else if (newsettings.ContainsKey(CONST.CONSOLE_CONTROL_LEVEL))
+                    settings[CONST.CONSOLE_CONTROL_LEVEL] = previousConsoleControlLevelValue;
             }
 
             SaveSettings();
+        }
+
+        /// <summary>
+        /// Sets the console control level and the legacy switch that goes with it, without saving.
+        /// Must be called with the database lock held.
+        /// </summary>
+        /// <param name="level">The level to store</param>
+        private void StoreConsoleControlLevel(ConsoleControlLevel level)
+        {
+            settings[CONST.CONSOLE_CONTROL_LEVEL] = level.ToString();
+            settings[CONST.DISABLE_CONSOLE_CONTROL] = level.ToLegacyDisabled().ToString();
         }
 
         private void SaveSettings()
@@ -791,10 +834,26 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public bool DisableConsoleControl
+        /// <summary>
+        /// How much a connected console may do on this machine. An installation that only has the legacy
+        /// "disable-console-control" setting gets <see cref="ConsoleControlLevel.NoBackups"/> when it is set,
+        /// which is what that setting did, and <see cref="ConsoleControlLevel.Full"/> otherwise.
+        /// </summary>
+        public ConsoleControlLevel ConsoleControlLevel
         {
-            get => Utility.ParseBool(settings[CONST.DISABLE_CONSOLE_CONTROL], false);
-            set => SetAndSaveSetting(CONST.DISABLE_CONSOLE_CONTROL, value.ToString());
+            get
+            {
+                lock (databaseConnection.m_lock)
+                    return ConsoleControlLevelExtensions.Resolve(
+                        settings.GetValueOrDefault(CONST.CONSOLE_CONTROL_LEVEL),
+                        Utility.ParseBool(settings.GetValueOrDefault(CONST.DISABLE_CONSOLE_CONTROL), false));
+            }
+            set
+            {
+                lock (databaseConnection.m_lock)
+                    StoreConsoleControlLevel(value);
+                SaveSettings();
+            }
         }
 
         /// <summary>

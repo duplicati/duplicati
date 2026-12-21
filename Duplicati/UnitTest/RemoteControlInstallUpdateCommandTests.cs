@@ -110,10 +110,11 @@ public class RemoteControlInstallUpdateCommandTests
         Assert.IsFalse(metadata.ContainsKey(RemoteControllerHandler.UpdateInstallFeatureKey));
     }
 
-    [Test]
-    public async Task ConnectDoesNotAdvertiseUpdateInstallWhenConsoleControlIsDisabled()
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    [TestCase(ConsoleControlLevel.ReportingOnly)]
+    public async Task ConnectDoesNotAdvertiseUpdateInstallWhenConsoleControlIsDisabled(ConsoleControlLevel level)
     {
-        _connection.ApplicationSettings.DisableConsoleControl = true;
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
 
         var metadata = await _handler.OnConnectAsync(new Dictionary<string, string?>());
         Assert.IsFalse(metadata.ContainsKey(RemoteControllerHandler.UpdateInstallFeatureKey));
@@ -146,14 +147,29 @@ public class RemoteControlInstallUpdateCommandTests
         Assert.AreEqual("The install of 2.3.0.0 failed recently", response.ErrorMessage);
     }
 
-    [Test]
-    public async Task RefusesWhenConsoleControlIsDisabled()
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    [TestCase(ConsoleControlLevel.ReportingOnly)]
+    public async Task RefusesWhenConsoleControlIsDisabled(ConsoleControlLevel level)
     {
-        _connection.ApplicationSettings.DisableConsoleControl = true;
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
 
         var response = await SendInstallUpdateAsync();
 
         Assert.IsFalse(response.Success);
         Assert.AreEqual(0, _updates.ConsoleRequests);
+    }
+
+    [Test]
+    public async Task InstallsWhenOnlyProxiedCommandsAreRejected()
+    {
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.NoProxy;
+
+        var metadata = await _handler.OnConnectAsync(new Dictionary<string, string?>());
+        Assert.AreEqual("true", metadata[RemoteControllerHandler.UpdateInstallFeatureKey]);
+
+        var response = await SendInstallUpdateAsync();
+
+        Assert.IsTrue(response.Success, response.ErrorMessage ?? "The control message should succeed");
+        Assert.AreEqual(1, _updates.ConsoleRequests);
     }
 }
