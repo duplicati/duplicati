@@ -68,17 +68,23 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <returns>The mount points to leave out, each ending with a directory separator</returns>
         internal static IEnumerable<string> GetMountPointsBelowSources(IEnumerable<string> sources, IEnumerable<string> mountPoints, Func<string, string> resolveLinks)
         {
+            var mounts = mountPoints
+                .Where(m => !string.IsNullOrWhiteSpace(m))
+                .Select(m => Util.AppendDirSeparator(m))
+                .Distinct(Library.Utility.Utility.ClientFilenameStringComparer)
+                .ToList();
+
+            // Resolving the links examines each folder of each source on disk, which can be slow
+            // for a source on a share that is not reachable, so it is only done when there is
+            // something to compare with
+            if (mounts.Count == 0)
+                return [];
+
             var roots = sources
                 // Remote sources are written as "@mountpoint|url" and are not on a local file system
                 .Where(s => !string.IsNullOrWhiteSpace(s) && !s.StartsWith("@", StringComparison.Ordinal))
                 .Select(s => Util.AppendDirSeparator(s))
                 .Select(s => (Source: s, Real: Util.AppendDirSeparator(resolveLinks(s))))
-                .ToList();
-
-            var mounts = mountPoints
-                .Where(m => !string.IsNullOrWhiteSpace(m))
-                .Select(m => Util.AppendDirSeparator(m))
-                .Distinct(Library.Utility.Utility.ClientFilenameStringComparer)
                 .ToList();
 
             return roots
@@ -116,7 +122,9 @@ namespace Duplicati.Library.Main.Operation.Backup
             }
             catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is ArgumentException || ex is NotSupportedException)
             {
-                Logging.Log.WriteVerboseMessage(LOGTAG, "SourceLinkResolveFailed", "Failed to follow the links in {0}, it is compared as written: {1}", path, ex.Message);
+                // A folder on another file system, or with the container's own files, that is only
+                // found below the folder the links lead to is then not left out
+                Logging.Log.WriteWarningMessage(LOGTAG, "SourceLinkResolveFailed", ex, "Failed to follow the links in {0}, so folders that are reached through a link in it may not be left out: {1}", path, ex.Message);
                 return path;
             }
         }
