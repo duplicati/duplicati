@@ -8,6 +8,7 @@ on:
     paths:
       - "shell-tests/**"
       - "ReleaseBuilder/Resources/Docker/run-as-user.sh"
+      - "Tools/DiskImageRecovery/**"
       - ".github/workflows/shell-tests.yml"
   workflow_dispatch:
 
