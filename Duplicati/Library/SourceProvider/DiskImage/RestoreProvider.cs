@@ -67,13 +67,13 @@ internal enum RestoreTargetKind
     /// <summary>The target is a physical disk device.</summary>
     Device,
 
-    /// <summary>The target is an image file (raw, VHD or VHDX).</summary>
+    /// <summary>The target is an image file (raw, VHD, VHDX or VMDK).</summary>
     ImageFile
 }
 
 /// <summary>
 /// Restore provider for disk images. Allows restoring disk images back to physical disks,
-/// or to raw, VHD or VHDX image files (see <see cref="ImageFileRestoreProvider"/>).
+/// or to raw, VHD, VHDX or VMDK image files (see <see cref="ImageFileRestoreProvider"/>).
 /// When the target URL points to a partition within a disk (e.g. part_GPT_1), the data
 /// is restored into that partition instead, which also supports backups of a single
 /// partition that have no geometry metadata.
@@ -517,8 +517,8 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
     }
 
     /// <summary>
-    /// Chooses the format of a new image from its file extension: ".vhd" and
-    /// ".vhdx" select those formats, anything else a raw image.
+    /// Chooses the format of a new image from its file extension: ".vhd",
+    /// ".vhdx" and ".vmdk" select those formats, anything else a raw image.
     /// </summary>
     /// <param name="path">The image path.</param>
     /// <returns>The image format.</returns>
@@ -527,6 +527,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
         {
             ".vhd" => ImageFormat.Vhd,
             ".vhdx" => ImageFormat.Vhdx,
+            ".vmdk" => ImageFormat.Vmdk,
             _ => ImageFormat.Raw
         };
 

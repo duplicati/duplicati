@@ -32,7 +32,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage;
 /// <summary>
 /// Restore provider for disk images that writes to an image file instead of a
 /// physical disk, e.g. <c>diskimage-file:///images/server01.img</c>. The file is a
-/// raw (dd-style) image, or a dynamic VHD or VHDX file, chosen by the file
+/// raw (dd-style) image, a dynamic VHD or VHDX file, or a sparse VMDK file, chosen by the file
 /// extension or the <c>diskimage-restore-image-format</c> option.
 /// A whole-disk backup is restored to a new image the size of the source disk.
 /// When the target URL points to a partition within an existing image (e.g.

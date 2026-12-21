@@ -42,7 +42,10 @@ internal enum ImageFormat
     Vhd,
 
     /// <summary>A Virtual Hard Disk v2 (VHDX) image.</summary>
-    Vhdx
+    Vhdx,
+
+    /// <summary>A monolithic sparse VMware (VMDK) image.</summary>
+    Vmdk
 }
 
 /// <summary>
@@ -209,13 +212,15 @@ internal abstract class ImageLayout
     /// </summary>
     /// <param name="format">The file format.</param>
     /// <param name="sparse">Whether a raw image skips all-zero writes to regions that read as zero.</param>
+    /// <param name="fileName">The file name of the finished image, which a VMDK descriptor refers to.</param>
     /// <returns>The layout.</returns>
-    public static ImageLayout Create(ImageFormat format, bool sparse)
+    public static ImageLayout Create(ImageFormat format, bool sparse, string fileName = "disk.vmdk")
         => format switch
         {
             ImageFormat.Raw => new RawImageLayout(ImageFormat.Raw, isNew: true, size: 0, sparse: sparse, sectorSize: ImageFile.DefaultSectorSize),
             ImageFormat.Vhd => VhdImageLayout.CreateNew(),
             ImageFormat.Vhdx => VhdxImageLayout.CreateNew(),
+            ImageFormat.Vmdk => VmdkImageLayout.CreateNew(fileName),
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
@@ -237,6 +242,18 @@ internal abstract class ImageLayout
             ReadExactly(handle, signature, 0);
             if (signature.AsSpan().SequenceEqual(VhdxImageLayout.FileIdentifierSignature))
                 return VhdxImageLayout.Open(handle, path, length);
+        }
+
+        if (length >= VmdkImageLayout.DescriptorFileSignature.Length)
+        {
+            var signature = new byte[VmdkImageLayout.DescriptorFileSignature.Length];
+            ReadExactly(handle, signature, 0);
+            if (signature.AsSpan(0, VmdkImageLayout.HeaderMagic.Length).SequenceEqual(VmdkImageLayout.HeaderMagic))
+                return VmdkImageLayout.Open(handle, path, length);
+
+            // The descriptor of a flat or split VMDK disk only names the files holding the data
+            if (signature.AsSpan().SequenceEqual(VmdkImageLayout.DescriptorFileSignature))
+                throw new UserInformationException($"The file {path} is a VMDK descriptor, which only refers to the files holding the disk. Restore into the data file of a flat VMDK disk, or into a new .vmdk file.", "DiskImageFileVmdkDescriptor");
         }
 
         if (length >= VhdImageLayout.FooterSize)

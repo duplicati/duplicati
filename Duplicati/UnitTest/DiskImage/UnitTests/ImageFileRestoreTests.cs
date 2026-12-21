@@ -19,6 +19,7 @@ using DotNet.Testcontainers.Images;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
+using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
@@ -641,14 +642,14 @@ public class ImageFileRestoreTests
     }
 
     /// <summary>
-    /// Checks a VHD or VHDX file with qemu-img, which reads the format
-    /// independently of the code that wrote it: VHDX files must pass
+    /// Checks a VHD, VHDX or VMDK file with qemu-img, which reads the format
+    /// independently of the code that wrote it: VHDX and VMDK files must pass
     /// <c>qemu-img check</c> (qemu cannot check VHD files), qemu must report the
     /// same disk size, and the disk content qemu reads must equal the content
     /// <see cref="ImageFile"/> reads. Skipped when neither qemu-img nor Docker
     /// is available.
     /// </summary>
-    /// <param name="path">The VHD or VHDX file.</param>
+    /// <param name="path">The VHD, VHDX or VMDK file.</param>
     private async Task AssertQemuReadsSameAsync(string path)
     {
         long size;
@@ -657,7 +658,7 @@ public class ImageFileRestoreTests
         using (var disk = await OpenImageAsync(path))
         {
             size = disk.Size;
-            qemuFormat = disk.Format == ImageFormat.Vhd ? "vpc" : "vhdx";
+            qemuFormat = QemuFormat(disk.Format);
 
             // Dump the disk as this code reads it
             await using var raw = new FileStream(rawPath, FileMode.Create, FileAccess.Write);
@@ -667,7 +668,7 @@ public class ImageFileRestoreTests
 
         try
         {
-            if (qemuFormat == "vhdx")
+            if (qemuFormat != "vpc")
             {
                 var check = await RunQemuImgAsync("check", "-f", qemuFormat, path);
                 if (check == null)
@@ -692,6 +693,20 @@ public class ImageFileRestoreTests
         }
     }
 
+    /// <summary>
+    /// Gets the name qemu uses for an image format.
+    /// </summary>
+    /// <param name="format">The image format.</param>
+    /// <returns>The qemu format name.</returns>
+    private static string QemuFormat(ImageFormat format)
+        => format switch
+        {
+            ImageFormat.Vhd => "vpc",
+            ImageFormat.Vhdx => "vhdx",
+            ImageFormat.Vmdk => "vmdk",
+            _ => "raw"
+        };
+
     [Test]
     public void Test_Crc32C_KnownValue()
     {
@@ -704,12 +719,14 @@ public class ImageFileRestoreTests
     {
         Assert.AreEqual(ImageFormat.Vhd, RestoreProvider.GetImageFormatFromExtension("/images/disk.vhd"));
         Assert.AreEqual(ImageFormat.Vhdx, RestoreProvider.GetImageFormatFromExtension("/images/disk.VHDX"));
+        Assert.AreEqual(ImageFormat.Vmdk, RestoreProvider.GetImageFormatFromExtension("/images/disk.vmdk"));
         Assert.AreEqual(ImageFormat.Raw, RestoreProvider.GetImageFormatFromExtension("/images/disk.img"));
         Assert.AreEqual(ImageFormat.Raw, RestoreProvider.GetImageFormatFromExtension("/images/disk"));
     }
 
     [TestCase("Vhd")]
     [TestCase("Vhdx")]
+    [TestCase("Vmdk")]
     public async Task Test_VirtualDisk_WriteCommitReopen(string formatName)
     {
         var format = Enum.Parse<ImageFormat>(formatName);
@@ -794,8 +811,137 @@ public class ImageFileRestoreTests
         Assert.AreEqual("DiskImageFileTooLargeForFormat", ex!.HelpID);
     }
 
+    [Test]
+    public async Task Test_Vmdk_RejectsUnsupportedGeometry()
+    {
+        var path = Path.Combine(_folder, "disk.vmdk");
+        using var disk = new ImageFile(path, path, createNew: true, sparse: true, format: ImageFormat.Vmdk);
+        Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None));
+
+        var ex = Assert.Throws<UserInformationException>(() => disk.ApplyGeometry(64 * MiB, 4096));
+        Assert.AreEqual("DiskImageFileSectorSizeNotSupported", ex!.HelpID);
+
+        ex = Assert.Throws<UserInformationException>(() => disk.ApplyGeometry(4096L * 1024 * MiB, 512));
+        Assert.AreEqual("DiskImageFileTooLargeForFormat", ex!.HelpID);
+    }
+
+    [Test]
+    public async Task Test_Vmdk_DescriptorNamesTheFinishedImage()
+    {
+        // The image is written to a partial file and renamed when the restore
+        // completes; the descriptor must name the final file, or VMware and
+        // ESXi cannot find the extent
+        var imagePath = Path.Combine(_folder, "server01.vmdk");
+        await RestoreFullDiskAsync(imagePath, Options(overwrite: false), CreateGptGeometry());
+
+        long size;
+        using (var disk = await OpenImageAsync(imagePath))
+        {
+            Assert.AreEqual(ImageFormat.Vmdk, disk.Format);
+            size = disk.Size;
+        }
+
+        var header = new byte[512 + 20 * 512];
+        await using (var stream = File.OpenRead(imagePath))
+            await stream.ReadExactlyAsync(header);
+
+        CollectionAssert.AreEqual("KDMV"u8.ToArray(), header[..4], "The file starts with the sparse extent header.");
+        var descriptor = Encoding.UTF8.GetString(header, 512, 20 * 512).TrimEnd('\0');
+        StringAssert.StartsWith("# Disk DescriptorFile\n", descriptor);
+        StringAssert.Contains("createType=\"monolithicSparse\"", descriptor);
+        StringAssert.Contains($"RW {size / 512} SPARSE \"server01.vmdk\"", descriptor);
+        StringAssert.DoesNotContain("partial", descriptor);
+    }
+
+    [Test]
+    public async Task Test_Vmdk_DeltaDisk_IsRejected()
+    {
+        // In a snapshot (delta disk) an empty grain reads from the parent disk, so
+        // a restore that skips zero blocks would leave the parent's data there
+        var imagePath = Path.Combine(_folder, "snapshot.vmdk");
+        await RestoreFullDiskAsync(imagePath, Options(overwrite: false), CreateGptGeometry());
+
+        var file = await File.ReadAllBytesAsync(imagePath);
+        var marker = "parentCID=ffffffff"u8.ToArray();
+        var at = file.AsSpan(0, 512 + 20 * 512).IndexOf(marker);
+        Assert.Greater(at, 0, "The descriptor names no parent.");
+        "parentCID=1a2b3c4d"u8.ToArray().CopyTo(file, at);
+        await File.WriteAllBytesAsync(imagePath, file);
+
+        using var disk = new ImageFile(imagePath, imagePath, createNew: false, sparse: true, format: null);
+        var ex = Assert.ThrowsAsync<UserInformationException>(async () => await disk.InitializeAsync(true, CancellationToken.None));
+        Assert.AreEqual("DiskImageFileInvalidVmdk", ex!.HelpID);
+        StringAssert.Contains("delta disk", ex.Message);
+    }
+
+    [Test]
+    public async Task Test_Vmdk_UnsupportedFiles_AreRejected()
+    {
+        // A descriptor file of a flat disk holds no data; writing it as a raw
+        // image would destroy it
+        var descriptorPath = Path.Combine(_folder, "flat.vmdk");
+        await File.WriteAllTextAsync(descriptorPath, "# Disk DescriptorFile\nversion=1\ncreateType=\"vmfs\"\n\nRW 131072 VMFS \"flat-flat.vmdk\"\n");
+        using (var disk = new ImageFile(descriptorPath, descriptorPath, createNew: false, sparse: true, format: null))
+        {
+            var ex = Assert.ThrowsAsync<UserInformationException>(async () => await disk.InitializeAsync(true, CancellationToken.None));
+            Assert.AreEqual("DiskImageFileVmdkDescriptor", ex!.HelpID);
+        }
+
+        // A stream-optimized file stores compressed grains, which cannot be written in place
+        var streamPath = Path.Combine(_folder, "stream.vmdk");
+        var header = VmdkImageLayout.CreateHeader(131072, 128, 512, 21, 640);
+        header[8 + 2] = 0x03; // The compressed and markers flags
+        var file = new byte[1024 * 1024];
+        header.CopyTo(file, 0);
+        await File.WriteAllBytesAsync(streamPath, file);
+        using (var disk = new ImageFile(streamPath, streamPath, createNew: false, sparse: true, format: null))
+        {
+            var ex = Assert.ThrowsAsync<UserInformationException>(async () => await disk.InitializeAsync(true, CancellationToken.None));
+            Assert.AreEqual("DiskImageFileInvalidVmdk", ex!.HelpID);
+        }
+    }
+
+    [Test]
+    public async Task Test_Vmdk_ExistingQemuImage_WithRedundantDirectory()
+    {
+        // qemu-img creates monolithic sparse files with a redundant grain
+        // directory, which must be kept in step with the primary one
+        var created = Path.Combine(_folder, "qemu-created.vmdk");
+        var create = await RunQemuImgAsync("create", "-f", "vmdk", created, "64M");
+        if (create == null)
+            Assert.Ignore("Neither qemu-img nor Docker is available.");
+        Assert.AreEqual(0, create!.Value.ExitCode, create.Value.Output);
+
+        // qemu-img in a container creates the file as root, so it is copied to a file the test can write
+        var path = Path.Combine(_folder, "qemu.vmdk");
+        File.Copy(created, path);
+
+        var data = Enumerable.Range(0, (int)MiB).Select(i => (byte)(i % 251 + 1)).ToArray();
+        using (var disk = new ImageFile(path, path, createNew: false, sparse: true, format: null))
+        {
+            Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None));
+            Assert.AreEqual(ImageFormat.Vmdk, disk.Format);
+            Assert.AreEqual(64 * MiB, disk.Size);
+
+            await disk.WriteBytesAsync(0, data, CancellationToken.None);
+            await disk.WriteBytesAsync(40 * MiB + 512, data, CancellationToken.None);
+            await disk.WriteBytesAsync(64 * MiB - 512, Enumerable.Repeat((byte)0xA5, 512).ToArray(), CancellationToken.None);
+            disk.Commit();
+        }
+
+        using (var disk = await OpenImageAsync(path))
+        {
+            CollectionAssert.AreEqual(data, await ReadAsync(disk, 0, data.Length));
+            CollectionAssert.AreEqual(data, await ReadAsync(disk, 40 * MiB + 512, data.Length));
+            CollectionAssert.AreEqual(new byte[512], await ReadAsync(disk, 40 * MiB, 512), "The rest of the grain reads as zeros.");
+        }
+
+        await AssertQemuReadsSameAsync(path);
+    }
+
     [TestCase("disk.vhd", "Vhd")]
     [TestCase("disk.vhdx", "Vhdx")]
+    [TestCase("disk.vmdk", "Vmdk")]
     public async Task Test_ImageFileRestore_FullDisk_VirtualDisk(string fileName, string formatName)
     {
         var format = Enum.Parse<ImageFormat>(formatName);
@@ -1142,6 +1288,7 @@ public class ImageFileRestoreTests
 
     [TestCase("Vhd")]
     [TestCase("Vhdx")]
+    [TestCase("Vmdk")]
     public async Task Test_VirtualDisk_GrowthFailure_StillCommitsValidImage(string formatName)
     {
         // The file system cannot hold the file once it grows, e.g. FAT32 at 4 GiB
@@ -1256,6 +1403,7 @@ public class ImageFileRestoreTests
 
     [TestCase("Vhd")]
     [TestCase("Vhdx")]
+    [TestCase("Vmdk")]
     public async Task Test_VirtualDisk_GrowingPastTheTable_FailsEarlyAndStaysValid(string formatName)
     {
         // A disk that grows after its first block is placed needs its block table
@@ -1306,7 +1454,7 @@ public class ImageFileRestoreTests
             CollectionAssert.AreEqual(data, await ReadAsync(reopened, 1000L * 1024 * MiB, (int)MiB));
         }
 
-        var check = await RunQemuImgAsync(format == ImageFormat.Vhdx ? "check" : "info", "-f", format == ImageFormat.Vhd ? "vpc" : "vhdx", path);
+        var check = await RunQemuImgAsync(format == ImageFormat.Vhd ? "info" : "check", "-f", QemuFormat(format), path);
         if (check != null)
             Assert.AreEqual(0, check.Value.ExitCode, check.Value.Output);
     }
