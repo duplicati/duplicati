@@ -69,16 +69,25 @@ public class SslServerChainTests
     }
 
     private static ServerChain CreateServerChain()
+        => CreateServerChain(DateTimeOffset.UtcNow.AddDays(1), true);
+
+    /// <summary>
+    /// Creates a server chain where the intermediate can be expired, and where the server certificate
+    /// can name the intermediate as its issuer without being signed by it
+    /// </summary>
+    /// <param name="intermediateNotAfter">The time the intermediate expires</param>
+    /// <param name="leafSignedByIntermediate">If <c>false</c>, the server certificate is signed with an unrelated key</param>
+    private static ServerChain CreateServerChain(DateTimeOffset intermediateNotAfter, bool leafSignedByIntermediate)
     {
         var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
         var notAfter = DateTimeOffset.UtcNow.AddDays(1);
 
         using var rootKey = RSA.Create(2048);
-        using var root = CreateCaRequest("CN=Duplicati Test Root", rootKey).CreateSelfSigned(notBefore, notAfter);
+        using var root = CreateCaRequest("CN=Duplicati Test Root", rootKey).CreateSelfSigned(notBefore.AddDays(-30), notAfter);
 
         using var intermediateKey = RSA.Create(2048);
         using var intermediatePublic = CreateCaRequest("CN=Duplicati Test Intermediate", intermediateKey)
-            .Create(root, notBefore, notAfter, [1, 2, 3, 4]);
+            .Create(root, notBefore.AddDays(-10), intermediateNotAfter, [1, 2, 3, 4]);
         using var intermediate = intermediatePublic.CopyWithPrivateKey(intermediateKey);
 
         using var leafKey = RSA.Create(2048);
@@ -89,7 +98,10 @@ public class SslServerChainTests
         var san = new SubjectAlternativeNameBuilder();
         san.AddDnsName("localhost");
         leafRequest.CertificateExtensions.Add(san.Build());
-        using var leafPublic = leafRequest.Create(intermediate, notBefore, notAfter, [5, 6, 7, 8]);
+        // Signing by issuer name does not require the server certificate to expire before the intermediate
+        using var unrelatedKey = RSA.Create(2048);
+        var signer = X509SignatureGenerator.CreateForRSA(leafSignedByIntermediate ? intermediateKey : unrelatedKey, RSASignaturePadding.Pkcs1);
+        using var leafPublic = leafRequest.Create(intermediate.SubjectName, signer, notBefore, notAfter, [5, 6, 7, 8]);
         using var leafWithKey = leafPublic.CopyWithPrivateKey(leafKey);
 
         // SChannel cannot use an ephemeral key for TLS, so round-trip the server certificate through a PFX
@@ -124,6 +136,179 @@ public class SslServerChainTests
         chain.Build(certificates.Leaf);
         return chain;
     }
+
+    /// <summary>
+    /// Builds the chain as the TLS stack hands it to the validation callback when the root
+    /// is not trusted by the operating system: the certificates the server sent are in the extra store
+    /// </summary>
+    private static X509Chain BuildUntrustedTlsChain(X509Certificate2 leaf, X509Certificate2[] sent)
+    {
+        var chain = new X509Chain();
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        foreach (var certificate in sent)
+            chain.ChainPolicy.ExtraStore.Add(certificate);
+        chain.Build(leaf);
+        return chain;
+    }
+
+    [Test]
+    public void ATrustedRootHashAcceptsAChainFromThatRoot()
+    {
+        using var certificates = CreateServerChain();
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate, certificates.Root]);
+
+        var validator = new SslCertificateValidator(false, [certificates.Root.GetCertHashString()], false);
+        Assert.That(validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors), Is.True);
+    }
+
+    [Test]
+    public void ATrustedIntermediateHashAcceptsAChainWithoutTheRoot()
+    {
+        using var certificates = CreateServerChain();
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate]);
+
+        var validator = new SslCertificateValidator(false, [certificates.Intermediate.GetCertHashString()], false);
+        Assert.That(validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors), Is.True);
+    }
+
+    [Test]
+    public void ATrustedIssuerHashDoesNotAcceptACertificateForAnotherHost()
+    {
+        using var certificates = CreateServerChain();
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate, certificates.Root]);
+
+        var validator = new SslCertificateValidator(false, [certificates.Root.GetCertHashString()], false);
+        Assert.Throws<SslCertificateValidator.InvalidCertificateException>(() =>
+            validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch));
+    }
+
+    [Test]
+    public void TheServerCertificateHashStillAcceptsACertificateForAnotherHost()
+    {
+        using var certificates = CreateServerChain();
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate, certificates.Root]);
+
+        var validator = new SslCertificateValidator(false, [certificates.Leaf.GetCertHashString()], false);
+        Assert.That(validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors | SslPolicyErrors.RemoteCertificateNameMismatch), Is.True);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ATrustedIssuerHashDoesNotAcceptACertificateTheIssuerDidNotSign(bool trustRoot)
+    {
+        // The server certificate names the intermediate as its issuer, but is signed with another key.
+        // The chain builder can still place the intermediate in the chain, as the elements are linked by name.
+        using var certificates = CreateServerChain(DateTimeOffset.UtcNow.AddDays(1), false);
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate, certificates.Root]);
+
+        var trusted = trustRoot ? certificates.Root : certificates.Intermediate;
+        var validator = new SslCertificateValidator(false, [trusted.GetCertHashString()], false);
+        Assert.Throws<SslCertificateValidator.InvalidCertificateException>(() =>
+            validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    [Test]
+    public void ATrustedRootHashDoesNotAcceptAnExpiredIntermediate()
+    {
+        using var certificates = CreateServerChain(DateTimeOffset.UtcNow.AddHours(-1), true);
+        using var chain = BuildUntrustedTlsChain(certificates.Leaf, [certificates.Intermediate, certificates.Root]);
+
+        var validator = new SslCertificateValidator(false, [certificates.Root.GetCertHashString()], false);
+        Assert.Throws<SslCertificateValidator.InvalidCertificateException>(() =>
+            validator.ValidateServerCertificate(this, certificates.Leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ATrustedCertificateThatIsNotAnAuthorityIsNotAcceptedAsAnIssuer(bool signedByTrusted)
+    {
+        var notBefore = DateTimeOffset.UtcNow.AddDays(-1);
+        var notAfter = DateTimeOffset.UtcNow.AddDays(1);
+
+        // A self-signed server certificate, as a user would trust by its hash
+        using var trustedKey = RSA.Create(2048);
+        var trustedRequest = new CertificateRequest("CN=Duplicati Test Self Signed", trustedKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        trustedRequest.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(trustedRequest.PublicKey, false));
+        using var trusted = trustedRequest.CreateSelfSigned(notBefore, notAfter);
+
+        // Another certificate that names the trusted certificate as its issuer
+        using var unrelatedKey = RSA.Create(2048);
+        using var leafKey = RSA.Create(2048);
+        var leafRequest = new CertificateRequest("CN=localhost", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var signer = X509SignatureGenerator.CreateForRSA(signedByTrusted ? trustedKey : unrelatedKey, RSASignaturePadding.Pkcs1);
+        using var leaf = leafRequest.Create(trusted.SubjectName, signer, notBefore, notAfter, [9, 10, 11, 12]);
+
+        using var chain = BuildUntrustedTlsChain(leaf, [trusted]);
+
+        var validator = new SslCertificateValidator(false, [trusted.GetCertHashString()], false);
+        Assert.Throws<SslCertificateValidator.InvalidCertificateException>(() =>
+            validator.ValidateServerCertificate(this, leaf, chain, SslPolicyErrors.RemoteCertificateChainErrors));
+    }
+
+    /// <summary>
+    /// Connects to a server that sends its intermediate, with the operating system trust store
+    /// and the validator as the certificate validation callback
+    /// </summary>
+    private static async Task ConnectWithTrustedIntermediateHash(string targetHost)
+    {
+        using var certificates = CreateServerChain();
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            var server = Task.Run(async () =>
+            {
+                using var tcp = await listener.AcceptTcpClientAsync(cts.Token);
+                using var ssl = new SslStream(tcp.GetStream(), false);
+                try
+                {
+                    await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                    {
+                        ServerCertificateContext = SslStreamCertificateContext.Create(certificates.Leaf, [certificates.Intermediate], offline: true),
+                        EnabledSslProtocols = SslProtocols.None
+                    }, cts.Token);
+                }
+                catch (Exception)
+                {
+                    // A rejected certificate is reported on the client side
+                }
+            });
+
+            var validator = new SslCertificateValidator(false, [certificates.Intermediate.GetCertHashString()], false);
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port, cts.Token);
+            using var clientSsl = new SslStream(client.GetStream(), false);
+            try
+            {
+                await clientSsl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+                {
+                    TargetHost = targetHost,
+                    RemoteCertificateValidationCallback = validator.ValidateServerCertificate,
+                    EnabledSslProtocols = SslProtocols.None
+                }, cts.Token);
+                Assert.That(clientSsl.IsAuthenticated, Is.True);
+            }
+            finally
+            {
+                client.Close();
+                await server;
+            }
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Test]
+    public Task ATrustedIntermediateHashIsAcceptedOverTls()
+        => ConnectWithTrustedIntermediateHash("localhost");
+
+    [Test]
+    public void ATrustedIntermediateHashIsNotAcceptedOverTlsForAnotherHost()
+        => Assert.ThrowsAsync<SslCertificateValidator.InvalidCertificateException>(() => ConnectWithTrustedIntermediateHash("other.example"));
 
     [TestCase(null)]
     [TestCase("00FF00FF")]
