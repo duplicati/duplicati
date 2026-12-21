@@ -39,6 +39,7 @@ namespace Duplicati.Agent;
 /// <param name="SettingsEncryptionKey">The encryption key for the local settings</param>
 /// <param name="ServerCertificates">The server certificates</param>
 /// <param name="Key">The encryption key to use for agent settings</param>
+/// <param name="PendingSettings">Serialized registration settings awaiting application</param>
 public sealed record Settings(
     string Filename,
     string JWT,
@@ -46,7 +47,8 @@ public sealed record Settings(
     string CertificateUrl,
     string? SettingsEncryptionKey,
     IEnumerable<MiniServerCertificate> ServerCertificates,
-    EncryptedFieldHelper.KeyInstance? Key
+    EncryptedFieldHelper.KeyInstance? Key,
+    string? PendingSettings
 )
 {
     /// <summary>
@@ -87,7 +89,7 @@ public sealed record Settings(
             : EncryptedFieldHelper.KeyInstance.CreateKey(key);
 
         var tmp = (File.Exists(path) ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions) : null)
-            ?? new Settings(path, string.Empty, string.Empty, string.Empty, string.Empty, Array.Empty<MiniServerCertificate>(), null);
+            ?? new Settings(path, string.Empty, string.Empty, string.Empty, string.Empty, Array.Empty<MiniServerCertificate>(), null, null);
 
         try
         {
@@ -96,6 +98,7 @@ public sealed record Settings(
                 Filename = path,
                 JWT = EncryptedFieldHelper.Decrypt(tmp.JWT, keyInstance),
                 SettingsEncryptionKey = EncryptedFieldHelper.Decrypt(tmp.SettingsEncryptionKey, keyInstance),
+                PendingSettings = EncryptedFieldHelper.Decrypt(tmp.PendingSettings, keyInstance),
                 Key = keyInstance
             };
         }
@@ -125,7 +128,7 @@ public sealed record Settings(
             return false;
 
         var tmp = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), JsonOptions);
-        return tmp != null && (EncryptedFieldHelper.IsEncryptedString(tmp.JWT) || EncryptedFieldHelper.IsEncryptedString(tmp.SettingsEncryptionKey));
+        return tmp != null && (EncryptedFieldHelper.IsEncryptedString(tmp.JWT) || EncryptedFieldHelper.IsEncryptedString(tmp.SettingsEncryptionKey) || EncryptedFieldHelper.IsEncryptedString(tmp.PendingSettings));
     }
 
     /// <summary>
@@ -182,11 +185,42 @@ public sealed record Settings(
             : tmp with
             {
                 JWT = EncryptFieldIfPossible(JWT, Key),
-                SettingsEncryptionKey = EncryptFieldIfPossible(SettingsEncryptionKey, Key)
+                SettingsEncryptionKey = EncryptFieldIfPossible(SettingsEncryptionKey, Key),
+                PendingSettings = EncryptFieldIfPossible(PendingSettings, Key)
             };
 
         File.WriteAllText(Filename, JsonSerializer.Serialize(tmp, JsonOptions));
     }
+
+    /// <summary>
+    /// Deserializes any pending registration settings that have not yet been applied to the local server.
+    /// </summary>
+    internal Dictionary<string, string?>? GetPendingSettings()
+    {
+        if (string.IsNullOrWhiteSpace(PendingSettings))
+            return null;
+
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, string?>>(PendingSettings, JsonOptions);
+            return parsed != null && parsed.Count > 0 ? parsed : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Returns a copy of these settings with serialized pending registration settings (or null to clear them).
+    /// </summary>
+    internal Settings WithPendingSettings(Dictionary<string, string?>? pendingSettings)
+        => this with
+        {
+            PendingSettings = pendingSettings != null && pendingSettings.Count > 0
+                ? JsonSerializer.Serialize(pendingSettings, JsonOptions)
+                : null
+        };
 
     /// <summary>
     /// Encrypts a field if possible
