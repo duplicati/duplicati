@@ -85,6 +85,59 @@ public class RestoreTargetPathTests : BasicSetupHelper
         Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(renamed));
     }
 
+    [Test]
+    [Category("Targeted")]
+    public async Task ExactRestoreDoesNotFallBackToAnotherSnapshotAsync()
+    {
+        var file = Path.Combine(DATAFOLDER, "snapshot.bin");
+        File.WriteAllBytes(file, [1, 2, 3]);
+        DateTime snapshot;
+        using (var controller = new Controller("file://" + TARGETFOLDER, TestOptions, null))
+        {
+            TestUtils.AssertResults(await controller.BackupAsync([DATAFOLDER]));
+            snapshot = (await controller.ListFilesetsAsync()).Filesets.Single().Time;
+        }
+
+        await using (var db = await LocalRestoreDatabase.CreateAsync(DBFILE, null, CancellationToken.None))
+        {
+            var result = await db.PrepareRestoreFilelistAsync(snapshot, null, null, false, CancellationToken.None, exactTime: true);
+            Assert.That(result.Item1, Is.GreaterThan(0));
+        }
+
+        await using (var db = await LocalRestoreDatabase.CreateAsync(DBFILE, null, CancellationToken.None))
+        {
+            var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(() =>
+                db.PrepareRestoreFilelistAsync(snapshot.AddSeconds(1), [0], null, false, CancellationToken.None, exactTime: true));
+            Assert.That(ex!.HelpID, Is.EqualTo("NoBackupAtDate"));
+        }
+
+        var options = new Dictionary<string, string>(TestOptions)
+        {
+            [Options.RESTORE_EXACT_TIME_OPTION] = "true",
+            ["restore-path"] = RESTOREFOLDER,
+            ["time"] = Library.Utility.Utility.SerializeDateTime(snapshot.AddSeconds(1))
+        };
+        using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(() => controller.RestoreAsync([file]));
+            Assert.That(ex!.HelpID, Is.EqualTo("NoBackupAtDate"));
+        }
+        Assert.That(Directory.EnumerateFiles(RESTOREFOLDER, "*", SearchOption.AllDirectories), Is.Empty);
+
+        options["time"] = Library.Utility.Utility.SerializeDateTime(snapshot);
+        using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
+            TestUtils.AssertResults(await controller.RestoreAsync([file]));
+        Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, "snapshot.bin")), Is.EqualTo(new byte[] { 1, 2, 3 }));
+
+        // A version selects another backup than the time, so the two cannot be combined
+        options["version"] = "0";
+        using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(() => controller.RestoreAsync([file]));
+            Assert.That(ex!.HelpID, Is.EqualTo("ExactRestoreModeNotSupported"));
+        }
+    }
+
     /// <summary>
     /// A selected folder keeps its name below the restore destination only when the backup has entries
     /// outside the folder. A backup of just the folder has none, also when its name holds an emoji.

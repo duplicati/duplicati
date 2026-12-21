@@ -27,7 +27,7 @@ namespace Duplicati.Library.Utility
 {
     public static class Sizeparser
     {
-        public static long ParseSize(string size, string defaultSuffix)
+        public static long ParseSize(string? size, string defaultSuffix)
         {
             if (string.IsNullOrEmpty(size))
                 return 0;
@@ -48,7 +48,7 @@ namespace Duplicati.Library.Utility
                 return ParseSize(size + " " + defaultSuffix);
         }
 
-        public static long ParseSize(string size)
+        public static long ParseSize(string? size)
         {
             if (string.IsNullOrEmpty(size))
                 return 0;

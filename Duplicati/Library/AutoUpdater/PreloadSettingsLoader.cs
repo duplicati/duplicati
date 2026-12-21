@@ -415,22 +415,30 @@ public static class PreloadSettingsLoader
 
         args_generic.AddRange(args_specific);
 
-        // Remove duplicates from the arguments, preserve order
-        var mapped = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        var args = new List<string>();
-
-        foreach (var value in args_generic)
-        {
-            var argname = GetArgumentName(value);
-            if (mapped.TryGetValue(argname, out var index))
-                args.RemoveAt(index);
-
-            mapped[argname] = args.Count;
-            args.Add(value);
-        }
+        // Remove duplicates from the arguments, keeping the last value for each name in last-occurrence order
+        var args = DeduplicateArguments(args_generic);
 
         var env = env_generic.ToDictionary(x => x.Key, x => x.Value ?? "");
         return (env, args, db_generic);
+    }
+
+    /// <summary>
+    /// Deduplicates arguments by name (case-insensitive), keeping the last occurrence of each argument
+    /// in the order of those last occurrences.
+    /// </summary>
+    internal static List<string> DeduplicateArguments(IReadOnlyList<string> source)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var args = new List<string>(source.Count);
+        for (var i = source.Count - 1; i >= 0; i--)
+        {
+            var value = source[i];
+            if (seen.Add(GetArgumentName(value)))
+                args.Add(value);
+        }
+
+        args.Reverse();
+        return args;
     }
 
     /// <summary>

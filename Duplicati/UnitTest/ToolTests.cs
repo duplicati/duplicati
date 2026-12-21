@@ -123,8 +123,8 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(option!.Aliases.Contains("full-results"), "The full-results alias was not registered.");
 
             using var writer = new StringWriter();
-            using var singularConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string> { ["full-result"] = "true" });
-            using var pluralConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string> { ["full-results"] = "true" });
+            using var singularConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string?> { ["full-result"] = "true" });
+            using var pluralConsole = new CommandLine.ConsoleOutput(writer, new Dictionary<string, string?> { ["full-results"] = "true" });
 
             Assert.IsTrue(singularConsole.FullResults, "Console output did not honor the full-result option.");
             Assert.IsTrue(pluralConsole.FullResults, "Console output did not honor the full-results alias.");
@@ -642,9 +642,9 @@ namespace Duplicati.UnitTest
 
             public DuplicateListingBackend() { }
 
-            public DuplicateListingBackend(string url, Dictionary<string, string> options)
+            public DuplicateListingBackend(string url, Dictionary<string, string?> options)
             {
-                m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options);
+                m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options)!;
                 if (options.TryGetValue(ModeOption, out var mode) && !string.IsNullOrWhiteSpace(mode))
                     m_mode = mode;
             }
@@ -658,7 +658,7 @@ namespace Duplicati.UnitTest
             public bool SupportsStreaming => m_backend?.SupportsStreaming ?? false;
 
             public IList<ICommandLineArgument> SupportedCommands
-                => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+                => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList();
 
             public async IAsyncEnumerable<IFileEntry> ListAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancelToken)
             {

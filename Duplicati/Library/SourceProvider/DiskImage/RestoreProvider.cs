@@ -113,6 +113,11 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
     private readonly bool _skipZeroBlocks;
 
     /// <summary>
+    /// The GPT disk GUID to write instead of the one recorded in the backup, if set.
+    /// </summary>
+    private readonly Guid? _diskGuid;
+
+    /// <summary>
     /// The format requested for the image file, or <c>null</c> to choose it from
     /// the file extension (new images) or the file content (existing images).
     /// </summary>
@@ -304,6 +309,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
         _hasSetOverwriteOption = Utility.Utility.ParseBoolOption(options, "overwrite");
         _imageSparse = !Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_RESTORE_IMAGE_PREALLOCATE_OPTION);
         _skipZeroBlocks = Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION);
+        _diskGuid = ParseDiskGuid(options);
         _imageFormat = targetKind == RestoreTargetKind.ImageFile ? ParseImageFormat(options) : null;
         _dryRun = Utility.Utility.ParseBoolOption(options, "dry-run") || Utility.Utility.ParseBoolOption(options, "dryrun");
         _restoreLegacy = Utility.Utility.ParseBoolOption(options, "restore-legacy");
@@ -465,6 +471,49 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             return format;
 
         throw new UserInformationException($"Unknown image format '{value}' for --{OptionsHelper.DISK_RESTORE_IMAGE_FORMAT_OPTION}. Use one of: {string.Join(", ", OptionsHelper.ImageFormatValues)}.", "DiskImageFileUnknownFormat");
+    }
+
+    /// <summary>
+    /// Parses the disk GUID option.
+    /// </summary>
+    /// <param name="options">The options for the restore operation.</param>
+    /// <returns>The GUID to write, or <c>null</c> to use the one recorded in the backup.</returns>
+    /// <exception cref="UserInformationException">Thrown if the option is not a GUID.</exception>
+    internal static Guid? ParseDiskGuid(Dictionary<string, string?> options)
+    {
+        if (!options.TryGetValue(OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION, out var value) || string.IsNullOrWhiteSpace(value))
+            return null;
+
+        // Accepts the forms shown by Get-Disk ({...}) and sgdisk (no braces)
+        if (Guid.TryParse(value.Trim(), out var guid) && guid != Guid.Empty)
+            return guid;
+
+        throw new UserInformationException($"The value '{value}' for --{OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION} is not a valid disk GUID.", "DiskImageRestoreInvalidDiskGuid");
+    }
+
+    /// <summary>
+    /// Replaces the recorded GPT disk GUID with the one given by the disk GUID option, if set.
+    /// </summary>
+    /// <param name="geometry">The geometry the partition table is built from.</param>
+    /// <param name="overrideGuid">The GUID given by the option, or <c>null</c> to keep the recorded one.</param>
+    internal static void ApplyDiskGuidOverride(GeometryMetadata geometry, Guid? overrideGuid)
+    {
+        if (overrideGuid is not { } diskGuid || geometry.PartitionTable == null)
+            return;
+
+        if (geometry.PartitionTable.Type != PartitionTableType.GPT)
+        {
+            Log.WriteWarningMessage(LOGTAG, "DiskGuidIgnored", null,
+                $"--{OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION} is ignored, because the backed up disk has a {geometry.PartitionTable.Type} partition table.");
+            return;
+        }
+
+        var recorded = geometry.PartitionTable.DiskGuid;
+        Log.WriteInformationMessage(LOGTAG, "DiskGuidOverride",
+            recorded == null
+                ? $"Writing the disk GUID {diskGuid} given by --{OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION}; the backup has no recorded disk GUID."
+                : $"Writing the disk GUID {diskGuid} given by --{OptionsHelper.DISK_RESTORE_DISK_GUID_OPTION} instead of the recorded {recorded}.");
+        geometry.PartitionTable.DiskGuid = diskGuid;
     }
 
     /// <summary>
@@ -1603,7 +1652,16 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             {
                 try
                 {
-                    var partitionTableData = PartitionTableSynthesizer.SynthesizePartitionTable(_geometryMetadata);
+                    // Must run before ForTargetDisk, which can return a copy of the geometry
+                    ApplyDiskGuidOverride(_geometryMetadata, _diskGuid);
+
+                    // The GPT headers follow the size of the target disk, which can be larger than the source
+                    var tableGeometry = PartitionTableSynthesizer.ForTargetDisk(_geometryMetadata, _targetDisk.Size);
+                    if (!ReferenceEquals(tableGeometry, _geometryMetadata))
+                        Log.WriteInformationMessage(LOGTAG, "GptResizedToTarget",
+                            $"The target disk ({_targetDisk.Size} bytes) is larger than the backed up disk ({_geometryMetadata.Disk?.Size} bytes); the secondary GPT header is written at the end of the target disk.");
+
+                    var partitionTableData = PartitionTableSynthesizer.SynthesizePartitionTable(tableGeometry);
                     if (partitionTableData != null)
                     {
                         // Write primary partition table at the start of the disk
@@ -1614,7 +1672,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                         // For GPT, also write the secondary GPT header at the end of the disk
                         if (_geometryMetadata.PartitionTable.Type == PartitionTableType.GPT)
                         {
-                            await PartitionTableSynthesizer.WriteSecondaryGPTAsync(_targetDisk, _geometryMetadata, partitionTableData, cancel).ConfigureAwait(false);
+                            await PartitionTableSynthesizer.WriteSecondaryGPTAsync(_targetDisk, tableGeometry, partitionTableData, cancel).ConfigureAwait(false);
                             Log.WriteInformationMessage(LOGTAG, "SecondaryGPTWritten",
                                 "Successfully wrote secondary GPT header and partition entries.");
                         }

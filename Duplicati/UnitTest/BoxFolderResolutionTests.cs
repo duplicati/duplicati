@@ -285,7 +285,7 @@ public class BoxFolderResolutionTests
         // The loader creates the backend with two arguments through reflection,
         // which only finds a constructor with a matching number of parameters
         using var backend = Library.DynamicLoader.BackendLoader.GetBackend("box://target",
-            new Dictionary<string, string> { ["authid"] = "test-authid" });
+            new Dictionary<string, string?> { ["authid"] = "test-authid" });
 
         Assert.IsNotNull(backend, "The Box backend should be creatable through the loader");
     }

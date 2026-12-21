@@ -25,6 +25,7 @@ namespace Duplicati.Library.Backend.Strings
     {
         public static string FragmentSizeLong { get { return LC.L(@"Size of individual fragments which are uploaded separately for large files. It is recommended to be between 5-10 MiB (though a smaller value may work better on a slower or less reliable connection), and to be a multiple of 320 KiB."); } }
         public static string FragmentSizeShort { get { return LC.L(@"Fragment size for large uploads"); } }
+        public static string InvalidFragmentSize(string value) { return LC.L(@"The fragment size '{0}' is not a valid size. Give it in bytes, or with a unit such as 10MB.", value); }
         public static string FragmentRetryCountLong { get { return LC.L(@"Number of retry attempts made for each fragment before failing the overall file upload."); } }
         public static string FragmentRetryCountShort { get { return LC.L(@"Number of retries for each fragment"); } }
         public static string FragmentRetryDelayLong { get { return LC.L(@"Amount of time (in milliseconds) to wait between failures when uploading fragments."); } }

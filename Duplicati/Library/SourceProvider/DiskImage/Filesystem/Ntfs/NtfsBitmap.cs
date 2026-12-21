@@ -21,9 +21,9 @@
 
 using System;
 using System.Buffers.Binary;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Numerics;
 using System.Threading;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 
@@ -81,11 +81,6 @@ internal class NtfsBitmap
     private readonly byte[] m_bitmapData;
 
     /// <summary>
-    /// BitArray for fast cluster allocation lookup.
-    /// </summary>
-    private readonly BitArray m_allocationBitmap;
-
-    /// <summary>
     /// Total number of clusters in the volume.
     /// </summary>
     private readonly long m_totalClusters;
@@ -103,18 +98,21 @@ internal class NtfsBitmap
         ArgumentNullException.ThrowIfNull(partition);
         m_bootSector = bootSector;
         m_totalClusters = bootSector.TotalClusters;
+        if (m_totalClusters < 0)
+            throw new InvalidDataException($"Invalid NTFS cluster count: {m_totalClusters}.");
 
-        // Calculate the size of the bitmap in bytes (1 bit per cluster, rounded up)
-        var bitmapSizeInBytes = (int)((m_totalClusters + 7) / 8);
+        // Calculate the size of the bitmap in bytes (1 bit per cluster, rounded up) without 32-bit overflow
+        var requiredBytes = (m_totalClusters / 8) + ((m_totalClusters % 8) != 0 ? 1 : 0);
+        if (requiredBytes > Array.MaxLength)
+            throw new InvalidDataException($"NTFS volume has {m_totalClusters} clusters, requiring a {requiredBytes}-byte bitmap which exceeds the maximum supported size.");
+
+        var bitmapSizeInBytes = (int)requiredBytes;
 
         // Read the $Bitmap MFT record (record 6)
         var bitmapRecordData = ReadMftRecord(partition, 6, cancellationToken);
 
         // Parse the $DATA attribute to get the bitmap data
         m_bitmapData = ExtractBitmapData(partition, bitmapRecordData, bitmapSizeInBytes, cancellationToken);
-
-        // Build the allocation bitmap
-        m_allocationBitmap = BuildAllocationBitmap();
     }
 
     /// <summary>
@@ -129,7 +127,8 @@ internal class NtfsBitmap
         m_bootSector = bootSector;
         m_bitmapData = bitmapData;
         m_totalClusters = bootSector.TotalClusters;
-        m_allocationBitmap = BuildAllocationBitmap();
+        if (m_totalClusters < 0)
+            throw new InvalidDataException($"Invalid NTFS cluster count: {m_totalClusters}.");
     }
 
     /// <summary>
@@ -144,10 +143,17 @@ internal class NtfsBitmap
     {
         get
         {
-            var count = 0;
-            for (var i = 0; i < m_allocationBitmap.Length; i++)
-                if (m_allocationBitmap[i])
-                    count++;
+            var fullBytes = Math.Min(m_totalClusters / 8, m_bitmapData.Length);
+            long count = 0;
+            for (long i = 0; i < fullBytes; i++)
+                count += BitOperations.PopCount(m_bitmapData[i]);
+
+            var remainingBits = (int)(m_totalClusters - (fullBytes * 8));
+            if (remainingBits > 0 && remainingBits < 8 && fullBytes < m_bitmapData.Length)
+            {
+                var mask = (byte)((1 << remainingBits) - 1);
+                count += BitOperations.PopCount((uint)(m_bitmapData[fullBytes] & mask));
+            }
 
             return count;
         }
@@ -169,7 +175,13 @@ internal class NtfsBitmap
         if (clusterNumber < 0 || clusterNumber >= m_totalClusters)
             throw new ArgumentOutOfRangeException(nameof(clusterNumber), $"Cluster number {clusterNumber} is out of range. Valid range is 0 to {m_totalClusters - 1}.");
 
-        return m_allocationBitmap[(int)clusterNumber];
+        var byteIndex = clusterNumber >> 3;
+        if (byteIndex >= m_bitmapData.Length)
+            return false;
+
+        var bitIndex = (int)(clusterNumber & 7);
+        // NTFS uses LSB-first ordering: bit 0 of byte 0 is cluster 0
+        return (m_bitmapData[byteIndex] & (1 << bitIndex)) != 0;
     }
 
     /// <summary>
@@ -530,28 +542,5 @@ internal class NtfsBitmap
             var originalValue = BinaryPrimitives.ReadUInt16LittleEndian(recordData.Slice(fixupOffset + i * 2, 2));
             BinaryPrimitives.WriteUInt16LittleEndian(recordData.Slice(sectorOffset, 2), originalValue);
         }
-    }
-
-    /// <summary>
-    /// Builds the cluster allocation bitmap from the bitmap data.
-    /// </summary>
-    /// <returns>A BitArray where each bit indicates whether the corresponding cluster is allocated.</returns>
-    private BitArray BuildAllocationBitmap()
-    {
-        var bitmap = new BitArray((int)m_totalClusters);
-
-        for (var i = 0; i < m_totalClusters; i++)
-        {
-            var byteIndex = i / 8;
-            var bitIndex = i % 8;
-
-            if (byteIndex < m_bitmapData.Length)
-                // NTFS uses LSB-first ordering: bit 0 of byte 0 is cluster 0
-                bitmap[i] = (m_bitmapData[byteIndex] & (1 << bitIndex)) != 0;
-            else
-                bitmap[i] = false; // Beyond bitmap size, treat as free
-        }
-
-        return bitmap;
     }
 }

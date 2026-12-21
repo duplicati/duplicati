@@ -175,4 +175,55 @@ public class ScheduleTagLookupTests
         Assert.That(queue.Added.Select(x => x.BackupID), Is.EquivalentTo(new[] { first.ToString(), second.ToString() }),
             "The schedule should queue the backups with the tag and no other.");
     }
+
+    [Test]
+    public void TheBackupsOfATagAreListedInTheOrderTheyWereCreated()
+    {
+        var first = SaveBackup("first", "group");
+        SaveBackup("other");
+        var second = SaveBackup("second", "group");
+
+        Assert.That(_connection.GetBackupIDsForTags(["group"]), Is.EqualTo(new[] { first, second }));
+    }
+
+    [Test]
+    public void TheProposedScheduleListsEachBackupOfAScheduleForATagOnce()
+    {
+        var first = SaveBackup("first", "group");
+        var second = SaveBackup("second", "group");
+        SaveBackup("other");
+
+        static DateTime Future(int days)
+        {
+            var t = DateTime.UtcNow.AddDays(days);
+            return new DateTime(t.Ticks - t.Ticks % TimeSpan.TicksPerSecond, DateTimeKind.Utc);
+        }
+
+        // The second backup also has a schedule of its own that runs earlier than the one for the tag
+        var groupTime = Future(3);
+        var ownTime = Future(2);
+        _connection.AddOrUpdateSchedule(new Schedule { ID = -1, Tags = ["group"], Time = groupTime, Repeat = "1W", LastRun = new DateTime(0, DateTimeKind.Utc), Rule = string.Empty });
+        _connection.AddOrUpdateSchedule(new Schedule { ID = -1, Tags = ["ID=" + second], Time = ownTime, Repeat = "1W", LastRun = new DateTime(0, DateTimeKind.Utc), Rule = string.Empty });
+
+        var scheduler = new Scheduler(_connection, new RecordingQueueRunnerService());
+        IList<Tuple<string, DateTime>> proposed;
+        try
+        {
+            scheduler.Reschedule();
+            var deadline = DateTime.UtcNow.AddSeconds(30);
+            while (scheduler.Schedule.Count < 2 && DateTime.UtcNow < deadline)
+                Thread.Sleep(20);
+            proposed = scheduler.GetProposedSchedule();
+        }
+        finally
+        {
+            scheduler.Terminate(true);
+        }
+
+        Assert.That(proposed.Select(x => (x.Item1, x.Item2)), Is.EqualTo(new[]
+        {
+            (second.ToString(), ownTime),
+            (first.ToString(), groupTime),
+        }), "Each backup of the tag should be listed once, with its earliest run.");
+    }
 }

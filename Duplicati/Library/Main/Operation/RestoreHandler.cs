@@ -205,6 +205,9 @@ namespace Duplicati.Library.Main.Operation
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_Begin);
             m_backendUrl = backendUrl;
 
+            if (m_options.RestoreExactTime && (m_options.Time.Ticks == 0 || m_options.Version is { Length: > 0 } || m_options.RestoreLegacy || m_options.RestoreAllFiles != RestoreAllFilesMode.False))
+                throw new UserInformationException("--restore-exact-time needs --time, and cannot be combined with --version, --restore-legacy or --restore-all-files.", "ExactRestoreModeNotSupported");
+
             // Check tempdir free space before starting restore
             CheckTempDirFreeSpace();
 
@@ -251,7 +254,7 @@ namespace Duplicati.Library.Main.Operation
             try
             {
                 var dbpath = m_options.Dbpath;
-                if (!m_options.NoLocalDb && SystemIO.IO_OS.FileExists(new PathString(dbpath)))
+                if (!m_options.NoLocalDb && dbpath != null && SystemIO.IO_OS.FileExists(new PathString(dbpath)))
                 {
                     if (string.IsNullOrWhiteSpace(dbpath))
                         throw new InvalidOperationException("Unexpected empty database path");
@@ -271,6 +274,9 @@ namespace Duplicati.Library.Main.Operation
 
                 if (db == null)
                 {
+                    if (m_options.RestoreExactTime)
+                        throw new UserInformationException("An exact restore requires a complete local backup database.", "ExactRestoreRequiresLocalDatabase");
+
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoLocalDatabase", "No local database, building a temporary database");
                     m_databaseHoldsSelectionOnly = filter != null && !filter.Empty;
                     tmpdb = new TempFile();
@@ -1110,17 +1116,28 @@ namespace Duplicati.Library.Main.Operation
             using (new Logging.Timer(LOGTAG, "RestoreNetworkWait", "RestoreNetworkWait"))
             using (var kill_updater = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
+                var updaterToken = kill_updater.Token;
                 var updater = Task.Run(async () =>
                 {
-                    while (!kill_updater.Token.IsCancellationRequested)
+                    while (!updaterToken.IsCancellationRequested)
                     {
                         m_result.OperationProgressUpdater.UpdatefilesProcessed(m_result.RestoredFiles, m_result.SizeOfRestoredFiles);
-                        await Task.Delay(1000, kill_updater.Token).ConfigureAwait(false);
+                        await Task.Delay(1000, updaterToken).ConfigureAwait(false);
                     }
-                }, kill_updater.Token);
+                }, updaterToken);
 
-                await Task.WhenAll(all).ConfigureAwait(false);
-                await kill_updater.CancelAsync();
+                try
+                {
+                    await Task.WhenAll(all).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Also stop the updater when the restore fails, so it does not
+                    // outlive the token source and fail unobserved
+                    await kill_updater.CancelAsync().ConfigureAwait(false);
+                    try { await updater.ConfigureAwait(false); }
+                    catch (OperationCanceledException) { }
+                }
             }
 
             await database.Transaction
@@ -1852,7 +1869,7 @@ namespace Duplicati.Library.Main.Operation
             using (new Logging.Timer(LOGTAG, "PrepareRestoreFileList", "PrepareRestoreFileList"))
             {
                 var c = await database
-                    .PrepareRestoreFilelistAsync(options.Time, options.Version, filter, options.DisableAdsRestore, result.TaskControl.ProgressToken)
+                    .PrepareRestoreFilelistAsync(options.Time, options.Version, filter, options.DisableAdsRestore, result.TaskControl.ProgressToken, exactTime: options.RestoreExactTime)
                     .ConfigureAwait(false);
 
                 // When --restore-all-files=unique is active, remove files already restored in

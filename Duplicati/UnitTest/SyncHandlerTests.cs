@@ -3756,8 +3756,8 @@ public class SyncHandlerTargetTests : BasicSetupHelper
         var recorder = new PhaseRecorder();
         var started = new List<(int Index, int Count)>();
 
-        using var manager1 = new Library.Main.Backend.BackendManager(Url("file", targetDir), options, results.BackendWriter, results.TaskControl, false);
-        using var manager2 = new Library.Main.Backend.BackendManager(Url("file", targetDir2), options, results.BackendWriter, results.TaskControl, false);
+        using var manager1 = new Library.Main.Backend.BackendManager(Url("file", targetDir), options, results.BackendWriter, results.TaskControl, false, null, null);
+        using var manager2 = new Library.Main.Backend.BackendManager(Url("file", targetDir2), options, results.BackendWriter, results.TaskControl, false, null, null);
         using var db1 = new Library.Main.Database.Sync.LocalSyncDatabase(Path.Combine(BASEFOLDER, $"embedded-1-{Guid.NewGuid():N}.sqlite"));
         using var db2 = new Library.Main.Database.Sync.LocalSyncDatabase(Path.Combine(BASEFOLDER, $"embedded-2-{Guid.NewGuid():N}.sqlite"));
         using var source = await Library.Main.Operation.Common.SourceProviderFactory.GetSourceProviderAsync([dataFolder], options, CancellationToken.None);

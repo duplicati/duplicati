@@ -41,7 +41,7 @@ namespace Duplicati.Library.Utility
             }
         }
 
-        private Dictionary<string, string> DoExtractOptions(List<string> args, Func<string, string, bool> callbackHandler = null)
+        private Dictionary<string, string?> DoExtractOptions(List<string> args, Func<string, string?, bool>? callbackHandler = null)
         {
             return CommandLineParser.ExtractOptions(args, (key, value) =>
             {
@@ -70,11 +70,11 @@ namespace Duplicati.Library.Utility
             });
         }
 
-        public static Tuple<Dictionary<string, string>, IFilter> ExtractOptions(List<string> args, Func<string, string, bool> callbackHandler = null)
+        public static Tuple<Dictionary<string, string?>, IFilter> ExtractOptions(List<string> args, Func<string, string?, bool>? callbackHandler = null)
         {
             var fc = new FilterCollector();
             var opts = fc.DoExtractOptions(args, callbackHandler);
-            return new Tuple<Dictionary<string, string>, IFilter>(opts, fc.Filter);
+            return new Tuple<Dictionary<string, string?>, IFilter>(opts, fc.Filter);
         }
     }
 }

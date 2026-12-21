@@ -71,12 +71,12 @@ public class CombinerMountedEntryTests : BasicSetupHelper
     {
         var music = CreateFolder("combiner-music", "music");
         var music2 = CreateFolder("combiner-music2", "longer music2");
-        var options = new Dictionary<string, string>();
+        var options = new Dictionary<string, string?>();
 
         // The second mountpoint extends the name of the first one
         using var combined = new Combiner([
-            await SourceProviderLoader.CreateSourceProviderAsync(FileUrl(music), Mountpoint("music"), options, CancellationToken.None),
-            await SourceProviderLoader.CreateSourceProviderAsync(FileUrl(music2), Mountpoint("music2"), options, CancellationToken.None),
+            (await SourceProviderLoader.CreateSourceProviderAsync(FileUrl(music), Mountpoint("music"), options, CancellationToken.None))!,
+            (await SourceProviderLoader.CreateSourceProviderAsync(FileUrl(music2), Mountpoint("music2"), options, CancellationToken.None))!,
         ]);
 
         var first = await combined.GetEntryAsync(Path.Combine(Mountpoint("music"), "a.txt"), false, CancellationToken.None);

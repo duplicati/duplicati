@@ -30,6 +30,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Common.IO;
+using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Operation.Restore;
 using Duplicati.Library.Main.Volumes;
 using Duplicati.Library.SQLiteHelper;
@@ -432,8 +433,9 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="filter">An optional filter to apply to the files being restored.</param>
         /// <param name="disableAdsRestore">A flag indicating whether to disable the restoration of alternate data streams.</param>
         /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <param name="exactTime">When true, selects only the fileset at the given timestamp and ignores relative versions.</param>
         /// <returns>A task that, when awaited, returns a tuple containing the count of files to restore and the total size of those files.</returns>
-        public async Task<Tuple<long, long>> PrepareRestoreFilelistAsync(DateTime restoretime, long[]? versions, IFilter? filter, bool disableAdsRestore, CancellationToken token)
+        public async Task<Tuple<long, long>> PrepareRestoreFilelistAsync(DateTime restoretime, long[]? versions, IFilter? filter, bool disableAdsRestore, CancellationToken token, bool exactTime = false)
         {
             m_tempfiletable = $"Fileset-{m_temptabsetguid}";
             m_tempblocktable = $"Blocks-{m_temptabsetguid}";
@@ -443,10 +445,15 @@ namespace Duplicati.Library.Main.Database.Local
             await using (var cmd = m_connection.CreateCommand())
             {
                 cmd.SetTransaction(m_rtr);
+                if (exactTime && restoretime.Ticks == 0)
+                    throw new UserInformationException("An exact restore requires the backup timestamp.", "ExactRestoreTimeRequired");
+
                 var filesetIds =
-                    await GetFilesetIDsAsync(Library.Utility.Utility.NormalizeDateTime(restoretime), versions, false, token)
+                    await GetFilesetIDsAsync(Library.Utility.Utility.NormalizeDateTime(restoretime), exactTime ? null : versions, exactTime, token)
                     .ToListAsync(cancellationToken: token)
                     .ConfigureAwait(false);
+                if (exactTime && filesetIds.Count == 0)
+                    throw new UserInformationException("No backup at the specified date", "NoBackupAtDate");
 
                 // The newest fileset where only folders were found
                 long? foldersOnlyFilesetId = null;
@@ -3752,7 +3759,7 @@ namespace Duplicati.Library.Main.Database.Local
                         while (await rd.ReadAsync(token).ConfigureAwait(false))
                         {
                             var sourcepath = rd.ConvertValueToString(0);
-                            if (SystemIO.IO_OS.FileExists(new PathString(sourcepath)))
+                            if (sourcepath != null && SystemIO.IO_OS.FileExists(new PathString(sourcepath)))
                             {
                                 await cmd
                                     .SetParameterValue("@Path", sourcepath)

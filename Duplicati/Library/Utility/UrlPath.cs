@@ -39,7 +39,7 @@ namespace Duplicati.Library.Utility
         }
 
 
-        public UrlPath Append(string path)
+        public UrlPath Append(string? path)
         {
             if (string.IsNullOrEmpty(path))
             {

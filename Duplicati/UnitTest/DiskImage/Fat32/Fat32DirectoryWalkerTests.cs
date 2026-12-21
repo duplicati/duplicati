@@ -755,4 +755,123 @@ public class Fat32DirectoryWalkerTests
         Assert.IsFalse(walker.ClusterToTimestampMap.ContainsKey(0), "Invalid cluster 0 should not be mapped");
         Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(3), "Valid entry's cluster should be mapped");
     }
+
+    [Test]
+    public void Test_Fat32DirectoryWalker_CyclicSubdirectoryReference_TerminatesWithoutRevisiting()
+    {
+        var bootSectorData = CreateValidBootSector();
+        var bootSector = new Fat32BootSector(bootSectorData);
+
+        // Clusters: 2 (root) -> dir 3 -> dir 4 -> dir 3 (cycle) + file at cluster 5
+        var fatData = CreateFatData(
+            0x00000000,
+            0x0FFFFFFF,
+            0x0FFFFFFF, // 2: root
+            0x0FFFFFFF, // 3: dir A
+            0x0FFFFFFF, // 4: dir B (points back to 3 and self 4)
+            0x0FFFFFFF  // 5: regular file inside dir B
+        );
+        var fatTable = new Fat32Table(bootSector, fatData);
+
+        var dirDate = (ushort)(((2024 - 1980) << 9) | (5 << 5) | 10);
+        var dirTime = (ushort)((12 << 11) | (0 << 5) | 0);
+        var fileDate = (ushort)(((2025 - 1980) << 9) | (3 << 5) | 15);
+        var fileTime = (ushort)((8 << 11) | (30 << 5) | 0);
+
+        var rootEntry = CreateDirectoryEntry("DIRA       ", 0x10, dirDate, dirTime, 0, 3);
+        var dirAEntry = CreateDirectoryEntry("DIRB       ", 0x10, dirDate, dirTime, 0, 4);
+        var cycleToA = CreateDirectoryEntry("LOOPA      ", 0x10, dirDate, dirTime, 0, 3);
+        var cycleToRoot = CreateDirectoryEntry("LOOPR      ", 0x10, dirDate, dirTime, 0, 2);
+        var validFile = CreateDirectoryEntry("DATA    TXT", 0x00, fileDate, fileTime, 0, 5, 128);
+
+        var clusterData = new Dictionary<uint, byte[]>
+        {
+            [2] = [.. rootEntry, .. new byte[4096 - 32]],
+            [3] = [.. dirAEntry, .. new byte[4096 - 32]],
+            [4] = [.. cycleToA, .. cycleToRoot, .. validFile, .. new byte[4096 - 96]]
+        };
+
+        var readCounts = new Dictionary<uint, int>();
+        byte[] getClusterData(uint clusterNum)
+        {
+            readCounts[clusterNum] = readCounts.GetValueOrDefault(clusterNum) + 1;
+            if (readCounts[clusterNum] > 3)
+                throw new InvalidOperationException($"Infinite directory cycle detected on cluster {clusterNum}");
+            return clusterData[clusterNum];
+        }
+
+        var clusterFoundCounts = new Dictionary<uint, int>();
+        var walker = new Fat32DirectoryWalker(bootSector, fatTable, getClusterData, (cluster, _) =>
+        {
+            clusterFoundCounts[cluster] = clusterFoundCounts.GetValueOrDefault(cluster) + 1;
+        });
+
+        Assert.AreEqual(1, readCounts[2], "Root cluster should be read exactly once.");
+        Assert.AreEqual(1, readCounts[3], "Cluster 3 should be read exactly once despite cycle.");
+        Assert.AreEqual(1, readCounts[4], "Cluster 4 should be read exactly once.");
+        Assert.AreEqual(1, clusterFoundCounts[2]);
+        Assert.AreEqual(1, clusterFoundCounts[3]);
+        Assert.AreEqual(1, clusterFoundCounts[4]);
+        Assert.AreEqual(1, clusterFoundCounts[5]);
+        Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(5), "Valid file inside cyclic directory must still be mapped.");
+        Assert.AreEqual(new DateTime(2025, 3, 15, 8, 30, 0, DateTimeKind.Utc), walker.ClusterToTimestampMap[5]);
+    }
+
+    [Test]
+    public void Test_Fat32DirectoryWalker_DeepDirectoryTree_CompletesIterativelyWithoutStackOverflow()
+    {
+        const int depth = 15_000;
+        var bootSectorData = CreateValidBootSector();
+        // Expand total sectors so TotalClusters > depth + 10
+        BinaryPrimitives.WriteUInt32LittleEndian(bootSectorData.AsSpan(0x20, 4), (uint)((depth + 64) * 8));
+        var bootSector = new Fat32BootSector(bootSectorData);
+
+        var fatEntries = new uint[depth + 5];
+        fatEntries[0] = 0x00000000;
+        fatEntries[1] = 0x0FFFFFFF;
+        for (int i = 2; i < fatEntries.Length; i++)
+            fatEntries[i] = 0x0FFFFFFF;
+        var fatTable = new Fat32Table(bootSector, CreateFatData(fatEntries));
+
+        var dirDate = (ushort)(((2024 - 1980) << 9) | (6 << 5) | 1);
+        var dirTime = (ushort)((10 << 11) | (0 << 5) | 0);
+        var leafDate = (ushort)(((2025 - 1980) << 9) | (9 << 5) | 20);
+        var leafTime = (ushort)((14 << 11) | (15 << 5) | 0);
+        uint leafFileCluster = (uint)(depth + 2);
+
+        byte[] getClusterData(uint clusterNum)
+        {
+            var buf = new byte[4096];
+            if (clusterNum < depth + 1)
+            {
+                var nextCluster = clusterNum + 1;
+                var entry = CreateDirectoryEntry(
+                    "SUB        ",
+                    0x10,
+                    dirDate,
+                    dirTime,
+                    (ushort)(nextCluster >> 16),
+                    (ushort)(nextCluster & 0xFFFF));
+                entry.CopyTo(buf, 0);
+            }
+            else if (clusterNum == depth + 1)
+            {
+                var fileEntry = CreateDirectoryEntry(
+                    "LEAF    TXT",
+                    0x00,
+                    leafDate,
+                    leafTime,
+                    (ushort)(leafFileCluster >> 16),
+                    (ushort)(leafFileCluster & 0xFFFF),
+                    42);
+                fileEntry.CopyTo(buf, 0);
+            }
+            return buf;
+        }
+
+        var walker = new Fat32DirectoryWalker(bootSector, fatTable, getClusterData);
+
+        Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(leafFileCluster));
+        Assert.AreEqual(new DateTime(2025, 9, 20, 14, 15, 0, DateTimeKind.Utc), walker.ClusterToTimestampMap[leafFileCluster]);
+    }
 }

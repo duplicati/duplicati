@@ -45,6 +45,12 @@ backupApp.service('SystemInfo', function($rootScope, $timeout, $cookies, AppServ
                 nextcloud.Key = 'nextcloud';
                 nextcloud.Description = gettextCatalog.getString('Store backups in Nextcloud or ownCloud, through WebDAV.');
                 push_with_type(nextcloud, 2, gettextCatalog.getString('Nextcloud / ownCloud'));
+
+                // Yandex Disk is a WebDAV server on a fixed host
+                var yandex = angular.copy(m);
+                yandex.Key = 'yandex';
+                yandex.Description = gettextCatalog.getString('Store backups in Yandex Disk, through WebDAV.');
+                push_with_type(yandex, 2, gettextCatalog.getString('Yandex Disk'));
             }
         }
     };
