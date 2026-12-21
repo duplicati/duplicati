@@ -545,10 +545,21 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([source]));
 
-            // Remove one dblock volume so sample.bin can only be partially restored
+            // Remove one dblock volume so sample.bin can only be partially restored.
+            // The volume names are random; the volume holding the blocklist is kept,
+            // as without the blocklist no block of the file can be placed at all.
             var dblocks = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").OrderBy(x => x).ToArray();
             Assert.That(dblocks.Length, Is.GreaterThanOrEqualTo(2), "Expected multiple dblock volumes");
-            File.Delete(dblocks[^1]);
+            var dataOnlyVolumes = new HashSet<string>();
+            await using (var db = await Library.SQLiteHelper.SQLiteLoader.LoadConnectionAsync(this.DBFILE))
+            await using (var cmd = db.CreateCommand())
+            {
+                cmd.CommandText = @"SELECT DISTINCT ""RemoteVolume"".""Name"" FROM ""Block"" JOIN ""RemoteVolume"" ON ""RemoteVolume"".""ID"" = ""Block"".""VolumeID"" WHERE ""Block"".""Size"" = 10240 AND ""Block"".""VolumeID"" NOT IN (SELECT ""B"".""VolumeID"" FROM ""BlocklistHash"" JOIN ""Block"" ""B"" ON ""B"".""Hash"" = ""BlocklistHash"".""Hash"")";
+                await using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                    dataOnlyVolumes.Add(reader.GetString(0));
+            }
+            File.Delete(dblocks.Last(x => dataOnlyVolumes.Contains(Path.GetFileName(x))));
 
             var downloadFolder = Path.Combine(this.RESTOREFOLDER, "dl-partial");
             Directory.CreateDirectory(downloadFolder);
