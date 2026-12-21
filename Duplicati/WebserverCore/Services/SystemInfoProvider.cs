@@ -202,6 +202,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v1:backup:restore-options",
         "v2:systemstatus",
         "v2:backup:restore-test",
+        "v2:backup:disk-image-browse",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
         ExportPostExtension,
