@@ -103,6 +103,7 @@ namespace Duplicati.CommandLine
                         ["verify"] = Commands.Test,
                         ["restore-test"] = Commands.RestoreTest,
                         ["restoretest"] = Commands.RestoreTest,
+                        ["serve-disk-image"] = Commands.ServeDiskImage,
                         ["test-filters"] = Commands.TestFilters,
                         ["test-filter"] = Commands.TestFilters,
                         ["affected"] = Commands.Affected,
