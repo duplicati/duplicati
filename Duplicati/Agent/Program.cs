@@ -125,6 +125,9 @@ public static class Program
 
     [STAThread]
     public static Task<int> MainAsync(string[] args)
+        => MainAsync(args, CancellationToken.None);
+
+    public static Task<int> MainAsync(string[] args, CancellationToken cancellationToken)
     {
         Library.AutoUpdater.PreloadSettingsLoader.ConfigurePreloadSettings(ref args, Library.AutoUpdater.PackageHelper.NamedExecutable.Agent);
 
@@ -221,7 +224,7 @@ public static class Program
             LogSyslog: parseResult.GetValue(runLogSyslogOption),
             LogSyslogLevel: parseResult.GetValue(runLogSyslogLevelOption),
             LogSyslogFacility: parseResult.GetValue(runLogSyslogFacilityOption)
-        )));
+        ), cancellationToken));
 
         var clearAgentSettingsFileOption = new Option<FileInfo>("--agent-settings-file") { Description = "The file to use for the agent settings", DefaultValueFactory = _ => new FileInfo(Settings.DefaultSettingsFile) };
 
@@ -250,7 +253,8 @@ public static class Program
             parseResult.GetValue(registerAgentSettingsFileOption)!,
             parseResult.GetValue(registerAgentSettingsFilePassphraseOption),
             parseResult.GetValue(registerSecretProviderOption),
-            parseResult.GetValue(registerSecretProviderPatternOption)!));
+            parseResult.GetValue(registerSecretProviderPatternOption)!,
+            cancellationToken));
 
         var rootcmd = new RootCommand("Duplicati Agent")
         {
@@ -260,17 +264,21 @@ public static class Program
         };
         rootcmd.UseAdditionalHelpAliases();
 
-        return InvokeWithExceptionHandlingAsync(rootcmd, args);
+        return InvokeWithExceptionHandlingAsync(rootcmd, args, cancellationToken);
     }
 
-    private static async Task<int> InvokeWithExceptionHandlingAsync(RootCommand rootcmd, string[] args)
+    private static async Task<int> InvokeWithExceptionHandlingAsync(RootCommand rootcmd, string[] args, CancellationToken cancellationToken)
     {
         try
         {
             return await rootcmd.Parse(args).InvokeAsync(new InvocationConfiguration
             {
                 EnableDefaultExceptionHandler = false
-            });
+            }, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return 0;
         }
         catch (Exception ex)
         {
@@ -308,8 +316,9 @@ public static class Program
     /// <param name="agentSettingsFilePassphrase">The passphrase for the settings file</param>
     /// <param name="secretProvider">The secret provider to use</param>
     /// <param name="secretProviderPattern">The secret provider pattern</param>
+    /// <param name="cancellationToken">Signals that registration should stop</param>
     /// <returns></returns>
-    private static Task<int> RegisterAgentAsync(string agentRegistrationUrl, FileInfo agentSettingsFile, string? agentSettingsFilePassphrase, string? secretProvider, string secretProviderPattern)
+    private static Task<int> RegisterAgentAsync(string agentRegistrationUrl, FileInfo agentSettingsFile, string? agentSettingsFilePassphrase, string? secretProvider, string secretProviderPattern, CancellationToken cancellationToken)
         => RunAgentAsync(new CommandLineArguments(
             AgentRegistrationUrl: string.IsNullOrWhiteSpace(agentRegistrationUrl)
                 ? GetDefaultRegistrationUrl()
@@ -338,14 +347,15 @@ public static class Program
             AllowInsecureDatafolder: false,
             ReducedReporting: null,
             OAuthAllowedServers: null
-        ));
+        ), cancellationToken);
 
     /// <summary>
     /// Runs the agent
     /// </summary>
     /// <param name="agentConfig">The configuration from the commandline</param>
+    /// <param name="cancellationToken">External cancellation token used to request graceful shutdown</param>
     /// <returns>The exit code</returns>
-    private static async Task<int> RunAgentAsync(CommandLineArguments agentConfig)
+    private static async Task<int> RunAgentAsync(CommandLineArguments agentConfig, CancellationToken cancellationToken)
     {
         // Read the environment variable for the encryption key
         if (string.IsNullOrWhiteSpace(agentConfig.SettingsEncryptionKey))
@@ -400,7 +410,7 @@ public static class Program
         if (!agentConfig.DisablePreSharedKey)
             WebserverCore.Middlewares.PreSharedKeyFilter.PreSharedKey = RandomNumberGenerator.GetHexString(128);
 
-        using var cts = new CancellationTokenSource();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         s_shutdownToken = cts.Token;
 
         var target = new ControllerMultiLogTarget(new ConsoleLogDestination(), LogMessageType.Information, null, null);
@@ -448,7 +458,7 @@ public static class Program
                 return 0;
             }
 
-            var t = await Task.WhenAny(
+            await WaitForShutdownAsync(
                 Task.Run(() => StartLocalServerAsync(agentConfig, applicationSettings, settings, cts.Token)),
                 KeepRemoteConnection.StartAsync(
                     settings.ServerUrl,
@@ -462,13 +472,20 @@ public static class Program
                     m => ReKeyAsync(applicationSettings, m, agentConfig),
                     OnControlAsync,
                     OnMessageAsync
-                )
+                ),
+                cts
             );
-
-            await t;
 
             return 0;
         }
+    }
+
+    internal static async Task WaitForShutdownAsync(Task localServer, Task remoteConnection, CancellationTokenSource cts)
+    {
+        await Task.WhenAny(localServer, remoteConnection);
+        cts.Cancel();
+        // The hosted server may still be closing the database after the connection stops.
+        await Task.WhenAll(localServer, remoteConnection);
     }
 
     private static async Task<Duplicati.WebserverCore.DuplicatiWebserver?> WaitForServerAsync()
@@ -592,10 +609,7 @@ public static class Program
     {
         runServer ??= Server.Program.Main;
 
-        cancellationToken.Register(() =>
-        {
-            applicationSettings.SignalApplicationExit();
-        });
+        using var exitRegistration = cancellationToken.Register(applicationSettings.SignalApplicationExit);
 
         var lastRestart = DateTime.Now;
         // Once the server has signalled the exit event, it cannot be reset,
@@ -617,7 +631,10 @@ public static class Program
                         waitTime = TimeSpan.FromSeconds(0);
                     Log.WriteMessage(LogMessageType.Error, LogTag, "ServerCrash", ex, "Server crashed, restarting in {0} seconds", waitTime.TotalSeconds);
                     if (waitTime.TotalSeconds > 0)
-                        await Task.Delay(waitTime);
+                    {
+                        try { await Task.Delay(waitTime, cancellationToken); }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { return; }
+                    }
                 }
             }
         }

@@ -52,6 +52,75 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Agent")]
+        public async Task CancellationWaitsForHostedServerTeardown()
+        {
+            var settings = new TestApplicationSettings();
+            using var cts = new CancellationTokenSource();
+            var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var timeout = TimeSpan.FromSeconds(5);
+
+            int RunServer(IApplicationSettings app, string[] args)
+            {
+                started.SetResult();
+                app.ApplicationExit.WaitHandle.WaitOne(timeout);
+                release.Task.Wait(timeout);
+                return 0;
+            }
+
+            var server = Task.Run(() => Agent.Program.RunServerAsync(settings, [], cts.Token, RunServer));
+            try
+            {
+                await started.Task.WaitAsync(timeout);
+                cts.Cancel();
+                Assert.IsTrue(settings.ApplicationExit.IsCancellationRequested);
+
+                // The connection has already stopped, but the server is still tearing down.
+                var shutdown = Agent.Program.WaitForShutdownAsync(server, Task.CompletedTask, cts);
+                Assert.IsFalse(shutdown.IsCompleted);
+                release.SetResult();
+                await shutdown.WaitAsync(timeout);
+                Assert.IsTrue(server.IsCompletedSuccessfully);
+            }
+            finally
+            {
+                cts.Cancel();
+                release.TrySetResult();
+                await server.WaitAsync(timeout);
+            }
+        }
+
+        [Test]
+        [Category("Agent")]
+        public async Task CancellationInterruptsServerRestartDelay()
+        {
+            var settings = new TestApplicationSettings();
+            using var cts = new CancellationTokenSource();
+            var server = Agent.Program.RunServerAsync(settings, [], cts.Token,
+                (_, _) => throw new InvalidOperationException("Server startup failed"));
+
+            cts.Cancel();
+            await server.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.IsTrue(settings.ApplicationExit.IsCancellationRequested);
+        }
+
+        [Test]
+        [Category("Agent")]
+        public void RemoteFailureStopsServerBeforePropagating()
+        {
+            using var cts = new CancellationTokenSource();
+            var server = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var error = new InvalidOperationException("Remote connection failed");
+            var shutdown = Agent.Program.WaitForShutdownAsync(server.Task, Task.FromException(error), cts);
+
+            Assert.IsTrue(cts.IsCancellationRequested);
+            Assert.IsFalse(shutdown.IsCompleted);
+            server.SetResult();
+            Assert.AreSame(error, Assert.ThrowsAsync<InvalidOperationException>(() => shutdown));
+        }
+
+        [Test]
+        [Category("Agent")]
         public async Task ServerExitAfterExitSignalStopsTheLoop()
         {
             var applicationSettings = new TestApplicationSettings();
