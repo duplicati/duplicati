@@ -54,17 +54,21 @@ public class OpenStackTestFunctionTests
     /// <summary>
     /// Serves the auth response, a listing filtered by the request prefix, and
     /// an object store for uploads. A listing with no rows is answered with 204
-    /// and no body, as Swift does for a missing folder.
+    /// and no body, as Swift does for a missing folder. A put carrying
+    /// If-None-Match is create-only: an object already at the key is answered
+    /// with 412 and is not replaced.
     /// </summary>
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly SortedDictionary<string, string> _objects;
-        private readonly List<(string Method, string Url, string? ContentType)> _requests = new();
+        private readonly List<(string Method, string Url, string? ContentType, string? IfNoneMatch)> _requests = new();
 
         public StubHandler(IEnumerable<(string Name, string Content)> objects)
             => _objects = new SortedDictionary<string, string>(objects.ToDictionary(x => x.Name, x => x.Content), StringComparer.Ordinal);
 
-        public IReadOnlyList<(string Method, string Url, string? ContentType)> Requests => _requests;
+        public IReadOnlyList<(string Method, string Url, string? ContentType, string? IfNoneMatch)> Requests => _requests;
+
+        public IReadOnlyDictionary<string, string> Objects => _objects;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -76,11 +80,16 @@ public class OpenStackTestFunctionTests
                     "{\"access\":{\"token\":{\"id\":\"test-token\"}," +
                     "\"serviceCatalog\":[{\"type\":\"object-store\",\"endpoints\":[{\"publicURL\":\"" + StorageEndpoint + "\"}]}]}}"));
 
-            _requests.Add((request.Method.ToString(), url, request.Content?.Headers.ContentType?.MediaType));
+            var ifNoneMatch = request.Headers.TryGetValues("If-None-Match", out var values)
+                ? values.FirstOrDefault()
+                : null;
+            _requests.Add((request.Method.ToString(), url, request.Content?.Headers.ContentType?.MediaType, ifNoneMatch));
 
             if (request.Method == HttpMethod.Put)
             {
                 var body = request.Content == null ? "" : new StreamReader(request.Content.ReadAsStream(cancellationToken)).ReadToEnd();
+                if (ifNoneMatch == "*" && _objects.ContainsKey(PathFromUrl(url)))
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.PreconditionFailed));
                 _objects[PathFromUrl(url)] = body;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
             }
@@ -214,20 +223,56 @@ public class OpenStackTestFunctionTests
         // The marker is an object named like the folder path, and object names are passed through UrlPathEncode
         Assert.AreEqual($"{StorageEndpoint}/{Container}/folder%2F", puts[1].Url, "The folder marker should be named like the folder path");
         Assert.AreEqual("application/directory", puts[1].ContentType, "The folder marker should use the directory content type");
+        Assert.AreEqual("*", puts[1].IfNoneMatch, "The marker write must be create-only, so an object already at the key is not truncated");
     }
 
     [Test]
     [Category("Backend")]
-    public async Task RedundantTrailingSlashesInThePathAreNormalized()
+    public async Task AMarkerPutDoesNotTruncateAnExistingObjectAtTheMarkerKey()
     {
-        // Redundant trailing slashes would otherwise produce empty segments,
-        // so the marker must go to the folder path with a single slash
+        // An object can already sit at the marker key, with stored bytes. The
+        // create-only write is refused with 412, and the call must treat that
+        // as the marker being there already, not as an error.
+        var handler = new StubHandler([("folder/", "pre-existing!")]);
+        using var backend = new OpenStackStorage($"openstack://{Container}/folder", Options(), handler);
+
+        await backend.CreateFolderAsync(CancellationToken.None);
+
+        var marker = handler.Requests.Last(x => x.Method == "PUT");
+        Assert.AreEqual($"{StorageEndpoint}/{Container}/folder%2F", marker.Url);
+        Assert.AreEqual("*", marker.IfNoneMatch, "The marker write must be create-only");
+        Assert.IsTrue(handler.Objects.TryGetValue("folder/", out var kept) && kept == "pre-existing!",
+            "The object stored at the marker key must survive the call");
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task RedundantTrailingSlashesInTheDestinationAreKept()
+    {
+        // Swift treats "folder//file" and "folder/file" as distinct keys, so
+        // the configured spelling is kept: trimming it would move existing
+        // destinations to a different prefix than their objects were stored
+        // under, and the folder check would report them as missing.
         var handler = new StubHandler([]);
         using var backend = new OpenStackStorage($"openstack://{Container}/folder//", Options(), handler);
 
         await backend.CreateFolderAsync(CancellationToken.None);
 
         var marker = handler.Requests.Last(x => x.Method == "PUT");
-        Assert.AreEqual($"{StorageEndpoint}/{Container}/folder%2F", marker.Url, "The marker should be created for the normalized folder path");
+        Assert.AreEqual($"{StorageEndpoint}/{Container}/folder%2F%2F", marker.Url, "The marker should be created for the configured prefix");
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task ListingsKeepTheConfiguredPrefixForExistingDestinations()
+    {
+        var handler = new StubHandler([("folder//duplicati-b0.zip", "data")]);
+        using var backend = new OpenStackStorage($"openstack://{Container}/folder//", Options(), handler);
+
+        await backend.TestAsync(false, CancellationToken.None);
+
+        var listing = handler.Requests.First(x => x.Method == "GET" && x.Url.Contains("format=json", StringComparison.Ordinal));
+        Assert.AreEqual("folder//", HttpUtility.ParseQueryString(new Uri(listing.Url).Query)["prefix"],
+            "The listing must look under the prefix the destination was created with");
     }
 }

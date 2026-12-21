@@ -114,9 +114,13 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
         var uri = new RelaxedUri(url);
 
         m_container = uri.Host ?? "";
-        // Redundant trailing slashes would otherwise produce empty segments,
-        // e.g. "folder//" would address the container root of "folder"
-        m_prefix = Util.AppendDirSeparator("/" + uri.Path.TrimEnd('/'), "/");
+        // A path made only of slashes addresses the container root, so it gets
+        // the empty prefix. Any other spelling is kept exactly as configured:
+        // Swift treats "folder//file" and "folder/file" as distinct keys, so
+        // trimming trailing slashes would silently move existing destinations
+        // to a different prefix than their objects were stored under.
+        var configuredPath = uri.Path.All(c => c == '/') ? string.Empty : uri.Path;
+        m_prefix = Util.AppendDirSeparator("/" + configuredPath, "/");
         _timeouts = TimeoutOptionsHelper.Parse(options);
 
         // For OpenStack we do not use a leading slash
@@ -516,12 +520,19 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
         {
             var markerUrl = JoinUrls(await GetSimpleStorageEndPoint(cancelToken).ConfigureAwait(false), m_container, UrlEncoding.UrlPathEncode(m_prefix));
             using var markerReq = m_helper.CreateRequest(markerUrl, "PUT");
+            // Create-only: an object can already sit at the marker key, with
+            // stored bytes. An unconditional PUT would truncate it; Swift
+            // answers a create-only write on an existing object with 412, and
+            // an object already at the marker key marks the folder, so 412 is
+            // the marker-existing outcome, not an error.
+            markerReq.Headers.Add("If-None-Match", "*");
             markerReq.Content = new ByteArrayContent([]);
             markerReq.Content.Headers.Add("Content-Type", "application/directory");
             markerReq.Content.Headers.Add("Content-Length", "0");
             using var markerResponse = await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancelToken,
                 ct => m_helper.GetResponseAsync(markerReq, HttpCompletionOption.ResponseContentRead, ct)).ConfigureAwait(false);
-            markerResponse.EnsureSuccessStatusCode();
+            if (markerResponse.StatusCode != HttpStatusCode.PreconditionFailed)
+                markerResponse.EnsureSuccessStatusCode();
         }
     }
 
