@@ -402,7 +402,56 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
-        public async Task<long> EstimateSampleDownloadAsync(CancellationToken token)
+        public Task<long> EstimateSampleDownloadAsync(CancellationToken token)
+        {
+            if (m_sampleTable == null)
+                throw new InvalidOperationException("The sample table has not been created");
+
+            return EstimateDownloadAsync(m_sampleTable, token);
+        }
+
+        /// <summary>
+        /// Estimates the remote data needed to restore some files as the total size of the
+        /// distinct block volumes holding data or metadata blocks of the files.
+        /// </summary>
+        /// <param name="fileIds">The IDs of the file entries.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
+        public async Task<long> EstimateFilesDownloadAsync(IEnumerable<long> fileIds, CancellationToken token)
+        {
+            var table = $"RestoreTestFiles-{Library.Utility.Utility.GetHexGuid()}";
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            await cmd.ExecuteNonQueryAsync($@"
+                CREATE TEMPORARY TABLE ""{table}"" (
+                    ""FileID"" INTEGER PRIMARY KEY
+                )
+            ", token).ConfigureAwait(false);
+
+            try
+            {
+                cmd.SetCommandAndParameters($@"INSERT OR IGNORE INTO ""{table}"" (""FileID"") VALUES (@FileId)");
+                foreach (var fileId in fileIds)
+                    await cmd.SetParameterValue("@FileId", fileId)
+                        .ExecuteNonQueryAsync(writeLog: false, token)
+                        .ConfigureAwait(false);
+
+                return await EstimateDownloadAsync(table, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                await using var drop = m_connection.CreateCommand(m_rtr);
+                await drop.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{table}""", token).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Sums the sizes of the distinct block volumes holding data or metadata blocks of the
+        /// files listed in a table.
+        /// </summary>
+        /// <param name="fileTable">The table with the IDs of the file entries in its FileID column.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
+        private async Task<long> EstimateDownloadAsync(string fileTable, CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand(m_rtr);
             return await cmd.ExecuteScalarInt64Async($@"
@@ -410,7 +459,7 @@ namespace Duplicati.Library.Main.Database.Local
                 FROM ""Remotevolume""
                 WHERE ""Size"" > 0 AND ""ID"" IN (
                     SELECT ""B"".""VolumeID""
-                    FROM ""{m_sampleTable}"" ""S""
+                    FROM ""{fileTable}"" ""S""
                     JOIN ""FileLookup"" ""FL"" ON ""FL"".""ID"" = ""S"".""FileID""
                     JOIN ""BlocksetEntry"" ""BE"" ON ""BE"".""BlocksetID"" = ""FL"".""BlocksetID""
                     JOIN ""Block"" ""B"" ON ""B"".""ID"" = ""BE"".""BlockID""
@@ -418,7 +467,7 @@ namespace Duplicati.Library.Main.Database.Local
                     UNION
 
                     SELECT ""B"".""VolumeID""
-                    FROM ""{m_sampleTable}"" ""S""
+                    FROM ""{fileTable}"" ""S""
                     JOIN ""FileLookup"" ""FL"" ON ""FL"".""ID"" = ""S"".""FileID""
                     JOIN ""Metadataset"" ""MS"" ON ""MS"".""ID"" = ""FL"".""MetadataID""
                     JOIN ""BlocksetEntry"" ""BE"" ON ""BE"".""BlocksetID"" = ""MS"".""BlocksetID""
@@ -627,15 +676,15 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         /// <param name="prefix">The path prefix.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
-        /// <returns>An asynchronous enumerable of the paths and sizes of the files.</returns>
-        public async IAsyncEnumerable<(string Path, long Size)> GetCandidateFilesBelowAsync(string prefix, [EnumeratorCancellation] CancellationToken token)
+        /// <returns>An asynchronous enumerable of the IDs, paths and sizes of the files.</returns>
+        public async IAsyncEnumerable<(long FileId, string Path, long Size)> GetCandidateFilesBelowAsync(string prefix, [EnumeratorCancellation] CancellationToken token)
         {
             if (m_candidateTable == null)
                 throw new InvalidOperationException("The candidate table has not been created");
 
             await using var cmd = m_connection.CreateCommand(m_rtr);
             cmd.SetCommandAndParameters($@"
-                SELECT ""File"".""Path"", ""Blockset"".""Length""
+                SELECT ""File"".""ID"", ""File"".""Path"", ""Blockset"".""Length""
                 FROM ""{m_candidateTable}"" ""C""
                 JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
                 JOIN ""Blockset"" ON ""Blockset"".""ID"" = ""File"".""BlocksetID""
@@ -650,7 +699,7 @@ namespace Duplicati.Library.Main.Database.Local
 
             await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
             while (await rd.ReadAsync(token).ConfigureAwait(false))
-                yield return (rd.ConvertValueToString(0) ?? string.Empty, rd.ConvertValueToInt64(1, 0));
+                yield return (rd.ConvertValueToInt64(0, -1), rd.ConvertValueToString(1) ?? string.Empty, rd.ConvertValueToInt64(2, 0));
         }
 
         /// <summary>

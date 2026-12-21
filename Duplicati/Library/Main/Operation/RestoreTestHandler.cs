@@ -452,7 +452,8 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="Verifier">The destination, as the verifier of the image file</param>
         /// <param name="Filter">The filter selecting the items of the disk to restore</param>
         /// <param name="Bytes">The size of the selected items</param>
-        private sealed record DiskImageCheck(string Root, string ImagePath, IRestoreDestinationProvider Destination, IRestoreDestinationVerifier Verifier, IFilter Filter, long Bytes);
+        /// <param name="EstimatedDownload">The estimated remote data needed to restore the selected items</param>
+        private sealed record DiskImageCheck(string Root, string ImagePath, IRestoreDestinationProvider Destination, IRestoreDestinationVerifier Verifier, IFilter Filter, long Bytes, long EstimatedDownload);
 
         /// <summary>
         /// Restores each disk image in the tested version to an image file in the scratch folder and checks
@@ -504,15 +505,26 @@ namespace Duplicati.Library.Main.Operation
                     }
 
                     var paths = new List<string>();
+                    var fileIds = new List<long>();
                     var bytes = 0L;
-                    await foreach (var (path, size) in db.GetCandidateFilesBelowAsync(root, token).ConfigureAwait(false))
+                    await foreach (var (fileId, path, size) in db.GetCandidateFilesBelowAsync(root, token).ConfigureAwait(false))
                     {
                         if (partial && !verifier.IsNeededForPartialVerification(path.Substring(root.Length)))
                             continue;
                         if (partial)
+                        {
                             paths.Add(ToLiteralFilter(path));
+                            fileIds.Add(fileId);
+                        }
                         bytes += size;
                     }
+
+                    // The items of a quick check are small, but each one needs the whole volume it is
+                    // stored in, so the download is estimated from the volumes. A full check needs about
+                    // all the volumes of the disk, which the size of its items estimates.
+                    var estimatedDownload = partial
+                        ? await db.EstimateFilesDownloadAsync(fileIds, token).ConfigureAwait(false)
+                        : bytes;
 
                     // A whole disk can have very many items, so it is selected by its folder. The folder
                     // entry itself is left out, as the restore would then keep its name in the restored
@@ -520,7 +532,7 @@ namespace Duplicati.Library.Main.Operation
                     var filter = partial
                         ? new FilterExpression(paths, true)
                         : new FilterExpression("[^" + Regex.Escape(root) + ".+]", true);
-                    checks.Add(new DiskImageCheck(root, imagePath, destination, verifier, filter, bytes));
+                    checks.Add(new DiskImageCheck(root, imagePath, destination, verifier, filter, bytes, estimatedDownload));
                 }
 
                 // Release the lock before the restore engine opens the database
@@ -529,7 +541,7 @@ namespace Duplicati.Library.Main.Operation
                 m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.RestoreTest_Verify);
                 foreach (var check in checks)
                 {
-                    if (CheckRuntimeBudget(stopwatch, maxRuntime) || CheckDownloadBudget(maxDownload, partial ? 0 : check.Bytes))
+                    if (CheckRuntimeBudget(stopwatch, maxRuntime) || CheckDownloadBudget(maxDownload, check.EstimatedDownload))
                         break;
 
                     EnsureFreeSpace(scratchRoot, check.Bytes + m_options.VolumeSize);

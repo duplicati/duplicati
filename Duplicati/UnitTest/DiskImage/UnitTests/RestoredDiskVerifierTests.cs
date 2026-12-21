@@ -113,6 +113,12 @@ public class RestoredDiskVerifierTests
                 MbrTypeByte = tableType == PartitionTableType.MBR ? (byte)0x07 : null,
                 Bootable = tableType == PartitionTableType.MBR ? false : null
             }
+        ],
+        // The backup reads both file systems in blocks of 1 MiB, the first of which a quick check restores
+        Filesystems =
+        [
+            new FilesystemGeometry { Type = FileSystemType.FAT32, PartitionNumber = 1, PartitionStartOffset = FatStart, BlockSize = (int)MiB },
+            new FilesystemGeometry { Type = FileSystemType.NTFS, PartitionNumber = 2, PartitionStartOffset = NtfsStart, BlockSize = (int)MiB }
         ]
     };
 
@@ -353,6 +359,44 @@ public class RestoredDiskVerifierTests
         AssertProblem(partialProblems, "part_GPT_1", "media type 0xF8");
         Assert.IsFalse(partialProblems.Any(p => p.Expected.Contains("backup boot sector")), Describe(partialProblems));
         AssertProblem(fullProblems, "part_GPT_1", "a different sector");
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_Fat32PastFirstBlock_IsCheckedOnlyWhenFull_Async()
+    {
+        // With blocks of 4 KiB, the FAT after 32 reserved sectors is not in the first block,
+        // which is all a quick check restores, while the FSInfo sector is
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        metadata.Filesystems![0].BlockSize = 4096;
+        using var image = await CreateImageAsync(metadata);
+        await image.WriteBytesAsync(FatStart + 32 * SectorSize, new byte[4], CancellationToken.None);
+
+        var partialProblems = await VerifyAsync(image, metadata, partial: true);
+        var fullProblems = await VerifyAsync(image, metadata, partial: false);
+
+        Assert.AreEqual(0, partialProblems.Count, Describe(partialProblems));
+        AssertProblem(fullProblems, "part_GPT_1", "media type 0xF8");
+
+        await image.WriteBytesAsync(FatStart + SectorSize, new byte[4], CancellationToken.None);
+        AssertProblem(await VerifyAsync(image, metadata, partial: true), "part_GPT_1", "FSInfo");
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_Fat32WithoutBlockSize_ChecksOnlyBootSectorWhenPartial_Async()
+    {
+        // Without the block size, only the boot sector is known to be restored by a quick check
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        metadata.Filesystems = null;
+        using var image = await CreateImageAsync(metadata);
+        await image.WriteBytesAsync(FatStart + SectorSize, new byte[4], CancellationToken.None);
+        await image.WriteBytesAsync(FatStart + 32 * SectorSize, new byte[4], CancellationToken.None);
+
+        var partialProblems = await VerifyAsync(image, metadata, partial: true);
+        var fullProblems = await VerifyAsync(image, metadata, partial: false);
+
+        Assert.AreEqual(0, partialProblems.Count, Describe(partialProblems));
+        AssertProblem(fullProblems, "part_GPT_1", "FSInfo");
+        AssertProblem(fullProblems, "part_GPT_1", "media type 0xF8");
     }
 
     [Test]

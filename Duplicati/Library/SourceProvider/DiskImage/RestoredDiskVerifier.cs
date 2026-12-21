@@ -122,7 +122,7 @@ internal static class RestoredDiskVerifier
                     await VerifyNtfsAsync(disk, partition, item, partial, problems, cancel).ConfigureAwait(false);
                     break;
                 case FileSystemType.FAT32:
-                    await VerifyFat32Async(disk, partition, item, partial, problems, cancel).ConfigureAwait(false);
+                    await VerifyFat32Async(disk, partition, item, partial ? GetPartialRestoredLength(geometry, partition) : long.MaxValue, problems, cancel).ConfigureAwait(false);
                     break;
             }
         }
@@ -374,11 +374,28 @@ internal static class RestoredDiskVerifier
     }
 
     /// <summary>
-    /// Checks a FAT32 file system: the boot sector, the FSInfo sector and the start of the first FAT,
-    /// and for a full restore also the backup boot sector.
+    /// Gets the number of bytes at the start of a file system that the quick check restores: the
+    /// first block of the file system. Without a recorded block size only the boot sector is
+    /// known to be restored.
     /// </summary>
-    private static async Task VerifyFat32Async(IRawDisk disk, PartitionGeometry partition, string item, bool partial, List<RestoreVerificationProblem> problems, CancellationToken cancel)
+    private static long GetPartialRestoredLength(GeometryMetadata geometry, PartitionGeometry partition)
+        => geometry.Filesystems?.FirstOrDefault(f => f.PartitionStartOffset == partition.StartOffset && f.BlockSize > 0)?.BlockSize ?? BootSectorSize;
+
+    /// <summary>
+    /// Checks a FAT32 file system: the boot sector, the FSInfo sector and the start of the first FAT,
+    /// and for a full restore also the backup boot sector. The FSInfo sector and the FAT are only
+    /// checked when they lie in the restored start of the file system, as a quick check restores
+    /// only its first block, and a large reserved area places the FAT after it.
+    /// </summary>
+    /// <param name="disk">The restored disk</param>
+    /// <param name="partition">The partition of the file system</param>
+    /// <param name="item">The name of the partition in the problems</param>
+    /// <param name="restoredLength">The number of restored bytes at the start of the file system, <see cref="long.MaxValue"/> for a full restore</param>
+    /// <param name="problems">The list the problems are added to</param>
+    /// <param name="cancel">The cancellation token</param>
+    private static async Task VerifyFat32Async(IRawDisk disk, PartitionGeometry partition, string item, long restoredLength, List<RestoreVerificationProblem> problems, CancellationToken cancel)
     {
+        var partial = restoredLength != long.MaxValue;
         var bootSector = await ReadAsync(disk, partition.StartOffset, BootSectorSize, cancel).ConfigureAwait(false);
         Fat32BootSector boot;
         try
@@ -398,18 +415,22 @@ internal static class RestoredDiskVerifier
             return;
         }
 
-        // The FSInfo sector and the FATs are in the reserved area at the start, which the quick check restores
-        if (boot.FsInfoSector is > 0 and < 0xFFFF)
+        // The FSInfo sector and the FATs are in the reserved area at the start of the file system
+        var fsInfoOffset = (long)boot.FsInfoSector * boot.BytesPerSector;
+        if (boot.FsInfoSector is > 0 and < 0xFFFF && fsInfoOffset + BootSectorSize <= restoredLength)
         {
-            var fsInfo = await ReadAsync(disk, partition.StartOffset + (long)boot.FsInfoSector * boot.BytesPerSector, BootSectorSize, cancel).ConfigureAwait(false);
+            var fsInfo = await ReadAsync(disk, partition.StartOffset + fsInfoOffset, BootSectorSize, cancel).ConfigureAwait(false);
             if (BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(0, 4)) != 0x41615252 || BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(484, 4)) != 0x61417272)
                 problems.Add(new(item, $"an FSInfo sector at sector {boot.FsInfoSector}", "no FSInfo sector"));
         }
 
-        var fat = await ReadAsync(disk, partition.StartOffset + boot.FatStartOffset, 8, cancel).ConfigureAwait(false);
-        var media = bootSector[0x15];
-        if ((BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)) & 0x0FFFFFFF) != (0x0FFFFF00u | media))
-            problems.Add(new(item, $"a FAT starting with media type 0x{media:X2}", $"0x{BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)):X8}"));
+        if (boot.FatStartOffset + 8 <= restoredLength)
+        {
+            var fat = await ReadAsync(disk, partition.StartOffset + boot.FatStartOffset, 8, cancel).ConfigureAwait(false);
+            var media = bootSector[0x15];
+            if ((BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)) & 0x0FFFFFFF) != (0x0FFFFF00u | media))
+                problems.Add(new(item, $"a FAT starting with media type 0x{media:X2}", $"0x{BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)):X8}"));
+        }
 
         if (partial)
             return;
