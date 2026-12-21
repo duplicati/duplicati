@@ -107,7 +107,9 @@ public class BackupListing : IEndpointV2
                         IsFullBackup = x.IsFullBackup,
                         FileCount = x.FileCount,
                         FileSizes = x.FileSizes,
-                        Label = x.Label
+                        Label = x.Label,
+                        SkippedPaths = x.SkippedPaths,
+                        IncompletePaths = x.IncompletePaths
                     })
             );
         }
