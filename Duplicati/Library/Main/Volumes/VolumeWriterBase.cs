@@ -65,6 +65,17 @@ namespace Duplicati.Library.Main.Volumes
         }
 
         protected VolumeWriterBase(Options options, DateTime timestamp)
+            : this(options, timestamp, false)
+        {
+        }
+
+        /// <summary>
+        /// Creates a volume
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <param name="timestamp">The time in the name of the volume</param>
+        /// <param name="rawFileNames"><c>true</c> if the paths in the volume are written as in <see cref="Library.Common.IO.RawFileName"/>, which the manifest then says</param>
+        protected VolumeWriterBase(Options options, DateTime timestamp, bool rawFileNames)
             : base(options)
         {
             if (!string.IsNullOrWhiteSpace(options.AsynchronousUploadFolder))
@@ -80,13 +91,13 @@ namespace Duplicati.Library.Main.Volumes
             if (m_compression == null)
                 throw new UserInformationException(string.Format("Unsupported compression module: {0}", options.CompressionModule), "UnsupportedCompressionModule");
 
-            AddManifestFile();
+            AddManifestFile(rawFileNames);
         }
 
-        protected void AddManifestFile()
+        protected void AddManifestFile(bool rawFileNames)
         {
             using (var sr = new StreamWriter(m_compression.CreateFile(MANIFEST_FILENAME, CompressionHint.Compressible, DateTime.UtcNow), ENCODING))
-                sr.Write(ManifestData.GetManifestInstance(m_blocksize, m_blockhash, m_filehash));
+                sr.Write(ManifestData.GetManifestInstance(m_blocksize, m_blockhash, m_filehash, rawFileNames));
         }
 
         public virtual void Dispose()

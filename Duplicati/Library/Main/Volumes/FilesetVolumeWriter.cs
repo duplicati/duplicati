@@ -49,8 +49,14 @@ namespace Duplicati.Library.Main.Volumes
         /// </summary>
         public Func<string, CancellationToken, Task<bool>> IsRemoteNameTaken { get; set; }
 
-        public FilesetVolumeWriter(Options options, DateTime timestamp)
-            : base(options, timestamp)
+        /// <summary>
+        /// Creates a dlist file
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <param name="timestamp">The time of the fileset</param>
+        /// <param name="rawFileNames"><c>true</c> if the paths are written as in <see cref="Library.Common.IO.RawFileName"/>, as the local database says (see <see cref="LocalDatabase.HasRawFileNamesAsync"/>)</param>
+        public FilesetVolumeWriter(Options options, DateTime timestamp, bool rawFileNames)
+            : base(options, timestamp, rawFileNames)
         {
             m_tempFile = new Library.Utility.TempFile();
             m_tempStream = File.Open(m_tempFile, FileMode.Create, FileAccess.ReadWrite);

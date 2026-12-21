@@ -36,9 +36,11 @@ namespace Duplicati.UnitTest;
 
 /// <summary>
 /// On Linux a file or folder name is a byte string. When it is not valid UTF-8 the runtime
-/// lists it with U+FFFD in place of the bad bytes, and that path does not exist, so the
-/// entry was left out of the backup without a warning while the backup reported success.
-/// The warning is only given for entries that the filters would include.
+/// lists it with U+FFFD in place of the bad bytes, and that path does not exist. Such a folder
+/// is now listed again with the bytes of the names, which are kept in the form of
+/// <see cref="Library.Common.IO.RawFileName"/>, so the entries are backed up instead of being
+/// reported with the "UndecodableName" warning. The warning stays for a listing that still
+/// gives a name that does not exist.
 /// </summary>
 public class UndecodableNameTests : BasicSetupHelper
 {
@@ -92,7 +94,7 @@ public class UndecodableNameTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
-    public async Task EntriesWithUndecodableNamesAreReportedAsWarnings()
+    public async Task EntriesWithUndecodableNamesAreBackedUp()
     {
         if (!OperatingSystem.IsLinux())
             Assert.Ignore("Only Linux allows names that are not valid UTF-8");
@@ -103,11 +105,9 @@ public class UndecodableNameTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
             results = await c.BackupAsync([this.DATAFOLDER]);
 
-        var warnings = results.Warnings.Where(w => w.Contains("UndecodableName")).ToList();
-        Assert.That(warnings, Has.Count.EqualTo(2), "Warnings: " + string.Join(Environment.NewLine, results.Warnings));
-        Assert.That(warnings, Has.Some.Contains("M\uFFFDller.txt"));
-        Assert.That(warnings, Has.Some.Contains("Fotos Sch\uFFFDneberg"));
-        Assert.That(results.AddedFiles, Is.EqualTo(1), "The plain file should still be backed up");
+        Assert.That(results.Warnings, Is.Empty, "Warnings: " + string.Join(Environment.NewLine, results.Warnings));
+        Assert.That(results.AddedFiles, Is.EqualTo(2), "The file with the Latin-1 name should be backed up with the plain file");
+        Assert.That(results.AddedFolders, Is.EqualTo(2), "The folder with the Latin-1 name should be backed up with the source folder");
     }
 
     [Test]
@@ -119,7 +119,7 @@ public class UndecodableNameTests : BasicSetupHelper
 
         CreateUndecodableEntries();
 
-        // The patterns match the listed names, which have U+FFFD in place of the bad bytes
+        // The patterns match the names in the form of RawFileName as well
         var exclude = new Library.Utility.FilterExpression(["*ller.txt", "*/Fotos Sch*/"], false);
 
         IBackupResults results;
