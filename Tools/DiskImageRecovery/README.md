@@ -61,4 +61,42 @@ the machine. Options after `--` are passed to Duplicati, for example
 
 ## Tests
 
-The script is tested with bats: `bats shell-tests/disk-recovery.bats`.
+The scripts are tested with bats: `bats shell-tests`.
+
+# Testing that a disk image backup boots
+
+`duplicati-boot-test.sh` starts a disk from a disk image backup in a qemu
+virtual machine and reports whether an operating system came up. Neither the
+backup nor the original disk is changed, and the machine has no network, so it
+cannot disturb the original.
+
+```sh
+bash duplicati-boot-test.sh \
+    --cli duplicati-cli \
+    --backup "file:///mnt/backup" \
+    --disk /dev/sda \
+    --work /var/tmp/boot-test \
+    --screenshot /var/tmp/server01.png \
+    -- --passphrase=... --dbpath=/var/lib/duplicati/server01.sqlite
+```
+
+It needs `qemu-system-x86_64` and `qemu-img`, for a UEFI disk also the `ovmf`
+(`edk2`) package, and should run where `/dev/kvm` can be used; without it the
+machine is emulated, which is many times slower.
+
+By default the disk is served with `serve-disk-image`, and only the blocks the
+machine reads are restored. Each read then waits for the backup, so give
+`--dbpath` with the local database, and use `--full` when the storage is slow: it
+restores the whole disk to the `--work` folder before the machine starts.
+
+**How it decides.** The disk passes (exit code 0) when the machine has written at
+least 1 MiB (`--min-writes`) to it. Firmware and boot loaders write little, while
+an operating system writes once its disk driver works and its file systems are
+mounted. The exit code is 3 when that does not happen within `--timeout` seconds
+or the machine stops or restarts, and 1 when the test could not run. This does not
+show that the services on the machine work, and a system that writes to the disk
+from a repair environment can pass as well, so look at the screenshot.
+
+Windows needs the driver for the disk controller to be enabled. When it stops with
+`INACCESSIBLE_BOOT_DEVICE`, try another controller with `--bus`: `sata` (the
+default), `ide`, `nvme` or `virtio`.
