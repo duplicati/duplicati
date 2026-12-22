@@ -31,7 +31,7 @@ using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Backend
 {
-    public class WEBDAV : IStreamingBackend, IRenameEnabledBackend, IModificationTimeEnabledBackend
+    public class WEBDAV : IStreamingBackend, IRenameEnabledBackend, IModificationTimeEnabledBackend, IFolderEnabledBackend
     {
         /// <summary>
         /// The integrated authentication option name
@@ -534,9 +534,113 @@ namespace Duplicati.Library.Backend
         ///<inheritdoc/>
         public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
+            var entries = await PropfindAsync(string.Empty, "1", cancelToken).ConfigureAwait(false);
+            if (entries == null)
+            {
+                m_filenamelist = new();
+                yield break;
+            }
+
+            m_filenamelist = entries.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in entries)
+            {
+                if (cancelToken.IsCancellationRequested)
+                    yield break;
+
+                yield return entry;
+            }
+        }
+
+        ///<inheritdoc/>
+        public async IAsyncEnumerable<IFileEntry> ListAsync(string? path, [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            var folder = ToRelativeFolder(path);
+            var entries = await PropfindAsync(folder, "1", cancellationToken).ConfigureAwait(false);
+            if (entries == null)
+                yield break;
+
+            foreach (var entry in entries)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    yield break;
+
+                // The names are relative to the backend folder, and the listing includes the
+                // listed folder itself, which may be given with or without the trailing slash
+                if (!entry.Name.StartsWith(folder, StringComparison.Ordinal))
+                    continue;
+
+                var name = entry.Name.Substring(folder.Length);
+                if (name.Length == 0 || name == "/")
+                    continue;
+
+                yield return WithName(entry, name);
+            }
+        }
+
+        ///<inheritdoc/>
+        public async Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancellationToken)
+        {
+            var relative = (path ?? string.Empty).Replace('\\', '/').TrimStart('/');
+            if (relative.Trim('/').Length == 0)
+                return new FileEntry(string.Empty) { IsFolder = true };
+
+            List<IFileEntry>? entries;
+            try
+            {
+                entries = await PropfindAsync(relative, "0", cancellationToken).ConfigureAwait(false);
+            }
+            catch (FolderMissingException)
+            {
+                return null;
+            }
+
+            var entry = entries?.FirstOrDefault();
+            if (entry == null)
+                return null;
+
+            var trimmed = relative.TrimEnd('/');
+            return WithName(entry, trimmed.Substring(trimmed.LastIndexOf('/') + 1));
+        }
+
+        ///<inheritdoc/>
+        public bool HasCaseSensitivePaths => false;
+
+        /// <summary>
+        /// Turns a folder path below the backend folder into the form the listing names start with:
+        /// no leading slash, and a trailing slash unless it is the backend folder itself
+        /// </summary>
+        /// <param name="path">The folder path, with either separator, empty or null for the backend folder</param>
+        /// <returns>The relative folder path</returns>
+        internal static string ToRelativeFolder(string? path)
+        {
+            var folder = (path ?? string.Empty).Replace('\\', '/').Trim('/');
+            return folder.Length == 0 ? string.Empty : folder + "/";
+        }
+
+        /// <summary>
+        /// Copies an entry with a new name, adding the trailing slash to a folder name
+        /// </summary>
+        /// <param name="entry">The entry to copy</param>
+        /// <param name="name">The new name</param>
+        /// <returns>The copied entry</returns>
+        private static FileEntry WithName(IFileEntry entry, string name)
+            => new FileEntry(entry.IsFolder ? Util.AppendDirSeparator(name, "/") : name, entry.Size, entry.LastAccess, entry.LastModification)
+            {
+                IsFolder = entry.IsFolder
+            };
+
+        /// <summary>
+        /// Sends a PROPFIND request for a path below the backend folder
+        /// </summary>
+        /// <param name="remotename">The path to ask for, relative to the backend folder, empty for the backend folder</param>
+        /// <param name="depth">The value of the Depth header</param>
+        /// <param name="cancelToken">The cancellation token</param>
+        /// <returns>The entries in the response, named relative to the backend folder, or null if the response has none</returns>
+        private async Task<List<IFileEntry>?> PropfindAsync(string remotename, string depth, CancellationToken cancelToken)
+        {
             var body = m_useExtendedPropfind ? PROPFIND_BODY_EXT : PROPFIND_BODY_EMPTY;
-            using var request = CreateRequest(string.Empty, new HttpMethod("PROPFIND"));
-            request.Headers.Add("Depth", "1");
+            using var request = CreateRequest(remotename, new HttpMethod("PROPFIND"));
+            request.Headers.Add("Depth", depth);
             request.Content = new StreamContent(new MemoryStream(body));
             request.Content.Headers.ContentLength = body.Length;
 
@@ -579,7 +683,7 @@ namespace Duplicati.Library.Backend
                 }
 
                 if (wex.StatusCode == HttpStatusCode.NotFound || wex.StatusCode == HttpStatusCode.Conflict)
-                    throw new FolderMissingException(Strings.WEBDAV.MissingFolderError(m_path, wex.Message), wex);
+                    throw new FolderMissingException(Strings.WEBDAV.MissingFolderError(m_path + remotename, wex.Message), wex);
 
                 if (wex.StatusCode == HttpStatusCode.MethodNotAllowed)
                     throw new UserInformationException(Strings.WEBDAV.MethodNotAllowedError((HttpStatusCode)wex.StatusCode), "WebdavMethodNotAllowed", wex);
@@ -592,10 +696,7 @@ namespace Duplicati.Library.Backend
 
             var lst = doc.SelectNodes("D:multistatus/D:response/D:href", nm);
             if (lst == null)
-            {
-                m_filenamelist = new();
-                yield break;
-            }
+                return null;
 
             var entries = new List<IFileEntry>();
             foreach (var n in lst.Cast<System.Xml.XmlNode>())
@@ -651,14 +752,7 @@ namespace Duplicati.Library.Backend
                 entries.Add(fe);
             }
 
-            m_filenamelist = entries.Select(e => e.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            foreach (var entry in entries)
-            {
-                if (cancelToken.IsCancellationRequested)
-                    yield break;
-
-                yield return entry;
-            }
+            return entries;
         }
 
         ///<inheritdoc/>
@@ -784,9 +878,18 @@ namespace Duplicati.Library.Backend
 
         #endregion
 
+        /// <summary>
+        /// Escapes a path below the backend folder for a request url. Each folder and file name is
+        /// escaped on its own, so the separators between them stay separators.
+        /// </summary>
+        /// <param name="remotename">The path, relative to the backend folder</param>
+        /// <returns>The escaped path</returns>
+        internal static string EncodeRelativePath(string remotename)
+            => string.Join("/", remotename.Split('/').Select(x => Utility.UrlEncoding.UrlEncode(x).Replace("+", "%20")));
+
         private HttpRequestMessage CreateRequest(string remotename, HttpMethod? method = null)
         {
-            var request = new HttpRequestMessage(HttpMethod.Get, $"{m_url}{Utility.UrlEncoding.UrlEncode(remotename).Replace("+", "%20")}");
+            var request = new HttpRequestMessage(HttpMethod.Get, $"{m_url}{EncodeRelativePath(remotename)}");
             request.Headers.Add("User-Agent", "Duplicati WEBDAV Client v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version);
 
             request.Headers.ConnectionClose = !m_useIntegratedAuthentication; // ConnectionClose is incompatible with integrated authentication
@@ -886,7 +989,7 @@ namespace Duplicati.Library.Backend
             try
             {
                 using var request = CreateRequest(oldname, new HttpMethod("MOVE"));
-                request.Headers.Add("Destination", $"{m_url}{Utility.UrlEncoding.UrlEncode(newname).Replace("+", "%20")}");
+                request.Headers.Add("Destination", $"{m_url}{EncodeRelativePath(newname)}");
                 request.Headers.Add("Overwrite", "T");
 
                 using var response = await GetHttpClient().SendAsync(request, cancellationToken).ConfigureAwait(false);
