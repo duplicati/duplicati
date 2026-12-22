@@ -31,7 +31,7 @@ using Duplicati.Library.SourceProvider.DiskImage.Partition;
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 
 /// <summary>
-/// Walks the Master File Table (MFT) to build a cluster-to-timestamp map.
+/// Walks the Master File Table (MFT) to find the timestamps of the allocated clusters.
 /// This is analogous to Fat32DirectoryWalker for FAT32.
 /// </summary>
 /// <remarks>
@@ -176,9 +176,10 @@ internal class NtfsMftWalker
     private readonly Func<long, byte[]?>? m_mftRecordDataFunc;
 
     /// <summary>
-    /// Maps each allocated cluster to the modification time of the file that owns it.
+    /// The runs of the allocated clusters. They are not stored per cluster, as a volume has
+    /// hundreds of millions of clusters per TiB.
     /// </summary>
-    private readonly Dictionary<long, DateTime> m_clusterToTimestampMap;
+    private readonly List<ClusterRun> m_clusterRuns = [];
 
     /// <summary>
     /// The timestamp used for clusters that must always be treated as changed.
@@ -234,19 +235,27 @@ internal class NtfsMftWalker
     public bool CollectSkippedSystemFiles { get; init; }
 
     /// <summary>
-    /// Gets the cluster-to-timestamp map. Each allocated cluster is mapped to the modification time
-    /// of the file or directory that owns it. Populated after calling <see cref="WalkAsync"/>.
+    /// Clusters that follow each other and belong to the same file or directory.
     /// </summary>
-    public IReadOnlyDictionary<long, DateTime> ClusterToTimestampMap => m_clusterToTimestampMap;
+    /// <param name="Start">The first cluster.</param>
+    /// <param name="Count">The number of clusters.</param>
+    /// <param name="Timestamp">The modification time of the file or directory.</param>
+    public readonly record struct ClusterRun(long Start, long Count, DateTime Timestamp);
 
     /// <summary>
-    /// Gets a value indicating whether the MFT has been walked and the cluster map populated.
+    /// Gets the runs of the allocated clusters, in no particular order. Runs can overlap on a damaged
+    /// volume. Populated after calling <see cref="WalkAsync"/>.
+    /// </summary>
+    public IReadOnlyCollection<ClusterRun> ClusterRuns => m_clusterRuns;
+
+    /// <summary>
+    /// Gets a value indicating whether the MFT has been walked and the cluster runs populated.
     /// </summary>
     public bool HasWalked { get; private set; }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="NtfsMftWalker"/> class.
-    /// Call <see cref="WalkAsync"/> to perform the MFT walk and populate the cluster map.
+    /// Call <see cref="WalkAsync"/> to perform the MFT walk and populate the cluster runs.
     /// </summary>
     /// <param name="partition">The partition containing the NTFS filesystem.</param>
     /// <param name="bootSector">The parsed boot sector containing NTFS geometry.</param>
@@ -260,7 +269,6 @@ internal class NtfsMftWalker
         m_partition = partition;
         m_bootSector = bootSector;
         m_bitmap = bitmap;
-        m_clusterToTimestampMap = [];
         m_mftRecordDataFunc = null;
         HasWalked = false;
     }
@@ -268,7 +276,7 @@ internal class NtfsMftWalker
     /// <summary>
     /// Initializes a new instance of the <see cref="NtfsMftWalker"/> class for testing.
     /// This constructor allows direct specification of MFT record data without reading from a partition.
-    /// Call <see cref="WalkAsync"/> to perform the MFT walk and populate the cluster map.
+    /// Call <see cref="WalkAsync"/> to perform the MFT walk and populate the cluster runs.
     /// </summary>
     /// <param name="bootSector">The parsed boot sector containing NTFS geometry.</param>
     /// <param name="bitmap">The bitmap for cluster allocation.</param>
@@ -281,15 +289,14 @@ internal class NtfsMftWalker
 
         m_bootSector = bootSector;
         m_bitmap = bitmap;
-        m_clusterToTimestampMap = [];
         m_partition = null;
         m_mftRecordDataFunc = mftRecordData;
         HasWalked = false;
     }
 
     /// <summary>
-    /// Walks the MFT and builds the cluster-to-timestamp map.
-    /// This method populates the <see cref="ClusterToTimestampMap"/> property.
+    /// Walks the MFT and builds the cluster runs.
+    /// This method populates the <see cref="ClusterRuns"/> property.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
@@ -313,7 +320,7 @@ internal class NtfsMftWalker
                 await WalkMftAsync(m_partition, cancellationToken).ConfigureAwait(false);
             }
 
-            BuildClusterMap();
+            BuildClusterRuns();
 
             // Mark the locations of the system metafile records (records 0-23) as changed
             MarkSystemMetafilesWithCurrentTimestamp();
@@ -323,12 +330,12 @@ internal class NtfsMftWalker
         catch
         {
             // Clear partial results on failure
-            m_clusterToTimestampMap.Clear();
+            m_clusterRuns.Clear();
             throw;
         }
         finally
         {
-            // The per-record state is only needed while building the map
+            // The per-record state is only needed while building the runs
             m_recordTimestamps.Clear();
             m_extensionBaseRecords.Clear();
             m_parentLinks.Clear();
@@ -587,9 +594,9 @@ internal class NtfsMftWalker
     }
 
     /// <summary>
-    /// Builds the cluster-to-timestamp map from the collected record information.
+    /// Builds the runs of the allocated clusters from the collected record information.
     /// </summary>
-    private void BuildClusterMap()
+    private void BuildClusterRuns()
     {
         var firstParent = new Dictionary<long, long>();
         foreach (var (record, parent) in m_parentLinks)
@@ -630,15 +637,7 @@ internal class NtfsMftWalker
             if (isIndex && childTimestamps.TryGetValue(owner, out var childTimestamp) && childTimestamp > timestamp)
                 timestamp = childTimestamp;
 
-            for (var cluster = startCluster; cluster < startCluster + clusterCount; cluster++)
-            {
-                // For overlapping clusters, use the most recent timestamp
-                if (!m_clusterToTimestampMap.TryGetValue(cluster, out var existingTimestamp) ||
-                    timestamp > existingTimestamp)
-                {
-                    m_clusterToTimestampMap[cluster] = timestamp;
-                }
-            }
+            m_clusterRuns.Add(new ClusterRun(startCluster, clusterCount, timestamp));
         }
 
         m_skippedRuns = MergeRuns(skippedRuns);
@@ -792,7 +791,7 @@ internal class NtfsMftWalker
             var recordCluster = (m_bootSector.MftByteOffset + recordNumber * m_bootSector.MftRecordSize) / m_bootSector.ClusterSize;
 
             if (recordCluster >= 0 && recordCluster < m_bitmap.TotalClusters)
-                m_clusterToTimestampMap[recordCluster] = m_now;
+                m_clusterRuns.Add(new ClusterRun(recordCluster, 1, m_now));
         }
     }
 }
