@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -134,7 +133,7 @@ public class PrometheusReport : IGenericCallbackModule, IOptionActivatedModule
     ];
 
     /// <inheritdoc />
-    public void Configure(IDictionary<string, string> commandlineOptions)
+    public void Configure(IDictionary<string, string?> commandlineOptions)
     {
         m_textfile = commandlineOptions.TryGetValue(OPTION_TEXTFILE, out var textfile) && !string.IsNullOrWhiteSpace(textfile) ? textfile : null;
         m_pushgatewayUrl = commandlineOptions.TryGetValue(OPTION_PUSHGATEWAY_URL, out var url) && !string.IsNullOrWhiteSpace(url) ? url.Trim() : null;
@@ -150,7 +149,7 @@ public class PrometheusReport : IGenericCallbackModule, IOptionActivatedModule
     }
 
     /// <inheritdoc />
-    public void OnStart(string operationname, ref string remoteurl, ref string[] localpath)
+    public void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
     {
         m_operationName = operationname;
     }

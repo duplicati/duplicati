@@ -29,16 +29,16 @@ namespace Duplicati.Library.Snapshots
 {
     public static class Program
     {
-        private static Dictionary<string, string> ExtractOptions(List<string> args)
+        private static Dictionary<string, string?> ExtractOptions(List<string> args)
         {
-            Dictionary<string, string> options = new Dictionary<string, string>();
+            Dictionary<string, string?> options = new Dictionary<string, string?>();
 
             for (int i = 0; i < args.Count; i++)
             {
                 if (args[i].StartsWith("--", StringComparison.Ordinal))
                 {
-                    string key = null;
-                    string value = null;
+                    string key;
+                    string? value = null;
                     if (args[i].IndexOf("=", StringComparison.Ordinal) > 0)
                     {
                         key = args[i].Substring(0, args[i].IndexOf("=", StringComparison.Ordinal));
@@ -66,7 +66,7 @@ namespace Duplicati.Library.Snapshots
         /// <summary>
         /// Parses the log level from an option, defaulting to the given level
         /// </summary>
-        private static LogMessageType ParseLogLevel(Dictionary<string, string> options, string option, LogMessageType defaultLevel)
+        private static LogMessageType ParseLogLevel(Dictionary<string, string?> options, string option, LogMessageType defaultLevel)
         {
             if (options.TryGetValue(option, out var value) && !string.IsNullOrWhiteSpace(value))
                 if (Enum.TryParse<LogMessageType>(value, true, out var level))
@@ -79,15 +79,15 @@ namespace Duplicati.Library.Snapshots
         {
             PreloadSettingsLoader.ConfigurePreloadSettings(ref _args, PackageHelper.NamedExecutable.Snapshots);
 
-            StreamLogDestination consoleDestination = null;
-            StreamLogDestination fileDestination = null;
+            StreamLogDestination? consoleDestination = null;
+            StreamLogDestination? fileDestination = null;
             try
             {
                 var args = new List<string>(_args);
                 var options = ExtractOptions(args);
 
                 if (args.Count == 0)
-                    args = new List<string> { System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) };
+                    args = new List<string> { System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)! };
 
                 if (args.Count < 1 || HelpOptionExtensions.IsArgumentAnyHelpString(args) || options.ContainsKey("help"))
                 {
@@ -144,7 +144,7 @@ Multiple folders on different disks can be used to test multi-volume snapshots."
             }
         }
 
-        private static int Run(List<string> args, Dictionary<string, string> options)
+        private static int Run(List<string> args, Dictionary<string, string?> options)
         {
             var ignoreLockingFailure = Library.Utility.Utility.ParseBoolOption(options, "ignorelocking");
             var anyLockingVerified = false;

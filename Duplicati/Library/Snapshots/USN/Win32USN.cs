@@ -531,7 +531,7 @@ namespace Duplicati.Library.Snapshots.USN
 
             if (controlResult)
             {
-                structure = (TStructure)Marshal.PtrToStructure(structurePointer, typeof(TStructure));
+                structure = Marshal.PtrToStructure<TStructure>(structurePointer);
             }
 
             return controlResult;

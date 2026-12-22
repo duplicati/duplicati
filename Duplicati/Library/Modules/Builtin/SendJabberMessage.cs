@@ -123,15 +123,15 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The server username
         /// </summary>
-        private string m_username;
+        private string? m_username;
         /// <summary>
         /// The server password
         /// </summary>
-        private string m_password;
+        private string? m_password;
         /// <summary>
         /// The XMPP recipient
         /// </summary>
-        private string m_to;
+        private string m_to = "";
         /// <summary>
         /// Whether to accept any server certificate
         /// </summary>
@@ -139,7 +139,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The hashes of the server certificates to accept
         /// </summary>
-        private string[] m_acceptSpecificCertificates;
+        private string[]? m_acceptSpecificCertificates;
         /// <summary>
         /// Whether to ignore certificate revocation check failures
         /// </summary>
@@ -217,12 +217,13 @@ namespace Duplicati.Library.Modules.Builtin
         /// This method is the interception where the module can interact with the execution environment and modify the settings.
         /// </summary>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions)
+        protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions)
         {
             //We need at least a recipient
-            commandlineOptions.TryGetValue(OPTION_RECIPIENT, out m_to);
-            if (string.IsNullOrEmpty(m_to))
+            commandlineOptions.TryGetValue(OPTION_RECIPIENT, out var to);
+            if (string.IsNullOrEmpty(to))
                 return false;
+            m_to = to;
 
             commandlineOptions.TryGetValue(OPTION_USERNAME, out m_username);
             commandlineOptions.TryGetValue(OPTION_PASSWORD, out m_password);
@@ -238,7 +239,7 @@ namespace Duplicati.Library.Modules.Builtin
 
         #endregion
 
-        protected override string ReplaceTemplate(string input, object result, Exception exception, bool subjectline)
+        protected override string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline)
         {
             // No need to do the expansion as we throw away the result
             if (subjectline)
@@ -254,7 +255,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="Password">The password from the jid, if it carries one.</param>
         /// <param name="Port">The port to connect on, defaulted from the scheme.</param>
         /// <param name="Resource">The xmpp resource, "Duplicati" when the jid has none.</param>
-        internal readonly record struct XmppTarget(string Host, string Username, string Password, int Port, string Resource);
+        internal readonly record struct XmppTarget(string Host, string? Username, string? Password, int Port, string Resource);
 
         /// <summary>
         /// Splits the configured jid into the parts needed to connect. The value is a jid
@@ -291,7 +292,7 @@ namespace Duplicati.Library.Modules.Builtin
 
         protected override void SendMessage(string subject, string body)
         {
-            var target = ParseXmppTarget(m_username);
+            var target = ParseXmppTarget(m_username ?? "");
             var resource = target.Resource;
 
             // Without a validation callback, the client accepts any server certificate

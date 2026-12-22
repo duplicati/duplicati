@@ -99,7 +99,7 @@ public interface ISnapshotService : IDisposable
     /// </summary>
     /// <param name="localPath">The file or folder to examine</param>
     /// <returns>The symlink target</returns>
-    string GetSymlinkTarget(string localPath);
+    string? GetSymlinkTarget(string localPath);
 
     /// <summary>
     /// Gets the attributes for the given file or folder

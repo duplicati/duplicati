@@ -76,13 +76,13 @@ public class SendMailHtmlBodyTests
     /// <summary>
     /// Sends the report for a failed backup through a test server and returns the message
     /// </summary>
-    private static Task<string> SendReportAsync(Dictionary<string, string> extraOptions)
+    private static Task<string> SendReportAsync(Dictionary<string, string?> extraOptions)
         => SendReportAsync(extraOptions, new Exception("Failed on <b> & \"c\""));
 
     /// <summary>
     /// Sends the report for a backup that failed with the given error through a test server and returns the message
     /// </summary>
-    private static async Task<string> SendReportAsync(Dictionary<string, string> extraOptions, Exception error)
+    private static async Task<string> SendReportAsync(Dictionary<string, string?> extraOptions, Exception error)
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -91,7 +91,7 @@ public class SendMailHtmlBodyTests
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
             var server = ReceiveOneMailAsync(listener);
 
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["send-mail-to"] = "someone@example.com",
                 ["send-mail-from"] = "duplicati@example.com",

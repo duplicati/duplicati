@@ -171,19 +171,19 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The cached name of the operation
         /// </summary>
-        protected string m_operationname;
+        protected string? m_operationname;
         /// <summary>
         /// The cached remote url
         /// </summary>
-        protected string m_remoteurl;
+        protected string? m_remoteurl;
         /// <summary>
         /// The cached local path
         /// </summary>
-        protected string[] m_localpath;
+        protected string[]? m_localpath;
         /// <summary>
         /// The cached set of options
         /// </summary>
-        protected IReadOnlyDictionary<string, string> m_options;
+        protected IReadOnlyDictionary<string, string?> m_options = null!; // Set by Configure
         /// <summary>
         /// The parsed result level
         /// </summary>
@@ -200,15 +200,15 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The mail subject
         /// </summary>
-        private string m_subject;
+        private string m_subject = "";
         /// <summary>
         /// The mail body
         /// </summary>
-        private string m_body;
+        private string m_body = "";
         /// <summary>
         /// The mail send level
         /// </summary>
-        private string[] m_levels;
+        private string[] m_levels = [];
         /// <summary>
         /// True to send all operations
         /// </summary>
@@ -216,28 +216,28 @@ namespace Duplicati.Library.Modules.Builtin
         /// <summary>
         /// The set of operations that send reports, used when not sending all operations
         /// </summary>
-        private HashSet<OperationMode> m_sendOperations;
+        private HashSet<OperationMode> m_sendOperations = [];
         /// <summary>
         /// The extra values to include in the report
         /// </summary>
-        private Dictionary<string, string> m_extraValues;
+        private Dictionary<string, string?>? m_extraValues;
         /// <summary>
         /// The log scope that should be disposed
         /// </summary>
-        private IDisposable m_logscope;
+        private IDisposable? m_logscope;
         /// <summary>
         /// The log storage
         /// </summary>
-        private FileBackedStringList m_logstorage;
+        private FileBackedStringList m_logstorage = null!; // Set by Configure
         /// <summary>
         /// Serializer to use when serializing the message.
         /// </summary>
-        private IResultFormatSerializer m_resultFormatSerializer;
+        private IResultFormatSerializer m_resultFormatSerializer = null!; // Set by Configure
 
         /// <summary>
         /// The bundled template picked with the template option or the template file given as body, or <c>null</c> to use the default template
         /// </summary>
-        private TemplateFormatSerializer m_templateSerializer;
+        private TemplateFormatSerializer? m_templateSerializer;
         /// <summary>
         /// Whether the picked template renders HTML
         /// </summary>
@@ -258,7 +258,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <returns><c>true</c>, if module should be used, <c>false</c> otherwise.</returns>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        protected abstract bool ConfigureModule(IDictionary<string, string> commandlineOptions);
+        protected abstract bool ConfigureModule(IDictionary<string, string?> commandlineOptions);
 
         /// <summary>
         /// Sends the email message
@@ -396,7 +396,7 @@ namespace Duplicati.Library.Modules.Builtin
             var tokens = root is Newtonsoft.Json.Linq.JContainer container ? container.DescendantsAndSelf() : [root];
             foreach (var value in tokens.OfType<Newtonsoft.Json.Linq.JValue>().ToList())
                 if (value.Type == Newtonsoft.Json.Linq.JTokenType.String)
-                    value.Value = SensitiveDataFilter.RedactPaths((string)value.Value);
+                    value.Value = SensitiveDataFilter.RedactPaths((string)value.Value!);
 
             return root.ToString(Newtonsoft.Json.Formatting.None);
         }
@@ -405,7 +405,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// This method is the interception where the module can interact with the execution environment and modify the settings.
         /// </summary>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        public void Configure(IDictionary<string, string> commandlineOptions)
+        public void Configure(IDictionary<string, string?> commandlineOptions)
         {
             m_isConfigured = false;
             if (!ConfigureModule(commandlineOptions))
@@ -415,26 +415,27 @@ namespace Duplicati.Library.Modules.Builtin
             m_isConfigured = true;
             m_reducedReporting = Utility.Utility.ParseBoolOption(m_options, Logging.ReducedReportFormat.OPTION_REDUCED_REPORTING);
             m_allowPathsInLogMessages = !m_reducedReporting && Utility.Utility.ParseBoolOption(m_options, OPTION_ALLOW_PATHS_IN_LOG_MESSAGES);
-            m_options.TryGetValue(SubjectOptionName, out m_subject);
-            m_options.TryGetValue(BodyOptionName, out m_body);
+            m_options.TryGetValue(SubjectOptionName, out var subject);
+            m_subject = subject ?? "";
+            m_options.TryGetValue(BodyOptionName, out var body);
+            m_body = body ?? "";
             m_options.TryGetValue(ExtraDataOptionName, out var extraData);
             if (!string.IsNullOrWhiteSpace(extraData))
             {
                 if (extraData.Trim().StartsWith("{") && extraData.Trim().EndsWith("}"))
                 {
-                    m_extraValues = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(extraData);
+                    m_extraValues = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string?>>(extraData);
                 }
                 else
                 {
                     var values = Utility.UrlEncoding.ParseQueryString(extraData, true);
                     m_extraValues = values.AllKeys
                         .Where(x => !string.IsNullOrWhiteSpace(x))
-                        .ToDictionary(key => key, key => values[key]);
+                        .ToDictionary(key => key!, key => values[key]);
                 }
             }
 
-            string tmp;
-            m_options.TryGetValue(ActionLevelOptionName, out tmp);
+            m_options.TryGetValue(ActionLevelOptionName, out var tmp);
             if (!string.IsNullOrEmpty(tmp))
                 m_levels =
                     tmp
@@ -513,7 +514,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="operationname">The full name of the operation</param>
         /// <param name="remoteurl">The remote backend url</param>
         /// <param name="localpath">The local path, if required</param>
-        public virtual void OnStart(string operationname, ref string remoteurl, ref string[] localpath)
+        public virtual void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
         {
             m_operationname = operationname;
             m_remoteurl = remoteurl;
@@ -528,7 +529,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="result">The result object.</param>
         /// <param name="exception">An optional exception that has stopped the backup</param>
         /// <param name="subjectline">If set to <c>true</c>, the result is intended for a subject or title line.</param>
-        protected virtual string ReplaceTemplate(string input, object result, Exception exception, bool subjectline)
+        protected virtual string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline)
             => ReplaceTemplate(input, result, exception, subjectline, m_resultFormatSerializer);
 
         /// <summary>
@@ -540,7 +541,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="exception">An optional exception that has stopped the backup</param>
         /// <param name="subjectline">If set to <c>true</c>, the result is intended for a subject or title line.</param>
         /// <param name="format">The format to use when serializing the result</param>
-        protected virtual string ReplaceTemplate(string input, object result, Exception exception, bool subjectline, ResultExportFormat format)
+        protected virtual string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline, ResultExportFormat format)
             => ReplaceTemplate(input, result, exception, subjectline, GetSerializer(format));
 
         /// <summary>
@@ -664,7 +665,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="result">The result of the operation</param>
         /// <param name="value">The formatted value</param>
         /// <returns><c>true</c> if the result has the value; <c>false</c> if the result is not an <see cref="IBasicResults"/></returns>
-        private static bool TryGetResultTimeValue(string name, object result, out string value)
+        private static bool TryGetResultTimeValue(string name, object? result, out string value)
         {
             value = "";
             if (result is not IBasicResults basicResults)
@@ -712,7 +713,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="name">The name of the template key.</param>
         /// <returns>The default value.</returns>
-        private string GetDefaultValue(string name)
+        private string? GetDefaultValue(string name)
         {
             switch (name)
             {
@@ -760,14 +761,14 @@ namespace Duplicati.Library.Modules.Builtin
         /// Gets the values the Handlebars report templates refer to by name
         /// </summary>
         /// <returns>The template values.</returns>
-        private Dictionary<string, string> GetTemplateValues()
+        private Dictionary<string, string?> GetTemplateValues()
         {
-            string ConfiguredOrDefault(string key)
+            string? ConfiguredOrDefault(string key)
                 => m_options.TryGetValue(key, out var configured) && !string.IsNullOrWhiteSpace(configured)
                     ? configured
                     : GetDefaultValue(key);
 
-            return new Dictionary<string, string>
+            return new Dictionary<string, string?>
             {
                 ["OperationName"] = GetDefaultValue(OPERATIONNAME),
                 ["ParsedResult"] = GetDefaultValue(PARSEDRESULT),
@@ -787,12 +788,13 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="exception">An optional exception that has stopped the backup</param>
         /// <param name="subjectline">If set to <c>true</c>, the result is intended for a subject or title line.</param>
         /// <param name="resultFormatSerializer">The serializer to use when serializing the result</param>
-        protected virtual string ReplaceTemplate(string input, object result, Exception exception, bool subjectline, IResultFormatSerializer resultFormatSerializer)
+        protected virtual string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline, IResultFormatSerializer resultFormatSerializer)
         {
             // For JSON, ignore the template and just use the contents
             if (resultFormatSerializer.Format == ResultExportFormat.Json && !subjectline)
             {
-                var extra = new Dictionary<string, string>();
+                // The values can be null; they are passed to the serializer as before
+                var extra = new Dictionary<string, string?>();
 
                 if (m_reducedReporting)
                 {
@@ -804,7 +806,7 @@ namespace Duplicati.Library.Modules.Builtin
                             : GetDefaultValue(key);
                     extra[Logging.ReducedReportFormat.REPORT_MODE_KEY] = Logging.ReducedReportFormat.REDUCED_REPORT_MODE;
 
-                    return RedactJsonPathsUnlessAllowed(resultFormatSerializer.Serialize(result, exception, LogLines, extra));
+                    return RedactJsonPathsUnlessAllowed(resultFormatSerializer.Serialize(result, exception, LogLines, extra!));
                 }
 
                 // Add the default values, if found in the template
@@ -832,7 +834,7 @@ namespace Duplicati.Library.Modules.Builtin
                         extra[v.Key] = v.Value;
 
                 // The template is not used, so every value in the result is redacted
-                return RedactJsonPathsUnlessAllowed(resultFormatSerializer.Serialize(result, exception, LogLines, extra));
+                return RedactJsonPathsUnlessAllowed(resultFormatSerializer.Serialize(result, exception, LogLines, extra!));
             }
             else
             {
@@ -850,7 +852,7 @@ namespace Duplicati.Library.Modules.Builtin
                     return $"{VALUE_MARKER_START}{values.Count - 1}{VALUE_MARKER_END}";
                 }
 
-                string Mark(string value)
+                string Mark(string? value)
                 {
                     // Only the values are redacted: the text of the template is written by the user
                     value = RedactPathsUnlessAllowed(value ?? "");
@@ -865,7 +867,7 @@ namespace Duplicati.Library.Modules.Builtin
                     => Store(m_allowPathsInLogMessages ? html ?? "" : SensitiveDataFilter.RedactPathsInHtml(html ?? ""));
 
                 // Keys come from options and extra parameters, so they are matched literally
-                string Expand(string text, string key, Func<string> value)
+                string Expand(string text, string key, Func<string?> value)
                     => Regex.Replace(text, "%" + Regex.Escape(key) + "%", _ => Mark(value()), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
                 foreach (var key in OPERATION_TEMPLATE_KEYS)
@@ -884,14 +886,15 @@ namespace Duplicati.Library.Modules.Builtin
                     if (input.IndexOf("%RESULT%", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         // Values go through an evaluator so a '$' in them is not read as a substitution
-                        var serialized = resultFormatSerializer.Serialize(result, exception, LogLines, resultFormatSerializer.Format == ResultExportFormat.Template ? GetTemplateValues() : null);
+                        var templateValues = resultFormatSerializer.Format == ResultExportFormat.Template ? GetTemplateValues() : null;
+                        var serialized = resultFormatSerializer.Serialize(result, exception, LogLines, templateValues!);
                         input = htmlTemplate
                             ? Regex.Replace(input, "%RESULT%", _ => MarkHtml(serialized), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)
                             : Expand(input, "RESULT", () => serialized);
                     }
                 }
 
-                foreach (KeyValuePair<string, string> kv in m_options)
+                foreach (KeyValuePair<string, string?> kv in m_options)
                 {
                     // Reduced reports only expand the environment metadata keys, never arbitrary option values
                     if (m_reducedReporting && !EXTRA_TEMPLATE_KEYS.Contains(kv.Key))
@@ -957,7 +960,7 @@ namespace Duplicati.Library.Modules.Builtin
             }
         }
 
-        public void OnFinish(IBasicResults result, Exception exception)
+        public void OnFinish(IBasicResults? result, Exception? exception)
         {
             // Dispose the current log scope
             if (m_logscope != null)
@@ -1020,7 +1023,7 @@ namespace Duplicati.Library.Modules.Builtin
             }
             catch (Exception ex)
             {
-                Exception top = ex;
+                Exception? top = ex;
                 var sb = new StringBuilder();
                 while (top != null)
                 {

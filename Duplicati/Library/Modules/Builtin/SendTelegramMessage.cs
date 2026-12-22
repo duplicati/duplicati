@@ -194,30 +194,31 @@ public class SendTelegramMessage : ReportHelper
     /// <summary>
     /// The server username
     /// </summary>
-    private string m_botid;
+    private string? m_botid;
     /// <summary>
     /// The server password
     /// </summary>
-    private string m_apikey;
+    private string? m_apikey;
     /// <summary>
     /// The Telegram ChannelID
     /// </summary>
-    private string m_channelId;
+    private string m_channelId = "";
     /// <summary>
     /// The telegram TopicID
     /// </summary>
-    private string m_topicId;
+    private string? m_topicId;
 
     /// <summary>
     /// This method is the interception where the module can interact with the execution environment and modify the settings.
     /// </summary>
     /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-    protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions)
+    protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions)
     {
         //We need at least a recipient
-        commandlineOptions.TryGetValue(OPTION_CHANNEL, out m_channelId);
-        if (string.IsNullOrEmpty(m_channelId))
+        commandlineOptions.TryGetValue(OPTION_CHANNEL, out var channelId);
+        if (string.IsNullOrEmpty(channelId))
             return false;
+        m_channelId = channelId;
 
         commandlineOptions.TryGetValue(OPTION_BOTID, out m_botid);
         commandlineOptions.TryGetValue(OPTION_APIKEY, out m_apikey);
@@ -229,7 +230,7 @@ public class SendTelegramMessage : ReportHelper
     #endregion
 
     /// <inheritdoc />
-    protected override string ReplaceTemplate(string input, object result, Exception exception, bool subjectline)
+    protected override string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline)
     {
         // No need to do the expansion as we throw away the result
         return subjectline ? string.Empty : base.ReplaceTemplate(input, result, exception, subjectline);

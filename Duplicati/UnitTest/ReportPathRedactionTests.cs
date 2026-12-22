@@ -50,14 +50,14 @@ public class ReportPathRedactionTests
     /// Sends the report of a backup of <see cref="SecretPath"/> through the send-http module and
     /// returns the message parameter of the form a local receiver got
     /// </summary>
-    private static async Task<string> ReceiveHttpFormReportAsync(Dictionary<string, string> options)
+    private static async Task<string> ReceiveHttpFormReportAsync(Dictionary<string, string?> options)
         => Uri.UnescapeDataString((await ReceiveHttpReportAsync(options, new Exception("Failed"))).Replace('+', ' '));
 
     /// <summary>
     /// Sends the report of a backup of <see cref="SecretPath"/> as JSON through the send-http module
     /// and returns the document a local receiver got
     /// </summary>
-    private static async Task<JsonNode> ReceiveHttpJsonReportAsync(Dictionary<string, string> options, Exception error)
+    private static async Task<JsonNode> ReceiveHttpJsonReportAsync(Dictionary<string, string?> options, Exception error)
     {
         options["send-http-result-output-format"] = "Json";
         var body = await ReceiveHttpReportAsync(options, error);
@@ -68,7 +68,7 @@ public class ReportPathRedactionTests
     /// Sends the report of a backup of <see cref="SecretPath"/> through the send-http module and
     /// returns the body a local receiver got
     /// </summary>
-    private static async Task<string> ReceiveHttpReportAsync(Dictionary<string, string> options, Exception error)
+    private static async Task<string> ReceiveHttpReportAsync(Dictionary<string, string?> options, Exception error)
     {
         var probe = new TcpListener(IPAddress.Loopback, 0);
         probe.Start();
@@ -291,7 +291,7 @@ public class ReportPathRedactionTests
         {
             var server = ReceiveOneMailAsync(listener);
             var module = new SendMail();
-            module.Configure(new Dictionary<string, string>
+            module.Configure(new Dictionary<string, string?>
             {
                 ["send-mail-to"] = "someone@example.com",
                 ["send-mail-from"] = "duplicati@example.com",

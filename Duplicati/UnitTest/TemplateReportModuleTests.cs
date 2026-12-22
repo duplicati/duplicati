@@ -110,13 +110,13 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Runs a backup through the send-http module and returns the message a local receiver got
         /// </summary>
-        private static Task<string> ReceiveReportAsync(Dictionary<string, string> options)
+        private static Task<string> ReceiveReportAsync(Dictionary<string, string?> options)
             => ReceiveReportAsync(options, new SuccessfulResults());
 
         /// <summary>
         /// Runs a backup with the given result through the send-http module and returns the message a local receiver got
         /// </summary>
-        private static async Task<string> ReceiveReportAsync(Dictionary<string, string> options, IBasicResults results)
+        private static async Task<string> ReceiveReportAsync(Dictionary<string, string?> options, IBasicResults results)
         {
             var probe = new TcpListener(IPAddress.Loopback, 0);
             probe.Start();
@@ -158,7 +158,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateReportUsesTheEmbeddedDefaultTemplate()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-message"] = "%RESULT%"
@@ -173,7 +173,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateReportFillsInTheOperationValues()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-message"] = "%RESULT%",
@@ -195,7 +195,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateOptionPicksTheTemplateForTheResult()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-result-template"] = "Email",
@@ -209,7 +209,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateOptionWithAnHtmlTemplateMakesTheBodyHtml()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-result-template"] = "summary",
@@ -225,7 +225,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task BodyWithTheNameOfABundledTemplateIsText()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-message"] = "email"
@@ -241,7 +241,7 @@ namespace Duplicati.UnitTest
             try
             {
                 File.WriteAllText(templateFile, "Custom {{OperationName}}");
-                var message = await ReceiveReportAsync(new Dictionary<string, string>
+                var message = await ReceiveReportAsync(new Dictionary<string, string?>
                 {
                     ["send-http-result-output-format"] = "Template",
                     ["send-http-result-template"] = "summary",
@@ -259,7 +259,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task UnknownTemplateOptionUsesTheDefaultTemplate()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-result-template"] = "no-such-template",
@@ -272,7 +272,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateOptionIsNotUsedInOtherFormats()
         {
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Duplicati",
                 ["send-http-result-template"] = "summary",
@@ -310,7 +310,7 @@ namespace Duplicati.UnitTest
             try
             {
                 File.WriteAllText(templateFile, "Custom {{OperationName}} of {{BackupName}}: {{ParsedResult}}, 100% done");
-                var message = await ReceiveReportAsync(new Dictionary<string, string>
+                var message = await ReceiveReportAsync(new Dictionary<string, string?>
                 {
                     ["send-http-result-output-format"] = "Template",
                     ["send-http-message"] = templateFile,
@@ -329,7 +329,7 @@ namespace Duplicati.UnitTest
         public async Task BodyWithAMissingTemplateFileUsesTheDefaultTemplate()
         {
             var templateFile = Path.Combine(Path.GetTempPath(), $"duplicati-template-{Guid.NewGuid():N}.hbs");
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-message"] = templateFile
@@ -343,7 +343,7 @@ namespace Duplicati.UnitTest
         public async Task SummaryTemplateRendersTheBackupAsHtml()
         {
             var results = new BackupShapedResults();
-            var message = await ReceiveReportAsync(new Dictionary<string, string>
+            var message = await ReceiveReportAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
                 ["send-http-result-template"] = "summary",
