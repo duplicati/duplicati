@@ -180,14 +180,14 @@ public class BackendSourceFileEntry(BackendSourceProvider parent, string path, b
         });
 
     /// <inheritdoc/>
-    public async Task<bool> FileExists(string path, CancellationToken cancellationToken)
+    public async Task<bool> FileExists(string filename, CancellationToken cancellationToken)
     {
         if (!isFolder)
             throw new InvalidOperationException("FileExists cannot be called on folders");
 
         try
         {
-            var entry = await parent.WrappedBackend.GetEntryAsync(NormalizePathTo(path, '/'), cancellationToken);
+            var entry = await parent.WrappedBackend.GetEntryAsync(NormalizePathTo(SystemIO.IO_OS.PathCombine(path, filename), '/'), cancellationToken);
             return entry != null && !entry.IsFolder;
         }
         catch (FileNotFoundException)
