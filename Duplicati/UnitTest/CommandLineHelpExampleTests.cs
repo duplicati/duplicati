@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest
             Duplicati.CommandLine.Help.PrintUsage(writer, "example", new Dictionary<string, string>());
             var output = writer.ToString();
 
-            Assert.That(output, Does.Contain("backup googledrive://Backups/MyComputer"));
+            Assert.That(output, Does.Match(@"\bbackup\s+googledrive://Backups/MyComputer(?=\s|$)"));
             Assert.That(output, Does.Contain("--authid="));
             Assert.That(output, Does.Contain(AuthIdOptionsHelper.GetOAuthLoginUrl("googledrive", null)));
             Assert.That(output, Does.Not.Contain("%GOOGLEDRIVE_AUTHID_URL%"));
