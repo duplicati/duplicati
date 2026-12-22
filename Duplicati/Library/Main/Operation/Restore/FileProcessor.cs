@@ -675,8 +675,9 @@ namespace Duplicati.Library.Main.Operation.Restore
                                         if (fs != null)
                                         {
                                             sw_work_read?.Start();
+                                            // The last block can be shorter than the buffer, and the file can continue after it
                                             var read = await fs
-                                                .ReadAsync(buffer, 0, buffer.Length, results.TaskControl.ProgressToken)
+                                                .ReadAsync(buffer, 0, (int)blocks[i].BlockSize, results.TaskControl.ProgressToken)
                                                 .ConfigureAwait(false);
                                             sw_work_read?.Stop();
                                             sw_work_hash?.Start();
@@ -1583,8 +1584,9 @@ namespace Duplicati.Library.Main.Operation.Restore
                             try
                             {
                                 f_target.Seek(i * options.Blocksize, SeekOrigin.Begin);
+                                // The target can continue after the last block
                                 read = await f_target
-                                    .ReadAsync(buffer, 0, options.Blocksize, cancellationToken)
+                                    .ReadAsync(buffer, 0, (int)Math.Min(options.Blocksize, file.Length - i * options.Blocksize), cancellationToken)
                                     .ConfigureAwait(false);
                             }
                             catch (Exception) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
