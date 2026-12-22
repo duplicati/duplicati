@@ -24,6 +24,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Duplicati.Library.Interface;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.Utility;
@@ -38,10 +40,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 
-/// <summary>Read-only browsing of individual files inside NTFS disk image backups.</summary>
+/// <summary>Read-only browsing of individual files inside the NTFS and FAT32 partitions of disk image backups.</summary>
 public sealed class DiskImageBrowse : IEndpointV2
 {
-    private const string NtfsDirectory = "/fs_NTFS/";
+    /// <summary>
+    /// Matches a block of a partition whose file system can be browsed, such as ".../part_GPT_1/fs_NTFS/0000000000000000".
+    /// </summary>
+    private static readonly Regex BrowsableBlock = new(@"^(?<folder>.*/)fs_(?<fs>NTFS|FAT32)/(?<offset>[0-9A-Fa-f]{16})$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private const string PartitionNameMetadata = "diskimage:Name";
     private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType<DiskImageBrowse>();
     private const int MaxPageSize = 500;
@@ -62,7 +67,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                 throw new BadRequestException("Invalid folder or page.");
             var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
             // The folder tree does not change after loading, so listing needs no lock
-            var entries = opened.Browser.ListFolder(input.FolderRecord ?? NtfsImageBrowser.RootDirectoryRecord);
+            var entries = opened.Browser.ListFolder(input.FolderRecord ?? opened.Browser.RootRecord);
             return ResponseEnvelope.PageResult(entries.Skip(input.Page * input.PageSize).Take(input.PageSize)
                 .Select(e => new DiskImageEntryDto(e.RecordNumber, e.ParentRecord, e.Name, e.IsDirectory, e.Size, e.LastModified)).ToArray(),
                 entries.Count, input.PageSize, input.Page, (entries.Count + input.PageSize - 1) / input.PageSize);
@@ -134,13 +139,13 @@ public sealed class DiskImageBrowse : IEndpointV2
     }
 
     /// <summary>
-    /// A loaded partition. Loading reads the whole MFT from the backup, which takes several
-    /// restores, so the result is kept for a while to make browsing the folders fast.
+    /// A loaded partition. Loading reads the whole MFT or all the FAT folders from the backup, which
+    /// takes several restores, so the result is kept for a while to make browsing the folders fast.
     /// </summary>
-    private sealed class OpenedPartition(NtfsImageBrowser browser, NtfsBackupBlockSource source)
+    private sealed class OpenedPartition(IImageBrowser browser, BackupBlockSource source)
     {
-        public NtfsImageBrowser Browser { get; } = browser;
-        public NtfsBackupBlockSource Source { get; } = source;
+        public IImageBrowser Browser { get; } = browser;
+        public BackupBlockSource Source { get; } = source;
         public SemaphoreSlim Lock { get; } = new(1, 1);
         public DateTime LastUsed { get; set; } = DateTime.UtcNow;
         /// <summary>Set, with <see cref="Lock"/> held, when the partition is evicted and its blocks are freed.</summary>
@@ -235,7 +240,7 @@ public sealed class DiskImageBrowse : IEndpointV2
             throw new BadRequestException("Invalid partition ID.");
     }
 
-    private sealed record Partition(string Id, string Label, string MetadataPath, IReadOnlyDictionary<long, string> Blocks);
+    private sealed record Partition(string Id, string Label, string FileSystem, string MetadataPath, IReadOnlyDictionary<long, string> Blocks);
     private sealed record Catalog(IBackup Backup, DateTime Time, Partition[] Partitions);
 
     private static string NormalizePath(string path) => path.Replace('\\', '/');
@@ -321,7 +326,7 @@ public sealed class DiskImageBrowse : IEndpointV2
             throw new NotFoundException("The requested backup snapshot does not exist.");
 
         ct.ThrowIfCancellationRequested();
-        var task = Runner.CreateListTask(backup, [@"[.*(?:[\\/]partitioninfo\.json|[\\/]fs_NTFS[\\/][0-9A-Fa-f]{16})]"] /* the filter matches the whole path */, false, false, false, time);
+        var task = Runner.CreateListTask(backup, [@"[.*(?:[\\/]partitioninfo\.json|[\\/]fs_(?:NTFS|FAT32)[\\/][0-9A-Fa-f]{16})]"] /* the filter matches the whole path */, false, false, false, time);
         task.ExtraOptions!["version"] = "";
         task.ExtraOptions["list-prefix-only"] = "false";
         task.ExtraOptions["list-folder-contents"] = "false";
@@ -339,10 +344,17 @@ public sealed class DiskImageBrowse : IEndpointV2
             .ToArray();
         var metadata = files.Where(f => f.Normalized.EndsWith("/" + PartitionInfoMetadata.FileName, StringComparison.Ordinal))
             .ToDictionary(f => f.Normalized[..^PartitionInfoMetadata.FileName.Length], f => f.Path, StringComparer.Ordinal);
-        var found = files.Where(f => f.Normalized.Length >= NtfsDirectory.Length + 16 && f.Normalized[..^16].EndsWith(NtfsDirectory, StringComparison.Ordinal))
-            .GroupBy(f => f.Normalized[..^(NtfsDirectory.Length + 15)], StringComparer.Ordinal)
+        var found = files.Select(f => (f.Path, Match: BrowsableBlock.Match(f.Normalized)))
+            .Where(x => x.Match.Success)
+            .GroupBy(x => x.Match.Groups["folder"].Value, StringComparer.Ordinal)
             .Where(g => metadata.ContainsKey(g.Key))
-            .Select(g => (Folder: g.Key, Blocks: g.ToDictionary(f => long.Parse(f.Normalized.AsSpan(f.Normalized.Length - 16), NumberStyles.HexNumber, CultureInfo.InvariantCulture), f => f.Path)))
+            .Select(g =>
+            {
+                // A partition has one file system folder; should there be more, the first one is used
+                var fileSystem = g.First().Match.Groups["fs"].Value;
+                return (Folder: g.Key, FileSystem: fileSystem, Blocks: g.Where(x => x.Match.Groups["fs"].Value == fileSystem)
+                    .ToDictionary(x => long.Parse(x.Match.Groups["offset"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture), x => x.Path));
+            })
             .Where(p => p.Blocks.ContainsKey(0))
             .ToArray();
 
@@ -356,16 +368,16 @@ public sealed class DiskImageBrowse : IEndpointV2
             .ThenBy(p => ParsePartitionFolder(p.Folder).Number)
             .ThenBy(p => p.Folder, StringComparer.Ordinal)
             .Select(p => new Partition(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Folder))),
-                PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), metadata[p.Folder], p.Blocks))
+                PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), p.FileSystem, metadata[p.Folder], p.Blocks))
             .ToArray();
         return new Catalog(backup, time, partitions);
     }
 
-    private static async Task<(NtfsImageBrowser Browser, NtfsBackupBlockSource Source)> OpenPartitionAsync(IQueueRunnerService queue, Catalog catalog,
+    private static async Task<(IImageBrowser Browser, BackupBlockSource Source)> OpenPartitionAsync(IQueueRunnerService queue, Catalog catalog,
         string partitionId, CancellationToken ct)
     {
         ValidatePartitionId(partitionId);
-        var partition = catalog.Partitions.FirstOrDefault(p => p.Id == partitionId) ?? throw new NotFoundException("NTFS partition not found.");
+        var partition = catalog.Partitions.FirstOrDefault(p => p.Id == partitionId) ?? throw new NotFoundException("Partition not found.");
         async Task RestoreAsync(string[] paths, string dir, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
@@ -409,11 +421,16 @@ public sealed class DiskImageBrowse : IEndpointV2
         var info = PartitionInfoMetadata.FromJson(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
         if (info?.Version != PartitionInfoMetadata.CurrentVersion || info.Filesystem is not { BlockSize: >= 512 and <= 16 * 1024 * 1024 } fs || fs.BlockSize % 512 != 0)
             throw new BadRequestException("Unsupported partition metadata.");
+        // The blocks are only read as the file system the partition was backed up as
+        if (!string.Equals(fs.Type.ToString(), partition.FileSystem, StringComparison.Ordinal))
+            throw new BadRequestException("The partition metadata does not match its file system.");
 
-        var source = new NtfsBackupBlockSource(partition.Blocks, RestoreAsync);
+        var source = new BackupBlockSource(partition.Blocks, RestoreAsync);
         try
         {
-            var browser = new NtfsImageBrowser(source, fs.BlockSize);
+            IImageBrowser browser = partition.FileSystem == "FAT32"
+                ? new FatImageBrowser(source, fs.BlockSize)
+                : new NtfsImageBrowser(source, fs.BlockSize);
             await browser.LoadAsync(ct).ConfigureAwait(false);
             return (browser, source);
         }
