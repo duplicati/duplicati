@@ -83,6 +83,43 @@ public class DlistVerificationTests : BasicSetupHelper
 
     [Test]
     [Category("Database")]
+    public async Task BackupVerifiesTheDlistWithTemporaryTablesOnDiskAsync()
+    {
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
+        var options = new Dictionary<string, string>(TestOptions)
+        {
+            ["backup-temp-tables-on-disk"] = "true",
+            ["backup-test-samples"] = "1",
+            ["full-remote-verification"] = "true",
+            ["no-encryption"] = "true"
+        };
+
+        using var controller = new Controller("file://" + TARGETFOLDER, options, null);
+        var result = await controller.BackupAsync([DATAFOLDER]);
+        TestUtils.AssertResults(result);
+        var verifications = ((BackupResults)result).TestResults.Verifications;
+        Assert.That(verifications.Any(x => x.Key.EndsWith(".dlist.zip", StringComparison.Ordinal)), Is.True);
+    }
+
+    [TestCase(false, 2)]
+    [TestCase(true, 1)]
+    [Category("Database")]
+    public async Task PostBackupVerificationUsesTheBackupTempStoreAsync(bool onDisk, long expected)
+    {
+        var options = new Dictionary<string, string>(TestOptions);
+        if (onDisk)
+            options["backup-temp-tables-on-disk"] = "true";
+
+        await using var backup = await LocalBackupDatabase.CreateAsync(DBFILE, new Options(options!), CancellationToken.None);
+        await using var verification = await LocalTestDatabase.CreateAsync(backup, null, CancellationToken.None);
+        await using var cmd = verification.Connection.CreateCommand();
+        cmd.Transaction = verification.Transaction.Transaction;
+        cmd.CommandText = "PRAGMA temp_store";
+        Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    [Category("Database")]
     public async Task AMatchingDlistHasNoDifferencesAsync()
     {
         var (name, entries) = await BackupAsync();
