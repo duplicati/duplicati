@@ -28,7 +28,7 @@ namespace Duplicati.WebserverCore.Dto.V2;
 public record DiskImageSnapshotRequestDto(string BackupId, DateTimeOffset SnapshotTime);
 
 /// <summary>
-/// Requests one page from an NTFS directory. A null record selects the root.
+/// Requests one page from a folder of an NTFS or FAT32 partition. A null record selects the root.
 /// The partition identifier is issued by the server; it is not an archive path.
 /// </summary>
 public sealed record DiskImageFolderRequestDto(string BackupId, DateTimeOffset SnapshotTime, string PartitionId,

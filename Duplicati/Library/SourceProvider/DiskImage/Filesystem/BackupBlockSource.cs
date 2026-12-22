@@ -28,7 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 
-namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
+namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 
 /// <summary>
 /// Batches reads from the catalog of one partition in one backup snapshot.
@@ -36,9 +36,9 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 /// </summary>
 /// <param name="catalog">The archived block paths, keyed by partition offset.</param>
 /// <param name="restore">Restores exactly the given archived paths into an empty temporary folder.</param>
-public sealed class NtfsBackupBlockSource(
+public sealed class BackupBlockSource(
     IReadOnlyDictionary<long, string> catalog,
-    Func<string[], string, CancellationToken, Task> restore) : INtfsBlockSource, IDisposable
+    Func<string[], string, CancellationToken, Task> restore) : IImageBlockSource, IDisposable
 {
     private readonly List<TempFolder> m_folders = new();
     private readonly Dictionary<long, string> m_blocks = new();

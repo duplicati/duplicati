@@ -27,6 +27,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using NUnit.Framework;
 using NUnit.Framework.Legacy;
@@ -69,7 +70,7 @@ public class NtfsImageBrowserTests
     /// <summary>
     /// Serves blocks of the volume and records how the browser asks for them.
     /// </summary>
-    private sealed class MemoryBlockSource(byte[] volume) : INtfsBlockSource
+    private sealed class MemoryBlockSource(byte[] volume) : IImageBlockSource
     {
         private readonly HashSet<long> m_available = new();
         public readonly List<long[]> FetchCalls = new();
@@ -227,10 +228,10 @@ public class NtfsImageBrowserTests
     }
 
     [Test]
-    public async Task Test_NtfsBackupBlockSource_DistinguishesAbsentAndFailedBlocks_Async()
+    public async Task Test_BackupBlockSource_DistinguishesAbsentAndFailedBlocks_Async()
     {
         var calls = 0;
-        using var source = new NtfsBackupBlockSource(
+        using var source = new BackupBlockSource(
             new Dictionary<long, string> { [0] = "partition/0000000000000000" },
             (_, _, _) => { calls++; return Task.CompletedTask; });
 

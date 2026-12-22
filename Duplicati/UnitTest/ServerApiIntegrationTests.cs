@@ -1320,6 +1320,15 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016")), volume.AsSpan(offset, blockSize).ToArray());
         File.WriteAllText(Path.Combine(partition, "partitioninfo.json"), """{"Version":1,"Filesystem":{"Type":"NTFS","BlockSize":65536}}""");
 
+        // A second partition with a FAT32 file system
+        var fatPartition = Path.Combine(DATAFOLDER, "disk", "part_GPT_2");
+        var fatBlocks = Path.Combine(fatPartition, "fs_FAT32");
+        Directory.CreateDirectory(fatBlocks);
+        var fatVolume = DiskImage.Fat32.FatImageBrowserTests.BuildVolume();
+        for (var offset = 0; offset < fatVolume.Length; offset += blockSize)
+            File.WriteAllBytes(Path.Combine(fatBlocks, offset.ToString("X016")), fatVolume.AsSpan(offset, blockSize).ToArray());
+        File.WriteAllText(Path.Combine(fatPartition, "partitioninfo.json"), """{"Version":1,"Filesystem":{"Type":"FAT32","BlockSize":65536}}""");
+
         await WithAuthenticatedServerAsync(async client =>
         {
             const string route = "/api/v2/backup/disk-image";
@@ -1335,9 +1344,21 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             Assert.That(await ReadV2StatusCodeAsync(missing).ConfigureAwait(false), Is.EqualTo("HTTP-404"));
             using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
             list.EnsureSuccessStatusCode();
-            var item = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+            var partitions = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(partitions, Has.Length.EqualTo(2), "Both the NTFS and the FAT32 partition can be browsed");
+            var item = partitions[0];
             // Plain folders carry no partition name, so the label falls back to the table type, number and disk folder
             Assert.That(item.Label, Does.StartWith("GPT partition 1 (").And.EndWith("/disk)"));
+            Assert.That(partitions[1].Label, Does.StartWith("GPT partition 2 ("));
+
+            using var fatRoot = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partitions[1].Id), JsonOptions).ConfigureAwait(false);
+            fatRoot.EnsureSuccessStatusCode();
+            var fatEntries = (await fatRoot.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(fatEntries.Select(x => x.Name), Is.EqualTo(new[] { "EFI", "BADSUM~1.TXT", "empty.txt", "Long file name.txt", "readme.txt", "Spanning name.txt" }));
+            var readme = fatEntries.Single(x => x.Name == "readme.txt");
+            using var fatDownload = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, partitions[1].Id, readme.ParentRecord, readme.Record, readme.Name), JsonOptions).ConfigureAwait(false);
+            fatDownload.EnsureSuccessStatusCode();
+            Assert.That(await fatDownload.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("hello"));
 
             using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, PageSize: 1), JsonOptions).ConfigureAwait(false);
             root.EnsureSuccessStatusCode();

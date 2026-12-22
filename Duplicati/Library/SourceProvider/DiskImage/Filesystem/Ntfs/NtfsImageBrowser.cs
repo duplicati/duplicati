@@ -31,50 +31,11 @@ using System.Threading.Tasks;
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 
 /// <summary>
-/// Gives access to the blocks of a backed up partition.
-/// Reading blocks from a backup has a large cost per call, so the browser asks
-/// for all the blocks it needs at once, and then reads them one by one.
-/// </summary>
-public interface INtfsBlockSource
-{
-    /// <summary>
-    /// Makes blocks available for reading, in one read of the backup.
-    /// </summary>
-    /// <param name="blockAddresses">The byte offsets of the blocks in the partition, each a multiple of the block size.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Reads a block that was fetched.
-    /// </summary>
-    /// <param name="blockAddress">The byte offset of the block in the partition.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The block data, or null if the block is not in the backup and reads as zeros.</returns>
-    Task<byte[]?> ReadBlockAsync(long blockAddress, CancellationToken cancellationToken);
-
-    /// <summary>
-    /// Frees the blocks that were fetched.
-    /// </summary>
-    void Release();
-}
-
-/// <summary>
-/// A file or folder in a backed up NTFS partition.
-/// </summary>
-/// <param name="RecordNumber">The MFT record number, used to open the entry.</param>
-/// <param name="ParentRecord">The MFT record number of the folder that holds the entry.</param>
-/// <param name="Name">The name of the entry.</param>
-/// <param name="IsDirectory">True if the entry is a folder.</param>
-/// <param name="Size">The size of the file content in bytes, 0 for folders.</param>
-/// <param name="LastModified">The last modification time, in UTC.</param>
-public sealed record NtfsBrowseEntry(long RecordNumber, long ParentRecord, string Name, bool IsDirectory, long Size, DateTime LastModified);
-
-/// <summary>
 /// Lists and reads single files from an NTFS partition in a full disk backup,
 /// without restoring the partition. Only the blocks that hold the MFT and the
 /// requested file are fetched.
 /// </summary>
-public sealed class NtfsImageBrowser
+public sealed class NtfsImageBrowser : IImageBrowser
 {
     /// <summary>
     /// The MFT record number of the root folder.
@@ -92,13 +53,9 @@ public sealed class NtfsImageBrowser
     private const int FirstUserRecord = 24;
     private const int ChunkBlocks = 32;
 
-    private readonly INtfsBlockSource m_source;
-    private readonly int m_blockSize;
-    private readonly HashSet<long> m_fetched = new();
-    private long m_lastBlockAddress = -1;
-    private byte[]? m_lastBlock;
+    private readonly PartitionBlockReader m_reader;
     private readonly Dictionary<long, FileRecord> m_records = new();
-    private readonly Dictionary<long, List<NtfsBrowseEntry>> m_children = new();
+    private readonly Dictionary<long, List<ImageBrowseEntry>> m_children = new();
     private NtfsBootSector m_bootSector;
     private bool m_loaded;
 
@@ -128,14 +85,13 @@ public sealed class NtfsImageBrowser
     /// </summary>
     /// <param name="source">Reads blocks of the partition from the backup.</param>
     /// <param name="blockSize">The block size the partition was backed up with.</param>
-    public NtfsImageBrowser(INtfsBlockSource source, int blockSize = 1024 * 1024)
+    public NtfsImageBrowser(IImageBlockSource source, int blockSize = 1024 * 1024)
     {
-        ArgumentNullException.ThrowIfNull(source);
-        if (blockSize <= 0 || blockSize % 512 != 0)
-            throw new ArgumentOutOfRangeException(nameof(blockSize), "The block size must be a positive multiple of 512.");
-        m_source = source;
-        m_blockSize = blockSize;
+        m_reader = new PartitionBlockReader(source, blockSize);
     }
+
+    /// <inheritdoc />
+    public long RootRecord => RootDirectoryRecord;
 
     /// <summary>
     /// The number of files and folders found in the MFT.
@@ -196,7 +152,7 @@ public sealed class NtfsImageBrowser
                 break;
             var runBytes = Math.Min(clusterCount * clusterSize, remaining);
             remaining -= runBytes;
-            var chunkSize = (long)m_blockSize * ChunkBlocks;
+            var chunkSize = (long)m_reader.BlockSize * ChunkBlocks;
             chunkSize -= chunkSize % recordSize;
             for (long pos = 0; pos < runBytes && recordNumber < totalRecords; pos += chunkSize)
             {
@@ -216,12 +172,12 @@ public sealed class NtfsImageBrowser
     /// </summary>
     /// <param name="folderRecord">The MFT record number of the folder.</param>
     /// <returns>The entries in the folder.</returns>
-    public IReadOnlyList<NtfsBrowseEntry> ListFolder(long folderRecord = RootDirectoryRecord)
+    public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord = RootDirectoryRecord)
     {
         EnsureLoaded();
         return m_children.TryGetValue(folderRecord, out var entries)
             ? entries
-            : Array.Empty<NtfsBrowseEntry>();
+            : Array.Empty<ImageBrowseEntry>();
     }
 
     /// <summary>
@@ -230,14 +186,14 @@ public sealed class NtfsImageBrowser
     /// </summary>
     /// <param name="path">The path, separated with "/" or "\".</param>
     /// <returns>The entry, or null if it is not found.</returns>
-    public NtfsBrowseEntry? Find(string path)
+    public ImageBrowseEntry? Find(string path)
     {
         EnsureLoaded();
         var parts = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0)
-            return new NtfsBrowseEntry(RootDirectoryRecord, RootDirectoryRecord, "", true, 0, m_records.TryGetValue(RootDirectoryRecord, out var root) ? root.LastModified : DateTime.UnixEpoch);
+            return new ImageBrowseEntry(RootDirectoryRecord, RootDirectoryRecord, "", true, 0, m_records.TryGetValue(RootDirectoryRecord, out var root) ? root.LastModified : DateTime.UnixEpoch);
 
-        NtfsBrowseEntry? current = null;
+        ImageBrowseEntry? current = null;
         var folder = RootDirectoryRecord;
         foreach (var part in parts)
         {
@@ -294,7 +250,7 @@ public sealed class NtfsImageBrowser
         var remaining = record.DataSize;
         var valid = ValidSize(record);
         var fileOffset = 0L;
-        var chunkSize = (long)m_blockSize * ChunkBlocks;
+        var chunkSize = (long)m_reader.BlockSize * ChunkBlocks;
         foreach (var (startCluster, clusterCount) in OrderedRuns(record))
         {
             var runBytes = Math.Min(clusterCount * clusterSize, remaining);
@@ -513,8 +469,8 @@ public sealed class NtfsImageBrowser
                     continue;
 
                 if (!m_children.TryGetValue(parent, out var list))
-                    m_children[parent] = list = new List<NtfsBrowseEntry>();
-                list.Add(new NtfsBrowseEntry(number, parent, name, record.IsDirectory, record.IsDirectory ? 0 : record.DataSize, record.LastModified));
+                    m_children[parent] = list = new List<ImageBrowseEntry>();
+                list.Add(new ImageBrowseEntry(number, parent, name, record.IsDirectory, record.IsDirectory ? 0 : record.DataSize, record.LastModified));
             }
         }
 
@@ -546,57 +502,11 @@ public sealed class NtfsImageBrowser
         await FetchAsync(addresses, cancellationToken).ConfigureAwait(false);
     }
 
-    private void AddBlocks(ISet<long> addresses, long offset, long length)
-    {
-        for (var block = offset / m_blockSize; block <= (offset + length - 1) / m_blockSize; block++)
-            addresses.Add(block * m_blockSize);
-    }
+    private void AddBlocks(ISet<long> addresses, long offset, long length) => m_reader.AddBlocks(addresses, offset, length);
 
-    private async Task FetchAsync(IEnumerable<long> addresses, CancellationToken cancellationToken)
-    {
-        var missing = addresses.Where(x => !m_fetched.Contains(x)).ToList();
-        if (missing.Count == 0)
-            return;
+    private Task FetchAsync(IEnumerable<long> addresses, CancellationToken cancellationToken) => m_reader.FetchAsync(addresses, cancellationToken);
 
-        await m_source.FetchAsync(missing, cancellationToken).ConfigureAwait(false);
-        m_fetched.UnionWith(missing);
-    }
+    private void ReleaseBlocks() => m_reader.Release();
 
-    private void ReleaseBlocks()
-    {
-        m_fetched.Clear();
-        m_lastBlockAddress = -1;
-        m_lastBlock = null;
-        m_source.Release();
-    }
-
-    /// <summary>
-    /// Reads a byte range of the partition, fetching the blocks that are not fetched yet.
-    /// </summary>
-    private async Task<byte[]> ReadAsync(long offset, int length, CancellationToken cancellationToken)
-    {
-        var addresses = new SortedSet<long>();
-        AddBlocks(addresses, offset, length);
-        await FetchAsync(addresses, cancellationToken).ConfigureAwait(false);
-
-        var result = new byte[length];
-        foreach (var blockStart in addresses)
-        {
-            if (blockStart != m_lastBlockAddress)
-            {
-                m_lastBlock = await m_source.ReadBlockAsync(blockStart, cancellationToken).ConfigureAwait(false) ?? Array.Empty<byte>();
-                m_lastBlockAddress = blockStart;
-            }
-
-            var data = m_lastBlock!;
-            var from = Math.Max(offset, blockStart);
-            var to = Math.Min(offset + length, blockStart + m_blockSize);
-            var available = Math.Min(to, blockStart + data.Length) - from;
-            // A block that is missing or short reads as zeros
-            if (available > 0)
-                Array.Copy(data, from - blockStart, result, from - offset, available);
-        }
-
-        return result;
-    }
+    private Task<byte[]> ReadAsync(long offset, int length, CancellationToken cancellationToken) => m_reader.ReadAsync(offset, length, cancellationToken);
 }
