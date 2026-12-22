@@ -406,6 +406,36 @@ public class NbdExportTests
         Assert.AreEqual(0u, (await client.RequestAsync(0, 0, 512)).Error, "The idle client is still served.");
     }
 
+    [Test]
+    public async Task Test_Nbd_IdleConnectionIsCheckedWithKeepAlive()
+    {
+        if (!OperatingSystem.IsLinux())
+            Assert.Ignore("The timers of a connection are read from /proc/net/tcp");
+
+        var device = new MemoryDevice((int)MiB);
+        await using var server = StartServer(device);
+        await using var client = await NbdClient.ConnectAsync(server.LocalEndpoint);
+        await client.GoAsync("disk");
+
+        // The columns are: number, local address, remote address, state, queues, timer:expiry, ...
+        // State 01 is an established connection. Timer 02 is the keepalive timer, and its expiry is in 1/100 s
+        var localPort = $":{server.LocalEndpoint.Port:X4}";
+        var deadline = DateTime.UtcNow.AddSeconds(10);
+        string[] timer;
+        do
+        {
+            await Task.Delay(50);
+            timer = File.ReadLines("/proc/net/tcp")
+                .Select(line => line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                .Single(columns => columns[1].EndsWith(localPort, StringComparison.Ordinal) && columns[3] == "01")[5]
+                .Split(':');
+        } while (timer[0] != "02" && DateTime.UtcNow < deadline);
+
+        Assert.AreEqual("02", timer[0], "The keepalive timer runs on the idle connection.");
+        var expiry = Convert.ToInt64(timer[1], 16);
+        Assert.That(expiry, Is.GreaterThan(0).And.LessThanOrEqualTo(NbdServer.KeepAliveIdleSeconds * 100), "The first check does not wait for the system default of two hours.");
+    }
+
     #endregion
 
     #region Disk from a backup

@@ -139,6 +139,21 @@ public sealed class NbdServer : IAsyncDisposable
     /// </summary>
     private const int MaximumOptionLength = 64 * 1024;
 
+    /// <summary>
+    /// The seconds a connection is silent before the server checks that the client is still there.
+    /// </summary>
+    internal const int KeepAliveIdleSeconds = 60;
+
+    /// <summary>
+    /// The seconds between two checks that the client did not answer.
+    /// </summary>
+    private const int KeepAliveIntervalSeconds = 10;
+
+    /// <summary>
+    /// The number of unanswered checks after which the connection is closed.
+    /// </summary>
+    private const int KeepAliveRetryCount = 6;
+
     private readonly IExportDevice m_device;
     private readonly string m_exportName;
     private readonly TcpListener m_listener;
@@ -212,16 +227,31 @@ public sealed class NbdServer : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Lets the system close the connection when the host of the client disappears without closing it.
+    /// Otherwise an idle connection would hold one of the slots forever. A client that is idle but still there answers the checks.
+    /// </summary>
+    /// <param name="socket">The socket of the connection.</param>
+    private static void EnableKeepAlive(Socket socket)
+    {
+        socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, KeepAliveIdleSeconds);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, KeepAliveIntervalSeconds);
+        socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, KeepAliveRetryCount);
+    }
+
     private async Task HandleClientAsync(TcpClient client, string remote, CancellationToken cancellationToken)
     {
         using (client)
         {
-            client.NoDelay = true;
-            var stream = client.GetStream();
             using var handshake = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             var inHandshake = true;
             try
             {
+                client.NoDelay = true;
+                EnableKeepAlive(client.Client);
+                var stream = client.GetStream();
+
                 // A client that connects and then stays silent would hold a connection forever
                 handshake.CancelAfter(m_handshakeTimeout);
                 var negotiated = await NegotiateAsync(stream, handshake.Token).ConfigureAwait(false);
