@@ -48,7 +48,7 @@ namespace Duplicati.WindowsService
         [STAThread]
         public static int Main(string[] args)
         {
-            if (!HasAny(args, CommandsWithoutPreload) && !(args != null && HelpOptionExtensions.IsArgumentAnyHelpString(args)))
+            if (!HasAny(args, CommandsWithoutPreload) && !HelpOptionExtensions.IsArgumentAnyHelpString(args))
             {
                 try
                 {
@@ -65,19 +65,19 @@ namespace Duplicati.WindowsService
 
             if (!OperatingSystem.IsWindows())
                 throw new NotSupportedException("Unsupported Operating System");
-            var install = args != null && args.Any(x => string.Equals("install", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only", x, StringComparison.OrdinalIgnoreCase));
-            var uninstall = args != null && args.Any(x => string.Equals("uninstall", x, StringComparison.OrdinalIgnoreCase));
-            var install_agent = args != null && args.Any(x => string.Equals("install-agent", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only-agent", x, StringComparison.OrdinalIgnoreCase));
-            var uninstall_agent = args != null && args.Any(x => string.Equals("uninstall-agent", x, StringComparison.OrdinalIgnoreCase));
-            var reset_password = args != null && args.Any(x => string.Equals("reset-password", x, StringComparison.OrdinalIgnoreCase));
-            var install_certs = args != null && args.Any(x => string.Equals("install-certs", x, StringComparison.OrdinalIgnoreCase));
-            var remove_certs = args != null && args.Any(x => string.Equals("remove-certs", x, StringComparison.OrdinalIgnoreCase));
-            var set_init_password = args != null && args.Any(x => string.Equals("set-init-password", x, StringComparison.OrdinalIgnoreCase));
-            var lock_key = args != null && args.Any(x => string.Equals("lock-service-key", x, StringComparison.OrdinalIgnoreCase));
-            var secure_datafolder = args != null && args.Any(x => string.Equals("secure-datafolder", x, StringComparison.OrdinalIgnoreCase));
-            var register_catalog = args != null && args.Any(x => string.Equals("register-catalog", x, StringComparison.OrdinalIgnoreCase));
-            var unregister_catalog = args != null && args.Any(x => string.Equals("unregister-catalog", x, StringComparison.OrdinalIgnoreCase));
-            var help = args != null && HelpOptionExtensions.IsArgumentAnyHelpString(args);
+            var install = args.Any(x => string.Equals("install", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only", x, StringComparison.OrdinalIgnoreCase));
+            var uninstall = args.Any(x => string.Equals("uninstall", x, StringComparison.OrdinalIgnoreCase));
+            var install_agent = args.Any(x => string.Equals("install-agent", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only-agent", x, StringComparison.OrdinalIgnoreCase));
+            var uninstall_agent = args.Any(x => string.Equals("uninstall-agent", x, StringComparison.OrdinalIgnoreCase));
+            var reset_password = args.Any(x => string.Equals("reset-password", x, StringComparison.OrdinalIgnoreCase));
+            var install_certs = args.Any(x => string.Equals("install-certs", x, StringComparison.OrdinalIgnoreCase));
+            var remove_certs = args.Any(x => string.Equals("remove-certs", x, StringComparison.OrdinalIgnoreCase));
+            var set_init_password = args.Any(x => string.Equals("set-init-password", x, StringComparison.OrdinalIgnoreCase));
+            var lock_key = args.Any(x => string.Equals("lock-service-key", x, StringComparison.OrdinalIgnoreCase));
+            var secure_datafolder = args.Any(x => string.Equals("secure-datafolder", x, StringComparison.OrdinalIgnoreCase));
+            var register_catalog = args.Any(x => string.Equals("register-catalog", x, StringComparison.OrdinalIgnoreCase));
+            var unregister_catalog = args.Any(x => string.Equals("unregister-catalog", x, StringComparison.OrdinalIgnoreCase));
+            var help = HelpOptionExtensions.IsArgumentAnyHelpString(args);
 
             if (help)
             {
@@ -113,7 +113,7 @@ namespace Duplicati.WindowsService
             {
                 // Remove the install and uninstall flags if they are present
                 var commandline = Library.Utility.Utility.WrapAsCommandLine(args.Where(x => !(string.Equals("install", x, StringComparison.OrdinalIgnoreCase) || string.Equals("uninstall", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only", x, StringComparison.OrdinalIgnoreCase))).ToArray());
-                var selfexec = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Duplicati.WindowsService.exe");
+                var selfexec = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "", "Duplicati.WindowsService.exe");
 
                 // --uninstall + --install = reinstall
                 if (uninstall)
@@ -166,7 +166,7 @@ namespace Duplicati.WindowsService
                     args.Where(x => !(string.Equals("install-agent", x, StringComparison.OrdinalIgnoreCase) || string.Equals("uninstall-agent", x, StringComparison.OrdinalIgnoreCase) || string.Equals("install-only-agent", x, StringComparison.OrdinalIgnoreCase)))
                     .Prepend("run")
                 );
-                var selfexec = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location), "Duplicati.WindowsService.exe");
+                var selfexec = Path.Combine(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "", "Duplicati.WindowsService.exe");
 
                 // --uninstall + --install = reinstall
                 if (uninstall_agent)
@@ -214,11 +214,11 @@ namespace Duplicati.WindowsService
             }
             else if (register_catalog)
             {
-                return SignatureCatalog.Register(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+                return SignatureCatalog.Register(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "");
             }
             else if (unregister_catalog)
             {
-                return SignatureCatalog.Unregister(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location));
+                return SignatureCatalog.Unregister(Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? "");
             }
             else if (set_init_password)
             {
@@ -432,12 +432,12 @@ namespace Duplicati.WindowsService
             }
             else
             {
-                if (args != null && args.Take(1).Any(x => string.Equals("agent", x, StringComparison.OrdinalIgnoreCase)))
+                if (args.Take(1).Any(x => string.Equals("agent", x, StringComparison.OrdinalIgnoreCase)))
                 {
                     args = args.Skip(1).ToArray();
                     ServiceBase.Run([new ServiceControl(args, PackageHelper.NamedExecutable.Agent)]);
                 }
-                else if (args != null && args.Take(1).Any(x => string.Equals("server", x, StringComparison.OrdinalIgnoreCase)))
+                else if (args.Take(1).Any(x => string.Equals("server", x, StringComparison.OrdinalIgnoreCase)))
                 {
                     args = args.Skip(1).ToArray();
                     ServiceBase.Run([new ServiceControl(args, PackageHelper.NamedExecutable.Server)]);
@@ -462,6 +462,6 @@ namespace Duplicati.WindowsService
         /// Checks whether any of the arguments is one of the given commands
         /// </summary>
         private static bool HasAny(string[] args, string[] commands)
-            => args != null && args.Any(x => commands.Contains(x, StringComparer.OrdinalIgnoreCase));
+            => args.Any(x => commands.Contains(x, StringComparer.OrdinalIgnoreCase));
     }
 }
