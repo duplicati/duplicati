@@ -107,6 +107,15 @@ backupApp.controller('HomeController', function ($scope, $q, $location, ServerSt
         });
     };
 
+    // The progress of the running task of a backup, or null if none runs or it has not reported any
+    $scope.taskProgress = function(id) {
+        var tasks = ServerStatus.state.activeTasks || [];
+        for (var i = 0; i < tasks.length; i++)
+            if (tasks[i].Item2 == id)
+                return ServerStatus.state.taskProgress[tasks[i].Item1];
+        return null;
+    };
+
     // A run of a backup that is already running or queued is not queued again,
     // so the home page shows the state instead of the run link
     $scope.isActiveTask = function(id) {

@@ -1,0 +1,22 @@
+<!-- The name and progress of one running task in the status bar; the bar and the list below it both use it -->
+<span ng-if="task.backup != null">
+    <span ng-hide="task.stopping">
+        <div class="task-state-info">
+            <div class="task-name" title="{{task.backup.Backup.Name}}">
+                <strong>{{task.backup.Backup.Name}}</strong>
+            </div>
+            <strong>: </strong>
+            <div>
+                {{task.text}}
+            </div>
+        </div>
+    </span>
+    <span ng-show="task.stopping">
+        <strong translate>Stopping after the current file:</strong> {{task.backup.Backup.Name}}
+    </span>
+</span>
+<span ng-if="task.backup == null">
+    <strong ng-hide="task.stopping" translate>Running task:</strong>
+    <strong ng-show="task.stopping" translate>Stopping task:</strong>
+    {{task.text}}
+</span>

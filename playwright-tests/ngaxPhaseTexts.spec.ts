@@ -67,11 +67,12 @@ test("ngax shows a text for the phases of every operation", async ({ page }) => 
       server.onMessage((message) => {
         const data = JSON.parse(String(message));
         data.ActiveTask = { Item1: 999999, Item2: id };
+        data.ActiveTasks = [data.ActiveTask];
         ws.send(JSON.stringify(data));
       });
     });
     let phase = "Starting_Operation";
-    await page.route("**/api/v1/progressstate", (route) =>
+    await page.route("**/api/v1/progressstate?taskid=*", (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ Phase: phase, OverallProgress: 0 }) }),
     );
 
