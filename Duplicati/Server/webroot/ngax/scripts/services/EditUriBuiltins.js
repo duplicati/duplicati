@@ -39,6 +39,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['filen']       = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['filejump']    = 'templates/backends/filejump.html';
     EditUriBackendConfig.templates['nextcloud']   = 'templates/backends/nextcloud.html';
+    EditUriBackendConfig.templates['yandex']      = 'templates/backends/yandex.html';
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
 
@@ -1480,8 +1481,16 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     // Nextcloud and ownCloud keep the files of a user under this WebDAV path
     var NEXTCLOUD_FILES_PATH = /^remote\.php\/dav\/files\/([^/]+)\/?(.*)$/;
 
-    // A WebDAV url to the files of the user it signs in as opens in the Nextcloud form
+    // Yandex Disk serves WebDAV on one fixed host, always over SSL
+    var YANDEX_DISK_HOST = 'webdav.yandex.ru';
+    var YANDEX_DISK_HOSTS = [YANDEX_DISK_HOST, 'webdav.yandex.com'];
+
+    // A WebDAV url on the Yandex Disk host opens in the Yandex Disk form, and a WebDAV url to
+    // the files of the user it signs in as opens in the Nextcloud form
     EditUriBackendConfig.alternates['webdav'] = function (parts) {
+        if (YANDEX_DISK_HOSTS.indexOf((parts['server-name'] || '').toLowerCase()) >= 0)
+            return 'yandex';
+
         var match = NEXTCLOUD_FILES_PATH.exec(parts['server-path'] || '');
         if (match == null || parts['--auth-username'] == null)
             return null;
@@ -1628,5 +1637,33 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         }
 
         continuation();
+    };
+
+    EditUriBackendConfig.loaders['yandex'] = function (scope) {
+        scope.UseSSL = true;
+    };
+
+    EditUriBackendConfig.parsers['yandex'] = function (scope) {
+        scope.UseSSL = true;
+    };
+
+    EditUriBackendConfig.builders['yandex'] = function (scope) {
+        var opts = {};
+        EditUriBackendConfig.merge_in_advanced_options(scope, opts, true);
+        // Yandex Disk only accepts SSL, even if the advanced options turn it off
+        opts['use-ssl'] = 'true';
+
+        var folder = (scope.Path || '').replace(/^[/\\]+/, '');
+
+        return AppUtils.format('webdav://{0}/{1}{2}',
+            YANDEX_DISK_HOST,
+            folder,
+            AppUtils.encodeDictAsUrl(opts)
+        );
+    };
+
+    EditUriBackendConfig.validaters['yandex'] = function (scope, continuation) {
+        if (EditUriBackendConfig.require_username_and_password(scope))
+            EditUriBackendConfig.recommend_path(scope, continuation);
     };
 });

@@ -58,6 +58,14 @@ namespace Duplicati.Library.Main.Volumes
                 return Library.Utility.Utility.ForceStreamRead(fs, blockbuffer, blockbuffer.Length);
         }
 
+        /// <summary>
+        /// Returns how a block was stored, so it can be written into another volume the same way
+        /// </summary>
+        /// <param name="hash">The hash of the block</param>
+        /// <returns>The compression hint of the stored block</returns>
+        public CompressionHint GetCompressionHint(string hash)
+            => m_compression.GetCompressionHint(Library.Utility.Utility.Base64PlainToBase64Url(hash));
+
         public IEnumerable<string> ReadBlocklist(string hash, long hashsize)
         {
             return ReadBlocklistUnverified(m_compression, Library.Utility.Utility.Base64PlainToBase64Url(hash), hashsize);

@@ -116,7 +116,7 @@ public class AppNameInStringsTests
     [TestCase("Duplicati.Library.Backend.Duplicati", 1)]
     [TestCase("Duplicati.Library.Encryption", 1)]
     [TestCase("Duplicati.Library.Parity", 1)]
-    [TestCase("Duplicati.Library.Modules.Builtin", 2)]
+    [TestCase("Duplicati.Library.Modules.Builtin", 3)]
     [TestCase("Duplicati.Library.RestAPI", 3)]
     [TestCase("Duplicati.Library.Utility", 2)]
     public void TheLibraryStringsShowTheNameOfTheBuild(string assemblyName, int expected)
@@ -230,7 +230,7 @@ public class AppNameInStringsTests
         foreach (var topic in new[] { "changelog", "system-info", "logging", "filters", "errorlevel" })
         {
             using var writer = new StringWriter();
-            CommandLine.Help.PrintUsage(writer, topic, new Dictionary<string, string>());
+            CommandLine.Help.PrintUsage(writer, topic, new Dictionary<string, string?>());
             var output = writer.ToString();
 
             Assert.That(output, Does.Not.Contain("%APP_NAME%"), topic);

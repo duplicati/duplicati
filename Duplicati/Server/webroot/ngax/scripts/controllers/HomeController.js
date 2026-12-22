@@ -20,8 +20,11 @@ backupApp.controller('HomeController', function ($scope, $location, ServerStatus
     // A run of a backup that is already running or queued is not queued again,
     // so the home page shows the state instead of the run link
     $scope.isActiveTask = function(id) {
-        var task = ServerStatus.state.activeTask;
-        return task != null && task.Item2 == id;
+        var tasks = ServerStatus.state.activeTasks || [];
+        for (var i = 0; i < tasks.length; i++)
+            if (tasks[i].Item2 == id)
+                return true;
+        return false;
     };
 
     $scope.isQueuedTask = function(id) {

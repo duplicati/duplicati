@@ -41,16 +41,42 @@ namespace Duplicati.Library.Main.Volumes
             [JsonProperty("Timestamp", NullValueHandling = NullValueHandling.Ignore)]
             public string Timestamp { get; set; }
 
-            public static string GetFilesetInstance(bool isFullBackup = true, DateTime? filesetTime = null)
+            /// <summary>
+            /// The number of source paths the backup could not read and left out of this version.
+            /// Absent when the version was written by an older version, or the backup failed
+            /// on too many paths to tell.
+            /// </summary>
+            [JsonProperty("SkippedPaths", NullValueHandling = NullValueHandling.Ignore)]
+            public long? SkippedPaths { get; set; }
+
+            /// <summary>
+            /// The number of source paths that are in this version, but had a problem when
+            /// the backup read them, such as metadata that could not be read. Absent like <see cref="SkippedPaths"/>.
+            /// </summary>
+            [JsonProperty("IncompletePaths", NullValueHandling = NullValueHandling.Ignore)]
+            public long? IncompletePaths { get; set; }
+
+            public static string GetFilesetInstance(bool isFullBackup = true, DateTime? filesetTime = null, FilesetPathCounts? pathCounts = null)
             {
                 return JsonConvert.SerializeObject(new FilesetData
                 {
                     IsFullBackup = isFullBackup,
                     Timestamp = filesetTime.HasValue
                         ? Library.Utility.Utility.SerializeDateTime(filesetTime.Value)
-                        : null
+                        : null,
+                    SkippedPaths = pathCounts?.Skipped,
+                    IncompletePaths = pathCounts?.Incomplete
                 });
             }
+
+            /// <summary>
+            /// Gets the recorded path counts, if the dlist file carries them.
+            /// </summary>
+            /// <returns>The path counts, or null when they are absent.</returns>
+            public FilesetPathCounts? GetPathCounts()
+                => SkippedPaths.HasValue && IncompletePaths.HasValue
+                    ? new FilesetPathCounts(SkippedPaths.Value, IncompletePaths.Value)
+                    : null;
 
             /// <summary>
             /// Gets the recorded fileset time, if the dlist file carries one.
@@ -67,6 +93,11 @@ namespace Duplicati.Library.Main.Volumes
             public const string ENCODING = "utf8";
             public const long VERSION = 2;
 
+            /// <summary>
+            /// The value of <see cref="PathEncoding"/> for names written as in <see cref="Library.Common.IO.RawFileName"/>
+            /// </summary>
+            public const long RAW_PATH_ENCODING = 1;
+
             public long Version;
             public string Created;
             public string Encoding;
@@ -75,7 +106,25 @@ namespace Duplicati.Library.Main.Volumes
             public string FileHash;
             public string AppVersion;
 
-            public static string GetManifestInstance(long blocksize, string blockhash, string filehash)
+            /// <summary>
+            /// The form of the paths in the volume. <see cref="RAW_PATH_ENCODING"/> when a byte of a
+            /// name that is not valid UTF-8 is written as in <see cref="Library.Common.IO.RawFileName"/>,
+            /// which a backup does on Linux and macOS. Absent in volumes from other systems and older versions,
+            /// where a character in the range of those bytes is a real character of the name.
+            /// Older versions ignore the field, so they can still read the volume.
+            /// </summary>
+            [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+            public long? PathEncoding;
+
+            /// <summary>
+            /// Returns the manifest of a new volume
+            /// </summary>
+            /// <param name="blocksize">The block size</param>
+            /// <param name="blockhash">The block hash algorithm</param>
+            /// <param name="filehash">The file hash algorithm</param>
+            /// <param name="rawFileNames"><c>true</c> if the paths in the volume are written as in <see cref="Library.Common.IO.RawFileName"/></param>
+            /// <returns>The manifest as JSON</returns>
+            public static string GetManifestInstance(long blocksize, string blockhash, string filehash, bool rawFileNames)
             {
                 return JsonConvert.SerializeObject(new ManifestData()
                 {
@@ -85,14 +134,37 @@ namespace Duplicati.Library.Main.Volumes
                     Created = Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow),
                     BlockHash = blockhash,
                     FileHash = filehash,
-                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()
+                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(),
+                    PathEncoding = rawFileNames ? RAW_PATH_ENCODING : null
                 });
             }
 
-            public static void VerifyManifest(string manifest, long blocksize, string blockhash, string filehash)
-            {
-                var d = JsonConvert.DeserializeObject<ManifestData>(manifest);
+            /// <summary>
+            /// <c>true</c> if the manifest says the paths are written as in <see cref="Library.Common.IO.RawFileName"/>
+            /// </summary>
+            [JsonIgnore]
+            public bool HasRawFileNames => PathEncoding == RAW_PATH_ENCODING;
 
+            /// <summary>
+            /// Reads a manifest
+            /// </summary>
+            /// <param name="manifest">The manifest as JSON</param>
+            /// <returns>The manifest</returns>
+            public static ManifestData Parse(string manifest)
+                => JsonConvert.DeserializeObject<ManifestData>(manifest);
+
+            public static void VerifyManifest(string manifest, long blocksize, string blockhash, string filehash)
+                => VerifyManifest(Parse(manifest), blocksize, blockhash, filehash);
+
+            /// <summary>
+            /// Checks that a manifest matches the options
+            /// </summary>
+            /// <param name="d">The manifest</param>
+            /// <param name="blocksize">The block size</param>
+            /// <param name="blockhash">The block hash algorithm</param>
+            /// <param name="filehash">The file hash algorithm</param>
+            public static void VerifyManifest(ManifestData d, long blocksize, string blockhash, string filehash)
+            {
                 if (d.Version > VERSION)
                     throw new InvalidManifestException("Version", d.Version.ToString(), VERSION.ToString());
                 if (d.Encoding != ENCODING)

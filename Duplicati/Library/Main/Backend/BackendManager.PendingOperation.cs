@@ -24,6 +24,8 @@ partial class BackendManager
     /// <param name="IsThrottleDisabled">Whether throttling is disabled</param>
     /// <param name="Options">The options</param>
     /// <param name="Parity">The shared parity module provider for the operation</param>
+    /// <param name="SharedUploadThrottleManager">The upload limit shared with other operations, or null</param>
+    /// <param name="SharedDownloadThrottleManager">The download limit shared with other operations, or null</param>
     private sealed record ExecuteContext(
         ProgressHandler ProgressHandler,
         IBackendWriter Statwriter,
@@ -33,7 +35,21 @@ partial class BackendManager
         ITaskReader TaskReader,
         bool IsThrottleDisabled,
         Options Options,
-        SharedParityProvider Parity);
+        SharedParityProvider Parity,
+        ThrottleManager? SharedUploadThrottleManager,
+        ThrottleManager? SharedDownloadThrottleManager)
+    {
+        /// <summary>
+        /// Wraps a stream that is already limited by this operation's limits with the limits
+        /// shared with other operations
+        /// </summary>
+        /// <param name="stream">The stream with this operation's limits</param>
+        /// <returns>The wrapped stream, or null when no limit is shared</returns>
+        public ThrottleEnabledStream? CreateSharedThrottleStream(Stream stream)
+            => SharedUploadThrottleManager == null && SharedDownloadThrottleManager == null
+                ? null
+                : new ThrottleEnabledStream(stream, SharedUploadThrottleManager ?? new ThrottleManager(), SharedDownloadThrottleManager ?? new ThrottleManager());
+    }
 
     /// <summary>
     /// Lazily creates and owns a single parity module instance for the lifetime of a

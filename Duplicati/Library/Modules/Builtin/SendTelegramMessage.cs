@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
@@ -31,7 +32,7 @@ using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.Modules.Builtin;
 
-public class SendTelegramMessage : ReportHelper
+public class SendTelegramMessage : ReportHelper, ITestMessageModule
 {
     /// <summary>
     /// The tag used for log messages
@@ -167,7 +168,7 @@ public class SendTelegramMessage : ReportHelper
         new CommandLineArgument(OPTION_MESSAGE, CommandLineArgument.ArgumentType.String, Strings.SendTelegramMessage.SendTelegramMessageShort, WithTemplateDescription(Strings.SendTelegramMessage.SendTelegramMessageLong), DEFAULT_BODY),
         new CommandLineArgument(OPTION_EXTRA_PARAMETERS, CommandLineArgument.ArgumentType.String, Strings.SendTelegramMessage.SendTelegramExtraParametersShort, Strings.SendTelegramMessage.SendTelegramExtraParametersLong),
         new CommandLineArgument(OPTION_BOTID, CommandLineArgument.ArgumentType.String, Strings.SendTelegramMessage.SendTelegramBotIdShort, Strings.SendTelegramMessage.SendTelegramBotIdLong),
-        new CommandLineArgument(OPTION_APIKEY, CommandLineArgument.ArgumentType.String, Strings.SendTelegramMessage.SendTelegramApiKeyShort, Strings.SendTelegramMessage.SendTelegramApiKeyLong),
+        new CommandLineArgument(OPTION_APIKEY, CommandLineArgument.ArgumentType.Password, Strings.SendTelegramMessage.SendTelegramApiKeyShort, Strings.SendTelegramMessage.SendTelegramApiKeyLong),
         new CommandLineArgument(OPTION_SENDLEVEL, CommandLineArgument.ArgumentType.String, Strings.SendTelegramMessage.SendTelegramLevelShort, Strings.SendTelegramMessage.SendTelegramlevelLong(ParsedResultType.Success.ToString(), ParsedResultType.Warning.ToString(), ParsedResultType.Error.ToString(), ParsedResultType.Fatal.ToString(), "All"), DEFAULT_LEVEL, null, Enum.GetNames(typeof(ParsedResultType)).Union(new string[] { "All" } ).ToArray()),
         new CommandLineArgument(OPTION_SENDALL, CommandLineArgument.ArgumentType.Boolean, Strings.SendTelegramMessage.SendTelegramManyOperationShort, Strings.SendTelegramMessage.SendTelegramManyOperationLong),
         new CommandLineArgument(OPTION_SEND_OPERATIONS, CommandLineArgument.ArgumentType.Flags, Strings.ReportHelper.OptionOperationsShort, Strings.ReportHelper.OptionOperationsLong, DEFAULT_OPERATIONS, null, ValidOperationNames),
@@ -225,6 +226,70 @@ public class SendTelegramMessage : ReportHelper
 
         return true;
     }
+
+    #endregion
+
+    #region Implementation of ITestMessageModule
+
+#nullable enable
+    /// <inheritdoc />
+    public async Task SendTestMessageAsync(IReadOnlyDictionary<string, string?> options, CancellationToken cancellationToken)
+    {
+        var commandlineOptions = options
+            .Where(x => x.Value != null)
+            .ToDictionary(x => x.Key, x => x.Value!, StringComparer.OrdinalIgnoreCase);
+
+        if (!ConfigureModule(commandlineOptions))
+            throw new UserInformationException(Strings.SendTelegramMessage.MissingOption(OPTION_CHANNEL), "SendTelegramMissingChannel");
+        if (string.IsNullOrWhiteSpace(m_botid))
+            throw new UserInformationException(Strings.SendTelegramMessage.MissingOption(OPTION_BOTID), "SendTelegramMissingBotId");
+        if (string.IsNullOrWhiteSpace(m_apikey))
+            throw new UserInformationException(Strings.SendTelegramMessage.MissingOption(OPTION_APIKEY), "SendTelegramMissingApiKey");
+
+        string response;
+        try
+        {
+            response = await PostMessageAsync(Strings.SendTelegramMessage.TestMessage, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(Strings.SendTelegramMessage.TestMessageTimeout(RequestTimeout));
+        }
+
+        if (!IsAccepted(response))
+            throw new UserInformationException(Strings.SendTelegramMessage.TestMessageRejected(GetDescription(response)), "SendTelegramRejected");
+    }
+
+    /// <summary>
+    /// Checks if Telegram accepted the message
+    /// </summary>
+    /// <param name="response">The response from Telegram</param>
+    /// <returns>True if the response says the message was sent</returns>
+    private static bool IsAccepted(string response)
+        => response.Contains("\"ok\":true", StringComparison.Ordinal);
+
+    /// <summary>
+    /// Gets the reason Telegram gives for refusing a message, such as "Unauthorized" for a wrong token
+    /// </summary>
+    /// <param name="response">The response from Telegram</param>
+    /// <returns>The reason, or the response itself if it has none</returns>
+    private static string GetDescription(string response)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(response);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("description", out var description)
+                && description.ValueKind == JsonValueKind.String)
+                return description.GetString() ?? response;
+        }
+        catch (JsonException)
+        {
+        }
+
+        return response;
+    }
+#nullable restore
 
     #endregion
 
@@ -325,29 +390,11 @@ public class SendTelegramMessage : ReportHelper
             if (string.IsNullOrWhiteSpace(m_apikey))
                 throw new Exception("Telegram API Key is required and not set");
 
-            var url = $"https://api.telegram.org/bot{Uri.EscapeDataString(m_botid)}:{Uri.EscapeDataString(m_apikey)}/sendMessage";
+            var responseContent = await PostMessageAsync(totalParts > 1
+                ? $"Part {partNumber}/{totalParts}:\n{message}"
+                : message, CancellationToken.None).ConfigureAwait(false);
 
-            // The message goes in the body, as the Bot API allows, so the length of the URL does not grow with the report
-            var fields = new List<KeyValuePair<string, string>>
-            {
-                new("chat_id", m_channelId),
-                new("text", totalParts > 1
-                    ? $"Part {partNumber}/{totalParts}:\n{message}"
-                    : message)
-            };
-            if (!string.IsNullOrWhiteSpace(m_topicId))
-                fields.Add(new("message_thread_id", m_topicId));
-
-            using var timeoutToken = new CancellationTokenSource();
-            timeoutToken.CancelAfter(RequestTimeout);
-
-            using var client = HttpClientHelper.CreateClient();
-            client.Timeout = Timeout.InfiniteTimeSpan;
-            using var content = new FormUrlEncodedContent(fields);
-            var response = await client.PostAsync(url, content, timeoutToken.Token).ConfigureAwait(false);
-            var responseContent = await response.Content.ReadAsStringAsync(timeoutToken.Token).ConfigureAwait(false);
-
-            if (!responseContent.Contains("\"ok\":true"))
+            if (!IsAccepted(responseContent))
                 Logging.Log.WriteWarningMessage(LOGTAG, "telegramSendError", null,
                     "Failed to send to telegram messages part {0}/{1}: {2}",
                     partNumber, totalParts, responseContent);
@@ -367,5 +414,34 @@ public class SendTelegramMessage : ReportHelper
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Sends one message to Telegram
+    /// </summary>
+    /// <param name="text">The text of the message</param>
+    /// <param name="cancellationToken">Stops waiting for Telegram</param>
+    /// <returns>The response from Telegram</returns>
+    private async Task<string> PostMessageAsync(string text, CancellationToken cancellationToken)
+    {
+        var url = $"https://api.telegram.org/bot{Uri.EscapeDataString(m_botid)}:{Uri.EscapeDataString(m_apikey)}/sendMessage";
+
+        // The message goes in the body, as the Bot API allows, so the length of the URL does not grow with the report
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("chat_id", m_channelId),
+            new("text", text)
+        };
+        if (!string.IsNullOrWhiteSpace(m_topicId))
+            fields.Add(new("message_thread_id", m_topicId));
+
+        using var timeoutToken = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutToken.CancelAfter(RequestTimeout);
+
+        using var client = HttpClientHelper.CreateClient();
+        client.Timeout = Timeout.InfiniteTimeSpan;
+        using var content = new FormUrlEncodedContent(fields);
+        using var response = await client.PostAsync(url, content, timeoutToken.Token).ConfigureAwait(false);
+        return await response.Content.ReadAsStringAsync(timeoutToken.Token).ConfigureAwait(false);
     }
 }

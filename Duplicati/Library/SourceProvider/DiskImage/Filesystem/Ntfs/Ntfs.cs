@@ -159,7 +159,7 @@ internal class NtfsFilesystem : IFilesystem
     /// <summary>
     /// Metadata for a single block.
     /// </summary>
-    private readonly struct BlockMetadata
+    internal readonly struct BlockMetadata
     {
         /// <summary>
         /// The last modification timestamp for this block.
@@ -221,24 +221,57 @@ internal class NtfsFilesystem : IFilesystem
     /// </summary>
     /// <returns>An array of BlockMetadata for each block.</returns>
     private BlockMetadata[] BuildBlockMetadata()
+        => BuildBlockMetadata(
+            m_bootSector,
+            Partition.Size,
+            m_blockSize,
+            cluster => m_bitmap.IsClusterAllocated(cluster) && !m_mftWalker.IsClusterSkipped(cluster),
+            m_mftWalker.ClusterToTimestampMap,
+            DateTime.UtcNow);
+
+    /// <summary>
+    /// Builds the metadata array for all blocks of a partition.
+    /// </summary>
+    /// <param name="bootSector">The parsed boot sector of the volume.</param>
+    /// <param name="partitionSize">The size of the partition, in bytes.</param>
+    /// <param name="blockSize">The block size, in bytes.</param>
+    /// <param name="isClusterInUse">Tells whether a cluster holds data that must be backed up.</param>
+    /// <param name="clusterToTimestampMap">The last change time of each mapped cluster.</param>
+    /// <param name="now">The timestamp for blocks that are always treated as changed.</param>
+    /// <returns>An array of BlockMetadata for each block.</returns>
+    internal static BlockMetadata[] BuildBlockMetadata(
+        NtfsBootSector bootSector,
+        long partitionSize,
+        int blockSize,
+        Func<long, bool> isClusterInUse,
+        IReadOnlyDictionary<long, DateTime> clusterToTimestampMap,
+        DateTime now)
     {
-        var metadata = new BlockMetadata[m_blockCount];
-        var clusterToTimestampMap = m_mftWalker.ClusterToTimestampMap;
-        var clusterSize = m_bootSector.ClusterSize;
-        var totalClusters = m_bootSector.TotalClusters;
-        var now = DateTime.UtcNow;
+        var blockCount = (partitionSize + blockSize - 1) / blockSize;
+        var metadata = new BlockMetadata[blockCount];
+        var clusterSize = bootSector.ClusterSize;
+        var totalClusters = bootSector.TotalClusters;
 
         // The boot sector area (first cluster) is always allocated with current timestamp
         // In NTFS, data starts at cluster 0 which is immediately after the boot sector
-        var bootSectorEnd = m_bootSector.BytesPerSector * m_bootSector.SectorsPerCluster; // End of first cluster
+        var bootSectorEnd = (long)bootSector.BytesPerSector * bootSector.SectorsPerCluster; // End of first cluster
 
-        for (var blockIndex = 0L; blockIndex < m_blockCount; blockIndex++)
+        // NTFS keeps a copy of the boot sector in the sector right after the volume,
+        // which is normally the last sector of the partition. It is not part of any
+        // cluster, so the bitmap never marks it as used, but chkdsk and ntfsfix
+        // report the volume as damaged when it is missing.
+        var backupBootSector = bootSector.TotalSize;
+        var backupBootSectorBlock = backupBootSector + bootSector.BytesPerSector <= partitionSize
+            ? backupBootSector / blockSize
+            : -1;
+
+        for (var blockIndex = 0L; blockIndex < blockCount; blockIndex++)
         {
-            var blockStart = blockIndex * m_blockSize;
-            var blockEnd = Math.Min(blockStart + m_blockSize, Partition.Size);
+            var blockStart = blockIndex * blockSize;
+            var blockEnd = Math.Min(blockStart + blockSize, partitionSize);
 
-            // Check if block is in the boot sector area (first cluster)
-            if (blockStart < bootSectorEnd)
+            // Check if block is in the boot sector area (first cluster) or holds the backup boot sector
+            if (blockStart < bootSectorEnd || blockIndex == backupBootSectorBlock)
             {
                 // Boot sector area is always allocated
                 metadata[blockIndex] = new BlockMetadata
@@ -250,7 +283,7 @@ internal class NtfsFilesystem : IFilesystem
             }
 
             // Check if block is beyond the volume
-            if (blockStart >= m_bootSector.TotalSize)
+            if (blockStart >= bootSector.TotalSize)
             {
                 // Beyond the volume - treat as unallocated with epoch timestamp
                 metadata[blockIndex] = new BlockMetadata
@@ -275,7 +308,7 @@ internal class NtfsFilesystem : IFilesystem
 
             for (var cluster = firstClusterInBlock; cluster <= lastClusterInBlock; cluster++)
             {
-                if (m_bitmap.IsClusterAllocated(cluster) && !m_mftWalker.IsClusterSkipped(cluster))
+                if (isClusterInUse(cluster))
                 {
                     hasAllocatedClusters = true;
 

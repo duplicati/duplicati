@@ -566,7 +566,12 @@ namespace Duplicati.Server.Database
             }
         }
 
-        internal long[] GetBackupIDsForTags(string[] tags)
+        /// <summary>
+        /// Gets the IDs of the backups a schedule with the given tags runs, in the order they were created
+        /// </summary>
+        /// <param name="tags">The tags of the schedule; a single <c>ID=&lt;n&gt;</c> tag names one backup</param>
+        /// <returns>The backup IDs</returns>
+        public long[] GetBackupIDsForTags(string[] tags)
         {
             if (tags == null || tags.Length == 0)
                 return new long[0];
@@ -587,7 +592,7 @@ namespace Duplicati.Server.Database
                         sb.Append($@" (',' || ""Tags"" || ',' LIKE '%,' || @Tag{i} || ',%') ");
                     }
 
-                    cmd.SetCommandAndParameters(@"SELECT ""ID"" FROM ""Backup"" WHERE " + sb);
+                    cmd.SetCommandAndParameters(@"SELECT ""ID"" FROM ""Backup"" WHERE " + sb + @" ORDER BY ""ID""");
                     for (var i = 0; i < tags.Length; i++)
                         cmd.SetParameterValue($"@Tag{i}", tags[i]);
 
@@ -1215,7 +1220,7 @@ namespace Duplicati.Server.Database
             OnBackupChanged(item.ID);
         }
 
-        internal void AddOrUpdateSchedule(ISchedule item)
+        public void AddOrUpdateSchedule(ISchedule item)
         {
             lock (m_lock)
                 using (var tr = m_connection.BeginTransaction())
@@ -1579,6 +1584,58 @@ namespace Duplicati.Server.Database
             m_notificationUpdateService?.IncrementLastNotificationUpdateId();
             m_eventPollNotifyer?.SignalNewEvent();
             m_eventPollNotifyer?.SignalNotificationUpdate();
+        }
+
+        /// <summary>
+        /// On Linux and macOS, brings the source paths and filters to the form of <see cref="RawFileName"/> once,
+        /// as the local database does with its paths. A character in U+EF80 to U+EFFF that an older version
+        /// stored is a real character of the name, which that form writes as its three UTF-8 bytes. A regular
+        /// expression is left as it is, as a character in it cannot be replaced by three without changing
+        /// what it matches, and so is the URL of a source given as <c>@path|url</c>.
+        /// </summary>
+        public void RewriteRawFileNames()
+        {
+            if (!RawFileName.IsInUse)
+                return;
+
+            lock (m_lock)
+                using (var tr = m_connection.BeginTransaction())
+                using (var cmd = m_connection.CreateCommand(tr))
+                {
+                    var sources = new List<(long RowId, string Path)>();
+                    using (var rd = cmd.SetCommandAndParameters(@"SELECT ""rowid"", ""Path"" FROM ""Source""").ExecuteReader())
+                        while (rd.Read())
+                            if (ConvertToString(rd, 1) is string path && RawFileName.HasEscapes(path))
+                                sources.Add((rd.GetInt64(0), path));
+
+                    foreach (var (rowid, path) in sources)
+                    {
+                        var prefix = SourceMasking.IsSpecialSource(path) ? SourceMasking.ExtractPathPrefix(path) : path;
+                        var newPath = RawFileName.FromLegacy(prefix) + path.Substring(prefix.Length);
+                        cmd.SetCommandAndParameters(@"UPDATE ""Source"" SET ""Path"" = @Path WHERE ""rowid"" = @RowId")
+                            .SetParameterValue("@Path", newPath)
+                            .SetParameterValue("@RowId", rowid)
+                            .ExecuteNonQuery();
+                    }
+
+                    var filters = new List<(long RowId, string Expression)>();
+                    using (var rd = cmd.SetCommandAndParameters(@"SELECT ""rowid"", ""Expression"" FROM ""Filter""").ExecuteReader())
+                        while (rd.Read())
+                            if (ConvertToString(rd, 1) is string expression && RawFileName.HasEscapes(expression)
+                                && !(expression.StartsWith("[", StringComparison.Ordinal) && expression.EndsWith("]", StringComparison.Ordinal)))
+                                filters.Add((rd.GetInt64(0), expression));
+
+                    foreach (var (rowid, expression) in filters)
+                        cmd.SetCommandAndParameters(@"UPDATE ""Filter"" SET ""Expression"" = @Expression WHERE ""rowid"" = @RowId")
+                            .SetParameterValue("@Expression", RawFileName.FromLegacy(expression))
+                            .SetParameterValue("@RowId", rowid)
+                            .ExecuteNonQuery();
+
+                    tr.Commit();
+                }
+
+            // Left outside the lock: saving a setting signals the rest of the server
+            ApplicationSettings.HasRawFileNames = true;
         }
 
         //Workaround to clean up the database after invalid settings update

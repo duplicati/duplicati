@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title ng-bind-template="{{systemInfo.MachineName}} - {{brandingService.appName}}"></title>
+    <title ng-bind-template="{{systemInfo.MachineName}} - {{brandingService.appName}}{{otherTab.titleMark()}}"></title>
     <meta name="description" content="">
     <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -56,6 +56,7 @@
     <script type="text/javascript" src="scripts/services/AppService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/ServerStatus.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/SystemInfo.js?v=2.0.0.7"></script>
+    <script type="text/javascript" src="scripts/services/OtherTabService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/EditUriBackendConfig.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/EditUriBuiltins.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/NotificationService.js?v=2.0.0.7"></script>
@@ -271,6 +272,18 @@
                         <li ng-repeat="btn in state.CurrentItem.buttons track by $index" style="display: inline-block"><a href class="button" ng-click="onButtonClick($index)">{{btn}}</a></li>
                     </ul>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="open-elsewhere-blocker" ng-show="otherTab.state.openElsewhere" class="blocker ng-cloak" ng-click=""></div>
+
+    <div id="open-elsewhere-dialog" ng-show="otherTab.state.openElsewhere" class="connection-lost ng-cloak">
+        <div class="info">
+            <div class="title" translate>Open in another tab</div>
+            <div class="content" translate>This page was opened again in another tab or window, which is now the one in use.</div>
+            <div class="content buttons">
+                <a href ng-click="otherTab.useHere()" class="button" translate>Use here</a>
             </div>
         </div>
     </div>

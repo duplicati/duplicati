@@ -92,7 +92,9 @@ internal partial class BackendManager : IBackendManager
     /// <param name="backendWriter">The backend writer</param>
     /// <param name="taskReader">The task reader</param>
     /// <param name="collectDatabaseMessages">Whether to collect the remote operation messages for flushing to a database; set to <c>false</c> when the caller never flushes them, so they are not kept in memory</param>
-    public BackendManager(string backendUrl, Options options, IBackendWriter backendWriter, ITaskReader taskReader, bool collectDatabaseMessages)
+    /// <param name="sharedUploadThrottle">An upload limit shared with other backend managers, applied on top of the limit of the options, or <c>null</c></param>
+    /// <param name="sharedDownloadThrottle">A download limit shared with other backend managers, applied on top of the limit of the options, or <c>null</c></param>
+    public BackendManager(string backendUrl, Options options, IBackendWriter backendWriter, ITaskReader taskReader, bool collectDatabaseMessages, ThrottleManager? sharedUploadThrottle, ThrottleManager? sharedDownloadThrottle)
     {
         if (string.IsNullOrWhiteSpace(backendUrl))
             throw new ArgumentNullException(nameof(backendUrl));
@@ -111,7 +113,9 @@ internal partial class BackendManager : IBackendManager
             taskReader ?? throw new ArgumentNullException(nameof(taskReader)),
             isThrottleDisabled,
             options ?? throw new ArgumentNullException(nameof(options)),
-            new SharedParityProvider(options)
+            new SharedParityProvider(options),
+            isThrottleDisabled ? null : sharedUploadThrottle,
+            isThrottleDisabled ? null : sharedDownloadThrottle
         );
 
         // The checks are shared by all callers, so they are not bound to the token of the first one

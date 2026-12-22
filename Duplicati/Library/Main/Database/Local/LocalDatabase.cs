@@ -204,6 +204,7 @@ namespace Duplicati.Library.Main.Database.Local
             try
             {
                 SQLiteHelper.DatabaseUpgrader.UpgradeDatabase(c, path, typeof(DatabaseSchemaMarker));
+                await RawFileNamesStore.EnsureRawAsync(c, CancellationToken.None).ConfigureAwait(false);
             }
             catch
             {
@@ -1805,6 +1806,25 @@ namespace Duplicati.Library.Main.Database.Local
             await SetDbOptionsAsync(opts, token).ConfigureAwait(false);
             await m_rtr.CommitAsync(token: token).ConfigureAwait(false);
         }
+
+        /// <summary>
+        /// Returns <c>true</c> if the stored paths are in the form of <see cref="Library.Common.IO.RawFileName"/>,
+        /// which a dlist file written from the database then says in its manifest. This is always the
+        /// case on Linux and macOS, and on other systems after a dlist file in that form was read in.
+        /// </summary>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that, when awaited, returns <c>true</c> if the paths are in that form.</returns>
+        public Task<bool> HasRawFileNamesAsync(CancellationToken token)
+            => RawFileNamesStore.IsRawAsync(m_connection, m_rtr.Transaction, token);
+
+        /// <summary>
+        /// Says that the stored paths are in the form of <see cref="Library.Common.IO.RawFileName"/>, as the
+        /// paths of a dlist file in that form are stored as they are on a system that does not use it.
+        /// </summary>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the database says so.</returns>
+        public Task MarkRawFileNamesAsync(CancellationToken token)
+            => RawFileNamesStore.MarkAsRawAsync(m_connection, m_rtr.Transaction, token);
 
         /// <summary>
         /// Flag indicating if a repair is in progress.
@@ -3533,6 +3553,59 @@ namespace Duplicati.Library.Main.Database.Local
                 .SetParameterValue("@Label", string.IsNullOrWhiteSpace(label) ? null : label)
                 .ExecuteNonQueryAsync(true, token)
                 .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Records the source paths a backup had problems with for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset to update.</param>
+        /// <param name="counts">The path counts, or null when they are not known.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the update is finished.</returns>
+        public async Task UpdateFilesetPathCountsAsync(long filesetId, Volumes.FilesetPathCounts? counts, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                UPDATE ""Fileset""
+                SET
+                    ""SkippedPaths"" = @SkippedPaths,
+                    ""IncompletePaths"" = @IncompletePaths
+                WHERE ""ID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .SetParameterValue("@SkippedPaths", counts?.Skipped)
+                .SetParameterValue("@IncompletePaths", counts?.Incomplete)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gets the source paths a backup had problems with for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset to look up.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The path counts, or null when they are not known.</returns>
+        public async Task<Volumes.FilesetPathCounts?> GetFilesetPathCountsAsync(long filesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                SELECT
+                    ""SkippedPaths"",
+                    ""IncompletePaths""
+                FROM ""Fileset""
+                WHERE ""ID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await using var rd = await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .ExecuteReaderAsync(writeLog: false, token)
+                .ConfigureAwait(false);
+            if (!await rd.ReadAsync(token).ConfigureAwait(false) || await rd.IsDBNullAsync(0, token).ConfigureAwait(false) || await rd.IsDBNullAsync(1, token).ConfigureAwait(false))
+                return null;
+
+            return new Volumes.FilesetPathCounts(rd.ConvertValueToInt64(0), rd.ConvertValueToInt64(1));
         }
 
         /// <summary>

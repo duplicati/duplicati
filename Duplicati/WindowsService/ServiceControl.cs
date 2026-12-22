@@ -237,7 +237,10 @@ namespace Duplicati.WindowsService
         {
             if (m_verbose_messages)
                 m_eventLog.WriteEntry("Stopping...");
+
+            Runner runner = null;
             lock (m_lock)
+            {
                 if (m_runner != null)
                 {
                     if (m_verbose_messages)
@@ -245,15 +248,19 @@ namespace Duplicati.WindowsService
                     var sv = new ServiceStatus()
                     {
                         dwCurrentState = ServiceState.SERVICE_STOP_PENDING,
-                        dwWaitHint = (uint)TimeSpan.FromSeconds(5).TotalMilliseconds
+                        dwWaitHint = (uint)TimeSpan.FromSeconds(30).TotalMilliseconds
                     };
                     SetServiceStatus(this.ServiceHandle, ref sv);
 
                     if (m_verbose_messages)
                         m_eventLog.WriteEntry("Soft stop invoked...");
-                    m_runner.Stop();
+                    runner = m_runner;
+                    runner.Stop();
                 }
+            }
 
+            if (runner != null && !runner.Wait(TimeSpan.FromSeconds(25)))
+                m_eventLog.WriteEntry($"Timed out waiting for {m_executable} to stop cleanly", System.Diagnostics.EventLogEntryType.Warning);
         }
 
         /// <summary>

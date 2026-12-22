@@ -92,7 +92,7 @@ public sealed record SystemInfoDto
     /// <summary>
     /// Gets or sets the OS version.
     /// </summary>
-    public required string OSVersion { get; init; }
+    public required string? OSVersion { get; init; }
 
     /// <summary>
     /// Gets or sets the directory separator.

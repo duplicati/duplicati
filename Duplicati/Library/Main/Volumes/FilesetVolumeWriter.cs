@@ -49,8 +49,14 @@ namespace Duplicati.Library.Main.Volumes
         /// </summary>
         public Func<string, CancellationToken, Task<bool>> IsRemoteNameTaken { get; set; }
 
-        public FilesetVolumeWriter(Options options, DateTime timestamp)
-            : base(options, timestamp)
+        /// <summary>
+        /// Creates a dlist file
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <param name="timestamp">The time of the fileset</param>
+        /// <param name="rawFileNames"><c>true</c> if the paths are written as in <see cref="Library.Common.IO.RawFileName"/>, as the local database says (see <see cref="LocalDatabase.HasRawFileNamesAsync"/>)</param>
+        public FilesetVolumeWriter(Options options, DateTime timestamp, bool rawFileNames)
+            : base(options, timestamp, rawFileNames)
         {
             m_tempFile = new Library.Utility.TempFile();
             m_tempStream = File.Open(m_tempFile, FileMode.Create, FileAccess.ReadWrite);
@@ -232,13 +238,14 @@ namespace Duplicati.Library.Main.Volumes
         /// Only needed when replacing a dlist file, which has to be given a new name and
         /// therefore a new time. Leave it out when the fileset has the time of the filename.
         /// </param>
-        public void CreateFilesetFile(bool isFullBackup, DateTime? filesetTime = null)
+        /// <param name="pathCounts">The source paths the backup had problems with, when they are known</param>
+        public void CreateFilesetFile(bool isFullBackup, DateTime? filesetTime = null, FilesetPathCounts? pathCounts = null)
         {
             // The time is recorded even when it is the time in the filename: a failed upload
             // is retried under a later name, and a recreate would otherwise take that time.
             using (var sr = new StreamWriter(this.m_compression.CreateFile(FILESET_FILENAME, CompressionHint.Compressible, DateTime.UtcNow), ENCODING))
             {
-                sr.Write(FilesetData.GetFilesetInstance(isFullBackup, filesetTime ?? ParseFilename(RemoteFilename).Time));
+                sr.Write(FilesetData.GetFilesetInstance(isFullBackup, filesetTime ?? ParseFilename(RemoteFilename).Time, pathCounts));
             }
         }
 

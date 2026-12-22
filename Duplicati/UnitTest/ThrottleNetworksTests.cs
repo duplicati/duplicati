@@ -26,6 +26,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
@@ -178,6 +179,58 @@ public class ThrottleNetworksTests : BasicSetupHelper
                 // 600 KB of random data takes about six seconds at 100 KB/s
                 Assert.That(watch.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(1.5)), "the upload was not slowed down at home");
             });
+        }
+        finally
+        {
+            Controller.ReadNetworkGateways = readGateways;
+            Controller.ThrottleScheduleCheckInterval = interval;
+        }
+    }
+
+    /// <summary>
+    /// The checks of the network run on a timer, so a slow check can end after the next one. The network it
+    /// read is then older than the one in use, and must not replace it, even for a moment.
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task ASlowCheckDoesNotBringBackTheNetworkBeforeAsync()
+    {
+        var data = new byte[600 * 1024];
+        new Random(1).NextBytes(data);
+        File.WriteAllBytes(Path.Combine(DATAFOLDER, "a.bin"), data);
+
+        // Both networks have a limit, so the backup still runs when the slow check ends
+        var options = new Dictionary<string, string>(TestOptions)
+        {
+            ["throttle-upload-networks"] = "00-AA-BB-CC-DD-EE=60KB; *=100KB",
+            ["no-encryption"] = "true",
+        };
+
+        var readGateways = Controller.ReadNetworkGateways;
+        var interval = Controller.ThrottleScheduleCheckInterval;
+        var reads = 0;
+        // The first timer check still sees home, but only returns after the next check has seen work
+        Controller.ReadNetworkGateways = () =>
+        {
+            var read = Interlocked.Increment(ref reads);
+            if (read == 2)
+            {
+                Thread.Sleep(TimeSpan.FromSeconds(1.5));
+                return [Home];
+            }
+            return read < 2 ? [Home] : [Work];
+        };
+        Controller.ThrottleScheduleCheckInterval = TimeSpan.FromSeconds(1);
+        try
+        {
+            var log = new ThrottleLog();
+            using (Log.StartScope(log, LogMessageType.Information))
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+            TestContext.Progress.WriteLine(string.Join(" | ", log.Applied));
+            Assert.That(log.Applied, Has.Count.EqualTo(2), "home, then work, and not home again");
+            Assert.That(log.Applied.Last(), Does.Contain("00-AA-BB-CC-DD-EE"));
         }
         finally
         {

@@ -247,13 +247,12 @@ namespace Duplicati.Library.Main.Operation
                                     {
                                         if (await q.UseBlockAsync(e.Key, e.Value, volumeid, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                                         {
-                                            //TODO: How do we get the compression hint? Reverse query for filename in db?
                                             var s = f.ReadBlock(e.Key, buffer);
                                             if (s != e.Value)
                                                 throw new Exception(string.Format("Size mismatch problem for block {0}, {1} vs {2}", e.Key, s, e.Value));
 
                                             await newvol
-                                                .AddBlockAsync(e.Key, buffer, 0, s, Interface.CompressionHint.Compressible)
+                                                .AddBlockAsync(e.Key, buffer, 0, s, f.GetCompressionHint(e.Key))
                                                 .ConfigureAwait(false);
 
                                             if (newvolindex != null)

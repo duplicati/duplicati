@@ -25,6 +25,7 @@ using System.Text;
 using Newtonsoft.Json;
 using System.IO;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.Library.Main.Volumes
 {
@@ -130,7 +131,7 @@ namespace Duplicati.Library.Main.Volumes
                     public IEnumerable<string> MetaBlocklistHashes { get; private set; }
                     private readonly JsonReader m_reader;
 
-                    public FileEntry(JsonReader reader)
+                    public FileEntry(JsonReader reader, bool legacyNames)
                     {
                         m_reader = reader;
                         this.TypeString = ReadJsonStringProperty(m_reader, "type");
@@ -165,6 +166,8 @@ namespace Duplicati.Library.Main.Volumes
                         {
 
                             this.Path = ReadJsonStringProperty(m_reader, "path");
+                            if (legacyNames)
+                                this.Path = RawFileName.FromLegacy(this.Path);
 
                             if (this.Type == FilelistEntryType.File || this.Type == FilelistEntryType.AlternateStream)
                             {
@@ -253,9 +256,11 @@ namespace Duplicati.Library.Main.Volumes
                 private bool m_done;
                 private bool m_first;
 
-                public FileEntryEnumerator(ICompression compression)
+                private readonly bool m_legacyNames;
+                public FileEntryEnumerator(ICompression compression, bool legacyNames)
                 {
                     m_compression = compression;
+                    m_legacyNames = legacyNames;
                     this.Reset();
                 }
 
@@ -326,7 +331,7 @@ namespace Duplicati.Library.Main.Volumes
                     if (m_reader.TokenType != JsonToken.StartObject)
                         throw new InvalidDataException(string.Format("Invalid JSON, expected StartObject, but got {0}, {1}", m_reader.TokenType, m_reader.Value));
 
-                    m_current = new FileEntry(m_reader);
+                    m_current = new FileEntry(m_reader, m_legacyNames);
 
                     return true;
                 }
@@ -346,14 +351,16 @@ namespace Duplicati.Library.Main.Volumes
             }
 
             private readonly ICompression m_compression;
-            public FileEntryEnumerable(ICompression compression)
+            private readonly bool m_legacyNames;
+            public FileEntryEnumerable(ICompression compression, bool legacyNames)
             {
                 m_compression = compression;
+                m_legacyNames = legacyNames;
             }
 
             public IEnumerator<IFileEntry> GetEnumerator()
             {
-                return new FileEntryEnumerator(m_compression);
+                return new FileEntryEnumerator(m_compression, m_legacyNames);
             }
 
             System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
@@ -451,7 +458,12 @@ namespace Duplicati.Library.Main.Volumes
         {
         }
 
-        public IEnumerable<IFileEntry> Files { get { return new FileEntryEnumerable(m_compression); } }
+        /// <summary>
+        /// The entries of the file list. On Linux and macOS the paths of a volume from another system or an
+        /// older version are brought to the form of <see cref="RawFileName"/>, so a character in
+        /// the range it uses for bytes keeps its meaning.
+        /// </summary>
+        public IEnumerable<IFileEntry> Files { get { return new FileEntryEnumerable(m_compression, Library.Common.IO.RawFileName.IsInUse && !HasRawFileNames); } }
 
         public IEnumerable<KeyValuePair<string, Stream>> ControlFiles { get { return new ControlFileEnumerable(m_compression); } }
     }

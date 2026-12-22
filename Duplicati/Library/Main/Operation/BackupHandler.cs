@@ -411,6 +411,28 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
+        /// Counts the paths the run failed on, split into those left out of the fileset and
+        /// those in it. Every warning about a path is recorded the same way, whether the path was
+        /// left out or only lost some of its metadata, so the fileset itself tells them apart.
+        /// </summary>
+        /// <param name="database">The database</param>
+        /// <param name="failedPaths">The paths the run failed on</param>
+        /// <param name="filesetId">The fileset of the run</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The counts, or null if the run failed on too many paths to keep them</returns>
+        private static async Task<FilesetPathCounts?> CountFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
+        {
+            if (failedPaths.Overflowed)
+                return null;
+
+            var paths = failedPaths.GetPaths();
+            var inFileset = paths.Count == 0
+                ? 0
+                : await database.CountPathsInFilesetAsync(filesetId, paths, cancellationToken).ConfigureAwait(false);
+            return new FilesetPathCounts(paths.Count - inFileset, inFileset);
+        }
+
+        /// <summary>
         /// Finds the source providers that track their own changes and hands them the
         /// state stored with the previous fileset
         /// </summary>
@@ -1307,7 +1329,7 @@ namespace Duplicati.Library.Main.Operation
                 await using (m_database = database)
                 using (var db = new Backup.BackupDatabase(m_database, m_options))
                 // Setup runners and instances here
-                using (var filesetvolume = new FilesetVolumeWriter(m_options, m_database.OperationTimestamp) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) })
+                using (var filesetvolume = new FilesetVolumeWriter(m_options, m_database.OperationTimestamp, await m_database.HasRawFileNamesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false)) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) })
                 {
                     long filesetid;
                     // A stop before the files are processed leaves the fileset without any of them
@@ -1443,8 +1465,15 @@ namespace Duplicati.Library.Main.Operation
                         }
                     }
 
+                    // Record the paths this backup had problems with, so a restore can tell the version
+                    // is not complete also when this machine and its logs are gone (issue #2346)
+                    var pathCounts = await CountFailedPathsAsync(db, failedPaths, filesetid, m_taskReader.ProgressToken)
+                        .ConfigureAwait(false);
+                    await db.UpdateFilesetPathCountsAsync(filesetid, pathCounts, m_taskReader.ProgressToken)
+                        .ConfigureAwait(false);
+
                     // Add the fileset file to the dlist file
-                    filesetvolume.CreateFilesetFile(!m_result.PartialBackup);
+                    filesetvolume.CreateFilesetFile(!m_result.PartialBackup, pathCounts: pathCounts);
 
                     // The tables have just grown by everything this backup added, which can be
                     // several orders of magnitude when the previous run was small. Rebuild the

@@ -1515,6 +1515,72 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Counts how many of the given paths are in a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset to look in.</param>
+        /// <param name="paths">The paths to look for, each listed once.</param>
+        /// <param name="token">The cancellation token to cancel the operation.</param>
+        /// <returns>The number of the paths that are in the fileset.</returns>
+        public async Task<long> CountPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken token)
+        {
+            var table = $"PathsInFileset-{Library.Utility.Utility.GetHexGuid()}";
+            await using var cmd = m_connection.CreateCommand();
+            cmd.SetTransaction(m_rtr);
+            try
+            {
+                await cmd
+                    .ExecuteNonQueryAsync($@"
+                        CREATE TEMPORARY TABLE ""{table}"" (
+                            ""Prefix"" TEXT NOT NULL,
+                            ""Path"" TEXT NOT NULL
+                        )
+                    ", token)
+                    .ConfigureAwait(false);
+
+                cmd.SetCommandAndParameters($@"
+                    INSERT INTO ""{table}"" (""Prefix"", ""Path"")
+                    VALUES (@Prefix, @Path)
+                ");
+                foreach (var path in paths)
+                {
+                    var split = SplitIntoPrefixAndName(path);
+                    await cmd
+                        .SetParameterValue("@Prefix", split.Key)
+                        .SetParameterValue("@Path", split.Value)
+                        .ExecuteNonQueryAsync(false, token)
+                        .ConfigureAwait(false);
+                }
+
+                return await cmd.SetCommandAndParameters($@"
+                        SELECT COUNT(*)
+                        FROM ""{table}"" ""t""
+                        WHERE EXISTS (
+                            SELECT 1
+                            FROM ""PathPrefix"" ""p""
+                            INNER JOIN ""FileLookup"" ""fl"" ON ""fl"".""PrefixID"" = ""p"".""ID""
+                            INNER JOIN ""FilesetEntry"" ""fe"" ON ""fe"".""FileID"" = ""fl"".""ID""
+                            WHERE ""p"".""Prefix"" = ""t"".""Prefix""
+                                AND ""fl"".""Path"" = ""t"".""Path""
+                                AND ""fe"".""FilesetID"" = @FilesetId
+                        )
+                    ")
+                    .SetParameterValue("@FilesetId", filesetId)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false);
+            }
+            finally
+            {
+                try
+                {
+                    await cmd
+                        .ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{table}""", default)
+                        .ConfigureAwait(false);
+                }
+                catch { /* best-effort cleanup */ }
+            }
+        }
+
+        /// <summary>
         /// Populates FilesetEntry table with files from previous fileset, which aren't
         /// yet part of the new fileset, and which aren't on the (optional) list of <c>deleted</c> paths.
         /// </summary>

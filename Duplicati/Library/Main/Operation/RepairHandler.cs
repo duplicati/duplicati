@@ -520,7 +520,7 @@ namespace Duplicati.Library.Main.Operation
                             await FilesetVolumeWriter.ProbeUnusedFilenameNameAsync(db, m_options, timestamp, cancellationToken)
                                 .ConfigureAwait(false);
 
-                        var fsw = new FilesetVolumeWriter(m_options, fileTime) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
+                        var fsw = new FilesetVolumeWriter(m_options, fileTime, await db.HasRawFileNamesAsync(cancellationToken).ConfigureAwait(false)) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
                         Logging.Log.WriteInformationMessage(LOGTAG, "ReuploadingFileset", "Re-uploading fileset {0} from {1} as remote volume registration is missing, new filename: {2}", filesetId, timestamp, fsw.RemoteFilename);
 
                         if (!string.IsNullOrEmpty(m_options.ControlFiles))
@@ -529,7 +529,7 @@ namespace Duplicati.Library.Main.Operation
 
                         // The replacement file has a new name, and therefore a new time,
                         // but it still describes the fileset at its original time.
-                        fsw.CreateFilesetFile(isfull, timestamp);
+                        fsw.CreateFilesetFile(isfull, timestamp, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
                         await db
                             .WriteFilesetAsync(fsw, filesetId, cancellationToken)
                             .ConfigureAwait(false);
@@ -640,7 +640,7 @@ namespace Duplicati.Library.Main.Operation
                             // backend manager renames it, as it does for any failed upload.
                             if (string.Equals(VolumeBase.GenerateFilename(RemoteVolumeType.Files, m_options, null, nameTime), n.Name, StringComparison.Ordinal))
                             {
-                                var sameNameWriter = newEntry = new FilesetVolumeWriter(m_options, nameTime) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
+                                var sameNameWriter = newEntry = new FilesetVolumeWriter(m_options, nameTime, await db.HasRawFileNamesAsync(cancellationToken).ConfigureAwait(false)) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
                                 await RunRepairDlistInPlaceAsync(backendManager, db, sameNameWriter, n, cancellationToken).ConfigureAwait(false);
                                 continue;
                             }
@@ -648,7 +648,7 @@ namespace Duplicati.Library.Main.Operation
                             var fileTime =
                                 await FilesetVolumeWriter.ProbeUnusedFilenameNameAsync(db, m_options, timestamp, cancellationToken)
                                     .ConfigureAwait(false);
-                            var volumeWriter = newEntry = new FilesetVolumeWriter(m_options, fileTime) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
+                            var volumeWriter = newEntry = new FilesetVolumeWriter(m_options, fileTime, await db.HasRawFileNamesAsync(cancellationToken).ConfigureAwait(false)) { IsRemoteNameTaken = FilesetVolumeWriter.NameTakenIn(db) };
 
                             // Otherwise the replacement file needs a name that is not taken, but the fileset
                             // itself keeps its original time: the fileset time is what orders the
@@ -800,7 +800,7 @@ namespace Duplicati.Library.Main.Operation
                 foreach (var p in m_options.ControlFiles.Split(new char[] { System.IO.Path.PathSeparator }, StringSplitOptions.RemoveEmptyEntries))
                     volumeWriter.AddControlFile(p, m_options.GetCompressionHintFromFilename(p));
 
-            volumeWriter.CreateFilesetFile(isFull, filesetTime);
+            volumeWriter.CreateFilesetFile(isFull, filesetTime, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
             await db
                 .WriteFilesetAsync(volumeWriter, filesetId, cancellationToken)
                 .ConfigureAwait(false);
@@ -856,12 +856,16 @@ namespace Duplicati.Library.Main.Operation
             // The replacement file has a new name, and therefore a new time, but it still
             // describes the fileset at its original time. Recording it keeps the time after
             // a database recreate, which takes the time from the filename otherwise.
-            volumeWriter.CreateFilesetFile(isPrevFull, filesetTime);
+            var pathCounts = await db.GetFilesetPathCountsAsync(prevFilesetId, cancellationToken).ConfigureAwait(false);
+            volumeWriter.CreateFilesetFile(isPrevFull, filesetTime, pathCounts);
             var newFilesetID = await db
                 .CreateFilesetAsync(volumeWriter.VolumeID, filesetTime, cancellationToken)
                 .ConfigureAwait(false);
             await db
                 .UpdateFullBackupStateInFilesetAsync(newFilesetID, isPrevFull, cancellationToken)
+                .ConfigureAwait(false);
+            await db
+                .UpdateFilesetPathCountsAsync(newFilesetID, pathCounts, cancellationToken)
                 .ConfigureAwait(false);
             await db
                 .LinkFilesetToVolumeAsync(newFilesetID, volumeWriter.VolumeID, cancellationToken)

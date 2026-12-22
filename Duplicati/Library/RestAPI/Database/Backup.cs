@@ -199,10 +199,13 @@ namespace Duplicati.Server.Database
 
             foreach (var target in AdditionalTargetURLs)
             {
-                if (target == null || string.IsNullOrEmpty(target.TargetUrl))
+                if (target == null)
                     continue;
 
-                target.TargetUrl = QuerystringMasking.Remove(target.TargetUrl, Connection.PasswordFieldNames);
+                // The options are sanitized for a destination without a URL as well
+                if (!string.IsNullOrEmpty(target.TargetUrl))
+                    target.TargetUrl = QuerystringMasking.Remove(target.TargetUrl, Connection.PasswordFieldNames);
+                target.Options = RemoveTargetOptionSecrets(target.Options, Connection.PasswordFieldNames);
             }
         }
 
@@ -225,7 +228,140 @@ namespace Duplicati.Server.Database
         /// <param name="target">The secondary destination</param>
         /// <returns><c>true</c> if an option holds the placeholder; otherwise <c>false</c></returns>
         internal static bool HasMaskedTargetOption(ITargetUrlEntry target)
-            => target?.Options != null && target.Options.Values.Any(x => Connection.IsPasswordPlaceholder(TargetOptionText(x)));
+            => target?.Options != null && target.Options.Values.Any(x =>
+                Connection.IsPasswordPlaceholder(TargetOptionText(x))
+                || (TargetOptionList(x)?.OfType<string>().Any(IsMaskedTargetOptionEntry) ?? false));
+
+        /// <summary>
+        /// Reads the value of an option of a secondary destination as a list, which is what
+        /// the options that carry further options are, such as <c>dst-options</c>
+        /// </summary>
+        /// <param name="value">The value, which is a list or the JSON it was read from</param>
+        /// <returns>The items with the texts as strings, or null if the value is not a list</returns>
+        private static List<object> TargetOptionList(object value)
+            => value switch
+            {
+                string => null,
+                System.Text.Json.JsonElement { ValueKind: System.Text.Json.JsonValueKind.Array } element
+                    => element.EnumerateArray().Select(x => TargetOptionText(x) ?? (object)x).ToList(),
+                System.Text.Json.JsonElement => null,
+                System.Collections.IDictionary => null,
+                System.Collections.IEnumerable items => items.Cast<object>().Select(x => TargetOptionText(x) ?? x).ToList(),
+                _ => null
+            };
+
+        /// <summary>
+        /// Splits an entry of an option list, written as <c>--name=value</c>, at its name
+        /// </summary>
+        /// <param name="entry">The entry</param>
+        /// <returns>The name as it is written, and the index of the separator or -1 if the entry has no value</returns>
+        private static (string Name, int Separator) SplitTargetOptionEntry(string entry)
+        {
+            var ix = entry.IndexOf('=');
+            return ((ix < 0 ? entry : entry[..ix]).Trim(), ix);
+        }
+
+        /// <summary>
+        /// Checks if an entry of an option list holds the password placeholder as its value
+        /// </summary>
+        /// <param name="entry">The entry</param>
+        /// <returns><c>true</c> if the value is the placeholder; otherwise <c>false</c></returns>
+        private static bool IsMaskedTargetOptionEntry(string entry)
+        {
+            var (_, ix) = SplitTargetOptionEntry(entry);
+            return ix >= 0 && Connection.IsPasswordPlaceholder(entry[(ix + 1)..]);
+        }
+
+        /// <summary>
+        /// Rewrites the entries of an option of a secondary destination that is a list
+        /// </summary>
+        /// <param name="value">The value of the option</param>
+        /// <param name="map">Gives the new entry for an entry, or null to leave the entry out</param>
+        /// <returns>The new list, or the value itself if it is not a list or no entry changed</returns>
+        private static object MapTargetOptionList(object value, Func<string, string> map)
+        {
+            var items = TargetOptionList(value);
+            if (items == null)
+                return value;
+
+            var changed = false;
+            var result = new List<object>();
+            foreach (var item in items)
+            {
+                if (item is not string entry)
+                {
+                    result.Add(item);
+                    continue;
+                }
+
+                var mapped = map(entry);
+                changed |= mapped != entry;
+                if (mapped != null)
+                    result.Add(mapped);
+            }
+
+            return changed ? result : value;
+        }
+
+        /// <summary>
+        /// Removes the options of a secondary destination that hold a secret, and the entries
+        /// that hold a secret from the options that are a list of further options
+        /// </summary>
+        /// <param name="options">The options of the destination</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The options without the secrets</returns>
+        private static Dictionary<string, object> RemoveTargetOptionSecrets(Dictionary<string, object> options, IReadOnlySet<string> protectedNames)
+            => options?
+                .Where(x => !protectedNames.Contains(x.Key))
+                .ToDictionary(
+                    x => x.Key,
+                    x => MapTargetOptionList(x.Value, entry => protectedNames.Contains(SplitTargetOptionEntry(entry).Name) ? null : entry),
+                    options.Comparer);
+
+        /// <summary>
+        /// Replaces the value of an entry of an option list with the password placeholder, if the entry holds a secret
+        /// </summary>
+        /// <param name="entry">The entry</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The entry without the secret</returns>
+        private static string MaskTargetOptionEntry(string entry, IReadOnlySet<string> protectedNames)
+        {
+            var (name, ix) = SplitTargetOptionEntry(entry);
+            return ix < 0 || ix == entry.Length - 1 || !protectedNames.Contains(name)
+                ? entry
+                : entry[..(ix + 1)] + Connection.PASSWORD_PLACEHOLDER;
+        }
+
+        /// <summary>
+        /// The name of an entry of an option list as it is compared, which is without the leading dashes
+        /// </summary>
+        /// <param name="entry">The entry</param>
+        /// <returns>The name</returns>
+        private static string TargetOptionEntryKey(string entry)
+        {
+            var name = SplitTargetOptionEntry(entry).Name;
+            return name.StartsWith("--", StringComparison.Ordinal) ? name[2..] : name;
+        }
+
+        /// <summary>
+        /// Puts the stored secret back in an entry of an option list that holds the password placeholder
+        /// </summary>
+        /// <param name="entry">The entry</param>
+        /// <param name="optionName">The name of the option the list is the value of</param>
+        /// <param name="previous">The stored value of the option, if there is one</param>
+        /// <param name="targetUrlKey">The key of the destination, for the error message</param>
+        /// <returns>The entry with the stored secret</returns>
+        private static string UnmaskTargetOptionEntry(string entry, string optionName, object previous, string targetUrlKey)
+        {
+            if (!IsMaskedTargetOptionEntry(entry))
+                return entry;
+
+            // As when the options are read, the last entry with a name is the one that counts
+            var key = TargetOptionEntryKey(entry);
+            return TargetOptionList(previous)?.OfType<string>()
+                .LastOrDefault(x => string.Equals(TargetOptionEntryKey(x), key, StringComparison.OrdinalIgnoreCase) && !IsMaskedTargetOptionEntry(x))
+                ?? throw new InvalidOperationException($"Cannot unmask entry '{key}' of option '{optionName}' of the target URL with key '{targetUrlKey}' because it did not exist in the previous configuration.");
+        }
 
         /// <summary>
         /// Replaces the options of a secondary destination that hold a secret with the password placeholder
@@ -234,12 +370,12 @@ namespace Duplicati.Server.Database
         /// <param name="protectedNames">The names of the options that hold a secret</param>
         /// <returns>The options without the secrets</returns>
         private static Dictionary<string, object> MaskTargetOptions(Dictionary<string, object> options, IReadOnlySet<string> protectedNames)
-            => options == null || !options.Keys.Any(protectedNames.Contains)
-                ? options
-                : options.ToDictionary(
-                    x => x.Key,
-                    x => protectedNames.Contains(x.Key) ? (object)Connection.PASSWORD_PLACEHOLDER : x.Value,
-                    options.Comparer);
+            => options?.ToDictionary(
+                x => x.Key,
+                x => protectedNames.Contains(x.Key)
+                    ? Connection.PASSWORD_PLACEHOLDER
+                    : MapTargetOptionList(x.Value, entry => MaskTargetOptionEntry(entry, protectedNames)),
+                options.Comparer);
 
         /// <summary>
         /// Puts the stored secrets back in the options of a secondary destination that hold the password placeholder
@@ -255,7 +391,7 @@ namespace Duplicati.Server.Database
             target.Options = target.Options.ToDictionary(
                 x => x.Key,
                 x => !Connection.IsPasswordPlaceholder(TargetOptionText(x.Value))
-                    ? x.Value
+                    ? MapTargetOptionList(x.Value, entry => UnmaskTargetOptionEntry(entry, x.Key, prevOptions.GetValueOrDefault(x.Key), target.TargetUrlKey))
                     : prevOptions.TryGetValue(x.Key, out var prevValue)
                         ? prevValue
                         : throw new InvalidOperationException($"Cannot unmask option '{x.Key}' of the target URL with key '{target.TargetUrlKey}' because it did not exist in the previous configuration."),
@@ -381,9 +517,10 @@ namespace Duplicati.Server.Database
                     BackupID = t.BackupID,
                     TargetUrlKey = t.TargetUrlKey,
                     TargetUrl = t.TargetUrl,
+                    ConnectionStringID = t.ConnectionStringID,
                     Mode = t.Mode,
                     Interval = t.Interval,
-                    Options = t.Options?.ToDictionary(kvp => kvp.Key, kvp => kvp.Value),
+                    Options = t.Options == null ? null : new Dictionary<string, object>(t.Options, t.Options.Comparer),
                     CreatedAt = t.CreatedAt,
                     UpdatedAt = t.UpdatedAt
                 }).Cast<ITargetUrlEntry>().ToList() ?? new List<ITargetUrlEntry>()
