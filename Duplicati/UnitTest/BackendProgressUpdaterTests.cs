@@ -32,24 +32,35 @@ namespace Duplicati.UnitTest
     public class BackendProgressUpdaterTests
     {
         /// <summary>
-        /// A rewound upload stream reports a lower progress; the speed must not turn negative (#8449).
+        /// A rewound upload stream reports a lower progress. The speed is then unknown until there is
+        /// progress to measure from the new position, and not calculated from before the rewind (#8449).
         /// </summary>
         [Test]
-        public void RewoundTransferDoesNotReportNegativeSpeed()
+        public void SpeedIsUnknownRightAfterAPartialRewind()
         {
             var updater = new BackendProgressUpdater();
-            updater.StartAction(BackendActionType.Put, "file.zip", 1000);
-            updater.UpdateProgress("file.zip", 1000);
+            updater.StartAction(BackendActionType.Put, "file.zip", 8);
+            updater.UpdateProgress("file.zip", 0);
+            WaitForNextSecond();
+            updater.UpdateProgress("file.zip", 6);
+            WaitForNextSecond();
 
-            // The progress is kept per second, so the rewind must land in a later second
+            // Still ahead of the start, so a speed measured from there would be positive
+            updater.UpdateProgress("file.zip", 3);
+
+            var transfer = updater.GetActiveTransfers().Single();
+            Assert.AreEqual(3, transfer.Progress);
+            Assert.AreEqual(-1, transfer.BytesPerSecond, "the speed is unknown");
+        }
+
+        /// <summary>
+        /// The progress is kept per second, so an update only adds to the history in a later second
+        /// </summary>
+        private static void WaitForNextSecond()
+        {
             var second = System.DateTime.UtcNow.Second;
             while (System.DateTime.UtcNow.Second == second)
                 Thread.Sleep(50);
-            updater.UpdateProgress("file.zip", 10);
-
-            var transfer = updater.GetActiveTransfers().Single();
-            Assert.AreEqual(10, transfer.Progress);
-            Assert.That(transfer.BytesPerSecond, Is.GreaterThanOrEqualTo(-1), "the speed is unknown, not negative");
         }
     }
 }
