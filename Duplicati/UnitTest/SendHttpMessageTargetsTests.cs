@@ -109,7 +109,7 @@ public class SendHttpMessageTargetsTests
     /// </summary>
     private static List<LogEntry> RunBackupReport(string? formUrls, string? jsonUrls)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             ["send-http-retries"] = "1",
             ["send-http-retry-delay"] = "0s",
@@ -181,5 +181,17 @@ public class SendHttpMessageTargetsTests
 
         Assert.That(server.RequestPaths.ToArray(), Is.EqualTo(new[] { "/ok" }));
         Assert.That(warnings, Is.Empty);
+    }
+
+    [Test]
+    public void CertificateHashOptionWithoutAValueIsAccepted()
+    {
+        var options = new Dictionary<string, string?>
+        {
+            ["send-http-url"] = "http://localhost/report",
+            ["send-http-accept-specified-ssl-hash"] = null,
+        };
+
+        Assert.DoesNotThrow(() => new SendHttpMessage().Configure(options));
     }
 }

@@ -74,7 +74,7 @@ public class PrometheusReportTests : BasicSetupHelper
         public bool Interrupted { get; init; }
     }
 
-    private static PrometheusReport Configured(Dictionary<string, string> options, HttpMessageHandler? handler = null)
+    private static PrometheusReport Configured(Dictionary<string, string?> options, HttpMessageHandler? handler = null)
     {
         var module = handler == null ? new PrometheusReport() : new PrometheusReport(handler);
         module.Configure(options);
@@ -84,7 +84,7 @@ public class PrometheusReportTests : BasicSetupHelper
     private static void Run(PrometheusReport module, string operation, IBasicResults? result, Exception? exception = null)
     {
         var url = "file:///tmp/target";
-        string[] paths = [];
+        string[]? paths = [];
         module.OnStart(operation, ref url, ref paths);
         module.OnFinish(result!, exception!);
     }

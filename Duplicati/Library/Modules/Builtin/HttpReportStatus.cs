@@ -18,7 +18,6 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
-#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -337,7 +336,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="operationname">The full name of the operation.</param>
         /// <param name="remoteurl">The remote backend url.</param>
         /// <param name="localpath">The local path, if required.</param>
-        public void OnStart(string operationname, ref string remoteurl, ref string[] localpath)
+        public void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
         {
             m_operationName = operationname;
             m_remoteUrl = remoteurl;

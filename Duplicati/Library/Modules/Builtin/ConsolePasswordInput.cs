@@ -70,7 +70,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// Configures the module with the provided command line options.
         /// </summary>
         /// <param name="commandlineOptions">The command line options dictionary.</param>
-        public void Configure(IDictionary<string, string> commandlineOptions)
+        public void Configure(IDictionary<string, string?> commandlineOptions)
         {
             //Ensure the setup is valid, could throw an exception
             if (!commandlineOptions.ContainsKey("main-action"))

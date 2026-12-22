@@ -33,7 +33,6 @@ using MimeKit;
 using DnsClient;
 using Duplicati.Library.Logging;
 
-#nullable enable
 
 namespace Duplicati.Library.Modules.Builtin
 {
@@ -247,7 +246,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// This method is the interception where the module can interact with the execution environment and modify the settings.
         /// </summary>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions)
+        protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions)
         {
             //We need at least a recipient
             commandlineOptions.TryGetValue(OPTION_RECIPIENT, out m_to);
@@ -285,7 +284,7 @@ namespace Duplicati.Library.Modules.Builtin
         {
             var commandlineOptions = options
                 .Where(x => x.Value != null)
-                .ToDictionary(x => x.Key, x => x.Value!, StringComparer.OrdinalIgnoreCase);
+                .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
 
             if (!ConfigureModule(commandlineOptions))
                 throw new UserInformationException(Strings.SendMail.NoRecipientsSpecified(OPTION_RECIPIENT), "SendMailMissingRecipient");

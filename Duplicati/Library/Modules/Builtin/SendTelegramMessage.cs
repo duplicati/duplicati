@@ -195,30 +195,31 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
     /// <summary>
     /// The server username
     /// </summary>
-    private string m_botid;
+    private string? m_botid;
     /// <summary>
     /// The server password
     /// </summary>
-    private string m_apikey;
+    private string? m_apikey;
     /// <summary>
     /// The Telegram ChannelID
     /// </summary>
-    private string m_channelId;
+    private string m_channelId = "";
     /// <summary>
     /// The telegram TopicID
     /// </summary>
-    private string m_topicId;
+    private string? m_topicId;
 
     /// <summary>
     /// This method is the interception where the module can interact with the execution environment and modify the settings.
     /// </summary>
     /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-    protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions)
+    protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions)
     {
         //We need at least a recipient
-        commandlineOptions.TryGetValue(OPTION_CHANNEL, out m_channelId);
-        if (string.IsNullOrEmpty(m_channelId))
+        commandlineOptions.TryGetValue(OPTION_CHANNEL, out var channelId);
+        if (string.IsNullOrEmpty(channelId))
             return false;
+        m_channelId = channelId;
 
         commandlineOptions.TryGetValue(OPTION_BOTID, out m_botid);
         commandlineOptions.TryGetValue(OPTION_APIKEY, out m_apikey);
@@ -231,13 +232,12 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
 
     #region Implementation of ITestMessageModule
 
-#nullable enable
     /// <inheritdoc />
     public async Task SendTestMessageAsync(IReadOnlyDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         var commandlineOptions = options
             .Where(x => x.Value != null)
-            .ToDictionary(x => x.Key, x => x.Value!, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
 
         if (!ConfigureModule(commandlineOptions))
             throw new UserInformationException(Strings.SendTelegramMessage.MissingOption(OPTION_CHANNEL), "SendTelegramMissingChannel");
@@ -249,7 +249,7 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
         string response;
         try
         {
-            response = await PostMessageAsync(Strings.SendTelegramMessage.TestMessage, cancellationToken).ConfigureAwait(false);
+            response = await PostMessageAsync(m_botid, m_apikey, Strings.SendTelegramMessage.TestMessage, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -289,12 +289,11 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
 
         return response;
     }
-#nullable restore
 
     #endregion
 
     /// <inheritdoc />
-    protected override string ReplaceTemplate(string input, object result, Exception exception, bool subjectline)
+    protected override string ReplaceTemplate(string input, object? result, Exception? exception, bool subjectline)
     {
         // No need to do the expansion as we throw away the result
         return subjectline ? string.Empty : base.ReplaceTemplate(input, result, exception, subjectline);
@@ -390,7 +389,7 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
             if (string.IsNullOrWhiteSpace(m_apikey))
                 throw new Exception("Telegram API Key is required and not set");
 
-            var responseContent = await PostMessageAsync(totalParts > 1
+            var responseContent = await PostMessageAsync(m_botid, m_apikey, totalParts > 1
                 ? $"Part {partNumber}/{totalParts}:\n{message}"
                 : message, CancellationToken.None).ConfigureAwait(false);
 
@@ -419,12 +418,14 @@ public class SendTelegramMessage : ReportHelper, ITestMessageModule
     /// <summary>
     /// Sends one message to Telegram
     /// </summary>
+    /// <param name="botId">The validated bot ID</param>
+    /// <param name="apiKey">The validated API key</param>
     /// <param name="text">The text of the message</param>
     /// <param name="cancellationToken">Stops waiting for Telegram</param>
     /// <returns>The response from Telegram</returns>
-    private async Task<string> PostMessageAsync(string text, CancellationToken cancellationToken)
+    private async Task<string> PostMessageAsync(string botId, string apiKey, string text, CancellationToken cancellationToken)
     {
-        var url = $"https://api.telegram.org/bot{Uri.EscapeDataString(m_botid)}:{Uri.EscapeDataString(m_apikey)}/sendMessage";
+        var url = $"https://api.telegram.org/bot{Uri.EscapeDataString(botId)}:{Uri.EscapeDataString(apiKey)}/sendMessage";
 
         // The message goes in the body, as the Bot API allows, so the length of the URL does not grow with the report
         var fields = new List<KeyValuePair<string, string>>

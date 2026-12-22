@@ -44,7 +44,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="followSymlinks">Whether to follow symlinks</param>
         /// <returns>The ISnapshotService implementation</returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static ISnapshotService CreateSnapshot(IEnumerable<string> paths, IEnumerable<string> extraSnapshotPaths, Dictionary<string, string> options, bool followSymlinks)
+        public static ISnapshotService CreateSnapshot(IEnumerable<string> paths, IEnumerable<string> extraSnapshotPaths, Dictionary<string, string?> options, bool followSymlinks)
         {
             if (OperatingSystem.IsLinux())
             {
@@ -76,7 +76,7 @@ namespace Duplicati.Library.Snapshots
         /// <param name="enableAdsBackup">Whether to backup alternate data streams on Windows</param>
         /// <returns>The ISnapshotService implementation</returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        public static ISnapshotService CreateNoSnapshot(IEnumerable<string> paths, bool ignoreAdvisoryLocking, bool followSymlinks, bool useSeBackup, bool enableAdsBackup, MacOSPhotosHandling macOSPhotosHandling, string photosLibraryPath)
+        public static ISnapshotService CreateNoSnapshot(IEnumerable<string> paths, bool ignoreAdvisoryLocking, bool followSymlinks, bool useSeBackup, bool enableAdsBackup, MacOSPhotosHandling macOSPhotosHandling, string? photosLibraryPath)
         {
             // MacOS implementation only handles photo libraries specially if requested
             // Otherwise, it behaves like the Linux implementation
@@ -133,7 +133,7 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The ISnapshotService implementation</returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         [SupportedOSPlatform("windows")]
-        private static ISnapshotService CreateWindowsSnapshot(IEnumerable<string> folders, IEnumerable<string> extraSnapshotPaths, Dictionary<string, string> options, bool followSymlinks)
+        private static ISnapshotService CreateWindowsSnapshot(IEnumerable<string> folders, IEnumerable<string> extraSnapshotPaths, Dictionary<string, string?> options, bool followSymlinks)
         {
             return new WindowsSnapshot(folders, extraSnapshotPaths, options, followSymlinks);
         }

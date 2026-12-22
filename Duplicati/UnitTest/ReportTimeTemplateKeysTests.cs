@@ -67,7 +67,7 @@ namespace Duplicati.UnitTest
             protected override string ResultTemplateOptionName => "test-result-template";
             protected override string ExtraDataOptionName => "test-extra-parameters";
 
-            protected override bool ConfigureModule(IDictionary<string, string> commandlineOptions) => true;
+            protected override bool ConfigureModule(IDictionary<string, string?> commandlineOptions) => true;
             protected override void SendMessage(string subject, string body) => Sent.Add((subject, body));
         }
 
@@ -89,7 +89,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Runs a backup through the module, the same way the controller does, and returns the one message sent
         /// </summary>
-        private static (string Subject, string Body) Report(Dictionary<string, string> options, IBasicResults? result, Exception? exception = null)
+        private static (string Subject, string Body) Report(Dictionary<string, string?> options, IBasicResults? result, Exception? exception = null)
         {
             options["test-level"] = "all";
             options["test-max-log-lines"] = "0";
@@ -116,7 +116,7 @@ namespace Duplicati.UnitTest
         public void TimesAreExpandedInSubjectAndBody()
         {
             var result = new FinishedResults();
-            var (subject, body) = Report(new Dictionary<string, string>
+            var (subject, body) = Report(new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_SUBJECT] = "%PARSEDRESULT% in %Duration%",
                 [RecordingReportModule.OPTION_BODY] = "begin=[%BeginTime%] end=[%endtime%] duration=[%DURATION%]",
@@ -135,7 +135,7 @@ namespace Duplicati.UnitTest
             {
                 // Arabic (Saudi Arabia) uses another calendar and other digits by default
                 CultureInfo.CurrentCulture = new CultureInfo("ar-SA");
-                var (_, body) = Report(new Dictionary<string, string>
+                var (_, body) = Report(new Dictionary<string, string?>
                 {
                     [RecordingReportModule.OPTION_BODY] = "%BeginTime% %Duration%",
                 }, result);
@@ -152,7 +152,7 @@ namespace Duplicati.UnitTest
         public void ResultWithoutTimesRemovesTheKeys()
         {
             // Without a result there are no times, and the keys are removed like any unknown key
-            var (subject, body) = Report(new Dictionary<string, string>
+            var (subject, body) = Report(new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_SUBJECT] = "%PARSEDRESULT% [%Duration%]",
                 [RecordingReportModule.OPTION_BODY] = "begin=[%BeginTime%] end=[%EndTime%]",
@@ -165,7 +165,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void AnOptionWithTheSameNameKeepsItsValue()
         {
-            var (_, body) = Report(new Dictionary<string, string>
+            var (_, body) = Report(new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_BODY] = "duration=[%duration%] begin=[%begintime%]",
                 ["duration"] = "from-option",
@@ -179,7 +179,7 @@ namespace Duplicati.UnitTest
         public void JsonReportCarriesTimesUsedInTheTemplate()
         {
             var result = new FinishedResults();
-            var (subject, body) = Report(new Dictionary<string, string>
+            var (subject, body) = Report(new Dictionary<string, string?>
             {
                 [RecordingReportModule.OPTION_SUBJECT] = "Took %Duration%",
                 [RecordingReportModule.OPTION_BODY] = "%Duration% %BeginTime%",
