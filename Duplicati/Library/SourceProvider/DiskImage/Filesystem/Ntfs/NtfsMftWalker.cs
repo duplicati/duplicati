@@ -31,7 +31,7 @@ using Duplicati.Library.SourceProvider.DiskImage.Partition;
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 
 /// <summary>
-/// Walks the Master File Table (MFT) to find the timestamps of the allocated clusters.
+/// Walks the Master File Table (MFT) to find the timestamp and state of the allocated clusters.
 /// This is analogous to Fat32DirectoryWalker for FAT32.
 /// </summary>
 /// <remarks>
@@ -204,7 +204,7 @@ internal class NtfsMftWalker
     /// <summary>
     /// The allocated runs of all non-resident attributes, keyed by the record holding them.
     /// </summary>
-    private readonly List<(long record, bool isIndex, long startCluster, long clusterCount)> m_attributeRuns = [];
+    private readonly List<(long record, bool isIndex, long startCluster, long clusterCount, long firstVcn)> m_attributeRuns = [];
 
     /// <summary>
     /// The record of the System Volume Information directory, if found.
@@ -240,7 +240,8 @@ internal class NtfsMftWalker
     /// <param name="Start">The first cluster.</param>
     /// <param name="Count">The number of clusters.</param>
     /// <param name="Timestamp">The modification time of the file or directory.</param>
-    public readonly record struct ClusterRun(long Start, long Count, DateTime Timestamp);
+    /// <param name="State">A value that changes when the clusters can have other content.</param>
+    public readonly record struct ClusterRun(long Start, long Count, DateTime Timestamp, ulong State);
 
     /// <summary>
     /// Gets the runs of the allocated clusters, in no particular order. Runs can overlap on a damaged
@@ -506,7 +507,7 @@ internal class NtfsMftWalker
         var owner = baseRecord == 0 ? recordNumber : baseRecord;
 
         DateTime? timestamp = null;
-        var runs = new List<(bool isIndex, long startCluster, long clusterCount)>();
+        var runs = new List<(bool isIndex, long startCluster, long clusterCount, long firstVcn)>();
         var parents = new List<long>();
 
         try
@@ -528,9 +529,14 @@ internal class NtfsMftWalker
                 if (isNonResident)
                 {
                     var runOffset = BinaryPrimitives.ReadUInt16LittleEndian(attribute.Slice(0x20, 2));
+                    // 0x10: the position in the file (VCN) of the first run
+                    var vcn = BinaryPrimitives.ReadInt64LittleEndian(attribute.Slice(0x10, 8));
                     foreach (var (startCluster, clusterCount) in NtfsBitmap.ParseDataRuns(attribute, runOffset))
+                    {
                         if (startCluster != 0)
-                            runs.Add((attrType == ATTR_INDEX_ALLOCATION, startCluster, clusterCount));
+                            runs.Add((attrType == ATTR_INDEX_ALLOCATION, startCluster, clusterCount, vcn));
+                        vcn += clusterCount;
+                    }
                 }
                 else if (attrType == ATTR_STANDARD_INFORMATION || attrType == ATTR_FILE_NAME)
                 {
@@ -589,8 +595,8 @@ internal class NtfsMftWalker
             if (parent != owner)
                 m_parentLinks.Add((owner, parent));
 
-        foreach (var (isIndex, startCluster, clusterCount) in runs)
-            m_attributeRuns.Add((recordNumber, isIndex, startCluster, clusterCount));
+        foreach (var (isIndex, startCluster, clusterCount, firstVcn) in runs)
+            m_attributeRuns.Add((recordNumber, isIndex, startCluster, clusterCount, firstVcn));
     }
 
     /// <summary>
@@ -605,13 +611,13 @@ internal class NtfsMftWalker
         var belowExtend = new Dictionary<long, bool>();
         var effectiveTimestamps = new Dictionary<long, DateTime>();
 
-        // The newest timestamp of the children of each directory
-        var childTimestamps = new Dictionary<long, DateTime>();
+        // The newest timestamp and the combined state of the children of each directory
+        var children = new Dictionary<long, (DateTime Newest, ulong State)>();
         foreach (var (record, parent) in m_parentLinks)
         {
             var timestamp = GetEffectiveTimestamp(record, firstParent, belowExtend, effectiveTimestamps);
-            if (!childTimestamps.TryGetValue(parent, out var existing) || timestamp > existing)
-                childTimestamps[parent] = timestamp;
+            var (newest, state) = children.GetValueOrDefault(parent);
+            children[parent] = (timestamp > newest ? timestamp : newest, unchecked(state + ClusterState.Mix((ulong)record, (ulong)timestamp.Ticks)));
         }
 
         var skippedRecords = new HashSet<long>(m_rootSystemFileRecords);
@@ -621,7 +627,7 @@ internal class NtfsMftWalker
 
         var skippedRuns = new List<(long startCluster, long clusterCount)>();
 
-        foreach (var (record, isIndex, startCluster, clusterCount) in m_attributeRuns)
+        foreach (var (record, isIndex, startCluster, clusterCount, firstVcn) in m_attributeRuns)
         {
             // Extension records belong to their base record
             var owner = m_extensionBaseRecords.TryGetValue(record, out var baseRecord) ? baseRecord : record;
@@ -633,11 +639,20 @@ internal class NtfsMftWalker
             }
             var timestamp = GetEffectiveTimestamp(owner, firstParent, belowExtend, effectiveTimestamps);
 
-            // Directory indexes also contain duplicated information about the children
-            if (isIndex && childTimestamps.TryGetValue(owner, out var childTimestamp) && childTimestamp > timestamp)
-                timestamp = childTimestamp;
+            // The content of a cluster is given by the file, its last change, and the position in the file,
+            // which has the same distance to the cluster number in the whole run
+            var state = ClusterState.Mix((ulong)owner, (ulong)timestamp.Ticks);
+            state = ClusterState.Mix(unchecked((ulong)(startCluster - firstVcn)), state);
 
-            m_clusterRuns.Add(new ClusterRun(startCluster, clusterCount, timestamp));
+            // Directory indexes also contain duplicated information about the children
+            if (isIndex && children.TryGetValue(owner, out var child))
+            {
+                state = unchecked(state + child.State);
+                if (child.Newest > timestamp)
+                    timestamp = child.Newest;
+            }
+
+            m_clusterRuns.Add(new ClusterRun(startCluster, clusterCount, timestamp, state));
         }
 
         m_skippedRuns = MergeRuns(skippedRuns);
@@ -791,7 +806,7 @@ internal class NtfsMftWalker
             var recordCluster = (m_bootSector.MftByteOffset + recordNumber * m_bootSector.MftRecordSize) / m_bootSector.ClusterSize;
 
             if (recordCluster >= 0 && recordCluster < m_bitmap.TotalClusters)
-                m_clusterRuns.Add(new ClusterRun(recordCluster, 1, m_now));
+                m_clusterRuns.Add(new ClusterRun(recordCluster, 1, m_now, 0));
         }
     }
 }

@@ -94,7 +94,8 @@ public class NtfsFile : IFile
 
     /// <summary>
     /// Gets the last modification timestamp of the block.
-    /// This is the maximum timestamp of any file whose clusters overlap this block.
+    /// This is the newest timestamp of the files whose clusters overlap this block, with the state of
+    /// the clusters added as less than two seconds.
     /// </summary>
     public DateTime? LastModified { get; init; }
 
@@ -261,10 +262,11 @@ internal class NtfsFilesystem : IFilesystem
             ? backupBootSector / blockSize
             : -1;
 
-        // Find the newest timestamp of each block, and note which clusters have a timestamp, with one bit each
+        // Combine the clusters of each block, and note which clusters have a timestamp, with one bit each
         var clustersPerBlock = blockSize / clusterSize;
         var newestTimestamps = new DateTime[blockCount];
         Array.Fill(newestTimestamps, DateTime.UnixEpoch);
+        var blockStates = new ulong[blockCount];
         var hasTimestamp = new ulong[totalClusters / 64 + 1];
         foreach (var run in clusterRuns)
         {
@@ -277,6 +279,7 @@ internal class NtfsFilesystem : IFilesystem
                     break;
 
                 hasTimestamp[cluster / 64] |= 1UL << (int)(cluster % 64);
+                blockStates[block] = unchecked(blockStates[block] + ClusterState.Mix((ulong)cluster, run.State));
                 if (run.Timestamp > newestTimestamps[block])
                     newestTimestamps[block] = run.Timestamp;
             }
@@ -339,7 +342,7 @@ internal class NtfsFilesystem : IFilesystem
             {
                 LastModified = !hasAllocatedClusters ? DateTime.UnixEpoch
                     : alwaysRead ? now
-                    : newestTimestamps[blockIndex],
+                    : ClusterState.GetBlockTimestamp(newestTimestamps[blockIndex], blockStates[blockIndex]),
                 IsAllocated = hasAllocatedClusters
             };
         }
