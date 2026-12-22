@@ -134,12 +134,18 @@ public class OpenStackTestFunctionTests
         }
 
         /// <summary>
-        /// Extracts the object name from a request to the storage endpoint
+        /// Extracts the object name from a request to the storage endpoint.
+        /// The container is not part of the object name: a request to
+        /// "{StorageEndpoint}/{Container}/folder/" names the object "folder/",
+        /// the same key the requests are seeded with.
         /// </summary>
         private static string PathFromUrl(string url)
         {
             var path = url.Substring(StorageEndpoint.Length + 1);
-            return Uri.UnescapeDataString(path.Split('?')[0]);
+            var name = Uri.UnescapeDataString(path.Split('?')[0]);
+            return name.StartsWith(Container + "/", StringComparison.Ordinal)
+                ? name.Substring(Container.Length + 1)
+                : name;
         }
 
         private static HttpResponseMessage Json(HttpStatusCode status, string body)
@@ -274,5 +280,23 @@ public class OpenStackTestFunctionTests
         var listing = handler.Requests.First(x => x.Method == "GET" && x.Url.Contains("format=json", StringComparison.Ordinal));
         Assert.AreEqual("folder//", HttpUtility.ParseQueryString(new Uri(listing.Url).Query)["prefix"],
             "The listing must look under the prefix the destination was created with");
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task SlashOnlyPrefixDeletesTheConfiguredKeys()
+    {
+        // A path of only slashes is a prefix of leading slashes, not the
+        // container root: "openstack://container//" addresses "/file", so a
+        // delete of "file" must keep going to the same key an existing
+        // destination stored its objects under.
+        var handler = new StubHandler([("/file", "under the prefix"), ("file", "at the root")]);
+        using var backend = new OpenStackStorage($"openstack://{Container}//", Options(), handler);
+
+        await backend.DeleteAsync("file", CancellationToken.None);
+
+        Assert.IsFalse(handler.Objects.ContainsKey("/file"), "The object under the configured prefix must be deleted");
+        Assert.IsTrue(handler.Objects.TryGetValue("file", out var kept) && kept == "at the root",
+            "The object without the leading slash is a different key and must survive");
     }
 }
