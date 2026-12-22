@@ -63,6 +63,56 @@ namespace Duplicati.Library.Main.Operation
                 options, original, previous, next, token);
 
         /// <summary>
+        /// Removes a fileset from the database, marks its filelist for deletion, and commits
+        /// </summary>
+        /// <param name="db">The database to use</param>
+        /// <param name="timestamp">The time of the fileset</param>
+        /// <param name="token">The cancellation token</param>
+        /// <returns>A task that completes when the change is committed</returns>
+        private static async Task DropFilesetAsync(Database.Local.LocalPurgeDatabase db, DateTime timestamp, CancellationToken token)
+        {
+            var lst = await db
+                .DropFilesetsFromTableAsync([timestamp], token)
+                .ToArrayAsync(cancellationToken: token)
+                .ConfigureAwait(false);
+            foreach (var f in lst)
+                await db
+                    .UpdateRemoteVolumeAsync(f.Key, RemoteVolumeState.Deleting, f.Value, null, token)
+                    .ConfigureAwait(false);
+
+            await db.Transaction.CommitAsync(token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Removes a replacement fileset that could not be uploaded, so the next operation does not
+        /// see it as a backup that was interrupted. A failure is logged, as the upload error is reported.
+        /// </summary>
+        /// <param name="backendManager">The backend manager to use</param>
+        /// <param name="db">The database to use</param>
+        /// <param name="fileset">The ID and time of the replacement fileset</param>
+        /// <returns>A task that completes when the fileset is removed</returns>
+        private static async Task DropReplacementAsync(IBackendManager backendManager, Database.Local.LocalPurgeDatabase db, KeyValuePair<long, DateTime> fileset)
+        {
+            try
+            {
+                // The purge may have been cancelled, so its token is not used. The pending messages
+                // hold the renames from the retries, which need the volume to be in the database.
+                await db.Transaction.RollBackAsync(CancellationToken.None).ConfigureAwait(false);
+                await backendManager.FlushPendingMessagesAsync(db, CancellationToken.None).ConfigureAwait(false);
+
+                // A filelist that is being uploaded is not accepted when the fileset is removed.
+                // The name is read here, as a retry gives the filelist another name.
+                var name = await db.GetRemoteVolumeNameForFilesetAsync(fileset.Key, CancellationToken.None).ConfigureAwait(false);
+                await db.UpdateRemoteVolumeAsync(name, RemoteVolumeState.Deleting, -1, null, CancellationToken.None).ConfigureAwait(false);
+                await DropFilesetAsync(db, fileset.Value, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "DropReplacementFilesetFailed", ex, "Failed to remove the fileset from {0}, which was not uploaded: {1}", fileset.Value.ToLocalTime(), ex.Message);
+            }
+        }
+
+        /// <summary>
         /// Purges files from the backup
         /// </summary>
         /// <param name="backendManager">The backend manager to use</param>
@@ -252,30 +302,35 @@ namespace Duplicati.Library.Main.Operation
                                 await db
                                     .UpdateRemoteVolumeAsync(vol.RemoteFilename, RemoteVolumeState.Uploading, -1, null, m_result.TaskControl.ProgressToken)
                                     .ConfigureAwait(false);
-                                var lst = await db
-                                    .DropFilesetsFromTableAsync(new[] { tsOriginal }, m_result.TaskControl.ProgressToken)
-                                    .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
-                                    .ConfigureAwait(false);
-                                foreach (var f in lst)
-                                    await db
-                                        .UpdateRemoteVolumeAsync(f.Key, RemoteVolumeState.Deleting, f.Value, null, m_result.TaskControl.ProgressToken)
-                                        .ConfigureAwait(false);
-
                                 await db.Transaction
                                     .CommitAsync(m_result.TaskControl.ProgressToken)
                                     .ConfigureAwait(false);
 
-                                await backendManager.PutAsync(vol, null, null, true, async () =>
+                                // The original fileset is kept until its replacement is on the destination,
+                                // as the version is lost if the purge stops when neither of them is there
+                                try
                                 {
-                                    await backendManager.FlushPendingMessagesAsync(db, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-                                    // This commit mimics the pre-
-                                    // Microsoft.Data.Sqlite backend way of not
-                                    // passing down a transaction, but maybe is
-                                    // not needed anymore.
-                                    await db.Transaction
-                                        .CommitAsync(m_result.TaskControl.ProgressToken)
-                                        .ConfigureAwait(false);
-                                }, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                                    await backendManager.PutAsync(vol, null, null, true, async () =>
+                                    {
+                                        await backendManager.FlushPendingMessagesAsync(db, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                                        // This commit mimics the pre-
+                                        // Microsoft.Data.Sqlite backend way of not
+                                        // passing down a transaction, but maybe is
+                                        // not needed anymore.
+                                        await db.Transaction
+                                            .CommitAsync(m_result.TaskControl.ProgressToken)
+                                            .ConfigureAwait(false);
+                                    }, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                                }
+                                catch
+                                {
+                                    await DropReplacementAsync(backendManager, db, filesets[ix]).ConfigureAwait(false);
+                                    throw;
+                                }
+
+                                // Not cancelled, as the version would be in the backup twice
+                                await backendManager.FlushPendingMessagesAsync(db, CancellationToken.None).ConfigureAwait(false);
+                                await DropFilesetAsync(db, tsOriginal, CancellationToken.None).ConfigureAwait(false);
                                 await backendManager.DeleteAsync(prevfilename, -1, true, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                                 await backendManager.WaitForEmptyAsync(db, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                             }
