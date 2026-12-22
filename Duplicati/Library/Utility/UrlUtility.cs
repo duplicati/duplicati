@@ -34,22 +34,6 @@ namespace Duplicati.Library.Utility
     public static class UrlUtility
     {
         /// <summary>
-        /// The file path to the system browser selected
-        /// </summary>
-        public static readonly string? SystemBrowser = null;
-
-        /// <summary>
-        /// A delegate for handing error messages
-        /// </summary>
-        /// <param name="errormessage">The message to display the error for</param>
-        public delegate void ErrorHandlerDelegate(string errormessage);
-
-        /// <summary>
-        /// The errorhandler callback method
-        /// </summary>
-        public static ErrorHandlerDelegate? ErrorHandler;
-
-        /// <summary>
         /// The first part of the name of the files that send the browser on to a url
         /// </summary>
         private const string REDIRECT_FILE_PREFIX = "duplicati-signin-";
@@ -73,7 +57,7 @@ namespace Duplicati.Library.Utility
             if (!url.StartsWith("http://", StringComparison.Ordinal) && !url.StartsWith("https://", StringComparison.Ordinal))
                 throw new Exception("Malformed URL");
 
-            Launch(url, browserprogram, url, false);
+            Launch(url, browserprogram, false);
         }
 
         /// <summary>
@@ -99,11 +83,11 @@ namespace Duplicati.Library.Utility
             catch
             {
                 // Without the file, the user has to sign in by hand
-                Launch(urlWithoutSecret, browserprogram, urlWithoutSecret, false);
+                Launch(urlWithoutSecret, browserprogram, false);
                 return;
             }
 
-            Launch(new Uri(redirectFile).AbsoluteUri, browserprogram, urlWithoutSecret, true);
+            Launch(new Uri(redirectFile).AbsoluteUri, browserprogram, true);
         }
 
         /// <summary>
@@ -196,12 +180,12 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="target">The url to open</param>
         /// <param name="browserprogram">The browser to use, or an empty value to use the default browser</param>
-        /// <param name="manualUrl">The url to show to the user, if the browser cannot be started</param>
         /// <param name="isFile">A flag indicating if the target is a file, and not a web address</param>
-        private static void Launch(string target, string? browserprogram, string manualUrl, bool isFile)
+        private static void Launch(string target, string? browserprogram, bool isFile)
         {
+            // A blank value means the default browser
             if (string.IsNullOrWhiteSpace(browserprogram))
-                browserprogram = SystemBrowser;
+                browserprogram = null;
 
             //Fallback is to just show the window in a browser
             if (OperatingSystem.IsMacOS())
@@ -213,8 +197,6 @@ namespace Duplicati.Library.Utility
                 }
                 catch
                 {
-                    if (ErrorHandler != null)
-                        ErrorHandler(string.Format("Unable to open a browser window, please manually visit: \r\n{0}", manualUrl));
                 }
             }
             else if (OperatingSystem.IsLinux())
@@ -229,20 +211,15 @@ namespace Duplicati.Library.Utility
                             return;
                         }
 
-                    if (ErrorHandler != null)
-                        ErrorHandler("No suitable browser found, try installing \"xdg-open\"");
-
                     Console.WriteLine("No suitable browser found, try installing \"xdg-open\"");
                 }
                 catch
                 {
-                    if (ErrorHandler != null)
-                        ErrorHandler(string.Format("Unable to open a browser window, please manually visit: \r\n{0}", manualUrl));
                 }
             }
             else if (OperatingSystem.IsWindows())
             {
-                LaunchWindows(target, browserprogram, manualUrl, isFile);
+                LaunchWindows(target, browserprogram, isFile);
             }
             else
             {
@@ -255,10 +232,9 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="target">The url to open</param>
         /// <param name="browserprogram">The browser to use, or an empty value to use the default browser</param>
-        /// <param name="manualUrl">The url to show to the user, if the browser cannot be started</param>
         /// <param name="isFile">A flag indicating if the target is a file, and not a web address</param>
         [SupportedOSPlatform("windows")]
-        private static void LaunchWindows(string target, string? browserprogram, string manualUrl, bool isFile)
+        private static void LaunchWindows(string target, string? browserprogram, bool isFile)
         {
             try
             {
@@ -298,8 +274,6 @@ namespace Duplicati.Library.Utility
             }
             catch
             {
-                if (ErrorHandler != null)
-                    ErrorHandler(string.Format("Unable to open a browser window, please manually visit: \r\n{0}", manualUrl));
             }
 
         }
