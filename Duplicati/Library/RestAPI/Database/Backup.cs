@@ -70,7 +70,8 @@ namespace Duplicati.Server.Database
         /// </summary>
         public string Name { get; set; } = null!; // Set by the database reader or the deserializer
         /// <summary>
-        /// The backup description
+        /// The backup description, or null if a posted or imported configuration has none;
+        /// it is stored as an empty text
         /// </summary>
         public string? Description { get; set; }
         /// <summary>

@@ -334,7 +334,7 @@ namespace Duplicati.Library.Interface
         /// The metadata of the folders above the file versions in the result, keyed by folder path.
         /// Only set when extended data is requested, and only for folders that have metadata.
         /// </summary>
-        Dictionary<string, Dictionary<string, string?>> ParentMetadata { get; }
+        Dictionary<string, Dictionary<string, string?>>? ParentMetadata { get; }
     }
 
     /// <summary>
