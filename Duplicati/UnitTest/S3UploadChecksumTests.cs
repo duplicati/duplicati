@@ -69,6 +69,29 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// Without chunk encoding the AWS SDK reads the content once to sign it and then again to send it.
+        /// The upload progress must still end at the size of the file, not twice the size (#8449).
+        /// </summary>
+        [Test]
+        public async Task AnUploadReportsProgressUpToTheSize([Values(false, true)] bool disableChunkEncoding)
+        {
+            using var server = new RecordingS3Server();
+            var data = new byte[1024 * 1024];
+            var progress = new List<long>();
+
+            using (var client = new S3AwsClient("AKIDEXAMPLE", "secretexample", null, $"127.0.0.1:{server.Port}", null,
+                useSSL: false, disableChunkEncoding: disableChunkEncoding, disablePayloadSigning: false,
+                TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()),
+                new Dictionary<string, string?> { ["s3-ext-forcepathstyle"] = "true" }, "governance", null))
+            using (var source = new Library.Utility.ProgressReportingStream(new MemoryStream(data), x => { lock (progress) progress.Add(x); }))
+                await client.AddFileStreamAsync("bucket", "folder/file.zip", source, CancellationToken.None);
+
+            Assert.AreEqual(1, server.Requests.Count(x => x.Method == "PUT"), "the file is sent once");
+            Assert.AreEqual(data.Length, progress.Max(), "the progress does not pass the size");
+            Assert.AreEqual(data.Length, progress.Last(), "the progress ends at the size");
+        }
+
+        /// <summary>
         /// A minimal HTTP server that answers every request with 200 and records the request
         /// </summary>
         private sealed class RecordingS3Server : IDisposable
