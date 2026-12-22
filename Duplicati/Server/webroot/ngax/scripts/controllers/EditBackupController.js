@@ -273,6 +273,13 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
             return;
         }
 
+        // A tag that starts with ID= names the schedule of one backup on the server
+        if (($scope.Backup.Tags || []).some(function(x) { return x.indexOf('ID=') == 0; })) {
+            DialogService.dialog(gettextCatalog.getString('Invalid tag'), gettextCatalog.getString('A tag cannot start with ID='));
+            $scope.CurrentStep = 0;
+            return;
+        }
+
         if (encryptionEnabled && !$scope.checkGpgAsymmetric()) {
             if ($scope.PassphraseScore === '') {
                 DialogService.dialog(gettextCatalog.getString('Missing passphrase'), gettextCatalog.getString('You must enter a passphrase or disable encryption'));

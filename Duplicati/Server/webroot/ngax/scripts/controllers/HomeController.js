@@ -1,6 +1,96 @@
-backupApp.controller('HomeController', function ($scope, $location, ServerStatus, SystemInfo, BackupList, AppService, AppUtils, DialogService, gettextCatalog) {
-    $scope.backups = BackupList.watch($scope);
+backupApp.controller('HomeController', function ($scope, $q, $location, ServerStatus, SystemInfo, BackupList, AppService, AppUtils, DialogService, gettextCatalog) {
+    $scope.backups = BackupList.watch($scope, updateGroups);
     $scope.SystemInfo = SystemInfo.watch($scope);
+
+    // One backup menu is open at a time, in the plain and in the grouped list
+    var openTaskMenu = null;
+    $scope.toggleTaskMenu = function(id) {
+        openTaskMenu = openTaskMenu == id ? null : id;
+    };
+    $scope.isTaskMenuOpen = function(id) {
+        return openTaskMenu == id;
+    };
+
+    // Backups with the same tag form a group (issue #2238). The groups are listed by name,
+    // with their backups in the order of the list; a backup with two tags is in both groups.
+    var GROUP_BY_TAG_KEY = 'ngax-group-by-tag';
+    $scope.view = { groupByTag: localStorage.getItem(GROUP_BY_TAG_KEY) == 'true' };
+    $scope.tags = [];
+    $scope.groups = [];
+    $scope.ungrouped = [];
+
+    $scope.setGroupByTag = function(value) {
+        localStorage.setItem(GROUP_BY_TAG_KEY, value ? 'true' : 'false');
+    };
+
+    function updateGroups() {
+        var byTag = {};
+        var ungrouped = [];
+        for (var i = 0; i < $scope.backups.length; i++) {
+            var item = $scope.backups[i];
+            var tags = (item.Backup.Tags || []).filter(function(x) { return x.indexOf('ID=') != 0; });
+            if (tags.length == 0)
+                ungrouped.push(item);
+            for (var j = 0; j < tags.length; j++)
+                (byTag[tags[j]] = byTag[tags[j]] || []).push(item);
+        }
+
+        $scope.tags = Object.keys(byTag).sort(function(a, b) { return a.localeCompare(b); });
+        $scope.groups = $scope.tags.map(function(tag) { return { tag: tag, items: byTag[tag] }; });
+        $scope.ungrouped = ungrouped;
+    }
+
+    var closedGroups = {};
+    $scope.toggleGroup = function(tag) {
+        closedGroups[tag] = !closedGroups[tag];
+    };
+    $scope.isGroupOpen = function(tag) {
+        return !closedGroups[tag];
+    };
+
+    // The backups of a group that a run would queue: running and queued ones are left out
+    $scope.runnableInGroup = function(group) {
+        return group.items.filter(function(item) {
+            return item.Backup.Enabled !== false && !$scope.isActiveTask(item.Backup.ID) && !$scope.isQueuedTask(item.Backup.ID);
+        });
+    };
+
+    // The backups are queued one after another, in the order of the group, so they run in that order
+    $scope.doRunGroup = function(group) {
+        // In the order they were created, as the schedule of the group runs them, whatever the order on the page
+        var ids = $scope.runnableInGroup(group)
+            .map(function(item) { return item.Backup.ID; })
+            .sort(function(a, b) { return parseInt(a, 10) - parseInt(b, 10); });
+        var chain = ids.reduce(function(prev, id) {
+            return prev.then(function() { return AppService.post('/backup/' + id + '/run'); });
+        }, $q.resolve());
+        chain.then(askToResumePaused, AppUtils.connectionError);
+    };
+
+    // A schedule for a tag runs every backup with the tag. Older servers have no such schedules.
+    $scope.groupSchedulesSupported = false;
+    $scope.groupSchedules = {};
+
+    function loadGroupSchedules() {
+        AppService.get('/schedules').then(function(resp) {
+            var byTag = {};
+            (resp.data || []).forEach(function(schedule) {
+                if ((schedule.Tags || []).length == 1)
+                    byTag[schedule.Tags[0]] = schedule;
+            });
+            $scope.groupSchedules = byTag;
+            $scope.groupSchedulesSupported = true;
+        }, function() {
+            $scope.groupSchedulesSupported = false;
+        });
+    }
+
+    loadGroupSchedules();
+    $scope.$on('serverstatechanged.lastDataUpdateId', loadGroupSchedules);
+
+    $scope.doEditGroupSchedule = function(tag) {
+        $location.path('/groupschedule/' + encodeURIComponent(tag));
+    };
 
     $scope.folderContext = null;
 
@@ -76,16 +166,18 @@ backupApp.controller('HomeController', function ($scope, $location, ServerStatus
         AppService.post('/task/' + entry.taskId + '/stop').then(function() {}, AppUtils.connectionError);
     };
 
-    $scope.doRun = function(id) {
-        AppService.post('/backup/' + id + '/run').then(function() {
-            if (ServerStatus.state.programState == 'Paused') {
-                DialogService.dialog(gettextCatalog.getString('Server paused'), gettextCatalog.getString('Server is currently paused, do you want to resume now?'), [gettextCatalog.getString('No'), gettextCatalog.getString('Yes')], function(ix) {
-                    if (ix == 1)
-                        ServerStatus.resume();
-                });
+    function askToResumePaused() {
+        if (ServerStatus.state.programState == 'Paused') {
+            DialogService.dialog(gettextCatalog.getString('Server paused'), gettextCatalog.getString('Server is currently paused, do you want to resume now?'), [gettextCatalog.getString('No'), gettextCatalog.getString('Yes')], function(ix) {
+                if (ix == 1)
+                    ServerStatus.resume();
+            });
 
-            }
-        }, function() {});
+        }
+    }
+
+    $scope.doRun = function(id) {
+        AppService.post('/backup/' + id + '/run').then(askToResumePaused, function() {});
     };
 
     $scope.doRestore = function(id) {
