@@ -24,6 +24,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.AutoUpdater;
 using Duplicati.Library.Interface;
@@ -162,6 +163,28 @@ public class QueuedTaskCurrentSettingsTests
         Runner.ReloadBackup(_connection, (IQueuedTask)task);
 
         Assert.That(task.Backup.TargetURL, Is.EqualTo("file://" + Folder(expected)));
+    }
+
+    [TestCase(DuplicatiOperation.DeleteVersions, "old")]
+    [TestCase(DuplicatiOperation.Restore, "old")]
+    [TestCase(DuplicatiOperation.Verify, "new")]
+    public void ATaskWithChosenVersionsKeepsTheDatabaseOfTheAdvancedOption(DuplicatiOperation operation, string expected)
+    {
+        var id = AddBackup();
+        SetDatabaseOption(id, Folder("old"));
+        var task = Runner.CreateTask(operation, _connection.GetBackup(id)!);
+        SetDatabaseOption(id, Folder("new"));
+
+        Runner.ReloadBackup(_connection, (IQueuedTask)task);
+
+        Assert.That(Runner.GetEffectiveDBPath(task), Is.EqualTo(Folder(expected)));
+    }
+
+    private void SetDatabaseOption(string id, string path)
+    {
+        var backup = (Backup)_connection.GetBackup(id)!;
+        backup.Settings = [.. backup.Settings.Where(x => x.Name != "--dbpath"), new Setting { Name = "--dbpath", Value = path, Filter = string.Empty }];
+        _connection.AddOrUpdateBackupAndSchedule(backup, null);
     }
 
     [Test]

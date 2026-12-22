@@ -480,7 +480,7 @@ namespace Duplicati.Server
 
             // The versions and files of these tasks were chosen from the old destination and database
             if (data.Operation is DuplicatiOperation.DeleteVersions or DuplicatiOperation.PurgeFiles or DuplicatiOperation.SetVersionLabel or DuplicatiOperation.Restore or DuplicatiOperation.RestoreControlFiles
-                && (current.TargetURL != data.Backup.TargetURL || current.DBPath != data.Backup.DBPath))
+                && (current.TargetURL != data.Backup.TargetURL || GetEffectiveDBPath(current) != GetEffectiveDBPath(data.Backup)))
                 return;
 
             EnsureOperationIsSupported(data.Operation, current);
