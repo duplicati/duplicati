@@ -23,6 +23,7 @@ if [ "\$1" = find ]; then
     echo "Listing contents 0 (12/19/2026 10:00:00):"
     printf '%s\n' \${STUB_DISKS:-/dev/sda/geometry.json /dev/sdb/geometry.json}
 fi
+[ "\$1" != restore ] || exit "\${STUB_RESTORE_STATUS:-0}"
 EOF
     # Zip files do not keep the executable bit; the script must set it
     chmod -x "$PACKAGE/duplicati-cli"
@@ -233,4 +234,69 @@ run_script() {
     grep -q "^blockdev --rereadpt $TARGET\$" "$CALLS"
     grep -q "^sgdisk -v $TARGET\$" "$CALLS"
     [[ "$output" == *"Partition table on $TARGET: gpt"* ]]
+}
+
+@test "checks the disk after a restore with warnings, but not after a failed one" {
+    [ -n "$TARGET" ] || skip "no block device"
+    ARGS=(--disk /dev/sda --target "$TARGET" --yes)
+    run_script STUB_RESTORE_STATUS=2
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"finished with warnings"* ]]
+    grep -q "^sgdisk -v $TARGET\$" "$CALLS"
+
+    : > "$CALLS"
+    run_script STUB_RESTORE_STATUS=100
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"exited with code 100"* ]]
+    ! grep -q '^sgdisk' "$CALLS"
+}
+
+# Prints a GPT layout as sfdisk --dump does: EFI, reserved, Windows and recovery partition
+windows_layout() {
+    cat <<'EOF'
+label: gpt
+label-id: 11B3F97F-114A-437A-8052-64863273E72E
+device: disk.img
+unit: sectors
+first-lba: 2048
+last-lba: 2047966
+sector-size: 512
+
+disk.img1 : start=        2048, size=      204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=1412D955-4AE9-4CC7-802C-895D90042EF1, name="EFI size=5 : start=7"
+disk.img2 : start=      206848, size=       32768, type=E3C9E316-0B5C-4DB8-817D-F92DF00215AE, uuid=4C178064-0B7E-4C64-A428-87D03E14A21A
+disk.img3 : start=      239616, size=     1433600, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7, uuid=B31FA582-FAB4-4D5A-B71B-C5E52C065A4D
+disk.img4 : start=     1673216, size=      307200, type=DE94BBA4-06D1-4D40-A16A-BFD50179D6AC, uuid=C923E7EA-D6CE-4BD5-A7D7-A3AD1BD3A0C0, attrs="RequiredPartition GUID:63"
+EOF
+}
+
+@test "--shrink needs a temporary folder" {
+    ARGS=(--disk /dev/sda --shrink)
+    run_script
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"--shrink needs --temp"* ]]
+}
+
+@test "--shrink makes one partition smaller and moves the ones behind it" {
+    source "$SCRIPT"
+    # The script has a function "run" of its own, so the one of bats cannot be used here
+    local output
+    output=$(plan_layout 3 $((600 * 2048)) < <(windows_layout))
+    [[ "$output" != *"last-lba"* ]]
+    [[ "$output" == *'1 : start=2048, size=204800, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, uuid=1412D955-4AE9-4CC7-802C-895D90042EF1, name="EFI size=5 : start=7"'* ]]
+    [[ "$output" == *"3 : start=239616, size=679936, type=EBD0"* ]]
+    [[ "$output" == *"4 : start=919552, size=307200, type=DE94"*'attrs="RequiredPartition GUID:63"'* ]]
+    # The second GPT needs the last 33 sectors
+    [ $((919552 + 307200)) -le $((600 * 2048 - 33)) ]
+}
+
+@test "--shrink keeps the layout when the target is large enough" {
+    source "$SCRIPT"
+    [ "$(plan_layout 3 $((1000 * 2048)) < <(windows_layout) | layout_partitions)" = "$(windows_layout | layout_partitions)" ]
+}
+
+@test "--shrink refuses a target that cannot hold the other partitions" {
+    source "$SCRIPT"
+    if plan_layout 3 $((200 * 2048)) < <(windows_layout); then false; fi
+    # Without an NTFS partition there is nothing to make smaller
+    if plan_layout 0 $((600 * 2048)) < <(windows_layout); then false; fi
 }

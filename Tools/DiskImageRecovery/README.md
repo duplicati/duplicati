@@ -38,6 +38,7 @@ the machine. Options after `--` are passed to Duplicati, for example
 | `--target <device>` | The disk to restore to. All data on it is replaced. |
 | `--version <n>` | The backup version; the newest by default. |
 | `--temp <folder>` | The folder for temporary files, on a disk that is not the target. |
+| `--shrink` | Restore to a disk that is smaller than the one in the backup, see below. |
 | `--yes` | Do not ask to confirm the target. |
 | `--dry-run` | Print the restore command instead of running it. |
 
@@ -58,6 +59,31 @@ the machine. Options after `--` are passed to Duplicati, for example
   name of the disk must be typed to confirm it.
 - **After the restore.** The partition table is re-read, its type is shown,
   and a GPT disk is checked with `sgdisk -v` when it is installed.
+
+## Restoring to a smaller disk
+
+With `--shrink`, a disk can be restored to a smaller one, for example a 1 TB
+hard disk with 200 GB of files to a 500 GB SSD:
+
+1. The disk is restored to a sparse image file in the `--temp` folder. It needs
+   about as much space as the data on the disk, on a file system with sparse
+   files (not FAT32 or exFAT), and is deleted at the end.
+2. The largest NTFS partition is made smaller with `ntfsresize`, by as much as
+   is needed. The partitions behind it, such as the recovery partition, are
+   moved to the front.
+3. The partition table is written to the target with the same disk and
+   partition ids, and the partitions are copied.
+
+The target is not written before the partition has been made to fit. When the
+files need more space than the target has, or `ntfsresize` finds errors in the
+file system, the script stops and the target is unchanged. A target that is
+large enough gets the original layout.
+
+It needs `ntfsresize` (package `ntfs-3g`), `sfdisk` and `losetup`. Disks with an
+extended partition, or with 4096-byte logical sectors, are not supported, and
+only NTFS partitions are made smaller. Windows checks the file system when it
+starts for the first time after this. If the recovery environment is not found
+after its partition was moved, run `reagentc /disable` and `reagentc /enable`.
 
 ## Tests
 
