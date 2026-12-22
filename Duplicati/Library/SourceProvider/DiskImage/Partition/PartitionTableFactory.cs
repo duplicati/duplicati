@@ -114,6 +114,9 @@ internal static class PartitionTableFactory
         if (bootSignature != MbrBootSignature)
             return PartitionTableType.Unknown;
 
+        if (IsFilesystemBootSector(mbrBytes))
+            return PartitionTableType.Unknown;
+
         // Check for GPT protective MBR (type 0xEE in first partition entry)
         byte partitionType = mbrBytes[450];
 
@@ -126,6 +129,17 @@ internal static class PartitionTableFactory
         // Otherwise, it's a traditional MBR disk
         return PartitionTableType.MBR;
     }
+
+    /// <summary>
+    /// Checks for the boot sector of a filesystem that was written to the whole disk, without a
+    /// partition table. It ends with the same signature as an MBR.
+    /// </summary>
+    private static bool IsFilesystemBootSector(ReadOnlySpan<byte> sector)
+        => sector[0x03..].StartsWith("NTFS    "u8)
+            || sector[0x03..].StartsWith("EXFAT   "u8)
+            || sector[0x52..].StartsWith("FAT32   "u8)
+            || sector[0x36..].StartsWith("FAT12   "u8)
+            || sector[0x36..].StartsWith("FAT16   "u8);
 
     /// <summary>
     /// Checks if the disk has a valid GPT header at LBA 1.
