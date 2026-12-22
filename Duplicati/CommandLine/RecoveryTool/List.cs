@@ -28,7 +28,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 {
     public static class List
     {
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count != 2 && args.Count != 3)
             {
@@ -56,7 +56,8 @@ namespace Duplicati.CommandLine.RecoveryTool
             {
                 var file = SelectListFile(args[2], folder);
 
-                var p = Library.Main.Volumes.VolumeBase.ParseFilename(Path.GetFileName(file));
+                var p = Library.Main.Volumes.VolumeBase.ParseFilename(Path.GetFileName(file))
+                    ?? throw new Duplicati.Library.Interface.UserInformationException($"Not a Duplicati file: {file}", "RecoveryToolNotADuplicatiFile");
 
                 Library.Main.Volumes.VolumeReaderBase.UpdateOptionsFromManifest(p.CompressionModule, file, new Duplicati.Library.Main.Options(options));
 
@@ -67,11 +68,12 @@ namespace Duplicati.CommandLine.RecoveryTool
             return 0;
         }
 
-        public static IEnumerable<Duplicati.Library.Main.Volumes.IFileEntry> EnumerateFilesInDList(string file, Duplicati.Library.Utility.IFilter filter, Dictionary<string, string> options)
+        public static IEnumerable<Duplicati.Library.Main.Volumes.IFileEntry> EnumerateFilesInDList(string file, Duplicati.Library.Utility.IFilter filter, Dictionary<string, string?> options)
         {
-            var p = Library.Main.Volumes.VolumeBase.ParseFilename(Path.GetFileName(file));
+            var p = Library.Main.Volumes.VolumeBase.ParseFilename(Path.GetFileName(file))
+                ?? throw new Duplicati.Library.Interface.UserInformationException($"Not a Duplicati file: {file}", "RecoveryToolNotADuplicatiFile");
             using (var fs = new System.IO.FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
-            using (var cm = Library.DynamicLoader.CompressionLoader.GetModule(p.CompressionModule, fs, Library.Interface.ArchiveMode.Read, options))
+            using (var cm = ModuleHelper.GetCompressionModule(p.CompressionModule, fs, Library.Interface.ArchiveMode.Read, options))
             using (var filesetreader = new Library.Main.Volumes.FilesetVolumeReader(cm, new Duplicati.Library.Main.Options(options)))
                 foreach (var f in filesetreader.Files)
                 {

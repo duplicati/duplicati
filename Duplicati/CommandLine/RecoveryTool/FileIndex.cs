@@ -28,7 +28,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 {
     public static class FileIndex
     {
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count != 2)
             {
@@ -46,7 +46,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             Directory.SetCurrentDirectory(folder);
 
-            string ixfile;
+            string? ixfile;
             options.TryGetValue("indexfile", out ixfile);
             if (string.IsNullOrWhiteSpace(ixfile))
                 ixfile = "index.txt";
@@ -107,11 +107,11 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                     var blocks = 0;
                     using (var stream = new System.IO.FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
-                    using (var cp = Library.DynamicLoader.CompressionLoader.GetModule(p.CompressionModule, stream, Library.Interface.ArchiveMode.Read, options))
+                    using (var cp = ModuleHelper.GetCompressionModule(p.CompressionModule, stream, Library.Interface.ArchiveMode.Read, options))
                     using (var tf = new Library.Utility.TempFile())
                     {
                         using (var sw = new StreamWriter(tf))
-                            foreach (var f in cp.ListFiles(null))
+                            foreach (var f in cp.ListFiles(""))
                             {
                                 sw.WriteLine("{0}, {1}", Library.Utility.Utility.Base64UrlToBase64Plain(f), filekey);
                                 blocks++;

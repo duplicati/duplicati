@@ -35,7 +35,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 {
     public static class Recompress
     {
-        public static int Run(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter)
         {
             if (args.Count != 4)
             {
@@ -118,8 +118,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                 bool addEncryption = Library.Utility.Utility.ParseBoolOption(options, "add-encryption");
                 var reencryptPassphrase = string.IsNullOrWhiteSpace(m_Options.NewPassphrase) ? m_Options.Passphrase : m_Options.NewPassphrase;
 
-                string addEncryptionModule = null;
-                string addEncryptionExtension = null;
+                string? addEncryptionModule = null;
+                string? addEncryptionExtension = null;
                 if (addEncryption)
                 {
                     if (string.IsNullOrWhiteSpace(reencryptPassphrase))
@@ -137,7 +137,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                         return 100;
                     }
 
-                    using (var m = Library.DynamicLoader.EncryptionLoader.GetModule(addEncryptionModule, reencryptPassphrase, options))
+                    using (var m = ModuleHelper.GetEncryptionModule(addEncryptionModule, reencryptPassphrase, options))
                         addEncryptionExtension = m.FilenameExtension;
                 }
 
@@ -160,7 +160,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                 {
                     try
                     {
-                        Console.Write("{0}/{1}: {2}", ++i, remotefiles.Count(), remoteFile.File.Name);
+                        // The volumes are parsed from the listed files, so each has its file
+                        Console.Write("{0}/{1}: {2}", ++i, remotefiles.Count(), remoteFile.File!.Name);
 
                         var localFileSource = Path.Combine(targetfolder, remoteFile.File.Name);
                         string localFileTarget;
@@ -175,7 +176,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                                 continue;
                             }
 
-                            using (var m = Library.DynamicLoader.EncryptionLoader.GetModule(remoteFile.EncryptionModule, m_Options.Passphrase, options))
+                            using (var m = ModuleHelper.GetEncryptionModule(remoteFile.EncryptionModule, m_Options.Passphrase, options))
                                 localFileSourceEncryption = m.FilenameExtension;
 
                             localFileSource = localFileSource.Substring(0, localFileSource.Length - localFileSourceEncryption.Length - 1);
@@ -189,8 +190,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                             continue;
                         }
 
-                        string targetEncryptionModule = null;
-                        string targetEncryptionExtension = null;
+                        string? targetEncryptionModule = null;
+                        string? targetEncryptionExtension = null;
                         if (remoteFile.EncryptionModule != null && reencrypt)
                         {
                             targetEncryptionModule = remoteFile.EncryptionModule;
@@ -226,7 +227,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                             if (remoteFile.EncryptionModule != null)
                             {
                                 Console.Write(" decrypting ...");
-                                using (var m = Library.DynamicLoader.EncryptionLoader.GetModule(remoteFile.EncryptionModule, m_Options.Passphrase, options))
+                                using (var m = ModuleHelper.GetEncryptionModule(remoteFile.EncryptionModule, m_Options.Passphrase, options))
                                 using (var tf2 = new TempFile())
                                 {
                                     m.Decrypt(tf, tf2);
@@ -253,9 +254,9 @@ namespace Duplicati.CommandLine.RecoveryTool
                                 localFileSource = localFileSource + ".same";
                             }
                             using (var localFileSourceStream = new System.IO.FileStream(localFileSource, FileMode.Open, FileAccess.Read, FileShare.Read))
-                            using (var cmOld = Library.DynamicLoader.CompressionLoader.GetModule(remoteFile.CompressionModule, localFileSourceStream, ArchiveMode.Read, options))
+                            using (var cmOld = ModuleHelper.GetCompressionModule(remoteFile.CompressionModule, localFileSourceStream, ArchiveMode.Read, options))
                             using (var localFileTargetStream = new FileStream(localFileTarget, FileMode.Create, FileAccess.Write, FileShare.Delete))
-                            using (var cmNew = Library.DynamicLoader.CompressionLoader.GetModule(target_compr_module, localFileTargetStream, ArchiveMode.Write, options))
+                            using (var cmNew = ModuleHelper.GetCompressionModule(target_compr_module, localFileTargetStream, ArchiveMode.Write, options))
                                 foreach (var cmfile in cmOld.ListFiles(""))
                                 {
                                     string cmfileNew = cmfile;
@@ -272,7 +273,8 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                                         //Because compression changes blocks file sizes - needs to be updated
                                         string textJSON;
-                                        using (var sourceStream = cmOld.OpenRead(cmfile))
+                                        // The file was listed from the same archive
+                                        using (var sourceStream = cmOld.OpenRead(cmfile)!)
                                         using (var sourceStreamReader = new StreamReader(sourceStream))
                                         {
                                             textJSON = sourceStreamReader.ReadToEnd();
@@ -296,7 +298,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                                     }
                                     else
                                     {
-                                        using (var sourceStream = cmOld.OpenRead(cmfile))
+                                        // The file was listed from the same archive
+                                        using (var sourceStream = cmOld.OpenRead(cmfile)!)
                                         using (var cs = cmNew.CreateFile(cmfileNew, Library.Interface.CompressionHint.Compressible, cmOld.GetLastWriteTime(cmfile)))
                                             Library.Utility.Utility.CopyStream(sourceStream, cs);
                                     }
@@ -310,7 +313,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                         if (targetEncryptionModule != null)
                         {
                             Console.Write(remoteFile.EncryptionModule != null ? " reencrypting ..." : " encrypting ...");
-                            using (var m = Library.DynamicLoader.EncryptionLoader.GetModule(targetEncryptionModule, reencryptPassphrase, options))
+                            using (var m = ModuleHelper.GetEncryptionModule(targetEncryptionModule, reencryptPassphrase, options))
                             {
                                 m.Encrypt(localFileTarget, localFileFinal);
                                 File.Delete(localFileTarget);

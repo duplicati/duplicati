@@ -83,7 +83,7 @@ namespace Duplicati.CommandLine.BackendTester
                 }
 
                 List<string> args = new List<string>(_args);
-                Dictionary<string, string> options = Library.Utility.CommandLineParser.ExtractOptions(args);
+                Dictionary<string, string?> options = Library.Utility.CommandLineParser.ExtractOptions(args);
 
                 // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
                 Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
@@ -106,8 +106,8 @@ namespace Duplicati.CommandLine.BackendTester
                     return 0;
                 }
 
-                if (options.ContainsKey("tempdir") && !string.IsNullOrEmpty(options["tempdir"]))
-                    Library.Utility.SystemContextSettings.DefaultTempPath = options["tempdir"];
+                if (options.TryGetValue("tempdir", out var tempdir) && !string.IsNullOrEmpty(tempdir))
+                    Library.Utility.SystemContextSettings.DefaultTempPath = tempdir;
 
                 using var SystemSettings = Duplicati.Library.Utility.SystemContextSettings.StartSession();
 
@@ -119,7 +119,7 @@ namespace Duplicati.CommandLine.BackendTester
 
                 int reruns = 5;
                 if (options.ContainsKey("reruns"))
-                    reruns = int.Parse(options["reruns"]);
+                    reruns = int.Parse(options["reruns"] ?? "");
 
                 for (int i = 0; i < reruns; i++)
                 {
@@ -139,7 +139,7 @@ namespace Duplicati.CommandLine.BackendTester
             return 1;
         }
 
-        static bool Run(List<string> args, Dictionary<string, string> options, bool first)
+        static bool Run(List<string> args, Dictionary<string, string?> options, bool first)
         {
             bool failAfterFinished = false;
             var backend = Library.DynamicLoader.BackendLoader.GetBackend(args[0], options);
@@ -160,11 +160,11 @@ namespace Duplicati.CommandLine.BackendTester
             var autoCreateFolders = Library.Utility.Utility.ParseBoolOption(options, "auto-create-folder");
             var retries = 0;
             if (options.ContainsKey("failure-retries"))
-                retries = int.Parse(options["failure-retries"]);
+                retries = int.Parse(options["failure-retries"] ?? "");
 
             var verificationRetries = DefaultVerificationRetries;
             if (options.ContainsKey("verification-retries"))
-                verificationRetries = int.Parse(options["verification-retries"]);
+                verificationRetries = int.Parse(options["verification-retries"] ?? "");
 
             options.TryGetValue("enable-module", out var enabledModulesValue);
             options.TryGetValue("disable-module", out var disabledModulesValue);
@@ -181,7 +181,7 @@ namespace Duplicati.CommandLine.BackendTester
 
             try
             {
-                IEnumerable<Library.Interface.IFileEntry> curlist = null;
+                IEnumerable<Library.Interface.IFileEntry>? curlist = null;
                 try
                 {
                     Retry(() => backend.TestAsync(true, CancellationToken.None), retries).Await();
@@ -287,16 +287,16 @@ namespace Duplicati.CommandLine.BackendTester
                 Console.WriteLine($"{LogTimeStamp}Read Write Timeout set to {(readWriteTimeout == Timeout.Infinite ? "infinite" : readWriteTimeout + " ms")}");
 
                 if (options.ContainsKey("number-of-files"))
-                    number_of_files = int.Parse(options["number-of-files"]);
+                    number_of_files = int.Parse(options["number-of-files"] ?? "");
                 if (options.ContainsKey("min-file-size"))
                     min_file_size = (int)Duplicati.Library.Utility.Sizeparser.ParseSize(options["min-file-size"], "mb");
                 if (options.ContainsKey("max-file-size"))
                     max_file_size = (int)Duplicati.Library.Utility.Sizeparser.ParseSize(options["max-file-size"], "mb");
 
                 if (options.ContainsKey("min-filename-length"))
-                    min_filename_size = int.Parse(options["min-filename-length"]);
+                    min_filename_size = int.Parse(options["min-filename-length"] ?? "");
                 if (options.ContainsKey("max-filename-length"))
-                    max_filename_size = int.Parse(options["max-filename-length"]);
+                    max_filename_size = int.Parse(options["max-filename-length"] ?? "");
 
                 if (options.ContainsKey("wait-after-upload"))
                     waitAfterUpload = Timeparser.ParseTimeSpan(options["wait-after-upload"]);
@@ -321,7 +321,7 @@ namespace Duplicati.CommandLine.BackendTester
                             files.Add(new TempFile(filename, localfilename, sha.ComputeHash(fs), fs.Length));
                     }
 
-                    byte[] dummyFileHash = null;
+                    byte[]? dummyFileHash = null;
                     if (!skipOverwriteTest)
                     {
                         Console.WriteLine($"{LogTimeStamp}Uploading wrong files ...");
@@ -344,8 +344,8 @@ namespace Duplicati.CommandLine.BackendTester
                     for (int i = 0; i < files.Count; i++)
                         Retry(() => Uploadfile(files[i].localfilename, i, files[i].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout), retries);
 
-                    TempFile originalRenamedFile = null;
-                    string renamedFileNewName = null;
+                    TempFile? originalRenamedFile = null;
+                    string? renamedFileNewName = null;
                     if (backend.GetCapabilityAsync<IRenameEnabledBackend>(CancellationToken.None).Await() is { } renameEnabledBackend)
                     {
                         // Rename the second file in the list, if there are more than one. If not, just do the first one.
@@ -396,9 +396,9 @@ namespace Duplicati.CommandLine.BackendTester
                     {
                         using (var cf = new Duplicati.Library.Utility.TempFile())
                         {
-                            Exception DownloadFile()
+                            Exception? DownloadFile()
                             {
-                                Exception e = null;
+                                Exception? e = null;
                                 Console.Write($"{LogTimeStamp}Downloading file {i} ... ");
 
                                 var sw = Stopwatch.StartNew();
@@ -509,7 +509,7 @@ namespace Duplicati.CommandLine.BackendTester
                 if (backend.GetCapabilityAsync<IQuotaEnabledBackend>(CancellationToken.None).Await() is { } quotaEnabledBackend)
                 {
                     Console.WriteLine($"{LogTimeStamp}Checking quota...");
-                    IQuotaInfo quota = null;
+                    IQuotaInfo? quota = null;
                     bool noException;
                     try
                     {
@@ -687,7 +687,7 @@ namespace Duplicati.CommandLine.BackendTester
         /// <param name="expectedHash">The hash of the file that was uploaded last</param>
         /// <param name="dummyFileHash">The hash of the dummy file it replaced, or null if there was none</param>
         /// <returns>What the downloaded file holds</returns>
-        internal static DownloadedContent CompareDownloadedFile(string filename, System.Security.Cryptography.HashAlgorithm sha, byte[] expectedHash, byte[] dummyFileHash)
+        internal static DownloadedContent CompareDownloadedFile(string filename, System.Security.Cryptography.HashAlgorithm sha, byte[] expectedHash, byte[]? dummyFileHash)
         {
             // The hash is computed once; the stream is at its end afterwards
             byte[] hash;
@@ -713,7 +713,7 @@ namespace Duplicati.CommandLine.BackendTester
         /// <param name="dummyFileHash">The hash of the dummy file it replaced, or null if there was none</param>
         /// <param name="verificationRetries">The number of times to download the file again</param>
         /// <returns>What the last download held</returns>
-        internal static DownloadedContent DownloadUntilNotDummyFile(Func<Exception> download, string filename, System.Security.Cryptography.HashAlgorithm sha, byte[] expectedHash, byte[] dummyFileHash, int verificationRetries)
+        internal static DownloadedContent DownloadUntilNotDummyFile(Func<Exception?> download, string filename, System.Security.Cryptography.HashAlgorithm sha, byte[] expectedHash, byte[]? dummyFileHash, int verificationRetries)
         {
             for (var attempt = 0; ; attempt++)
             {
@@ -877,7 +877,7 @@ namespace Duplicati.CommandLine.BackendTester
         /// <param name="renamedFrom">The name a file was renamed away from, or null if no rename was performed.</param>
         /// <param name="renamedTo">The name the file was renamed to, or null if no rename was performed.</param>
         /// <returns>One message for each problem found; empty if the listing matches what was uploaded.</returns>
-        internal static List<string> VerifyFileList(IEnumerable<IFileEntry> remoteList, IReadOnlyList<(string Name, long Length)> expected, string renamedFrom, string renamedTo)
+        internal static List<string> VerifyFileList(IEnumerable<IFileEntry> remoteList, IReadOnlyList<(string Name, long Length)> expected, string? renamedFrom, string? renamedTo)
         {
             var problems = new List<string>();
             var found = new bool[expected.Count];

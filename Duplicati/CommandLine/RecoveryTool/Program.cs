@@ -27,7 +27,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 {
     public static class Program
     {
-        private delegate int CommandRunner(List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter);
+        private delegate int CommandRunner(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter);
 
         /// <summary>
         /// The main entry point for the application.
@@ -50,13 +50,13 @@ namespace Duplicati.CommandLine.RecoveryTool
                 if (!options.ContainsKey("auth_username") && !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("AUTH_USERNAME")))
                     options["auth_username"] = System.Environment.GetEnvironmentVariable("AUTH_USERNAME");
 
-                if (options.ContainsKey("tempdir") && !string.IsNullOrEmpty(options["tempdir"]))
-                    Library.Utility.TempFolder.SystemTempPath = options["tempdir"];
+                if (options.TryGetValue("tempdir", out var tempdir) && !string.IsNullOrEmpty(tempdir))
+                    Library.Utility.TempFolder.SystemTempPath = tempdir;
 
                 bool isHelp = args.Count == 0 || (args.Count >= 1 && string.Equals(args[0], "help", StringComparison.OrdinalIgnoreCase));
                 if (!isHelp && ((options.ContainsKey("parameters-file") && !string.IsNullOrEmpty("parameters-file")) || (options.ContainsKey("parameter-file") && !string.IsNullOrEmpty("parameter-file")) || (options.ContainsKey("parameterfile") && !string.IsNullOrEmpty("parameterfile"))))
                 {
-                    string filename;
+                    string? filename;
                     if (options.ContainsKey("parameters-file") && !string.IsNullOrEmpty("parameters-file"))
                     {
                         filename = options["parameters-file"];
@@ -97,7 +97,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                     actions["index"] = Index.Run;
                 }
 
-                CommandRunner command;
+                CommandRunner? command;
 
                 actions.TryGetValue(args.FirstOrDefault() ?? "", out command);
 
@@ -115,11 +115,11 @@ namespace Duplicati.CommandLine.RecoveryTool
             }
         }
 
-        private static bool ReadOptionsFromFile(string filename, ref Library.Utility.IFilter filter, List<string> cargs, Dictionary<string, string> options)
+        private static bool ReadOptionsFromFile(string? filename, ref Library.Utility.IFilter filter, List<string> cargs, Dictionary<string, string?> options)
         {
             try
             {
-                List<string> fargs = new List<string>(Library.Utility.Utility.ReadFileWithDefaultEncoding(Environment.ExpandEnvironmentVariables(filename)).Replace("\r\n", "\n").Replace("\r", "\n").Split(new String[] { "\n" }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
+                List<string> fargs = new List<string>(Library.Utility.Utility.ReadFileWithDefaultEncoding(Environment.ExpandEnvironmentVariables(filename ?? throw new ArgumentNullException(nameof(filename)))).Replace("\r\n", "\n").Replace("\r", "\n").Split(new String[] { "\n" }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
                 var tmpparsed = Library.Utility.FilterCollector.ExtractOptions(fargs);
 
                 var opt = tmpparsed.Item1;
@@ -133,7 +133,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 if (!newfilter.Empty)
                     filter = newfilter;
 
-                foreach (KeyValuePair<String, String> keyvalue in opt)
+                foreach (KeyValuePair<String, String?> keyvalue in opt)
                     options[keyvalue.Key] = keyvalue.Value;
 
                 cargs.AddRange(
