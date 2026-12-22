@@ -85,6 +85,35 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.TestAsync());
         }
 
+        /// <summary>
+        /// A blocklist holds 32 hashes here. The last one was not rebuilt if it was full.
+        /// </summary>
+        [Test]
+        [Category("Targeted")]
+        [TestCase(32)]
+        [TestCase(63)]
+        [TestCase(64)]
+        [TestCase(65)]
+        public async Task TestRepairRebuildsTheLastBlocklistAsync(int blocks)
+        {
+            var testopts = TestOptions.Expand(new { blocksize = "1kb", no_encryption = true, rebuild_missing_dblock_files = true, number_of_retries = 0 });
+
+            var data = new byte[blocks * 1024];
+            new Random(42).NextBytes(data);
+            File.WriteAllBytes(Path.Combine(DATAFOLDER, "a"), data);
+            using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
+                TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+            foreach (var file in Directory.GetFiles(TARGETFOLDER, "*.dblock.*"))
+                File.Delete(file);
+
+            using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
+                TestUtils.AssertResults(await c.RepairAsync());
+
+            using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts, null))
+                TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
+        }
+
         [Test]
         [Category("Targeted")]
         [TestCase(false, true, false)]

@@ -1465,10 +1465,7 @@ namespace Duplicati.Library.Main.Operation
                     using var blockhasher = HashFactory.CreateHasher(m_options.BlockHashAlgorithm);
                     var resulthash = Convert.ToBase64String(blockhasher.ComputeHash(blocklistHash));
                     var totalHashes = (lastBlocklist.BlocklistHashLength + m_options.Blocksize - 1) / m_options.Blocksize;
-                    var hashesInLastBlock = totalHashes % hashesPerBlock;
-                    var targetsize = lastBlocklist.Index >= totalHashes - 1
-                        ? hashesInLastBlock * blockhashsize
-                        : hashesPerBlock * blockhashsize;
+                    var targetsize = Math.Min(hashesPerBlock, totalHashes - lastBlocklist.BlocklistHashIndex * hashesPerBlock) * blockhashsize;
 
                     if (resulthash == lastBlocklist.BlocklistHash && targetsize == blocklistHash.Length)
                     {
