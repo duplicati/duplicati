@@ -1233,6 +1233,30 @@ namespace Duplicati.Server.Database
                 }
         }
 
+        /// <summary>
+        /// Stores the times of a finished run on its schedule. The schedule can be edited or removed
+        /// while the run is queued or active, so it is read again and the changes are kept.
+        /// </summary>
+        /// <param name="queued">The schedule as it was when the run was queued</param>
+        /// <param name="nextTime">The time of the next run</param>
+        /// <param name="lastRun">The time the run started</param>
+        internal void UpdateScheduleAfterRun(ISchedule queued, DateTime nextTime, DateTime lastRun)
+        {
+            lock (m_lock)
+            {
+                // The ID of a removed schedule is used again, so the schedule can now belong to another backup
+                var current = GetSchedule(queued.ID);
+                if (current == null || !(current.Tags ?? []).Intersect(queued.Tags ?? []).Any())
+                    return;
+
+                // The next run was calculated from the old schedule, so it does not apply to an edited one
+                if (current.Time == queued.Time && current.Repeat == queued.Repeat && current.Rule == queued.Rule)
+                    current.Time = nextTime;
+                current.LastRun = lastRun;
+                AddOrUpdateSchedule(current);
+            }
+        }
+
         private void AddOrUpdateSchedule(ISchedule item, IDbTransaction tr)
         {
             lock (m_lock)
