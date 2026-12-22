@@ -1758,15 +1758,15 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             throw new InvalidOperationException("Only a whole-disk restore to an image file can be checked.");
 
         if (_geometryMetadata == null)
-            return [new RestoreVerificationProblem(GeometryMetadata.FileName, "the description of the disk", "not restored")];
+            return [new RestoreVerificationProblem(GeometryMetadata.FileName, "the description of the disk", "not restored", DescribesSource: false)];
 
         if (!File.Exists(_devicePath))
-            return [new RestoreVerificationProblem("disk", $"an image file at {_devicePath}", "no image file")];
+            return [new RestoreVerificationProblem("disk", $"an image file at {_devicePath}", "no image file", DescribesSource: false)];
 
         using var image = new ImageFile(_devicePath, _devicePath, createNew: false, sparse: true, format: null);
         var error = await image.InitializeAsync(false, cancel).ConfigureAwait(false);
         if (error != null)
-            return [new RestoreVerificationProblem("disk", "a readable image file", error)];
+            return [new RestoreVerificationProblem("disk", "a readable image file", error, DescribesSource: false)];
 
         return await RestoredDiskVerifier.VerifyAsync(image, _geometryMetadata, partial, cancel).ConfigureAwait(false);
     }

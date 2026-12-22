@@ -631,26 +631,26 @@ namespace Duplicati.Library.Main.Database.Local
             var roots = new List<string>();
             await using (var cmd = m_connection.CreateCommand(m_rtr))
             {
+                // The name is matched against the stored file name, which is exact and avoids
+                // building the full path of every entry in the version
                 cmd.SetCommandAndParameters(@"
-                    SELECT ""File"".""Path""
+                    SELECT ""PathPrefix"".""Prefix""
                     FROM ""FilesetEntry""
-                    JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
+                    JOIN ""FileLookup"" ON ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                    JOIN ""PathPrefix"" ON ""PathPrefix"".""ID"" = ""FileLookup"".""PrefixID""
                     WHERE
                         ""FilesetEntry"".""FilesetID"" = @FilesetId
-                        AND ""File"".""Path"" LIKE @Pattern ESCAPE '\'
-                    ORDER BY ""File"".""Path""
+                        AND ""FileLookup"".""Path"" = @Name
+                    ORDER BY ""PathPrefix"".""Prefix""
                 ")
                     .SetParameterValue("@FilesetId", filesetId)
-                    .SetParameterValue("@Pattern", "%" + descriptionFileName.Replace(@"\", @"\\").Replace("%", @"\%").Replace("_", @"\_"));
+                    .SetParameterValue("@Name", descriptionFileName);
 
                 await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
                 while (await rd.ReadAsync(token).ConfigureAwait(false))
                 {
-                    var path = rd.ConvertValueToString(0) ?? string.Empty;
-                    // LIKE ignores case, and the name must follow a separator
-                    if (path.Length <= descriptionFileName.Length || !path.EndsWith(descriptionFileName, StringComparison.Ordinal))
-                        continue;
-                    var root = path.Substring(0, path.Length - descriptionFileName.Length);
+                    // A file without a folder is not in a disk image
+                    var root = rd.ConvertValueToString(0) ?? string.Empty;
                     if (root.EndsWith('/') || root.EndsWith('\\'))
                         roots.Add(root);
                 }

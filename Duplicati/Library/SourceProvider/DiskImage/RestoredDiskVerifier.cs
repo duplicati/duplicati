@@ -101,7 +101,7 @@ internal static class RestoredDiskVerifier
         var problems = new List<RestoreVerificationProblem>();
         var recordedSize = geometry.Disk?.Size ?? 0;
         if (recordedSize > 0 && disk.Size < recordedSize)
-            problems.Add(new(LC.L("disk"), LC.L("at least {0} bytes", recordedSize), LC.L("{0} bytes", disk.Size)));
+            problems.Add(new(LC.L("disk"), LC.L("at least {0} bytes", recordedSize), LC.L("{0} bytes", disk.Size), DescribesSource: false));
 
         var sectorSize = geometry.Disk?.SectorSize is int s and > 0 ? s : geometry.PartitionTable?.SectorSize is int t and > 0 ? t : disk.SectorSize;
         var partitions = geometry.Partitions ?? [];
@@ -142,7 +142,7 @@ internal static class RestoredDiskVerifier
     {
         var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
         if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || mbr[MbrEntriesOffset + 4] != 0xEE)
-            problems.Add(new(PartitionTableItem, LC.L("a protective MBR"), LC.L("no protective MBR")));
+            problems.Add(new(PartitionTableItem, LC.L("a protective MBR"), LC.L("no protective MBR"), DescribesSource: false));
         else
             VerifyBootCode(geometry, mbr, problems);
 
@@ -153,22 +153,22 @@ internal static class RestoredDiskVerifier
             return;
 
         if (primary.BackupLba != lastLba)
-            problems.Add(new(primaryItem, LC.L("the backup header at sector {0}", lastLba), LC.L("the backup header at sector {0}", primary.BackupLba)));
+            problems.Add(new(primaryItem, LC.L("the backup header at sector {0}", lastLba), LC.L("the backup header at sector {0}", primary.BackupLba), DescribesSource: false));
 
         var recordedGuid = geometry.PartitionTable?.DiskGuid;
         if (recordedGuid is Guid guid && guid != Guid.Empty && primary.DiskGuid != guid)
-            problems.Add(new(PartitionTableItem, LC.L("disk GUID {0}", guid), LC.L("disk GUID {0}", primary.DiskGuid)));
+            problems.Add(new(PartitionTableItem, LC.L("disk GUID {0}", guid), LC.L("disk GUID {0}", primary.DiskGuid), DescribesSource: false));
 
         var backupItem = LC.L("backup GPT header");
         var backup = await ReadGptHeaderAsync(disk, lastLba, sectorSize, backupItem, problems, cancel).ConfigureAwait(false);
         if (backup != null)
         {
             if (backup.BackupLba != 1)
-                problems.Add(new(backupItem, LC.L("a reference to the primary header at sector 1"), LC.L("a reference to sector {0}", backup.BackupLba)));
+                problems.Add(new(backupItem, LC.L("a reference to the primary header at sector 1"), LC.L("a reference to sector {0}", backup.BackupLba), DescribesSource: false));
             if (backup.DiskGuid != primary.DiskGuid)
-                problems.Add(new(backupItem, LC.L("disk GUID {0}", primary.DiskGuid), LC.L("disk GUID {0}", backup.DiskGuid)));
+                problems.Add(new(backupItem, LC.L("disk GUID {0}", primary.DiskGuid), LC.L("disk GUID {0}", backup.DiskGuid), DescribesSource: false));
             if (backup.EntriesCrc != primary.EntriesCrc)
-                problems.Add(new(backupItem, LC.L("the partition entries of the primary header"), LC.L("different partition entries")));
+                problems.Add(new(backupItem, LC.L("the partition entries of the primary header"), LC.L("different partition entries"), DescribesSource: false));
         }
 
         var entries = primary.Entries;
@@ -183,7 +183,7 @@ internal static class RestoredDiskVerifier
         }
 
         if (used.Count != partitions.Count)
-            problems.Add(new(PartitionTableItem, LC.L("{0} partition(s)", partitions.Count), LC.L("{0} partition(s)", used.Count)));
+            problems.Add(new(PartitionTableItem, LC.L("{0} partition(s)", partitions.Count), LC.L("{0} partition(s)", used.Count), DescribesSource: false));
 
         foreach (var partition in partitions)
         {
@@ -193,19 +193,19 @@ internal static class RestoredDiskVerifier
             var match = used.FirstOrDefault(e => e.First == first);
             if (match.Type == Guid.Empty)
             {
-                problems.Add(new(item, LC.L("a partition table entry starting at sector {0}", first), LC.L("no such entry")));
+                problems.Add(new(item, LC.L("a partition table entry starting at sector {0}", first), LC.L("no such entry"), DescribesSource: false));
                 continue;
             }
 
             if (match.Last != last)
-                problems.Add(new(item, LC.L("end at sector {0}", last), LC.L("end at sector {0}", match.Last)));
+                problems.Add(new(item, LC.L("end at sector {0}", last), LC.L("end at sector {0}", match.Last), DescribesSource: false));
 
             var expectedType = GptPartitionTypeGuids.ToGuid(partition.GptTypeGuid, partition.Type);
             if (match.Type != expectedType)
-                problems.Add(new(item, LC.L("type {0}", expectedType), LC.L("type {0}", match.Type)));
+                problems.Add(new(item, LC.L("type {0}", expectedType), LC.L("type {0}", match.Type), DescribesSource: false));
 
             if (partition.VolumeGuid is Guid unique && unique != Guid.Empty && match.Unique != unique)
-                problems.Add(new(item, LC.L("partition GUID {0}", unique), LC.L("partition GUID {0}", match.Unique)));
+                problems.Add(new(item, LC.L("partition GUID {0}", unique), LC.L("partition GUID {0}", match.Unique), DescribesSource: false));
         }
     }
 
@@ -224,14 +224,14 @@ internal static class RestoredDiskVerifier
         var sector = await ReadAsync(disk, lba * sectorSize, sectorSize, cancel).ConfigureAwait(false);
         if (!sector.AsSpan(0, GptSignature.Length).SequenceEqual(GptSignature))
         {
-            problems.Add(new(item, LC.L("a GPT header at sector {0}", lba), LC.L("no GPT header")));
+            problems.Add(new(item, LC.L("a GPT header at sector {0}", lba), LC.L("no GPT header"), DescribesSource: false));
             return null;
         }
 
         var headerSize = BinaryPrimitives.ReadInt32LittleEndian(sector.AsSpan(12, 4));
         if (headerSize < GptMinHeaderSize || headerSize > sectorSize)
         {
-            problems.Add(new(item, LC.L("a header size between {0} and {1}", GptMinHeaderSize, sectorSize), headerSize.ToString(CultureInfo.InvariantCulture)));
+            problems.Add(new(item, LC.L("a header size between {0} and {1}", GptMinHeaderSize, sectorSize), headerSize.ToString(CultureInfo.InvariantCulture), DescribesSource: false));
             return null;
         }
 
@@ -241,13 +241,13 @@ internal static class RestoredDiskVerifier
         var crc = System.IO.Hashing.Crc32.HashToUInt32(header);
         if (crc != storedCrc)
         {
-            problems.Add(new(item, LC.L("header checksum {0}", crc.ToString("X8")), storedCrc.ToString("X8")));
+            problems.Add(new(item, LC.L("header checksum {0}", crc.ToString("X8")), storedCrc.ToString("X8"), DescribesSource: false));
             return null;
         }
 
         var currentLba = BinaryPrimitives.ReadInt64LittleEndian(sector.AsSpan(24, 8));
         if (currentLba != lba)
-            problems.Add(new(item, LC.L("its own position, sector {0}", lba), LC.L("sector {0}", currentLba)));
+            problems.Add(new(item, LC.L("its own position, sector {0}", lba), LC.L("sector {0}", currentLba), DescribesSource: false));
 
         var entryLba = BinaryPrimitives.ReadInt64LittleEndian(sector.AsSpan(72, 8));
         var entryCount = BinaryPrimitives.ReadInt32LittleEndian(sector.AsSpan(80, 4));
@@ -256,7 +256,7 @@ internal static class RestoredDiskVerifier
         var entriesLength = (long)entryCount * entrySize;
         if (entryCount <= 0 || entrySize < GptMinEntrySize || entriesLength > 16 * 1024 * 1024 || entryLba <= 0 || (entryLba + (entriesLength + sectorSize - 1) / sectorSize) * sectorSize > disk.Size)
         {
-            problems.Add(new(item, LC.L("a valid partition entry array"), LC.L("{0} entries of {1} bytes at sector {2}", entryCount, entrySize, entryLba)));
+            problems.Add(new(item, LC.L("a valid partition entry array"), LC.L("{0} entries of {1} bytes at sector {2}", entryCount, entrySize, entryLba), DescribesSource: false));
             return null;
         }
 
@@ -264,7 +264,7 @@ internal static class RestoredDiskVerifier
         var actualEntriesCrc = System.IO.Hashing.Crc32.HashToUInt32(entries);
         if (actualEntriesCrc != entriesCrc)
         {
-            problems.Add(new(item, LC.L("partition entries checksum {0}", entriesCrc.ToString("X8")), actualEntriesCrc.ToString("X8")));
+            problems.Add(new(item, LC.L("partition entries checksum {0}", entriesCrc.ToString("X8")), actualEntriesCrc.ToString("X8"), DescribesSource: false));
             return null;
         }
 
@@ -281,7 +281,7 @@ internal static class RestoredDiskVerifier
         var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
         if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55)
         {
-            problems.Add(new(PartitionTableItem, LC.L("an MBR signature"), LC.L("none")));
+            problems.Add(new(PartitionTableItem, LC.L("an MBR signature"), LC.L("none"), DescribesSource: false));
             return;
         }
 
@@ -303,17 +303,17 @@ internal static class RestoredDiskVerifier
             var match = used.FirstOrDefault(e => e.First == first);
             if (match.Type == 0)
             {
-                problems.Add(new(item, LC.L("a partition table entry starting at sector {0}", first), LC.L("no such entry")));
+                problems.Add(new(item, LC.L("a partition table entry starting at sector {0}", first), LC.L("no such entry"), DescribesSource: false));
                 continue;
             }
 
             var count = partition.Size / sectorSize;
             if (match.Count != count)
-                problems.Add(new(item, LC.L("{0} sectors", count), LC.L("{0} sectors", match.Count)));
+                problems.Add(new(item, LC.L("{0} sectors", count), LC.L("{0} sectors", match.Count), DescribesSource: false));
             if (partition.MbrTypeByte is byte type and not 0 && match.Type != type)
-                problems.Add(new(item, LC.L("type 0x{0}", type.ToString("X2")), LC.L("type 0x{0}", match.Type.ToString("X2"))));
+                problems.Add(new(item, LC.L("type 0x{0}", type.ToString("X2")), LC.L("type 0x{0}", match.Type.ToString("X2")), DescribesSource: false));
             if (partition.Bootable is bool bootable && (match.Status == 0x80) != bootable)
-                problems.Add(new(item, bootable ? LC.L("active") : LC.L("not active"), bootable ? LC.L("not active") : LC.L("active")));
+                problems.Add(new(item, bootable ? LC.L("active") : LC.L("not active"), bootable ? LC.L("not active") : LC.L("active"), DescribesSource: false));
         }
     }
 
@@ -328,9 +328,9 @@ internal static class RestoredDiskVerifier
             return;
 
         if (!mbr.AsSpan(0, 440).SequenceEqual(bootCode.AsSpan(0, 440)))
-            problems.Add(new(PartitionTableItem, LC.L("the recorded boot code"), LC.L("different boot code")));
+            problems.Add(new(PartitionTableItem, LC.L("the recorded boot code"), LC.L("different boot code"), DescribesSource: false));
         if (!mbr.AsSpan(440, 4).SequenceEqual(bootCode.AsSpan(440, 4)))
-            problems.Add(new(PartitionTableItem, LC.L("disk signature {0}", BinaryPrimitives.ReadUInt32LittleEndian(bootCode.AsSpan(440)).ToString("X8")), BinaryPrimitives.ReadUInt32LittleEndian(mbr.AsSpan(440)).ToString("X8")));
+            problems.Add(new(PartitionTableItem, LC.L("disk signature {0}", BinaryPrimitives.ReadUInt32LittleEndian(bootCode.AsSpan(440)).ToString("X8")), BinaryPrimitives.ReadUInt32LittleEndian(mbr.AsSpan(440)).ToString("X8"), DescribesSource: false));
     }
 
     /// <summary>
@@ -347,13 +347,13 @@ internal static class RestoredDiskVerifier
         }
         catch (ArgumentException ex)
         {
-            problems.Add(new(item, LC.L("an NTFS boot sector"), ex.Message));
+            problems.Add(new(item, LC.L("an NTFS boot sector"), ex.Message, DescribesSource: false));
             return;
         }
 
         if (boot.TotalSize > partition.Size)
         {
-            problems.Add(new(item, LC.L("an NTFS volume of at most {0} bytes", partition.Size), LC.L("{0} bytes", boot.TotalSize)));
+            problems.Add(new(item, LC.L("an NTFS volume of at most {0} bytes", partition.Size), LC.L("{0} bytes", boot.TotalSize), DescribesSource: false));
             return;
         }
 
@@ -370,13 +370,13 @@ internal static class RestoredDiskVerifier
 
         if (boot.MftByteOffset + MftRecordSignature.Length > boot.TotalSize)
         {
-            problems.Add(new(item, LC.L("the $MFT inside the volume"), LC.L("the $MFT at byte {0}", boot.MftByteOffset)));
+            problems.Add(new(item, LC.L("the $MFT inside the volume"), LC.L("the $MFT at byte {0}", boot.MftByteOffset), DescribesSource: false));
             return;
         }
 
         var record = await ReadAsync(disk, partition.StartOffset + boot.MftByteOffset, MftRecordSignature.Length, cancel).ConfigureAwait(false);
         if (!record.AsSpan().SequenceEqual(MftRecordSignature))
-            problems.Add(new(item, LC.L("an $MFT record at byte {0}", boot.MftByteOffset), LC.L("no $MFT record")));
+            problems.Add(new(item, LC.L("an $MFT record at byte {0}", boot.MftByteOffset), LC.L("no $MFT record"), DescribesSource: false));
     }
 
     /// <summary>
@@ -410,14 +410,14 @@ internal static class RestoredDiskVerifier
         }
         catch (ArgumentException ex)
         {
-            problems.Add(new(item, LC.L("a FAT32 boot sector"), ex.Message));
+            problems.Add(new(item, LC.L("a FAT32 boot sector"), ex.Message, DescribesSource: false));
             return;
         }
 
         var volumeSize = (long)boot.TotalSectors32 * boot.BytesPerSector;
         if (volumeSize > partition.Size)
         {
-            problems.Add(new(item, LC.L("a FAT32 volume of at most {0} bytes", partition.Size), LC.L("{0} bytes", volumeSize)));
+            problems.Add(new(item, LC.L("a FAT32 volume of at most {0} bytes", partition.Size), LC.L("{0} bytes", volumeSize), DescribesSource: false));
             return;
         }
 
@@ -427,7 +427,7 @@ internal static class RestoredDiskVerifier
         {
             var fsInfo = await ReadAsync(disk, partition.StartOffset + fsInfoOffset, BootSectorSize, cancel).ConfigureAwait(false);
             if (BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(0, 4)) != 0x41615252 || BinaryPrimitives.ReadUInt32LittleEndian(fsInfo.AsSpan(484, 4)) != 0x61417272)
-                problems.Add(new(item, LC.L("an FSInfo sector at sector {0}", boot.FsInfoSector), LC.L("no FSInfo sector")));
+                problems.Add(new(item, LC.L("an FSInfo sector at sector {0}", boot.FsInfoSector), LC.L("no FSInfo sector"), DescribesSource: false));
         }
 
         if (boot.FatStartOffset + 8 <= restoredLength)
@@ -435,7 +435,7 @@ internal static class RestoredDiskVerifier
             var fat = await ReadAsync(disk, partition.StartOffset + boot.FatStartOffset, 8, cancel).ConfigureAwait(false);
             var media = bootSector[0x15];
             if ((BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)) & 0x0FFFFFFF) != (0x0FFFFF00u | media))
-                problems.Add(new(item, LC.L("a FAT starting with media type 0x{0}", media.ToString("X2")), "0x" + BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)).ToString("X8")));
+                problems.Add(new(item, LC.L("a FAT starting with media type 0x{0}", media.ToString("X2")), "0x" + BinaryPrimitives.ReadUInt32LittleEndian(fat.AsSpan(0, 4)).ToString("X8"), DescribesSource: false));
         }
 
         if (partial)

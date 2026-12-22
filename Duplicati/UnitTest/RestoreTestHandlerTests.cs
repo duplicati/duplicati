@@ -305,6 +305,37 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("RestoreTest")]
+        public async Task FolderLaidOutLikeADiskImageIsFoundAsDiskAsync()
+        {
+            // A disk image: the disk description next to a partition folder
+            var disk = Path.Combine(DATAFOLDER, "disk");
+            Directory.CreateDirectory(Path.Combine(disk, "part_GPT_1"));
+            File.WriteAllText(Path.Combine(disk, "geometry.json"), "{}");
+            File.WriteAllText(Path.Combine(disk, "part_GPT_1", "partitioninfo.json"), "{}");
+
+            // Not disk images: no partition folder, and a description file with another casing
+            File.WriteAllText(Path.Combine(DATAFOLDER, "geometry.json"), "{}");
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "sub"));
+            File.WriteAllText(Path.Combine(DATAFOLDER, "sub", "geometry.json"), "{}");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "sub", "partition"), "not a partition");
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "upper", "part_GPT_1"));
+            File.WriteAllText(Path.Combine(DATAFOLDER, "upper", "GEOMETRY.JSON"), "{}");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "upper", "part_GPT_1", "partitioninfo.json"), "{}");
+            await RunBackupAsync();
+
+            var token = System.Threading.CancellationToken.None;
+            await using var db = await Library.Main.Database.Local.LocalRestoreTestDatabase.CreateAsync(DBFILE, createOperation: false, token);
+            var filesetId = await db.GetFilesetIdForVersionAsync(0, token);
+            Assert.IsTrue(filesetId >= 0, "Expected the backup version in the database");
+            await db.CreateCandidateTableAsync(filesetId, null, token);
+
+            var roots = await db.GetDiskImageRootsAsync(filesetId, "geometry.json", "part_", token);
+
+            CollectionAssert.AreEqual(new[] { Library.Common.IO.Util.AppendDirSeparator(disk) }, roots);
+        }
+
+        [Test]
+        [Category("RestoreTest")]
         public async Task AllModesPassOnHealthyBackupAsync([Values("RandomFiles", "RandomSize", "Full", "Rolling")] string mode, [Values(false, true)] bool dontCompressRestorePaths)
         {
             var files = CreateSourceFiles(12);

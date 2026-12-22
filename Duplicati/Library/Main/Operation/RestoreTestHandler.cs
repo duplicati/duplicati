@@ -647,16 +647,18 @@ namespace Duplicati.Library.Main.Operation
             m_result.DiskImagesTested++;
             IReadOnlyList<RestoreVerificationProblem> problems;
             if (restoreError != null)
-                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("the disk is restored"), restoreError)];
+                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("the disk is restored"), restoreError, DescribesSource: false)];
             else if (!isComplete)
-                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("every item of the disk is restored"), LC.L("{0} item(s) could not be restored", restoreResults.BrokenLocalFiles.Count + restoreResults.BrokenRemoteFiles.Count))];
+                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("every item of the disk is restored"), LC.L("{0} item(s) could not be restored", restoreResults.BrokenLocalFiles.Count + restoreResults.BrokenRemoteFiles.Count), DescribesSource: false)];
             else
                 problems = await check.Verifier.VerifyRestoredDataAsync(partial, token).ConfigureAwait(false);
 
-            // Two copies of a structure that already differed on the source do not make the restore
-            // wrong, so they are reported as warnings about the source disk
+            // Two copies of a structure that differ in the backup do not make the restore wrong, so
+            // they are reported as warnings. The copies either differed on the source disk, or the
+            // backup did not include one of them, as backups of NTFS file systems made before the
+            // backup boot sector was included.
             foreach (var problem in problems.Where(p => p.DescribesSource))
-                Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageSourceInconsistent", null, LC.L("The disk image {0} was restored as it was backed up, but the source disk was inconsistent at {1}, expected: {2}, actual: {3}", check.Root, check.Root + problem.Item, problem.Expected, problem.Actual));
+                Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageSourceInconsistent", null, LC.L("The disk image {0} was restored as it was backed up, but the backup is inconsistent at {1}, expected: {2}, actual: {3}. The source disk was inconsistent when it was backed up, or the backup was made by a version that did not include this part of the disk", check.Root, check.Root + problem.Item, problem.Expected, problem.Actual));
 
             var faults = problems.Where(p => !p.DescribesSource).ToList();
             if (faults.Count == 0)
