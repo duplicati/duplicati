@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
     <Description>A backend debugging tool for Duplicati</Description>
     <AssemblyName>Duplicati.CommandLine.BackendTester.Implementation</AssemblyName>
     <Copyright>Copyright © 2026 Team Duplicati, MIT license</Copyright>
