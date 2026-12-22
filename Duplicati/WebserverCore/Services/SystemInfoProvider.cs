@@ -175,6 +175,13 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string ListFolderRootPagingExtension = "v2:backup:list-folder-root-paging";
 
     /// <summary>
+    /// The API extension that signals the "console-control-level" server setting: how much a connected console
+    /// may do, as "Full", "NoProxy", "NoBackups" or "ReportingOnly". The "disable-console-control" setting is
+    /// kept in step with it, and is "True" for every level but "Full".
+    /// </summary>
+    public const string ConsoleControlLevelExtension = "v1:serversettings:console-control-level";
+
+    /// <summary>
     /// The API extensions that are available
     /// </summary>
     public static readonly string[] SupportedAPIExtensions = [
@@ -234,6 +241,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SyncSnapshotsExtension,
         SyncRestoreExtension,
         McpServerExtension,
+        ConsoleControlLevelExtension,
         "v2:backup:purge-files:suppress-compact",
         TemporaryBackupListExtension,
         Endpoints.V2.TestEmail.ApiExtension,

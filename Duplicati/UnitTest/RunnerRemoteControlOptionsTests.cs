@@ -179,6 +179,31 @@ public class RunnerRemoteControlOptionsTests
         Assert.AreEqual("7D", options["perform-restore-test-after"]);
     }
 
+    [TestCase(ConsoleControlLevel.NoProxy)]
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    public void RestoreTestIntervalIsAppliedWhenJobSettingsAreAllowed(ConsoleControlLevel level)
+    {
+        _connection.ApplicationSettings.RemoteControlRestoreTestIntervals = Intervals((Runner.DefaultRestoreTestIntervalBackupId, "7D"));
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
+
+        Assert.AreEqual("7D", Apply(MakeBackup())["perform-restore-test-after"]);
+    }
+
+    [Test]
+    public void RestoreTestIntervalIsIgnoredWhenOnlyReportingIsAllowedAndUsedAgainAfter()
+    {
+        _connection.ApplicationSettings.RemoteControlRestoreTestIntervals = Intervals((Runner.DefaultRestoreTestIntervalBackupId, "7D"), ("DB-1", "1D"));
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.ReportingOnly;
+
+        Assert.IsFalse(Apply(MakeBackup()).ContainsKey("perform-restore-test-after"), "The default interval must be ignored");
+        Assert.IsFalse(Apply(MakeBackup(1)).ContainsKey("perform-restore-test-after"), "The interval for the backup must be ignored");
+        Assert.AreEqual("2D", Apply(MakeBackup(("perform-restore-test-after", "2D")))["perform-restore-test-after"], "The user's own value is kept");
+
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.NoBackups;
+
+        Assert.AreEqual("1D", Apply(MakeBackup(1))["perform-restore-test-after"], "The stored intervals are used again");
+    }
+
     [Test]
     public void RestoreTestIntervalDoesNotOverrideUserValue()
     {

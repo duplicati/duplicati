@@ -43,6 +43,18 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     public const string UpdateInstallFeatureKey = "feature:update-install";
 
     /// <summary>
+    /// The connect metadata key set to "true" when the console can set restore test intervals; when it can also
+    /// queue restore tests is told by the level in <see cref="ConsoleControlLevelFeatureKey"/>
+    /// </summary>
+    public const string RestoreTestFeatureKey = "feature:restore-test";
+
+    /// <summary>
+    /// The connect metadata key with the name of the <see cref="ConsoleControlLevel"/> of this client,
+    /// so the console knows what it is allowed to do
+    /// </summary>
+    public const string ConsoleControlLevelFeatureKey = "feature:console-control-level";
+
+    /// <summary>
     /// How long the update check of the install update command may take; the console waits for the answer
     /// </summary>
     private static readonly TimeSpan UpdateCheckTimeout = TimeSpan.FromSeconds(25);
@@ -67,8 +79,12 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
         metadata["feature:reduced-reporting-source"] = connection.ApplicationSettings.ReducedReportingSetByConsole
             ? "console"
             : connection.ApplicationSettings.ReducedReporting ? "local" : "off";
-        // The console can queue restore tests with the restore test control command
-        metadata["feature:restore-test"] = "true";
+        var level = connection.ApplicationSettings.ConsoleControlLevel;
+        metadata[ConsoleControlLevelFeatureKey] = level.ToString();
+        // The console can set restore test intervals, and queue restore tests with the restore test control command
+        // when the level allows management. Neither works when only reporting is allowed.
+        if (level.AllowsJobSettings())
+            metadata[RestoreTestFeatureKey] = "true";
         // The console can ask for the newest update to be installed with the install update command
         if (CanInstallUpdateForConsole())
             metadata[UpdateInstallFeatureKey] = "true";
@@ -114,12 +130,12 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     }
 
     /// <summary>
-    /// True when the console may ask this client to install updates: console control is allowed and the
-    /// installation can update itself
+    /// True when the console may ask this client to install updates: the console control level allows
+    /// management and the installation can update itself
     /// </summary>
     private bool CanInstallUpdateForConsole()
     {
-        if (connection.ApplicationSettings.DisableConsoleControl)
+        if (!connection.ApplicationSettings.ConsoleControlLevel.AllowsManagement())
             return false;
 
         try
@@ -139,7 +155,7 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     /// <returns>The response values for the console</returns>
     private async Task<Dictionary<string, string?>> InstallUpdateAsync()
     {
-        if (connection.ApplicationSettings.DisableConsoleControl)
+        if (!connection.ApplicationSettings.ConsoleControlLevel.AllowsManagement())
             throw new InvalidOperationException("Remote control is disabled.");
 
         using var timeout = new CancellationTokenSource(UpdateCheckTimeout);
@@ -184,7 +200,6 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
                 connection.ApplicationSettings.RemoteControlStorageApiId = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.StorageApiIdKey);
                 connection.ApplicationSettings.RemoteControlStorageApiKey = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.StorageApiKeyKey);
                 connection.ApplicationSettings.RemoteControlStorageEndpointUrl = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.StorageEndpointUrlKey);
-                connection.ApplicationSettings.RemoteControlRestoreTestIntervals = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.RestoreTestIntervalsKey);
                 connection.ApplicationSettings.RemoteControlReportOperations = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.ReportOperationsKey);
 
                 // Full-replace semantics like the other keys: a missing key means the console does not enforce confidential or protected information.
@@ -201,12 +216,21 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
                     Duplicati.Proprietary.LicenseChecker.LicenseHelper.SetRemoteClientLicenseKey(newLicenseKey);
                 }
 
-                // The reporting settings above are needed to report to the console, but the backup configurations
-                // are control: they decide what runs on this machine, so they are left as they are when console control is disabled
-                if (connection.ApplicationSettings.DisableConsoleControl)
-                    Log.WriteMessage(LogMessageType.Warning, LOGTAG, "BackupConfigPushIgnored", null, "Ignoring the backup configurations from the console, as console control is disabled");
-                else
+                // The settings above are needed to report to the console. The rest changes what runs on this machine,
+                // so each part is left as it is when the console control level does not allow it.
+                var level = connection.ApplicationSettings.ConsoleControlLevel;
+
+                // The restore test intervals change how the local backups run
+                if (level.AllowsJobSettings())
+                    connection.ApplicationSettings.RemoteControlRestoreTestIntervals = message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.RestoreTestIntervalsKey);
+                else if (!string.IsNullOrWhiteSpace(message.ControlRequestMessage.Parameters.GetValueOrDefault(ControlRequestMessage.RestoreTestIntervalsKey)))
+                    Log.WriteMessage(LogMessageType.Warning, LOGTAG, "RestoreTestIntervalPushIgnored", null, "Ignoring the restore test intervals from the console, as the console control level is {0}", level);
+
+                // The backup configurations decide what runs on this machine
+                if (level.AllowsManagement())
                     ApplyBackupConfigs(message.ControlRequestMessage.Parameters);
+                else if (message.ControlRequestMessage.Parameters.Keys.Any(k => k.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase)))
+                    Log.WriteMessage(LogMessageType.Warning, LOGTAG, "BackupConfigPushIgnored", null, "Ignoring the backup configurations from the console, as the console control level is {0}", level);
 
                 try
                 {
@@ -323,7 +347,7 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     /// <returns>The backup ids a restore test is queued or running for</returns>
     private IReadOnlyList<string> QueueRestoreTests(string? backupIds)
     {
-        if (connection.ApplicationSettings.DisableConsoleControl)
+        if (!connection.ApplicationSettings.ConsoleControlLevel.AllowsManagement())
             throw new InvalidOperationException("Remote control is disabled.");
 
         return RestoreTestQueueing.QueueForReportedBackupIds(connection, queueRunnerService,
@@ -333,7 +357,7 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     /// <inheritdoc/>
     public async Task OnMessageAsync(KeepRemoteConnection.CommandMessage commandMessage)
     {
-        if (connection.ApplicationSettings.DisableConsoleControl)
+        if (!connection.ApplicationSettings.ConsoleControlLevel.AllowsProxiedCommands())
         {
             commandMessage.Respond(new CommandResponseMessage(501, "Remote control is disabled.", null));
             return;
