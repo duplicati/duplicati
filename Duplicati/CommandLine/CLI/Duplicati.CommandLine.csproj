@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
     <Description>A commandline version of Duplicati</Description>
     <AssemblyName>Duplicati.CommandLine.Implementation</AssemblyName>
     <ApplicationIcon>TrayWarning.ico</ApplicationIcon>
@@ -14,6 +15,7 @@
     <ProjectReference Include="..\..\Library\DynamicLoader\Duplicati.Library.DynamicLoader.csproj" />
     <ProjectReference Include="..\..\Library\Logging\Duplicati.Library.Logging.csproj" />
     <ProjectReference Include="..\..\Library\Main\Duplicati.Library.Main.csproj" />
+    <ProjectReference Include="..\..\Library\SourceProvider\DiskImage\Duplicati.Library.SourceProvider.DiskImage.csproj" />
     <ProjectReference Include="..\..\License\Duplicati.License.csproj" />
     <ProjectReference Include="..\BackendTool\Duplicati.CommandLine.BackendTool.csproj" />
     <ProjectReference Include="..\BackendTester\Duplicati.CommandLine.BackendTester.csproj" />

@@ -34,13 +34,13 @@ namespace Duplicati.CommandLine
     {
         private class PeriodicOutput : IDisposable
         {
-            public event Action<float, long, long, bool> WriteOutput;
+            public event Action<float, long, long, bool>? WriteOutput;
 
             private readonly System.Threading.ManualResetEvent m_readyEvent;
             private readonly System.Threading.ManualResetEvent m_finishEvent;
             private readonly ConsoleOutput m_output;
             private readonly TimeSpan m_updateFrequency;
-            private Task m_task;
+            private Task? m_task;
             private readonly CancellationTokenSource m_cancellationTokenSource;
 
             public PeriodicOutput(ConsoleOutput messageSink, TimeSpan updateFrequency)
@@ -82,7 +82,8 @@ namespace Duplicati.CommandLine
 
                 while (!cancellationToken.IsCancellationRequested)
                 {
-                    m_output.OperationProgress.UpdateOverall(
+                    // SetReady is called on a phase change, which comes from the operation progress
+                    m_output.OperationProgress!.UpdateOverall(
                         out _,
                         out var progress,
                         out var filesprocessed,
@@ -153,21 +154,21 @@ namespace Duplicati.CommandLine
             }
         }
 
-        public static int Examples(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Examples(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             using (new Duplicati.Library.Main.LocaleChange(options))
                 Duplicati.CommandLine.Help.PrintUsage(outwriter, "example", options);
             return 0;
         }
 
-        public static int Help(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Help(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             using (new Duplicati.Library.Main.LocaleChange(options))
                 Duplicati.CommandLine.Help.PrintUsage(outwriter, args.Count > 1 ? args[1] : "help", options);
             return 0;
         }
 
-        public static int Affected(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Affected(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             var fullresult = Duplicati.Library.Utility.Utility.ParseBoolOption(options, "full-result");
             var backend = args[0];
@@ -180,7 +181,7 @@ namespace Duplicati.CommandLine
             }
 
             // Support for not adding the --auth-username if possible
-            string dbpath;
+            string? dbpath;
             options.TryGetValue("dbpath", out dbpath);
             if (string.IsNullOrEmpty(dbpath))
             {
@@ -192,7 +193,7 @@ namespace Duplicati.CommandLine
             // Don't ask for passphrase if we have a local db
             if (!string.IsNullOrEmpty(dbpath) && System.IO.File.Exists(dbpath) && !options.ContainsKey("no-encryption") && !Duplicati.Library.Utility.Utility.ParseBoolOption(options, "no-local-db"))
             {
-                string passphrase;
+                string? passphrase;
                 options.TryGetValue("passphrase", out passphrase);
                 if (string.IsNullOrEmpty(passphrase))
                     options["no-encryption"] = "true";
@@ -243,7 +244,7 @@ namespace Duplicati.CommandLine
                     {
                         var logcount = res.LogMessages.Count();
                         if (logcount == 0 || (logcount > 10 && !fullresult))
-                            outwriter.WriteLine("Found {0} related log messages (use --{1} to see the data)", res.Files.Count(), "full-result");
+                            outwriter.WriteLine("Found {0} related log messages (use --{1} to see the data)", logcount, "full-result");
                         else
                         {
                             outwriter.WriteLine("The following related log messages were found:");
@@ -268,7 +269,7 @@ namespace Duplicati.CommandLine
         /// Lists the remote volumes a restore of the selected files reads, so files kept in
         /// archive storage can be brought back before the restore is run
         /// </summary>
-        public static int ListRestoreVolumes(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int ListRestoreVolumes(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -325,7 +326,7 @@ namespace Duplicati.CommandLine
         /// Asks the destination to bring back the remote volumes a restore of the selected files
         /// reads, when they are in archive storage
         /// </summary>
-        public static int Unfreeze(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Unfreeze(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -466,10 +467,10 @@ namespace Duplicati.CommandLine
         /// </summary>
         public static bool ContainsWildcards(string s) => s.IndexOfAny(wildcardCharacters) >= 0;
 
-        private static void HandleDbAccessWithoutPassphrase(string backend, Dictionary<string, string> options)
+        private static void HandleDbAccessWithoutPassphrase(string backend, Dictionary<string, string?> options)
         {
             // Support for not adding the --auth-username if possible
-            string dbpath;
+            string? dbpath;
             options.TryGetValue("dbpath", out dbpath);
             if (string.IsNullOrEmpty(dbpath))
             {
@@ -481,11 +482,11 @@ namespace Duplicati.CommandLine
             // Don't ask for passphrase if we have a local db
             if (!string.IsNullOrEmpty(dbpath) && System.IO.File.Exists(dbpath) && !options.ContainsKey("no-encryption") && !Duplicati.Library.Utility.Utility.ParseBoolOption(options, "no-local-db"))
             {
-                string passphrase;
+                string? passphrase;
                 options.TryGetValue("passphrase", out passphrase);
                 if (string.IsNullOrEmpty(passphrase))
                 {
-                    string existing;
+                    string? existing;
                     options.TryGetValue("disable-module", out existing);
                     if (string.IsNullOrWhiteSpace(existing))
                         options["disable-module"] = "console-password-input";
@@ -495,7 +496,7 @@ namespace Duplicati.CommandLine
             }
         }
 
-        public static int ListFilesets(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter _)
+        public static int ListFilesets(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? _)
         {
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(args[0], options, console))
@@ -529,8 +530,9 @@ namespace Duplicati.CommandLine
                 foreach (var e in res.Filesets)
                 {
                     var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
+                    var problems = (e.SkippedPaths > 0 ? $", {e.SkippedPaths} skipped" : "") + (e.IncompletePaths > 0 ? $", {e.IncompletePaths} with warnings" : "");
                     if (e.FileCount != null && e.FileSizes != null && e.IsFullBackup != null)
-                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}");
+                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}{problems}");
                     else
                         outwriter.WriteLine($"{e.Version}\t: {e.Time}{label}");
                 }
@@ -539,7 +541,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int ListFolderContent(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter _)
+        public static int ListFolderContent(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? _)
         {
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(args[0], options, console))
@@ -572,7 +574,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int ListFileVersions(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter _)
+        public static int ListFileVersions(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? _)
         {
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(args[0], options, console))
@@ -605,7 +607,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int SearchEntries(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int SearchEntries(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(args[0], options, console))
@@ -638,7 +640,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Find(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Find(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             // Unlike "list" (which shows only the newest version by default), "find" searches every
             // backup version, so a file is located regardless of which version it appears in.
@@ -649,7 +651,7 @@ namespace Duplicati.CommandLine
             return List(outwriter, setup, args, options, filter);
         }
 
-        public static int List(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int List(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             filter = filter ?? new Duplicati.Library.Utility.FilterExpression();
             if (Duplicati.Library.Utility.Utility.ParseBoolOption(options, "list-sets-only"))
@@ -746,8 +748,9 @@ namespace Duplicati.CommandLine
                     {
                         var f = res.Filesets.First();
                         outwriter.WriteLine("Listing contents {0} ({1}):", f.Version, f.Time);
+                        // The list operation always fills in the sizes
                         foreach (var e in res.Files)
-                            outwriter.WriteLine("{0} {1}", e.Path, e.Path.EndsWith(Util.DirectorySeparatorString, StringComparison.Ordinal) ? "" : "(" + Library.Utility.Utility.FormatSizeString(e.Sizes.First()) + ")");
+                            outwriter.WriteLine("{0} {1}", e.Path, e.Path.EndsWith(Util.DirectorySeparatorString, StringComparison.Ordinal) ? "" : "(" + Library.Utility.Utility.FormatSizeString(e.Sizes!.First()) + ")");
                     }
                     else
                     {
@@ -755,7 +758,8 @@ namespace Duplicati.CommandLine
                         foreach (var e in res.Files)
                         {
                             outwriter.WriteLine(e.Path);
-                            foreach (var nx in res.Filesets.Zip(e.Sizes, (a, b) => new { Index = a.Version, Time = a.Time, Size = b }))
+                            // The list operation always fills in the sizes
+                            foreach (var nx in res.Filesets.Zip(e.Sizes!, (a, b) => new { Index = a.Version, Time = a.Time, Size = b }))
                                 outwriter.WriteLine("{0}\t: {1} {2}", nx.Index, nx.Time, nx.Size < 0 ? " - " : Library.Utility.Utility.FormatSizeString(nx.Size));
 
                             outwriter.WriteLine();
@@ -768,7 +772,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Delete(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Delete(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             var requiredOptions = new string[] { "keep-time", "keep-versions", "version", "retention-policy" };
 
@@ -785,7 +789,8 @@ namespace Duplicati.CommandLine
                 args.RemoveAt(0);
                 var res = i.DeleteAsync().Await();
 
-                if (!res.DeletedSets.Any())
+                var deletedSets = res.DeletedSets ?? [];
+                if (!deletedSets.Any())
                 {
                     outwriter.WriteLine(Strings.Program.NoFilesetsMatching);
                 }
@@ -796,7 +801,7 @@ namespace Duplicati.CommandLine
                     else
                         outwriter.WriteLine(Strings.Program.DeletedBackups);
 
-                    foreach (var f in res.DeletedSets)
+                    foreach (var f in deletedSets)
                         outwriter.WriteLine("{0}: {1}", f.Item1, f.Item2);
                 }
             }
@@ -805,7 +810,7 @@ namespace Duplicati.CommandLine
 
         }
 
-        public static int Repair(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Repair(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -820,7 +825,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Restore(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Restore(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -885,7 +890,7 @@ namespace Duplicati.CommandLine
                         };
 
                         var res = i.RestoreAsync(args.ToArray(), filter).Await();
-                        string restorePath;
+                        string? restorePath;
                         options.TryGetValue("restore-path", out restorePath);
 
                         if (string.IsNullOrWhiteSpace(restorePath))
@@ -913,7 +918,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Backup(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Backup(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 2)
                 return PrintWrongNumberOfArguments(outwriter, args, 2);
@@ -1007,7 +1012,8 @@ namespace Duplicati.CommandLine
                 output.MessageEvent(string.Format("  Files deleted: {0}", result.DeletedFiles));
                 output.MessageEvent(string.Format("  Files changed: {0}", result.ModifiedFiles));
 
-                output.MessageEvent(string.Format("  Data uploaded: {0}", Library.Utility.Utility.FormatSizeString(result.BackendStatistics.BytesUploaded)));
+                // A backup result always has backend statistics
+                output.MessageEvent(string.Format("  Data uploaded: {0}", Library.Utility.Utility.FormatSizeString(result.BackendStatistics!.BytesUploaded)));
                 output.MessageEvent(string.Format("  Data downloaded: {0}", Library.Utility.Utility.FormatSizeString(result.BackendStatistics.BytesDownloaded)));
 
                 if (result.RestoreTestResults != null)
@@ -1044,7 +1050,7 @@ namespace Duplicati.CommandLine
             }
         }
 
-        public static int Compact(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Compact(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1059,7 +1065,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Test(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Test(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             var fullResults = Duplicati.Library.Utility.Utility.ParseBoolOption(options, "full-result");
             if (args.Count != 1 && args.Count != 2)
@@ -1134,7 +1140,7 @@ namespace Duplicati.CommandLine
             }
         }
 
-        public static int RestoreTest(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int RestoreTest(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1213,16 +1219,232 @@ namespace Duplicati.CommandLine
             return 200;
         }
 
+        /// <summary>
+        /// The number of blocks the background pass of serve-disk-image restores at a time
+        /// </summary>
+        private const int BackgroundRestoreBatchSize = 16;
+        /// <summary>
+        /// The number of passes the background restore makes over blocks that fail to restore
+        /// </summary>
+        private const int BackgroundRestoreAttempts = 3;
+        /// <summary>
+        /// The time the background restore waits before another pass over blocks that failed
+        /// </summary>
+        private static readonly TimeSpan BackgroundRestoreRetryDelay = TimeSpan.FromSeconds(10);
+
+        /// <summary>
+        /// Exports a disk from a disk image backup over NBD while it is restored
+        /// into an image file, so a virtual machine can start from it right away.
+        /// </summary>
+        public static int ServeDiskImage(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        {
+            if (args.Count != 2)
+                return PrintWrongNumberOfArguments(outwriter, args, 2);
+
+            var backend = args[0];
+            var diskRoot = args[1];
+            if (!diskRoot.EndsWith('/') && !diskRoot.EndsWith('\\'))
+                diskRoot += diskRoot.StartsWith('/') ? "/" : "\\";
+
+            string TakeOption(string name, string defaultValue)
+            {
+                options.Remove(name, out var value);
+                return string.IsNullOrWhiteSpace(value) ? defaultValue : value;
+            }
+
+            // Flags are false by default, so giving a flag without a value turns it on
+            bool TakeFlag(string name)
+            {
+                var value = Library.Utility.Utility.ParseBoolOption(options, name);
+                options.Remove(name);
+                return value;
+            }
+
+            var listen = TakeOption("nbd-listen", "127.0.0.1:10809");
+            var imagePath = TakeOption("nbd-image", "");
+            var readOnly = !TakeFlag("nbd-allow-write");
+            var background = !TakeFlag("nbd-no-background-restore");
+            var exitWhenRestored = TakeFlag("nbd-exit-when-restored");
+
+            if (!System.Net.IPEndPoint.TryParse(listen, out var endpoint))
+            {
+                outwriter.WriteLine("The address to listen on is not valid: {0}", listen);
+                return 200;
+            }
+            if (string.IsNullOrWhiteSpace(imagePath))
+            {
+                outwriter.WriteLine("Set --nbd-image to the image file the disk is restored into.");
+                return 200;
+            }
+            imagePath = Path.GetFullPath(imagePath);
+
+            using var output = new ConsoleOutput(outwriter, options);
+
+            // The version is listed once, and every later restore picks exactly that
+            // version, even if a backup adds a newer one while the disk is served
+            Library.Interface.IListResults list;
+            var listOptions = new Dictionary<string, string>(options)
+            {
+                ["list-prefix-only"] = "false",
+                ["list-folder-contents"] = "false",
+                ["all-versions"] = "false"
+            };
+            using (var c = new Library.Main.Controller(backend, listOptions, output))
+            {
+                setup(c);
+                list = c.ListAsync([diskRoot + "*"], null).Await();
+            }
+
+            var fileset = list.Filesets?.FirstOrDefault();
+            var items = list.Files?
+                .Select(f => (f.Path, Size: f.Sizes?.FirstOrDefault() ?? -1))
+                .Where(f => f.Size >= 0)
+                .ToList() ?? [];
+            if (fileset == null || items.Count == 0)
+            {
+                outwriter.WriteLine("The backup version has no disk at {0}", diskRoot);
+                return 100;
+            }
+
+            // The device runs one restore at a time and puts the blocks a client waits for first;
+            // the lock also covers the restore of the geometry before the device exists
+            var restoreLock = new SemaphoreSlim(1, 1);
+            async Task RestoreItemsAsync(IReadOnlyList<string> paths, string folder, CancellationToken cancellationToken)
+            {
+                var restoreOptions = new Dictionary<string, string>(options)
+                {
+                    ["restore-path"] = folder,
+                    ["time"] = Library.Utility.Utility.SerializeDateTime(fileset.Time),
+                    ["restore-exact-time"] = "true",
+                    ["overwrite"] = "true",
+                    ["no-local-blocks"] = "true",
+                    ["restore-permissions"] = "false",
+                    ["skip-metadata"] = "true",
+                    ["disable-ads-restore"] = "true",
+                    ["restore-legacy"] = "false",
+                    ["restore-all-files"] = "false"
+                };
+                restoreOptions.Remove("version");
+
+                // A plain path is matched directly; one with wildcard characters is matched exactly with a regular expression
+                var exactPaths = paths.Select(p => p.IndexOfAny(['*', '?', '[', '{']) < 0 ? p : $@"[\A{System.Text.RegularExpressions.Regex.Escape(p)}\z]").ToArray();
+
+                // Restores share the local database, so they run one at a time
+                await restoreLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    using var c = new Library.Main.Controller(backend, restoreOptions, null);
+                    setup(c);
+                    var result = await c.RestoreAsync(exactPaths).ConfigureAwait(false);
+                    if (result.Errors.Any())
+                        throw new IOException($"Restoring blocks from the backup failed: {result.Errors.First()}");
+                }
+                finally
+                {
+                    restoreLock.Release();
+                }
+            }
+
+            // Removed with everything restored into it when the command ends
+            using var tempFolder = new TempFolder();
+            var geometryFolder = Path.Combine(tempFolder, "geometry");
+            Directory.CreateDirectory(geometryFolder);
+
+            var geometryPath = diskRoot + Library.SourceProvider.DiskImage.General.GeometryMetadata.FileName;
+            RestoreItemsAsync([geometryPath], geometryFolder, CancellationToken.None).Await();
+            var geometryFile = Directory.EnumerateFiles(geometryFolder, Library.SourceProvider.DiskImage.General.GeometryMetadata.FileName, SearchOption.AllDirectories).FirstOrDefault();
+            var geometry = geometryFile == null ? null : Library.SourceProvider.DiskImage.General.GeometryMetadata.FromJson(File.ReadAllText(geometryFile));
+            if (geometry == null)
+            {
+                outwriter.WriteLine("The backup has no disk geometry at {0}", geometryPath);
+                return 100;
+            }
+
+            var chunks = Library.SourceProvider.DiskImage.Export.BackupDiskDevice.MapChunks(diskRoot, items, geometry);
+
+            using var stop = new CancellationTokenSource();
+            ConsoleCancelEventHandler onCancel = (_, e) =>
+            {
+                e.Cancel = true;
+                stop.Cancel();
+            };
+            Console.CancelKeyPress += onCancel;
+            // SIGTERM (systemd, docker stop, kill) stops the export the same way
+            using var onTerminate = System.Runtime.InteropServices.PosixSignalRegistration.Create(System.Runtime.InteropServices.PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                stop.Cancel();
+            });
+            try
+            {
+                return ServeAsync().Await();
+            }
+            finally
+            {
+                Console.CancelKeyPress -= onCancel;
+            }
+
+            async Task<int> ServeAsync()
+            {
+                await using var device = await Library.SourceProvider.DiskImage.Export.BackupDiskDevice.CreateAsync(
+                    imagePath, geometry, chunks, RestoreItemsAsync, Path.Combine(tempFolder, "blocks"), readOnly, stop.Token).ConfigureAwait(false);
+                await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk");
+                server.Start();
+
+                output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : ", writable")}) at nbd://{server.LocalEndpoint}/disk");
+                output.MessageEvent($"The disk is restored into {imagePath}. Press Ctrl+C or send SIGTERM to stop.");
+
+                var restored = Task.FromResult(0L);
+                if (background)
+                {
+                    var lastReport = DateTime.MinValue;
+                    var progress = new Progress<long>(done =>
+                    {
+                        if (DateTime.UtcNow - lastReport < TimeSpan.FromSeconds(10) && done != chunks.Count)
+                            return;
+                        lastReport = DateTime.UtcNow;
+                        output.MessageEvent($"Restored {done} of {chunks.Count} blocks");
+                    });
+                    // Small batches keep the wait short for a block the client needs while a batch runs
+                    restored = device.RestoreRemainingAsync(BackgroundRestoreBatchSize, progress, stop.Token, BackgroundRestoreAttempts, BackgroundRestoreRetryDelay);
+                }
+
+                try
+                {
+                    var missing = await restored.ConfigureAwait(false);
+                    if (background && missing == 0)
+                    {
+                        output.MessageEvent($"The disk is fully restored into {imagePath}, including the changes made through NBD.");
+                        if (exitWhenRestored)
+                            return 0;
+                    }
+                    else if (background)
+                    {
+                        // The export goes on: a client that reads these blocks requests them again
+                        output.MessageEvent($"{missing} of {chunks.Count} blocks could not be restored from the backup; see the log. The disk is still served, and a block is tried again when it is read.");
+                    }
+
+                    await Task.Delay(Timeout.Infinite, stop.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (stop.IsCancellationRequested)
+                {
+                }
+
+                output.MessageEvent($"Stopped. {device.RestoredChunks} of {chunks.Count} blocks are restored into {imagePath}.");
+                return device.RestoredChunks == chunks.Count ? 0 : 2;
+            }
+        }
+
         public static int PrintInvalidCommand(TextWriter outwriter, string command)
         {
             outwriter.WriteLine(Strings.Program.InvalidCommandError(command));
             return 200;
         }
 
-        public static int CreateBugReport(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int CreateBugReport(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             // Support for not adding the --auth-username if possible
-            string dbpath = null;
+            string? dbpath = null;
             options.TryGetValue("dbpath", out dbpath);
             if (string.IsNullOrEmpty(dbpath))
             {
@@ -1261,7 +1483,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int ListChanges(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int ListChanges(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             var fullresult = Duplicati.Library.Utility.Utility.ParseBoolOption(options, "full-result");
 
@@ -1269,7 +1491,7 @@ namespace Duplicati.CommandLine
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
 
             // Support for not adding the --auth-username if possible
-            string dbpath;
+            string? dbpath;
             options.TryGetValue("dbpath", out dbpath);
             if (string.IsNullOrEmpty(dbpath))
             {
@@ -1281,7 +1503,7 @@ namespace Duplicati.CommandLine
             // Don't ask for passphrase if we have a local db
             if (!string.IsNullOrEmpty(dbpath) && System.IO.File.Exists(dbpath) && !options.ContainsKey("no-encryption") && !Duplicati.Library.Utility.Utility.ParseBoolOption(options, "no-local-db"))
             {
-                string passphrase;
+                string? passphrase;
                 options.TryGetValue("passphrase", out passphrase);
                 if (string.IsNullOrEmpty(passphrase))
                     options["no-encryption"] = "true";
@@ -1301,9 +1523,9 @@ namespace Duplicati.CommandLine
                     {
                         outwriter.WriteLine();
 
-                        var added = result.ChangeDetails.Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Added);
-                        var deleted = result.ChangeDetails.Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Deleted);
-                        var modified = result.ChangeDetails.Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Modified);
+                        var added = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Added);
+                        var deleted = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Deleted);
+                        var modified = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Modified);
 
                         var count = added.Count();
                         if (count > 0)
@@ -1401,7 +1623,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int Sync(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int Sync(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 2)
                 return PrintWrongNumberOfArguments(outwriter, args, 2);
@@ -1418,7 +1640,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int TestFilters(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int TestFilters(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args == null || args.Count < 1)
             {
@@ -1470,7 +1692,7 @@ namespace Duplicati.CommandLine
         private static string FormatExtension(string extension)
             => string.IsNullOrEmpty(extension) ? "(no extension)" : extension;
 
-        public static int SystemInfo(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int SystemInfo(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args != null && args.Count != 0)
             {
@@ -1492,7 +1714,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int PurgeFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int PurgeFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count < 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1526,7 +1748,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int ListBrokenFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int ListBrokenFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1564,7 +1786,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int PurgeBrokenFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int PurgeBrokenFiles(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1579,7 +1801,7 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
-        public static int SendMail(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int SendMail(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args != null && args.Count != 0)
             {
@@ -1607,8 +1829,8 @@ namespace Duplicati.CommandLine
             TextWriter outwriter,
             Action<Duplicati.Library.Main.Controller> setup,
             List<string> args,
-            Dictionary<string, string> options,
-            Library.Utility.IFilter filter)
+            Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
         {
             if (args.Count != 3)
                 return PrintWrongNumberOfArguments(outwriter, args, 3);
@@ -1646,8 +1868,8 @@ namespace Duplicati.CommandLine
             TextWriter outwriter,
             Action<Duplicati.Library.Main.Controller> setup,
             List<string> args,
-            Dictionary<string, string> options,
-            Library.Utility.IFilter filter)
+            Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1672,8 +1894,8 @@ namespace Duplicati.CommandLine
             TextWriter outwriter,
             Action<Duplicati.Library.Main.Controller> setup,
             List<string> args,
-            Dictionary<string, string> options,
-            Library.Utility.IFilter filter)
+            Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
@@ -1697,8 +1919,8 @@ namespace Duplicati.CommandLine
         public static int Vacuum(
             TextWriter outwriter,
             Action<Duplicati.Library.Main.Controller> setup,
-            List<string> args, Dictionary<string, string> options,
-            Library.Utility.IFilter filter)
+            List<string> args, Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
         {
             if (args.Count != 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);

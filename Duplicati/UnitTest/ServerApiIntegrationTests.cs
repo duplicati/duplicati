@@ -1309,6 +1309,63 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task ServerDiskImageBrowsesAndDownloadsExactSnapshot_Async()
+    {
+        var partition = Path.Combine(DATAFOLDER, "disk", "part_GPT_1");
+        var blocks = Path.Combine(partition, "fs_NTFS");
+        Directory.CreateDirectory(blocks);
+        const int blockSize = 64 * 1024;
+        var volume = DiskImage.Ntfs.NtfsImageBrowserTests.BuildVolume();
+        for (var offset = 0; offset < volume.Length; offset += blockSize)
+            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016")), volume.AsSpan(offset, blockSize).ToArray());
+        File.WriteAllText(Path.Combine(partition, "partitioninfo.json"), """{"Version":1,"Filesystem":{"Type":"NTFS","BlockSize":65536}}""");
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            filesetsResponse.EnsureSuccessStatusCode();
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            // V2 reports errors in the envelope, with HTTP 200
+            using var missing = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time.AddSeconds(1)), JsonOptions).ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(missing).ConfigureAwait(false), Is.EqualTo("HTTP-404"));
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var item = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+            // Plain folders carry no partition name, so the label falls back to the table type, number and disk folder
+            Assert.That(item.Label, Does.StartWith("GPT partition 1 (").And.EndWith("/disk)"));
+
+            using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, PageSize: 1), JsonOptions).ConfigureAwait(false);
+            root.EnsureSuccessStatusCode();
+            var rootPage = await root.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false);
+            Assert.That(rootPage!.PageInfo!.Total, Is.EqualTo(4));
+            var docs = rootPage.Data!.Single();
+            Assert.That(docs.Name, Is.EqualTo("Docs"));
+
+            using var folder = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, docs.Record), JsonOptions).ConfigureAwait(false);
+            folder.EnsureSuccessStatusCode();
+            var page = await folder.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false);
+            var file = page!.Data!.Single(x => x.Name == "big.bin");
+
+            // A name that is not in the folder is refused, so the request cannot pick another entry
+            using var wrongName = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, item.Id, docs.Record, file.Record, "a.txt"), JsonOptions).ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(wrongName).ConfigureAwait(false), Is.EqualTo("HTTP-404"));
+            using var download = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, item.Id, docs.Record, file.Record, file.Name), JsonOptions).ConfigureAwait(false);
+            download.EnsureSuccessStatusCode();
+            var expected = new byte[10000];
+            Array.Copy(volume, 20 * 4096, expected, 0, 8192);
+            Array.Copy(volume, 40 * 4096, expected, 8192, expected.Length - 8192);
+            Assert.That(await download.Content.ReadAsByteArrayAsync().ConfigureAwait(false), Is.EqualTo(expected));
+            Assert.That(download.Headers.CacheControl?.NoStore, Is.True);
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task ServerRepairUpdateListsRootPaths_Async()
     {
         var backupPassphrase = "repair-update-passphrase";

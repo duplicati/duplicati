@@ -35,7 +35,7 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="datestring">The time interval string</param>
         /// <returns>The calculated TimeSpan</returns>
-        public static TimeSpan ParseTimeSpan(string datestring)
+        public static TimeSpan ParseTimeSpan(string? datestring)
             => ParseTimeSpan(datestring, false);
 
         /// <summary>
@@ -44,7 +44,7 @@ namespace Duplicati.Library.Utility
         /// <param name="datestring">The time interval string</param>
         /// <param name="negate">True if the interval should be negated from the input</param>
         /// <returns>The calculated TimeSpan</returns>
-        public static TimeSpan ParseTimeSpan(string datestring, bool negate)
+        public static TimeSpan ParseTimeSpan(string? datestring, bool negate)
         {
             var multiplier = negate ? -1 : 1;
             var offset = TimeSpan.Zero;
@@ -100,7 +100,7 @@ namespace Duplicati.Library.Utility
         /// <param name="offset">>The base time to add the interval to</param>
         /// <returns>The calculated DateTime</returns>
         /// <remarks>Note: The offset is assumed to be in local time if unspecified</remarks>
-        public static DateTime ParseTimeInterval(string datestring, DateTime offset)
+        public static DateTime ParseTimeInterval(string? datestring, DateTime offset)
             => ParseTimeInterval(datestring, offset, false);
 
         /// <summary>
@@ -111,7 +111,7 @@ namespace Duplicati.Library.Utility
         /// <param name="negate">True if the interval should be subtracted</param>
         /// <returns>>The calculated DateTime</returns>
         /// <remarks>Note: The offset is assumed to be in local time if unspecified</remarks>
-        public static DateTime ParseTimeInterval(string datestring, DateTime offset, bool negate)
+        public static DateTime ParseTimeInterval(string? datestring, DateTime offset, bool negate)
         {
             if (string.IsNullOrEmpty(datestring))
                 return offset;

@@ -177,6 +177,12 @@ namespace Duplicati.Server
         internal Action? AfterScheduleSet { get; set; }
 
         /// <summary>
+        /// Raised when a pass sets next runs that differ from the ones before. The pass runs after
+        /// the change that caused it has been announced, so the clients learn the new runs from this.
+        /// </summary>
+        public event EventHandler? ProposedScheduleChanged;
+
+        /// <summary>
         /// Called when a skipped run has its new time in memory, before it is saved
         /// </summary>
         internal Action? BeforeSkipSaved { get; set; }
@@ -298,14 +304,17 @@ namespace Duplicati.Server
         {
             // Disabled backups are skipped when their schedule fires, so they have no upcoming run
             var disabled = m_dataConnection.GetDisabledBackupIDs();
-            return (
-                from n in this.Schedule
-                let backupid = (from t in n.Value.Tags
-                                where t != null && t.StartsWith("ID=", StringComparison.Ordinal)
-                                select t.Substring("ID=".Length)).FirstOrDefault()
-                where !string.IsNullOrWhiteSpace(backupid) && !disabled.Contains(backupid)
-                select new Tuple<string, DateTime>(backupid, n.Key)
-            ).ToList();
+            var result = new List<Tuple<string, DateTime>>();
+            var listed = new HashSet<string>();
+
+            // A schedule for tags runs every backup with one of them. A backup that more than one
+            // schedule runs is listed once, with the earliest run.
+            foreach (var n in this.Schedule.OrderBy(x => x.Key))
+                foreach (var id in m_dataConnection.GetBackupIDsForTags(n.Value.Tags).Select(x => x.ToString()))
+                    if (!disabled.Contains(id) && listed.Add(id))
+                        result.Add(new Tuple<string, DateTime>(id, n.Key));
+
+            return result;
         }
 
         /// <summary>
@@ -1290,6 +1299,7 @@ namespace Duplicati.Server
 
                 var existing = lst.ToDictionary(x => x.ID);
                 //Sort them, lock as we assign the m_schedule variable
+                bool changed;
                 lock (m_lock)
                 {
                     var schedule = (from n in scheduled
@@ -1310,9 +1320,13 @@ namespace Duplicati.Server
                         m_event.Set();
                     }
 
-                    m_schedule = schedule.OrderBy(x => x.Key).ToArray();
+                    var sorted = schedule.OrderBy(x => x.Key).ToArray();
+                    changed = !sorted.Select(x => (x.Value.ID, x.Key)).SequenceEqual((m_schedule ?? []).Select(x => (x.Value.ID, x.Key)));
+                    m_schedule = sorted;
                 }
                 AfterScheduleSet?.Invoke();
+                if (changed)
+                    ProposedScheduleChanged?.Invoke(this, EventArgs.Empty);
 
                 // Remove unused entries                        
                 foreach (var c in (from n in scheduled where !existing.ContainsKey(n.Key) select n.Key).ToArray())

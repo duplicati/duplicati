@@ -369,6 +369,8 @@ public class ListFilesetResultFilesetWrapper : IListFilesetResultFileset
     public long? FileCount => _dto.FileCount;
     public long? FileSizes => _dto.FileSizes;
     public string Label => _dto.Label;
+    public long? SkippedPaths => _dto.SkippedPaths;
+    public long? IncompletePaths => _dto.IncompletePaths;
 }
 
 /// <summary>

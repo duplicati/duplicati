@@ -1,0 +1,17 @@
+<div class="input text">
+    <label for="yandex-username" translate>Username</label>
+    <input type="text" name="yandex-username" id="yandex-username" ng-model="$parent.Username" placeholder="{{'Authentication username' | translate}}" />
+</div>
+<div class="input password">
+    <label for="yandex-password" translate>Password</label>
+    <input autocomplete="new-password" type="password" name="yandex-password" id="yandex-password" ng-model="$parent.Password" placeholder="{{'App password' | translate}}" />
+</div>
+
+<div class="input text">
+    <label for="yandex-path" translate>Folder path</label>
+    <input type="text" name="yandex-path" id="yandex-path" ng-model="$parent.Path" placeholder="{{'Folder in your files' | translate}}" />
+</div>
+
+<div class="input text">
+    <p translate>The files are stored through WebDAV on webdav.yandex.ru. Create a WebDAV app password in Yandex ID and use it here.</p>
+</div>

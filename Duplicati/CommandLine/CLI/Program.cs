@@ -69,13 +69,13 @@ namespace Duplicati.CommandLine
         private static void LogUnobservedTaskExceptions(Exception ex) => Console.Error.WriteLine("UnobservedTaskException: {0}", ex);
 
 
-        private static Dictionary<string, Func<TextWriter, Action<Library.Main.Controller>, List<string>, Dictionary<string, string>, Library.Utility.IFilter, int>> CommandMap
+        private static Dictionary<string, Func<TextWriter, Action<Library.Main.Controller>, List<string>, Dictionary<string, string?>, Library.Utility.IFilter?, int>> CommandMap
         {
             get
             {
                 var knownCommands =
                     new Dictionary<string, Func<TextWriter, Action<Library.Main.Controller>, List<string>,
-                        Dictionary<string, string>, Library.Utility.IFilter, int>>(StringComparer.OrdinalIgnoreCase)
+                        Dictionary<string, string?>, Library.Utility.IFilter?, int>>(StringComparer.OrdinalIgnoreCase)
                     {
                         ["help"] = Commands.Help,
                         ["example"] = Commands.Examples,
@@ -103,6 +103,7 @@ namespace Duplicati.CommandLine
                         ["verify"] = Commands.Test,
                         ["restore-test"] = Commands.RestoreTest,
                         ["restoretest"] = Commands.RestoreTest,
+                        ["serve-disk-image"] = Commands.ServeDiskImage,
                         ["test-filters"] = Commands.TestFilters,
                         ["test-filter"] = Commands.TestFilters,
                         ["affected"] = Commands.Affected,
@@ -210,9 +211,8 @@ namespace Duplicati.CommandLine
             // try and parse all parameter file aliases
             foreach (string parameterOption in new[] { "parameters-file", "parameter-file", "parameterfile" })
             {
-                if (options.ContainsKey(parameterOption) && !string.IsNullOrEmpty(options[parameterOption]))
+                if (options.TryGetValue(parameterOption, out var filename) && !string.IsNullOrEmpty(filename))
                 {
-                    string filename = options[parameterOption];
                     options.Remove(parameterOption);
                     if (!ReadOptionsFromFile(outwriter, filename, ref filter, cargs, options))
                         return 100;
@@ -225,9 +225,9 @@ namespace Duplicati.CommandLine
             options.Remove(Library.AutoUpdater.DataFolderManager.PORTABLE_MODE_OPTION);
 
             // Unload any modules that are not allowed
-            Library.DynamicLoader.BackendLoader.OnlyAllowBackends(options.GetValueOrDefault("allowed-backend-modules"));
-            Library.DynamicLoader.EncryptionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-encryption-modules"));
-            Library.DynamicLoader.CompressionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-compression-modules"));
+            Library.DynamicLoader.BackendLoader.OnlyAllowBackends(options.GetValueOrDefault("allowed-backend-modules") ?? "");
+            Library.DynamicLoader.EncryptionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-encryption-modules") ?? "");
+            Library.DynamicLoader.CompressionLoader.OnlyAllowModules(options.GetValueOrDefault("allowed-compression-modules") ?? "");
 
             // An AuthID is only sent to the built-in OAuth servers and the ones listed in the option
             Library.Utility.OAuthServerAllowList.RestrictFromOptions(options);
@@ -249,8 +249,8 @@ namespace Duplicati.CommandLine
                 if (!string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("AUTH_USERNAME")))
                     options["auth-username"] = System.Environment.GetEnvironmentVariable("AUTH_USERNAME");
 
-            if (options.ContainsKey("tempdir") && !string.IsNullOrEmpty(options["tempdir"]))
-                Library.Utility.SystemContextSettings.DefaultTempPath = options["tempdir"];
+            if (options.TryGetValue("tempdir", out var tempdir) && !string.IsNullOrEmpty(tempdir))
+                Library.Utility.SystemContextSettings.DefaultTempPath = tempdir;
 
             var showDeletionErrors = verboseErrors;
             Duplicati.Library.Utility.TempFile.RemoveOldApplicationTempFiles((path, ex) =>
@@ -277,8 +277,9 @@ namespace Duplicati.CommandLine
 
                 // --include and --exclude are taken out of the options and into the filter, so they are listed here
                 outwriter.WriteLine("Input filters: ");
-                foreach (var f in FilterExpression.Serialize(filter))
-                    outwriter.WriteLine("\t{0}", f);
+                if (filter != null)
+                    foreach (var f in FilterExpression.Serialize(filter))
+                        outwriter.WriteLine("\t{0}", f);
                 outwriter.WriteLine();
             }
 
@@ -370,22 +371,24 @@ namespace Duplicati.CommandLine
             .. Library.Utility.OAuthServerAllowList.CommandLineArguments
         ];
 
-        private static bool ReadOptionsFromFile(TextWriter outwriter, string filename, ref Library.Utility.IFilter filter, List<string> cargs, Dictionary<string, string> options)
+        private static bool ReadOptionsFromFile(TextWriter outwriter, string filename, ref Library.Utility.IFilter? filter, List<string> cargs, Dictionary<string, string?> options)
         {
             try
             {
                 List<string> fargs = new List<string>(Library.Utility.Utility.ReadFileWithDefaultEncoding(Environment.ExpandEnvironmentVariables(filename)).Replace("\r\n", "\n").Replace("\r", "\n").Split(new String[] { "\n" }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()));
                 var newsource = new List<string>();
-                string newtarget = null;
-                string prependfilter = null;
-                string appendfilter = null;
-                string replacefilter = null;
+                string? newtarget = null;
+                string? prependfilter = null;
+                string? appendfilter = null;
+                string? replacefilter = null;
 
                 var tmpparsed = Library.Utility.FilterCollector.ExtractOptions(fargs, (key, value) =>
                 {
                     if (key.Equals("source", StringComparison.OrdinalIgnoreCase))
                     {
-                        newsource.Add(value);
+                        // A --source without a value names no path
+                        if (value != null)
+                            newsource.Add(value);
                         return false;
                     }
                     else if (key.Equals("target", StringComparison.OrdinalIgnoreCase))
@@ -417,7 +420,7 @@ namespace Duplicati.CommandLine
 
                 // If the user specifies parameters-file, all filters must be in the file.
                 // Allowing to specify some filters on the command line could result in wrong filter ordering
-                if (!filter.Empty && !newfilter.Empty)
+                if (filter != null && !filter.Empty && !newfilter.Empty)
                     throw new Duplicati.Library.Interface.UserInformationException(Strings.Program.FiltersCannotBeUsedWithFileError2, "FiltersCannotBeUsedOnCommandLineAndInParameterFile");
 
                 if (!newfilter.Empty)
@@ -432,7 +435,7 @@ namespace Duplicati.CommandLine
                 if (!string.IsNullOrWhiteSpace(replacefilter))
                     filter = Library.Utility.FilterExpression.Deserialize(replacefilter.Split(new string[] { System.IO.Path.PathSeparator.ToString() }, StringSplitOptions.RemoveEmptyEntries));
 
-                foreach (KeyValuePair<String, String> keyvalue in opt)
+                foreach (KeyValuePair<String, String?> keyvalue in opt)
                     options[keyvalue.Key] = keyvalue.Value;
 
                 var command = cargs.Count >= 1 ? cargs[0] : string.Empty;

@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -90,7 +89,7 @@ public static class OAuthServerAllowList
     /// </summary>
     /// <param name="options">The options the program was started with</param>
     /// <exception cref="UserInformationException">An entry is not an http or https url</exception>
-    public static void RestrictFromOptions(IDictionary<string, string> options)
+    public static void RestrictFromOptions(IDictionary<string, string?> options)
     {
         options.TryGetValue(OAUTH_ALLOWED_SERVERS_OPTION, out var additionalServers);
         options.Remove(OAUTH_ALLOWED_SERVERS_OPTION);

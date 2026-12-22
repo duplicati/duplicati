@@ -210,6 +210,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SelectionFiltersExtension,
         "v2:systemstatus",
         "v2:backup:restore-test",
+        "v2:backup:disk-image-browse",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
         ExportPostExtension,
@@ -236,6 +237,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:purge-files:suppress-compact",
         TemporaryBackupListExtension,
         Endpoints.V2.TestEmail.ApiExtension,
+        Endpoints.V2.TestTelegram.ApiExtension,
 
         // "v1:subscribe:scheduler",
     ];
@@ -303,7 +305,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         /// <summary>
         /// Gets or sets the OS version.
         /// </summary>
-        public required string OSVersion { get; init; }
+        public required string? OSVersion { get; init; }
 
         /// <summary>
         /// Gets or sets the directory separator.

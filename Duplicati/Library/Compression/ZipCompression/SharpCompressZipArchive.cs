@@ -358,6 +358,19 @@ public class SharpCompressZipArchive : IZipArchive
         return null;
     }
 
+    /// <inheritdoc/>
+    public CompressionHint GetCompressionHint(string file)
+    {
+        var entry = GetEntry(file);
+        if (entry == null)
+            return CompressionHint.Default;
+        // An entry that did not get smaller was stored, or did not compress, so it is not compressed again.
+        // An entry written without compression by this library is deflated at level 0, not stored.
+        return entry.CompressionType == CompressionType.None || entry.CompressedSize >= entry.Size
+            ? CompressionHint.Noncompressible
+            : CompressionHint.Compressible;
+    }
+
     /// <summary>
     /// Creates a file in the archive and returns a writeable stream
     /// </summary>

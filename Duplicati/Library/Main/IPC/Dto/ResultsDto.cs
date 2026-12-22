@@ -650,6 +650,8 @@ public class ListFilesetResultFilesetDto
     public long? FileCount { get; set; }
     public long? FileSizes { get; set; }
     public string Label { get; set; }
+    public long? SkippedPaths { get; set; }
+    public long? IncompletePaths { get; set; }
 
     public static ListFilesetResultFilesetDto FromResult(IListFilesetResultFileset result)
     {
@@ -661,7 +663,9 @@ public class ListFilesetResultFilesetDto
             Time = result.Time,
             FileCount = result.FileCount,
             FileSizes = result.FileSizes,
-            Label = result.Label
+            Label = result.Label,
+            SkippedPaths = result.SkippedPaths,
+            IncompletePaths = result.IncompletePaths
         };
     }
 }

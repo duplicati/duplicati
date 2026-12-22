@@ -269,7 +269,7 @@ public class SyntheticFilelistScalingTests : BasicSetupHelper
         await using (var db = await LocalBackupDatabase.CreateAsync(this.DBFILE, options, CancellationToken.None))
         {
             // The same steps, in the same order, as UploadSyntheticFilelist
-            using var fsw = new FilesetVolumeWriter(options, syntheticTime);
+            using var fsw = new FilesetVolumeWriter(options, syntheticTime, await db.HasRawFileNamesAsync(CancellationToken.None));
             fsw.VolumeID = await db.RegisterRemoteVolumeAsync(fsw.RemoteFilename, RemoteVolumeType.Files, RemoteVolumeState.Temporary, CancellationToken.None);
             fsw.CreateFilesetFile(false);
             syntheticFilesetId = await db.CreateFilesetAsync(fsw.VolumeID, syntheticTime, CancellationToken.None);

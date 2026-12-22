@@ -591,6 +591,106 @@ public class BackupConfigMaskingTests
             .UnmaskSensitiveInformation(previous, new Dictionary<long, string>()));
     }
 
+    private static Dictionary<string, object> StoredTargetOptionLists()
+        => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(
+            """{"dst-options":["--auth-password=stored-secret","--auth-username=user","passphrase = stored-passphrase","--use-ssl"],"global-options":["--number-of-retries=3"],"auto-create-folders":true}""");
+
+    private static string[] TargetOptionEntries(object value)
+        => System.Text.Json.JsonSerializer.Deserialize<string[]>(System.Text.Json.JsonSerializer.Serialize(value));
+
+    [Test]
+    public void AnExportWithoutPasswordsRemovesTheSecretsOfASecondaryDestination()
+    {
+        var options = StoredTargetOptions();
+        foreach (var item in StoredTargetOptionLists())
+            options[item.Key] = item.Value;
+
+        var backup = BackupWithTargetOptions(options);
+        // A destination without a URL has its options sanitized as well
+        ((TargetUrlEntry)backup.AdditionalTargetURLs.Single()).TargetUrl = string.Empty;
+        backup.RemoveSensitiveInformation();
+
+        var exported = backup.AdditionalTargetURLs.Single().Options;
+        Assert.That(exported.Keys, Is.EquivalentTo(new[] { "auth-username", "number-of-retries", "dst-options", "global-options", "auto-create-folders" }));
+        Assert.That(TargetOptionEntries(exported["dst-options"]), Is.EqualTo(new[] { "--auth-username=user", "--use-ssl" }));
+        Assert.That(TargetOptionEntries(exported["global-options"]), Is.EqualTo(new[] { "--number-of-retries=3" }));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(exported), Does.Not.Contain("stored-"));
+
+        // The stored options are left as they are
+        Assert.That(options.ContainsKey("auth-password"), Is.True);
+    }
+
+    [Test]
+    public void TheOptionListsOfASecondaryDestinationDoNotShowTheirSecrets()
+    {
+        var edited = BackupWithTargetOptions(StoredTargetOptionLists());
+        edited.MaskSensitiveInformation();
+
+        var masked = edited.AdditionalTargetURLs.Single().Options;
+        Assert.That(TargetOptionEntries(masked["dst-options"]), Is.EqualTo(new[]
+        {
+            "--auth-password=" + Connection.PASSWORD_PLACEHOLDER,
+            "--auth-username=user",
+            "passphrase =" + Connection.PASSWORD_PLACEHOLDER,
+            "--use-ssl"
+        }));
+        Assert.That(TargetOptionEntries(masked["global-options"]), Is.EqualTo(new[] { "--number-of-retries=3" }));
+        Assert.That(masked["auto-create-folders"].ToString(), Is.EqualTo("True"));
+        Assert.That(System.Text.Json.JsonSerializer.Serialize(masked), Does.Not.Contain("stored-"));
+
+        var connection = (Connection)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(Connection));
+        Assert.That(connection.ValidateBackup(edited, null), Is.EqualTo("Secondary destination option is password placeholder value"));
+    }
+
+    [Test]
+    public void SavingMaskedOptionListsOfASecondaryDestinationKeepsTheStoredSecrets()
+    {
+        // The masked options come back from the client as JSON, with one of the secrets replaced
+        var edited = BackupWithTargetOptions(StoredTargetOptionLists());
+        edited.MaskSensitiveInformation();
+        var options = edited.AdditionalTargetURLs.Single().Options;
+        var entries = TargetOptionEntries(options["dst-options"]);
+        entries[2] = "--passphrase=new-passphrase";
+        options["dst-options"] = entries;
+        edited.AdditionalTargetURLs.Single().Options =
+            System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(System.Text.Json.JsonSerializer.Serialize(options));
+
+        edited.UnmaskSensitiveInformation(BackupWithTargetOptions(StoredTargetOptionLists()), new Dictionary<long, string>());
+
+        var saved = edited.AdditionalTargetURLs.Single().Options;
+        Assert.That(TargetOptionEntries(saved["dst-options"]), Is.EqualTo(new[] { "--auth-password=stored-secret", "--auth-username=user", "--passphrase=new-passphrase", "--use-ssl" }));
+        Assert.That(TargetOptionEntries(saved["global-options"]), Is.EqualTo(new[] { "--number-of-retries=3" }));
+    }
+
+    [Test]
+    public void AMaskedOptionListEntryOfASecondaryDestinationWithoutAStoredSecretIsRejected()
+    {
+        Dictionary<string, object> Masked() => new() { ["dst-options"] = new[] { "--auth-password=" + Connection.PASSWORD_PLACEHOLDER } };
+
+        // The stored list does not have the entry
+        Assert.Throws<InvalidOperationException>(() => BackupWithTargetOptions(Masked())
+            .UnmaskSensitiveInformation(BackupWithTargetOptions(new Dictionary<string, object> { ["dst-options"] = new[] { "--auth-username=user" } }), new Dictionary<long, string>()));
+
+        // The destination is stored without the list
+        Assert.Throws<InvalidOperationException>(() => BackupWithTargetOptions(Masked())
+            .UnmaskSensitiveInformation(BackupWithTargetOptions(new Dictionary<string, object>()), new Dictionary<long, string>()));
+    }
+
+    [Test]
+    public void CloningABackupKeepsTheComparerOfTheSecondaryDestinationOptions()
+    {
+        var backup = BackupWithTargetOptions(new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["Auth-Username"] = "user" });
+        Assert.That(backup.Clone().AdditionalTargetURLs.Single().Options.ContainsKey("auth-username"), Is.True);
+    }
+
+    [Test]
+    public void CloningABackupKeepsTheConnectionStringOfASecondaryDestination()
+    {
+        var backup = BackupWithTargetOptions(new Dictionary<string, object>());
+        backup.AdditionalTargetURLs.Single().ConnectionStringID = 7;
+        Assert.That(backup.Clone().AdditionalTargetURLs.Single().ConnectionStringID, Is.EqualTo(7));
+    }
+
     [Test]
     public void TheBackupConfigDoesNotShowAPasswordInTheUserInfo()
     {

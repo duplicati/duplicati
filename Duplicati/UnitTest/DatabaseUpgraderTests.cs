@@ -53,14 +53,23 @@ namespace Duplicati.UnitTest
         /// last line of <c>Duplicati/Library/Main/Database/Local/Database schema/Schema.sql</c>
         /// and must be kept in sync if the schema is bumped.
         /// </summary>
-        private const int EXPECTED_LATEST_SCHEMA_VERSION = 23;
+        private const int EXPECTED_LATEST_SCHEMA_VERSION = 24;
 
         /// <summary>
         /// The most recent numbered upgrade script in the LocalDatabase schema
-        /// resources, e.g. <c>23. Add BlocklistHash hash index.sql</c>. This is the
+        /// resources, e.g. <c>24. Add path counts to fileset.sql</c>. This is the
         /// last upgrade the upgrader should be able to discover and apply.
         /// </summary>
-        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 23;
+        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 24;
+
+        /// <summary>
+        /// Undoes the most recent upgrade script, so a database at the latest
+        /// version looks like one at the version before it.
+        /// </summary>
+        private const string REWIND_LATEST_UPGRADE = @"
+            ALTER TABLE ""Fileset"" DROP COLUMN ""SkippedPaths"";
+            ALTER TABLE ""Fileset"" DROP COLUMN ""IncompletePaths"";
+        ";
 
         /// <summary>
         /// Calling <c>UpgradeDatabase</c> on a fresh (empty) database should load the
@@ -108,14 +117,14 @@ namespace Duplicati.UnitTest
             using (var cmd = db.CreateCommand())
             {
                 // Load the current schema, then rewind it to look like the previous
-                // version: drop the index the most recent upgrade script introduces.
+                // version: drop the columns the most recent upgrade script introduces.
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-                // The final upgrade script ("23. Add BlocklistHash hash index.sql") creates
-                // the "BlocklistHashHashIndex" index. Remove that index to simulate the
-                // pre-upgrade (version 22) state so the upgrader has an outstanding upgrade
+                // The final upgrade script ("24. Add path counts to fileset.sql") adds the
+                // "SkippedPaths" and "IncompletePaths" columns. Remove them to simulate the
+                // pre-upgrade (version 23) state so the upgrader has an outstanding upgrade
                 // to apply.
-                cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
+                cmd.CommandText = REWIND_LATEST_UPGRADE;
                 await cmd.ExecuteNonQueryAsync();
 
                 // Pin the recorded version one below the latest so the upgrader has work to do.
@@ -134,10 +143,10 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, version,
                     "Upgrader should apply the outstanding upgrade script and reach the latest version.");
 
-                // The index added by the final upgrade script must now exist again,
+                // The columns added by the final upgrade script must now exist again,
                 // proving the upgrade script was actually executed and not just skipped.
-                Assert.IsTrue(await IndexExistsAsync(db, "BlocklistHashHashIndex"),
-                    "The BlocklistHashHashIndex index (added by the final upgrade script) should exist after the upgrade.");
+                Assert.IsTrue(await ColumnExistsAsync(db, "Fileset", "SkippedPaths"),
+                    "The SkippedPaths column (added by the final upgrade script) should exist after the upgrade.");
             }
         }
 
@@ -270,9 +279,9 @@ namespace Duplicati.UnitTest
 
             DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-            // Drop the index the most recent upgrade script introduces, so that
+            // Drop the columns the most recent upgrade script introduces, so that
             // re-applying that script is valid.
-            cmd.CommandText = @"DROP INDEX ""BlocklistHashHashIndex""";
+            cmd.CommandText = REWIND_LATEST_UPGRADE;
             await cmd.ExecuteNonQueryAsync();
 
             cmd.CommandText = @"UPDATE ""Version"" SET ""Version"" = @ver";
@@ -387,7 +396,8 @@ namespace Duplicati.UnitTest
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
                 cmd.CommandText = @"
                     DROP TABLE ""SchemaScript"";
-                    DROP INDEX ""BlocklistHashHashIndex"";
+                    ALTER TABLE ""Fileset"" DROP COLUMN ""SkippedPaths"";
+                    ALTER TABLE ""Fileset"" DROP COLUMN ""IncompletePaths"";
                     UPDATE ""Version"" SET ""Version"" = @ver;
                 ";
                 cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
@@ -487,7 +497,7 @@ namespace Duplicati.UnitTest
                     Assert.That(errors.Where(x => x != null), Is.Empty, $"An upgrade failed in run {run}");
                     using var check = await SQLiteLoader.LoadConnectionAsync(dbfile);
                     Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, await ReadVersionAsync(check));
-                    Assert.IsTrue(await IndexExistsAsync(check, "BlocklistHashHashIndex"));
+                    Assert.IsTrue(await ColumnExistsAsync(check, "Fileset", "SkippedPaths"));
                 }
                 finally
                 {
@@ -595,14 +605,6 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"SELECT max(""Version"") FROM ""Version""";
             var result = await cmd.ExecuteScalarAsync();
             return Convert.ToInt32(result);
-        }
-
-        private static async Task<bool> IndexExistsAsync(SqliteConnection db, string indexName)
-        {
-            using var cmd = db.CreateCommand();
-            cmd.CommandText = @"SELECT COUNT(*) FROM SQLITE_MASTER WHERE type = 'index' AND Name = @name";
-            cmd.Parameters.AddWithValue("@name", indexName);
-            return Convert.ToInt32(await cmd.ExecuteScalarAsync()) == 1;
         }
 
         private static async Task<bool> TableExistsAsync(SqliteConnection db, string tableName)

@@ -257,8 +257,8 @@ namespace Duplicati.Library.Common.IO
         public static string GetSymlinkTarget(PathString path)
         {
             System.Text.StringBuilder sb = new System.Text.StringBuilder(2048); //2kb, should cover utf16 * 1023 chars
-            if (Mono.Unix.Native.Syscall.readlink(path.Path, sb, (ulong)sb.Capacity) >= 0)
-                return sb.ToString();
+            if (Mono.Unix.Native.Syscall.readlink(RawFileName.ToUnix(path.Path), sb, (ulong)sb.Capacity) >= 0)
+                return RawFileName.FromUnix(sb.ToString());
 
             throw new System.IO.FileLoadException(string.Format("Unable to get symlink for \"{0}\", error: {1} ({2})", path, Syscall.GetLastError(), (int)Syscall.GetLastError()));
         }
@@ -270,7 +270,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="target">The path the symbolic link points to</param>
         public static void CreateSymlink(PathString path, PathString target)
         {
-            if (Mono.Unix.Native.Syscall.symlink(target.Path, path.Path) != 0)
+            if (Mono.Unix.Native.Syscall.symlink(RawFileName.ToUnix(target.Path), RawFileName.ToUnix(path.Path)) != 0)
                 throw new System.IO.IOException(string.Format("Unable to create symlink from \"{0}\" to \"{1}\", error: {2} ({3})", path, target, Syscall.GetLastError(), (int)Syscall.GetLastError()));
         }
 
@@ -282,7 +282,7 @@ namespace Duplicati.Library.Common.IO
         /// <exception cref="HardLinkNotSupportedException">The filesystem cannot link the two paths</exception>
         public static void CreateHardLink(PathString existingPath, PathString newPath)
         {
-            if (Syscall.link(existingPath.Path, newPath.Path) == 0)
+            if (Syscall.link(RawFileName.ToUnix(existingPath.Path), RawFileName.ToUnix(newPath.Path)) == 0)
                 return;
 
             var errno = Syscall.GetLastError();
@@ -321,7 +321,7 @@ namespace Duplicati.Library.Common.IO
         public static FileType GetFileType(PathString path)
         {
 
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(RawFileName.ToUnix(path.Path));
             if (fse.IsRegularFile)
                 return FileType.File;
             else if (fse.IsDirectory)
@@ -355,9 +355,10 @@ namespace Duplicati.Library.Common.IO
                 return null;
 
             var use_llistxattr = SUPPORTS_LLISTXATTR && !followSymlink;
+            var unixPath = RawFileName.ToUnix(path.Path);
 
             string[] values;
-            var size = use_llistxattr ? Mono.Unix.Native.Syscall.llistxattr(path.Path, out values) : Mono.Unix.Native.Syscall.listxattr(path.Path, out values);
+            var size = use_llistxattr ? Mono.Unix.Native.Syscall.llistxattr(unixPath, out values) : Mono.Unix.Native.Syscall.listxattr(unixPath, out values);
             if (size < 0)
             {
                 // In case the underlying filesystem does not support extended attributes,
@@ -373,7 +374,7 @@ namespace Duplicati.Library.Common.IO
             foreach (var s in values)
             {
                 byte[] v;
-                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(path.Path, s, out v) : Mono.Unix.Native.Syscall.getxattr(path.Path, s, out v);
+                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(unixPath, s, out v) : Mono.Unix.Native.Syscall.getxattr(unixPath, s, out v);
                 if (n > 0)
                     dict.Add(s, v);
             }
@@ -392,9 +393,9 @@ namespace Duplicati.Library.Common.IO
             // The attributes are read with lgetxattr, so they belong to a symbolic link itself.
             // setxattr follows the link and would write them to the file it points to.
             if (SUPPORTS_LLISTXATTR)
-                Mono.Unix.Native.Syscall.lsetxattr(path.Path, key, value);
+                Mono.Unix.Native.Syscall.lsetxattr(RawFileName.ToUnix(path.Path), key, value);
             else
-                Mono.Unix.Native.Syscall.setxattr(path.Path, key, value);
+                Mono.Unix.Native.Syscall.setxattr(RawFileName.ToUnix(path.Path), key, value);
         }
 
         /// <summary>
@@ -445,7 +446,8 @@ namespace Duplicati.Library.Common.IO
         public static FileInfo GetUserGroupAndPermissions(PathString path, bool followSymlink = false)
         {
             // UnixFileInfo uses stat, which follows a link; GetFileSystemEntry uses lstat
-            return new FileInfo(followSymlink ? new Mono.Unix.UnixFileInfo(path.Path) : Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path));
+            var unixPath = RawFileName.ToUnix(path.Path);
+            return new FileInfo(followSymlink ? new Mono.Unix.UnixFileInfo(unixPath) : Mono.Unix.UnixFileInfo.GetFileSystemEntry(unixPath));
         }
 
         /// <summary>
@@ -457,7 +459,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="permissions">The file access permissions to set</param>
         public static void SetUserGroupAndPermissions(PathString path, long uid, long gid, long permissions)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(RawFileName.ToUnix(path.Path));
             fse.SetOwner(uid, gid);
 
             // chmod follows a symbolic link, so setting the permissions of a link would set
@@ -493,7 +495,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The full path to look up</param>
         public static long GetHardlinkCount(PathString path)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(RawFileName.ToUnix(path.Path));
             if (fse.IsRegularFile || fse.IsDirectory)
                 return fse.LinkCount;
             else
@@ -509,7 +511,7 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The full path to look up</param>
         public static string GetInodeTargetID(PathString path)
         {
-            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(path.Path);
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(RawFileName.ToUnix(path.Path));
             return fse.Device + ":" + fse.Inode;
         }
 

@@ -36,12 +36,12 @@ namespace Duplicati.Library.Utility
         /// <returns>The stdout value.</returns>
         /// <param name="cmd">The command to run.</param>
         /// <param name="args">The commandline arguments.</param>
-        private static string RunProgramAndReadOutput(string cmd, string args)
+        private static string? RunProgramAndReadOutput(string cmd, string? args)
         {
-            System.Diagnostics.Process pi = null;
+            System.Diagnostics.Process? pi = null;
             try
             {
-                var psi = new System.Diagnostics.ProcessStartInfo(cmd, args)
+                var psi = new System.Diagnostics.ProcessStartInfo(cmd, args ?? string.Empty)
                 {
                     RedirectStandardOutput = true,
                     RedirectStandardError = true, // Suppress error messages
@@ -49,7 +49,7 @@ namespace Duplicati.Library.Utility
                     UseShellExecute = false
                 };
 
-                pi = System.Diagnostics.Process.Start(psi);
+                pi = System.Diagnostics.Process.Start(psi) ?? throw new InvalidOperationException($"{cmd} did not start");
                 pi.WaitForExit(5000);
                 if (pi.HasExited)
                     return pi.StandardOutput.ReadToEnd().Trim();
@@ -67,14 +67,14 @@ namespace Duplicati.Library.Utility
             return null;
         }
 
-        private static string CachedPlatformString = null;
+        private static string? CachedPlatformString = null;
 
         /// <summary>
         /// Gets a single string, identifying the OS of the current platform
         /// The output should not contain any machine identifiers, only OS info.
         /// The information is cached, so only the first call will invoke an external process.
         /// </summary>
-        public static string PlatformString
+        public static string? PlatformString
         {
             get
             {
@@ -118,7 +118,7 @@ namespace Duplicati.Library.Utility
 
                                                             return new Tuple<string, string>(items[0], items[1]);
                                                         })
-                                                    .Where(x => x != null)
+                                                    .WhereNotNull()
                                     );
                                 }
                                 catch { }

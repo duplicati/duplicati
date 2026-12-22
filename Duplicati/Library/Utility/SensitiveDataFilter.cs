@@ -62,7 +62,8 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="input">The input string to filter</param>
         /// <returns>The filtered string with paths redacted</returns>
-        public static string RedactPaths(string input)
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(input))]
+        public static string? RedactPaths(string? input)
         {
             if (string.IsNullOrEmpty(input))
                 return input;
@@ -132,7 +133,7 @@ namespace Duplicati.Library.Utility
         /// <param name="Text">The text shown for a character reference, or <c>null</c> for a tag or a character,
         /// which is shown as itself; a body can be megabytes, so a string is not made for each character</param>
         /// <param name="IsTag"><c>true</c> if the part is a tag</param>
-        private readonly record struct HtmlPart(int Start, int Length, string Text, bool IsTag);
+        private readonly record struct HtmlPart(int Start, int Length, string? Text, bool IsTag);
 
         /// <summary>
         /// The characters an HTML text needs to show or carry a path: a path separator, or the start of a character reference
@@ -147,7 +148,8 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="html">The HTML text to filter</param>
         /// <returns>The HTML text with the paths it shows or carries redacted</returns>
-        public static string RedactPathsInHtml(string html)
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(html))]
+        public static string? RedactPathsInHtml(string? html)
         {
             if (string.IsNullOrEmpty(html))
                 return html;
@@ -248,7 +250,7 @@ namespace Duplicati.Library.Utility
         /// <param name="parts">The parts of the HTML text</param>
         /// <param name="redact">The marks, one for each part</param>
         /// <param name="tagText">The text a tag is shown as, or <c>null</c> if a tag is not shown</param>
-        private static void MarkHtmlPathParts(string html, System.Collections.Generic.List<HtmlPart> parts, bool[] redact, string tagText)
+        private static void MarkHtmlPathParts(string html, System.Collections.Generic.List<HtmlPart> parts, bool[] redact, string? tagText)
         {
             var length = 0;
             foreach (var part in parts)
@@ -326,17 +328,18 @@ namespace Duplicati.Library.Utility
         /// </summary>
         /// <param name="arguments">The format arguments; may be <c>null</c></param>
         /// <returns>The arguments with path-like strings redacted</returns>
-        public static object[] RedactPathArguments(object[] arguments)
+        [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(arguments))]
+        public static object?[]? RedactPathArguments(object?[]? arguments)
         {
             if (arguments == null || arguments.Length == 0)
                 return arguments;
 
-            object[] result = null;
+            object?[]? result = null;
             for (var i = 0; i < arguments.Length; i++)
             {
                 if (arguments[i] is string s && LooksLikePath(s))
                 {
-                    result ??= (object[])arguments.Clone();
+                    result ??= (object?[])arguments.Clone();
                     result[i] = REDACTED;
                 }
             }

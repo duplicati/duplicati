@@ -98,6 +98,14 @@ namespace Duplicati.Library.Interface
         /// <param name="file">The name of the file to examine</param>
         /// <returns>True if the file exists, false otherwise</returns>
         bool FileExists(string file);
+
+        /// <summary>
+        /// Returns how a file was stored, so it can be copied into another archive the same way
+        /// </summary>
+        /// <param name="file">The name of the file to examine</param>
+        /// <returns><see cref="CompressionHint.Noncompressible"/> if the file was stored without compression,
+        /// <see cref="CompressionHint.Compressible"/> if it was compressed, and <see cref="CompressionHint.Default"/> if the archive cannot tell</returns>
+        CompressionHint GetCompressionHint(string file) => CompressionHint.Default;
     }
 
     public interface IArchiveWriter

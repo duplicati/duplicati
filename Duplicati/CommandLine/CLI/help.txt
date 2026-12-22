@@ -12,7 +12,7 @@
 
 See %CLI_EXE% help <topic> for more information.
   General: example, changelog
-  Commands: backup, sync, find, restore, restore-test, delete, compact, test, compare, purge, vacuum
+  Commands: backup, sync, find, restore, restore-test, serve-disk-image, delete, compact, test, compare, purge, vacuum
   Searching: list-filesets, list-folder-contents, list-file-versions, search-files
   Repair: repair, affected, list-broken-files, purge-broken-files, list-restore-volumes, unfreeze
   Locking: set-locks, read-lock-info
@@ -416,6 +416,31 @@ Usage: %CLI_EXE% restore-test <storage-URL> [<options>]
     Print the complete result instead of the summary.
 
   The seed used for the random sample is reported in the result. The return code is 0 when all files pass, 2 when files were skipped or differ from the source, 3 when a file fails verification or a budget is exceeded, and 100 when the test could not run.
+
+
+# =============================================================================
+> duplicati.commandline.exe help serve-disk-image
+
+Usage: %CLI_EXE% serve-disk-image <storage-URL> <disk-path> [<options>]
+
+  Starts a disk from a disk image backup before it is restored. The disk at <disk-path> in the backup (the folder that holds its geometry.json, for example /dev/sda or \\.\PhysicalDrive0) is exported over NBD, so a virtual machine can boot from it right away, for example with qemu or Proxmox. The disk is restored into the image file given with --nbd-image: the partition table first, then the blocks a client reads or writes, on demand, while the remaining blocks are restored in the background. Writes go to the image file, so once all blocks are restored, the image is a complete copy of the disk including the changes made while it was in use, and can be attached to the virtual machine directly. The version is chosen with --version or --time, as for a restore.
+  NBD has no authentication or encryption here: listen only on an address that untrusted hosts cannot reach.
+
+  --nbd-image=<path>
+    The image file the disk is restored into. It must not exist. The format is chosen by the extension, as for an image file restore: .vhd, .vhdx, or a raw image otherwise.
+  --nbd-listen=<address:port>
+    The address and port to listen on. The default is 127.0.0.1:10809.
+  --nbd-allow-write
+    Let clients write to the disk; the writes go to the image file. Without it the disk is read-only, because the export has no authentication. To boot a virtual machine from a read-only export, let the hypervisor keep the writes in an overlay (for example qemu with snapshot=on).
+  --nbd-no-background-restore
+    Restore only the blocks that a client reads or writes. Without it the other blocks are restored in the background.
+  --nbd-exit-when-restored
+    Stop serving once all blocks are restored. When some blocks cannot be restored, the disk is still served.
+
+  Each block is restored with a restore from the backup, so a local database is needed: without one, every restore first builds a temporary database from the remote destination, which makes reading the disk very slow. The blocks a client waits for are restored before the blocks of the background restore.
+  A stopped run leaves the image file with the blocks restored so far. Resuming is not supported: delete the image file to start again.
+
+  The return code is 0 when the disk was fully restored, 2 when the command was stopped before that, and 100 when the disk could not be served.
 
 
 # =============================================================================

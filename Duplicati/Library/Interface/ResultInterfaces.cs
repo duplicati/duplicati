@@ -148,6 +148,16 @@ namespace Duplicati.Library.Interface
         /// The label assigned to the version; not set if listing remote or no label is set
         /// </summary>
         string Label { get; }
+        /// <summary>
+        /// The number of source paths the backup could not read and left out of the version;
+        /// not set if listing remote or if the version does not record it
+        /// </summary>
+        long? SkippedPaths => null;
+        /// <summary>
+        /// The number of source paths that are in the version, but had a problem when the backup
+        /// read them, such as metadata that could not be read; not set like <see cref="SkippedPaths"/>
+        /// </summary>
+        long? IncompletePaths => null;
     }
 
     /// <summary>

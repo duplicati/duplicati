@@ -1,0 +1,2 @@
+ALTER TABLE "Fileset" ADD COLUMN "SkippedPaths" INTEGER NULL;
+ALTER TABLE "Fileset" ADD COLUMN "IncompletePaths" INTEGER NULL;
