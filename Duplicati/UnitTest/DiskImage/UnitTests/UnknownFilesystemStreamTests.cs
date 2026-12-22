@@ -544,4 +544,46 @@ public partial class DiskImageUnitTests : BasicSetupHelper
         }
     }
 
+    /// <summary>
+    /// A restore shortens the stream of a block when the item in the backup is
+    /// shorter, as the last block of a partition restored into a larger one is.
+    /// Only the item is written; the rest of the block in the partition keeps
+    /// what it held. The stream cannot grow.
+    /// </summary>
+    [Test]
+    public async Task Test_UnknownFilesystemStream_SetLength_ShortensWithoutTouchingTheRest_Async()
+    {
+        var sectorSize = _writableRawDisk.SectorSize;
+        var partition = new TestPartition
+        {
+            StartOffset = sectorSize * 2048,
+            Size = 4 * MiB,
+            RawDisk = _writableRawDisk
+        };
+        using var fs = new UnknownFilesystem(partition, blockSize: 1024 * 1024);
+
+        // The block in the partition already holds other data
+        var existing = new byte[MiB];
+        Array.Fill(existing, (byte)0xA5);
+        await _writableRawDisk.WriteBytesAsync(partition.StartOffset + MiB, existing, CancellationToken.None);
+
+        // An item 17 KiB shorter than the block, like the last block of a Windows reserved partition
+        var item = new byte[MiB - 17 * 1024];
+        new Random(42).NextBytes(item);
+
+        var file = new UnknownFilesystemFile { Address = MiB, Size = MiB };
+        await using (var stream = await fs.OpenReadWriteStreamAsync(file, CancellationToken.None))
+        {
+            await stream.WriteAsync(item.AsMemory(), CancellationToken.None);
+            Assert.Throws<NotSupportedException>(() => stream.SetLength(MiB + 1), "The stream cannot grow past the block.");
+            stream.SetLength(item.Length);
+            Assert.AreEqual(item.Length, stream.Length);
+            Assert.AreEqual(item.Length, stream.Position);
+        }
+
+        var onDisk = new byte[MiB];
+        await _writableRawDisk.ReadBytesAsync(partition.StartOffset + MiB, onDisk, CancellationToken.None);
+        Assert.AreEqual(item, onDisk.AsSpan(0, item.Length).ToArray(), "The item is written.");
+        Assert.AreEqual(existing.AsSpan(item.Length).ToArray(), onDisk.AsSpan(item.Length).ToArray(), "The rest of the block keeps its data.");
+    }
 }

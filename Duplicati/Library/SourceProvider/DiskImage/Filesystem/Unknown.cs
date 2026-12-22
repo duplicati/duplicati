@@ -332,9 +332,10 @@ internal class UnknownFilesystem : IFilesystem
         private readonly long _address;
 
         /// <summary>
-        /// The size of the stream in bytes.
+        /// The size of the stream in bytes. It starts as the size of the block
+        /// and can only be shortened, with <see cref="SetLength"/>.
         /// </summary>
-        private readonly long _size;
+        private long _size;
 
         /// <summary>
         /// The buffer used to store data before writing to disk.
@@ -438,9 +439,24 @@ internal class UnknownFilesystem : IFilesystem
             return _position;
         }
 
+        /// <summary>
+        /// Shortens the stream. A restore does this when the item in the backup is
+        /// shorter than the block in the target partition, for example the last block
+        /// of a partition restored into a larger one. The bytes after the new length
+        /// belong to the partition, not to the item, so they are left as they are on
+        /// the disk. The stream cannot grow past the end of the block.
+        /// </summary>
+        /// <param name="value">The new length.</param>
         public override void SetLength(long value)
         {
-            throw new NotSupportedException("Cannot change the length of this stream.");
+            if (!_writeEnabled)
+                throw new NotSupportedException("Write is not supported on this stream.");
+            if (value < 0 || value > _size)
+                throw new NotSupportedException($"Cannot change the length of this stream from {_size} to {value} bytes; it can only be shortened.");
+
+            _size = value;
+            if (_position > _size)
+                _position = _size;
         }
 
         public override int Read(byte[] buffer, int offset, int count)

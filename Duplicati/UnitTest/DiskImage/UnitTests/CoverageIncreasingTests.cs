@@ -142,7 +142,7 @@ public partial class DiskImageUnitTests : BasicSetupHelper
     }
 
     [Test]
-    public async Task Test_UnknownFilesystemStream_SetLength_ThrowsNotSupported_Async()
+    public async Task Test_UnknownFilesystemStream_SetLength_GrowOrReadOnly_ThrowsNotSupported_Async()
     {
         var sectorSize = _writableRawDisk.SectorSize;
         var partitionSize = 5 * MiB;
@@ -165,9 +165,13 @@ public partial class DiskImageUnitTests : BasicSetupHelper
         }
         Assert.IsNotNull(firstFile, "Should have at least one file.");
 
-        using var writeStream = await fs.OpenWriteStreamAsync(firstFile!, CancellationToken.None);
-        Assert.Throws<NotSupportedException>(() => writeStream.SetLength(100),
-            "SetLength should throw NotSupportedException on UnknownFilesystemStream.");
+        using (var writeStream = await fs.OpenWriteStreamAsync(firstFile!, CancellationToken.None))
+            Assert.Throws<NotSupportedException>(() => writeStream.SetLength(firstFile!.Size + 1),
+                "SetLength should not grow the stream past the block.");
+
+        using (var readStream = await fs.OpenReadStreamAsync(firstFile!, CancellationToken.None))
+            Assert.Throws<NotSupportedException>(() => readStream.SetLength(100),
+                "SetLength should throw on a read-only stream.");
     }
 
     [Test]
