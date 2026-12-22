@@ -261,6 +261,10 @@ namespace Duplicati.Library.Main
                 if (!m_activeTransferProgress.TryGetValue(path, out var pg))
                     m_activeTransferProgress[path] = pg = new List<ProgressEvent>(MaxProgressEvents);
 
+                // The stream was rewound, so the speed is measured again from here
+                if (pg.Count > 0 && progress < pg[^1].Progress)
+                    pg.Clear();
+
                 if (pg.Count == 0 || pg.Last().When != ts)
                     pg.Add(new ProgressEvent { When = ts, Progress = progress });
                 else
