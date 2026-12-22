@@ -105,21 +105,32 @@ public class AppNameInStringsTests
             || t.Name == "Strings"
             || t.DeclaringType?.Name == "Strings";
 
-    [TestCase("Duplicati.Library.Backend.AzureBlob", 1)]
-    [TestCase("Duplicati.Library.Backend.FTP", 1)]
-    [TestCase("Duplicati.Library.Backend.GoogleServices", 1)]
-    [TestCase("Duplicati.Library.Backend.Internxt", 1)]
-    [TestCase("Duplicati.Library.Backend.Rclone", 1)]
-    [TestCase("Duplicati.Library.Backend.S3", 3)]
-    [TestCase("Duplicati.Library.Backend.Storj", 1)]
-    [TestCase("Duplicati.Library.Backend.TahoeLAFS", 1)]
-    [TestCase("Duplicati.Library.Backend.Duplicati", 1)]
-    [TestCase("Duplicati.Library.Encryption", 1)]
-    [TestCase("Duplicati.Library.Parity", 1)]
-    [TestCase("Duplicati.Library.Modules.Builtin", 3)]
-    [TestCase("Duplicati.Library.RestAPI", 3)]
-    [TestCase("Duplicati.Library.Utility", 2)]
-    public void TheLibraryStringsShowTheNameOfTheBuild(string assemblyName, int expected)
+    [TestCase("Duplicati.Library.Backend.AzureBlob", "AzureBlobBackend.get_ArchiveClassesDescriptionLong")]
+    [TestCase("Duplicati.Library.Backend.FTP", "Strings.get_DescriptionUseSSLShort")]
+    [TestCase("Duplicati.Library.Backend.GoogleServices", "GoogleCloudStorage.get_ArchiveClassesDescriptionLong")]
+    [TestCase("Duplicati.Library.Backend.Internxt", "InternxtBackend.PlanWithoutApiAccess")]
+    [TestCase("Duplicati.Library.Backend.Rclone", "Rclone.get_RcloneLocalRepoLong")]
+    [TestCase("Duplicati.Library.Backend.S3",
+        "S3Backend.get_DescriptionUseSSLShort",
+        "S3Backend.get_S3ArchiveClassesDescriptionLong",
+        "S3Backend.S3ServerSideEncryptionDescriptionLong")]
+    [TestCase("Duplicati.Library.Backend.Storj", "Storj.get_StorjSecretDescriptionLong")]
+    [TestCase("Duplicati.Library.Backend.TahoeLAFS", "TahoeBackend.get_DescriptionUseSSLShort")]
+    [TestCase("Duplicati.Library.Backend.Duplicati", "DuplicatiBackend.ErrorUnsupportedBackend")]
+    [TestCase("Duplicati.Library.Encryption", "GPGEncryption.get_GpgprogrampathLong")]
+    [TestCase("Duplicati.Library.Parity", "Par2Parity.get_Par2programpathLong")]
+    [TestCase("Duplicati.Library.Modules.Builtin",
+        "SendMail.get_TestMessageSubject",
+        "SendMail.get_TestMessageBody",
+        "SendTelegramMessage.get_TestMessage")]
+    [TestCase("Duplicati.Library.RestAPI",
+        "Program.SeriousError",
+        "Program.ServerdatafolderLong",
+        "Program.get_SkipMissedScheduledBackupsLong")]
+    [TestCase("Duplicati.Library.Utility",
+        "SslOptionsHelper.get_DescriptionUseSSLShort",
+        "AuthIdSettingsHelper.get_OauthurlLong")]
+    public void TheLibraryStringsShowTheNameOfTheBuild(string assemblyName, params string[] expectedMembers)
     {
         using var _ = LocalizationService.TemporaryContext(new CultureInfo("en-US"));
         var strings = ReadStrings(Assembly.Load(assemblyName), IsStringsType);
@@ -128,7 +139,9 @@ public class AppNameInStringsTests
         foreach (var (member, value) in strings)
             Assert.That(value, Does.Not.Contain(LocalizationService.AppNamePlaceholder), member);
 
-        Assert.That(strings.Count(x => x.Value.Contains(Name)), Is.EqualTo(expected), "strings that name the application");
+        // Adding a message should neither break this test nor hide a missing name in an existing one.
+        var members = strings.Where(x => x.Value.Contains(Name)).Select(x => x.Member);
+        Assert.That(members, Is.SupersetOf(expectedMembers), "strings that name the application");
     }
 
     [Test]
