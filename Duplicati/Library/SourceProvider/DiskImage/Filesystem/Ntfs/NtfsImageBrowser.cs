@@ -45,7 +45,9 @@ public sealed class NtfsImageBrowser : IImageBrowser
     private const uint AttributeStandardInformation = 0x10;
     private const uint AttributeFileName = 0x30;
     private const uint AttributeData = 0x80;
+    private const uint AttributeReparsePoint = 0xC0;
     private const uint AttributeEnd = 0xFFFFFFFF;
+    private const uint ReparseTagWof = 0x80000017;
     private const ushort AttributeFlagCompressedMask = 0x00FF;
     private const ushort AttributeFlagEncrypted = 0x4000;
     private const byte FileNameNamespaceDos = 2;
@@ -77,6 +79,10 @@ public sealed class NtfsImageBrowser : IImageBrowser
         /// </summary>
         public long InitializedSize = -1;
         public ushort DataFlags;
+        /// <summary>
+        /// The content is in the stream WofCompressedData, and the file itself is a sparse run.
+        /// </summary>
+        public bool IsSystemCompressed;
         public readonly List<(long StartVcn, List<(long startCluster, long clusterCount)> Runs)> DataRuns = new();
     }
 
@@ -230,6 +236,8 @@ public sealed class NtfsImageBrowser : IImageBrowser
             throw new NotSupportedException("The file is encrypted with EFS and cannot be read from the backup.");
         if ((record.DataFlags & AttributeFlagCompressedMask) != 0)
             throw new NotSupportedException("The file is NTFS compressed, which is not supported yet.");
+        if (record.IsSystemCompressed)
+            throw new NotSupportedException("The file is compressed by Windows (CompactOS), which is not supported yet.");
 
         try
         {
@@ -319,6 +327,7 @@ public sealed class NtfsImageBrowser : IImageBrowser
         if (temp.LastModified != DateTime.UnixEpoch)
             target.LastModified = temp.LastModified;
         target.Names.AddRange(temp.Names);
+        target.IsSystemCompressed |= temp.IsSystemCompressed;
         if (temp.ResidentData != null)
             target.ResidentData = temp.ResidentData;
         if (temp.DataRuns.Count > 0)
@@ -417,6 +426,9 @@ public sealed class NtfsImageBrowser : IImageBrowser
                     record.Names.Add((parent, name, nameSpace));
                     break;
                 }
+            case AttributeReparsePoint when !nonResident:
+                record.IsSystemCompressed = BinaryPrimitives.ReadUInt32LittleEndian(ResidentValue(attribute)) == ReparseTagWof;
+                break;
             // Only the unnamed data stream is the file content; named streams are alternate data streams
             case AttributeData when nameLength == 0:
                 if (!nonResident)
