@@ -348,17 +348,9 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The matching snapshot</returns>
         private SnapShot FindSnapshotByLocalPath(string localPath)
         {
-            KeyValuePair<string, SnapShot>? best = null;
-            foreach (var s in m_entries)
-            {
-                if (localPath.StartsWith(s.Key, StringComparison.Ordinal) && (best == null || s.Key.Length > best.Value.Key.Length))
-                {
-                    best = s;
-                }
-            }
-
-            if (best != null)
-                return best.Value.Value;
+            var match = SnapshotLookup.FindByLocalPath(m_entries, localPath);
+            if (match != null)
+                return match;
 
             var sb = new StringBuilder();
             sb.Append(Environment.NewLine);
