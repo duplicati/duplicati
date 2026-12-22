@@ -129,7 +129,48 @@ public class RemoteControlRestoreTestCommandTests
     public async Task ConnectAdvertisesRestoreTestSupport()
     {
         var metadata = await _handler.OnConnectAsync(new Dictionary<string, string?>());
-        Assert.AreEqual("true", metadata["feature:restore-test"]);
+        Assert.AreEqual("true", metadata[RemoteControllerHandler.RestoreTestFeatureKey]);
+        Assert.AreEqual("Full", metadata[RemoteControllerHandler.ConsoleControlLevelFeatureKey]);
+    }
+
+    [TestCase(ConsoleControlLevel.NoProxy, true)]
+    [TestCase(ConsoleControlLevel.NoBackups, true)]
+    [TestCase(ConsoleControlLevel.ReportingOnly, false)]
+    public async Task ConnectAdvertisesTheConsoleControlLevel(ConsoleControlLevel level, bool restoreTestExpected)
+    {
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
+
+        var metadata = await _handler.OnConnectAsync(new Dictionary<string, string?>());
+
+        Assert.AreEqual(level.ToString(), metadata[RemoteControllerHandler.ConsoleControlLevelFeatureKey]);
+        Assert.AreEqual(restoreTestExpected, metadata.ContainsKey(RemoteControllerHandler.RestoreTestFeatureKey),
+            "Restore tests are only advertised when the console can set the intervals");
+    }
+
+    [TestCase(ConsoleControlLevel.Full, false)]
+    [TestCase(ConsoleControlLevel.NoProxy, true)]
+    [TestCase(ConsoleControlLevel.NoBackups, true)]
+    [TestCase(ConsoleControlLevel.ReportingOnly, true)]
+    public async Task ProxiedCommandsAreRejectedBelowFullControl(ConsoleControlLevel level, bool rejected)
+    {
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
+
+        CommandResponseMessage? response = null;
+        var command = new KeepRemoteConnection.CommandMessage(
+            new CommandRequestMessage("GET", "/api/v1/backups", null, null),
+            r => { response = r; return true; });
+
+        if (rejected)
+        {
+            await _handler.OnMessageAsync(command);
+            Assert.AreEqual(501, response?.StatusCode);
+        }
+        else
+        {
+            // The handler has no http client factory here, so it fails once it starts forwarding
+            Assert.CatchAsync(() => _handler.OnMessageAsync(command));
+            Assert.IsNull(response, "The command must not be rejected");
+        }
     }
 
     [Test]
@@ -208,16 +249,29 @@ public class RemoteControlRestoreTestCommandTests
         Assert.IsEmpty(_queue.Tasks);
     }
 
-    [Test]
-    public async Task RefusesWhenConsoleControlIsDisabled()
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    [TestCase(ConsoleControlLevel.ReportingOnly)]
+    public async Task RefusesWhenConsoleControlIsDisabled(ConsoleControlLevel level)
     {
         var id = AddBackup("backup");
-        _connection.ApplicationSettings.DisableConsoleControl = true;
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
 
         var response = await SendRestoreTestAsync($"DB-{id}");
 
         Assert.IsFalse(response.Success);
         Assert.IsEmpty(_queue.Tasks);
+    }
+
+    [Test]
+    public async Task QueuesWhenOnlyProxiedCommandsAreRejected()
+    {
+        var id = AddBackup("backup");
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.NoProxy;
+
+        var response = await SendRestoreTestAsync($"DB-{id}");
+
+        AssertSucceeded(response);
+        CollectionAssert.AreEqual(new[] { $"DB-{id}" }, QueuedIds(response));
     }
 
     private string AddConsoleManagedBackup(string externalId)
@@ -258,12 +312,13 @@ public class RemoteControlRestoreTestCommandTests
         Assert.IsNull(_connection.GetBackup(id), "A console managed backup that is no longer pushed is deleted");
     }
 
-    [Test]
-    public async Task SettingsPushLeavesBackupsWhenConsoleControlIsDisabled()
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    [TestCase(ConsoleControlLevel.ReportingOnly)]
+    public async Task SettingsPushLeavesBackupsWhenConsoleControlIsDisabled(ConsoleControlLevel level)
     {
         var externalId = $"{ControlRequestMessage.BackupConfigKeyPrefix}1";
         var id = AddConsoleManagedBackup(externalId);
-        _connection.ApplicationSettings.DisableConsoleControl = true;
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
 
         // The push deletes the existing backup by leaving it out, and adds another one
         var config = "{\"Backup\":{\"Name\":\"pushed\",\"TargetURL\":\"file://pushed\",\"Sources\":[],\"Settings\":[],\"Filters\":[],\"Tags\":[]}}";
@@ -277,6 +332,54 @@ public class RemoteControlRestoreTestCommandTests
         Assert.IsNotNull(_connection.GetBackup(id), "The existing backup must not be deleted");
         Assert.AreEqual(1, _connection.Backups.Length, "No backup must be added");
         Assert.AreEqual("https://example.com/report", _connection.ApplicationSettings.AdditionalReportUrl, "The reporting settings are still applied");
+    }
+
+    [Test]
+    public async Task SettingsPushAppliesBackupsWhenOnlyProxiedCommandsAreRejected()
+    {
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.NoProxy;
+
+        var config = "{\"Backup\":{\"Name\":\"pushed\",\"TargetURL\":\"file://pushed\",\"Sources\":[],\"Settings\":[],\"Filters\":[],\"Tags\":[]}}";
+        AssertSucceeded(await SendUpdateSettingsAsync(new Dictionary<string, string?>
+        {
+            [$"{ControlRequestMessage.BackupConfigKeyPrefix}2"] = config
+        }));
+
+        Assert.AreEqual(1, _connection.Backups.Length, "The pushed backup is added");
+    }
+
+    [TestCase(ConsoleControlLevel.Full)]
+    [TestCase(ConsoleControlLevel.NoProxy)]
+    [TestCase(ConsoleControlLevel.NoBackups)]
+    public async Task SettingsPushStoresRestoreTestIntervalsWhenJobSettingsAreAllowed(ConsoleControlLevel level)
+    {
+        _connection.ApplicationSettings.RemoteControlRestoreTestIntervals = "{\"\":\"7D\"}";
+        _connection.ApplicationSettings.ConsoleControlLevel = level;
+
+        AssertSucceeded(await SendUpdateSettingsAsync(new Dictionary<string, string?>
+        {
+            [ControlRequestMessage.RestoreTestIntervalsKey] = "{\"\":\"1D\"}"
+        }));
+
+        Assert.AreEqual("{\"\":\"1D\"}", _connection.ApplicationSettings.RemoteControlRestoreTestIntervals);
+    }
+
+    [Test]
+    public async Task SettingsPushLeavesRestoreTestIntervalsWhenOnlyReportingIsAllowed()
+    {
+        _connection.ApplicationSettings.RemoteControlRestoreTestIntervals = "{\"\":\"7D\"}";
+        _connection.ApplicationSettings.ConsoleControlLevel = ConsoleControlLevel.ReportingOnly;
+
+        AssertSucceeded(await SendUpdateSettingsAsync(new Dictionary<string, string?>
+        {
+            [ControlRequestMessage.RestoreTestIntervalsKey] = "{\"\":\"1m\"}",
+            [ControlRequestMessage.ReportUrlKey] = "https://example.com/report",
+            [ControlRequestMessage.StorageApiIdKey] = "storage-id"
+        }));
+
+        Assert.AreEqual("{\"\":\"7D\"}", _connection.ApplicationSettings.RemoteControlRestoreTestIntervals, "The stored intervals must not be replaced");
+        Assert.AreEqual("https://example.com/report", _connection.ApplicationSettings.AdditionalReportUrl, "The reporting settings are still applied");
+        Assert.AreEqual("storage-id", _connection.ApplicationSettings.RemoteControlStorageApiId, "The storage credentials are still applied");
     }
 
     [Test]

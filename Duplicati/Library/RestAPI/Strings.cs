@@ -149,6 +149,7 @@ Error message: {0}", error); }
         public static string InvalidTimezone(string timezone) { return LC.L(@"The timezone {0} is not valid", timezone); }
         public static string InvalidPauseSchedule(string schedule, string reason) { return LC.L(@"The pause schedule ""{0}"" is not valid: {1}", schedule, reason); }
         public static string InvalidUpdateCheckInterval(string interval) { return LC.L(@"The update check interval {0} is not valid", interval); }
+        public static string InvalidConsoleControlLevel(string level, string supported) { return LC.L(@"The console control level ""{0}"" is not valid, use one of: {1}", level, supported); }
         public static string SettingsencryptionkeyShort { get { return LC.L(@"Set the encryption key for the settings database"); } }
         public static string SettingsencryptionkeyLong(string envname) { return LC.L(@"Use this option to set the encryption key for the settings database. This option can also be set with the environment variable {0}.", envname); }
         public static string InvalidPauseResumeState(LiveControls.LiveControlState state) { return LC.L(@"Invalid pause/resume state: {0}", state); }
