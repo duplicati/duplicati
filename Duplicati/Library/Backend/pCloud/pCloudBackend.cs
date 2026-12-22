@@ -555,7 +555,7 @@ public class pCloudBackend : IStreamingBackend, IRenameEnabledBackend
     /// <returns>The folderID of the newly created folder</returns>
     private async Task<ulong> CreateFolder(CancellationToken cancellationToken, ulong parentFolderId, string folderName)
     {
-        using var request = CreateRequest($"/createfolderifnotexists?folderid={parentFolderId}&name={folderName}", HttpMethod.Get);
+        using var request = CreateRequest($"/createfolderifnotexists?folderid={parentFolderId}&name={Uri.EscapeDataString(folderName)}", HttpMethod.Get);
 
         using var response = await Utility.Utility.WithTimeout(_Timeouts.ShortTimeout, cancellationToken,
             ct => _HttpClient.SendAsync(request, HttpCompletionOption.ResponseContentRead, ct)
