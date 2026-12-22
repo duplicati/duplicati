@@ -315,11 +315,13 @@ namespace Duplicati.Library.Main.Operation.Restore
                         return volume_id;
                     }
 
-                    await results.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false);
-
                     var rfa = new ReadFromEither(self.VolumeResponse, self.VolumeRequest);
                     try
                     {
+                        // Throws when the restore is aborted, so it is inside the `try`: the block handlers
+                        // can already be writing requests, and only the `finally` below releases them
+                        await results.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false);
+
                         while (true)
                         {
                             // TODO: CoCol ReadFromAnyAsync deadlocks, so we use a workaround
