@@ -85,6 +85,9 @@ backupApp.config(['$routeProvider',
             when('/localdb/:backupid', {
                 templateUrl: 'templates/localdatabase.html?v=2.0.0.7'
             }).
+            when('/groupschedule/:tag', {
+                templateUrl: 'templates/groupschedule.html?v=2.0.0.7'
+            }).
             when('/commandline', {
                 templateUrl: 'templates/commandline.html?v=2.0.0.7'
             }).

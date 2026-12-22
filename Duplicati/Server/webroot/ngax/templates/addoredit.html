@@ -41,6 +41,10 @@
                         <label for="description" translate>Description (optional)</label>
                         <textarea name="description" id="description" ng-model="Backup.Description"></textarea>
                     </div>
+                    <div class="input text">
+                        <label for="tags" translate>Tags (optional, separated by commas)</label>
+                        <input type="text" name="tags" id="tags" tag-list ng-model="Backup.Tags" ng-model-options="{updateOn: 'blur'}" placeholder="{{'Backups with the same tag form a group' | translate}}" />
+                    </div>
                     <div class="input select" ng-hide="SystemInfo.EncryptionModules.length == 0">
                         <label for="encryption" translate>Encryption</label>
                         <select name="encryption" id="encryption" ng-model="Options['encryption-module']" ng-options="module.Key as module.DisplayName for module in SystemInfo.EncryptionModules">
