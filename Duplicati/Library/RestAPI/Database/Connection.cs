@@ -2081,6 +2081,26 @@ namespace Duplicati.Server.Database
             return null;
         }
 
+        /// <summary>
+        /// Decrypts the URL of a connection string. One that cannot be decrypted with the current key gets
+        /// an empty URL, so the user can enter it again, and it does not affect anything but itself.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <param name="storedUrl">The URL as it is stored</param>
+        /// <returns>The URL, or an empty string if it cannot be read</returns>
+        private string DecryptConnectionStringUrl(long id, string storedUrl)
+        {
+            try
+            {
+                return EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+            }
+            catch (Exception ex) when (ex is Library.Interface.SettingsEncryptionKeyMismatchException or Library.Interface.SettingsEncryptionKeyMissingException)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringUrlNotReadable", ex, "The URL of the connection string with ID {0} cannot be decrypted with the current settings encryption key, use the key it was saved with or enter the URL again", id);
+                return "";
+            }
+        }
+
         public ConnectionString[] GetConnectionStrings()
         {
             lock (m_lock)
@@ -2091,7 +2111,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;
@@ -2109,7 +2129,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;

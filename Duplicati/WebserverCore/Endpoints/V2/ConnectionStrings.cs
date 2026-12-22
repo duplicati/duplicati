@@ -165,6 +165,9 @@ namespace Duplicati.WebserverCore.Endpoints.V2
             if (cs == null)
                 throw new NotFoundException("Connection string not found");
 
+            // The URL is empty if it could not be decrypted
+            RequireBaseUrl(cs.BaseUrl);
+
             if (input?.BackupIDs == null)
                 throw new BadRequestException("BackupIDs must not be null");
 
