@@ -59,10 +59,16 @@ public class SnapshotLookupTests
     public void ASourceFolderIsUsedBeforeASourceFile()
         => Assert.That(Find("/home/user/", "/home/user/file", "/home/"), Is.EqualTo("snapshot of /home/"));
 
+    [TestCase("/etc/CACHEDIR.TAG", "/etc/fstab")]
+    [TestCase("/CACHEDIR.TAG", "/file.txt")]
+    public void AMarkerFileIsInTheSnapshotOfASourceFileInTheSameFolder(string marker, string source)
+        => Assert.That(Find(marker, "/home/user/", source), Is.EqualTo($"snapshot of {source}"));
+
     [TestCase("/")]
     [TestCase("/var/")]
     [TestCase("/et/")]
     [TestCase("/etc/ssh/")]
+    [TestCase("/etc/ssh/CACHEDIR.TAG")]
     public void OtherFoldersHaveNoSnapshot(string folder)
         => Assert.That(Find(folder, "/etc/fstab"), Is.Null);
 }

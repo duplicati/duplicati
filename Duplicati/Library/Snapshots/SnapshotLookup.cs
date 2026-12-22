@@ -50,10 +50,22 @@ internal static class SnapshotLookup
         if (match != null)
             return match;
 
-        // The folder of a source file is read as well (see ParentFolderSourceEntry), and is on the volume of the file
-        var folder = localPath.EndsWith('/') ? localPath : localPath + "/";
-        return entries
+        // The folder of a source file is read as well (see ParentFolderSourceEntry), and marker files are looked up in it.
+        // Both are on the volume of the file.
+        return FindBySourceFileIn(entries, localPath.EndsWith('/') ? localPath : localPath + "/")
+            ?? FindBySourceFileIn(entries, localPath[..(localPath.LastIndexOf('/') + 1)]);
+    }
+
+    /// <summary>
+    /// Finds the snapshot of a source file that is directly in a folder
+    /// </summary>
+    /// <typeparam name="T">The snapshot type</typeparam>
+    /// <param name="entries">The paths that a snapshot was made for, and their snapshots</param>
+    /// <param name="folder">The folder, with a trailing slash</param>
+    /// <returns>The snapshot, or <c>null</c> if no source file is directly in the folder</returns>
+    private static T? FindBySourceFileIn<T>(IReadOnlyCollection<KeyValuePair<string, T>> entries, string folder)
+        where T : class
+        => entries
             .FirstOrDefault(x => x.Key.StartsWith(folder, StringComparison.Ordinal) && !x.Key[folder.Length..].Contains('/'))
             .Value;
-    }
 }
