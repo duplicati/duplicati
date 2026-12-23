@@ -61,6 +61,7 @@ public class NtfsImageBrowserTests
     private const long SparseFile = 30;
     private const long CompressedFile = 31;
     private const long PartlyWrittenFile = 32;
+    private const long SystemCompressedFile = 33;
 
     private static readonly DateTime Modified = new(2026, 12, 1, 10, 30, 0, DateTimeKind.Utc);
 
@@ -138,7 +139,7 @@ public class NtfsImageBrowserTests
         Assert.IsTrue(root[0].IsDirectory);
 
         var docs = browser.ListFolder(DocsFolder);
-        CollectionAssert.AreEqual(new[] { "a.txt", "big.bin", "partial.bin" }, docs.Select(x => x.Name).ToArray());
+        CollectionAssert.AreEqual(new[] { "a.txt", "big.bin", "partial.bin", "system.exe" }, docs.Select(x => x.Name).ToArray());
         Assert.AreEqual(Modified, docs[0].LastModified);
         Assert.AreEqual(5, docs[0].Size);
         Assert.AreEqual(10000, docs[1].Size);
@@ -216,6 +217,7 @@ public class NtfsImageBrowserTests
     {
         var browser = await LoadAsync();
         NUnit.Framework.Assert.ThrowsAsync<NotSupportedException>(() => ReadFileAsync(browser, CompressedFile));
+        NUnit.Framework.Assert.ThrowsAsync<NotSupportedException>(() => ReadFileAsync(browser, SystemCompressedFile));
         NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => ReadFileAsync(browser, DocsFolder));
         NUnit.Framework.Assert.ThrowsAsync<FileNotFoundException>(() => ReadFileAsync(browser, DeletedFile));
     }
@@ -280,6 +282,10 @@ public class NtfsImageBrowserTests
                 NonResident(0x80, 0, 0, Runs((60, 1)), ClusterSize, flags: 0x0001)),
             [PartlyWrittenFile] = Record(0, 0x01, StdInfo(), FileName(DocsFolder, "partial.bin"),
                 NonResident(0x80, 0, 1, Runs((70, 1), (90, 1)), 2 * ClusterSize, initializedSize: 1000)),
+            // Compressed with "compact /exe": the content is sparse, and the data is in the stream WofCompressedData
+            [SystemCompressedFile] = Record(0, 0x01, StdInfo(), FileName(DocsFolder, "system.exe"),
+                NonResident(0x80, 0, 1, Runs((0, 2)), 2 * ClusterSize, flags: 0x8000, initializedSize: 0),
+                Resident(0xC0, [0x17, 0, 0, 0x80, 16, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])),
         };
 
         // Unused records are left empty, as after formatting
