@@ -332,17 +332,20 @@ namespace Duplicati.CommandLine.BackendTester
 
                             //Upload a dummy file for entry 0 and the last one, they will be replaced by the real files afterwards
                             //We upload entry 0 twice just to try to freak any internal cache list
-                            Retry(() => Uploadfile(dummy, 0, files[0].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout), retries);
-                            Retry(() => Uploadfile(dummy, 0, files[0].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout), retries);
-                            Retry(() => Uploadfile(dummy, files.Count - 1, files[files.Count - 1].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout), retries);
+                            Retry(() => Uploadfile(dummy, 0, files[0].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout, false), retries);
+                            Retry(() => Uploadfile(dummy, 0, files[0].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout, false), retries);
+                            Retry(() => Uploadfile(dummy, files.Count - 1, files[files.Count - 1].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout, false), retries);
                         }
 
                     }
 
                     Console.WriteLine($"{LogTimeStamp}Uploading files ...");
 
+                    // The files are uploaded from a stream that cannot seek, except the last one,
+                    // which is uploaded from a seekable stream as a backup does it, to report
+                    // if the backend reads the source more than once
                     for (int i = 0; i < files.Count; i++)
-                        Retry(() => Uploadfile(files[i].localfilename, i, files[i].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout), retries);
+                        Retry(() => Uploadfile(files[i].localfilename, i, files[i].remotefilename, backend, disableStreaming, throttleUpload, readWriteTimeout, i == files.Count - 1), retries);
 
                     TempFile? originalRenamedFile = null;
                     string? renamedFileNewName = null;
@@ -568,13 +571,14 @@ namespace Duplicati.CommandLine.BackendTester
             return !failAfterFinished;
         }
 
-        private static void Uploadfile(string localfilename, int i, string remotefilename, IBackend backend, bool disableStreaming, long throttle, int readWriteTimeout)
+        private static void Uploadfile(string localfilename, int i, string remotefilename, IBackend backend, bool disableStreaming, long throttle, int readWriteTimeout, bool trackSourceReads)
         {
             var filesize = new System.IO.FileInfo(localfilename).Length;
             Console.Write($"{LogTimeStamp}Uploading file {i}, {Utility.FormatSizeString(filesize)} ... ");
 
             var sw = Stopwatch.StartNew();
             var throttleManager = new ThrottleManager() { Limit = throttle };
+            string? sourceReads = null;
 
             try
             {
@@ -583,14 +587,29 @@ namespace Duplicati.CommandLine.BackendTester
                     using (var fs = new System.IO.FileStream(localfilename, System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.Read))
                     using (var timeoutStream = new TimeoutObservingStream(fs) { ReadTimeout = readWriteTimeout })
                     using (var ts = new ThrottleEnabledStream(timeoutStream, throttleManager))
-                    using (var nss = new NonSeekableStream(ts))
-                        streamingBackend.PutAsync(remotefilename, nss, timeoutStream.TimeoutToken).Await();
+                    {
+                        if (trackSourceReads)
+                        {
+                            using (var rts = new ReadTrackingStream(ts))
+                            {
+                                streamingBackend.PutAsync(remotefilename, rts, timeoutStream.TimeoutToken).Await();
+                                sourceReads = ReadTrackingStream.Describe(filesize, rts.BytesRead, rts.Rewinds);
+                            }
+                        }
+                        else
+                        {
+                            using (var nss = new NonSeekableStream(ts))
+                                streamingBackend.PutAsync(remotefilename, nss, timeoutStream.TimeoutToken).Await();
+                        }
+                    }
                 }
                 else
                     backend.PutAsync(remotefilename, localfilename, CancellationToken.None).Await();
 
                 sw.Stop();
                 Console.WriteLine($" done! in {sw.ElapsedMilliseconds} ms (~{Utility.FormatSizeString(filesize / sw.Elapsed.TotalSeconds)}/s)");
+                if (sourceReads != null)
+                    Console.WriteLine($"{LogTimeStamp}Source of file {i} was {sourceReads}");
             }
             catch (Exception ex)
             {
