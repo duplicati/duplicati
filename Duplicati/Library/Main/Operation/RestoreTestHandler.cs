@@ -83,6 +83,22 @@ namespace Duplicati.Library.Main.Operation
         /// The verification outcome recorded in the history table for a failed file
         /// </summary>
         private const string HISTORY_RESULT_FAILED = "Failed";
+        /// <summary>
+        /// The name of the file in which the disk image source describes a disk
+        /// </summary>
+        private const string DISK_DESCRIPTION_FILE = "geometry.json";
+        /// <summary>
+        /// The name prefix of the partition folders the disk image source writes next to the description
+        /// </summary>
+        private const string DISK_PARTITION_PREFIX = "part_";
+        /// <summary>
+        /// The restore destination that writes a disk image to an image file
+        /// </summary>
+        private const string DISK_IMAGE_FILE_SCHEME = "diskimage-file";
+        /// <summary>
+        /// The prefix of the options that change how a disk image restore writes its target
+        /// </summary>
+        private const string DISK_IMAGE_RESTORE_OPTION_PREFIX = "diskimage-restore-";
 
         private readonly Options m_options;
         private readonly RestoreTestResults m_result;
@@ -358,6 +374,13 @@ namespace Duplicati.Library.Main.Operation
                         await historyDb.DisposeAsync().ConfigureAwait(false);
                 }
 
+                if (!runtimeExceeded && !m_result.Budget.Exceeded)
+                {
+                    // The restored files are verified, and the disk images may need all the space
+                    DeleteFolder(restoreFolder);
+                    await TestDiskImagesAsync(db, backendManager, dbPath, dbVersionIndex, filesetId, scratchRoot, stopwatch, maxDownload, maxRuntime, token).ConfigureAwait(false);
+                }
+
                 await db.DropScratchTablesAsync(token).ConfigureAwait(false);
                 await db.Transaction.CommitAsync("RestoreTestVerified", token: token).ConfigureAwait(false);
 
@@ -365,6 +388,9 @@ namespace Duplicati.Library.Main.Operation
                     Logging.Log.WriteVerboseMessage(LOGTAG, "HistoryNotRecorded", LC.L("The restore test history was not recorded because no local database is available"));
 
                 FinishStatistics();
+
+                if (m_result.DiskImagesFailed > 0)
+                    Logging.Log.WriteErrorMessage(LOGTAG, "RestoreTestDiskImagesFailed", null, LC.L("Restore test found {0} of {1} disk image(s) that are not usable disks", m_result.DiskImagesFailed, m_result.DiskImagesTested));
 
                 if (m_result.FilesFailed > 0)
                     Logging.Log.WriteErrorMessage(LOGTAG, "RestoreTestFailed", null, LC.L("Restore test verified {0} file(s) with {1} failure(s)", m_result.FilesTested, m_result.FilesFailed));
@@ -376,21 +402,30 @@ namespace Duplicati.Library.Main.Operation
             finally
             {
                 m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.RestoreTest_Cleanup);
-                try
-                {
-                    if (Directory.Exists(scratchRoot))
-                    {
-                        ClearReadOnlyAttributes(scratchRoot);
-                        Directory.Delete(scratchRoot, true);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "ScratchCleanupFailed", ex, LC.L("Failed to remove the restore test scratch folder {0}: {1}", scratchRoot, ex.Message));
-                }
+                DeleteFolder(scratchRoot);
 
                 m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.RestoreTest_Complete);
                 m_result.EndTime = DateTime.UtcNow;
+            }
+        }
+
+        /// <summary>
+        /// Deletes a folder of the scratch area with its content, logging a warning if that fails
+        /// </summary>
+        /// <param name="folder">The folder to delete</param>
+        private static void DeleteFolder(string folder)
+        {
+            try
+            {
+                if (Directory.Exists(folder))
+                {
+                    ClearReadOnlyAttributes(folder);
+                    Directory.Delete(folder, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "ScratchCleanupFailed", ex, LC.L("Failed to remove the restore test scratch folder {0}: {1}", folder, ex.Message));
             }
         }
 
@@ -417,6 +452,263 @@ namespace Duplicati.Library.Main.Operation
                 ["overwrite"] = "true",
             };
             raw.Remove("time");
+
+            return new Options(raw);
+        }
+
+        /// <summary>
+        /// A disk image selected for the check
+        /// </summary>
+        /// <param name="Root">The folder of the disk image in the backup, with a trailing separator</param>
+        /// <param name="ImagePath">The image file the disk is restored to</param>
+        /// <param name="Destination">The restore destination writing the image file</param>
+        /// <param name="Verifier">The destination, as the verifier of the image file</param>
+        /// <param name="Filter">The filter selecting the items of the disk to restore</param>
+        /// <param name="Bytes">The size of the selected items</param>
+        /// <param name="EstimatedDownload">The estimated remote data needed to restore the selected items</param>
+        private sealed record DiskImageCheck(string Root, string ImagePath, IRestoreDestinationProvider Destination, IRestoreDestinationVerifier Verifier, IFilter Filter, long Bytes, long EstimatedDownload);
+
+        /// <summary>
+        /// Restores each disk image in the tested version to an image file in the scratch folder and checks
+        /// that it is a usable disk. The files of a disk image are verified one by one like any other file,
+        /// but that does not show that a disk can be rebuilt from them, for example that the partition table
+        /// is right. A disk is checked when the filter selects any of its items, but its items are taken
+        /// from the version without the filter, as a check of a partly restored disk would fail. Must be
+        /// called while the candidate table exists; the transaction of the database is committed before
+        /// the restore engine opens it. A disk that does not fit the download budget or the free space is
+        /// skipped with a warning, as the check is on by default and the budget may be tuned to the files.
+        /// </summary>
+        /// <param name="db">The database holding the candidates</param>
+        /// <param name="backendManager">The backend manager used to access the remote destination</param>
+        /// <param name="dbPath">The database the restore reads from</param>
+        /// <param name="dbVersionIndex">The version index in that database</param>
+        /// <param name="filesetId">The fileset of the tested version in that database</param>
+        /// <param name="scratchRoot">The scratch folder</param>
+        /// <param name="stopwatch">The stopwatch measuring the run</param>
+        /// <param name="maxDownload">The download limit, or 0 for unlimited</param>
+        /// <param name="maxRuntime">The runtime limit, or zero for unlimited</param>
+        /// <param name="token">The cancellation token</param>
+        private async Task TestDiskImagesAsync(LocalRestoreTestDatabase db, IBackendManager backendManager, string dbPath, long dbVersionIndex, long filesetId, string scratchRoot, Stopwatch stopwatch, long maxDownload, TimeSpan maxRuntime, CancellationToken token)
+        {
+            var roots = await db.GetDiskImageRootsAsync(filesetId, DISK_DESCRIPTION_FILE, DISK_PARTITION_PREFIX, token).ConfigureAwait(false);
+            if (roots.Count == 0)
+                return;
+
+            // The items of a disk image are pieces of a disk, not files that exist at the source
+            if (m_options.RestoreTestCompareSource)
+                Logging.Log.WriteWarningMessage(LOGTAG, "CompareSourceNotForDiskImages", null, LC.L("The comparison with the source does not apply to disk images, so the {0} disk image(s) in the version were not compared with the source", roots.Count));
+
+            var mode = m_options.RestoreTestDiskImage;
+            if (mode == RestoreTestDiskImageMode.None)
+            {
+                Logging.Log.WriteVerboseMessage(LOGTAG, "DiskImageCheckDisabled", LC.L("The check of the {0} disk image(s) in the version is turned off", roots.Count));
+                return;
+            }
+
+            var partial = mode == RestoreTestDiskImageMode.Structure;
+            var checks = new List<DiskImageCheck>();
+            try
+            {
+                foreach (var root in roots)
+                {
+                    var imagePath = Path.Combine(scratchRoot, $"disk-{checks.Count}.img");
+                    var options = CreateDiskImageRestoreOptions(dbPath, dbVersionIndex, imagePath);
+                    var destination = await DynamicLoader.RestoreDestinationProviderLoader.GetRestoreDestinationProvider($"{DISK_IMAGE_FILE_SCHEME}://{imagePath}", options.RawOptions, token).ConfigureAwait(false);
+                    if (destination is not IRestoreDestinationVerifier verifier)
+                    {
+                        destination?.Dispose();
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageCheckUnavailable", null, LC.L("The disk image module is not available, so the {0} disk image(s) in the version were not checked", roots.Count));
+                        return;
+                    }
+
+                    var paths = new List<string>();
+                    var fileIds = new List<long>();
+                    var bytes = 0L;
+                    await foreach (var (fileId, path, size) in db.GetVersionFilesBelowAsync(filesetId, root, token).ConfigureAwait(false))
+                    {
+                        if (partial && !verifier.IsNeededForPartialVerification(path.Substring(root.Length)))
+                            continue;
+                        if (partial)
+                        {
+                            paths.Add(ToLiteralFilter(path));
+                            fileIds.Add(fileId);
+                        }
+                        bytes += size;
+                    }
+
+                    // The items of a quick check are small, but each one needs the whole volume it is
+                    // stored in, so the download is estimated from the volumes. A full check needs about
+                    // all the volumes of the disk, which the size of its items estimates.
+                    var estimatedDownload = partial
+                        ? await db.EstimateFilesDownloadAsync(fileIds, token).ConfigureAwait(false)
+                        : bytes;
+
+                    // A whole disk can have very many items, so it is selected by its folder. The folder
+                    // entry itself is left out, as the restore would then keep its name in the restored
+                    // paths, and the disk image destination expects the paths below the disk.
+                    var filter = partial
+                        ? new FilterExpression(paths, true)
+                        : new FilterExpression("[^" + Regex.Escape(root) + ".+]", true);
+                    checks.Add(new DiskImageCheck(root, imagePath, destination, verifier, filter, bytes, estimatedDownload));
+                }
+
+                // Release the lock before the restore engine opens the database
+                await db.Transaction.CommitAsync("RestoreTestDiskImagesSelected", token: token).ConfigureAwait(false);
+
+                for (var i = 0; i < checks.Count; i++)
+                {
+                    var check = checks[i];
+                    m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.RestoreTest_VerifyDiskImage);
+                    m_result.OperationProgressUpdater.UpdateProgress((float)i / checks.Count);
+
+                    if (CheckRuntimeBudget(stopwatch, maxRuntime))
+                        break;
+
+                    var downloaded = m_result.BackendStatistics.BytesDownloaded;
+                    if (maxDownload > 0 && downloaded + check.EstimatedDownload > maxDownload)
+                    {
+                        m_result.DiskImagesSkipped++;
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageCheckSkippedDownloadBudget", null, LC.L("The disk image {0} was not checked, as it needs an estimated {1} of remote data and only {2} of the download budget of {3} is left", check.Root, Library.Utility.Utility.FormatSizeString(check.EstimatedDownload), Library.Utility.Utility.FormatSizeString(Math.Max(0, maxDownload - downloaded)), Library.Utility.Utility.FormatSizeString(maxDownload)));
+                        continue;
+                    }
+
+                    var required = check.Bytes + m_options.VolumeSize;
+                    var free = GetFreeSpace(scratchRoot);
+                    if (free != null && free.Value < required)
+                    {
+                        m_result.DiskImagesSkipped++;
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageCheckSkippedFreeSpace", null, LC.L("The disk image {0} was not checked, as it needs {1} of free space and the restore test temporary path {2} has {3} free", check.Root, Library.Utility.Utility.FormatSizeString(required), scratchRoot, Library.Utility.Utility.FormatSizeString(free.Value)));
+                        continue;
+                    }
+
+                    await TestDiskImageAsync(check, backendManager, dbPath, dbVersionIndex, partial, stopwatch, maxRuntime, token).ConfigureAwait(false);
+                    if (m_result.Budget.Exceeded)
+                        break;
+
+                    // The estimate may be too low, so the budget is checked again as after the sample
+                    if (maxDownload > 0 && m_result.BackendStatistics.BytesDownloaded > maxDownload)
+                    {
+                        MarkBudgetExceeded(RestoreTestBudgetReason.DownloadSize, LC.L("The restore test downloaded {0} while restoring the disk image {1}, which exceeds the download budget of {2}", Library.Utility.Utility.FormatSizeString(m_result.BackendStatistics.BytesDownloaded), check.Root, Library.Utility.Utility.FormatSizeString(maxDownload)));
+                        break;
+                    }
+                }
+            }
+            finally
+            {
+                foreach (var check in checks)
+                    check.Destination.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Restores one disk image to its image file and checks it
+        /// </summary>
+        /// <param name="check">The disk image to check</param>
+        /// <param name="backendManager">The backend manager used to access the remote destination</param>
+        /// <param name="dbPath">The database the restore reads from</param>
+        /// <param name="dbVersionIndex">The version index in that database</param>
+        /// <param name="partial">True if only the parts needed for a quick check are restored</param>
+        /// <param name="stopwatch">The stopwatch measuring the run</param>
+        /// <param name="maxRuntime">The runtime limit, or zero for unlimited</param>
+        /// <param name="token">The cancellation token</param>
+        private async Task TestDiskImageAsync(DiskImageCheck check, IBackendManager backendManager, string dbPath, long dbVersionIndex, bool partial, Stopwatch stopwatch, TimeSpan maxRuntime, CancellationToken token)
+        {
+            Logging.Log.WriteInformationMessage(LOGTAG, "DiskImageCheckStarting", LC.L("Restoring the disk image {0} ({1}) to check it", check.Root, Library.Utility.Utility.FormatSizeString(check.Bytes)));
+
+            var restoreResults = new RestoreResults(m_result);
+            string? restoreError = null;
+            var isComplete = false;
+            using (var watchdog = new RuntimeWatchdog(stopwatch, maxRuntime, m_result.TaskControl))
+            {
+                try
+                {
+                    using (new Logging.Timer(LOGTAG, "RestoreDiskImage", "Restore disk image for restore test"))
+                        await new RestoreHandler(CreateDiskImageRestoreOptions(dbPath, dbVersionIndex, check.ImagePath), restoreResults)
+                            .RunAsync([], backendManager, check.Filter, check.Destination)
+                            .ConfigureAwait(false);
+
+                    isComplete = restoreResults.BrokenLocalFiles.Count == 0 && restoreResults.BrokenRemoteFiles.Count == 0;
+                    await check.Destination.Finalize(null, isComplete, token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!ex.IsAbortOrCancelException() && !watchdog.Fired)
+                {
+                    restoreError = ex.Message;
+                    Logging.Log.WriteErrorMessage(LOGTAG, "DiskImageRestoreFailed", ex, LC.L("The restore of the disk image {0} failed: {1}", check.Root, ex.Message));
+                }
+
+                if (watchdog.Fired)
+                {
+                    MarkBudgetExceeded(RestoreTestBudgetReason.Runtime, LC.L("The restore test exceeded the runtime budget of {0} while restoring the disk image {1}", maxRuntime, check.Root));
+                    return;
+                }
+            }
+
+            m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.RestoreTest_VerifyDiskImage);
+            m_result.DiskImagesTested++;
+            IReadOnlyList<RestoreVerificationProblem> problems;
+            if (restoreError != null)
+                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("the disk is restored"), restoreError, DescribesSource: false)];
+            else if (!isComplete)
+                problems = [new RestoreVerificationProblem(LC.L("restore"), LC.L("every item of the disk is restored"), LC.L("{0} item(s) could not be restored", restoreResults.BrokenLocalFiles.Count + restoreResults.BrokenRemoteFiles.Count), DescribesSource: false)];
+            else
+                problems = await check.Verifier.VerifyRestoredDataAsync(partial, token).ConfigureAwait(false);
+
+            // Two copies of a structure that differ in the backup do not make the restore wrong, so
+            // they are reported as warnings. The copies either differed on the source disk, or the
+            // backup did not include one of them, as backups of NTFS file systems made before the
+            // backup boot sector was included.
+            foreach (var problem in problems.Where(p => p.DescribesSource))
+                Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageSourceInconsistent", null, LC.L("The disk image {0} was restored as it was backed up, but the backup is inconsistent at {1}, expected: {2}, actual: {3}. The source disk was inconsistent when it was backed up, or the backup was made by a version that did not include this part of the disk", check.Root, check.Root + problem.Item, problem.Expected, problem.Actual));
+
+            var faults = problems.Where(p => !p.DescribesSource).ToList();
+            if (faults.Count == 0)
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "DiskImageCheckPassed", LC.L("The disk image {0} was restored and is a usable disk", check.Root));
+            }
+            else
+            {
+                m_result.DiskImagesFailed++;
+                foreach (var problem in faults)
+                {
+                    var path = check.Root + problem.Item;
+                    m_result.AddFailure(path, RestoreTestFailureReason.DiskImageInvalid, problem.Expected, problem.Actual);
+                    Logging.Log.WriteErrorMessage(LOGTAG, "DiskImageCheckFailed", null, LC.L("The restored disk image {0} is not usable, expected: {1}, actual: {2}", path, problem.Expected, problem.Actual));
+                }
+            }
+
+            // The image is not needed any more, and the next disk may need the space
+            foreach (var file in new[] { check.ImagePath, check.ImagePath + ".partial" })
+            {
+                try
+                {
+                    if (File.Exists(file))
+                        File.Delete(file);
+                }
+                catch (Exception ex)
+                {
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "DiskImageCleanupFailed", LC.L("Failed to remove the image file {0}: {1}", file, ex.Message));
+                }
+            }
+        }
+
+        /// <summary>
+        /// Creates the options for the restore of a disk image to an image file. The options that change how a
+        /// disk restore writes its target are left out, so the restore always writes a new raw image with the
+        /// partition table recorded in the backup, and the restored paths are always relative to the disk.
+        /// </summary>
+        /// <param name="dbPath">The database to restore from</param>
+        /// <param name="version">The version index in that database</param>
+        /// <param name="imagePath">The image file to restore to</param>
+        /// <returns>The restore options</returns>
+        private Options CreateDiskImageRestoreOptions(string dbPath, long version, string imagePath)
+        {
+            var raw = new Dictionary<string, string?>(CreateRestoreOptions(dbPath, version, imagePath).RawOptions)
+            {
+                ["restore-path"] = $"@{DISK_IMAGE_FILE_SCHEME}://{imagePath}",
+                ["dont-compress-restore-paths"] = "false",
+            };
+            foreach (var key in raw.Keys.Where(k => k.StartsWith(DISK_IMAGE_RESTORE_OPTION_PREFIX, StringComparison.OrdinalIgnoreCase)).ToList())
+                raw.Remove(key);
 
             return new Options(raw);
         }
@@ -533,15 +825,22 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="required">The required number of free bytes</param>
         private static void EnsureFreeSpace(string path, long required)
         {
+            var free = GetFreeSpace(path);
+            if (free != null && free.Value < required)
+                throw new UserInformationException(LC.L("The restore test temporary path {0} has {1} free, but at least {2} is required", path, Library.Utility.Utility.FormatSizeString(free.Value), Library.Utility.Utility.FormatSizeString(required)), "RestoreTestTempPathInsufficientSpace");
+        }
+
+        /// <summary>
+        /// Gets the free space at a path
+        /// </summary>
+        /// <param name="path">The path</param>
+        /// <returns>The free space in bytes, or <c>null</c> if it could not be determined</returns>
+        private static long? GetFreeSpace(string path)
+        {
             var space = Library.Utility.Utility.GetFreeSpaceForPath(path);
             if (space == null)
-            {
                 Logging.Log.WriteVerboseMessage(LOGTAG, "FreeSpaceUnknown", LC.L("Could not determine the free space at {0}", path));
-                return;
-            }
-
-            if (space.Value.FreeSpace < required)
-                throw new UserInformationException(LC.L("The restore test temporary path {0} has {1} free, but at least {2} is required", path, Library.Utility.Utility.FormatSizeString(space.Value.FreeSpace), Library.Utility.Utility.FormatSizeString(required)), "RestoreTestTempPathInsufficientSpace");
+            return space?.FreeSpace;
         }
 
         /// <summary>

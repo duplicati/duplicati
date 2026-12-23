@@ -60,6 +60,7 @@ namespace Duplicati.Library.Main
         RestoreTest_Restore,
         RestoreTest_Verify,
         RestoreTest_CompareSource,
+        RestoreTest_VerifyDiskImage,
         RestoreTest_Cleanup,
         RestoreTest_Complete,
 
