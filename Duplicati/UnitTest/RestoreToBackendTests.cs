@@ -383,4 +383,135 @@ public class RestoreToBackendTests : BasicSetupHelper
     [Test]
     public void TheServerListsTheStorageDestinations()
         => Assert.That(Server.Serializable.ServerSettings.RestoreDestinationProviderModules.Select(x => x.Key), Has.Member("webdav").And.Member("file").And.Member("ssh"));
+
+    /// <summary>
+    /// A server that keeps its files in memory. As with SFTP, the backend does not know if the
+    /// server tells names apart by their casing.
+    /// </summary>
+    private sealed class MemoryServer(bool isCaseSensitive)
+    {
+        public ConcurrentDictionary<string, byte[]> Files { get; } = new(isCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        public ConcurrentDictionary<string, bool> Folders { get; } = new(isCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
+        public ConcurrentQueue<string> Downloads { get; } = new();
+
+        public BackendRestoreDestinationProvider CreateProvider()
+            => new(new MemoryBackend(this, ""), "memory://server", new Dictionary<string, string?> { ["number-of-retries"] = "0" },
+                url => new MemoryBackend(this, new Library.Utility.RelaxedUri(url).Path ?? ""));
+
+        public string[] Contents => Files.Select(x => x.Key + "=" + System.Text.Encoding.UTF8.GetString(x.Value)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+    }
+
+    private sealed class MemoryBackend(MemoryServer server, string folder) : IFolderEnabledBackend, IStreamingBackend
+    {
+        private string FullPath(string path) => (folder.Trim('/') + "/" + path).Trim('/');
+        private static string Parent(string path) => path.LastIndexOf('/') is var ix and >= 0 ? path.Substring(0, ix) : "";
+        private void CheckFolder(string path)
+        {
+            if (path != "" && !server.Folders.ContainsKey(path))
+                throw new FolderMissingException();
+        }
+
+        public string DisplayName => "Memory";
+        public string ProtocolKey => "memory";
+        public string Description => "Memory";
+        public IList<ICommandLineArgument> SupportedCommands => [];
+        public bool HasCaseSensitivePaths => false;
+        public bool SupportsStreaming => true;
+
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken) => ListAsync("", cancellationToken);
+        public IAsyncEnumerable<IFileEntry> ListAsync(string? path, CancellationToken cancellationToken)
+        {
+            var full = FullPath(path ?? "");
+            CheckFolder(full);
+            bool IsIn(string x) => string.Equals(Parent(x), full, StringComparison.Ordinal);
+            return server.Folders.Keys.Where(IsIn).Select(x => (IFileEntry)new Library.Common.IO.FileEntry(x.Substring(x.LastIndexOf('/') + 1), -1) { IsFolder = true })
+                .Concat(server.Files.Where(x => IsIn(x.Key)).Select(x => new Library.Common.IO.FileEntry(x.Key.Substring(x.Key.LastIndexOf('/') + 1), x.Value.Length)))
+                .ToArray().ToAsyncEnumerable();
+        }
+        public Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancellationToken) => Task.FromResult<IFileEntry?>(null);
+        public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public async Task PutAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            CheckFolder(Parent(FullPath(remotename)));
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms, cancelToken);
+            server.Files[FullPath(remotename)] = ms.ToArray();
+        }
+        public async Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            server.Downloads.Enqueue(remotename);
+            if (!server.Files.TryGetValue(FullPath(remotename), out var data))
+                throw new FileMissingException();
+            await stream.WriteAsync(data, cancelToken);
+        }
+        public Task DeleteAsync(string remotename, CancellationToken cancellationToken)
+            => server.Files.TryRemove(FullPath(remotename), out _) ? Task.CompletedTask : throw new FileMissingException();
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => Task.FromResult(Array.Empty<string>());
+        public Task TestAsync(bool alsoWrite, CancellationToken cancellationToken)
+        {
+            CheckFolder(FullPath(""));
+            return Task.CompletedTask;
+        }
+        public Task CreateFolderAsync(CancellationToken cancellationToken)
+        {
+            server.Folders[FullPath("")] = true;
+            return Task.CompletedTask;
+        }
+        public void Dispose() { }
+    }
+
+    private static async Task WriteAsync(BackendRestoreDestinationProvider provider, string name, string content)
+    {
+        var path = Path.Combine(provider.TargetDestination, name.Replace('/', Path.DirectorySeparatorChar));
+        await using (var stream = await provider.OpenWrite(path, CancellationToken.None))
+        {
+            stream.SetLength(0);
+            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(content));
+        }
+        await provider.CommitFile(path, CancellationToken.None);
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task AFileInAnotherCasingIsOnlyTheSameFileIfTheServerSaysSoAsync(bool isCaseSensitive)
+    {
+        var server = new MemoryServer(isCaseSensitive);
+        server.Files["Same.txt"] = "old"u8.ToArray();
+        server.Files["Other.txt"] = "old"u8.ToArray();
+        using var provider = server.CreateProvider();
+        await provider.Initialize(CancellationToken.None);
+
+        var path = Path.Combine(provider.TargetDestination, "same.txt");
+        Assert.That(await provider.FileExists(path, CancellationToken.None), Is.EqualTo(!isCaseSensitive));
+        Assert.That(await provider.FileExists(Path.Combine(provider.TargetDestination, "other.txt"), CancellationToken.None), Is.EqualTo(!isCaseSensitive));
+        Assert.That(server.Downloads, Has.Count.EqualTo(1), "the server is only asked once");
+
+        // An overwrite deletes the file that is there, which must not be another one
+        await provider.DeleteFile(path, CancellationToken.None);
+        await WriteAsync(provider, "same.txt", "new");
+        Assert.That(server.Contents, Is.EqualTo(isCaseSensitive
+            ? new[] { "Other.txt=old", "Same.txt=old", "same.txt=new" }
+            : new[] { "Other.txt=old", "same.txt=new" }));
+    }
+
+    [Test]
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task FoldersInAnotherCasingAreKeptApartIfTheServerDoesSoAsync(bool isCaseSensitive)
+    {
+        var server = new MemoryServer(isCaseSensitive);
+        using var provider = server.CreateProvider();
+        await provider.Initialize(CancellationToken.None);
+
+        await WriteAsync(provider, "Docs/upper.txt", "1");
+        await WriteAsync(provider, "docs/lower.txt", "2");
+        await WriteAsync(provider, "docs/Sub/x.txt", "3");
+
+        Assert.That(server.Folders.Keys, Is.EquivalentTo(isCaseSensitive ? new[] { "Docs", "docs", "docs/Sub" } : new[] { "Docs", "docs/Sub" }));
+        Assert.That(server.Contents, Is.EqualTo(new[] { "Docs/upper.txt=1", "docs/Sub/x.txt=3", "docs/lower.txt=2" }));
+        // Both names lead to what is in the folder
+        Assert.That(await provider.FileExists(Path.Combine(provider.TargetDestination, "docs", "upper.txt"), CancellationToken.None), Is.EqualTo(!isCaseSensitive));
+    }
 }

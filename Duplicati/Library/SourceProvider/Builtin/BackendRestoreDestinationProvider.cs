@@ -57,6 +57,99 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     private sealed record RemoteEntry(string Name, bool IsFolder, long Size);
 
     /// <summary>
+    /// What a folder at the destination holds
+    /// </summary>
+    /// <param name="path">The path below the destination folder, with the casing the destination has</param>
+    private sealed class RemoteFolder(string path)
+    {
+        /// <summary>
+        /// The entries by their exact name
+        /// </summary>
+        private readonly ConcurrentDictionary<string, RemoteEntry> m_entries = new(StringComparer.Ordinal);
+        /// <summary>
+        /// One entry for each name, without regard to casing
+        /// </summary>
+        private readonly ConcurrentDictionary<string, RemoteEntry> m_byAnyCasing = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The path below the destination folder, with the casing the destination has
+        /// </summary>
+        public string Path => path;
+
+        /// <summary>
+        /// Finds the entry with exactly this name
+        /// </summary>
+        public RemoteEntry? Find(string name) => m_entries.GetValueOrDefault(name);
+
+        /// <summary>
+        /// Finds an entry with this name in any casing
+        /// </summary>
+        public RemoteEntry? FindAnyCasing(string name) => m_byAnyCasing.GetValueOrDefault(name);
+
+        /// <summary>
+        /// Adds an entry, or replaces the one with exactly this name
+        /// </summary>
+        public void Set(RemoteEntry entry)
+        {
+            m_entries[entry.Name] = entry;
+            m_byAnyCasing[entry.Name] = entry;
+        }
+
+        /// <summary>
+        /// Removes the entry with exactly this name
+        /// </summary>
+        public void Remove(string name)
+        {
+            if (m_entries.TryRemove(name, out var entry))
+                m_byAnyCasing.TryRemove(new KeyValuePair<string, RemoteEntry>(name, entry));
+        }
+    }
+
+    /// <summary>
+    /// A stream that stops a download at the first byte, for finding out whether a file exists
+    /// </summary>
+    private sealed class ProbeStream : MemoryStream
+    {
+        /// <summary>
+        /// Whether the backend has sent content
+        /// </summary>
+        public bool HasContent { get; private set; }
+
+        /// <summary>
+        /// Notes that there is content, and stops the download
+        /// </summary>
+        private Exception Stop()
+        {
+            HasContent = true;
+            return new IOException("The file exists, so the rest of it is not needed");
+        }
+
+        /// <inheritdoc/>
+        public override void Write(byte[] buffer, int offset, int count) => throw Stop();
+        /// <inheritdoc/>
+        public override void Write(ReadOnlySpan<byte> buffer) => throw Stop();
+        /// <inheritdoc/>
+        public override void WriteByte(byte value) => throw Stop();
+        /// <inheritdoc/>
+        public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => Task.FromException(Stop());
+        /// <inheritdoc/>
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.FromException(Stop());
+    }
+
+    /// <summary>
+    /// Whether the destination tells names apart by their casing
+    /// </summary>
+    private enum CaseSensitivity
+    {
+        /// <summary>Not found out yet</summary>
+        Unknown,
+        /// <summary>Two names can differ only by casing</summary>
+        Sensitive,
+        /// <summary>A name is found in any casing</summary>
+        Insensitive
+    }
+
+    /// <summary>
     /// The copy of a file that is kept on this machine
     /// </summary>
     private sealed class StagedFile(TempFile file) : IDisposable
@@ -101,13 +194,18 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// <summary>
     /// What the folders hold, by their path below the destination folder. Each folder is listed
     /// once, as asking for each file would take a request for every restored file, and not every
-    /// backend can answer that. A folder that does not exist is <c>null</c>.
+    /// backend can answer that. The destination folder is <c>null</c> if it does not exist.
     /// </summary>
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, RemoteEntry>?> m_folders;
+    private readonly ConcurrentDictionary<string, RemoteFolder?> m_folders = new(StringComparer.Ordinal);
     /// <summary>
-    /// Compares names the way the destination does
+    /// Whether the destination tells names apart by their casing. Most backends do not know, as it
+    /// depends on the server, so it is found out the first time it makes a difference.
     /// </summary>
-    private readonly StringComparer m_nameComparer;
+    private volatile CaseSensitivity m_caseSensitivity;
+    /// <summary>
+    /// Held while the case-sensitivity is found out
+    /// </summary>
+    private readonly SemaphoreSlim m_caseSensitivityLock = new(1, 1);
     /// <summary>
     /// Held while a folder is listed or created
     /// </summary>
@@ -156,8 +254,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         m_createBackend = createBackend;
         m_idleBackends.Add(backend);
 
-        m_nameComparer = backend.HasCaseSensitivePaths ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-        m_folders = new(m_nameComparer);
+        m_caseSensitivity = backend.HasCaseSensitivePaths ? CaseSensitivity.Sensitive : CaseSensitivity.Unknown;
 
         m_retries = Math.Max(0, Utility.Utility.ParseIntOption(options, "number-of-retries", DEFAULT_NUMBER_OF_RETRIES));
         m_retryDelay = Utility.Utility.ParseTimespanOption(options, "retry-delay", DEFAULT_RETRY_DELAY);
@@ -332,7 +429,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             return;
 
         await WithBackend(m_url, backend => backend.DeleteAsync(Combine(GetParent(relative), entry.Name), cancel), "delete " + relative, cancel).ConfigureAwait(false);
-        (await GetFolder(GetParent(relative), cancel).ConfigureAwait(false))?.TryRemove(entry.Name, out _);
+        (await GetFolder(GetParent(relative), cancel).ConfigureAwait(false))?.Remove(entry.Name);
     }
 
     /// <inheritdoc/>
@@ -352,6 +449,13 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     {
         var parent = GetParent(relative);
         await EnsureFolder(parent, cancel).ConfigureAwait(false);
+
+        // A destination that finds the file in another casing keeps the name it has. This is
+        // looked up before the upload, as the file is found in any case after it.
+        var folder = await GetFolder(parent, cancel).ConfigureAwait(false);
+        var name = GetName(relative);
+        if (folder != null && await FindEntry(folder, name, cancel).ConfigureAwait(false) is { } existing)
+            name = existing.Name;
 
         var keepsTime = false;
         await WithBackend(m_url, async backend =>
@@ -374,9 +478,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (staged.LastModified != null && !keepsTime)
             Interlocked.Increment(ref m_skippedTimes);
 
-        var name = GetName(relative);
-        if (await GetFolder(parent, cancel).ConfigureAwait(false) is { } folder)
-            folder[name] = new RemoteEntry(name, false, new FileInfo(staged.File.Name).Length);
+        folder?.Set(new RemoteEntry(name, false, new FileInfo(staged.File.Name).Length));
     }
 
     /// <summary>
@@ -446,7 +548,129 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     private async Task<RemoteEntry?> FindFile(string relative, CancellationToken cancel)
     {
         var folder = await GetFolder(GetParent(relative), cancel).ConfigureAwait(false);
-        return folder != null && folder.TryGetValue(GetName(relative), out var entry) && !entry.IsFolder ? entry : null;
+        return folder != null && await FindEntry(folder, GetName(relative), cancel).ConfigureAwait(false) is { IsFolder: false } entry ? entry : null;
+    }
+
+    /// <summary>
+    /// Finds an entry in a folder, the way the destination does
+    /// </summary>
+    /// <param name="folder">The folder</param>
+    /// <param name="name">The name of the entry</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>The entry, or <c>null</c> if there is no such entry</returns>
+    private async Task<RemoteEntry?> FindEntry(RemoteFolder folder, string name, CancellationToken cancel)
+    {
+        if (folder.Find(name) is { } exact)
+            return exact;
+
+        if (m_caseSensitivity == CaseSensitivity.Sensitive || folder.FindAnyCasing(name) is not { } similar)
+            return null;
+
+        if (m_caseSensitivity == CaseSensitivity.Unknown)
+        {
+            await m_caseSensitivityLock.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                if (m_caseSensitivity == CaseSensitivity.Unknown)
+                    m_caseSensitivity = await Exists(Combine(folder.Path, name), similar.IsFolder, cancel).ConfigureAwait(false)
+                        ? CaseSensitivity.Insensitive
+                        : CaseSensitivity.Sensitive;
+            }
+            finally
+            {
+                m_caseSensitivityLock.Release();
+            }
+        }
+
+        return m_caseSensitivity == CaseSensitivity.Insensitive ? similar : null;
+    }
+
+    /// <summary>
+    /// Asks the destination for a file or folder with this casing. The name is not in the listing,
+    /// so it is only found if the destination ignores the casing.
+    /// </summary>
+    /// <param name="relative">The path below the destination folder</param>
+    /// <param name="isFolder">Whether to look for a folder</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns><c>true</c> if it exists</returns>
+    private async Task<bool> Exists(string relative, bool isFolder, CancellationToken cancel)
+    {
+        if (isFolder)
+            return await FolderExists(relative, cancel).ConfigureAwait(false);
+
+        var exists = false;
+        await WithBackend(m_url, async backend =>
+        {
+            using var probe = new ProbeStream();
+            try
+            {
+                if (await backend.GetCapabilityAsync<IStreamingBackend>(cancel).ConfigureAwait(false) is { SupportsStreaming: true } streamingBackend)
+                    await streamingBackend.GetAsync(relative, probe, cancel).ConfigureAwait(false);
+                else
+                {
+                    using var file = new TempFile();
+                    await backend.GetAsync(relative, file.Name, cancel).ConfigureAwait(false);
+                }
+                exists = true;
+            }
+            catch (FileMissingException)
+            {
+                exists = false;
+            }
+            catch (Exception) when (probe.HasContent && !cancel.IsCancellationRequested)
+            {
+                exists = true;
+            }
+        }, "look for " + relative, cancel, false).ConfigureAwait(false);
+
+        return exists;
+    }
+
+    /// <summary>
+    /// Asks the destination whether a folder exists
+    /// </summary>
+    /// <param name="relative">The path below the destination folder</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns><c>true</c> if the folder exists</returns>
+    private async Task<bool> FolderExists(string relative, CancellationToken cancel)
+    {
+        var exists = false;
+        await WithBackend(GetFolderUrl(relative), async backend => exists = await FolderExists(backend, cancel).ConfigureAwait(false), "look for the folder " + relative, cancel).ConfigureAwait(false);
+        return exists;
+    }
+
+    /// <summary>
+    /// Asks a backend whether the folder its url points at exists
+    /// </summary>
+    /// <param name="backend">The backend</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns><c>true</c> if the folder exists</returns>
+    private static async Task<bool> FolderExists(IBackend backend, CancellationToken cancel)
+    {
+        try
+        {
+            await backend.TestAsync(false, cancel).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception ex) when (ex.GetBaseException() is FolderMissingException || ex is FolderMissingException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Gets the url of a folder below the destination folder
+    /// </summary>
+    /// <param name="relative">The path below the destination folder, or an empty string for that folder</param>
+    /// <returns>The url</returns>
+    private string GetFolderUrl(string relative)
+    {
+        if (relative == "")
+            return m_url;
+
+        var uri = new RelaxedUri(m_url);
+        var basePath = uri.Path?.TrimEnd('/', '\\') ?? "";
+        return uri.SetPath(basePath == "" ? relative : basePath + "/" + relative).ToString();
     }
 
     /// <summary>
@@ -455,7 +679,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// <param name="relative">The path below the destination folder, or an empty string for that folder</param>
     /// <param name="cancel">The cancellation token</param>
     /// <returns>The entries, or <c>null</c> if the folder does not exist</returns>
-    private async Task<ConcurrentDictionary<string, RemoteEntry>?> GetFolder(string relative, CancellationToken cancel)
+    private async Task<RemoteFolder?> GetFolder(string relative, CancellationToken cancel)
     {
         if (m_folders.TryGetValue(relative, out var folder))
             return folder;
@@ -475,7 +699,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// Gets what a folder holds, while the lock is held
     /// </summary>
     /// <inheritdoc cref="GetFolder"/>
-    private async Task<ConcurrentDictionary<string, RemoteEntry>?> GetFolderLocked(string relative, CancellationToken cancel)
+    private async Task<RemoteFolder?> GetFolderLocked(string relative, CancellationToken cancel)
     {
         if (m_folders.TryGetValue(relative, out var folder))
             return folder;
@@ -485,20 +709,29 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (relative != "")
         {
             var parent = await GetFolderLocked(GetParent(relative), cancel).ConfigureAwait(false);
-            if (parent == null || !parent.TryGetValue(GetName(relative), out var entry) || !entry.IsFolder)
-                return m_folders[relative] = null;
+            if (parent == null || await FindEntry(parent, GetName(relative), cancel).ConfigureAwait(false) is not { IsFolder: true } entry)
+                return null;
+
+            // The same folder in another casing is only listed once
+            var path = Combine(parent.Path, entry.Name);
+            if (path != relative)
+                return m_folders[relative] = await GetFolderLocked(path, cancel).ConfigureAwait(false);
         }
 
         await WithBackend(m_url, async backend =>
         {
-            var entries = new ConcurrentDictionary<string, RemoteEntry>(m_nameComparer);
+            var entries = new RemoteFolder(relative);
             try
             {
                 await foreach (var entry in ((IFolderEnabledBackend)backend).ListAsync(relative, cancel).ConfigureAwait(false))
                 {
                     var name = entry.Name.Trim('/', '\\');
-                    if (name != "")
-                        entries[name] = new RemoteEntry(name, entry.IsFolder, entry.Size);
+                    if (name == "")
+                        continue;
+
+                    if (entries.FindAnyCasing(name) is { } other && other.Name != name)
+                        m_caseSensitivity = CaseSensitivity.Sensitive;
+                    entries.Set(new RemoteEntry(name, entry.IsFolder, entry.Size));
                 }
                 folder = entries;
             }
@@ -542,31 +775,20 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (await GetFolderLocked(relative, cancel).ConfigureAwait(false) != null)
             return false;
 
-        if (relative != "")
-            await EnsureFolderLocked(GetParent(relative), cancel).ConfigureAwait(false);
-
-        // A backend only creates the folder its url points at
-        var url = m_url;
+        RemoteFolder? parent = null;
         if (relative != "")
         {
-            var uri = new RelaxedUri(m_url);
-            var basePath = uri.Path?.TrimEnd('/', '\\') ?? "";
-            url = uri.SetPath(basePath == "" ? relative : basePath + "/" + relative).ToString();
+            await EnsureFolderLocked(GetParent(relative), cancel).ConfigureAwait(false);
+            parent = await GetFolderLocked(GetParent(relative), cancel).ConfigureAwait(false);
         }
 
-        await WithBackend(url, async backend =>
+        // A backend only creates the folder its url points at
+        await WithBackend(GetFolderUrl(relative), async backend =>
         {
             // An object store has no folders, so it does not report the folder as missing, and
             // creating it would be a request to create the bucket
-            if (relative != "")
-                try
-                {
-                    await backend.TestAsync(false, cancel).ConfigureAwait(false);
-                    return;
-                }
-                catch (Exception ex) when (ex.GetBaseException() is FolderMissingException || ex is FolderMissingException)
-                {
-                }
+            if (relative != "" && await FolderExists(backend, cancel).ConfigureAwait(false))
+                return;
 
             try
             {
@@ -578,9 +800,9 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             }
         }, "create the folder " + relative, cancel).ConfigureAwait(false);
 
-        m_folders[relative] = new ConcurrentDictionary<string, RemoteEntry>(m_nameComparer);
-        if (relative != "" && m_folders.TryGetValue(GetParent(relative), out var parent) && parent != null)
-            parent[GetName(relative)] = new RemoteEntry(GetName(relative), true, -1);
+        var name = GetName(relative);
+        m_folders[relative] = new RemoteFolder(parent == null ? relative : Combine(parent.Path, name));
+        parent?.Set(new RemoteEntry(name, true, -1));
         return true;
     }
 
@@ -591,13 +813,14 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// <param name="action">The call</param>
     /// <param name="description">What the call does, for the log</param>
     /// <param name="cancel">The cancellation token</param>
-    private Task WithBackend(string url, Func<IBackend, Task> action, string description, CancellationToken cancel)
+    /// <param name="canReuse">Whether the backend can be used for another call afterwards</param>
+    private Task WithBackend(string url, Func<IBackend, Task> action, string description, CancellationToken cancel, bool canReuse = true)
         => RetryHelper.Retry(async () =>
         {
             cancel.ThrowIfCancellationRequested();
 
             // Only the backends for the destination folder itself are used again
-            var reuse = url == m_url;
+            var reuse = url == m_url && canReuse;
             if (!reuse || !m_idleBackends.TryTake(out var backend))
                 backend = m_createBackend(url) ?? throw new UserInformationException($"The destination {Utility.Utility.GetUrlWithoutCredentials(url)} is not supported", "InvalidRestoreDestination");
 
@@ -685,5 +908,6 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
                 backend.Dispose();
         m_backend.Dispose();
         m_foldersLock.Dispose();
+        m_caseSensitivityLock.Dispose();
     }
 }
