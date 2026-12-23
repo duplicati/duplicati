@@ -157,6 +157,50 @@ public class NtfsMftWalkerChangeDetectionTests
         return walker;
     }
 
+    /// <summary>
+    /// Gets the state of the run that starts at the given cluster
+    /// </summary>
+    private static ulong State(NtfsMftWalker walker, long start)
+        => walker.ClusterRuns.Single(x => x.Start == start).State;
+
+    [Test]
+    public async Task Test_State_ChangesWithTheContent_Async()
+    {
+        Dictionary<long, byte[]> Files(DateTime firstTime, long firstStart = 600, long secondStart = 610) => new()
+        {
+            [30] = Record(0, StandardInformation(firstTime, firstTime), FileName(5), NonResident(0x80, (firstStart, 2))),
+            [31] = Record(0, StandardInformation(OldTime, OldTime), FileName(5), NonResident(0x80, (secondStart, 2))),
+        };
+        var before = await WalkAsync(Files(OldTime));
+
+        Assert.AreEqual(State(before, 600), State(await WalkAsync(Files(OldTime)), 600), "Nothing was changed");
+        Assert.AreNotEqual(State(before, 600), State(await WalkAsync(Files(NewTime)), 600), "The file was changed");
+        Assert.AreNotEqual(State(before, 600), State(await WalkAsync(Files(OldTime, 610, 600)), 600), "The files were swapped");
+    }
+
+    [Test]
+    public async Task Test_State_ChangesWithThePositionInTheFile_Async()
+    {
+        async Task<ulong> StateOf(params (long, long)[] runs)
+            => State(await WalkAsync(new() { [30] = Record(0, StandardInformation(OldTime, OldTime), FileName(5), NonResident(0x80, runs)) }), 600);
+
+        Assert.AreNotEqual(await StateOf((600, 2), (610, 2)), await StateOf((610, 2), (600, 2)));
+    }
+
+    [Test]
+    public async Task Test_State_OfADirectoryIndexChangesWithEachChild_Async()
+    {
+        async Task<ulong> StateOf(DateTime childTime)
+            => State(await WalkAsync(new()
+            {
+                [30] = Record(0, StandardInformation(OldTime, OldTime), FileName(5), NonResident(0xA0, (600, 2))),
+                [31] = Record(0, StandardInformation(NewTime.AddYears(1), NewTime.AddYears(1)), FileName(30)),
+                [32] = Record(0, StandardInformation(childTime, childTime), FileName(30)),
+            }), 600);
+
+        Assert.AreNotEqual(await StateOf(OldTime), await StateOf(NewTime));
+    }
+
     private static void AssertClusters(NtfsMftWalker walker, long start, long count, DateTime expected, string what)
     {
         for (var cluster = start; cluster < start + count; cluster++)
