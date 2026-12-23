@@ -49,22 +49,55 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
         return dt.getFullYear() + '';
     };
 
+    function createDisplayLabel(item) {
+        var label = item.Version + ': ' + AppUtils.toDisplayDateAndTime(AppUtils.parseDate(item.Time));
+        if (item.IsFullBackup === 0)
+            label += ' (partial)';
+        if (item.SkippedPaths > 0)
+            label += ' ' + gettextCatalog.getPlural(item.SkippedPaths, '({{$count}} skipped)', '({{$count}} skipped)', {});
+
+        return label;
+    };
+
     $scope.parseBackupTimesData = function() {
         for(var n in filesetStamps)
             delete filesetStamps[n];
 
         for(var n in $scope.Filesets) {
             var item = $scope.Filesets[n];
-            item.DisplayLabel = item.Version + ': ' + AppUtils.toDisplayDateAndTime(AppUtils.parseDate(item.Time));
-            if (item.IsFullBackup === 0) {
-                item.DisplayLabel = item.DisplayLabel + ' (partial)';
-            }
+            item.DisplayLabel = createDisplayLabel(item);
             item.GroupLabel = n == 0 ? gettextCatalog.getString('Latest') : createGroupLabel(AppUtils.parseDate(item.Time));
 
             filesetStamps[item.Version + ''] = item.Time;
         }
 
         $scope.RestoreVersion = 0;
+    };
+
+    // Marks the versions that lack files the backup could not read (#2346). The versions can be
+    // restored without knowing this, so an error is not reported.
+    function fetchPathCounts() {
+        AppService.postV2('/backup/list-filesets', { BackupId: $scope.BackupID, ForceRemoteListing: false }).then(function(resp) {
+            // The versions are matched by time, as a new backup changes their numbers
+            var counts = {};
+            for (var n in resp.data.Data)
+                counts[AppUtils.parseDate(resp.data.Data[n].Time).getTime()] = resp.data.Data[n];
+
+            for (var n in $scope.Filesets) {
+                var item = $scope.Filesets[n];
+                var count = counts[AppUtils.parseDate(item.Time).getTime()];
+                if (count == null)
+                    continue;
+
+                item.SkippedPaths = count.SkippedPaths;
+                item.IncompletePaths = count.IncompletePaths;
+                item.DisplayLabel = createDisplayLabel(item);
+            }
+        }, function() { });
+    };
+
+    $scope.selectedFileset = function() {
+        return ($scope.Filesets || []).find(function(x) { return x.Version == $scope.RestoreVersion; });
     };
 
     $scope.fetchBackupTimes = function() {
@@ -82,6 +115,9 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
                 $scope.Filesets = resp.data;
                 $scope.parseBackupTimesData();
                 $scope.fetchPathInformation();
+                // Without a local database there is nothing to read the counts from yet
+                if (!$scope.IsBackupTemporary)
+                    fetchPathCounts();
             },
 
             function(resp) {
@@ -139,6 +175,8 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
                                 if (resp.data.Status == 'Completed')
                                 {
                                     filesetsRepaired[version] = true;
+                                    // The temporary database now has the version
+                                    fetchPathCounts();
                                     $scope.fetchPathInformation();
                                 }
                                 else

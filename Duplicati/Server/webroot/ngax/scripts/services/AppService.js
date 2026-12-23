@@ -212,6 +212,12 @@ backupApp.service('AppService', function ($http, $cookies, $q, DialogService, ap
         return this.getAccessToken().then(() => installResponseHook(() => $http.post(rurl, data, setupConfig('POST', options, data, rurl))));
     };
 
+    // Posts to version 2 of the API, which has some calls that version 1 does not have
+    this.postV2 = function (url, data) {
+        var rurl = this.apiurl.replace(/v1$/, 'v2') + url;
+        return this.getAccessToken().then(() => installResponseHook(() => $http.post(rurl, data, setupConfig('POST', {}, data, rurl))));
+    };
+
     this.put = function (url, data, options) {
         var rurl = this.apiurl + url;
         options = options || {};
