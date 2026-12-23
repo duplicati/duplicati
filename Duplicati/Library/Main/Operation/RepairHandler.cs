@@ -195,8 +195,11 @@ namespace Duplicati.Library.Main.Operation
 
                 var filelistfilter = RestoreHandler.GetNumberedFilelistFilterDelegate(m_options.Time, m_options.Version);
 
+                // Only a recreate of everything can continue where it was interrupted
+                var keepProgress = !m_options.Dryrun && filelistfilter == null && !m_options.RepairOnlyPaths && (filter == null || filter.Empty);
+
                 await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase)
+                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase, keepProgress)
                     .ConfigureAwait(false);
 
                 // A full recreate describes the whole destination, so report it as a backup does, for the

@@ -69,6 +69,20 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             File.Delete(dbpath);
+
+            // A database that is deleted is wanted gone, so the next recreate starts from the beginning
+            LocalRecreateProgress.Delete(dbpath);
+        }
+
+        /// <summary>
+        /// Deletes what is kept next to a local database when the backup it belongs to is deleted:
+        /// the job log, and the progress of an interrupted recreate
+        /// </summary>
+        /// <param name="dbpath">The path to the local database</param>
+        public static void DeleteAllSetAside(string dbpath)
+        {
+            DeleteSetAside(dbpath);
+            LocalRecreateProgress.Delete(dbpath);
         }
 
         /// <summary>
