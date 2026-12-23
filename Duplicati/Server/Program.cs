@@ -362,6 +362,8 @@ namespace Duplicati.Server
                 updatePollThread.Init(Library.Utility.Utility.ParseBoolOption(commandlineOptions, DISABLE_UPDATE_CHECK_OPTION));
                 DuplicatiWebserver.Provider.GetRequiredService<IUpdateInstallService>().CompletePendingInstall();
 
+                new NoRecentBackupMonitor(connection, queueRunner, applicationSettings).Start(applicationSettings.ApplicationExit);
+
                 SetPurgeTempFilesTimer(connection, commandlineOptions);
                 SetCertificateRenewalTimer(connection);
 

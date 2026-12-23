@@ -194,6 +194,14 @@ Error message: {0}", error); }
         public static string RunWhenDestinationConnectedShort { get { return LC.L("Run when the destination is connected"); } }
         public static string SkipMissedScheduledBackupsLong { get { return LC.L("By default, a scheduled backup whose start time passed while {AppName} was not running, or while the machine was off or asleep, is started as soon as {AppName} notices it. Use this option to skip such a missed run and wait for the next scheduled time instead. A run counts as missed when its scheduled time is more than 10 minutes in the past. Manual and command line backups are not affected."); } }
         public static string SkipMissedScheduledBackupsShort { get { return LC.L("Skip missed scheduled backups"); } }
+        public static string NotifyWhenNoBackupShort { get { return LC.L("Notify when there is no recent backup"); } }
+        public static string NotifyWhenNoBackupLong { get { return LC.L("Use this option to be told when the backup has not completed for this amount of time, whatever the cause. This includes that {AppName} is paused, that the backup is no longer scheduled, and that every run fails. The message is shown in the web interface and by the tray icon, and is sent as the report of a failed backup if reports are set up, such as by email. It is repeated each time the same amount of time has passed. After the computer was off or asleep, the backup gets an hour to run first. The time should be longer than the time between two scheduled runs. Nothing can be reported while {AppName} is not running."); } }
+    }
+    internal static class NoRecentBackupMonitor
+    {
+        public static string Title(string name) { return LC.L(@"No recent backup: {0}", name); }
+        public static string NotCompletedSince(string name, string time) { return LC.L(@"The backup {0} has not completed since {1}. Check that it is scheduled, that {AppName} is not paused, and that the runs do not fail.", name, time); }
+        public static string NeverCompleted(string name) { return LC.L(@"The backup {0} has never completed. Check that it is scheduled, that {AppName} is not paused, and that the runs do not fail.", name); }
     }
     internal static class Scheduler
     {

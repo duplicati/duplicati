@@ -180,7 +180,12 @@ public class DuplicatiWebserver
             CommandLineArgument.ArgumentType.Boolean,
             Server.Strings.Program.PostponeWhileOfflineShort,
             Server.Strings.Program.PostponeWhileOfflineLong,
-            "false")
+            "false"),
+        new CommandLineArgument(
+            Server.NoRecentBackupMonitor.NOTIFY_WHEN_NO_BACKUP_OPTION,
+            CommandLineArgument.ArgumentType.Timespan,
+            Server.Strings.Program.NotifyWhenNoBackupShort,
+            Server.Strings.Program.NotifyWhenNoBackupLong)
     ];
 
     /// <summary>
