@@ -1242,7 +1242,7 @@ namespace Duplicati.CommandLine
         /// Exports a disk from a disk image backup over NBD while it is restored
         /// into an image file, so a virtual machine can start from it right away.
         /// </summary>
-        public static int ServeDiskImage(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string> options, Library.Utility.IFilter filter)
+        public static int ServeDiskImage(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
         {
             if (args.Count != 2)
                 return PrintWrongNumberOfArguments(outwriter, args, 2);
@@ -1289,7 +1289,7 @@ namespace Duplicati.CommandLine
             // The version is listed once, and every later restore picks exactly that
             // version, even if a backup adds a newer one while the disk is served
             Library.Interface.IListResults list;
-            var listOptions = new Dictionary<string, string>(options)
+            var listOptions = new Dictionary<string, string?>(options)
             {
                 ["list-prefix-only"] = "false",
                 ["list-folder-contents"] = "false",
@@ -1317,7 +1317,7 @@ namespace Duplicati.CommandLine
             var restoreLock = new SemaphoreSlim(1, 1);
             async Task RestoreItemsAsync(IReadOnlyList<string> paths, string folder, CancellationToken cancellationToken)
             {
-                var restoreOptions = new Dictionary<string, string>(options)
+                var restoreOptions = new Dictionary<string, string?>(options)
                 {
                     ["restore-path"] = folder,
                     ["time"] = Library.Utility.Utility.SerializeDateTime(fileset.Time),
