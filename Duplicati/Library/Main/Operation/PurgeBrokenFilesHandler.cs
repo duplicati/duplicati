@@ -78,6 +78,14 @@ namespace Duplicati.Library.Main.Operation
             }
             else
             {
+                // Files that are empty and folders can be kept by replacing their metadata, so a version is
+                // rarely fully broken. Without any data files, that would replace all versions with ones
+                // that have no contents, even if the files are only out of sight.
+                if (!await db.GetRemoteVolumesAsync(m_result.TaskControl.ProgressToken)
+                    .AnyAsync(x => x.Type == RemoteVolumeType.Blocks && (x.State == RemoteVolumeState.Uploaded || x.State == RemoteVolumeState.Verified), m_result.TaskControl.ProgressToken)
+                    .ConfigureAwait(false))
+                    throw new UserInformationException("None of the data files of this backup were found, refusing purge. Check that the destination url and folder are correct and that the storage is available. If the files are really lost, run repair with `--rebuild-missing-dblock-files` to rebuild them from the source files that have not changed, or manually remove the remote files and delete the database to start over.", "CannotPurgeWithNoBlockVolumes");
+
                 Logging.Log.WriteInformationMessage(LOGTAG, "FoundBrokenFilesets", "Found {0} broken filesets with {1} affected files, purging files", sets.Length, sets.Sum(x => x.RemoveCount));
 
                 var pgoffset = 0.0f;
