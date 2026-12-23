@@ -169,7 +169,7 @@ public class GCSSecretProvider : ISecretProvider
         var res = new Dictionary<string, string>();
         foreach (var key in keys)
         {
-            var sec = await _client.AccessSecretVersionAsync(new AccessSecretVersionRequest() { SecretVersionName = new SecretVersionName(_cfg.ProjectId, key, "latest") }, callSettings: CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
+            var sec = await _client.AccessSecretVersionAsync(new AccessSecretVersionRequest() { SecretVersionName = new SecretVersionName(_cfg.ProjectId, key, _cfg.Version) }, callSettings: CallSettings.FromCancellationToken(cancellationToken)).ConfigureAwait(false);
             res[key] = sec.Payload.Data.ToStringUtf8();
         }
 
