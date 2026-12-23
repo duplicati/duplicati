@@ -146,11 +146,6 @@ internal class Fat32Filesystem : IFilesystem
     private bool m_disposed;
 
     /// <summary>
-    /// The resolution of the write times in FAT32.
-    /// </summary>
-    private static readonly TimeSpan s_writeTimeResolution = TimeSpan.FromSeconds(2);
-
-    /// <summary>
     /// Metadata for a single block.
     /// </summary>
     private readonly struct BlockMetadata
@@ -211,44 +206,12 @@ internal class Fat32Filesystem : IFilesystem
             var clusterStart = m_bootSector.ClusterToByteOffset(cluster);
             var lastBlock = Math.Min((clusterStart + m_bootSector.ClusterSize - 1) / m_blockSize, m_blockCount - 1);
             for (var blockIndex = clusterStart / m_blockSize; blockIndex <= lastBlock; blockIndex++)
-                blockStates[blockIndex] += MixClusterState(cluster, state);
+                blockStates[blockIndex] += ClusterState.Mix(cluster, state);
         }, CancellationToken.None);
 
         // Pre-compute block metadata
         m_blockMetadata = BuildBlockMetadata(blockStates);
     }
-
-    /// <summary>
-    /// Mixes the number and the state of a cluster, so the sum over the clusters of a block
-    /// changes when a cluster gets another state or the states of two clusters are swapped.
-    /// </summary>
-    /// <param name="cluster">The cluster number.</param>
-    /// <param name="state">The state of the cluster.</param>
-    /// <returns>The mixed value.</returns>
-    private static ulong MixClusterState(uint cluster, ulong state)
-    {
-        unchecked
-        {
-            // The finalizer of SplitMix64
-            var value = state + cluster * 0x9E3779B97F4A7C15UL;
-            value = (value ^ (value >> 30)) * 0xBF58476D1CE4E5B9UL;
-            value = (value ^ (value >> 27)) * 0x94D049BB133111EBUL;
-            return value ^ (value >> 31);
-        }
-    }
-
-    /// <summary>
-    /// Gets the timestamp of a block that holds data. The backup reads a block again when its timestamp is not
-    /// the same as in the previous backup. The newest write time in the block is not enough for that: FAT32 does
-    /// not change the time of a directory when a file in it is rewritten, and a file can be deleted, or replaced by
-    /// a copy with an older time, next to a newer file. FAT32 stores write times in steps of two seconds, so the
-    /// state of the block is put in the part of the timestamp below that.
-    /// </summary>
-    /// <param name="newestWriteTime">The newest write time in the block.</param>
-    /// <param name="state">The combined state of the clusters in the block.</param>
-    /// <returns>The timestamp of the block.</returns>
-    private static DateTime GetBlockTimestamp(DateTime newestWriteTime, ulong state)
-        => newestWriteTime.AddTicks((long)(state % (ulong)s_writeTimeResolution.Ticks));
 
     /// <summary>
     /// Builds the metadata array for all blocks.
@@ -339,7 +302,7 @@ internal class Fat32Filesystem : IFilesystem
             {
                 LastModified = !hasAllocatedClusters ? DateTime.UnixEpoch
                     : alwaysRead ? now
-                    : GetBlockTimestamp(maxTimestamp, blockStates[blockIndex]),
+                    : ClusterState.GetBlockTimestamp(maxTimestamp, blockStates[blockIndex]),
                 IsAllocated = hasAllocatedClusters
             };
         }
