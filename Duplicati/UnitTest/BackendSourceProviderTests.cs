@@ -240,6 +240,11 @@ public class BackendSourceProviderTests
         /// </summary>
         protected byte[] Content => content;
 
+        /// <summary>
+        /// What a download does after the data is delivered, such as closing the file on the server
+        /// </summary>
+        public Func<CancellationToken, Task>? AfterDelivery { get; init; }
+
         public async IAsyncEnumerable<IFileEntry> ListAsync(string? path, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             await Task.CompletedTask.ConfigureAwait(false);
@@ -266,6 +271,8 @@ public class BackendSourceProviderTests
             var data = attempt.Content ?? content;
             for (var written = 0; written < attempt.DeliverBytes; written += ChunkSize)
                 await stream.WriteAsync(data, written, Math.Min(ChunkSize, attempt.DeliverBytes - written), cancelToken).ConfigureAwait(false);
+            if (AfterDelivery != null)
+                await AfterDelivery(cancelToken).ConfigureAwait(false);
             if (attempt.ThenThrow != null)
                 throw attempt.ThenThrow;
         }
@@ -725,5 +732,41 @@ public class BackendSourceProviderTests
             var attempt = NextAttempt();
             return Task.FromResult<(Stream, string)>((new InterruptedStream(Content, 0, attempt.DeliverBytes, attempt.ThenThrow), "version-1"));
         }
+    }
+
+    /// <summary>
+    /// A reader stops at the size of the file, before the backend has ended the download. Stopping the
+    /// download there made the SFTP backend drop its connection after each file.
+    /// </summary>
+    [Test]
+    [Category("SourceProvider")]
+    [TestCase(true, false)]
+    [TestCase(true, true)]
+    [TestCase(false, false)]
+    [TestCase(false, true)]
+    public async Task ADownloadIsOnlyStoppedIfItWasNotReadToTheEnd(bool readAll, bool disposeAsync)
+    {
+        var content = new byte[ScriptedBackend.ChunkSize * 2];
+        var ended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backend = new ScriptedBackend(content)
+        {
+            AfterDelivery = async token =>
+            {
+                try { await Task.Delay(TimeSpan.FromMilliseconds(readAll ? 200 : 5000), token).ConfigureAwait(false); }
+                finally { ended.TrySetResult(token.IsCancellationRequested); }
+            }
+        };
+        using var provider = new BackendSourceProvider(backend, "/mnt/stub/", "scripted://host/path");
+        var root = await provider.EnumerateAsync(CancellationToken.None).SingleAsync();
+        var child = await root.Enumerate(CancellationToken.None).SingleAsync();
+
+        var stream = await child.OpenRead(CancellationToken.None);
+        await stream.ReadExactlyAsync(new byte[readAll ? content.Length : 10]);
+        if (disposeAsync)
+            await stream.DisposeAsync();
+        else
+            stream.Dispose();
+
+        Assert.That(await ended.Task.WaitAsync(TimeSpan.FromSeconds(4)), Is.EqualTo(!readAll));
     }
 }

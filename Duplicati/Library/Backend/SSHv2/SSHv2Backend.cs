@@ -302,7 +302,7 @@ namespace Duplicati.Library.Backend
             {
                 await Utility.Utility.WithUploadTimeout(stream, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, (ts, ct) =>
                     WaitForTransferAsync(con, Task.Factory.FromAsync(
-                        (cb, state) => con.BeginUploadFile(ts, remotename, cb, state, _ => ct.ThrowIfCancellationRequested()),
+                        (cb, state) => con.BeginUploadFile(ts, remotename, cb, state),
                         con.EndUploadFile,
                         null), ct)).ConfigureAwait(false);
             }
@@ -325,7 +325,7 @@ namespace Duplicati.Library.Backend
                 try
                 {
                     await WaitForTransferAsync(con, Task.Factory.FromAsync(
-                        (cb, state) => con.BeginDownloadFile(remotename, ts, cb, state, _ => ct.ThrowIfCancellationRequested()),
+                        (cb, state) => con.BeginDownloadFile(remotename, ts, cb, state),
                         con.EndDownloadFile,
                         null), ct).ConfigureAwait(false);
                 }
@@ -358,6 +358,8 @@ namespace Duplicati.Library.Backend
         /// <summary>
         /// Waits for a transfer, until it is cancelled. SSH.NET takes no token for a transfer, and waits without
         /// a limit for the server, so a transfer that is cancelled is left behind together with its connection.
+        /// The progress callbacks of SSH.NET cannot stop a transfer: they run on the thread pool, where an exception
+        /// ends the process.
         /// </summary>
         /// <param name="con">The connection the transfer uses</param>
         /// <param name="transfer">The running transfer</param>
