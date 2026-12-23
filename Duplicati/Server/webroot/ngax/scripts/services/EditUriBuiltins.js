@@ -43,6 +43,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
     EditUriBackendConfig.templates['imap']        = 'templates/backends/imap.html';
+    EditUriBackendConfig.templates['postgresql']  = 'templates/backends/postgresql.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -1676,6 +1677,65 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         if (EditUriBackendConfig.require_server(scope) && EditUriBackendConfig.require_username_and_password(scope))
             continuation();
     };
+
+    // The url of a database source has no server part, so everything is an option with the type as
+    // its prefix. The fields are the options with a field in the form, in the order they are
+    // written to the url, and the mode is the one the server uses when the url has none
+    var register_database_source = function (key, fields, defaultSslMode) {
+        var certificate = fields[fields.length - 1];
+
+        var scope_name = function (field) {
+            return key + '_' + field.replace(/-/g, '_');
+        };
+
+        EditUriBackendConfig.sources[key] = function (parts) {
+            return (parts['--' + key + '-host'] || '') + '/' + (parts['--' + key + '-database'] || '');
+        };
+
+        EditUriBackendConfig.loaders[key] = function (scope) {
+            scope[scope_name('sslmode')] = scope[scope_name('sslmode')] || defaultSslMode;
+            scope[scope_name('uses_certificate')] = function () {
+                return (scope[scope_name('sslmode')] || '').indexOf('verify') == 0 || (scope[scope_name(certificate)] || '') != '';
+            };
+        };
+
+        EditUriBackendConfig.parsers[key] = function (scope, module, server, path, port, options) {
+            fields.forEach(function (field) {
+                var name = '--' + key + '-' + field;
+                scope[scope_name(field)] = options[name];
+                delete options[name];
+            });
+            scope[scope_name('sslmode')] = scope[scope_name('sslmode')] || defaultSslMode;
+        };
+
+        EditUriBackendConfig.builders[key] = function (scope) {
+            var advanced = {};
+            EditUriBackendConfig.merge_in_advanced_options(scope, advanced, false);
+            // Set by the form of another type, and not an option here
+            delete advanced['use-ssl'];
+
+            var opts = {};
+            fields.forEach(function (field) {
+                var value = scope[scope_name(field)];
+                if ((value || '') != '')
+                    opts[key + '-' + field] = value;
+            });
+            for (var k in advanced)
+                if (opts[k] == null)
+                    opts[k] = advanced[k];
+
+            return key + '://' + AppUtils.encodeDictAsUrl(opts);
+        };
+
+        EditUriBackendConfig.validaters[key] = function (scope, continuation) {
+            if (EditUriBackendConfig.require_field(scope, scope_name('host'), gettextCatalog.getString('Server')) &&
+                EditUriBackendConfig.require_field(scope, scope_name('database'), gettextCatalog.getString('Database')) &&
+                EditUriBackendConfig.require_field(scope, scope_name('username'), gettextCatalog.getString('Username')))
+                continuation();
+        };
+    };
+
+    register_database_source('postgresql', ['host', 'port', 'database', 'username', 'password', 'sslmode', 'sslrootcert-content'], 'require');
 
     EditUriBackendConfig.loaders['yandex'] = function (scope) {
         scope.UseSSL = true;
