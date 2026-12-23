@@ -479,7 +479,6 @@ namespace Duplicati.Library.Main.Database.Local
         private async IAsyncEnumerable<VolumeUsage> GetWastedSpaceReportAsync([EnumeratorCancellation] CancellationToken token)
         {
             var tmptablename = $"UsageReport-{Library.Utility.Utility.GetHexGuid()}";
-            var blocksettimetablename = $"BlocksetTime-{Library.Utility.Utility.GetHexGuid()}";
 
             var usedBlocks = @"
                 SELECT
@@ -501,88 +500,19 @@ namespace Duplicati.Library.Main.Database.Local
                     GROUP BY ""Block"".""VolumeID""
             ";
 
-            // The scantime of a volume is the timestamp of the oldest fileset that references
-            // one of its blocks. Joining the filesets straight through to the blocks expands
-            // every block of a file once per fileset the file is in, so the time is first
-            // resolved per blockset into a temporary table, and the blocks are then only
-            // expanded once. Each step walks an index in the order it groups by, so SQLite
-            // never has to sort the rows first, and the memory used is bounded by the number
-            // of blocksets, not by the number of block references or filesets.
-            var createblocksettime = @$"
-                CREATE {TEMPORARY} TABLE ""{blocksettimetablename}"" (
-                    ""BlocksetID"" INTEGER PRIMARY KEY,
-                    ""Sorttime"" INTEGER
-                )
-            ";
-
-            var filetime = @"
-                SELECT MIN(""Fileset"".""Timestamp"")
-                FROM ""FilesetEntry""
-                CROSS JOIN ""Fileset""
-                WHERE
-                    ""FilesetEntry"".""FileID"" = ""FileLookup"".""ID""
-                    AND ""Fileset"".""ID"" = ""FilesetEntry"".""FilesetID""
-            ";
-
-            // A file that is in no fileset yields NULL, which MIN ignores; a blockset only
-            // referenced by such files keeps a NULL scantime and is treated as unreferenced.
-            var blocksettimeFromFiles = @$"
-                INSERT INTO ""{blocksettimetablename}"" (""BlocksetID"", ""Sorttime"")
-                SELECT
-                    ""FileLookup"".""BlocksetID"",
-                    MIN(({filetime}))
-                FROM ""FileLookup""
-                WHERE ""FileLookup"".""BlocksetID"" >= 0
-                GROUP BY ""FileLookup"".""BlocksetID""
-            ";
-
-            var blocksettimeFromMetadata = @$"
-                INSERT INTO ""{blocksettimetablename}"" (""BlocksetID"", ""Sorttime"")
-                SELECT
-                    ""Metadataset"".""BlocksetID"",
-                    MIN(({filetime}))
-                FROM ""Metadataset""
-                CROSS JOIN ""FileLookup""
-                WHERE ""FileLookup"".""MetadataID"" = ""Metadataset"".""ID""
-                GROUP BY ""Metadataset"".""BlocksetID""
-                ON CONFLICT (""BlocksetID"") DO UPDATE SET
-                    ""Sorttime"" = COALESCE(MIN(""Sorttime"", ""excluded"".""Sorttime""), ""Sorttime"", ""excluded"".""Sorttime"")
-            ";
-
-            var scantime = @$"
-                SELECT
-                    ""Block"".""VolumeID"" AS ""VolumeID"",
-                    MIN(""BlocksetTime"".""Sorttime"") AS ""Sorttime""
-                FROM ""Block""
-                CROSS JOIN ""BlocksetEntry""
-                CROSS JOIN ""{blocksettimetablename}"" ""BlocksetTime""
-                WHERE
-                    ""BlocksetEntry"".""BlockID"" = ""Block"".""ID""
-                    AND ""BlocksetTime"".""BlocksetID"" = ""BlocksetEntry"".""BlocksetID""
-                GROUP BY ""Block"".""VolumeID""
-            ";
-
             var active = @$"
                 SELECT
                     ""A"".""ActiveSize"" AS ""ActiveSize"",
                     0 AS ""InactiveSize"",
-                    ""A"".""VolumeID"" AS ""VolumeID"",
-                    CASE
-                        WHEN ""B"".""Sorttime"" IS NULL
-                        THEN 0
-                        ELSE ""B"".""Sorttime""
-                    END AS ""Sorttime""
+                    ""A"".""VolumeID"" AS ""VolumeID""
                 FROM ({usedBlocks}) ""A""
-                LEFT OUTER JOIN ({scantime}) ""B""
-                    ON ""B"".""VolumeID"" = ""A"".""VolumeID""
             ";
 
             var inactive = @"
                 SELECT
                     0 AS ""ActiveSize"",
                     SUM(""Size"") AS ""InactiveSize"",
-                    ""VolumeID"" AS ""VolumeID"",
-                    0 AS ""SortScantime""
+                    ""VolumeID"" AS ""VolumeID""
                 FROM ""DeletedBlock""
                 GROUP BY ""VolumeID""
             ";
@@ -591,8 +521,7 @@ namespace Duplicati.Library.Main.Database.Local
                 SELECT
                     0 AS ""ActiveSize"",
                     0 AS ""InactiveSize"",
-                    ""Remotevolume"".""ID"" AS ""VolumeID"",
-                    0 AS ""SortScantime""
+                    ""Remotevolume"".""ID"" AS ""VolumeID""
                 FROM ""Remotevolume""
                 WHERE
                     ""Remotevolume"".""Type"" = @Type
@@ -608,8 +537,7 @@ namespace Duplicati.Library.Main.Database.Local
                 SELECT
                     ""VolumeID"" AS ""VolumeID"",
                     SUM(""ActiveSize"") AS ""ActiveSize"",
-                    SUM(""InactiveSize"") AS ""InactiveSize"",
-                    MAX(""Sorttime"") AS ""Sorttime""
+                    SUM(""InactiveSize"") AS ""InactiveSize""
                 FROM ({combined})
                 GROUP BY ""VolumeID""
             ";
@@ -619,10 +547,6 @@ namespace Duplicati.Library.Main.Database.Local
             await using var cmd = m_connection.CreateCommand(m_rtr);
             try
             {
-                await cmd.ExecuteNonQueryAsync(createblocksettime, token).ConfigureAwait(false);
-                await cmd.ExecuteNonQueryAsync(blocksettimeFromFiles, token).ConfigureAwait(false);
-                await cmd.ExecuteNonQueryAsync(blocksettimeFromMetadata, token).ConfigureAwait(false);
-
                 await cmd
                     .SetCommandAndParameters(createtable)
                     .SetParameterValue("@Type", RemoteVolumeType.Blocks.ToString())
@@ -643,7 +567,7 @@ namespace Duplicati.Library.Main.Database.Local
                             ""Remotevolume"" ""A"",
                             ""{tmptablename}"" ""B""
                         WHERE ""A"".""ID"" = ""B"".""VolumeID""
-                        ORDER BY ""B"".""Sorttime"" ASC
+                        ORDER BY ""A"".""ID"" ASC
                     ");
 
                 await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
@@ -661,13 +585,6 @@ namespace Duplicati.Library.Main.Database.Local
                 {
                     await cmd
                         .ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{tmptablename}"" ", token)
-                        .ConfigureAwait(false);
-                }
-                catch { }
-                try
-                {
-                    await cmd
-                        .ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{blocksettimetablename}"" ", token)
                         .ConfigureAwait(false);
                 }
                 catch { }
@@ -1069,17 +986,11 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             /// <summary>
-            /// Gets the volumes that can be compacted.
+            /// Gets the volumes that can be compacted, in no particular order.
             /// </summary>
             public IEnumerable<string> CompactableVolumes
             {
-                get
-                {
-                    //The order matters, we compact old volumes together first,
-                    // as we anticipate old data will stay around, where never data
-                    // is more likely to be discarded again
-                    return m_wastevolumes.Union(m_smallvolumes).Union(m_sizevolumes).Select(x => x.Name).Distinct();
-                }
+                get { return m_wastevolumes.Union(m_smallvolumes).Union(m_sizevolumes).Select(x => x.Name).Distinct(); }
             }
         }
 
