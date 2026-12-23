@@ -26,8 +26,8 @@ namespace Duplicati.Server.Database
     public class TempFile
     {
         public long ID { get; set; }
-        public string Origin { get; set; }
-        public string Path { get; set; }
+        public string Origin { get; set; } = null!; // Set by the database reader or the deserializer
+        public string Path { get; set; } = null!; // Set by the database reader or the deserializer
         public DateTime Timestamp { get; set; }
         public DateTime Expires { get; set; }
     }

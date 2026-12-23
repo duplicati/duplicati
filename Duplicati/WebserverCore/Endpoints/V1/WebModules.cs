@@ -71,7 +71,7 @@ public record WebModules : IEndpointV1
         {
             return new Dto.WebModuleOutputDto(
                 Status: "FAILED",
-                Result: new Dictionary<string, string> { { "error", ex.Message } }
+                Result: new Dictionary<string, string?> { { "error", ex.Message } }
             );
         }
     }

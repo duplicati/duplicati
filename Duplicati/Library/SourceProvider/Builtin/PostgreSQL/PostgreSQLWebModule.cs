@@ -200,8 +200,8 @@ public sealed class PostgreSQLWebModule : IWebModule
     ];
 
     /// <inheritdoc />
-    public IDictionary<string, IDictionary<string, string>> GetLookups()
-        => new Dictionary<string, IDictionary<string, string>>();
+    public IDictionary<string, IDictionary<string, string?>> GetLookups()
+        => new Dictionary<string, IDictionary<string, string?>>();
 
     /// <summary>
     /// One check, in the shape the other sources report a permission in. <see cref="Enabled"/> says
@@ -227,7 +227,7 @@ public sealed class PostgreSQLWebModule : IWebModule
         [property: JsonPropertyName("database")] DatabaseCounts Database);
 
     /// <inheritdoc />
-    public async Task<IDictionary<string, string>> Execute(IDictionary<string, string> options, CancellationToken cancellationToken)
+    public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         options.TryGetValue(OperationOption, out var operation);
         options.TryGetValue(UrlOption, out var url);
@@ -247,7 +247,7 @@ public sealed class PostgreSQLWebModule : IWebModule
         var requireEncryption = Library.Utility.Utility.ParseBoolOption(options.AsReadOnly()!, RequireEncryptionOption);
 
         if (string.Equals(operation, CountItemsOperation, StringComparison.OrdinalIgnoreCase))
-            return new Dictionary<string, string>
+            return new Dictionary<string, string?>
             {
                 [CountsResultKey] = JsonSerializer.Serialize(await CountItemsAsync(database, cancellationToken).ConfigureAwait(false))
             };
@@ -259,7 +259,7 @@ public sealed class PostgreSQLWebModule : IWebModule
                 ? await CheckRestoreTargetAsync(database, requireEncryption, cancellationToken).ConfigureAwait(false)
                 : await CheckPermissionsAsync(database, requireEncryption, cancellationToken).ConfigureAwait(false);
 
-            return new Dictionary<string, string> { [PermissionsResultKey] = JsonSerializer.Serialize(checks) };
+            return new Dictionary<string, string?> { [PermissionsResultKey] = JsonSerializer.Serialize(checks) };
         }
 
         throw new UserInformationException(Strings.PostgreSQLWebModule.UnsupportedOperation(operation ?? string.Empty), PostgreSQLEventIds.InvalidOption);

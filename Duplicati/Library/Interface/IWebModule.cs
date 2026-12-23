@@ -33,13 +33,13 @@ namespace Duplicati.Library.Interface
         /// <param name="options">The options to use</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>A list of output values</returns>
-        Task<IDictionary<string, string>> Execute(IDictionary<string, string> options, CancellationToken cancellationToken);
+        Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken);
 
         /// <summary>
         /// Returns lookup data from the module, if any.
         /// </summary>
         /// <returns>A dictionary of lookup dictionaries</returns>
-        IDictionary<string, IDictionary<string, string>> GetLookups();
+        IDictionary<string, IDictionary<string, string?>> GetLookups();
 
     }
 }

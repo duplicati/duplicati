@@ -33,11 +33,11 @@ namespace Duplicati.Server.Serializable
         /// <summary>
         /// The text displayed for the node
         /// </summary>
-        public string text { get; set; }
+        public string text { get; set; } = "";
         /// <summary>
         /// The node id
         /// </summary>
-        public string id { get; set; }
+        public string id { get; set; } = "";
         /// <summary>
         /// The class applied to the node
         /// </summary>
@@ -57,7 +57,7 @@ namespace Duplicati.Server.Serializable
         /// <summary>
         /// Gets or sets the current path, if the item is a symbolic path
         /// </summary>
-        public string resolvedpath { get; set; }
+        public string? resolvedpath { get; set; }
         /// <summary>
         /// True if the element is hidden
         /// </summary>
@@ -78,7 +78,7 @@ namespace Duplicati.Server.Serializable
         /// The semantic type of the node, used by the UI to pick an icon or marker.
         /// Null for a plain file or folder.
         /// </summary>
-        public string kind { get; set; }
+        public string? kind { get; set; }
         /// <summary>
         /// Size of the file. -1 if directory or inaccessible
         /// </summary>

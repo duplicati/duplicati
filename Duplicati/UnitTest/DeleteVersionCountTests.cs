@@ -56,7 +56,7 @@ public class DeleteVersionCountTests : BasicSetupHelper
     }
 
     private static IParsedBackendStatistics Statistics(IDeleteResults result)
-        => (IParsedBackendStatistics)result.BackendStatistics;
+        => (IParsedBackendStatistics)(result.BackendStatistics ?? throw new AssertionException("Expected backend statistics after delete."));
 
     /// <summary>
     /// Checks that the size and the number of files match what the destination holds

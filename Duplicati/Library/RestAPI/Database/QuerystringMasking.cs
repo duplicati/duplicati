@@ -26,7 +26,6 @@ using System.Linq;
 using Duplicati.Library.Interface;
 using Duplicati.Server.Database;
 
-#nullable enable
 
 namespace Duplicati.Server;
 
@@ -111,7 +110,7 @@ public static class QuerystringMasking
     /// <param name="newUrl">The new URL which may contain masked properties.</param>
     /// <param name="previousUrl">The previous URL to copy unmasked values from.</param>
     /// <returns>The unmasked URL.</returns>
-    public static string Unmask(string newUrl, string previousUrl)
+    public static string Unmask(string newUrl, string? previousUrl)
         => Unmask(newUrl, string.IsNullOrEmpty(previousUrl) ? null : [previousUrl]);
 
     /// <summary>
@@ -127,7 +126,7 @@ public static class QuerystringMasking
     /// and have the stored credentials sent to that server.
     /// </remarks>
     /// <exception cref="UserInformationException">The new URL has masked values, and none of the previous URLs has the same destination.</exception>
-    public static string Unmask(string newUrl, IReadOnlyList<string>? previousUrls)
+    public static string Unmask(string newUrl, IReadOnlyList<string?>? previousUrls)
     {
         if (string.IsNullOrEmpty(newUrl))
             throw new ArgumentException("newUrl is null or empty");
@@ -306,9 +305,9 @@ public static class QuerystringMasking
     /// <param name="previousUrls">The previous URLs, used as a priority list.</param>
     /// <returns>The previous URLs that have the same destination as the new URL, in the same order.</returns>
     /// <exception cref="UserInformationException">There are previous URLs, and none of them has the same destination.</exception>
-    private static IReadOnlyList<string> GetUrlsWithSameDestination(string newUrl, IReadOnlyList<string>? previousUrls)
+    private static IReadOnlyList<string> GetUrlsWithSameDestination(string newUrl, IReadOnlyList<string?>? previousUrls)
     {
-        var stored = (previousUrls ?? []).Where(x => !string.IsNullOrEmpty(x)).ToList();
+        var stored = (previousUrls ?? []).OfType<string>().Where(x => x.Length > 0).ToList();
         var sameDestination = stored.Where(x => IsSameDestination(newUrl, x)).ToList();
 
         if (stored.Count > 0 && sameDestination.Count == 0)

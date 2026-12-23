@@ -81,7 +81,7 @@ public class RunnerSyncMetadataTests
 
         Runner.UpdateMetadataLastSync(backup, CreateResults(Begin, false));
 
-        Assert.AreEqual(Library.Utility.Utility.SerializeDateTime(Begin), backup.Metadata["LastSyncStarted"]);
+        Assert.AreEqual(Library.Utility.Utility.SerializeDateTime(Begin), backup.Metadata!["LastSyncStarted"]);
         Assert.AreEqual(Library.Utility.Utility.SerializeDateTime(Begin.AddMinutes(30)), backup.Metadata["LastSyncFinished"]);
         Assert.AreEqual(TimeSpan.FromMinutes(30).ToString(), backup.Metadata["LastSyncDuration"]);
         Assert.AreEqual("12", backup.Metadata["SourceFilesCount"]);
@@ -101,7 +101,7 @@ public class RunnerSyncMetadataTests
 
         Runner.UpdateMetadataLastSync(backup, CreateResults(Begin, true));
 
-        Assert.IsEmpty(backup.Metadata, "An interrupted run is not a completed run");
+        Assert.IsEmpty(backup.Metadata!, "An interrupted run is not a completed run");
     }
 
     [Test]
@@ -110,7 +110,7 @@ public class RunnerSyncMetadataTests
     {
         var backup = CreateBackup(new Dictionary<string, string>());
         Runner.UpdateMetadataLastSync(backup, CreateResults(Begin, false));
-        var completed = new Dictionary<string, string>(backup.Metadata);
+        var completed = new Dictionary<string, string>(backup.Metadata!);
 
         var interrupted = CreateResults(Begin.AddDays(1), true);
         interrupted.SourceFiles = 3;
@@ -118,7 +118,7 @@ public class RunnerSyncMetadataTests
         Runner.UpdateMetadataLastSync(backup, interrupted);
 
         foreach (var key in RecordedKeys)
-            Assert.AreEqual(completed[key], backup.Metadata[key], $"The key {key} was changed by an interrupted run");
-        Assert.AreEqual(completed.Count, backup.Metadata.Count);
+            Assert.AreEqual(completed[key], backup.Metadata![key], $"The key {key} was changed by an interrupted run");
+        Assert.AreEqual(completed.Count, backup.Metadata!.Count);
     }
 }

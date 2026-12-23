@@ -47,6 +47,6 @@ namespace Duplicati.Library.Interface
         /// This method is the interception where the module can interact with the execution environment and modify the settings.
         /// </summary>
         /// <param name="commandlineOptions">A set of commandline options passed to Duplicati</param>
-        void Configure(IDictionary<string, string> commandlineOptions);
+        void Configure(IDictionary<string, string?> commandlineOptions);
     }
 }
