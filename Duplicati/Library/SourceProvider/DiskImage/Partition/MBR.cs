@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -259,6 +260,9 @@ internal class MBR : IPartitionTable
             {
                 if (Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
                     return FileSystemType.FAT32;
+
+                if (typeByte == MbrPartitionTypes.Linux)
+                    return ExtFilesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await();
             }
         }
 

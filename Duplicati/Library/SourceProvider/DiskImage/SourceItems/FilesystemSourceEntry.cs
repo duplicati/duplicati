@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -75,6 +76,8 @@ internal class FilesystemSourceEntry(string parentPath, IFilesystem filesystem)
             blockSize = fat32Meta.BlockSize;
         else if (fsMetadata is NtfsFilesystemMetadata ntfsMeta)
             blockSize = ntfsMeta.BlockSize;
+        else if (fsMetadata is ExtFilesystemMetadata extMeta)
+            blockSize = extMeta.BlockSize;
 
         return new FilesystemGeometry
         {
@@ -129,6 +132,11 @@ internal class FilesystemSourceEntry(string parentPath, IFilesystem filesystem)
                     metadata["filesystem:FreeClusters"] = ntfsMeta.FreeClusters.ToString();
                     metadata["filesystem:MftRecordSize"] = ntfsMeta.MftRecordSize.ToString();
                     metadata["filesystem:HasJournal"] = ntfsMeta.HasJournal.ToString();
+                }
+                else if (fsMetadata is ExtFilesystemMetadata extMeta)
+                {
+                    metadata["filesystem:BlockSize"] = extMeta.BlockSize.ToString();
+                    metadata["filesystem:ClusterSize"] = extMeta.ClusterSize.ToString();
                 }
             }
         }

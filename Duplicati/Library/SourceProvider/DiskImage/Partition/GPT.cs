@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -468,6 +469,10 @@ internal class GPT : IPartitionTable
             if (Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
                 return FileSystemType.FAT32;
         }
+
+        // Older tools also use the basic data type for Linux partitions
+        if (m_rawDisk is not null && (typeGuid == "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" || GptPartitionTypeGuids.IsLinuxData(typeGuid)))
+            return ExtFilesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await();
 
         // The EFI system partition is usually FAT32 and the Windows recovery partition NTFS.
         // Detecting them lets the filesystem-parsed mode skip their unchanged and free blocks.

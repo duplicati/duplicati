@@ -62,7 +62,7 @@ public class UnknownFilesystemFile : IFile
     public bool IsDirectory => false;
 
     /// <inheritdoc />
-    public DateTime? LastModified => DateTime.UtcNow;
+    public virtual DateTime? LastModified => DateTime.UtcNow;
 }
 
 /// <summary>
@@ -118,7 +118,7 @@ internal class UnknownFilesystem : IFilesystem
     }
 
     /// <inheritdoc />
-    public Task<object?> GetFilesystemMetadataAsync(CancellationToken cancellationToken)
+    public virtual Task<object?> GetFilesystemMetadataAsync(CancellationToken cancellationToken)
     {
         var cfg = new UnkownFilesystemMetadata
         {
@@ -129,7 +129,7 @@ internal class UnknownFilesystem : IFilesystem
     }
 
     /// <inheritdoc />
-    public async IAsyncEnumerable<IFile> ListFilesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    public virtual async IAsyncEnumerable<IFile> ListFilesAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         long totalSize = m_partition.Size;
         long blockSize = m_blockSize;
@@ -201,7 +201,7 @@ internal class UnknownFilesystem : IFilesystem
     }
 
     /// <inheritdoc />
-    public async Task<Stream> OpenReadStreamAsync(IFile file, CancellationToken cancellationToken)
+    public virtual async Task<Stream> OpenReadStreamAsync(IFile file, CancellationToken cancellationToken)
     {
         if (file is not UnknownFilesystemFile unknownFile)
             throw new ArgumentException("The specified file does not belong to this filesystem.", nameof(file));
