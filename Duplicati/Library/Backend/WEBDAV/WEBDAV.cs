@@ -317,6 +317,7 @@ namespace Duplicati.Library.Backend
             AddPropfindPrefix(prefixes, "/");
             AddPropfindPrefix(prefixes, m_baseUri.AbsolutePath);
             AddPropfindPrefix(prefixes, m_path);
+            AddPropfindPrefix(prefixes, CollapseSlashes(m_path));
             AddPropfindPrefixFromUri(prefixes, m_url);
             AddPropfindPrefixFromUri(prefixes, m_rawurl);
             AddPropfindPrefixFromUri(prefixes, m_rawurlPort);
@@ -327,6 +328,18 @@ namespace Duplicati.Library.Backend
             ordered.Sort((left, right) => right.Length.CompareTo(left.Length));
             return ordered;
         }
+
+        /// <summary>
+        /// Replaces each run of slashes in a path with a single slash
+        /// </summary>
+        /// <remarks>
+        /// Some servers read "//folder" as "/folder" and answer with the latter, so a destination url
+        /// with an extra slash has to be recognized in that form as well. Reported as issue #8518.
+        /// </remarks>
+        /// <param name="path">The rooted path, ending in a separator</param>
+        /// <returns>The path without empty segments</returns>
+        private static string CollapseSlashes(string path)
+            => "/" + string.Concat(path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(x => x + "/"));
 
         private static void AddPropfindPrefixFromUri(HashSet<string> prefixes, string? uri)
         {
@@ -453,6 +466,8 @@ namespace Duplicati.Library.Backend
                 cmp_path = m_sanitizedUrl;
             else if (name.StartsWith(m_reverseProtocolUrl, StringComparison.Ordinal))
                 cmp_path = m_reverseProtocolUrl;
+            else if (name.StartsWith(CollapseSlashes(m_path), StringComparison.Ordinal))
+                cmp_path = CollapseSlashes(m_path);
             else
                 return null;
 
