@@ -1093,6 +1093,9 @@ namespace Duplicati.Library.Main
         public long FilesFailed { get; internal set; }
         public long FilesSkipped { get; internal set; }
         public long BytesRestored { get; internal set; }
+        public long DiskImagesTested { get; internal set; }
+        public long DiskImagesFailed { get; internal set; }
+        public long DiskImagesSkipped { get; internal set; }
         public long BytesDownloaded { get; internal set; }
         public long RemoteVolumesDownloaded { get; internal set; }
         public bool DatabaseRecreated { get; internal set; }
@@ -1153,14 +1156,14 @@ namespace Duplicati.Library.Main
                 }
                 else if ((RecreateDatabaseResults != null && RecreateDatabaseResults.ParsedResult == ParsedResultType.Error) ||
                     (RestoreResults != null && RestoreResults.ParsedResult == ParsedResultType.Error) ||
-                    FilesFailed > 0 || Budget.Exceeded ||
+                    FilesFailed > 0 || DiskImagesFailed > 0 || Budget.Exceeded ||
                     (Errors != null && Errors.Any()))
                 {
                     return ParsedResultType.Error;
                 }
                 else if ((RecreateDatabaseResults != null && RecreateDatabaseResults.ParsedResult == ParsedResultType.Warning) ||
                          (RestoreResults != null && RestoreResults.ParsedResult == ParsedResultType.Warning) ||
-                         FilesSkipped > 0 || m_sourceDifferences.Count > 0 ||
+                         FilesSkipped > 0 || DiskImagesSkipped > 0 || m_sourceDifferences.Count > 0 ||
                          (Warnings != null && Warnings.Any()))
                 {
                     return ParsedResultType.Warning;

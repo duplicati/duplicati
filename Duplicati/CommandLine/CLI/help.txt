@@ -394,6 +394,8 @@ Usage: %CLI_EXE% restore-test <storage-URL> [<options>]
     The backup version to test, where 0 is the newest. The default is 0. If not set, the first value of --version is used when present.
   --restore-test-recreate-database=<boolean>
     Rebuild the database from the remote destination into a temporary file before restoring, so the test does not rely on the existing local database. If not set, the existing local database is used, and a temporary database is only rebuilt when no usable local database exists.
+  --restore-test-diskimage=<Structure|Full|None>
+    How disk images in the tested version are checked. Each disk is restored to an image file in the scratch folder and checked. "Structure" restores the partition table and the first block of each partition, and checks the partition table (both GPT headers, their checksums, the disk GUID and the partitions, or the MBR) and the boot sector of each NTFS and FAT32 file system. "Full" restores the whole disk, which downloads all of its data, and also checks the backup boot sectors and the start of the NTFS $MFT. "None" turns the check off. The default is "Structure".
   --restore-test-compare-source=<boolean>
     Also compare the restored files with the live source files, if they still exist unchanged. Differences are reported as warnings. The default is false.
   --restore-test-verify-metadata=<boolean>

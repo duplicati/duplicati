@@ -402,7 +402,56 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
-        public async Task<long> EstimateSampleDownloadAsync(CancellationToken token)
+        public Task<long> EstimateSampleDownloadAsync(CancellationToken token)
+        {
+            if (m_sampleTable == null)
+                throw new InvalidOperationException("The sample table has not been created");
+
+            return EstimateDownloadAsync(m_sampleTable, token);
+        }
+
+        /// <summary>
+        /// Estimates the remote data needed to restore some files as the total size of the
+        /// distinct block volumes holding data or metadata blocks of the files.
+        /// </summary>
+        /// <param name="fileIds">The IDs of the file entries.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
+        public async Task<long> EstimateFilesDownloadAsync(IEnumerable<long> fileIds, CancellationToken token)
+        {
+            var table = $"RestoreTestFiles-{Library.Utility.Utility.GetHexGuid()}";
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            await cmd.ExecuteNonQueryAsync($@"
+                CREATE TEMPORARY TABLE ""{table}"" (
+                    ""FileID"" INTEGER PRIMARY KEY
+                )
+            ", token).ConfigureAwait(false);
+
+            try
+            {
+                cmd.SetCommandAndParameters($@"INSERT OR IGNORE INTO ""{table}"" (""FileID"") VALUES (@FileId)");
+                foreach (var fileId in fileIds)
+                    await cmd.SetParameterValue("@FileId", fileId)
+                        .ExecuteNonQueryAsync(writeLog: false, token)
+                        .ConfigureAwait(false);
+
+                return await EstimateDownloadAsync(table, token).ConfigureAwait(false);
+            }
+            finally
+            {
+                await using var drop = m_connection.CreateCommand(m_rtr);
+                await drop.ExecuteNonQueryAsync($@"DROP TABLE IF EXISTS ""{table}""", token).ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Sums the sizes of the distinct block volumes holding data or metadata blocks of the
+        /// files listed in a table.
+        /// </summary>
+        /// <param name="fileTable">The table with the IDs of the file entries in its FileID column.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the estimated number of bytes.</returns>
+        private async Task<long> EstimateDownloadAsync(string fileTable, CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand(m_rtr);
             return await cmd.ExecuteScalarInt64Async($@"
@@ -410,7 +459,7 @@ namespace Duplicati.Library.Main.Database.Local
                 FROM ""Remotevolume""
                 WHERE ""Size"" > 0 AND ""ID"" IN (
                     SELECT ""B"".""VolumeID""
-                    FROM ""{m_sampleTable}"" ""S""
+                    FROM ""{fileTable}"" ""S""
                     JOIN ""FileLookup"" ""FL"" ON ""FL"".""ID"" = ""S"".""FileID""
                     JOIN ""BlocksetEntry"" ""BE"" ON ""BE"".""BlocksetID"" = ""FL"".""BlocksetID""
                     JOIN ""Block"" ""B"" ON ""B"".""ID"" = ""BE"".""BlockID""
@@ -418,7 +467,7 @@ namespace Duplicati.Library.Main.Database.Local
                     UNION
 
                     SELECT ""B"".""VolumeID""
-                    FROM ""{m_sampleTable}"" ""S""
+                    FROM ""{fileTable}"" ""S""
                     JOIN ""FileLookup"" ""FL"" ON ""FL"".""ID"" = ""S"".""FileID""
                     JOIN ""Metadataset"" ""MS"" ON ""MS"".""ID"" = ""FL"".""MetadataID""
                     JOIN ""BlocksetEntry"" ""BE"" ON ""BE"".""BlocksetID"" = ""MS"".""BlocksetID""
@@ -560,6 +609,117 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             return maxpath.Length == 0 ? string.Empty : Util.AppendDirSeparator(maxpath, dirsep);
+        }
+
+        /// <summary>
+        /// Finds the disk images in a version that the filter selects. A disk image is a folder that
+        /// holds the disk description file next to partition folders, as written by the disk image
+        /// source; a regular file with the same name is not taken for one. The disk images are looked
+        /// up in the version, and one is taken when any of its entries is among the candidates, so a
+        /// filter that selects only part of a disk still selects the disk.
+        /// </summary>
+        /// <param name="filesetId">The fileset of the version.</param>
+        /// <param name="descriptionFileName">The name of the disk description file.</param>
+        /// <param name="partitionPrefix">The name prefix of the partition folders.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>A task that when awaited returns the folders of the disk images, each with a trailing separator, ordered by path.</returns>
+        public async Task<List<string>> GetDiskImageRootsAsync(long filesetId, string descriptionFileName, string partitionPrefix, CancellationToken token)
+        {
+            if (m_candidateTable == null)
+                throw new InvalidOperationException("The candidate table has not been created");
+
+            var roots = new List<string>();
+            await using (var cmd = m_connection.CreateCommand(m_rtr))
+            {
+                // The name is matched against the stored file name, which is exact and avoids
+                // building the full path of every entry in the version
+                cmd.SetCommandAndParameters(@"
+                    SELECT ""PathPrefix"".""Prefix""
+                    FROM ""FilesetEntry""
+                    JOIN ""FileLookup"" ON ""FileLookup"".""ID"" = ""FilesetEntry"".""FileID""
+                    JOIN ""PathPrefix"" ON ""PathPrefix"".""ID"" = ""FileLookup"".""PrefixID""
+                    WHERE
+                        ""FilesetEntry"".""FilesetID"" = @FilesetId
+                        AND ""FileLookup"".""Path"" = @Name
+                    ORDER BY ""PathPrefix"".""Prefix""
+                ")
+                    .SetParameterValue("@FilesetId", filesetId)
+                    .SetParameterValue("@Name", descriptionFileName);
+
+                await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+                while (await rd.ReadAsync(token).ConfigureAwait(false))
+                {
+                    // A file without a folder is not in a disk image
+                    var root = rd.ConvertValueToString(0) ?? string.Empty;
+                    if (root.EndsWith('/') || root.EndsWith('\\'))
+                        roots.Add(root);
+                }
+            }
+
+            var result = new List<string>();
+            await using var partitions = m_connection.CreateCommand(m_rtr);
+            partitions.SetCommandAndParameters(@"
+                SELECT COUNT(*)
+                FROM ""FilesetEntry""
+                JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
+                WHERE
+                    ""FilesetEntry"".""FilesetID"" = @FilesetId
+                    AND SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+            ")
+                .SetParameterValue("@FilesetId", filesetId);
+            await using var selected = m_connection.CreateCommand(m_rtr);
+            selected.SetCommandAndParameters($@"
+                SELECT COUNT(*)
+                FROM ""{m_candidateTable}"" ""C""
+                JOIN ""File"" ON ""File"".""ID"" = ""C"".""FileID""
+                WHERE SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+            ");
+            foreach (var root in roots)
+            {
+                var hasPartitions = await partitions
+                    .SetParameterValue("@Prefix", root + partitionPrefix)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false) > 0;
+                var isSelected = hasPartitions && await selected
+                    .SetParameterValue("@Prefix", root)
+                    .ExecuteScalarInt64Async(0, token)
+                    .ConfigureAwait(false) > 0;
+                if (isSelected)
+                    result.Add(root);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Streams the regular files of a version whose path starts with a prefix, regardless of the filter.
+        /// </summary>
+        /// <param name="filesetId">The fileset of the version.</param>
+        /// <param name="prefix">The path prefix.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+        /// <returns>An asynchronous enumerable of the IDs, paths and sizes of the files.</returns>
+        public async IAsyncEnumerable<(long FileId, string Path, long Size)> GetVersionFilesBelowAsync(long filesetId, string prefix, [EnumeratorCancellation] CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            cmd.SetCommandAndParameters(@"
+                SELECT ""File"".""ID"", ""File"".""Path"", ""Blockset"".""Length""
+                FROM ""FilesetEntry""
+                JOIN ""File"" ON ""File"".""ID"" = ""FilesetEntry"".""FileID""
+                JOIN ""Blockset"" ON ""Blockset"".""ID"" = ""File"".""BlocksetID""
+                WHERE
+                    ""FilesetEntry"".""FilesetID"" = @FilesetId
+                    AND SUBSTR(""File"".""Path"", 1, LENGTH(@Prefix)) = @Prefix
+                    AND ""File"".""BlocksetID"" != @FolderBlocksetId
+                    AND ""File"".""BlocksetID"" != @SymlinkBlocksetId
+            ")
+                .SetParameterValue("@FilesetId", filesetId)
+                .SetParameterValue("@Prefix", prefix)
+                .SetParameterValue("@FolderBlocksetId", FOLDER_BLOCKSET_ID)
+                .SetParameterValue("@SymlinkBlocksetId", SYMLINK_BLOCKSET_ID);
+
+            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+                yield return (rd.ConvertValueToInt64(0, -1), rd.ConvertValueToString(1) ?? string.Empty, rd.ConvertValueToInt64(2, 0));
         }
 
         /// <summary>

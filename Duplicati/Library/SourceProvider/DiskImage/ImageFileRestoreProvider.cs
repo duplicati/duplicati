@@ -39,7 +39,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage;
 /// <c>diskimage-file:///images/server01.img/part_GPT_1</c>), the data is restored
 /// into that partition. The restore logic is shared with <see cref="RestoreProvider"/>.
 /// </summary>
-public sealed class ImageFileRestoreProvider : IRestoreDestinationProviderModule, IDisposable
+public sealed class ImageFileRestoreProvider : IRestoreDestinationProviderModule, IRestoreDestinationVerifier, IDisposable
 {
     /// <summary>
     /// The restore provider that performs the restore, or <c>null</c> when this
@@ -145,6 +145,14 @@ public sealed class ImageFileRestoreProvider : IRestoreDestinationProviderModule
     /// <inheritdoc />
     public Task Finalize(Action<double>? progressCallback, bool isComplete, CancellationToken cancel)
         => Provider.Finalize(progressCallback, isComplete, cancel);
+
+    /// <inheritdoc />
+    public bool IsNeededForPartialVerification(string relativePath)
+        => RestoredDiskVerifier.IsNeededForPartialVerification(relativePath);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<RestoreVerificationProblem>> VerifyRestoredDataAsync(bool partial, CancellationToken cancel)
+        => Provider.VerifyRestoredImageAsync(partial, cancel);
 
     /// <inheritdoc />
     public void Dispose()
