@@ -11,7 +11,7 @@ backupApp.directive('sourceFolderPicker', function() {
     },
     templateUrl: 'templates/sourcefolderpicker.html',
 
-    controller: function($scope, $timeout, SystemInfo, AppService, AppUtils, DialogService, gettextCatalog, $anchorScroll) {
+    controller: function($scope, $timeout, SystemInfo, AppService, AppUtils, DialogService, gettextCatalog, $anchorScroll, EditUriBackendConfig) {
 
         var scope = $scope;
         scope.systeminfo = SystemInfo.watch($scope);
@@ -295,7 +295,9 @@ backupApp.directive('sourceFolderPicker', function() {
 
                 sourcemap[path] = true;
 
-                let txt = pathId;
+                // A remote source is not a path on this computer
+                const isRemote = EditUriBackendConfig.parse_source(pathId) != null;
+                let txt = isRemote ? EditUriBackendConfig.describe_source(pathId) : pathId;
                 const rootMatch = /^%[^%]*%/.exec(path);
                 if (rootMatch) {
                     const root = rootMatch[0];
@@ -342,11 +344,16 @@ backupApp.directive('sourceFolderPicker', function() {
                     leaf: true
                 };
 
-                setIconCls(n);
+                if (isRemote) {
+                    n.iconCls = 'x-tree-icon-others';
+                    n.entrytype = gettextCatalog.getString('Remote source');
+                } else {
+                    setIconCls(n);
+                }
 
                 sourceNodeChildren.push(n);
 
-                if (defunctmap[path] == null && n.iconCls != "x-tree-icon-hyperv" && n.iconCls != "x-tree-icon-hypervmachine" && n.iconCls != "x-tree-icon-mssql" && n.iconCls != "x-tree-icon-mssqldb") {
+                if (!isRemote && defunctmap[path] == null && n.iconCls != "x-tree-icon-hyperv" && n.iconCls != "x-tree-icon-hypervmachine" && n.iconCls != "x-tree-icon-mssql" && n.iconCls != "x-tree-icon-mssqldb") {
                     defunctmap[path] = true;
 
                     var p = pathId;
@@ -567,7 +574,7 @@ backupApp.directive('sourceFolderPicker', function() {
         };
 
         $scope.doubleClick = function (node) {
-            if (sourceNodeChildren.indexOf(node) != -1) {
+            if (sourceNodeChildren.indexOf(node) != -1 && EditUriBackendConfig.parse_source(node.id) == null) {
                 // Open folder in file picker
                 scope.expandPath(node.id);
             }

@@ -158,6 +158,28 @@
                             <span ng-hide="validatingSourcePath" translate>Add path</span>
                         </a>
                     </div>
+                    <div class="remote-sources" ng-if="RemoteSources.length > 0 || remoteSourceModules().length > 0">
+                        <h3 translate>Remote sources</h3>
+                        <ul>
+                            <li ng-repeat="item in RemoteSources track by item.source">
+                                <span class="remote-source-name">{{item.text}}</span>
+                                <span ng-show="RemoteSourceEditor == null">
+                                    <a href class="remote-source-edit" ng-show="item.editable" ng-click="editRemoteSource(item)" translate>Edit</a>
+                                    <a href class="remote-source-remove" ng-click="removeRemoteSource(item)" translate>Remove</a>
+                                </span>
+                            </li>
+                        </ul>
+                        <a href id="remote-source-add" ng-show="RemoteSourceEditor == null &amp;&amp; remoteSourceModules().length > 0" ng-click="addRemoteSource()" translate>Add remote source</a>
+
+                        <div id="remote-source-editor" ng-if="RemoteSourceEditor != null">
+                            <backup-edit-uri module-type="SourceProvider" uri="RemoteSourceEditor.url" source-prefix="RemoteSourceEditor.prefix" backup-id="Backup.ID" set-builduri-fn="setSourceBuilduriFn(builduriFn)"></backup-edit-uri>
+
+                            <div class="buttons">
+                                <input class="submit next" type="button" id="remote-source-save" ng-click="saveRemoteSource()" value="{{'Save source' | translate}}" />
+                                <input class="submit prev" type="button" id="remote-source-cancel" ng-click="closeRemoteSource()" value="{{'Cancel' | translate}}" />
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="box filters">
                     <div class="headerthreedotmenu">

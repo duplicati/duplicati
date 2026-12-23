@@ -42,6 +42,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['yandex']      = 'templates/backends/yandex.html';
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
+    EditUriBackendConfig.templates['imap']        = 'templates/backends/imap.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -1637,6 +1638,43 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         }
 
         continuation();
+    };
+
+    // The mail folder can have any character in it, so it is encoded in the url
+    var imap_encode_folder = function (folder) {
+        return (folder || '').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+    };
+
+    var imap_decode_folder = function (path) {
+        try {
+            return decodeURIComponent(path || '');
+        } catch (e) {
+            return path;
+        }
+    };
+
+    EditUriBackendConfig.sources['imap'] = function (parts) {
+        var folder = imap_decode_folder(parts['server-path']);
+        return parts['server-name'] + (folder == '' ? '' : '/' + folder);
+    };
+
+    EditUriBackendConfig.loaders['imap'] = function (scope) {
+        // A new source starts with SSL
+        if ((scope.uri || '') == '')
+            scope.UseSSL = true;
+    };
+
+    EditUriBackendConfig.parsers['imap'] = function (scope, module, server, path) {
+        scope.Path = imap_decode_folder(path);
+    };
+
+    EditUriBackendConfig.builders['imap'] = function (scope) {
+        return EditUriBackendConfig.defaultbuilder(angular.extend({}, scope, { Path: imap_encode_folder(scope.Path) }));
+    };
+
+    EditUriBackendConfig.validaters['imap'] = function (scope, continuation) {
+        if (EditUriBackendConfig.require_server(scope) && EditUriBackendConfig.require_username_and_password(scope))
+            continuation();
     };
 
     EditUriBackendConfig.loaders['yandex'] = function (scope) {

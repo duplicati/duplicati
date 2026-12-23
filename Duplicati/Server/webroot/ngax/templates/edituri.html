@@ -1,7 +1,8 @@
 <div>
     <div class="input select">
-        <label for="type" translate>Storage Type</label>
-        <select name="type" id="type" ng-model="Backend" ng-options="backend.DisplayName group by backend.GroupType for backend in SystemInfo.GroupedBackendModules | orderBy: ['OrderKey', 'GroupType', 'DisplayName'] track by backend.Key">
+        <label for="type" ng-if="!isSource" translate>Storage Type</label>
+        <label for="source-type" ng-if="isSource" translate>Source type</label>
+        <select name="type" id="{{isSource ? 'source-type' : 'type'}}" ng-model="Backend" ng-options="backend.DisplayName group by backend.GroupType for backend in getModules() | orderBy: ['OrderKey', 'GroupType', 'DisplayName'] track by backend.Key">
         </select>
     </div>
 
@@ -12,14 +13,14 @@
         <h3 translate translate-params-backend="Backend.DisplayName">No editor found for the &quot;{{backend}}&quot; storage type</h3>
     </div>
 
-    <div ng-show="Backend == null">
+    <div ng-show="Backend == null &amp;&amp; !isSource">
         <h3 translate>Chose a storage type to get started</h3>
     </div>
 </div>
 
 <div class="buttons">
     <a href ng-if="hide" class="back" ng-click="hide()" translate>Done</a>
-    <a href ng-hide="Testing" class="test-connection" ng-click="testConnection()" translate>Test connection</a>
+    <a href ng-hide="Testing || (isSource &amp;&amp; Backend == null)" class="test-connection" ng-click="testConnection()" translate>Test connection</a>
     <a href ng-show="Testing" class="test-connection" translate>Testing …</a>
 </div>
 
@@ -32,9 +33,9 @@
         </a>
 
         <div class="contextmenu-container" ng-show="showAdvanced">
-            <a href title="{{'Menu' | translate}}"><img src="img/three_dots.png" srcset="img/three_dots.png 1x, img/three_dots_2x.png 2x, img/three_dots_3x.png 3x" id="threedotmenubutton_add_destination_adv" class="threedotmenubutton" title="{{'Menu' | translate}}"/></a>
+            <a href title="{{'Menu' | translate}}"><img src="img/three_dots.png" srcset="img/three_dots.png 1x, img/three_dots_2x.png 2x, img/three_dots_3x.png 3x" id="{{isSource ? 'threedotmenubutton_add_source_adv' : 'threedotmenubutton_add_destination_adv'}}" class="threedotmenubutton" title="{{'Menu' | translate}}"/></a>
 
-            <div class="contextmenu" id="threedotmenu_add_destination_adv">
+            <div class="contextmenu" id="{{isSource ? 'threedotmenu_add_source_adv' : 'threedotmenu_add_destination_adv'}}">
                 <ul>
                     <li>
                         <a href ng-show="ShowAdvancedTextArea" ng-click="ShowAdvancedTextArea = false" translate>Edit as list</a>
@@ -49,8 +50,8 @@
 
     <div ng-show="showAdvanced">
         <div ng-show="ShowAdvancedTextArea">
-            <label for="targetOptions" translate>Options</label>
-            <textarea id="targetOptions" name="targetOptions" string-array-as-text placeholder="{{AppUtils.format(AppUtils.exampleOptionString, '--use-ssl=true')}}" ng-model="AdvancedOptions"></textarea>
+            <label for="{{isSource ? 'sourceOptions' : 'targetOptions'}}" translate>Options</label>
+            <textarea id="{{isSource ? 'sourceOptions' : 'targetOptions'}}" name="targetOptions" string-array-as-text placeholder="{{AppUtils.format(AppUtils.exampleOptionString, '--use-ssl=true')}}" ng-model="AdvancedOptions"></textarea>
         </div>
 
         <advanced-options-editor ng-hide="ShowAdvancedTextArea" ng-option-list="AdvanceOptionList" ng-model="AdvancedOptions"></advanced-options-editor>
