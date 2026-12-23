@@ -2,19 +2,6 @@
 @import 'fonts.less';
 @import 'form.less';
 
-/* https://css-tricks.com/snippets/css/a-guide-to-flexbox/ */
-.flexbox() {
-    display: -webkit-box;
-    display: -moz-box;
-    display: flexbox;
-    display: flex;
-    display: flex;
-}
-
-.flex(@grow: 0; @shrink: 1; @basis: auto) {
-    flex: @grow @shrink @basis;
-}
-
 * {
     font-family: 'Clear Sans', sans-serif;
 }
@@ -502,7 +489,19 @@ ul.notification {
 
     /* Anchor link to remove an option */
     .delete-item {
-        .button;
+        display: block;
+        background: @lColor;
+        color: white !important;
+        padding: 5px 15px;
+        float: right;
+        margin-left: 10px;
+        cursor: pointer;
+        width: auto;
+        border: none;
+        font-family: 'Clear Sans', sans-serif;
+        font-size: 16px;
+        font-weight: 300;
+        border-radius: 0;
     }
 
     .longdescription {
@@ -2054,8 +2053,7 @@ div.blocker {
 div.connection-lost,
 div.modal-dialog {
     z-index: 5001;
-    .flexbox;
-
+    display: flex;
     justify-content: center;
     align-items: center;
 
