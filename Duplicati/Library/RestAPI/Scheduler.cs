@@ -667,11 +667,7 @@ namespace Duplicati.Server
             }
 
             if (t != null)
-            {
-                ScheduleClock.SetNextTime(t.Item1, t.Item2, m_dataConnection.ApplicationSettings.Timezone);
-                t.Item1.LastRun = t.Item3;
-                m_dataConnection.AddOrUpdateSchedule(t.Item1);
-            }
+                m_dataConnection.UpdateScheduleAfterRun(t.Item1, t.Item2, t.Item3);
 
             return Task.CompletedTask;
         }

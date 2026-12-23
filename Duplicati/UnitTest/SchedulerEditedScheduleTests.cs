@@ -235,4 +235,92 @@ public class SchedulerEditedScheduleTests
         var next = proposed.Single(x => x.Item1 == backup.ID).Item2;
         Assert.AreEqual(nextSlot.AddHours(1), next, "After the run is queued, the next run should be the following hourly slot.");
     }
+
+    /// <summary>
+    /// Runs a due backup that runs every two hours, with an action between the start and the end of the run
+    /// </summary>
+    /// <param name="during">The action, which gets the backup that runs</param>
+    /// <returns>The schedule as it was when the run was queued</returns>
+    private async Task<ISchedule> RunDueBackupAsync(Action<IBackup> during)
+    {
+        var backup = Save(BuildBackup("running", skipMissed: false), BuildSchedule(SlotAgo(TimeSpan.FromHours(1)), "2h"));
+        var before = _connection.Schedules.Single();
+        var queue = new RecordingQueueRunnerService();
+        var scheduler = new Scheduler(_connection, queue);
+        try
+        {
+            scheduler.Reschedule();
+            Assert.IsTrue(queue.TaskAdded.Wait(TimeSpan.FromSeconds(30)), "The due backup was not queued");
+            var task = queue.Added.Single();
+            await task.OnStarting!();
+            during(_connection.GetBackup(backup.ID)!);
+            await task.OnFinished!(null);
+        }
+        finally
+        {
+            scheduler.Terminate(true);
+        }
+
+        return before;
+    }
+
+    private static Schedule BuildSchedule(DateTime time, string repeat, DayOfWeek[]? days = null)
+        => new Schedule
+        {
+            Tags = Array.Empty<string>(),
+            Time = time,
+            Repeat = repeat,
+            LastRun = new DateTime(0, DateTimeKind.Utc),
+            Rule = string.Empty,
+            AllowedDays = days
+        };
+
+    [Test]
+    public async Task AScheduleThatIsNotEdited_MovesToTheNextRunWhenTheRunEndsAsync()
+    {
+        var before = await RunDueBackupAsync(_ => { });
+
+        var after = _connection.Schedules.Single();
+        Assert.AreEqual(before.Time.AddHours(2), after.Time);
+        Assert.Greater(after.LastRun, before.LastRun);
+    }
+
+    [Test]
+    public async Task AScheduleThatIsEditedDuringTheRun_KeepsTheEditAsync()
+    {
+        var time = SlotAgo(TimeSpan.FromDays(-3));
+        var before = await RunDueBackupAsync(backup => Save((Backup)backup, BuildSchedule(time, "1W", [time.DayOfWeek])));
+
+        var after = _connection.Schedules.Single();
+        Assert.AreEqual("1W", after.Repeat);
+        Assert.AreEqual(time, after.Time);
+        CollectionAssert.AreEqual(new[] { time.DayOfWeek }, after.AllowedDays);
+        Assert.Greater(after.LastRun, before.LastRun, "The run is still recorded");
+    }
+
+    [Test]
+    public async Task AScheduleThatIsRemovedDuringTheRun_StaysRemovedAsync()
+    {
+        await RunDueBackupAsync(backup => _connection.AddOrUpdateBackupAndSchedule(backup, null));
+
+        CollectionAssert.IsEmpty(_connection.Schedules);
+    }
+
+    [Test]
+    public async Task AScheduleOfAnotherBackupThatGotTheSameId_IsNotChangedAsync()
+    {
+        var other = Save(BuildBackup("other", skipMissed: false), null!);
+        var time = SlotAgo(TimeSpan.FromDays(-1));
+        var before = await RunDueBackupAsync(backup =>
+        {
+            _connection.AddOrUpdateBackupAndSchedule(backup, null);
+            _connection.AddOrUpdateBackupAndSchedule(_connection.GetBackup(other.ID)!, BuildSchedule(time, "1W"));
+        });
+
+        var after = _connection.Schedules.Single();
+        Assert.AreEqual(before.ID, after.ID, "The test needs the ID to be used again");
+        CollectionAssert.AreEqual(new[] { "ID=" + other.ID }, after.Tags);
+        Assert.AreEqual("1W", after.Repeat);
+        Assert.AreEqual(time, after.Time);
+    }
 }
