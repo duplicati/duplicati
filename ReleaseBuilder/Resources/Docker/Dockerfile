@@ -26,6 +26,22 @@ RUN case "${TARGETARCH}" in \
     chmod +x /usr/bin/rclone && \
     rm -rf /tmp/rclone*
 
+# Install the PostgreSQL client programs, which the PostgreSQL source runs.
+# Duplicati only uses programs of the same major version as the server, so install every version it supports.
+# PostgreSQL has no packages for 32 bit ARM, so that image only gets the version from Debian.
+RUN case "${TARGETARCH}" in \
+        "amd64"|"arm64") \
+            . /etc/os-release && \
+            curl -fsSL "https://www.postgresql.org/media/keys/ACCC4CF8.asc" -o /usr/share/keyrings/postgresql.asc && \
+            echo "deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" > /etc/apt/sources.list.d/postgresql.list && \
+            PG_CLIENTS="postgresql-client-14 postgresql-client-15 postgresql-client-16 postgresql-client-17 postgresql-client-18 postgresql-client-19" ;; \
+        *)  PG_CLIENTS="postgresql-client" ;; \
+    esac && \
+    apt update -y && \
+    apt install -y --no-install-recommends ${PG_CLIENTS} && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 ENTRYPOINT [ "/usr/bin/tini", "--", "/run-as-user.sh" ]
 
 ENV XDG_CONFIG_HOME=/data
