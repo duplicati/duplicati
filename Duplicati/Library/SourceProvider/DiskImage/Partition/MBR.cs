@@ -28,6 +28,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -247,6 +248,11 @@ internal class MBR : IPartitionTable
 
         if (m_rawDisk != null)
         {
+            // A removable drive with BitLocker looks like FAT32, but its FAT does not
+            // describe the encrypted data, so all of the partition must be read
+            if (BitLocker.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
+                return FileSystemType.Unknown;
+
             if (typeByByte == FileSystemType.NTFS)
             {
                 if (NtfsFilesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
