@@ -163,7 +163,8 @@ namespace Duplicati.Server.Database
             // The token is automatically decrypted when the settings are loaded
             // In case the password has changed, this will fail and return the encrypted
             // hex-string, but will crash before reaching this point
-            if (this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields)
+            var changed = this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields;
+            if (changed)
             {
                 var backups = this.Backups;
                 foreach (var b in backups)
@@ -174,13 +175,58 @@ namespace Duplicati.Server.Database
 
                 this.SetSettings(this.GetSettings(ANY_BACKUP_ID), ANY_BACKUP_ID);
                 this.ApplicationSettings.EncryptedFields = m_encryptSensitiveFields;
+            }
 
+            // Earlier versions changed the setting without the connection strings, so they are checked on each start
+            changed |= ReWriteConnectionStringUrls();
+
+            if (changed)
+            {
                 // Also vacuum the database to reclaim space and flush any unencrypted data.
                 // SQLite refuses to VACUUM while any other statement is running on the
                 // connection, so this must hold the lock like every other access.
                 lock (m_lock)
                     using (var cmd = this.m_connection.CreateCommand("VACUUM"))
                         cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Stores the URLs of the connection strings again that are encrypted when they should not be, or the reverse
+        /// </summary>
+        /// <returns><c>true</c> if any were changed; <c>false</c> otherwise</returns>
+        private bool ReWriteConnectionStringUrls()
+        {
+            lock (m_lock)
+            {
+                var changed = false;
+                var stored = ReadFromDb(
+                    rd => (ID: ConvertToInt64(rd, 0), BaseUrl: ConvertToString(rd, 1) ?? ""),
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""BaseUrl"" FROM ""ConnectionString"""))
+                    .Where(x => EncryptedFieldHelper.IsEncryptedString(x.BaseUrl) != m_encryptSensitiveFields);
+
+                using var cmd = m_connection.CreateCommand(@"UPDATE ""ConnectionString"" SET ""BaseUrl"" = @BaseUrl WHERE ""ID"" = @ID");
+                foreach (var (id, storedUrl) in stored)
+                {
+                    string url;
+                    try
+                    {
+                        url = m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(storedUrl, m_key) : EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+                    }
+                    catch (Exception ex)
+                    {
+                        // It can be encrypted with a key that is no longer used, which must not keep the server from starting
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringNotReadable", ex, "The connection string with ID {0} could not be decrypted and is left as it is", id);
+                        continue;
+                    }
+
+                    cmd.SetParameterValue("@BaseUrl", url)
+                        .SetParameterValue("@ID", id)
+                        .ExecuteNonQuery();
+                    changed = true;
+                }
+
+                return changed;
             }
         }
 
