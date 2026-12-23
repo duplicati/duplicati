@@ -300,3 +300,50 @@ EOF
     # Without an NTFS partition there is nothing to make smaller
     if plan_layout 0 $((600 * 2048)) < <(windows_layout); then false; fi
 }
+
+# Runs restore_shrunk on image files. The restore makes a disk with the layout in
+# LAYOUT, and writes the number of each partition to its first sector
+run_shrunk() {
+    TEMP="$BATS_TEST_TMPDIR/scratch: 1"
+    IMAGE="$BATS_TEST_TMPDIR/target.img"
+    mkdir -p "$TEMP"
+    truncate -s 32M "$IMAGE"
+    printf 'old data' | dd of="$IMAGE" bs=1M seek=1 conv=notrunc status=none
+    stub blockdev 'case "$1" in --getss) echo 512 ;; --getsz) echo $(($(stat -c %s "$2") / 512)) ;; esac'
+    stub losetup 'case "$1" in --find) echo /dev/loop-test ;; esac'
+    stub blkid 'exit 2'
+    run env PATH="$STUBS:$PATH:/usr/sbin:/sbin" LAYOUT="$LAYOUT" bash -c '
+        source "$1"
+        TARGET=$2 TEMP_DIR=$3 BACKUP_URL=file:///x DISK=/dev/sda
+        run_restore() {
+            truncate -s 24M "$SHRINK_IMAGE"
+            sfdisk --quiet "$SHRINK_IMAGE" <<<"$LAYOUT"
+            local i
+            for i in $(seq 1 "$(grep -c "^size" <<<"$LAYOUT")"); do
+                echo "partition $i" | dd of="$SHRINK_IMAGE" bs=1M seek="$i" conv=notrunc status=none
+            done
+        }
+        restore_shrunk cli' _ "$SCRIPT" "$IMAGE" "$TEMP"
+}
+
+@test "--shrink copies each partition of a disk with more than 9 partitions" {
+    command -v sfdisk >/dev/null || [ -x /usr/sbin/sfdisk ] || skip "no sfdisk"
+    LAYOUT="label: gpt"
+    for i in $(seq 1 12); do LAYOUT+=$'\nsize=1M'; done
+    run_shrunk
+    [ "$status" -eq 0 ]
+    for i in $(seq 1 12); do
+        [ "$(dd if="$IMAGE" bs=1M skip="$i" count=1 status=none | head -n 1 | tr -d '\0')" = "partition $i" ]
+    done
+    [ -z "$(ls -A "$TEMP")" ]
+}
+
+@test "--shrink does not write to the target when no partitions are found" {
+    command -v sfdisk >/dev/null || [ -x /usr/sbin/sfdisk ] || skip "no sfdisk"
+    LAYOUT="label: gpt"
+    run_shrunk
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"no partitions were found"* ]]
+    [ "$(dd if="$IMAGE" bs=1M skip=1 count=1 status=none | tr -d '\0')" = "old data" ]
+    [ "$(tr -d '\0' < "$IMAGE" | wc -c)" -eq 8 ]
+}

@@ -305,9 +305,19 @@ plan_layout() {
         }'
 }
 
-# Prints the number, start and size in sectors of the partitions of a layout
+# Prints the number, start and size in sectors of the partitions of a layout. The
+# number is all digits at the end of the name, which can be a path with any characters
 layout_partitions() {
-    sed -n 's/^[^:]*[^0-9:]\{0,1\}\([0-9][0-9]*\) *: start= *\([0-9]*\), size= *\([0-9]*\).*/\1 \2 \3/p'
+    awk '
+        match($0, / *: start= *[0-9]+, size= *[0-9]+/) {
+            name = substr($0, 1, RSTART - 1)
+            fields = substr($0, RSTART, RLENGTH)
+            if (!match(name, /[0-9]+$/)) next
+            number = substr(name, RSTART)
+            gsub(/[^0-9]+/, " ", fields)
+            split(fields, values, " ")
+            print number, values[1], values[2]
+        }'
 }
 
 LOOP=""
@@ -348,6 +358,7 @@ restore_shrunk() {
     if grep -qiE '^label: dos' <<<"$dump" && grep -qiE 'type= *(5|f|85)(,|$)' <<<"$dump"; then
         die "--shrink does not support disks with an extended partition"
     fi
+    [ -n "$(layout_partitions <<<"$dump")" ] || die "no partitions were found on the restored disk; nothing was written to $TARGET"
 
     # The largest NTFS partition is the one to make smaller
     local shrink=0 largest=0
