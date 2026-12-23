@@ -162,7 +162,7 @@ public class QueuedTaskCurrentSettingsTests
 
         Runner.ReloadBackup(_connection, (IQueuedTask)task);
 
-        Assert.That(task.Backup.TargetURL, Is.EqualTo("file://" + Folder(expected)));
+        Assert.That(task.Backup?.TargetURL, Is.EqualTo("file://" + Folder(expected)));
     }
 
     [TestCase(DuplicatiOperation.DeleteVersions, "old")]
