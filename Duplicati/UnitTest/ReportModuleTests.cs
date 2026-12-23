@@ -91,7 +91,7 @@ namespace Duplicati.UnitTest
             public ReportLogContent RequestedLogContent => RequestedContent;
             public IList<ICommandLineArgument> SupportedCommands => new List<ICommandLineArgument>();
 
-            public void Configure(IDictionary<string, string> commandlineOptions) { }
+            public void Configure(IDictionary<string, string?> commandlineOptions) { }
 
             public Task OnOperationStartedAsync(string operationName, IBasicResults result, CancellationToken cancellationToken)
             {
@@ -103,7 +103,7 @@ namespace Duplicati.UnitTest
                 return Task.CompletedTask;
             }
 
-            public Task OnOperationCompletedAsync(IBasicResults result, Exception exception, CancellationToken cancellationToken)
+            public Task OnOperationCompletedAsync(IBasicResults? result, Exception? exception, CancellationToken cancellationToken)
             {
                 lock (RecordLock)
                 {
@@ -173,7 +173,7 @@ namespace Duplicati.UnitTest
             public ReportLogContent RequestedLogContent => ReportLogContent.None;
             public IList<ICommandLineArgument> SupportedCommands => new List<ICommandLineArgument>();
 
-            public void Configure(IDictionary<string, string> commandlineOptions) { }
+            public void Configure(IDictionary<string, string?> commandlineOptions) { }
 
             public Task OnOperationStartedAsync(string operationName, IBasicResults result, CancellationToken cancellationToken)
             {
@@ -181,7 +181,7 @@ namespace Duplicati.UnitTest
                 return Task.CompletedTask;
             }
 
-            public Task OnOperationCompletedAsync(IBasicResults result, Exception exception, CancellationToken cancellationToken)
+            public Task OnOperationCompletedAsync(IBasicResults? result, Exception? exception, CancellationToken cancellationToken)
             {
                 CompleteCalls++;
                 return Task.CompletedTask;

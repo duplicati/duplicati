@@ -457,7 +457,7 @@ public sealed record SystemInfoDto
         /// <summary>
         /// Gets or sets the path.
         /// </summary>
-        public required string Path { get; init; }
+        public required string? Path { get; init; }
     }
 
     /// <summary>

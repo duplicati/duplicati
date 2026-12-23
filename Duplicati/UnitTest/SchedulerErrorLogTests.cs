@@ -160,7 +160,7 @@ public class SchedulerErrorLogTests
 
         var rows = ReadServerLog().Where(x => x.Message == "Scheduler failed to find next date").ToList();
         Assert.That(rows, Is.Not.Empty, "the scheduler should log that it cannot find the next run time");
-        Assert.That(rows.Select(x => x.BackupId).Distinct(), Is.EqualTo(new[] { long.Parse(second.ID) }),
+        Assert.That(rows.Select(x => x.BackupId).Distinct(), Is.EqualTo(new[] { long.Parse(second.ID!) }),
             "the error is logged for the backup of the schedule");
         Assert.That(first.ID, Is.Not.EqualTo(second.ID));
     }

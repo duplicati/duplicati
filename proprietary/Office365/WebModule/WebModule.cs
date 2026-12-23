@@ -74,7 +74,7 @@ public class WebModule : IWebModule
             new CommandLineArgument(KEY_PATH, CommandLineArgument.ArgumentType.String, Strings.WebModulePathShort, Strings.WebModulePathLong)
     ];
 
-    public async Task<IDictionary<string, string>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
+    public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         var op = Utility.ParseEnumOption(options.AsReadOnly(), KEY_OPERATION, DEFAULT_OPERATION);
         options.TryGetValue(KEY_URL, out var url);
@@ -115,7 +115,7 @@ public class WebModule : IWebModule
         if (targetEntry == null)
             throw new DirectoryNotFoundException($"Path not found: {path}");
 
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, string?>();
         await foreach (var entry in targetEntry.Enumerate(cancellationToken))
         {
             if (op == Operation.ListDestinationRestoreTargets)
@@ -176,7 +176,7 @@ public class WebModule : IWebModule
     /// <param name="client">The initialized source provider.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A dictionary containing a single JSON-serialized list of <see cref="PermissionStatus"/>.</returns>
-    private static async Task<IDictionary<string, string>> CheckPermissionsAsync(SourceProvider client, CancellationToken cancellationToken)
+    private static async Task<IDictionary<string, string?>> CheckPermissionsAsync(SourceProvider client, CancellationToken cancellationToken)
     {
         var granted = await client.GetGrantedApplicationPermissionsAsync(cancellationToken).ConfigureAwait(false);
 
@@ -216,7 +216,7 @@ public class WebModule : IWebModule
             });
         }
 
-        return new Dictionary<string, string>
+        return new Dictionary<string, string?>
         {
             [PERMISSIONS_RESULT_KEY] = JsonSerializer.Serialize(result)
         };
@@ -230,7 +230,7 @@ public class WebModule : IWebModule
     /// <param name="client">The initialized source provider.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A dictionary containing a single JSON-serialized <see cref="CountResult"/>.</returns>
-    private static async Task<IDictionary<string, string>> CountItemsAsync(SourceProvider client, CancellationToken cancellationToken)
+    private static async Task<IDictionary<string, string?>> CountItemsAsync(SourceProvider client, CancellationToken cancellationToken)
     {
         var result = new CountResult();
 
@@ -292,14 +292,14 @@ public class WebModule : IWebModule
             }
         }
 
-        return new Dictionary<string, string>
+        return new Dictionary<string, string?>
         {
             [COUNT_RESULT_KEY] = JsonSerializer.Serialize(result)
         };
     }
 
-    public IDictionary<string, IDictionary<string, string>> GetLookups()
-        => new Dictionary<string, IDictionary<string, string>>();
+    public IDictionary<string, IDictionary<string, string?>> GetLookups()
+        => new Dictionary<string, IDictionary<string, string?>>();
 
     /// <summary>
     /// The status of a single required permission returned by <see cref="Operation.CheckPermissions"/>.

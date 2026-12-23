@@ -31,7 +31,6 @@ using Duplicati.Library.AutoUpdater;
 using Microsoft.Extensions.DependencyInjection;
 using Duplicati.Library.Snapshots;
 
-#nullable enable
 
 namespace Duplicati.Server.Database
 {

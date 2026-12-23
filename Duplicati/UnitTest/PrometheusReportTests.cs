@@ -86,7 +86,7 @@ public class PrometheusReportTests : BasicSetupHelper
         var url = "file:///tmp/target";
         string[]? paths = [];
         module.OnStart(operation, ref url, ref paths);
-        module.OnFinish(result!, exception!);
+        module.OnFinish(result, exception);
     }
 
     [Test]

@@ -409,7 +409,7 @@ public class ChangeTrackingPlatformTests : BasicSetupHelper
         Assert.That(changeTracking.Stopped, Is.EqualTo(new[] { id }));
 
         // Deleting by id is what the remote controller does
-        connection.DeleteBackup(long.Parse(id));
+        connection.DeleteBackup(long.Parse(id!));
         await changeTracking.WaitForAsync(2);
         Assert.That(changeTracking.Stopped, Is.EqualTo(new[] { id, id }));
     }

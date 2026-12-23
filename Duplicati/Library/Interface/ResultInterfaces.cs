@@ -48,7 +48,7 @@ namespace Duplicati.Library.Interface
 
     public interface IResultsWithVacuum
     {
-        IVacuumResults VacuumResults { get; set; }
+        IVacuumResults? VacuumResults { get; set; }
     }
 
     public interface IBackendStatstics
@@ -79,13 +79,13 @@ namespace Duplicati.Library.Interface
 
     public interface IBackendStatsticsReporter
     {
-        IBackendStatstics BackendStatistics { get; }
+        IBackendStatstics? BackendStatistics { get; }
     }
 
     public interface IListResultFile
     {
         string Path { get; }
-        IEnumerable<long> Sizes { get; }
+        IEnumerable<long>? Sizes { get; }
     }
 
     public interface IListResultRemoteLog
@@ -109,7 +109,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The label assigned to the version, or null if no label is set
         /// </summary>
-        string Label { get; }
+        string? Label { get; }
     }
 
     public interface IListResults : IBasicResults
@@ -147,7 +147,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The label assigned to the version; not set if listing remote or no label is set
         /// </summary>
-        string Label { get; }
+        string? Label { get; }
     }
 
     /// <summary>
@@ -166,7 +166,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The label that was assigned, or null if the label was cleared
         /// </summary>
-        string Label { get; }
+        string? Label { get; }
     }
 
     /// <summary>
@@ -253,7 +253,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The metadata of the entry, if any
         /// </summary>
-        Dictionary<string, string> Metadata { get; }
+        Dictionary<string, string?>? Metadata { get; }
     }
 
     /// <summary>
@@ -304,11 +304,11 @@ namespace Duplicati.Library.Interface
         /// The hash of the file contents, or null if not reported, as for a folder or a symlink.
         /// Two versions with the same hash and size have the same contents
         /// </summary>
-        string Hash { get; }
+        string? Hash { get; }
         /// <summary>
         /// The hash of the entry metadata, or null if not reported
         /// </summary>
-        string MetadataHash { get; }
+        string? MetadataHash { get; }
     }
 
     /// <summary>
@@ -324,7 +324,7 @@ namespace Duplicati.Library.Interface
         /// The metadata of the folders above the file versions in the result, keyed by folder path.
         /// Only set when extended data is requested, and only for folders that have metadata.
         /// </summary>
-        Dictionary<string, Dictionary<string, string>> ParentMetadata { get; }
+        Dictionary<string, Dictionary<string, string?>>? ParentMetadata { get; }
     }
 
     /// <summary>
@@ -339,7 +339,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The metadata of the entry, if any
         /// </summary>
-        Dictionary<string, string> Metadata { get; }
+        Dictionary<string, string?>? Metadata { get; }
     }
 
     /// <summary>
@@ -423,8 +423,8 @@ namespace Duplicati.Library.Interface
 
     public interface IDeleteResults : IBasicResults, IBackendStatsticsReporter
     {
-        IEnumerable<Tuple<long, DateTime>> DeletedSets { get; }
-        ICompactResults CompactResults { get; }
+        IEnumerable<Tuple<long, DateTime>>? DeletedSets { get; }
+        ICompactResults? CompactResults { get; }
         bool Dryrun { get; }
     }
 
@@ -451,15 +451,15 @@ namespace Duplicati.Library.Interface
         bool PartialBackup { get; }
         bool Dryrun { get; }
 
-        ICompactResults CompactResults { get; }
-        IDeleteResults DeleteResults { get; }
-        IRepairResults RepairResults { get; }
-        ISetLockResults LockResults { get; }
+        ICompactResults? CompactResults { get; }
+        IDeleteResults? DeleteResults { get; }
+        IRepairResults? RepairResults { get; }
+        ISetLockResults? LockResults { get; }
 
         /// <summary>
         /// Results from the restore test run after the backup, or null if none was run.
         /// </summary>
-        IRestoreTestResults RestoreTestResults { get; }
+        IRestoreTestResults? RestoreTestResults { get; }
 
         /// <summary>
         /// Results from remote synchronization operations to multiple destinations.
@@ -480,9 +480,9 @@ namespace Duplicati.Library.Interface
         long DeletedSymlinks { get; }
         long UnmodifiedFiles { get; }
         long SizeOfUnmodifiedFiles { get; }
-        string RestorePath { get; }
+        string? RestorePath { get; }
 
-        IRecreateDatabaseResults RecreateDatabaseResults { get; }
+        IRecreateDatabaseResults? RecreateDatabaseResults { get; }
     }
 
     public interface IRecreateDatabaseResults : IBasicResults
@@ -548,7 +548,7 @@ namespace Duplicati.Library.Interface
 
     public interface ICreateLogDatabaseResults : IBasicResults
     {
-        string TargetPath { get; }
+        string? TargetPath { get; }
     }
 
     public interface IRestoreControlFilesResults : IBasicResults
@@ -562,7 +562,7 @@ namespace Duplicati.Library.Interface
     /// </summary>
     public interface IRepairResults : IBasicResults, IBackendStatsticsReporter
     {
-        IRecreateDatabaseResults RecreateDatabaseResults { get; }
+        IRecreateDatabaseResults? RecreateDatabaseResults { get; }
     }
 
 
@@ -611,7 +611,7 @@ namespace Duplicati.Library.Interface
         long BaseVersionIndex { get; }
         long CompareVersionIndex { get; }
 
-        IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>> ChangeDetails { get; }
+        IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>? ChangeDetails { get; }
 
         long AddedFolders { get; }
         long AddedSymlinks { get; }
@@ -842,11 +842,11 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The results of the database recreation, if performed
         /// </summary>
-        IRecreateDatabaseResults RecreateDatabaseResults { get; }
+        IRecreateDatabaseResults? RecreateDatabaseResults { get; }
         /// <summary>
         /// The results of the restore of the sample
         /// </summary>
-        IRestoreResults RestoreResults { get; }
+        IRestoreResults? RestoreResults { get; }
         /// <summary>
         /// The files that failed verification
         /// </summary>
@@ -901,7 +901,7 @@ namespace Duplicati.Library.Interface
         long RemovedFileSize { get; }
         long UpdatedFileCount { get; }
         long RewrittenFileLists { get; }
-        ICompactResults CompactResults { get; }
+        ICompactResults? CompactResults { get; }
     }
 
     public interface IListBrokenFilesResults : IBasicResults
@@ -911,8 +911,8 @@ namespace Duplicati.Library.Interface
 
     public interface IPurgeBrokenFilesResults : IBasicResults
     {
-        IPurgeFilesResults PurgeResults { get; }
-        IDeleteResults DeleteResults { get; }
+        IPurgeFilesResults? PurgeResults { get; }
+        IDeleteResults? DeleteResults { get; }
     }
 
     public interface ISendMailResults : IBasicResults

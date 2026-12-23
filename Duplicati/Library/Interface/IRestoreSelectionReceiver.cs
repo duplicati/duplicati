@@ -22,7 +22,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-#nullable enable
 
 namespace Duplicati.Library.Interface;
 

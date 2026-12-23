@@ -46,7 +46,7 @@ namespace Duplicati.Server
             return Library.Utility.Utility.ExpandEnvironmentVariablesNative(path);
         }
 
-        public static string ExpandEnvironmentVariablesRegexp(string path)
+        public static string? ExpandEnvironmentVariablesRegexp(string path)
         {
             // The double expand is to use both the special folder names,
             // which are not in the environment, as well as allow expansion
@@ -55,7 +55,7 @@ namespace Duplicati.Server
             return
                 Library.Utility.Utility.ExpandEnvironmentVariablesRegexp(path, name =>
                 {
-                    var res = string.Empty;
+                    string? res = string.Empty;
                     if (name != null && !PathMap.TryGetValue(name, out res))
                         res = Environment.GetEnvironmentVariable(name);
 
@@ -63,18 +63,18 @@ namespace Duplicati.Server
                 });
         }
 
-        public static string TranslateToPath(string str)
+        public static string? TranslateToPath(string str)
         {
-            string res;
+            string? res;
             if (PathMap.TryGetValue(str, out res))
                 return res;
 
             return null;
         }
 
-        public static string TranslateToDisplayString(string str)
+        public static string? TranslateToDisplayString(string str)
         {
-            string res;
+            string? res;
             if (DisplayMap.TryGetValue(str, out res))
                 return res;
 
@@ -108,10 +108,10 @@ namespace Duplicati.Server
             }
         }
 
-        private static void TryAdd(List<Serializable.TreeNode> lst, string folder, string id, string display)
+        private static void TryAdd(List<Serializable.TreeNode> lst, string? folder, string id, string display)
             => TryAdd(lst, folder, id, display, KindForToken(id));
 
-        private static void TryAdd(List<Serializable.TreeNode> lst, string folder, string id, string display, string kind)
+        private static void TryAdd(List<Serializable.TreeNode> lst, string? folder, string id, string display, string kind)
         {
             try
             {
@@ -165,7 +165,8 @@ namespace Duplicati.Server
                 try
                 {
                     // In case the UserProfile member points to junk
-                    TryAdd(lst, System.IO.Path.Combine(Environment.GetEnvironmentVariable("HOMEDRIVE"), Environment.GetEnvironmentVariable("HOMEPATH")), "%HOME%", "Home");
+                    // A missing variable throws, and is ignored below
+                    TryAdd(lst, System.IO.Path.Combine(Environment.GetEnvironmentVariable("HOMEDRIVE")!, Environment.GetEnvironmentVariable("HOMEPATH")!), "%HOME%", "Home");
                 }
                 catch
                 {

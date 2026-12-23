@@ -46,7 +46,7 @@ public class SecretProviderHelperTests : BasicSetupHelper
 
         public string Description => "";
 
-        public Dictionary<string, string?> Secrets { get; set; } = new();
+        public Dictionary<string, string> Secrets { get; set; } = new();
 
         public IList<ICommandLineArgument> SupportedCommands => [];
 
@@ -64,9 +64,9 @@ public class SecretProviderHelperTests : BasicSetupHelper
             return Task.CompletedTask;
         }
 
-        public Task<Dictionary<string, string?>> ResolveSecretsAsync(IEnumerable<string> keys, CancellationToken cancellationToken)
+        public Task<Dictionary<string, string>> ResolveSecretsAsync(IEnumerable<string> keys, CancellationToken cancellationToken)
         {
-            var result = new Dictionary<string, string?>();
+            var result = new Dictionary<string, string>();
             foreach (var key in keys)
             {
                 if (!Secrets.TryGetValue(key, out var value))

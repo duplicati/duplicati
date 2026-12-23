@@ -45,7 +45,7 @@ namespace Duplicati.Library.Interface
             HelpID = helpId;
         }
 
-        public UserInformationException(string message, string helpId, Exception innerException)
+        public UserInformationException(string message, string helpId, Exception? innerException)
             : base(message, innerException)
         {
             HelpID = helpId;
@@ -294,9 +294,9 @@ namespace Duplicati.Library.Interface
     /// An exception for carrying the Retry-After header value on 429 Exceptions
     /// </summary>
     [Serializable]
-    public class TooManyRequestException(RetryConditionHeaderValue retryAfter) : Exception
+    public class TooManyRequestException(RetryConditionHeaderValue? retryAfter) : Exception
     {
-        public readonly RetryConditionHeaderValue RetryAfter = retryAfter;
+        public readonly RetryConditionHeaderValue? RetryAfter = retryAfter;
     }
 
     /// <summary>

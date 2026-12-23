@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System.Diagnostics.CodeAnalysis;
 using Duplicati.Library.RestAPI;
 using Duplicati.Server;
 using Duplicati.Server.Database;
@@ -199,7 +200,7 @@ public class BackupListService(Connection connection) : IBackupListService
             }
             if (direct)
             {
-                string assignedId;
+                string? assignedId;
                 lock (connection.m_lock)
                 {
                     var basename = ipx.Backup.Name;
@@ -317,7 +318,8 @@ public class BackupListService(Connection connection) : IBackupListService
     /// </summary>
     /// <param name="value">The value</param>
     /// <returns>The expanded value</returns>
-    private static string ExpandValue(string value)
+    [return: NotNullIfNotNull(nameof(value))]
+    private static string? ExpandValue(string? value)
         => string.IsNullOrEmpty(value) ? value : Environment.ExpandEnvironmentVariables(value);
 
     /// <summary>
@@ -329,13 +331,14 @@ public class BackupListService(Connection connection) : IBackupListService
     /// <param name="backup">The imported backup</param>
     private static void ExpandEnvironmentVariables(Backup backup)
     {
-        static string Expand(string value) => ExpandValue(value);
+        [return: NotNullIfNotNull(nameof(value))]
+        static string? Expand(string? value) => ExpandValue(value);
 
         backup.Name = Expand(backup.Name);
         backup.Description = Expand(backup.Description);
         backup.TargetURL = Expand(backup.TargetURL);
         if (backup.Sources != null)
-            backup.Sources = backup.Sources.Select(Expand).ToArray();
+            backup.Sources = backup.Sources.Select(x => Expand(x)).ToArray();
         foreach (var setting in backup.Settings ?? [])
             setting.Value = Expand(setting.Value);
         foreach (var filter in backup.Filters ?? [])

@@ -239,7 +239,7 @@ public class SchedulerBatteryTests
 
         RunOnBatteryThenOnAc(queue, 1, () =>
         {
-            var edited = (Backup)(_connection.GetBackup(backup.ID) ?? throw new Exception("Backup not found"));
+            var edited = (Backup)(_connection.GetBackup(backup.ID!) ?? throw new Exception("Backup not found"));
             edited.Name = "after-edit";
             // Passing the schedule keeps it, as saving a backup without one removes its schedule
             _connection.AddOrUpdateBackupAndSchedule(edited, schedule);
@@ -257,7 +257,7 @@ public class SchedulerBatteryTests
         var (sentinel, _) = SaveBatteryBackup("sentinel", runSkippedOnAcPower: true);
         var queue = new RecordingQueueRunnerService();
 
-        var queued = RunOnBatteryThenOnAc(queue, 2, () => queue.Pending.Enqueue(new QueuedBackup(alreadyQueued.ID)));
+        var queued = RunOnBatteryThenOnAc(queue, 2, () => queue.Pending.Enqueue(new QueuedBackup(alreadyQueued.ID!)));
 
         CollectionAssert.AreEqual(new[] { sentinel.ID }, queued,
             "A skipped backup that is already in the queue should not be queued again.");

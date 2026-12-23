@@ -38,9 +38,9 @@ namespace Duplicati.Server
         /// <summary>
         /// Raised on the poll thread when an update check finds a version newer than the running one
         /// </summary>
-        public event Action<UpdateInfo> UpdateFound;
+        public event Action<UpdateInfo>? UpdateFound;
 
-        private Thread m_thread;
+        private Thread? m_thread;
         private volatile bool m_terminated = false;
         private volatile bool m_forceCheck = false;
         private readonly object m_lock = new object();
@@ -62,7 +62,7 @@ namespace Duplicati.Server
         /// Why the last update check could not be done, or null if it was done or none has run yet.
         /// Set before the state returns to waiting, and cleared when a new check starts.
         /// </summary>
-        public string LastCheckError { get; private set; }
+        public string? LastCheckError { get; private set; }
 
         /// <summary>
         /// When the last update check finished, in UTC, or null if none has finished yet.
@@ -74,7 +74,7 @@ namespace Duplicati.Server
         /// <summary>
         /// Checks the update server; replaced by tests
         /// </summary>
-        internal Func<ReleaseType, (UpdateInfo Update, Exception Error)> CheckForUpdate { get; set; }
+        internal Func<ReleaseType, (UpdateInfo? Update, Exception? Error)> CheckForUpdate { get; set; }
             = channel => (UpdaterManager.CheckForUpdate(channel, out var error), error);
         public double DownloadProgess
         {
@@ -267,7 +267,7 @@ namespace Duplicati.Server
                         connection.RegisterNotification(
                                     NotificationType.Information,
                                     "Found update",
-                                    updatedinfo.Displayname,
+                                    updatedinfo.Displayname ?? "",
                                     null,
                                     null,
                                     "update:new",

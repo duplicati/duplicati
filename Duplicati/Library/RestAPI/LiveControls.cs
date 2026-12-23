@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Duplicati.Library.Interface;
 using Duplicati.Library.IO;
@@ -68,7 +69,7 @@ namespace Duplicati.Server
         /// <summary>
         /// An callback that is activated when the pause state changes
         /// </summary>
-        public Action<LiveControlEvent> StateChanged;
+        public Action<LiveControlEvent>? StateChanged;
 
         /// <summary>
         /// The possible states for the live control
@@ -151,7 +152,7 @@ namespace Duplicati.Server
         /// <summary>
         /// The power mode provider, if any
         /// </summary>
-        private IPowerModeProvider m_powerModeProvider;
+        private IPowerModeProvider? m_powerModeProvider;
 
         /// <summary>
         /// The current power mode provider
@@ -177,7 +178,7 @@ namespace Duplicati.Server
         /// <summary>
         /// The pause schedule that was last reported as not valid, so that it is reported once
         /// </summary>
-        private string m_reportedPauseSchedule;
+        private string? m_reportedPauseSchedule;
 
         /// <summary>
         /// Constructs a new instance of the LiveControl
@@ -206,6 +207,7 @@ namespace Duplicati.Server
         /// <summary>
         /// Constructs a new instance of the LiveControl
         /// </summary>
+        [MemberNotNull(nameof(m_waitTimer), nameof(m_pauseScheduleTimer))]
         private void Init()
         {
             var settings = m_connection.ApplicationSettings;
@@ -258,7 +260,7 @@ namespace Duplicati.Server
         /// <param name="text">The schedule, or null or empty for none</param>
         /// <returns>The windows</returns>
         /// <exception cref="FormatException">The text is not a schedule</exception>
-        public static IReadOnlyList<TimeWindow> ParsePauseSchedule(string text)
+        public static IReadOnlyList<TimeWindow> ParsePauseSchedule(string? text)
             => (text ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(TimeWindow.Parse)
                 .ToList();
@@ -370,7 +372,7 @@ namespace Duplicati.Server
         /// Event that occurs when the timeout duration is exceeded
         /// </summary>
         /// <param name="sender">The sender of the event</param>
-        private void m_waitTimer_Tick(object sender)
+        private void m_waitTimer_Tick(object? sender)
         {
             lock (m_lock)
             {
@@ -404,7 +406,7 @@ namespace Duplicati.Server
         /// Internal helper to reset the timeout timer
         /// </summary>
         /// <param name="timeout">The time to wait</param>
-        private void ResetTimer(string timeout)
+        private void ResetTimer(string? timeout)
         {
             lock (m_lock)
                 if (!string.IsNullOrEmpty(timeout))
@@ -426,7 +428,7 @@ namespace Duplicati.Server
         /// <param name="forSuspend">If true, the pause is for the system being suspended</param>
         private void SetPauseMode(bool forSuspend = false)
         {
-            LiveControlEvent ev = null;
+            LiveControlEvent? ev = null;
             lock (m_lock)
             {
                 if (m_state == LiveControlState.Running)
@@ -441,7 +443,7 @@ namespace Duplicati.Server
                 // event, so a pause and a resume from two threads that were handled the other way
                 // round would leave the queue paused while the state is running.
                 if (ev != null)
-                    StateChanged(ev);
+                    StateChanged?.Invoke(ev);
             }
         }
 
@@ -450,7 +452,7 @@ namespace Duplicati.Server
         /// </summary>
         public void Pause(bool alsoTransfers)
         {
-            LiveControlEvent ev = null;
+            LiveControlEvent? ev = null;
             lock (m_lock)
             {
                 m_transfersPaused = alsoTransfers;
@@ -465,7 +467,7 @@ namespace Duplicati.Server
 
                 // Sent under the lock, as in SetPauseMode
                 if (ev != null)
-                    StateChanged(ev);
+                    StateChanged?.Invoke(ev);
             }
         }
 
@@ -474,7 +476,7 @@ namespace Duplicati.Server
         /// </summary>
         public void Resume()
         {
-            LiveControlEvent ev = null;
+            LiveControlEvent? ev = null;
             lock (m_lock)
             {
                 if (m_state == LiveControlState.Paused)
@@ -491,7 +493,7 @@ namespace Duplicati.Server
 
                 // Sent under the lock, as in SetPauseMode
                 if (ev != null)
-                    StateChanged(ev);
+                    StateChanged?.Invoke(ev);
             }
         }
 
@@ -512,7 +514,7 @@ namespace Duplicati.Server
         /// <param name="alsoTransfers">If true, also pause the transfers</param>
         public void Pause(TimeSpan timeout, bool alsoTransfers)
         {
-            LiveControlEvent ev = null;
+            LiveControlEvent? ev = null;
             lock (m_lock)
             {
                 m_waitTimeExpiration = DateTime.UtcNow.Add(timeout);
@@ -528,7 +530,7 @@ namespace Duplicati.Server
 
                 // Sent under the lock, as in SetPauseMode
                 if (ev != null)
-                    StateChanged(ev);
+                    StateChanged?.Invoke(ev);
             }
         }
 

@@ -24,7 +24,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Duplicati.Server.Database;
 
-#nullable enable
 
 namespace Duplicati.Server;
 
@@ -112,7 +111,7 @@ public static class SourceMasking
     /// <summary>
     /// Masks an array of sources.
     /// </summary>
-    public static string[] MaskSources(string[] sources, IReadOnlySet<string> protectedNames)
+    public static string[] MaskSources(string[]? sources, IReadOnlySet<string> protectedNames)
     {
         if (sources == null || sources.Length == 0)
             return sources ?? Array.Empty<string>();
@@ -124,7 +123,7 @@ public static class SourceMasking
     /// Unmasks sources by restoring masked values from the previous configuration.
     /// Uses the path prefix as a unique identifier to match sources.
     /// </summary>
-    public static string[] UnmaskSources(string[] newSources, string[] previousSources)
+    public static string[] UnmaskSources(string[]? newSources, string[]? previousSources)
     {
         if (newSources == null || newSources.Length == 0)
             return newSources ?? Array.Empty<string>();

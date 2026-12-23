@@ -214,6 +214,17 @@ public class BackupEnabledTests
     }
 
     [Test]
+    public void TemporaryBackupWithoutMetadataIsListed()
+    {
+        // An imported configuration without metadata has none
+        var backup = BuildBackup("no-metadata");
+        backup.Metadata = null;
+        _connection.RegisterTemporaryBackup(backup, null);
+
+        Assert.That(_connection.TemporaryBackups.Select(x => x.Name), Does.Contain("no-metadata"));
+    }
+
+    [Test]
     public void Export_KeepsTheDisabledFlag()
     {
         var backup = Save(BuildBackup("exported", enabled: false));

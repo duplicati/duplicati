@@ -49,7 +49,7 @@ public sealed record ListFolderContentItemDto
     /// <summary>
     /// The metadata of the entry, if any
     /// </summary>
-    public required Dictionary<string, string?> Metadata { get; init; }
+    public required Dictionary<string, string?>? Metadata { get; init; }
 }
 
 /// <summary>

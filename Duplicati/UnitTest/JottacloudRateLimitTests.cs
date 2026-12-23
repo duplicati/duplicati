@@ -139,7 +139,7 @@ public class JottacloudRateLimitTests
         Assert.That(ex!.StatusCode, Is.EqualTo(HttpStatusCode.TooManyRequests));
         var rateLimit = ExceptionExtensions.FindRateLimit(ex);
         Assert.That(rateLimit, Is.Not.Null);
-        Assert.That(rateLimit!.RetryAfter.Delta, Is.EqualTo(TimeSpan.FromSeconds(1)));
+        Assert.That(rateLimit!.RetryAfter!.Delta, Is.EqualTo(TimeSpan.FromSeconds(1)));
     }
 
     [Test]

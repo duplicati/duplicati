@@ -58,7 +58,7 @@ public class WebModule : IWebModule
         new CommandLineArgument(KEY_PATH, CommandLineArgument.ArgumentType.String, Strings.WebModulePathShort, Strings.WebModulePathLong)
     ];
 
-    public async Task<IDictionary<string, string>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
+    public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         var op = Utility.Utility.ParseEnumOption(options.AsReadOnly(), KEY_OPERATION, DEFAULT_OPERATION);
         options.TryGetValue(KEY_PATH, out var path);
@@ -68,7 +68,7 @@ public class WebModule : IWebModule
 
         if (string.IsNullOrWhiteSpace(path) || path == "/")
         {
-            var res = new Dictionary<string, string>();
+            var res = new Dictionary<string, string?>();
             await foreach (var drive in SourceProvider.ListPhysicalDrives(cancellationToken))
                 res[drive.Path] = JsonSerializer.Serialize(await drive.GetMinorMetadata(cancellationToken));
 
@@ -81,7 +81,7 @@ public class WebModule : IWebModule
         await client.InitializeAsync(cancellationToken);
 
         if (string.IsNullOrWhiteSpace(subpath))
-            return new Dictionary<string, string>()
+            return new Dictionary<string, string?>()
             {
                 {$"{physicalDrivePath}{Path.DirectorySeparatorChar}root{Path.DirectorySeparatorChar}", "{}"}
             };
@@ -89,7 +89,7 @@ public class WebModule : IWebModule
         var targetEntry = await client.GetEntryAsync(subpath, isFolder: true, cancellationToken).ConfigureAwait(false)
             ?? throw new DirectoryNotFoundException($"Path not found: {path}");
 
-        var result = new Dictionary<string, string>();
+        var result = new Dictionary<string, string?>();
         await foreach (var entry in targetEntry.Enumerate(cancellationToken))
         {
             if (entry.Path.EndsWith(GeometryMetadata.FileName, StringComparison.OrdinalIgnoreCase))
@@ -106,6 +106,6 @@ public class WebModule : IWebModule
         return result;
     }
 
-    public IDictionary<string, IDictionary<string, string>> GetLookups()
-        => new Dictionary<string, IDictionary<string, string>>();
+    public IDictionary<string, IDictionary<string, string?>> GetLookups()
+        => new Dictionary<string, IDictionary<string, string?>>();
 }

@@ -103,7 +103,7 @@ namespace Duplicati.UnitTest
 
             Assert.IsNotNull(backup.DBPath);
             Assert.IsFalse(Path.IsPathRooted(backup.DBPath), "New backup DBPath should be stored as relative");
-            Assert.IsTrue(backup.DBPath.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase));
+            Assert.IsTrue(backup.DBPath!.EndsWith(".sqlite", StringComparison.OrdinalIgnoreCase));
         }
 
         [Test]
@@ -112,10 +112,10 @@ namespace Duplicati.UnitTest
             var backup = CreateTestBackup();
             _connection.AddOrUpdateBackupAndSchedule(backup, null);
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.IsTrue(Path.IsPathRooted(loadedBackup!.DBPath), "Loaded backup DBPath should be absolute");
-            Assert.AreEqual(Path.GetFullPath(Path.Combine(_tempDataFolder, backup.DBPath)), loadedBackup.DBPath);
+            Assert.AreEqual(Path.GetFullPath(Path.Combine(_tempDataFolder, backup.DBPath!)), loadedBackup.DBPath);
         }
 
         [Test]
@@ -129,7 +129,7 @@ namespace Duplicati.UnitTest
 
             _connection.UpdateBackupDBPath(backup, newPath);
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             // The loaded DBPath should be resolved to absolute
             Assert.IsTrue(Path.IsPathRooted(loadedBackup!.DBPath));
@@ -142,7 +142,7 @@ namespace Duplicati.UnitTest
                 cmd.CommandText = @"SELECT ""DBPath"" FROM ""Backup"" WHERE ""ID"" = @id";
                 var param = cmd.CreateParameter();
                 param.ParameterName = "@id";
-                param.Value = long.Parse(backup.ID);
+                param.Value = long.Parse(backup.ID!);
                 cmd.Parameters.Add(param);
                 var rawDbPath = cmd.ExecuteScalar()?.ToString() ?? "";
                 Assert.AreEqual("moved-backup.sqlite", rawDbPath);
@@ -164,7 +164,7 @@ namespace Duplicati.UnitTest
 
                 _connection.UpdateBackupDBPath(backup, newPath);
 
-                var loadedBackup = _connection.GetBackup(backup.ID);
+                var loadedBackup = _connection.GetBackup(backup.ID!);
                 Assert.IsNotNull(loadedBackup);
                 Assert.AreEqual(newPath, loadedBackup!.DBPath);
             }
@@ -208,7 +208,7 @@ namespace Duplicati.UnitTest
                 backup.SetDBPath(absolutePath);
                 _connection.AddOrUpdateBackupAndSchedule(backup, null);
 
-                var loadedBackup = _connection.GetBackup(backup.ID);
+                var loadedBackup = _connection.GetBackup(backup.ID!);
                 Assert.IsNotNull(loadedBackup);
                 Assert.AreEqual(absolutePath, loadedBackup!.DBPath);
             }
@@ -264,7 +264,7 @@ namespace Duplicati.UnitTest
             _connection.AddOrUpdateBackupAndSchedule(backup, null);
             SetRawDbPath(backup.ID!, RootlessDataFolder() + "legacy.sqlite");
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.AreEqual(Path.GetFullPath(Path.Combine(_tempDataFolder, "legacy.sqlite")), loadedBackup!.DBPath,
                 "A path stored by an install whose data folder was itself relative was joined onto the data folder again");
@@ -295,7 +295,7 @@ namespace Duplicati.UnitTest
             _connection.AddOrUpdateBackupAndSchedule(backup, null);
             SetRawDbPath(backup.ID!, Path.Combine("sub", "guard.sqlite"));
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.AreEqual(Path.GetFullPath(Path.Combine(_tempDataFolder, "sub", "guard.sqlite")), loadedBackup!.DBPath);
         }
@@ -313,7 +313,7 @@ namespace Duplicati.UnitTest
             var sibling = RootlessDataFolder().TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + "-sibling";
             SetRawDbPath(backup.ID!, Path.Combine(sibling, "guard.sqlite"));
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.AreEqual(Path.GetFullPath(Path.Combine(_tempDataFolder, sibling, "guard.sqlite")), loadedBackup!.DBPath);
         }
@@ -331,7 +331,7 @@ namespace Duplicati.UnitTest
             var absolute = Path.Combine(_tempDataFolder, "abs.sqlite");
             SetRawDbPath(backup.ID!, absolute);
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.AreEqual(absolute, loadedBackup!.DBPath);
         }
@@ -367,7 +367,7 @@ namespace Duplicati.UnitTest
 
             _connection.UpdateBackupDBPath(backup, newPath);
 
-            var loadedBackup = _connection.GetBackup(backup.ID);
+            var loadedBackup = _connection.GetBackup(backup.ID!);
             Assert.IsNotNull(loadedBackup);
             Assert.AreEqual(Path.GetFullPath(newPath), loadedBackup!.DBPath);
         }

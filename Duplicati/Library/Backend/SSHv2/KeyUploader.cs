@@ -39,9 +39,9 @@ namespace Duplicati.Library.Backend
 
         #region IWebModule implementation
 
-        public async Task<IDictionary<string, string>> Execute(IDictionary<string, string> options, CancellationToken cancellationToken)
+        public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
         {
-            var res = new Dictionary<string, string>();
+            var res = new Dictionary<string, string?>();
 
             options.TryGetValue(OPTION_URL, out var url);
             options.TryGetValue(OPTION_KEY, out var pubkey_s);

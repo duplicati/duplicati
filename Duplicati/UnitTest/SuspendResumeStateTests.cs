@@ -225,7 +225,7 @@ public class SuspendResumeStateTests : BasicSetupHelper
                     suspendHandlingStarted.Set();
                     suspendHandled.Wait();
                 }
-                original(e);
+                original!(e);
             };
 
             var suspending = Task.Run(() => Invoke(liveControls, "OnSuspend"));

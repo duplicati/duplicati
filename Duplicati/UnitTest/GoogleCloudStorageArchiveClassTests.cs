@@ -116,6 +116,6 @@ public class GoogleCloudStorageArchiveClassTests
         var option = new GoogleCloudStorage().SupportedCommands.Single(x => x.Name == "gcs-archive-classes");
 
         Assert.AreEqual("COLDLINE,ARCHIVE", option.DefaultValue);
-        CollectionAssert.IsSupersetOf(option.ValidValues, new[] { "STANDARD", "NEARLINE", "COLDLINE", "ARCHIVE" });
+        CollectionAssert.IsSupersetOf(option.ValidValues!, new[] { "STANDARD", "NEARLINE", "COLDLINE", "ARCHIVE" });
     }
 }

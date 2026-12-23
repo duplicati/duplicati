@@ -58,7 +58,7 @@ internal static class SyncRestoreHandler
     /// <summary>
     /// An entry of a folder listing.
     /// </summary>
-    private sealed record SyncFolderEntry(string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified, Dictionary<string, string> Metadata) : IListFolderEntry;
+    private sealed record SyncFolderEntry(string Path, long Size, bool IsDirectory, bool IsSymlink, DateTime LastModified, Dictionary<string, string?>? Metadata) : IListFolderEntry;
 
     /// <summary>
     /// Lists the versions of a sync destination, newest first.

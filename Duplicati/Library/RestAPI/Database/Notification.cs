@@ -28,15 +28,15 @@ namespace Duplicati.Server.Database
         #region INotification implementation
         public long ID { get; set; }
         public Duplicati.Server.Serialization.NotificationType Type { get; set; }
-        public string Title { get; set; }
-        public string Message { get; set; }
-        public string Exception { get; set; }
-        public string BackupID { get; set; }
-        public string Action { get; set; }
+        public string Title { get; set; } = null!; // Set by the database reader or the deserializer
+        public string Message { get; set; } = null!; // Set by the database reader or the deserializer
+        public string Exception { get; set; } = null!; // Set by the database reader or the deserializer
+        public string? BackupID { get; set; }
+        public string Action { get; set; } = null!; // Set by the database reader or the deserializer
         public DateTime Timestamp { get; set; }
-        public string LogEntryID { get; set; }
-        public string MessageID { get; set; }
-        public string MessageLogTag { get; set; }
+        public string? LogEntryID { get; set; }
+        public string? MessageID { get; set; }
+        public string? MessageLogTag { get; set; }
         #endregion
     }
 }

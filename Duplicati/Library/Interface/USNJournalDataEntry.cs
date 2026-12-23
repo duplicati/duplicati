@@ -30,7 +30,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// Volume of journal
         /// </summary>
-        public string Volume { get; set; }
+        public string Volume { get; set; } = "";
 
         /// <summary>
         /// Journal ID, as recorded in the journal
@@ -45,6 +45,6 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// A hash value representing the active exclusion filter
         /// </summary>
-        public string ConfigHash { get; set; }
+        public string ConfigHash { get; set; } = "";
     }
 }

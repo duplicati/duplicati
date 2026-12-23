@@ -76,7 +76,7 @@ namespace Duplicati.Library.Backend
                     new CommandLineArgument(KEY_PASSWORD, CommandLineArgument.ArgumentType.String, Strings.S3IAM.PasswordShort, Strings.S3IAM.PasswordLong)
                 ]);
 
-        public async Task<IDictionary<string, string>> Execute(IDictionary<string, string> options, CancellationToken cancellationToken)
+        public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
         {
             options.TryGetValue(KEY_OPERATION, out var operationstring);
             options.TryGetValue(KEY_USERNAME, out var username);
@@ -116,8 +116,8 @@ namespace Duplicati.Library.Backend
                 throw new ArgumentNullException(type);
         }
 
-        private static IDictionary<string, string> GetPolicyDoc(string path)
-            => new Dictionary<string, string>
+        private static IDictionary<string, string?> GetPolicyDoc(string path)
+            => new Dictionary<string, string?>
             {
                 ["doc"] = GeneratePolicyDoc(path)
             };
@@ -151,9 +151,9 @@ namespace Duplicati.Library.Backend
                     .EvalDecision == PolicyEvaluationDecisionType.Allowed;
         }
 
-        private static async Task<IDictionary<string, string>> GetCreateUserDict(User user, AmazonIdentityManagementServiceClient cl, CancellationToken cancellationToken)
+        private static async Task<IDictionary<string, string?>> GetCreateUserDict(User user, AmazonIdentityManagementServiceClient cl, CancellationToken cancellationToken)
         {
-            var resultDict = new Dictionary<string, string>
+            var resultDict = new Dictionary<string, string?>
             {
                 ["isroot"] = false.ToString(),
                 ["arn"] = user.Arn,
@@ -167,7 +167,7 @@ namespace Duplicati.Library.Backend
             }
             catch (Exception ex)
             {
-                return new Dictionary<string, string>
+                return new Dictionary<string, string?>
                 {
                     // Can be removed if the UI code is updated to check for the "ex" key first
                     ["isroot"] = false.ToString(),
@@ -179,7 +179,7 @@ namespace Duplicati.Library.Backend
             return resultDict;
         }
 
-        private static async Task<IDictionary<string, string>> CanCreateUser(string awsid, string awskey, CancellationToken cancellationToken)
+        private static async Task<IDictionary<string, string?>> CanCreateUser(string awsid, string awskey, CancellationToken cancellationToken)
         {
             var cl = new AmazonIdentityManagementServiceClient(awsid, awskey);
             User user;
@@ -189,7 +189,7 @@ namespace Duplicati.Library.Backend
             }
             catch (Exception ex)
             {
-                return new Dictionary<string, string>
+                return new Dictionary<string, string?>
                 {
                     ["isroot"] = false.ToString(),
                     ["ex"] = ex.ToString(),
@@ -200,7 +200,7 @@ namespace Duplicati.Library.Backend
             return await GetCreateUserDict(user, cl, cancellationToken);
         }
 
-        private static async Task<IDictionary<string, string>> CreateUnprivilegedUser(string awsid, string awskey, string path, CancellationToken cancellationToken)
+        private static async Task<IDictionary<string, string?>> CreateUnprivilegedUser(string awsid, string awskey, string path, CancellationToken cancellationToken)
         {
             var now = Utility.Utility.SerializeDateTime(DateTime.Now);
             var username = string.Format("duplicati-autocreated-backup-user-{0}", now);
@@ -216,7 +216,7 @@ namespace Duplicati.Library.Backend
             )).ConfigureAwait(false);
             var key = (await cl.CreateAccessKeyAsync(new CreateAccessKeyRequest { UserName = user.UserName }, cancellationToken).ConfigureAwait(false)).AccessKey;
 
-            return new Dictionary<string, string>
+            return new Dictionary<string, string?>
             {
                 ["accessid"] = key.AccessKeyId,
                 ["secretkey"] = key.SecretAccessKey,

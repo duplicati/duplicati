@@ -250,7 +250,7 @@ public class SchedulerMeteredConnectionTests
 
         RunThenLeaveMeteredConnection(queue, new FakeConnection { Metered = true }, 0, 1, () =>
         {
-            var edited = (Backup)(_connection.GetBackup(backup.ID) ?? throw new Exception("Backup not found"));
+            var edited = (Backup)(_connection.GetBackup(backup.ID!) ?? throw new Exception("Backup not found"));
             edited.Name = "after edit";
             var schedule = _connection.GetSchedule(_connection.GetScheduleIDsFromTags(["ID=" + backup.ID]).Single());
             _connection.AddOrUpdateBackupAndSchedule(edited, schedule);
@@ -269,7 +269,7 @@ public class SchedulerMeteredConnectionTests
         var queue = new RecordingQueueRunnerService();
 
         var queued = RunThenLeaveMeteredConnection(queue, new FakeConnection { Metered = true }, 0, 1,
-            () => queue.Pending.Enqueue(new QueuedBackup(alreadyQueued.ID)));
+            () => queue.Pending.Enqueue(new QueuedBackup(alreadyQueued.ID!)));
 
         Assert.That(queued, Is.EqualTo(new[] { sentinel.ID }),
             "A postponed backup that is already in the queue should not be queued again.");
