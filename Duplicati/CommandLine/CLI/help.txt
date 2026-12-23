@@ -425,6 +425,7 @@ Usage: %CLI_EXE% serve-disk-image <storage-URL> <disk-path> [<options>]
 
   Starts a disk from a disk image backup before it is restored. The disk at <disk-path> in the backup (the folder that holds its geometry.json, for example /dev/sda or \\.\PhysicalDrive0) is exported over NBD, so a virtual machine can boot from it right away, for example with qemu or Proxmox. The disk is restored into the image file given with --nbd-image: the partition table first, then the blocks a client reads or writes, on demand, while the remaining blocks are restored in the background. Writes go to the image file, so once all blocks are restored, the image is a complete copy of the disk including the changes made while it was in use, and can be attached to the virtual machine directly. The version is chosen with --version or --time, as for a restore.
   NBD has no authentication or encryption here: listen only on an address that untrusted hosts cannot reach.
+  Up to 8 clients are served at a time, and a client that does not finish the NBD handshake within 30 seconds is disconnected. A client whose computer disappears from the network is disconnected after about two minutes. Ctrl+C or SIGTERM stops the restore that is running; the blocks restored so far stay in the image file.
 
   --nbd-image=<path>
     The image file the disk is restored into. It must not exist. The format is chosen by the extension, as for an image file restore: .vhd, .vhdx, or a raw image otherwise.

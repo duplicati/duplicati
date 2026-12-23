@@ -75,6 +75,8 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     private readonly Lock m_lock = new();
     private readonly RestoreGate m_gate = new();
     private readonly RestoreGate.Ticket?[] m_tickets;
+    /// <summary>Cancelled when the device is disposed, which stops the running restore</summary>
+    private readonly CancellationTokenSource m_stopping = new();
     private long m_restoredChunks;
     private long m_restoreCalls;
 
@@ -310,7 +312,8 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
             var batch = group.ToArray();
             var ticket = m_gate.Enter(urgent);
             // The restore runs outside the lock; it is not cancelled when one
-            // waiting request is, as other requests may wait for it as well
+            // waiting request is, as other requests may wait for it as well.
+            // It is cancelled when the device is disposed
             var task = Task.Run(() => FetchAsync(batch, ticket));
             foreach (var i in batch)
             {
@@ -331,6 +334,7 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     private async Task FetchAsync(int[] indices, RestoreGate.Ticket ticket)
     {
         var folder = Path.Combine(m_tempFolder, Guid.NewGuid().ToString("N"));
+        var stopping = m_stopping.Token;
         try
         {
             await ticket.WaitAsync().ConfigureAwait(false);
@@ -340,9 +344,11 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
 
             try
             {
+                // Restores that were queued when the device stopped do not start
+                stopping.ThrowIfCancellationRequested();
                 Directory.CreateDirectory(folder);
                 Interlocked.Increment(ref m_restoreCalls);
-                await m_restore(indices.Select(i => m_chunks[i].Path).ToArray(), folder, CancellationToken.None).ConfigureAwait(false);
+                await m_restore(indices.Select(i => m_chunks[i].Path).ToArray(), folder, stopping).ConfigureAwait(false);
             }
             finally
             {
@@ -363,6 +369,8 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
                 if (data.Length != chunk.Size)
                     throw new InvalidDataException($"The block {chunk.Path} was restored with {data.Length} bytes instead of {chunk.Size}.");
 
+                // A block is written in full or not at all
+                stopping.ThrowIfCancellationRequested();
                 await m_image.WriteBytesAsync(chunk.DiskOffset, data, CancellationToken.None).ConfigureAwait(false);
             }
 
@@ -383,7 +391,10 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
                 foreach (var i in indices)
                     m_fetches[i] = null;
 
-            Log.WriteWarningMessage(LOGTAG, "ExportRestoreFailed", ex, "Restoring {0} blocks from the backup failed: {1}", indices.Length, ex.Message);
+            if (stopping.IsCancellationRequested)
+                Log.WriteVerboseMessage(LOGTAG, "ExportRestoreStopped", "Restoring {0} blocks from the backup was stopped", indices.Length);
+            else
+                Log.WriteWarningMessage(LOGTAG, "ExportRestoreFailed", ex, "Restoring {0} blocks from the backup failed: {1}", indices.Length, ex.Message);
             throw;
         }
         finally
@@ -483,11 +494,14 @@ public sealed class BackupDiskDevice : IExportDevice, IAsyncDisposable
     }
 
     /// <summary>
-    /// Writes the image metadata and closes the image file. The restored items in
-    /// the temporary folder are removed.
+    /// Stops the running restore, writes the image metadata and closes the image
+    /// file. Queued restores do not start, and the blocks written so far stay in
+    /// the image. The restored items in the temporary folder are removed.
     /// </summary>
     public async ValueTask DisposeAsync()
     {
+        await m_stopping.CancelAsync().ConfigureAwait(false);
+
         Task[] running;
         lock (m_lock)
             running = m_fetches.OfType<Task>().Distinct().ToArray();
