@@ -28,6 +28,20 @@ backupApp.service('EditUriBackendConfig', function(AppService, AppUtils, SystemI
     // text that tells the source from others, without anything secret
     this.sources = { };
 
+    // The remote sources that both the server and this page support
+    this.source_modules = function() {
+        var modules = (SystemInfo.state.SourceProviderModules || []).filter(function(m) {
+            return self.sources[m.Key] != null;
+        });
+
+        // Nextcloud and ownCloud are WebDAV servers with a form of their own, as for destinations
+        var webdav = modules.filter(function(m) { return m.Key == 'webdav'; })[0];
+        if (webdav != null)
+            modules.push(angular.extend({}, webdav, { Key: 'nextcloud', DisplayName: gettextCatalog.getString('Nextcloud / ownCloud') }));
+
+        return modules;
+    };
+
     // Splits a remote source, as in @/mountpoint|imap://server/folder, or returns null for a path
     this.parse_source = function(source) {
         var m = /^(@[^|]*)\|(.*)$/.exec(source || '');
@@ -41,11 +55,14 @@ backupApp.service('EditUriBackendConfig', function(AppService, AppUtils, SystemI
             return source;
 
         var parts = AppUtils.decode_uri(remote.url);
-        var module = (SystemInfo.state.SourceProviderModules || []).filter(function(m) { return m.Key == remote.key; })[0];
-        var name = module == null ? remote.key : module.DisplayName;
-        var target = self.sources[remote.key] == null
+        var modules = self.source_modules().concat(SystemInfo.state.SourceProviderModules || []);
+        var alternate = self.alternates[remote.key] == null ? null : self.alternates[remote.key](parts);
+        var key = modules.some(function(m) { return m.Key == alternate; }) ? alternate : remote.key;
+        var module = modules.filter(function(m) { return m.Key == key; })[0];
+        var name = module == null ? key : module.DisplayName;
+        var target = self.sources[key] == null
             ? (parts['server-name'] || '') + (parts['server-path'] ? '/' + parts['server-path'] : '')
-            : self.sources[remote.key](parts);
+            : self.sources[key](parts);
 
         return target ? name + ': ' + target : name;
     };
@@ -145,7 +162,8 @@ backupApp.service('EditUriBackendConfig', function(AppService, AppUtils, SystemI
     };
 
     this.recommend_path = function(scope, continuation) {
-        if ((scope.Path || '').trim().length == 0)
+        // Nothing is stored in a source, and without a path all of it is backed up
+        if (!scope.isSource && (scope.Path || '').trim().length == 0)
             return self.show_warning_dialog(gettextCatalog.getString('If you do not enter a path, all files will be stored in the login folder.\nAre you sure this is what you want?'), continuation);
         else
             continuation();

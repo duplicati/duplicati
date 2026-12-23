@@ -21,9 +21,7 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
         var sourceModules = [];
         function updateSourceModules() {
             // Only the sources that have a form here can be edited
-            sourceModules = (SystemInfo.state.SourceProviderModules || []).filter(function(m) {
-                return EditUriBackendConfig.sources[m.Key] != null;
-            });
+            sourceModules = EditUriBackendConfig.source_modules();
         }
 
         scope.getModules = function() {
@@ -310,9 +308,9 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
 
             if (scope.Backend != null && EditUriBackendConfig.alternates[scope.Backend.Key] != null) {
                 var alternate = EditUriBackendConfig.alternates[scope.Backend.Key](parts);
-                for(var a in scope.SystemInfo.GroupedBackendModules)
-                    if (alternate != null && scope.SystemInfo.GroupedBackendModules[a].Key == alternate) {
-                        scope.Backend = scope.SystemInfo.GroupedBackendModules[a];
+                for(var a in modules)
+                    if (alternate != null && modules[a].Key == alternate) {
+                        scope.Backend = modules[a];
                         break;
                     }
             }
