@@ -224,4 +224,104 @@ public class SchedulerTagGroupTests
 
         Assert.That(StoredTime(scheduleId), Is.EqualTo(firstRun.AddDays(1)), "The schedule should move on once every run has finished.");
     }
+
+    /// <summary>
+    /// Removes the tag from the backup of a queued run, so the schedule no longer covers it
+    /// </summary>
+    private void RemoveTag(Runner.IRunnerData job)
+    {
+        var backup = _connection.GetBackup(job.BackupID!)!;
+        backup.Tags = [];
+        _connection.AddOrUpdateBackupAndSchedule(backup, null);
+    }
+
+    [Test]
+    public void TheScheduleIsNotChangedWhenNoRunOfTheGroupIsScheduledAnyMore()
+    {
+        SaveBackup("first");
+        SaveBackup("second");
+        var (scheduleId, firstRun) = SaveOverdueSchedule();
+        var queue = new RecordingQueueRunnerService();
+        var scheduler = new Scheduler(_connection, queue);
+        try
+        {
+            var jobs = QueueRuns(scheduler, queue);
+            RemoveTag(jobs[0]);
+            RemoveTag(jobs[1]);
+            AssertIsNotRun(jobs[1]);
+            AssertIsNotRun(jobs[0]);
+        }
+        finally
+        {
+            scheduler.Terminate(true);
+        }
+
+        var after = _connection.GetSchedule(scheduleId)!;
+        Assert.That(after.Time.ToUniversalTime(), Is.EqualTo(firstRun));
+        Assert.That(after.LastRun.Ticks, Is.LessThan(firstRun.Ticks), "Nothing has run");
+    }
+
+    private static void AssertIsNotRun(Runner.IRunnerData job)
+        => Assert.Throws<Scheduler.RunNoLongerScheduledException>(() => Run(job));
+
+    [Test]
+    public void AnEditIsKeptWhenTheLastWaitingRunIsNoLongerScheduled()
+    {
+        SaveBackup("first");
+        SaveBackup("second");
+        var (scheduleId, firstRun) = SaveOverdueSchedule();
+        var queue = new RecordingQueueRunnerService();
+        var scheduler = new Scheduler(_connection, queue);
+        try
+        {
+            var jobs = QueueRuns(scheduler, queue);
+            Run(jobs[1]);
+            Finish(jobs[1]);
+
+            RemoveTag(jobs[0]);
+            var edited = _connection.GetSchedule(scheduleId)!;
+            edited.Time = firstRun.AddDays(3);
+            edited.Repeat = "1W";
+            _connection.AddOrUpdateSchedule(edited);
+
+            AssertIsNotRun(jobs[0]);
+        }
+        finally
+        {
+            scheduler.Terminate(true);
+        }
+
+        Assert.That(StoredTime(scheduleId), Is.EqualTo(firstRun.AddDays(3)), "The edited time should be kept.");
+        Assert.That(_connection.GetSchedule(scheduleId)!.Repeat, Is.EqualTo("1W"), "The edited interval should be kept.");
+        Assert.That(_connection.GetSchedule(scheduleId)!.LastRun.ToUniversalTime(), Is.GreaterThan(firstRun), "The run should still be recorded.");
+    }
+
+    [TestCase(true, TestName = "TheScheduleMovesOnWhenItsLastRunIsSkippedBeforeTheOthersFinish")]
+    [TestCase(false, TestName = "TheScheduleMovesOnWhenItsLastRunIsSkippedAfterTheOthersFinish")]
+    public void TheScheduleMovesOnWhenItsLastRunIsNoLongerScheduled(bool skippedFirst)
+    {
+        SaveBackup("first");
+        SaveBackup("second");
+        var (scheduleId, firstRun) = SaveOverdueSchedule();
+        var queue = new RecordingQueueRunnerService();
+        var scheduler = new Scheduler(_connection, queue);
+        try
+        {
+            var jobs = QueueRuns(scheduler, queue);
+            RemoveTag(jobs[1]);
+
+            Run(jobs[0]);
+            if (skippedFirst)
+                AssertIsNotRun(jobs[1]);
+            Finish(jobs[0]);
+            if (!skippedFirst)
+                AssertIsNotRun(jobs[1]);
+        }
+        finally
+        {
+            scheduler.Terminate(true);
+        }
+
+        Assert.That(StoredTime(scheduleId), Is.EqualTo(firstRun.AddDays(1)), "The other backup has run, so it should not run again after a restart.");
+    }
 }
