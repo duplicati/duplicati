@@ -161,7 +161,7 @@ public class NtfsMftWalkerChangeDetectionTests
     {
         for (var cluster = start; cluster < start + count; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.TryGetValue(cluster, out var actual), $"{what}: cluster {cluster} should be mapped");
+            Assert.IsTrue(walker.ClusterToTimestampMap().TryGetValue(cluster, out var actual), $"{what}: cluster {cluster} should be mapped");
             Assert.AreEqual(expected, actual, $"{what}: cluster {cluster}");
         }
     }
@@ -170,7 +170,7 @@ public class NtfsMftWalkerChangeDetectionTests
     {
         for (var cluster = start; cluster < start + count; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.TryGetValue(cluster, out var actual), $"{what}: cluster {cluster} should be mapped");
+            Assert.IsTrue(walker.ClusterToTimestampMap().TryGetValue(cluster, out var actual), $"{what}: cluster {cluster} should be mapped");
             Assert.GreaterOrEqual(actual, before, $"{what}: cluster {cluster} should be treated as changed");
         }
     }
@@ -288,7 +288,7 @@ public class NtfsMftWalkerChangeDetectionTests
             for (var cluster = start; cluster < start + count; cluster++)
             {
                 Assert.IsTrue(walker.IsClusterSkipped(cluster), $"{what}: cluster {cluster} should be skipped");
-                Assert.IsFalse(walker.ClusterToTimestampMap.ContainsKey(cluster), $"{what}: cluster {cluster} should not be mapped");
+                Assert.IsFalse(walker.ClusterToTimestampMap().ContainsKey(cluster), $"{what}: cluster {cluster} should not be mapped");
             }
 
         Assert.IsFalse(walker.IsClusterSkipped(599));
