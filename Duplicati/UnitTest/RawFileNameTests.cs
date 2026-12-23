@@ -102,6 +102,50 @@ public class RawFileNameTests
     }
 
     [Test]
+    public void EveryUtf16NameMapsBackToItselfAndKeepsItsWtf8Bytes()
+    {
+        var random = new Random(6621);
+        for (var n = 0; n < 200_000; n++)
+        {
+            var chars = new char[random.Next(1, 10)];
+            for (var k = 0; k < chars.Length; k++)
+                chars[k] = (char)(random.Next(5) switch
+                {
+                    0 => random.Next(0x20, 0x7F),
+                    1 => random.Next(0xD800, 0xDC00),
+                    2 => random.Next(0xDC00, 0xE000),
+                    3 => random.Next(0xEF70, 0xF000),
+                    _ => random.Next(0x20, 0x10000)
+                });
+
+            var name = new string(chars);
+            var text = RawFileName.EncodeUtf16(name);
+            Assert.That(RawFileName.DecodeUtf16(text), Is.EqualTo(name));
+            Assert.That(new UTF8Encoding(false, true).GetByteCount(text), Is.GreaterThan(0), "The text must be valid Unicode");
+            Assert.That(RawFileName.Encode(RawFileName.Decode(text)), Is.EqualTo(text), "Linux must read the text as the same name");
+        }
+    }
+
+    [Test]
+    public void AnUnpairedSurrogateIsWrittenByteByByte()
+    {
+        Assert.That(RawFileName.EncodeUtf16("a\uD800.txt"), Is.EqualTo("a\uEFED\uEFA0\uEF80.txt"));
+        Assert.That(RawFileName.EncodeUtf16("a\uDC01"), Is.EqualTo("a\uEFED\uEFB0\uEF81"));
+        Assert.That(RawFileName.EncodeUtf16("a\uEFFC"), Is.EqualTo(RawFileName.FromLegacy("a\uEFFC")), "A real character has the same form on all systems");
+        Assert.That(RawFileName.EncodeUtf16("emoji \U0001F600.txt"), Is.EqualTo("emoji \U0001F600.txt"));
+    }
+
+    [TestCase("M\uEFFCller.txt", TestName = "ABackupFromLinuxWithALatin1Name")]
+    [TestCase("\uEFED\uEFA0", TestName = "APartOfASurrogate")]
+    [TestCase("\uEFE3\uEF81\uEF82", TestName = "ACharacterThatIsNotWrittenByteByByte")]
+    public void BytesWithoutAUtf16FormAreLeftAsTheyAre(string text)
+        => Assert.That(RawFileName.DecodeUtf16(text), Is.EqualTo(text));
+
+    [Test]
+    public void TwoSurrogatesWrittenApartDoNotBecomeAPair()
+        => Assert.That(RawFileName.DecodeUtf16("\uEFED\uEFA0\uEFBD\uEFED\uEFB8\uEF80"), Is.EqualTo("\uD83D\uEFED\uEFB8\uEF80"));
+
+    [Test]
     public void TheMonoUnixFormMapsBothWays()
     {
         var text = "/data/Dr/Mller";

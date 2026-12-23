@@ -966,7 +966,7 @@ namespace Duplicati.Library.Main.Operation
 
             try
             {
-                if (!File.Exists(targetPath))
+                if (!SystemIO.IO_OS.FileExists(new PathString(targetPath)))
                 {
                     reason = RestoreTestFailureReason.RestoreError;
                     expected = LC.L("File restored to {0}", targetPath);
@@ -980,7 +980,7 @@ namespace Duplicati.Library.Main.Operation
                     // A size or hash difference only points at damaged data when the restore ran to
                     // completion. When the restore stopped early, a partially written file is a
                     // consequence of the stop and is reported as a restore error instead.
-                    var size = new FileInfo(targetPath).Length;
+                    var size = SystemIO.IO_OS.FileLength(new PathString(targetPath));
                     if (size != file.Size)
                     {
                         reason = restoreError != null ? RestoreTestFailureReason.RestoreError : RestoreTestFailureReason.SizeMismatch;
@@ -993,7 +993,7 @@ namespace Duplicati.Library.Main.Operation
                     else
                     {
                         string hash;
-                        using (var fs = File.OpenRead(targetPath))
+                        using (var fs = SystemIO.IO_OS.FileOpenRead(new PathString(targetPath)))
                             hash = Convert.ToBase64String(filehasher.ComputeHash(fs));
 
                         if (!string.Equals(hash, file.Hash, StringComparison.Ordinal))
@@ -1005,11 +1005,11 @@ namespace Duplicati.Library.Main.Operation
                                 : hash;
                             problem = LC.L("Restored hash {0} differs from recorded hash {1}", hash, file.Hash);
                         }
-                        else if (verifyMetadata && !m_options.SkipMetadata && file.LastModified.Ticks > 0 && (File.GetLastWriteTimeUtc(targetPath) - file.LastModified).Duration() > TIMESTAMP_TOLERANCE)
+                        else if (verifyMetadata && !m_options.SkipMetadata && file.LastModified.Ticks > 0 && (SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(targetPath)) - file.LastModified).Duration() > TIMESTAMP_TOLERANCE)
                         {
                             reason = RestoreTestFailureReason.MetadataMismatch;
                             expected = Library.Utility.Utility.SerializeDateTime(file.LastModified);
-                            actual = Library.Utility.Utility.SerializeDateTime(File.GetLastWriteTimeUtc(targetPath));
+                            actual = Library.Utility.Utility.SerializeDateTime(SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(targetPath)));
                             AddFailure(file, reason, expected, actual);
                             return false;
                         }
@@ -1065,21 +1065,20 @@ namespace Duplicati.Library.Main.Operation
         {
             try
             {
-                if (!File.Exists(file.Path))
+                if (!SystemIO.IO_OS.FileExists(new PathString(file.Path)))
                 {
                     Logging.Log.WriteVerboseMessage(LOGTAG, "SourceMissing", LC.L("The source file {0} no longer exists, skipping the source comparison", file.Path));
                     return;
                 }
 
-                var info = new FileInfo(file.Path);
-                if (info.Length != file.Size || (info.LastWriteTimeUtc - file.LastModified).Duration() > TIMESTAMP_TOLERANCE)
+                if (SystemIO.IO_OS.FileLength(new PathString(file.Path)) != file.Size || (SystemIO.IO_OS.FileGetLastWriteTimeUtc(new PathString(file.Path)) - file.LastModified).Duration() > TIMESTAMP_TOLERANCE)
                 {
                     Logging.Log.WriteVerboseMessage(LOGTAG, "SourceChanged", LC.L("The source file {0} has changed since the backup, skipping the source comparison", file.Path));
                     return;
                 }
 
                 string hash;
-                using (var fs = File.OpenRead(file.Path))
+                using (var fs = SystemIO.IO_OS.FileOpenRead(new PathString(file.Path)))
                     hash = Convert.ToBase64String(filehasher.ComputeHash(fs));
 
                 if (!string.Equals(hash, file.Hash, StringComparison.Ordinal))

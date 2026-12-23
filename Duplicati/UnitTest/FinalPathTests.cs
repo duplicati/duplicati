@@ -117,6 +117,29 @@ public class FinalPathTests
         Assert.That(Util.ResolveAllLinks(path), Is.EqualTo(Path.Combine(_outside, "other", "file.txt")));
     }
 
+    [TestCase("l\uEFFCnk", "outside", TestName = "ALinkWithANameThatIsNotUtf8IsFollowed")]
+    [TestCase("link", "o\uEFFCtside", TestName = "ALinkToANameThatIsNotUtf8IsFollowed")]
+    [Platform("Linux")]
+    public void ALinkWithRawNamesIsFollowed(string name, string outsideName)
+    {
+        // macOS does not allow such names
+        var outside = Path.Combine(_root, outsideName);
+        var link = Path.Combine(_target, name);
+        SystemIO.IO_OS.DirectoryCreate(new PathString(outside));
+        SystemIO.IO_OS.CreateSymlink(new PathString(link), new PathString(outside), true);
+        try
+        {
+            Assert.That(Util.ResolveAllLinks(Path.Combine(link, "file")), Is.EqualTo(Path.Combine(outside, "file")));
+            Assert.That(Util.IsPathInsideTarget(Path.Combine(link, "file"), _target), Is.False);
+            Assert.That(Util.IsPathInsideTarget(Path.Combine(_target, "m\uEFFCssing", "file"), _target), Is.True);
+        }
+        finally
+        {
+            // .NET cannot delete these names
+            RawPathIO.DeleteDirectory(_root, true);
+        }
+    }
+
     [Test]
     public void LinkThatStaysInsideTheTargetIsInside()
     {

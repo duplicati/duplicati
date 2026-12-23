@@ -1588,7 +1588,7 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// On Linux and macOS, brings the source paths and filters to the form of <see cref="RawFileName"/> once,
+        /// Brings the source paths and filters to the form of <see cref="RawFileName"/> once,
         /// as the local database does with its paths. A character in U+EF80 to U+EFFF that an older version
         /// stored is a real character of the name, which that form writes as its three UTF-8 bytes. A regular
         /// expression is left as it is, as a character in it cannot be replaced by three without changing
@@ -1596,9 +1596,6 @@ namespace Duplicati.Server.Database
         /// </summary>
         public void RewriteRawFileNames()
         {
-            if (!RawFileName.IsInUse)
-                return;
-
             lock (m_lock)
                 using (var tr = m_connection.BeginTransaction())
                 using (var cmd = m_connection.CreateCommand(tr))

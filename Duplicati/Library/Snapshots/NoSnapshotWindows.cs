@@ -222,7 +222,7 @@ namespace Duplicati.Library.Snapshots
         public override Task<Stream> OpenReadAsync(string localPath, CancellationToken cancellationToken)
         {
             if (m_seBackupPrivilege != null)
-                return Task.FromResult(WindowsShimLoader.NewBackupDataStream(localPath));
+                return Task.FromResult(WindowsShimLoader.NewBackupDataStream(RawFileName.ToWindows(localPath)));
 
             return base.OpenReadAsync(localPath, cancellationToken);
         }

@@ -108,8 +108,8 @@ namespace Duplicati.Library.Main.Volumes
 
             /// <summary>
             /// The form of the paths in the volume. <see cref="RAW_PATH_ENCODING"/> when a byte of a
-            /// name that is not valid UTF-8 is written as in <see cref="Library.Common.IO.RawFileName"/>,
-            /// which a backup does on Linux and macOS. Absent in volumes from other systems and older versions,
+            /// name that has no valid UTF-8 form is written as in <see cref="Library.Common.IO.RawFileName"/>.
+            /// Absent in volumes from older versions,
             /// where a character in the range of those bytes is a real character of the name.
             /// Older versions ignore the field, so they can still read the volume.
             /// </summary>

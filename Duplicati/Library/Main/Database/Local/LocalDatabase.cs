@@ -1809,22 +1809,13 @@ namespace Duplicati.Library.Main.Database.Local
 
         /// <summary>
         /// Returns <c>true</c> if the stored paths are in the form of <see cref="Library.Common.IO.RawFileName"/>,
-        /// which a dlist file written from the database then says in its manifest. This is always the
-        /// case on Linux and macOS, and on other systems after a dlist file in that form was read in.
+        /// which a dlist file written from the database then says in its manifest. This is the case
+        /// for every database that was opened with <see cref="CreateConnectionAsync(string)"/>.
         /// </summary>
         /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
         /// <returns>A task that, when awaited, returns <c>true</c> if the paths are in that form.</returns>
         public Task<bool> HasRawFileNamesAsync(CancellationToken token)
             => RawFileNamesStore.IsRawAsync(m_connection, m_rtr.Transaction, token);
-
-        /// <summary>
-        /// Says that the stored paths are in the form of <see cref="Library.Common.IO.RawFileName"/>, as the
-        /// paths of a dlist file in that form are stored as they are on a system that does not use it.
-        /// </summary>
-        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
-        /// <returns>A task that completes when the database says so.</returns>
-        public Task MarkRawFileNamesAsync(CancellationToken token)
-            => RawFileNamesStore.MarkAsRawAsync(m_connection, m_rtr.Transaction, token);
 
         /// <summary>
         /// Flag indicating if a repair is in progress.

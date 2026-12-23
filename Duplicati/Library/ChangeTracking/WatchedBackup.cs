@@ -203,7 +203,7 @@ public sealed class WatchedBackup : IAsyncDisposable
             {
                 var folder = RootIdentity.GetWatchedFolder(root);
                 var identity = RootIdentity.Get(folder);
-                var isFolder = Directory.Exists(root);
+                var isFolder = SystemIO.IO_OS.DirectoryExists(new PathString(root));
                 source.Start();
                 _sources.Add(source);
                 if (identity != null)
@@ -231,8 +231,8 @@ public sealed class WatchedBackup : IAsyncDisposable
     {
         foreach (var (root, isFolder) in _rootKinds)
         {
-            var nowFolder = Directory.Exists(root);
-            var nowFile = !nowFolder && File.Exists(root);
+            var nowFolder = SystemIO.IO_OS.DirectoryExists(new PathString(root));
+            var nowFile = !nowFolder && SystemIO.IO_OS.FileExists(new PathString(root));
             if ((isFolder && nowFile) || (!isFolder && nowFolder))
             {
                 if (IsHealthy)

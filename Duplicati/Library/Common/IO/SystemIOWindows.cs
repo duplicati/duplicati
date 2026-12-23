@@ -312,6 +312,15 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
+        /// Returns the path to give Windows, with the names of <see cref="RawFileName"/> turned back
+        /// into those of the file system, and with an extended device path prefix if it can have one
+        /// </summary>
+        /// <param name="path">The path in text form</param>
+        /// <returns>The path for Windows</returns>
+        private static string ToWindowsPath(PathString path)
+            => AddExtendedDevicePathPrefix(RawFileName.ToWindows(path.Path));
+
+        /// <summary>
         /// Returns true if prefixed with @"\\" or @"//".
         /// </summary>
         private static bool IsPrefixedWithUncPathPrefix(string path)
@@ -496,41 +505,41 @@ namespace Duplicati.Library.Common.IO
 
         [SupportedOSPlatform("windows")]
         private FileSystemSecurity GetAccessControlDir(string path)
-            => new DirectoryInfo(AddExtendedDevicePathPrefix(path)).GetAccessControl();
+            => new DirectoryInfo(ToWindowsPath(new PathString(path))).GetAccessControl();
 
 
         [SupportedOSPlatform("windows")]
         private FileSystemSecurity GetAccessControlFile(string path)
-            => new FileInfo(AddExtendedDevicePathPrefix(path)).GetAccessControl();
+            => new FileInfo(ToWindowsPath(new PathString(path))).GetAccessControl();
 
 
         [SupportedOSPlatform("windows")]
         private void SetAccessControlFile(string path, FileSecurity rules)
-            => new FileInfo(AddExtendedDevicePathPrefix(path)).SetAccessControl(rules);
+            => new FileInfo(ToWindowsPath(new PathString(path))).SetAccessControl(rules);
 
         [SupportedOSPlatform("windows")]
         private void SetAccessControlDir(string path, DirectorySecurity rules)
-            => new DirectoryInfo(AddExtendedDevicePathPrefix(path)).SetAccessControl(rules);
+            => new DirectoryInfo(ToWindowsPath(new PathString(path))).SetAccessControl(rules);
 
         #region ISystemIO implementation
         public void DirectoryCreate(PathString path)
-            => Directory.CreateDirectory(AddExtendedDevicePathPrefix(path.Path));
+            => Directory.CreateDirectory(ToWindowsPath(path));
 
         public void DirectoryDelete(PathString path, bool recursive)
-            => Directory.Delete(AddExtendedDevicePathPrefix(path.Path), recursive);
+            => Directory.Delete(ToWindowsPath(path), recursive);
 
         public bool DirectoryExists(PathString path)
-            => Directory.Exists(AddExtendedDevicePathPrefix(path.Path));
+            => Directory.Exists(ToWindowsPath(path));
 
         public void DirectoryMove(PathString sourceDirName, PathString destDirName)
-            => Directory.Move(AddExtendedDevicePathPrefix(sourceDirName.Path), AddExtendedDevicePathPrefix(destDirName.Path));
+            => Directory.Move(ToWindowsPath(sourceDirName), ToWindowsPath(destDirName));
 
         public void FileDelete(PathString path)
-            => File.Delete(AddExtendedDevicePathPrefix(path.Path));
+            => File.Delete(ToWindowsPath(path));
 
         public void FileCreateHardLink(PathString existingPath, PathString newPath)
         {
-            if (Win32API.CreateHardLinkW(AddExtendedDevicePathPrefix(newPath.Path), AddExtendedDevicePathPrefix(existingPath.Path), IntPtr.Zero))
+            if (Win32API.CreateHardLinkW(ToWindowsPath(newPath), ToWindowsPath(existingPath), IntPtr.Zero))
                 return;
 
             var error = Marshal.GetLastWin32Error();
@@ -543,42 +552,42 @@ namespace Duplicati.Library.Common.IO
         }
 
         public void FileSetLastWriteTimeUtc(PathString path, DateTime time)
-            => File.SetLastWriteTimeUtc(AddExtendedDevicePathPrefix(path.Path), time);
+            => File.SetLastWriteTimeUtc(ToWindowsPath(path), time);
 
         public void FileSetCreationTimeUtc(PathString path, DateTime time)
-            => File.SetCreationTimeUtc(AddExtendedDevicePathPrefix(path.Path), time);
+            => File.SetCreationTimeUtc(ToWindowsPath(path), time);
 
         public DateTime FileGetLastWriteTimeUtc(PathString path)
-            => File.GetLastWriteTimeUtc(AddExtendedDevicePathPrefix(path.Path));
+            => File.GetLastWriteTimeUtc(ToWindowsPath(path));
 
         public DateTime FileGetCreationTimeUtc(PathString path)
-            => File.GetCreationTimeUtc(AddExtendedDevicePathPrefix(path.Path));
+            => File.GetCreationTimeUtc(ToWindowsPath(path));
 
         public bool FileExists(PathString path)
-            => File.Exists(AddExtendedDevicePathPrefix(path.Path));
+            => File.Exists(ToWindowsPath(path));
 
         public FileStream FileOpenRead(PathString path)
-            => File.Open(AddExtendedDevicePathPrefix(path.Path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            => File.Open(ToWindowsPath(path), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
 
         public FileStream FileOpenReadWrite(PathString path)
             => !FileExists(path)
                 ? FileCreate(path)
-                : File.Open(AddExtendedDevicePathPrefix(path.Path), FileMode.Open, FileAccess.ReadWrite);
+                : File.Open(ToWindowsPath(path), FileMode.Open, FileAccess.ReadWrite);
 
         public FileStream FileOpenWrite(PathString path)
             => !FileExists(path)
                 ? FileCreate(path)
-                : File.OpenWrite(AddExtendedDevicePathPrefix(path.Path));
+                : File.OpenWrite(ToWindowsPath(path));
 
         public FileStream FileCreate(PathString path)
-            => File.Create(AddExtendedDevicePathPrefix(path.Path));
+            => File.Create(ToWindowsPath(path));
 
         public FileAttributes GetFileAttributes(PathString path)
-            => File.GetAttributes(AddExtendedDevicePathPrefix(path.Path));
+            => File.GetAttributes(ToWindowsPath(path));
 
         public void SetFileAttributes(PathString path, FileAttributes attributes)
         {
-            File.SetAttributes(AddExtendedDevicePathPrefix(path.Path), attributes);
+            File.SetAttributes(ToWindowsPath(path), attributes);
         }
 
         /// <summary>
@@ -588,8 +597,8 @@ namespace Duplicati.Library.Common.IO
         /// <returns>The symlink target</returns>
         public string? GetSymlinkTarget(PathString file)
         {
-            var path = AddExtendedDevicePathPrefix(file.Path);
-            return new FileInfo(path).LinkTarget ?? GetWslSymlinkTarget(path);
+            var path = ToWindowsPath(file);
+            return (new FileInfo(path).LinkTarget ?? GetWslSymlinkTarget(path)) is { } target ? RawFileName.FromWindows(target) : null;
         }
 
         /// <summary>
@@ -629,13 +638,13 @@ namespace Duplicati.Library.Common.IO
         }
 
         public IEnumerable<string> EnumerateFileSystemEntries(PathString path)
-            => RemoveTrailingNullEntries(Directory.EnumerateFileSystemEntries(AddExtendedDevicePathPrefix(path.Path))).Select(RemoveExtendedDevicePathPrefix);
+            => RemoveTrailingNullEntries(Directory.EnumerateFileSystemEntries(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public IEnumerable<string> EnumerateFiles(PathString path)
-            => RemoveTrailingNullEntries(Directory.EnumerateFiles(AddExtendedDevicePathPrefix(path.Path))).Select(RemoveExtendedDevicePathPrefix);
+            => RemoveTrailingNullEntries(Directory.EnumerateFiles(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public IEnumerable<string> EnumerateFiles(PathString path, string searchPattern, SearchOption searchOption)
-            => RemoveTrailingNullEntries(Directory.EnumerateFiles(AddExtendedDevicePathPrefix(path.Path), searchPattern, searchOption)).Select(RemoveExtendedDevicePathPrefix);
+            => RemoveTrailingNullEntries(Directory.EnumerateFiles(ToWindowsPath(path), searchPattern, searchOption)).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public string PathGetFileName(string path)
             => RemoveExtendedDevicePathPrefix(Path.GetFileName(AddExtendedDevicePathPrefix(path)));
@@ -651,17 +660,17 @@ namespace Duplicati.Library.Common.IO
 
         public void DirectorySetLastWriteTimeUtc(PathString path, DateTime time)
         {
-            Directory.SetLastWriteTimeUtc(AddExtendedDevicePathPrefix(path.Path), time);
+            Directory.SetLastWriteTimeUtc(ToWindowsPath(path), time);
         }
 
         public void DirectorySetCreationTimeUtc(PathString path, DateTime time)
         {
-            Directory.SetCreationTimeUtc(AddExtendedDevicePathPrefix(path.Path), time);
+            Directory.SetCreationTimeUtc(ToWindowsPath(path), time);
         }
 
         public void FileMove(PathString source, PathString target)
         {
-            File.Move(AddExtendedDevicePathPrefix(source.Path), AddExtendedDevicePathPrefix(target.Path));
+            File.Move(ToWindowsPath(source), ToWindowsPath(target));
         }
 
         public string? GetPathRoot(string path)
@@ -670,29 +679,29 @@ namespace Duplicati.Library.Common.IO
                 : Path.GetPathRoot(AddExtendedDevicePathPrefix(path)) is { } root ? RemoveExtendedDevicePathPrefix(root) : null;
         public string[] GetDirectories(PathString path)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? RemoveTrailingNullEntries(Directory.GetDirectories(path.Path)).ToArray()
-                : RemoveTrailingNullEntries(Directory.GetDirectories(AddExtendedDevicePathPrefix(path.Path))).Select(RemoveExtendedDevicePathPrefix).ToArray();
+                ? RemoveTrailingNullEntries(Directory.GetDirectories(ToWindowsPath(path))).Select(RawFileName.FromWindows).ToArray()
+                : RemoveTrailingNullEntries(Directory.GetDirectories(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix).ToArray();
 
         public string[] GetFiles(PathString path)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? RemoveTrailingNullEntries(Directory.GetFiles(path.Path)).ToArray()
-                : RemoveTrailingNullEntries(Directory.GetFiles(AddExtendedDevicePathPrefix(path.Path))).Select(RemoveExtendedDevicePathPrefix).ToArray();
+                ? RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path))).Select(RawFileName.FromWindows).ToArray()
+                : RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix).ToArray();
 
         public string[] GetFiles(PathString path, string searchPattern)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? RemoveTrailingNullEntries(Directory.GetFiles(path.Path, searchPattern)).ToArray()
-                : RemoveTrailingNullEntries(Directory.GetFiles(AddExtendedDevicePathPrefix(path.Path), searchPattern)).Select(RemoveExtendedDevicePathPrefix).ToArray();
+                ? RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), searchPattern)).Select(RawFileName.FromWindows).ToArray()
+                : RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), searchPattern)).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix).ToArray();
 
         public DateTime GetCreationTimeUtc(PathString path)
-            => Directory.GetCreationTimeUtc(AddExtendedDevicePathPrefix(path.Path));
+            => Directory.GetCreationTimeUtc(ToWindowsPath(path));
 
         public DateTime GetLastWriteTimeUtc(PathString path)
-            => Directory.GetLastWriteTimeUtc(AddExtendedDevicePathPrefix(path.Path));
+            => Directory.GetLastWriteTimeUtc(ToWindowsPath(path));
 
         public IEnumerable<string> EnumerateDirectories(PathString path)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? RemoveTrailingNullEntries(Directory.EnumerateDirectories(path.Path))
-                : RemoveTrailingNullEntries(Directory.EnumerateDirectories(AddExtendedDevicePathPrefix(path.Path))).Select(RemoveExtendedDevicePathPrefix);
+                ? RemoveTrailingNullEntries(Directory.EnumerateDirectories(ToWindowsPath(path))).Select(RawFileName.FromWindows)
+                : RemoveTrailingNullEntries(Directory.EnumerateDirectories(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public IEnumerable<IFileEntry> EnumerateFileEntries(PathString path)
         {
@@ -709,7 +718,7 @@ namespace Duplicati.Library.Common.IO
         }
 
         public void FileCopy(PathString source, PathString target, bool overwrite)
-            => File.Copy(AddExtendedDevicePathPrefix(source.Path), AddExtendedDevicePathPrefix(target.Path), overwrite);
+            => File.Copy(ToWindowsPath(source), ToWindowsPath(target), overwrite);
 
         public string PathGetFullPath(string path)
         {
@@ -724,7 +733,7 @@ namespace Duplicati.Library.Common.IO
         }
 
         public IFileEntry DirectoryEntry(PathString path)
-            => DirectoryEntry(new DirectoryInfo(AddExtendedDevicePathPrefix(path.Path)));
+            => DirectoryEntry(new DirectoryInfo(ToWindowsPath(path)));
 
         public IFileEntry DirectoryEntry(DirectoryInfo dInfo)
             => new FileEntry(dInfo.Name, 0, dInfo.LastAccessTime, dInfo.LastWriteTime)
@@ -733,7 +742,7 @@ namespace Duplicati.Library.Common.IO
             };
 
         public IFileEntry FileEntry(PathString path)
-            => FileEntry(new FileInfo(AddExtendedDevicePathPrefix(path.Path)));
+            => FileEntry(new FileInfo(ToWindowsPath(path)));
 
         public IFileEntry FileEntry(FileInfo fileInfo)
         {
@@ -868,7 +877,7 @@ namespace Duplicati.Library.Common.IO
         [SupportedOSPlatform("windows")]
         public IEnumerable<string> EnumerateAlternateDataStreams(PathString path)
         {
-            var prefixed = AddExtendedDevicePathPrefix(path.Path);
+            var prefixed = ToWindowsPath(path);
             var data = new Win32API.WIN32_FIND_STREAM_DATA();
             IntPtr handle = IntPtr.Zero;
             try
@@ -888,7 +897,7 @@ namespace Duplicati.Library.Common.IO
                     if (streamName.EndsWith(":$DATA", StringComparison.OrdinalIgnoreCase))
                         streamName = streamName.Substring(0, streamName.Length - ":$DATA".Length);
 
-                    yield return streamName;
+                    yield return RawFileName.FromWindows(streamName);
                 }
                 while (Win32API.FindNextStreamW(handle, out data));
             }
@@ -905,10 +914,10 @@ namespace Duplicati.Library.Common.IO
         public long FileLength(PathString path)
         {
             if (!IsAlternateDataStream(path.Path))
-                return new FileInfo(AddExtendedDevicePathPrefix(path.Path)).Length;
+                return new FileInfo(ToWindowsPath(path)).Length;
 
             using SafeFileHandle handle = Win32API.CreateFileW(
-                        AddExtendedDevicePathPrefix(path.Path),
+                        ToWindowsPath(path),
                         Win32API.FILE_READ_ATTRIBUTES,
                         Win32API.FILE_SHARE_READ | Win32API.FILE_SHARE_WRITE | Win32API.FILE_SHARE_DELETE, // Broad sharing flags avoid collisions
                         IntPtr.Zero,
@@ -952,7 +961,7 @@ namespace Duplicati.Library.Common.IO
         /// <returns><c>true</c> if the path is a reparse point with the tag; <c>false</c> if it is not, or cannot be read.</returns>
         private static bool HasReparseTag(string path, uint tag)
         {
-            var handle = Win32API.FindFirstFileW(AddExtendedDevicePathPrefix(path.TrimEnd(Path.DirectorySeparatorChar)), out var data);
+            var handle = Win32API.FindFirstFileW(ToWindowsPath(new PathString(path.TrimEnd(Path.DirectorySeparatorChar))), out var data);
             if (handle == new IntPtr(-1))
                 return false;
             Win32API.FindClose(handle);
@@ -972,12 +981,16 @@ namespace Duplicati.Library.Common.IO
             if (FileExists(new PathString(junction)) || DirectoryExists(new PathString(junction)))
                 throw new IOException(string.Format("File already exists: {0}", junction));
 
+            junction = RawFileName.ToWindows(junction);
+            target = RawFileName.ToWindows(target);
+
             // The name the file system follows is in the NT form, and must be absolute
             var fullTarget = target.StartsWith(ExtendedDevicePathPrefix, StringComparison.Ordinal)
                 ? target.Substring(ExtendedDevicePathPrefix.Length)
                 : Path.GetFullPath(target, Path.GetDirectoryName(junction.TrimEnd(Path.DirectorySeparatorChar)) ?? "");
-            var substituteName = System.Text.Encoding.Unicode.GetBytes(@"\??\" + fullTarget);
-            var printName = System.Text.Encoding.Unicode.GetBytes(fullTarget);
+            // Encoding.Unicode would replace a surrogate that is not part of a pair
+            var substituteName = MemoryMarshal.AsBytes((@"\??\" + fullTarget).AsSpan()).ToArray();
+            var printName = MemoryMarshal.AsBytes(fullTarget.AsSpan()).ToArray();
 
             // REPARSE_DATA_BUFFER with a MountPointReparseBuffer: the two names follow each
             // other in the path buffer, each ending with a null character
@@ -1027,11 +1040,11 @@ namespace Duplicati.Library.Common.IO
 
             if (asDir)
             {
-                Directory.CreateSymbolicLink(AddExtendedDevicePathPrefix(symlinkfile.Path), target.Path);
+                Directory.CreateSymbolicLink(ToWindowsPath(symlinkfile), RawFileName.ToWindows(target.Path));
             }
             else
             {
-                File.CreateSymbolicLink(AddExtendedDevicePathPrefix(symlinkfile.Path), target.Path);
+                File.CreateSymbolicLink(ToWindowsPath(symlinkfile), RawFileName.ToWindows(target.Path));
             }
 
             //Sadly we do not get a notification if the creation fails :(

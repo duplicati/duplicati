@@ -36,9 +36,12 @@ namespace Duplicati.Library.Common.IO;
 /// character in that range is written as its three UTF-8 bytes, each in the same way. Every byte
 /// string then has exactly one text form, which maps back to the same bytes, and names that are
 /// valid UTF-8 outside that range keep the text they always had.
-/// The form is used on Linux and macOS (see <see cref="IsInUse"/>). macOS does not let a name be
-/// invalid UTF-8, but a real character in that range is written in the same way, so a backup made
-/// on one of the two systems is read the same on the other.
+/// macOS does not let a name be invalid UTF-8, but a real character in that range is written in
+/// the same way there.
+/// On Windows a name is UTF-16 and may hold a surrogate that is not part of a pair, which has no
+/// UTF-8 form either. It is written as the three bytes that UTF-8 would use for its value, each in
+/// the same way, and so is a real character in the range. A backup made on one system is therefore
+/// read the same on the others.
 /// </summary>
 public static class RawFileName
 {
@@ -55,10 +58,9 @@ public static class RawFileName
     private static readonly UnixEncoding MonoEncoding = new();
 
     /// <summary>
-    /// <c>true</c> on the systems where names are bytes and paths are written in this form: Linux and macOS.
-    /// On Windows a name is UTF-16, so the form is neither written nor read there.
+    /// <c>true</c> on the systems where names are bytes: Linux and macOS. On Windows a name is UTF-16.
     /// </summary>
-    public static bool IsInUse => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
+    public static bool NamesAreBytes => OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
     /// <summary>
     /// Returns <c>true</c> if the text holds a character that stands for a byte
@@ -166,12 +168,12 @@ public static class RawFileName
 
     /// <summary>
     /// Returns the path to give Mono.Unix: on Linux and macOS the form of <see cref="ToMonoForm"/>, elsewhere
-    /// the path unchanged, as names there are always valid Unicode
+    /// the path unchanged, as Mono.Unix is not used there
     /// </summary>
     /// <param name="path">The path in text form</param>
     /// <returns>The path for Mono.Unix</returns>
     public static string ToUnix(string path)
-        => IsInUse ? ToMonoForm(path) : path;
+        => NamesAreBytes ? ToMonoForm(path) : path;
 
     /// <summary>
     /// Returns the text form of a path or name that Mono.Unix gave
@@ -180,6 +182,122 @@ public static class RawFileName
     /// <returns>The path in text form</returns>
     public static string FromUnix(string unixPath)
         => unixPath.IndexOf('\0') >= 0 || HasEscapes(unixPath) ? Encode(MonoEncoding.GetBytes(unixPath)) : unixPath;
+
+    /// <summary>
+    /// Returns the text form of a name given as UTF-16, as Windows has it
+    /// </summary>
+    /// <param name="name">The name, which may hold surrogates that are not part of a pair</param>
+    /// <returns>The text form</returns>
+    public static string EncodeUtf16(string name)
+    {
+        var first = IndexToEncode(name, 0);
+        if (first < 0)
+            return name;
+
+        var sb = new StringBuilder(name.Length + 8);
+        var start = 0;
+        for (var i = first; i >= 0; i = IndexToEncode(name, start))
+        {
+            var c = name[i];
+            sb.Append(name, start, i - start)
+                .Append((char)(EscapeBase + (0xE0 | (c >> 12))))
+                .Append((char)(EscapeBase + (0x80 | ((c >> 6) & 0x3F))))
+                .Append((char)(EscapeBase + (0x80 | (c & 0x3F))));
+            start = i + 1;
+        }
+        return sb.Append(name, start, name.Length - start).ToString();
+    }
+
+    /// <summary>
+    /// Returns the UTF-16 of a name given in text form. A byte that <see cref="EncodeUtf16"/> does not
+    /// write, which a backup from Linux can hold, has no UTF-16 form and is left as it is.
+    /// </summary>
+    /// <param name="text">The text form</param>
+    /// <returns>The name for Windows</returns>
+    public static string DecodeUtf16(string text)
+    {
+        if (!HasEscapes(text))
+            return text;
+
+        var sb = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (i + 2 < text.Length && TryDecodeThreeBytes(text[i], text[i + 1], text[i + 2], out var c)
+                // Two surrogates that would become a pair were not written by EncodeUtf16
+                && !(char.IsLowSurrogate(c) && sb.Length > 0 && char.IsHighSurrogate(sb[^1])))
+            {
+                sb.Append(c);
+                i += 2;
+            }
+            else
+                sb.Append(text[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Returns the path to give Windows: on Windows the path of <see cref="DecodeUtf16"/>, elsewhere the path unchanged
+    /// </summary>
+    /// <param name="path">The path in text form</param>
+    /// <returns>The path for Windows</returns>
+    public static string ToWindows(string path)
+        => NamesAreBytes ? path : DecodeUtf16(path);
+
+    /// <summary>
+    /// Returns the text form of a path or name that Windows gave; elsewhere the path is returned unchanged
+    /// </summary>
+    /// <param name="windowsPath">The path from Windows</param>
+    /// <returns>The path in text form</returns>
+    public static string FromWindows(string windowsPath)
+        => NamesAreBytes ? windowsPath : EncodeUtf16(windowsPath);
+
+    /// <summary>
+    /// Finds the next character that <see cref="EncodeUtf16"/> writes as three: a surrogate that is not
+    /// part of a pair, or a real character in the escape range
+    /// </summary>
+    /// <param name="name">The name to search</param>
+    /// <param name="start">The index to start from</param>
+    /// <returns>The index of the character, or -1</returns>
+    private static int IndexToEncode(string name, int start)
+    {
+        while (start < name.Length)
+        {
+            // Both ranges are above the characters of most names, so this is a single search for them
+            var next = name.AsSpan(start).IndexOfAnyInRange('\uD800', LastEscape);
+            if (next < 0)
+                return -1;
+
+            start += next;
+            var c = name[start];
+            if (char.IsHighSurrogate(c) && start + 1 < name.Length && char.IsLowSurrogate(name[start + 1]))
+                start += 2;
+            else if (char.IsSurrogate(c) || c >= FirstEscape)
+                return start;
+            else
+                start++;
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Reads three characters that stand for the bytes of one character, if <see cref="EncodeUtf16"/> writes that one so
+    /// </summary>
+    /// <param name="c1">The first character</param>
+    /// <param name="c2">The second character</param>
+    /// <param name="c3">The third character</param>
+    /// <param name="result">The character</param>
+    /// <returns><c>true</c> if they stand for an unpaired surrogate or a character in the escape range</returns>
+    private static bool TryDecodeThreeBytes(char c1, char c2, char c3, out char result)
+    {
+        result = default;
+        if (c1 < EscapeBase + 0xE0 || c1 > EscapeBase + 0xEF
+            || c2 < FirstEscape || c2 > EscapeBase + 0xBF
+            || c3 < FirstEscape || c3 > EscapeBase + 0xBF)
+            return false;
+
+        result = (char)(((c1 & 0x0F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F));
+        return char.IsSurrogate(result) || (result >= FirstEscape && result <= LastEscape);
+    }
 
     /// <summary>
     /// Returns <c>true</c> if a name listed by .NET may have lost bytes, or holds a character
