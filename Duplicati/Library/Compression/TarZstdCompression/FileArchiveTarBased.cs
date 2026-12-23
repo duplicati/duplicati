@@ -55,6 +55,12 @@ public abstract class FileArchiveTarBased : ICompression
     // Version: "00" (2 bytes at offset 263)
     private static readonly byte[] UstarVersionBytes = "00"u8.ToArray();
 
+    /// <summary>
+    /// The most compressed data a compressor holds back before writing it to the output.
+    /// Zstd writes a block for every 128 KiB of input and Deflate holds less, so 256 KiB covers both.
+    /// </summary>
+    private const long MAX_COMPRESSOR_BUFFER_SIZE = 256 * 1024;
+
     private readonly ArchiveMode m_mode;
     private readonly Stream? m_inputStream;
     private readonly Stream? m_outputStream;
@@ -64,9 +70,10 @@ public abstract class FileArchiveTarBased : ICompression
 
     // Write mode fields
     private Stream? m_compressorStream;
+    private WriteCountingStream? m_countingStream;
     private readonly Dictionary<string, SerializableEntry> m_writeEntries;
     private long m_tarPosition;
-    private int m_entryCount;
+    private long m_eofJsonSize;
     private PendingEntryStream? m_currentStream;
     private readonly bool m_useMemoryBuffer;
     private long m_bytesWritten;
@@ -171,9 +178,10 @@ public abstract class FileArchiveTarBased : ICompression
                 throw new ArgumentException("Stream must be writable", nameof(stream));
 
             m_useMemoryBuffer = Utility.Utility.ParseBoolOption(options, MemoryBufferOption);
-            m_compressorStream = CreateCompressorStream(m_outputStream, m_compressionLevel);
+            m_countingStream = new WriteCountingStream(m_outputStream);
+            m_compressorStream = CreateCompressorStream(m_countingStream, m_compressionLevel);
             m_tarPosition = 0;
-            m_entryCount = 0;
+            m_eofJsonSize = 0;
             m_bytesWritten = 0;
         }
     }
@@ -200,7 +208,7 @@ public abstract class FileArchiveTarBased : ICompression
     public long Size => m_mode switch
     {
         ArchiveMode.Read => m_inputStream?.Length ?? 0,
-        ArchiveMode.Write => m_bytesWritten, // Track raw bytes written (assuming zero compression)
+        ArchiveMode.Write => m_countingStream?.BytesWritten ?? 0, // The compressed bytes written to the output so far
         _ => 0
     };
 
@@ -211,16 +219,16 @@ public abstract class FileArchiveTarBased : ICompression
             if (m_mode != ArchiveMode.Write)
                 return 0;
 
-            // Current file being written + its header (if any)
+            // Current file being written + its header (if any), assuming zero compression
             long total = m_currentStream?.Length + 512 ?? 0;
 
-            // EOF header estimate: header (512) + JSON (~60 bytes per entry) + padding + trailer (14)
-            // JSON format: {"path":{"Offset":N,"Size":N,"LastWriteTime":N}}
-            // Rough estimate: 60 chars per entry
-            long eofJsonSize = m_entryCount * 60 + 100;
-            long eofHeaderSize = 512 + ((eofJsonSize + 511) / 512 * 512) + 14;
-            eofHeaderSize = (eofHeaderSize + 511) / 512 * 512;
-            total += eofHeaderSize;
+            // Compressed data the compressor has not written to the output yet
+            total += Math.Min(MAX_COMPRESSOR_BUFFER_SIZE, m_bytesWritten);
+
+            // EOF header: header (512) + JSON + trailer (14), padded to 512 bytes, assuming zero compression
+            // The JSON is the entries written so far, and the braces around them
+            if (m_writeEntries.Count > 0)
+                total += 512 + ((m_eofJsonSize + 2 + 14 + 511) / 512 * 512);
 
             return total;
         }
@@ -376,12 +384,15 @@ public abstract class FileArchiveTarBased : ICompression
         m_currentStream = null;
 
         // Track entry for EOF header
-        m_writeEntries[name] = new SerializableEntry(
+        var entry = new SerializableEntry(
             contentOffset,
             size,
             Utility.Utility.NormalizeDateTimeToEpochSeconds(lastWriteTime)
         );
-        m_entryCount++;
+        m_writeEntries[name] = entry;
+
+        // The size of the entry in the EOF header: "name":{...},
+        m_eofJsonSize += JsonEncodedText.Encode(name).EncodedUtf8Bytes.Length + 2 + 1 + JsonSerializer.SerializeToUtf8Bytes(entry).Length + 1;
     }
 
     private void WriteEofHeader()
@@ -587,6 +598,57 @@ public abstract class FileArchiveTarBased : ICompression
     }
 
     private record SerializableEntry(long Offset, long Size, long LastWriteTime);
+
+    /// <summary>
+    /// A write-only stream that counts the bytes written to the stream it wraps, and leaves that stream open
+    /// </summary>
+    private sealed class WriteCountingStream(Stream target) : Stream
+    {
+        /// <summary>
+        /// The number of bytes written so far
+        /// </summary>
+        public long BytesWritten { get; private set; }
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override void Flush() => target.Flush();
+        public override Task FlushAsync(CancellationToken cancellationToken) => target.FlushAsync(cancellationToken);
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            target.Write(buffer, offset, count);
+            BytesWritten += count;
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            target.Write(buffer);
+            BytesWritten += buffer.Length;
+        }
+
+        public override async Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        {
+            await target.WriteAsync(buffer.AsMemory(offset, count), cancellationToken).ConfigureAwait(false);
+            BytesWritten += count;
+        }
+
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+        {
+            await target.WriteAsync(buffer, cancellationToken).ConfigureAwait(false);
+            BytesWritten += buffer.Length;
+        }
+    }
 
     private class PendingEntryStream : WrappingAsyncStream
     {
