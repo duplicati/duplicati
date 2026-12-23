@@ -97,6 +97,11 @@ or the machine stops or restarts, and 1 when the test could not run. This does n
 show that the services on the machine work, and a system that writes to the disk
 from a repair environment can pass as well, so look at the screenshot.
 
+A UEFI machine starts without the boot entries of the original machine, so it only
+finds the fallback boot loader, `\EFI\BOOT\BOOTX64.EFI`. A disk without that file,
+as some Linux installations leave it, is reported as not booted, although it starts
+on its original machine.
+
 Windows needs the driver for the disk controller to be enabled. When it stops with
 `INACCESSIBLE_BOOT_DEVICE`, try another controller with `--bus`: `sata` (the
 default), `ide`, `nvme` or `virtio`.

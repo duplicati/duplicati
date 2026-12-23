@@ -22,10 +22,12 @@ case "$1" in
 esac'
     # The first sector has the partition type STUB_TYPE
     stub qemu-img 'for a in "$@"; do case "$a" in of=*) { head -c 450 /dev/zero; printf "\\x${STUB_TYPE:-ee}"; head -c 61 /dev/zero; } > "${a#of=}" ;; esac; done'
-    # Reports STUB_WRITTEN bytes; stops at once when STUB_STOPS is set
+    # Reports STUB_WRITTEN bytes; stops at once when STUB_STOPS is set, and
+    # no longer reads its monitor when STUB_CLOSES is set
     stub qemu-system-x86_64 '
 for a in "$@"; do echo "qemu [$a]" >> "$CALLS"; done
 [ -z "${STUB_STOPS:-}" ] || exit 0
+[ -z "${STUB_CLOSES:-}" ] || exec sleep 60 <&-
 while read -r command file rest; do
     case "$command" in
         info) printf "tested (#block1): nbd://x (raw)\n    Attached to: x\ntested: rd_bytes=5242880 wr_bytes=%s rd_operations=1\r\n" "${STUB_WRITTEN:-0}" ;;
@@ -83,6 +85,14 @@ run_script() {
     run_script STUB_STOPS=1
     [ "$status" -eq 3 ]
     [[ "$output" == *"NOT BOOTED: the machine stopped or restarted"* ]]
+}
+
+@test "a monitor that is closed does not end the script without cleanup" {
+    ARGS=()
+    run_script STUB_CLOSES=1
+    [ "$status" -eq 3 ]
+    [[ "$output" == *"NOT BOOTED"* ]]
+    [ -z "$(ls -A "$WORK")" ]
 }
 
 @test "the firmware follows the partition table" {

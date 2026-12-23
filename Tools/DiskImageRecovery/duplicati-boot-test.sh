@@ -292,6 +292,9 @@ main() {
     mkdir "$RUN_FOLDER/tmp"
     trap cleanup EXIT
     trap 'exit 1' INT TERM
+    # Writing to the monitor of a machine that just stopped must fail, not end the
+    # script without cleanup. A handler, unlike '', is not inherited by the programs
+    trap : PIPE
 
     local source
     if [ "$FULL" -eq 1 ]; then
