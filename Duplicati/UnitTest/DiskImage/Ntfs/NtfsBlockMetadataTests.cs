@@ -56,13 +56,13 @@ public class NtfsBlockMetadataTests
         return new NtfsBootSector(data);
     }
 
-    private static NtfsFilesystem.BlockMetadata[] Build(NtfsBootSector bootSector, long partitionSize, ISet<long> usedClusters, IReadOnlyDictionary<long, DateTime>? timestamps = null)
+    private static NtfsFilesystem.BlockMetadata[] Build(NtfsBootSector bootSector, long partitionSize, ISet<long> usedClusters, IEnumerable<NtfsMftWalker.ClusterRun>? runs = null)
         => NtfsFilesystem.BuildBlockMetadata(
             bootSector,
             partitionSize,
             BlockSize,
             usedClusters.Contains,
-            timestamps ?? new Dictionary<long, DateTime>(),
+            runs ?? [],
             Now);
 
     private static long[] AllocatedBlocks(NtfsFilesystem.BlockMetadata[] metadata)
@@ -121,11 +121,42 @@ public class NtfsBlockMetadataTests
     {
         // Cluster 300 is in block 1 (each 1 MiB block holds 256 clusters of 4 KiB).
         var bootSector = BootSector(10000);
-        var metadata = Build(bootSector, 10001L * SectorSize, new HashSet<long> { 0, 300 }, new Dictionary<long, DateTime> { [300] = FileTime });
+        var metadata = Build(bootSector, 10001L * SectorSize, new HashSet<long> { 0, 300 }, [new(300, 1, FileTime)]);
 
         CollectionAssert.AreEqual(new long[] { 0, 1, 4 }, AllocatedBlocks(metadata));
         Assert.AreEqual(FileTime, metadata[1].LastModified);
         Assert.IsFalse(metadata[2].IsAllocated);
         Assert.IsFalse(metadata[3].IsAllocated);
+    }
+
+    /// <summary>
+    /// Gets the timestamp of block 1 when it only holds the clusters of the given runs
+    /// </summary>
+    private static DateTime BlockTime(params NtfsMftWalker.ClusterRun[] runs)
+        => Build(BootSector(10000), 10001L * SectorSize, runs.SelectMany(x => Enumerable.Range((int)x.Start, (int)x.Count)).Select(x => (long)x).ToHashSet(), runs)[1].LastModified;
+
+    [Test]
+    public void Test_OverlappingRuns_UseTheNewestTimestamp()
+    {
+        var time = BlockTime(new(300, 4, FileTime.AddDays(1)), new(302, 4, FileTime));
+
+        Assert.AreEqual(FileTime.AddDays(1), time);
+    }
+
+    [Test]
+    public void Test_ClusterWithoutARun_IsAlwaysRead()
+    {
+        var metadata = Build(BootSector(10000), 10001L * SectorSize, new HashSet<long> { 0, 300, 301 }, [new(300, 1, FileTime)]);
+
+        Assert.AreEqual(Now, metadata[1].LastModified);
+    }
+
+    [Test]
+    public void Test_RunOutsideTheVolume_IsIgnored()
+    {
+        // 10000 sectors are 1250 clusters
+        var metadata = Build(BootSector(10000), 10001L * SectorSize, new HashSet<long> { 0, 300 }, [new(300, 1, FileTime), new(1240, long.MaxValue / 2, FileTime), new(-5, 3, FileTime)]);
+
+        CollectionAssert.AreEqual(new long[] { 0, 1, 4 }, AllocatedBlocks(metadata));
     }
 }

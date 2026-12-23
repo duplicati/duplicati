@@ -398,11 +398,11 @@ public class NtfsMftWalkerTests
 
         // Clusters from deleted record should NOT be in the map
         // But system metafile clusters should be there
-        Assert.IsTrue(walker.ClusterToTimestampMap.Count > 0);
+        Assert.IsTrue(walker.ClusterToTimestampMap().Count > 0);
 
         // Cluster 20-24 (from deleted record) should NOT be in the map
-        Assert.IsFalse(walker.ClusterToTimestampMap.ContainsKey(20), "Deleted record's clusters should not be in map");
-        Assert.IsFalse(walker.ClusterToTimestampMap.ContainsKey(24), "Deleted record's clusters should not be in map");
+        Assert.IsFalse(walker.ClusterToTimestampMap().ContainsKey(20), "Deleted record's clusters should not be in map");
+        Assert.IsFalse(walker.ClusterToTimestampMap().ContainsKey(24), "Deleted record's clusters should not be in map");
     }
 
     [Test]
@@ -449,8 +449,8 @@ public class NtfsMftWalkerTests
 
         for (var cluster = 20; cluster < 25; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(cluster), $"Cluster {cluster} should be in map");
-            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap[cluster], $"Cluster {cluster} should have correct timestamp");
+            Assert.IsTrue(walker.ClusterToTimestampMap().ContainsKey(cluster), $"Cluster {cluster} should be in map");
+            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap()[cluster], $"Cluster {cluster} should have correct timestamp");
         }
     }
 
@@ -487,7 +487,7 @@ public class NtfsMftWalkerTests
         for (var i = 0; i < 10; i++)
         {
             var cluster = mftStartCluster + i;
-            if (walker.ClusterToTimestampMap.TryGetValue(cluster, out var timestamp))
+            if (walker.ClusterToTimestampMap().TryGetValue(cluster, out var timestamp))
             {
                 Assert.GreaterOrEqual(timestamp, before, $"Cluster {cluster} timestamp should be >= before");
                 Assert.LessOrEqual(timestamp, after, $"Cluster {cluster} timestamp should be <= after");
@@ -547,17 +547,17 @@ public class NtfsMftWalkerTests
         var olderTime = NtfsMftWalker.ParseFileTime(olderTimestamp);
         var newerTime = NtfsMftWalker.ParseFileTime(newerTimestamp);
 
-        Assert.AreEqual(olderTime, walker.ClusterToTimestampMap[30], "Cluster 30 should have older timestamp");
-        Assert.AreEqual(olderTime, walker.ClusterToTimestampMap[31], "Cluster 31 should have older timestamp");
+        Assert.AreEqual(olderTime, walker.ClusterToTimestampMap()[30], "Cluster 30 should have older timestamp");
+        Assert.AreEqual(olderTime, walker.ClusterToTimestampMap()[31], "Cluster 31 should have older timestamp");
 
         // Clusters 32-34 should have newer timestamp (overlapping, newer wins)
-        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap[32], "Cluster 32 should have newer timestamp");
-        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap[33], "Cluster 33 should have newer timestamp");
-        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap[34], "Cluster 34 should have newer timestamp");
+        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap()[32], "Cluster 32 should have newer timestamp");
+        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap()[33], "Cluster 33 should have newer timestamp");
+        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap()[34], "Cluster 34 should have newer timestamp");
 
         // Clusters 35-36 should have newer timestamp (only from record 2)
-        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap[35], "Cluster 35 should have newer timestamp");
-        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap[36], "Cluster 36 should have newer timestamp");
+        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap()[35], "Cluster 35 should have newer timestamp");
+        Assert.AreEqual(newerTime, walker.ClusterToTimestampMap()[36], "Cluster 36 should have newer timestamp");
     }
 
     [Test]
@@ -607,15 +607,15 @@ public class NtfsMftWalkerTests
         // Check first run (clusters 30-34)
         for (var cluster = 30; cluster < 35; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(cluster), $"Cluster {cluster} should be in map");
-            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap[cluster], $"Cluster {cluster} should have correct timestamp");
+            Assert.IsTrue(walker.ClusterToTimestampMap().ContainsKey(cluster), $"Cluster {cluster} should be in map");
+            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap()[cluster], $"Cluster {cluster} should have correct timestamp");
         }
 
         // Check second run (clusters 40-44)
         for (var cluster = 40; cluster < 45; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(cluster), $"Cluster {cluster} should be in map");
-            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap[cluster], $"Cluster {cluster} should have correct timestamp");
+            Assert.IsTrue(walker.ClusterToTimestampMap().ContainsKey(cluster), $"Cluster {cluster} should be in map");
+            Assert.AreEqual(expectedTime, walker.ClusterToTimestampMap()[cluster], $"Cluster {cluster} should have correct timestamp");
         }
     }
 
@@ -659,7 +659,7 @@ public class NtfsMftWalkerTests
 
         // The record should be processed (no exception), but no additional clusters mapped
         // System metafiles should still be present
-        Assert.IsTrue(walker.ClusterToTimestampMap.Count >= 0);
+        Assert.IsTrue(walker.ClusterToTimestampMap().Count >= 0);
     }
 
     [Test]
@@ -703,8 +703,8 @@ public class NtfsMftWalkerTests
         // $LogFile clusters (50-59) should be mapped with a current timestamp
         for (var cluster = 50; cluster < 60; cluster++)
         {
-            Assert.IsTrue(walker.ClusterToTimestampMap.ContainsKey(cluster), $"$LogFile cluster {cluster} should be in map");
-            var timestamp = walker.ClusterToTimestampMap[cluster];
+            Assert.IsTrue(walker.ClusterToTimestampMap().ContainsKey(cluster), $"$LogFile cluster {cluster} should be in map");
+            var timestamp = walker.ClusterToTimestampMap()[cluster];
             Assert.GreaterOrEqual(timestamp, before, $"$LogFile cluster {cluster} timestamp should be >= before");
             Assert.LessOrEqual(timestamp, after, $"$LogFile cluster {cluster} timestamp should be <= after");
         }

@@ -137,11 +137,6 @@ internal class NtfsFilesystem : IFilesystem
     private readonly NtfsBitmap m_bitmap;
 
     /// <summary>
-    /// The MFT walker that built the cluster-to-timestamp map.
-    /// </summary>
-    private readonly NtfsMftWalker m_mftWalker;
-
-    /// <summary>
     /// Maps block index to block metadata (LastModified, IsAllocated).
     /// </summary>
     private readonly BlockMetadata[] m_blockMetadata;
@@ -207,26 +202,27 @@ internal class NtfsFilesystem : IFilesystem
         // Read the bitmap
         m_bitmap = new NtfsBitmap(partition, m_bootSector, CancellationToken.None);
 
-        // Walk the MFT to build cluster-to-timestamp map
-        m_mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap) { CollectSkippedSystemFiles = skipSystemFiles };
-        m_mftWalker.WalkAsync(CancellationToken.None).Wait();
+        // Walk the MFT to find the owner of each cluster
+        var mftWalker = new NtfsMftWalker(partition, m_bootSector, m_bitmap) { CollectSkippedSystemFiles = skipSystemFiles };
+        mftWalker.WalkAsync(CancellationToken.None).Wait();
 
         // Pre-compute block metadata
         m_blockCount = (partition.Size + m_blockSize - 1) / m_blockSize;
-        m_blockMetadata = BuildBlockMetadata();
+        m_blockMetadata = BuildBlockMetadata(mftWalker);
     }
 
     /// <summary>
     /// Builds the metadata array for all blocks.
     /// </summary>
+    /// <param name="mftWalker">The walker that has walked the MFT.</param>
     /// <returns>An array of BlockMetadata for each block.</returns>
-    private BlockMetadata[] BuildBlockMetadata()
+    private BlockMetadata[] BuildBlockMetadata(NtfsMftWalker mftWalker)
         => BuildBlockMetadata(
             m_bootSector,
             Partition.Size,
             m_blockSize,
-            cluster => m_bitmap.IsClusterAllocated(cluster) && !m_mftWalker.IsClusterSkipped(cluster),
-            m_mftWalker.ClusterToTimestampMap,
+            cluster => m_bitmap.IsClusterAllocated(cluster) && !mftWalker.IsClusterSkipped(cluster),
+            mftWalker.ClusterRuns,
             DateTime.UtcNow);
 
     /// <summary>
@@ -236,7 +232,7 @@ internal class NtfsFilesystem : IFilesystem
     /// <param name="partitionSize">The size of the partition, in bytes.</param>
     /// <param name="blockSize">The block size, in bytes.</param>
     /// <param name="isClusterInUse">Tells whether a cluster holds data that must be backed up.</param>
-    /// <param name="clusterToTimestampMap">The last change time of each mapped cluster.</param>
+    /// <param name="clusterRuns">The clusters with a known last change time.</param>
     /// <param name="now">The timestamp for blocks that are always treated as changed.</param>
     /// <returns>An array of BlockMetadata for each block.</returns>
     internal static BlockMetadata[] BuildBlockMetadata(
@@ -244,7 +240,7 @@ internal class NtfsFilesystem : IFilesystem
         long partitionSize,
         int blockSize,
         Func<long, bool> isClusterInUse,
-        IReadOnlyDictionary<long, DateTime> clusterToTimestampMap,
+        IEnumerable<NtfsMftWalker.ClusterRun> clusterRuns,
         DateTime now)
     {
         var blockCount = (partitionSize + blockSize - 1) / blockSize;
@@ -264,6 +260,27 @@ internal class NtfsFilesystem : IFilesystem
         var backupBootSectorBlock = backupBootSector + bootSector.BytesPerSector <= partitionSize
             ? backupBootSector / blockSize
             : -1;
+
+        // Find the newest timestamp of each block, and note which clusters have a timestamp, with one bit each
+        var clustersPerBlock = blockSize / clusterSize;
+        var newestTimestamps = new DateTime[blockCount];
+        Array.Fill(newestTimestamps, DateTime.UnixEpoch);
+        var hasTimestamp = new ulong[totalClusters / 64 + 1];
+        foreach (var run in clusterRuns)
+        {
+            // A damaged record can point outside the volume
+            var end = Math.Min(run.Start + run.Count, totalClusters);
+            for (var cluster = Math.Max(0, run.Start); cluster < end; cluster++)
+            {
+                var block = cluster / clustersPerBlock;
+                if (block >= blockCount)
+                    break;
+
+                hasTimestamp[cluster / 64] |= 1UL << (int)(cluster % 64);
+                if (run.Timestamp > newestTimestamps[block])
+                    newestTimestamps[block] = run.Timestamp;
+            }
+        }
 
         for (var blockIndex = 0L; blockIndex < blockCount; blockIndex++)
         {
@@ -295,8 +312,8 @@ internal class NtfsFilesystem : IFilesystem
             }
 
             // Block is in the volume - check which clusters fall within it
-            var maxTimestamp = DateTime.UnixEpoch;
             var hasAllocatedClusters = false;
+            var alwaysRead = false;
 
             // Calculate which clusters are in this block
             var firstClusterInBlock = blockStart / clusterSize;
@@ -312,25 +329,17 @@ internal class NtfsFilesystem : IFilesystem
                 {
                     hasAllocatedClusters = true;
 
-                    // Get the timestamp for this cluster
-                    if (clusterToTimestampMap.TryGetValue(cluster, out var timestamp))
-                    {
-                        if (timestamp > maxTimestamp)
-                        {
-                            maxTimestamp = timestamp;
-                        }
-                    }
-                    else
-                    {
-                        // Allocated cluster without a timestamp - use current time
-                        maxTimestamp = now;
-                    }
+                    // Allocated cluster without a timestamp - use current time
+                    if ((hasTimestamp[cluster / 64] & (1UL << (int)(cluster % 64))) == 0)
+                        alwaysRead = true;
                 }
             }
 
             metadata[blockIndex] = new BlockMetadata
             {
-                LastModified = maxTimestamp,
+                LastModified = !hasAllocatedClusters ? DateTime.UnixEpoch
+                    : alwaysRead ? now
+                    : newestTimestamps[blockIndex],
                 IsAllocated = hasAllocatedClusters
             };
         }
