@@ -77,7 +77,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="logQuery">If true, logs the SQL query.</param>
             /// <param name="token">A cancellation token to cancel the operation.</param>
             /// <returns>A task that completes when the element is added.</returns>
-            Task AddElementAsync(string path, string filehash, string metahash, long size, Interface.ListChangesElementType type, bool asNew, bool logQuery, CancellationToken token);
+            Task AddElementAsync(string path, string? filehash, string metahash, long size, Interface.ListChangesElementType type, bool asNew, bool logQuery, CancellationToken token);
 
             /// <summary>
             /// Adds elements from the database to the temporary storage.
@@ -565,7 +565,7 @@ namespace Duplicati.Library.Main.Database.Local
             }
 
             /// <inheritdoc/>
-            public async Task AddElementAsync(string path, string filehash, string metahash, long size, Interface.ListChangesElementType type, bool asNew, bool logQuery, CancellationToken token)
+            public async Task AddElementAsync(string path, string? filehash, string metahash, long size, Interface.ListChangesElementType type, bool asNew, bool logQuery, CancellationToken token)
             {
                 var cmd = asNew ? m_insertCurrentElementCommand : m_insertPreviousElementCommand;
                 await cmd
@@ -851,6 +851,73 @@ namespace Duplicati.Library.Main.Database.Local
                     m_currentTable = null!;
                 }
             }
+        }
+
+        /// <summary>
+        /// An entry of a version
+        /// </summary>
+        /// <param name="Type">The type of the entry</param>
+        /// <param name="FileHash">The hash of the content, or null for folders and symlinks</param>
+        /// <param name="MetaHash">The hash of the metadata</param>
+        /// <param name="Size">The size of the content, or -1 for folders and symlinks</param>
+        /// <param name="LastModified">The modification time of the entry</param>
+        internal sealed record VersionEntry(Interface.ListChangesElementType Type, string? FileHash, string MetaHash, long Size, DateTime LastModified);
+
+        /// <summary>
+        /// Finds a path in a version
+        /// </summary>
+        /// <param name="filesetId">The ID of the fileset</param>
+        /// <param name="path">The path to find</param>
+        /// <param name="token">A cancellation token to cancel the operation.</param>
+        /// <returns>A task that, when awaited, returns the entry, or null if the version does not have the path</returns>
+        internal async Task<VersionEntry?> FindEntryAsync(long filesetId, string path, CancellationToken token)
+        {
+            var split = SplitIntoPrefixAndName(path);
+            await using var cmd = Connection.CreateCommand(Transaction)
+                .SetCommandAndParameters(@"
+                    SELECT
+                        ""FileLookup"".""BlocksetID"",
+                        ""FB"".""FullHash"",
+                        ""MB"".""FullHash"",
+                        ""FB"".""Length"",
+                        ""FilesetEntry"".""Lastmodified""
+                    FROM ""PathPrefix""
+                    INNER JOIN ""FileLookup""
+                        ON ""FileLookup"".""PrefixID"" = ""PathPrefix"".""ID""
+                        AND ""FileLookup"".""Path"" = @Path
+                    INNER JOIN ""FilesetEntry""
+                        ON ""FilesetEntry"".""FileID"" = ""FileLookup"".""ID""
+                        AND ""FilesetEntry"".""FilesetID"" = @FilesetId
+                    INNER JOIN ""Metadataset""
+                        ON ""Metadataset"".""ID"" = ""FileLookup"".""MetadataID""
+                    INNER JOIN ""Blockset"" ""MB""
+                        ON ""MB"".""ID"" = ""Metadataset"".""BlocksetID""
+                    LEFT JOIN ""Blockset"" ""FB""
+                        ON ""FB"".""ID"" = ""FileLookup"".""BlocksetID""
+                    WHERE ""PathPrefix"".""Prefix"" = @Prefix
+                    LIMIT 1
+                ")
+                .SetParameterValue("@Path", split.Value)
+                .SetParameterValue("@Prefix", split.Key)
+                .SetParameterValue("@FilesetId", filesetId);
+
+            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            if (!await rd.ReadAsync(token).ConfigureAwait(false))
+                return null;
+
+            var type = rd.ConvertValueToInt64(0) switch
+            {
+                FOLDER_BLOCKSET_ID => Interface.ListChangesElementType.Folder,
+                SYMLINK_BLOCKSET_ID => Interface.ListChangesElementType.Symlink,
+                _ => Interface.ListChangesElementType.File
+            };
+
+            return new VersionEntry(
+                type,
+                type == Interface.ListChangesElementType.File ? rd.ConvertValueToString(1) : null,
+                rd.ConvertValueToString(2) ?? string.Empty,
+                type == Interface.ListChangesElementType.File ? rd.ConvertValueToInt64(3) : -1,
+                new DateTime(rd.ConvertValueToInt64(4), DateTimeKind.Utc));
         }
 
         /// <summary>

@@ -99,6 +99,7 @@ namespace Duplicati.CommandLine
                         ["compact"] = Commands.Compact,
                         ["create-report"] = Commands.CreateBugReport,
                         ["compare"] = Commands.ListChanges,
+                        ["compare-source"] = Commands.CompareSource,
                         ["test"] = Commands.Test,
                         ["verify"] = Commands.Test,
                         ["restore-test"] = Commands.RestoreTest,
@@ -455,8 +456,8 @@ namespace Duplicati.CommandLine
                         cargs[1] = newtarget;
                 }
 
-                // backup and test-filters take source paths as positional arguments.
-                if (isBackup || isTestFilters)
+                // These commands take source paths as positional arguments.
+                if (isBackup || isTestFilters || command.Equals("compare-source", StringComparison.OrdinalIgnoreCase))
                     cargs.AddRange(newsource);
                 else if (newsource.Count > 0)
                     Library.Logging.Log.WriteVerboseMessage(LOGTAG, "NotUsingBackupSources", Strings.Program.SkippingSourceArgumentsOnNonBackupOperation);

@@ -12,7 +12,7 @@
 
 See %CLI_EXE% help <topic> for more information.
   General: example, changelog
-  Commands: backup, sync, find, restore, restore-test, serve-disk-image, delete, compact, test, compare, purge, vacuum
+  Commands: backup, sync, find, restore, restore-test, serve-disk-image, delete, compact, test, compare, compare-source, purge, vacuum
   Searching: list-filesets, list-folder-contents, list-file-versions, search-files
   Repair: repair, affected, list-broken-files, purge-broken-files, list-restore-volumes, unfreeze
   Locking: set-locks, read-lock-info
@@ -293,6 +293,30 @@ Usage: %CLI_EXE% compare <storage-URL> [<base-version>] [<compare-to>] [<options
     Adds an include filter (for verbose output)
   --exclude=<filter>
     Adds an exclude filter (for verbose output)
+
+
+
+# =============================================================================
+> duplicati.commandline.exe help compare-source
+
+Usage: %CLI_EXE% compare-source <storage-URL> "<source-path>" [...] [<options>]
+
+  Compares a backup version with the current files on the disk, to show what a restore would bring back. Give the same source paths, filters and options as for the backup. Files that were created since the backup are listed as added, and files that no longer exist as deleted.
+
+  As in a backup, a file with the same size and modification time counts as unchanged. When only the time differs, the content is read and compared. Changes that are only in the permissions or attributes are not shown. This needs the local database, but does not download anything.
+
+  --version=<version>
+    The version to compare with, where 0 is the latest. The default is the latest version.
+  --time=<time>
+    Compares with the version from this time instead
+  --disable-filetime-check=<boolean>
+    Reads all files that have the same size, also when the modification time is the same
+  --full-result
+    Shows all changes
+  --include=<filter>
+    Adds an include filter
+  --exclude=<filter>
+    Adds an exclude filter
 
 
 

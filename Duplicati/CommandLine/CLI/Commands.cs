@@ -1490,12 +1490,37 @@ namespace Duplicati.CommandLine
             if (args.Count < 1)
                 return PrintWrongNumberOfArguments(outwriter, args, 1);
 
+            SkipPassphraseWithLocalDatabase(args[0], options);
+
+            Action<Duplicati.Library.Interface.IListChangesResults, IEnumerable<Tuple<Library.Interface.ListChangesChangeType, Library.Interface.ListChangesElementType, string>>> handler =
+                (result, items) => WriteChanges(outwriter, result, items, fullresult);
+
+            using (var console = new ConsoleOutput(outwriter, options))
+            using (var i = new Library.Main.Controller(args[0], options, console))
+            {
+                setup(i);
+                if (args.Count == 2)
+                    i.ListChangesAsync(null, args[1], null, filter, handler).Await();
+                else
+                    i.ListChangesAsync(args.Count > 1 ? args[1] : null, args.Count > 2 ? args[2] : null, null, filter, handler).Await();
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Finds the local database of a backup, and does not ask for the passphrase when it exists
+        /// </summary>
+        /// <param name="backendUrl">The storage URL</param>
+        /// <param name="options">The options to update</param>
+        private static void SkipPassphraseWithLocalDatabase(string backendUrl, Dictionary<string, string?> options)
+        {
             // Support for not adding the --auth-username if possible
             string? dbpath;
             options.TryGetValue("dbpath", out dbpath);
             if (string.IsNullOrEmpty(dbpath))
             {
-                dbpath = Library.Main.CLIDatabaseLocator.GetDatabasePathForCLI(args[0], new Duplicati.Library.Main.Options(options), false, true, false);
+                dbpath = Library.Main.CLIDatabaseLocator.GetDatabasePathForCLI(backendUrl, new Duplicati.Library.Main.Options(options), false, true, false);
                 if (dbpath != null)
                     options["dbpath"] = dbpath;
             }
@@ -1508,116 +1533,131 @@ namespace Duplicati.CommandLine
                 if (string.IsNullOrEmpty(passphrase))
                     options["no-encryption"] = "true";
             }
+        }
 
-            Action<Duplicati.Library.Interface.IListChangesResults, IEnumerable<Tuple<Library.Interface.ListChangesChangeType, Library.Interface.ListChangesElementType, string>>> handler =
-                (result, items) =>
+        /// <summary>
+        /// Writes the differences between two versions, or between a version and the source
+        /// </summary>
+        /// <param name="outwriter">The output</param>
+        /// <param name="result">The result to write</param>
+        /// <param name="items">The changed entries</param>
+        /// <param name="fullresult">Whether to write all entries</param>
+        private static void WriteChanges(TextWriter outwriter, Library.Interface.IListChangesResults result, IEnumerable<Tuple<Library.Interface.ListChangesChangeType, Library.Interface.ListChangesElementType, string>> items, bool fullresult)
+        {
+            // The source has no version number
+            var isSource = result.CompareVersionIndex < 0;
+
+            outwriter.WriteLine("Listing changes");
+            outwriter.WriteLine("  {0}: {1}", result.BaseVersionIndex, result.BaseVersionTimestamp);
+            outwriter.WriteLine("  {0}: {1}", isSource ? "source" : result.CompareVersionIndex.ToString(), result.CompareVersionTimestamp);
+            outwriter.WriteLine();
+
+            outwriter.WriteLine("Size of backup {0}: {1}", result.BaseVersionIndex, Library.Utility.Utility.FormatSizeString(result.PreviousSize));
+
+            if (items != null)
+            {
+                outwriter.WriteLine();
+
+                var added = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Added);
+                var deleted = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Deleted);
+                var modified = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Modified);
+
+                var count = added.Count();
+                if (count > 0)
                 {
-                    outwriter.WriteLine("Listing changes");
-                    outwriter.WriteLine("  {0}: {1}", result.BaseVersionIndex, result.BaseVersionTimestamp);
-                    outwriter.WriteLine("  {0}: {1}", result.CompareVersionIndex, result.CompareVersionTimestamp);
-                    outwriter.WriteLine();
-
-                    outwriter.WriteLine("Size of backup {0}: {1}", result.BaseVersionIndex, Library.Utility.Utility.FormatSizeString(result.PreviousSize));
-
-                    if (items != null)
+                    var c = 0;
+                    outwriter.WriteLine("  {0} added entries:", count);
+                    foreach (var n in added)
                     {
-                        outwriter.WriteLine();
-
-                        var added = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Added);
-                        var deleted = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Deleted);
-                        var modified = (result.ChangeDetails ?? []).Where(x => x.Item1 == Library.Interface.ListChangesChangeType.Modified);
-
-                        var count = added.Count();
-                        if (count > 0)
+                        c++;
+                        outwriter.WriteLine("  + {0}", n.Item3);
+                        if (c > 10 && count > 10 && !fullresult)
                         {
-                            var c = 0;
-                            outwriter.WriteLine("  {0} added entries:", count);
-                            foreach (var n in added)
-                            {
-                                c++;
-                                outwriter.WriteLine("  + {0}", n.Item3);
-                                if (c > 10 && count > 10 && !fullresult)
-                                {
-                                    outwriter.WriteLine("  ... and {0} more", count - c);
-                                    break;
-                                }
-                            }
-                            outwriter.WriteLine();
+                            outwriter.WriteLine("  ... and {0} more", count - c);
+                            break;
                         }
-                        count = modified.Count();
-                        if (count > 0)
-                        {
-                            var c = 0;
-                            outwriter.WriteLine("  {0} modified entries:", count);
-                            foreach (var n in modified)
-                            {
-                                c++;
-                                outwriter.WriteLine("  ~ {0}", n.Item3);
-                                if (c > 10 && count > 10 && !fullresult)
-                                {
-                                    outwriter.WriteLine("  ... and {0} more", count - c);
-                                    break;
-                                }
-                            }
-                            outwriter.WriteLine();
-                        }
-                        count = deleted.Count();
-                        if (count > 0)
-                        {
-                            var c = 0;
-                            outwriter.WriteLine("{0} deleted entries:", count);
-                            foreach (var n in deleted)
-                            {
-                                c++;
-                                outwriter.WriteLine("  - {0}", n.Item3);
-                                if (c > 10 && count > 10 && !fullresult)
-                                {
-                                    outwriter.WriteLine("  ... and {0} more", count - c);
-                                    break;
-                                }
-                            }
-                            outwriter.WriteLine();
-                        }
-
-                        outwriter.WriteLine();
                     }
+                    outwriter.WriteLine();
+                }
+                count = modified.Count();
+                if (count > 0)
+                {
+                    var c = 0;
+                    outwriter.WriteLine("  {0} modified entries:", count);
+                    foreach (var n in modified)
+                    {
+                        c++;
+                        outwriter.WriteLine("  ~ {0}", n.Item3);
+                        if (c > 10 && count > 10 && !fullresult)
+                        {
+                            outwriter.WriteLine("  ... and {0} more", count - c);
+                            break;
+                        }
+                    }
+                    outwriter.WriteLine();
+                }
+                count = deleted.Count();
+                if (count > 0)
+                {
+                    var c = 0;
+                    outwriter.WriteLine("{0} deleted entries:", count);
+                    foreach (var n in deleted)
+                    {
+                        c++;
+                        outwriter.WriteLine("  - {0}", n.Item3);
+                        if (c > 10 && count > 10 && !fullresult)
+                        {
+                            outwriter.WriteLine("  ... and {0} more", count - c);
+                            break;
+                        }
+                    }
+                    outwriter.WriteLine();
+                }
+
+                outwriter.WriteLine();
+            }
 
 
-                    if (result.AddedFolders > 0)
-                        outwriter.WriteLine("  Added folders:     {0}", result.AddedFolders);
-                    if (result.AddedSymlinks > 0)
-                        outwriter.WriteLine("  Added symlinks:    {0}", result.AddedSymlinks);
-                    if (result.AddedFiles > 0)
-                        outwriter.WriteLine("  Added files:       {0}", result.AddedFiles);
-                    if (result.DeletedFolders > 0)
-                        outwriter.WriteLine("  Deleted folders:   {0}", result.DeletedFolders);
-                    if (result.DeletedSymlinks > 0)
-                        outwriter.WriteLine("  Deleted symlinks:  {0}", result.DeletedSymlinks);
-                    if (result.DeletedFiles > 0)
-                        outwriter.WriteLine("  Deleted files:     {0}", result.DeletedFiles);
-                    if (result.ModifiedFolders > 0)
-                        outwriter.WriteLine("  Modified folders:  {0}", result.ModifiedFolders);
-                    if (result.ModifiedSymlinks > 0)
-                        outwriter.WriteLine("  Modified symlinks: {0}", result.ModifiedSymlinks);
-                    if (result.ModifiedFiles > 0)
-                        outwriter.WriteLine("  Modified files:    {0}", result.ModifiedFiles);
+            if (result.AddedFolders > 0)
+                outwriter.WriteLine("  Added folders:     {0}", result.AddedFolders);
+            if (result.AddedSymlinks > 0)
+                outwriter.WriteLine("  Added symlinks:    {0}", result.AddedSymlinks);
+            if (result.AddedFiles > 0)
+                outwriter.WriteLine("  Added files:       {0}", result.AddedFiles);
+            if (result.DeletedFolders > 0)
+                outwriter.WriteLine("  Deleted folders:   {0}", result.DeletedFolders);
+            if (result.DeletedSymlinks > 0)
+                outwriter.WriteLine("  Deleted symlinks:  {0}", result.DeletedSymlinks);
+            if (result.DeletedFiles > 0)
+                outwriter.WriteLine("  Deleted files:     {0}", result.DeletedFiles);
+            if (result.ModifiedFolders > 0)
+                outwriter.WriteLine("  Modified folders:  {0}", result.ModifiedFolders);
+            if (result.ModifiedSymlinks > 0)
+                outwriter.WriteLine("  Modified symlinks: {0}", result.ModifiedSymlinks);
+            if (result.ModifiedFiles > 0)
+                outwriter.WriteLine("  Modified files:    {0}", result.ModifiedFiles);
 
-                    if (result.AddedFolders + result.AddedSymlinks + result.AddedFiles +
-                        result.ModifiedFolders + result.ModifiedSymlinks + result.ModifiedFiles +
-                        result.DeletedFolders + result.DeletedSymlinks + result.DeletedFiles == 0)
-                        outwriter.WriteLine("  No changes found");
+            if (result.AddedFolders + result.AddedSymlinks + result.AddedFiles +
+                result.ModifiedFolders + result.ModifiedSymlinks + result.ModifiedFiles +
+                result.DeletedFolders + result.DeletedSymlinks + result.DeletedFiles == 0)
+                outwriter.WriteLine("  No changes found");
 
-                    outwriter.WriteLine("Size of backup {0}: {1}", result.CompareVersionIndex, Library.Utility.Utility.FormatSizeString(result.CurrentSize));
-                };
+            outwriter.WriteLine("Size of {0}: {1}", isSource ? "source" : $"backup {result.CompareVersionIndex}", Library.Utility.Utility.FormatSizeString(result.CurrentSize));
+        }
+
+        public static int CompareSource(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)
+        {
+            if (args.Count < 2)
+                return PrintWrongNumberOfArguments(outwriter, args, 2);
+
+            var fullresult = Duplicati.Library.Utility.Utility.ParseBoolOption(options, "full-result");
+            SkipPassphraseWithLocalDatabase(args[0], options);
 
             using (var console = new ConsoleOutput(outwriter, options))
             using (var i = new Library.Main.Controller(args[0], options, console))
             {
                 setup(i);
-                if (args.Count == 2)
-                    i.ListChangesAsync(null, args[1], null, filter, handler).Await();
-                else
-                    i.ListChangesAsync(args.Count > 1 ? args[1] : null, args.Count > 2 ? args[2] : null, null, filter, handler).Await();
+                i.CompareSourceAsync(args.Skip(1).ToArray(), filter, (result, items) => WriteChanges(outwriter, result, items, fullresult)).Await();
             }
 
             return 0;

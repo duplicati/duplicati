@@ -588,6 +588,20 @@ namespace Duplicati.Library.Main
         }
 
         /// <inheritdoc />
+        public async Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter inputFilter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>> callback = null)
+        {
+            SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(inputsources, m_options.RawOptions, true);
+
+            return await RunActionAsync(new ListChangesResults(), inputsources, inputFilter, new { callback }, static async config =>
+            {
+                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options);
+                await new Operation.CompareSourceHandler(config.Options, config.Result)
+                    .RunAsync(expandedSources, Operation.CompareSourceHandler.FindMissingSources(config.Paths), filter, config.Context.callback)
+                    .ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc />
         public async Task<IListAffectedResults> ListAffectedAsync(List<string> args, Action<IListAffectedResults> callback = null)
         {
             return await RunActionAsync(new ListAffectedResults(), null, null, new { args, callback }, static config =>
