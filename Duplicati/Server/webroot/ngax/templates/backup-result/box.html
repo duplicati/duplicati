@@ -36,7 +36,7 @@
                 <i class="fa fa-angle-{{log_expanded ? 'up': 'down'}}"></i>
             </span>
             
-            <a href ng-show="log_expanded" ngclipboard data-clipboard-action="copy" data-clipboard-target="#result-log-{{$index}}">
+            <a href ng-show="log_expanded" copy-to-clipboard copy-target="#result-log-{{$index}}">
                 <i class="fa fa-clipboard"></i> 
                 {{ 'Copy log' | translate }}
             </a>

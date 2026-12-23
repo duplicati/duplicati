@@ -16,8 +16,6 @@ const files = [
     [`${p}/${p}.min.js.map`, `scripts/angular/${p}.min.js.map`],
   ]),
   ["angular-gettext/dist/angular-gettext.min.js", "scripts/libs/angular-gettext.min.js"],
-  ["clipboard/dist/clipboard.min.js", "scripts/libs/clipboard.min.js"],
-  ["ngclipboard/dist/ngclipboard.min.js", "scripts/libs/ngclipboard.min.js"],
   ["moment/min/moment-with-locales.min.js", "scripts/libs/moment-with-locales.min.js"],
   ["moment/min/moment-with-locales.min.js.map", "scripts/libs/moment-with-locales.min.js.map"],
   ["zxcvbn/dist/zxcvbn.js", "scripts/libs/zxcvbn.js"],
