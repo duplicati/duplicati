@@ -498,7 +498,7 @@ namespace Duplicati.Library.Backend
                 {
                     m_httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue(
                         "Basic",
-                        Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes($"{m_userInfo.UserName}:{m_userInfo.Password}"))
+                        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes($"{m_userInfo.UserName}:{m_userInfo.Password}"))
                     );
                 }
             }
