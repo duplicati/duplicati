@@ -208,6 +208,9 @@ namespace Duplicati.Library.Main.Operation
             if (m_options.RestoreExactTime && (m_options.Time.Ticks == 0 || m_options.Version is { Length: > 0 } || m_options.RestoreLegacy || m_options.RestoreAllFiles != RestoreAllFilesMode.False))
                 throw new UserInformationException("--restore-exact-time needs --time, and cannot be combined with --version, --restore-legacy or --restore-all-files.", "ExactRestoreModeNotSupported");
 
+            if (m_options.RestoreLegacy && AsFileCommitter(restoreDestination) != null)
+                throw new UserInformationException("--restore-legacy cannot restore to a storage destination, as it does not write one file at a time.", "RestoreLegacyNotSupportedByDestination");
+
             // Check tempdir free space before starting restore
             CheckTempDirFreeSpace();
 
@@ -639,6 +642,15 @@ namespace Duplicati.Library.Main.Operation
         /// <returns>The renamer, or null</returns>
         internal static IRestoreFileRenamer? AsFileRenamer(IRestoreDestinationProvider restoreDestination)
             => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileRenamer;
+
+        /// <summary>
+        /// The destination as one that is told when a file is complete, looking through the wrapper of a
+        /// restore of several versions, or null when it does not need that
+        /// </summary>
+        /// <param name="restoreDestination">The destination</param>
+        /// <returns>The committer, or null</returns>
+        internal static IRestoreFileCommitter? AsFileCommitter(IRestoreDestinationProvider restoreDestination)
+            => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileCommitter;
 
         /// <summary>
         /// Gives the destination of a restore to the original location the means to tell a symbolic

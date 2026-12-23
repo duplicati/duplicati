@@ -200,6 +200,11 @@ namespace Duplicati.Library.Main.Operation.Restore
                 // of a priority file can fault the priority barrier
                 FileRequest? current_file = null;
 
+                // The destination, if it keeps the files on this machine until they are complete, and
+                // the paths it may still keep something for
+                var committer = RestoreHandler.AsFileCommitter(restoreDestination);
+                var opened_paths = new List<string>();
+
                 try
                 {
                     using var filehasher = HashFactory.CreateHasher(options.FileHashAlgorithm);
@@ -214,11 +219,18 @@ namespace Duplicati.Library.Main.Operation.Restore
                             making_folder_link = false;
                         }
 
+                        // Whatever is left of the previous file is there because it failed or was
+                        // given another name
+                        foreach (var path in opened_paths)
+                            committer?.DiscardFile(path);
+                        opened_paths.Clear();
+
                         // Get the next file to restore.
                         sw_file?.Start();
                         var file = await self.Input.ReadAsync().ConfigureAwait(false);
                         sw_file?.Stop();
                         current_file = file;
+                        opened_paths.Add(file.TargetPath);
 
                         // A stop means "finish the current file and stop", so the check sits at
                         // the top of the loop: whatever was being restored when the stop arrived
@@ -405,6 +417,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                                     missing_blocks = [.. blocks.Select(x => { x.RequestType = BlockRequestType.Download; return x; })];
                                 }
                                 file = new_file;
+                                opened_paths.Add(file.TargetPath);
                                 // The copy of the blocks that were found makes the file under the new name
                                 target_exists = null;
                             }
@@ -811,6 +824,26 @@ namespace Duplicati.Library.Main.Operation.Restore
                             sw_work_meta?.Stop();
                         }
 
+                        // The file has its content and its metadata, so it can be put at the destination.
+                        // Nothing is left to release, as the blocks of both are used.
+                        if (committer != null && !options.Dryrun)
+                        {
+                            try
+                            {
+                                await committer.CommitFile(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                lock (results)
+                                {
+                                    results.BrokenLocalFiles.Add(file.TargetPath);
+                                }
+                                Logging.Log.WriteErrorMessage(LOGTAG, "FailedToCommitRestoredFile", ex, "Failed to put the restored file {0} at the destination: {1}", file.TargetPath, ex.Message);
+                                FaultPriorityBarrierIfPriorityFile(file, ex);
+                                continue;
+                            }
+                        }
+
                         // TODO legacy restore doesn't count metadata restore as a restored file.
 
                         // Mark the file's data as verified in the prepared restore file list.
@@ -905,6 +938,9 @@ namespace Duplicati.Library.Main.Operation.Restore
                     if (making_folder_link)
                         folder_links_one_at_a_time.Release();
 
+                    foreach (var path in opened_paths)
+                        committer?.DiscardFile(path);
+
                     block_request.Retire();
                     // The block handler can still be writing responses to the requests sent ahead of
                     // this one, and with this processor gone nothing reads them. A plain `Retire` waits
@@ -990,6 +1026,10 @@ namespace Duplicati.Library.Main.Operation.Restore
                 catch (Exception ex)
                 {
                     Logging.Log.WriteWarningMessage(LOGTAG, "FailedToReadRestoreTarget", ex, "Failed to read candidate restore target {0}", tr);
+                }
+                finally
+                {
+                    RestoreHandler.AsFileCommitter(restoreDestination)?.DiscardFile(tr);
                 }
                 tr = newname + " (" + (c++).ToString() + ")" + ext;
             }

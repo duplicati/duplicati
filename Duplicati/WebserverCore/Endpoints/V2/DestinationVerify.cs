@@ -64,7 +64,7 @@ public class DestinationVerify : IEndpointV2
                 using var wrapper = await SharedRemoteOperation.GetRestoreDestinationProviderForTestingAsync(connection, applicationSettings, input.DestinationUrl, null, input.BackupId, input.ConnectionStringId ?? -1, input.SourcePrefix, cancelToken);
 
                 // Call the specific Test method on the IRestoreDestinationProvider (should be a write test)
-                await wrapper.RestoreDestinationProvider.Test(cancelToken);
+                await SharedRemoteOperation.TestRestoreDestinationAsync(wrapper.RestoreDestinationProvider, input.AutoCreate && !input.ReadOnlyTest, cancelToken);
 
                 return DestinationTestResponseDto.Create(
                     anyFiles: true,

@@ -201,16 +201,29 @@ namespace Duplicati.Library.DynamicLoader
             // Source providers are preferred over backends
             var provider = _RestoreDestinationProvider.GetRestoreDestinationProvider(url, options);
 
-            // TODO: Support restoring to backends as well
-            // if (provider == null)
-            // {
-            //     // See if there is a backend that can also be a destination provider
-            //     var backend = BackendLoader.GetBackend(url, options);
-            //     if (backend is IFolderEnabledBackend folderBackend)
-            //         provider = new BackendRestoreDestinationProvider(folderBackend, mountPoint);
-            //     else
-            //         backend?.Dispose();
-            // }
+            if (provider == null)
+            {
+                // The suffix is for the volumes of the backup, so the restored files only get
+                // one that is given in the url of the restore destination
+                var backendOptions = new Dictionary<string, string?>(options);
+                backendOptions.Remove(RemoteFilenameSuffixBackend.OptionName);
+                // The user is waiting for the result of a test
+                if (getForTesting)
+                    backendOptions["number-of-retries"] = "0";
+
+                // See if there is a backend that can also be a destination provider
+                var backend = BackendLoader.GetBackend(url, backendOptions);
+                try
+                {
+                    if (await backend.GetCapabilityAsync<IFolderEnabledBackend>(cancellationToken).ConfigureAwait(false) is { } folderBackend)
+                        provider = new BackendRestoreDestinationProvider(folderBackend, url, backendOptions, x => BackendLoader.GetBackend(x, backendOptions));
+                }
+                finally
+                {
+                    if (provider == null)
+                        backend?.Dispose();
+                }
+            }
 
             if (provider == null)
                 return null;
