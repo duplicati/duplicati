@@ -19,7 +19,7 @@
     <PackageReference Include="CoCoL" Version="1.8.4" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="StreamJsonRpc" Version="2.26.154" />
-    <PackageReference Include="System.CommandLine" Version="2.0.16" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
     <!-- Important! Avalonia also depends on this package, so make sure the versions are in sync -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.2" />
   </ItemGroup>
