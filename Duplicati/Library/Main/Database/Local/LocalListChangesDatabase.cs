@@ -651,30 +651,31 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 var (Added, Deleted, Modified) = GetSqls(true);
 
+                // Folders and symlinks are stored with the size -1, which must not count in the sums
                 await using var cmd = m_db.Connection.CreateCommand(m_db.Transaction);
                 var result = new ChangeSizeReport
                 {
                     PreviousSize = await cmd.ExecuteScalarInt64Async($@"
-                            SELECT SUM(""Size"")
+                            SELECT SUM(MAX(""Size"", 0))
                             FROM ""{m_previousTable}""
                         ", 0, token)
                         .ConfigureAwait(false),
 
                     CurrentSize = await cmd.ExecuteScalarInt64Async($@"
-                            SELECT SUM(""Size"")
+                            SELECT SUM(MAX(""Size"", 0))
                             FROM ""{m_currentTable}""
                         ", 0, token)
                         .ConfigureAwait(false),
 
                     AddedSize = await cmd.ExecuteScalarInt64Async($@"
-                            SELECT SUM(""Size"")
+                            SELECT SUM(MAX(""Size"", 0))
                             FROM ""{m_currentTable}""
                             WHERE ""{m_currentTable}"".""Path"" IN ({Added})
                         ", 0, token)
                         .ConfigureAwait(false),
 
                     DeletedSize = await cmd.ExecuteScalarInt64Async($@"
-                            SELECT SUM(""Size"")
+                            SELECT SUM(MAX(""Size"", 0))
                             FROM ""{m_previousTable}""
                             WHERE ""{m_previousTable}"".""Path"" IN ({Deleted})
                         ", 0, token)
