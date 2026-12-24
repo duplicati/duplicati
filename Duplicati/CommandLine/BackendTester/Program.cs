@@ -168,8 +168,8 @@ namespace Duplicati.CommandLine.BackendTester
 
             options.TryGetValue("enable-module", out var enabledModulesValue);
             options.TryGetValue("disable-module", out var disabledModulesValue);
-            var enabledModules = enabledModulesValue == null ? new string[0] : enabledModulesValue.Trim().ToLower(CultureInfo.InvariantCulture).Split(',');
-            var disabledModules = disabledModulesValue == null ? new string[0] : disabledModulesValue.Trim().ToLower(CultureInfo.InvariantCulture).Split(',');
+            var enabledModules = enabledModulesValue == null ? new string[0] : enabledModulesValue.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var disabledModules = disabledModulesValue == null ? new string[0] : disabledModulesValue.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
             var loadedModules = new List<IGenericModule>();
             foreach (var m in Library.DynamicLoader.GenericLoader.Modules)
