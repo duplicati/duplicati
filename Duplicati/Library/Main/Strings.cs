@@ -605,6 +605,7 @@ namespace Duplicati.Library.Main.Strings
 
     internal static class BackendMananger
     {
+        public static string ThrottleNotSupported(string backend, string option) { return LC.L(@"The speed limits are not applied, as the destination type ""{0}"" does not support them with the current options. The files are transferred at full speed. To run without the limits and without this message, use --{1}", backend, option); }
         public static string EncryptionModuleNotFound(string name) { return LC.L(@"The encryption module {0} was not found", name); }
         public static string UnencryptedRemoteFile(string filename) { return LC.L(@"The remote file {0} is not encrypted, but the backup uses encryption. The file is not used, as anyone with access to the destination could have placed it there. If the destination is supposed to have unencrypted files, set --{1} to accept them.", filename, "allow-unencrypted-volumes"); }
     }
