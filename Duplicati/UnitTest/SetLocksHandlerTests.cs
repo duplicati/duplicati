@@ -159,6 +159,46 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// The files cannot be restored without the blocklists, so a volume that only has blocklists must be locked as well.
+        /// </summary>
+        [Test]
+        [Category("LockHandler")]
+        public async Task FindsVolumesThatOnlyHaveBlocklistsAsync()
+        {
+            const string blocklistVolume = "duplicati-bblocklists.dblock.zip";
+            var options = new Dictionary<string, string>(TestOptions) { ["blocksize"] = "1kb" };
+            var data = new byte[10 * 1024];
+            new Random(42).NextBytes(data);
+            File.WriteAllBytes(Path.Combine(DATAFOLDER, "large.bin"), data);
+            using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
+                await controller.BackupAsync([DATAFOLDER]);
+
+            // Which blocks share a volume depends on timing, so the blocklists are moved to a volume of their own
+            await using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            await using (var cmd = connection.CreateCommand())
+            {
+                cmd.CommandText = $@"
+                    INSERT INTO ""Remotevolume"" (""OperationID"", ""Name"", ""Type"", ""State"", ""VerificationCount"", ""DeleteGraceTime"", ""ArchiveTime"", ""LockExpirationTime"")
+                    VALUES (1, '{blocklistVolume}', 'Blocks', 'Verified', 0, 0, 0, 0);
+                    UPDATE ""Block""
+                    SET ""VolumeID"" = last_insert_rowid()
+                    WHERE ""Hash"" IN (SELECT ""Hash"" FROM ""BlocklistHash"");";
+                Assert.That(await cmd.ExecuteNonQueryAsync(), Is.GreaterThan(1));
+            }
+
+            await using var db = await LocalLockDatabase.CreateAsync(options["dbpath"], null, CancellationToken.None).ConfigureAwait(false);
+            var filesets = new List<long>();
+            await foreach (var entry in db.FilesetTimesAsync(CancellationToken.None).ConfigureAwait(false))
+                filesets.Add(entry.Key);
+
+            var volumes = new List<string>();
+            await foreach (var (volume, _) in db.GetRemoteVolumesDependingOnFilesetsAsync(filesets, CancellationToken.None).ConfigureAwait(false))
+                volumes.Add(volume);
+
+            Assert.That(volumes, Does.Contain(blocklistVolume));
+        }
+
+        /// <summary>
         /// A version or a time that matches no fileset must lock nothing, not every fileset.
         /// </summary>
         [Test]

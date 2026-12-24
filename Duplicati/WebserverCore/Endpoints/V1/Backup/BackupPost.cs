@@ -36,8 +36,8 @@ public class BackupPost : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapPost("/backup/{id}/deletedb", ([FromServices] Connection connection, [FromRoute] string id)
-            => ExecuteDeleteDb(GetBackup(connection, id)))
+        group.MapPost("/backup/{id}/deletedb", async ([FromServices] Connection connection, [FromRoute] string id)
+            => await ExecuteDeleteDbAsync(GetBackup(connection, id)).ConfigureAwait(false))
             .RequireAuthorization();
 
         group.MapPost("/backup/{id}/enable", ([FromServices] Connection connection, [FromRoute] string id)
@@ -120,14 +120,16 @@ public class BackupPost : IEndpointV1
     private static IBackup GetBackup(Connection connection, string id)
         => connection.GetBackup(id) ?? throw new NotFoundException("Backup not found");
 
-    private static void ExecuteDeleteDb(IBackup backup)
+    private static Task ExecuteDeleteDbAsync(IBackup backup)
     {
         // Delete the effective database (honoring a "--dbpath" advanced option) so the database the
         // backup actually uses is removed, not a stale DBPath that may not exist (see issue #1698).
+        // The job log is kept next to it, and a recreate of the database takes it back (issue #2365).
         // A backup without a database path has no database to delete
         var dbpath = Runner.GetEffectiveDBPath(backup);
-        if (!string.IsNullOrWhiteSpace(dbpath))
-            File.Delete(dbpath);
+        return string.IsNullOrWhiteSpace(dbpath)
+            ? Task.CompletedTask
+            : Library.Main.Database.Local.LocalJobLog.DeleteDatabaseKeepingLogAsync(dbpath, CancellationToken.None);
     }
 
     private static void ExecuteSetEnabled(Connection connection, IBackup backup, bool enabled)

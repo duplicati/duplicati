@@ -462,6 +462,31 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Reads the backup of a queued task again, so the task runs with the current settings and
+        /// does not store the metadata from when it was queued. A delete task keeps the backup it was
+        /// created for, as its destinations were chosen from that.
+        /// </summary>
+        /// <param name="databaseConnection">The database connection</param>
+        /// <param name="task">The task that is about to run</param>
+        public static void ReloadBackup(Connection databaseConnection, IQueuedTask task)
+        {
+            if (task is not RunnerData { Backup.IsTemporary: false } data || data.Operation == DuplicatiOperation.Delete)
+                return;
+
+            var current = databaseConnection.GetBackup(data.Backup.ID);
+            if (current == null)
+                return;
+
+            // The versions and files of these tasks were chosen from the old destination and database
+            if (data.Operation is DuplicatiOperation.DeleteVersions or DuplicatiOperation.PurgeFiles or DuplicatiOperation.SetVersionLabel or DuplicatiOperation.Restore or DuplicatiOperation.RestoreControlFiles
+                && (current.TargetURL != data.Backup.TargetURL || GetEffectiveDBPath(current) != GetEffectiveDBPath(data.Backup)))
+                return;
+
+            EnsureOperationIsSupported(data.Operation, current);
+            data.Backup = current;
+        }
+
+        /// <summary>
         /// The settings of a delete task, which are read by the task and not passed to the engine
         /// </summary>
         private static readonly HashSet<string> DeleteTaskOptions = new(StringComparer.OrdinalIgnoreCase)
@@ -1506,6 +1531,9 @@ namespace Duplicati.Server
 
                                         if (!string.IsNullOrWhiteSpace(dbpath) && System.IO.File.Exists(dbpath))
                                             System.IO.File.Delete(dbpath);
+                                        // The job log kept when the database was deleted earlier
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            Library.Main.Database.Local.LocalJobLog.DeleteSetAside(dbpath);
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher

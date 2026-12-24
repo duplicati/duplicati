@@ -27,6 +27,8 @@ using System.Collections.Generic;
 using Duplicati.Library.Interface;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
+using Duplicati.Library.Main;
 using ZstdSharp;
 using Duplicati.Library.Compression.TarZstdCompression;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
@@ -507,6 +509,137 @@ namespace Duplicati.UnitTest
 
                 // Should be able to access with backslash
                 Assert.That(archive.FileExists("path\\to\\file.txt"), Is.True);
+            }
+        }
+
+        /// <summary>
+        /// A volume is closed when the size its archive reports reaches the volume size, so the archive must
+        /// report the compressed size while it is written. It may be too high by what the compressor holds
+        /// back, but never too low.
+        /// </summary>
+        [Test]
+        public void TheSizeWhileWritingFollowsTheCompressedSize([Values("zstd", "gzip")] string format, [Values(true, false)] bool compressible)
+        {
+            const int entrySize = 100 * 1024;
+            const int entryCount = 200;
+            const long slack = 512 * 1024;
+
+            var rnd = new Random(42);
+            var data = new byte[entrySize];
+            var options = new Dictionary<string, string?>();
+
+            using var archiveStream = new MemoryStream();
+            long estimate;
+            using (ICompression archive = format == "zstd"
+                ? new FileArchiveTarZstd(archiveStream, ArchiveMode.Write, options)
+                : new FileArchiveTarGzip(archiveStream, ArchiveMode.Write, options))
+            {
+                for (var i = 0; i < entryCount; i++)
+                {
+                    if (compressible)
+                        Array.Fill(data, (byte)i);
+                    else
+                        rnd.NextBytes(data);
+
+                    using (var entry = archive.CreateFile($"file{i}", CompressionHint.Compressible, DateTime.UtcNow))
+                        entry.Write(data, 0, data.Length);
+
+                    Assert.That(archive.Size, Is.EqualTo(archiveStream.Length), "The size is what has been written to the output");
+                }
+
+                estimate = archive.Size + archive.FlushBufferSize;
+            }
+
+            Assert.That(estimate, Is.GreaterThanOrEqualTo(archiveStream.Length), "The estimate must not be lower than the final size");
+            Assert.That(estimate, Is.LessThan(archiveStream.Length + slack), "The estimate must be close to the final size");
+            if (compressible)
+                Assert.That(estimate, Is.LessThan((long)entrySize * entryCount / 10), "The estimate must reflect the compression");
+        }
+
+        /// <summary>
+        /// With many small entries the index at the end of the archive is a large part of it, so the size
+        /// reported while writing must cover the index, also when the index is stored uncompressed.
+        /// </summary>
+        [Test]
+        public void TheSizeWhileWritingCoversTheIndex([Values("zstd", "gzip", "gzip-stored")] string format)
+        {
+            const int entryCount = 20000;
+
+            var rnd = new Random(42);
+            var data = new byte[16];
+            var name = new byte[32];
+            var options = new Dictionary<string, string?>();
+            if (format == "gzip-stored")
+                options["tgz-compression-level"] = "0";
+
+            using var archiveStream = new MemoryStream();
+            long estimate;
+            using (ICompression archive = format == "zstd"
+                ? new FileArchiveTarZstd(archiveStream, ArchiveMode.Write, options)
+                : new FileArchiveTarGzip(archiveStream, ArchiveMode.Write, options))
+            {
+                for (var i = 0; i < entryCount; i++)
+                {
+                    rnd.NextBytes(data);
+                    rnd.NextBytes(name);
+                    using (var entry = archive.CreateFile(Convert.ToBase64String(name), CompressionHint.Compressible, DateTime.UtcNow))
+                        entry.Write(data, 0, data.Length);
+                }
+
+                estimate = archive.Size + archive.FlushBufferSize;
+            }
+
+            Assert.That(estimate, Is.GreaterThanOrEqualTo(archiveStream.Length), "The estimate must not be lower than the final size");
+
+            archiveStream.Position = 0;
+            using (ICompression archive = format == "zstd"
+                ? new FileArchiveTarZstd(archiveStream, ArchiveMode.Read, options)
+                : new FileArchiveTarGzip(archiveStream, ArchiveMode.Read, options))
+                Assert.That(archive.ListFiles(null).Length, Is.EqualTo(entryCount));
+        }
+
+        /// <summary>
+        /// Data that compresses well must still fill the volumes to the volume size. If the volumes are closed
+        /// on the uncompressed size they all end up as small volumes, and every compact rewrites them.
+        /// </summary>
+        [Test]
+        public async Task VolumesWithCompressibleDataAreFilledAndNotCompactedAsync([Values("tzstd", "tgz")] string module)
+        {
+            const int blockSize = 100 * 1024;
+            const long volumeSize = 1024 * 1024;
+
+            var testopts = TestOptions.Expand(new
+            {
+                compression_module = module,
+                no_auto_compact = true,
+                blocksize = "100kb",
+                dblock_size = "1mb",
+                no_encryption = true,
+            });
+
+            // Each block is unique, but compresses to about a tenth of its size
+            var rnd = new Random(42);
+            for (var i = 0; i < 30; i++)
+            {
+                var data = new byte[10 * blockSize];
+                for (var j = 0; j < data.Length; j += blockSize)
+                    rnd.NextBytes(data.AsSpan(j, blockSize / 10));
+                File.WriteAllBytes(Path.Combine(DATAFOLDER, $"a{i}"), data);
+            }
+
+            using (var c = new Controller("file://" + TARGETFOLDER, testopts, null))
+                TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+            var volumes = Directory.GetFiles(TARGETFOLDER, "*.dblock.*").Select(x => new FileInfo(x).Length).OrderBy(x => x).ToList();
+            Assert.That(volumes.Max(), Is.LessThanOrEqualTo(volumeSize), "A volume is larger than the volume size");
+            Assert.That(volumes.Count(x => x <= volumeSize / 5), Is.LessThanOrEqualTo(1), "Only the last volume may be a small volume");
+
+            using (var c = new Controller("file://" + TARGETFOLDER, testopts, null))
+            {
+                var result = await c.CompactAsync();
+                TestUtils.AssertResults(result);
+                Assert.That(result.DownloadedFileCount, Is.EqualTo(0), "The compact rewrote volumes");
+                Assert.That(result.DeletedFileCount, Is.EqualTo(0), "The compact deleted volumes");
             }
         }
 

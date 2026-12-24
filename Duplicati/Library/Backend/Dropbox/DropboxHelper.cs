@@ -151,7 +151,7 @@ namespace Duplicati.Library.Backend
                 CreateChunkRequestAsync(WebApi.Dropbox.UploadSessionStartUrl(), new UploadSessionStartArg(), cancelToken),
                 stream, 0, chunksize, cancelToken);
 
-            var position = chunksize;
+            long position = chunksize;
 
             // keep appending until finished
             // 1) read into buffer

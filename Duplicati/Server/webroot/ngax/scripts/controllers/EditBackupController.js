@@ -1,4 +1,4 @@
-backupApp.controller('EditBackupController', function ($rootScope, $scope, $routeParams, $location, $timeout, AppService, AppUtils, SystemInfo, DialogService, EditBackupService, gettext, gettextCatalog) {
+backupApp.controller('EditBackupController', function ($rootScope, $scope, $routeParams, $location, $timeout, AppService, AppUtils, SystemInfo, DialogService, EditBackupService, gettext, gettextCatalog, EditUriBackendConfig) {
 
     var SMART_RETENTION = '1W:1D,4W:1W,12M:1M';
 
@@ -130,6 +130,77 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
             oldSchedule = scope.Schedule;
             scope.Schedule = null;
         }
+    };
+
+    // The remote source that is being added or edited, or null. The source is null for a new one
+    $scope.RemoteSourceEditor = null;
+    $scope.RemoteSources = [];
+
+    function updateRemoteSources() {
+        $scope.RemoteSources = (($scope.Backup || {}).Sources || []).map(function(source) {
+            var remote = EditUriBackendConfig.parse_source(source);
+            return remote == null ? null : {
+                source: source,
+                prefix: remote.prefix,
+                url: remote.url,
+                text: EditUriBackendConfig.describe_source(source),
+                editable: $scope.remoteSourceModules().some(function(m) { return m.Key == remote.key; })
+            };
+        }).filter(function(x) { return x != null; });
+    }
+
+    // The remote sources that both the server and this page support
+    $scope.remoteSourceModules = function() {
+        return ($scope.SystemInfo.SourceProviderModules || []).filter(function(m) {
+            return EditUriBackendConfig.sources[m.Key] != null;
+        });
+    };
+
+    $scope.$watchCollection('Backup.Sources', updateRemoteSources);
+    $scope.$on('systeminfochanged', updateRemoteSources);
+
+    $scope.setSourceBuilduriFn = function(builduriFn) {
+        $scope.buildSourceUri = builduriFn;
+    };
+
+    $scope.addRemoteSource = function() {
+        $scope.RemoteSourceEditor = { source: null, prefix: null, url: '' };
+    };
+
+    $scope.editRemoteSource = function(item) {
+        $scope.RemoteSourceEditor = { source: item.source, prefix: item.prefix, url: item.url };
+    };
+
+    $scope.removeRemoteSource = function(item) {
+        var ix = $scope.Backup.Sources.indexOf(item.source);
+        if (ix >= 0)
+            $scope.Backup.Sources.splice(ix, 1);
+    };
+
+    $scope.closeRemoteSource = function() {
+        $scope.RemoteSourceEditor = null;
+    };
+
+    $scope.saveRemoteSource = function() {
+        var editor = $scope.RemoteSourceEditor;
+        $scope.buildSourceUri(function(url) {
+            var prefix = editor.prefix;
+            if (prefix == null) {
+                // The files of the source are stored below this folder in the backup, so it must not
+                // be the same for two sources, and must stay the same when the source is edited
+                var root = $scope.SystemInfo.DirectorySeparator == '\\' ? 'X:\\' : '/';
+                var id = Math.random().toString(36).substring(2, 10);
+                prefix = '@' + root + 'dupl-' + url.split('://')[0] + '-' + id;
+            }
+
+            var ix = $scope.Backup.Sources.indexOf(editor.source);
+            if (ix >= 0)
+                $scope.Backup.Sources[ix] = prefix + '|' + url;
+            else
+                $scope.Backup.Sources.push(prefix + '|' + url);
+
+            $scope.closeRemoteSource();
+        });
     };
 
     $scope.addManualSourcePath = function() {
@@ -292,6 +363,12 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
                 $scope.CurrentStep = 0;
                 return;
             }
+        }
+
+        if ($scope.RemoteSourceEditor != null) {
+            DialogService.dialog(gettextCatalog.getString('Unfinished remote source'), gettextCatalog.getString('A remote source is still being edited. Save it or cancel it first'));
+            $scope.CurrentStep = 2;
+            return;
         }
 
         if ($scope.Backup.Sources == null || $scope.Backup.Sources.length == 0) {

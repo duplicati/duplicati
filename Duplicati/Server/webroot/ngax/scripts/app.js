@@ -5,8 +5,7 @@ var backupApp = angular.module(
         'dotjem.angular.tree',
         'ngCookies',
         'ngSanitize',
-        'gettext',
-        'ngclipboard'
+        'gettext'
     ]
 );
 
