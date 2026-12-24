@@ -842,6 +842,28 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(expectedContent, File.ReadAllText(outputFile).Trim());
         }
 
+        [Test]
+        [Category("Border")]
+        public void OutputOfFailedRequiredScriptIsReported()
+        {
+            var options = new Dictionary<string, string>(this.TestOptions)
+            {
+                ["run-script-before-required"] = CreateScript(3, "network is down", "LOG:INFO trying to connect")
+            };
+
+            var log = new System.Collections.Concurrent.ConcurrentQueue<string>();
+            using (Library.Logging.Log.StartScope(entry => log.Enqueue(entry.FormattedMessage)))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+            {
+                var ex = Assert.CatchAsync<UserInformationException>(async () => await c.BackupAsync(new[] { this.DATAFOLDER }));
+                Assert.AreEqual("RunScriptInvalidExitCode", ex.HelpID);
+                Assert.That(ex.Message, Does.Contain("network is down"));
+            }
+
+            Assert.That(log, Has.Some.EqualTo("trying to connect"), "The output with a log prefix should be logged");
+            Assert.That(log, Has.Some.Contains("network is down"), "The error output should be logged");
+        }
+
         private string CreateScript(int exitcode, string stderr = null, string stdout = null, int sleeptime = 0, List<string> customCommands = null)
         {
             var id = Guid.NewGuid().ToString("N").Substring(0, 6);
