@@ -105,8 +105,15 @@ namespace Duplicati.Library.Utility
             long r;
             if (!long.TryParse(size, out r))
                 throw new Exception(Strings.Sizeparser.InvalidSizeValueError(origsize));
-            else
-                return factor * r;
+
+            try
+            {
+                return checked(factor * r);
+            }
+            catch (OverflowException ex)
+            {
+                throw new Exception(Strings.Sizeparser.InvalidSizeValueError(origsize), ex);
+            }
         }
     }
 }
