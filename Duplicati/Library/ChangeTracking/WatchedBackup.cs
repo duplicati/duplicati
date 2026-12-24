@@ -275,6 +275,7 @@ public sealed class WatchedBackup : IAsyncDisposable
         var comparison = Utility.Utility.ClientFilenameStringComparison;
         var folderRoots = roots.Select(Util.AppendDirSeparator).ToList();
         return WindowsVolumeMountPoints.GetMountPaths()
+            .Select(RawFileName.FromWindows)
             .Where(mount => folderRoots.Any(root => mount.Length > root.Length && mount.StartsWith(root, comparison)))
             .Distinct(Utility.Utility.ClientFilenameStringComparer)
             .ToList();

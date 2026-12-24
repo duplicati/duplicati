@@ -644,7 +644,7 @@ namespace Duplicati.Library.Common.IO
             => RemoveTrailingNullEntries(Directory.EnumerateFiles(ToWindowsPath(path))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public IEnumerable<string> EnumerateFiles(PathString path, string searchPattern, SearchOption searchOption)
-            => RemoveTrailingNullEntries(Directory.EnumerateFiles(ToWindowsPath(path), searchPattern, searchOption)).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
+            => RemoveTrailingNullEntries(Directory.EnumerateFiles(ToWindowsPath(path), RawFileName.ToWindows(searchPattern), searchOption)).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix);
 
         public string PathGetFileName(string path)
             => RemoveExtendedDevicePathPrefix(Path.GetFileName(AddExtendedDevicePathPrefix(path)));
@@ -689,8 +689,8 @@ namespace Duplicati.Library.Common.IO
 
         public string[] GetFiles(PathString path, string searchPattern)
             => IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), searchPattern)).Select(RawFileName.FromWindows).ToArray()
-                : RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), searchPattern)).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix).ToArray();
+                ? RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), RawFileName.ToWindows(searchPattern))).Select(RawFileName.FromWindows).ToArray()
+                : RemoveTrailingNullEntries(Directory.GetFiles(ToWindowsPath(path), RawFileName.ToWindows(searchPattern))).Select(RawFileName.FromWindows).Select(RemoveExtendedDevicePathPrefix).ToArray();
 
         public DateTime GetCreationTimeUtc(PathString path)
             => Directory.GetCreationTimeUtc(ToWindowsPath(path));
@@ -706,9 +706,7 @@ namespace Duplicati.Library.Common.IO
         public IEnumerable<IFileEntry> EnumerateFileEntries(PathString path)
         {
             // For consistency with previous implementation, enumerate files first and directories after
-            var dir = IsPrefixedWithExtendedDevicePathPrefix(path.Path)
-                ? new DirectoryInfo(path.Path)
-                : new DirectoryInfo(AddExtendedDevicePathPrefix(path.Path));
+            var dir = new DirectoryInfo(ToWindowsPath(path));
 
             foreach (FileInfo file in dir.EnumerateFiles())
                 yield return FileEntry(file);
@@ -736,7 +734,7 @@ namespace Duplicati.Library.Common.IO
             => DirectoryEntry(new DirectoryInfo(ToWindowsPath(path)));
 
         public IFileEntry DirectoryEntry(DirectoryInfo dInfo)
-            => new FileEntry(dInfo.Name, 0, dInfo.LastAccessTime, dInfo.LastWriteTime)
+            => new FileEntry(RawFileName.FromWindows(dInfo.Name), 0, dInfo.LastAccessTime, dInfo.LastWriteTime)
             {
                 IsFolder = true
             };
@@ -758,7 +756,7 @@ namespace Duplicati.Library.Common.IO
                 lastAccess = fileInfo.LastAccessTime;
             }
             catch { }
-            return new FileEntry(fileInfo.Name, fileInfo.Length, lastAccess, fileInfo.LastWriteTime);
+            return new FileEntry(RawFileName.FromWindows(fileInfo.Name), fileInfo.Length, lastAccess, fileInfo.LastWriteTime);
         }
 
         [SupportedOSPlatform("windows")]
