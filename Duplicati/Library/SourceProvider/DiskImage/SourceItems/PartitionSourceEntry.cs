@@ -39,7 +39,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 /// Represents a partition as a source entry for backup operations.
 /// Acts as a container for the filesystem within the partition.
 /// </summary>
-internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown = false, bool skipNtfsSystemFiles = false)
+internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown = false, bool skipNtfsSystemFiles = false, Func<CancellationToken, Task>? onEnumerate = null)
     : DiskImageEntryBase(System.IO.Path.Combine(parentPath, PartitionSegment.Format(partition.PartitionTable.TableType, partition.PartitionNumber) + System.IO.Path.DirectorySeparatorChar))
 {
     /// <inheritdoc />
@@ -61,6 +61,9 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
     /// <inheritdoc />
     public override async IAsyncEnumerable<ISourceProviderEntry> Enumerate([EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        if (onEnumerate != null)
+            await onEnumerate(cancellationToken).ConfigureAwait(false);
+
         // Create a filesystem parser based on the detected filesystem type
         // If the filesystem is unknown, fall back to raw block-level access
         IFilesystem fs = TreatFilesystemAsUnknown || partition.FilesystemType == FileSystemType.Unknown

@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
+using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -26,6 +27,7 @@ using System.Threading.Tasks;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 
@@ -35,9 +37,18 @@ namespace Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 /// Represents a disk as a source entry for backup operations.
 /// This is the root entry in the disk image hierarchy.
 /// </summary>
-internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string subpath)
+/// <param name="provider">The source provider that the entry belongs to.</param>
+/// <param name="disk">The disk to read.</param>
+/// <param name="subpath">The part of the disk to emit, or empty for the whole disk.</param>
+/// <param name="reportBitLocker">Whether to tell about partitions that are encrypted with BitLocker. Not used when browsing.</param>
+internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string subpath, bool reportBitLocker = false)
     : DiskImageEntryBase(CalculatePath(provider.MountedPath, disk.DevicePath))
 {
+    /// <summary>
+    /// The log tag for this class.
+    /// </summary>
+    private static readonly string LOGTAG = Logging.Log.LogTagFromType<DiskSourceEntry>();
+
     /// <summary>
     /// Helper to construct the slightly odd path needed.
     /// </summary>
@@ -201,7 +212,10 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
             // Then yield the actual partition and filesystem entries
             foreach (var partition in partitions)
             {
-                var pse = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles);
+                // The report is made when the content of the partition is enumerated,
+                // so there is none for a partition that is excluded by a filter
+                var pse = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles,
+                    reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null);
                 if (string.IsNullOrEmpty(subpathmarker) || IsPartitionPathMatch(pse.Path, subpathmarker))
                     yield return pse;
             }
@@ -211,6 +225,27 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
             // No partition table found, still yield the disk geometry
             yield return new GeometrySourceEntry(this.Path, geometryMetadata);
         }
+    }
+
+    /// <summary>
+    /// Logs what it means for the restore if the partition is encrypted with BitLocker.
+    /// </summary>
+    /// <param name="partition">The partition to check.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    private async Task ReportBitLockerAsync(IPartition partition, CancellationToken cancellationToken)
+    {
+        var name = string.IsNullOrWhiteSpace(partition.Name) ? string.Empty : $" \"{partition.Name}\"";
+        var size = Library.Utility.Utility.FormatSizeString(partition.Size);
+
+        if (await BitLocker.DetectAsync(disk, partition.StartOffset, partition.Size, cancellationToken).ConfigureAwait(false))
+            Logging.Log.WriteWarningMessage(LOGTAG, "BitLockerEncrypted", null,
+                "Partition {0}{1} ({2}) on {3} is encrypted with BitLocker and is backed up in encrypted form. After a restore, it can only be opened with its BitLocker recovery key or password, which is not part of the backup. Make sure the recovery key is stored in another place. The free space is also backed up, as it cannot be told from the data. On Windows, a volume that is unlocked and has a drive letter can be backed up decrypted by using --snapshot-policy=required.",
+                partition.PartitionNumber, name, size, disk.DevicePath);
+        else if (OperatingSystem.IsWindows() && disk is VssDiskWrapper vssDisk
+            && await BitLocker.DetectAsync(vssDisk.UnderlyingDisk, partition.StartOffset, partition.Size, cancellationToken).ConfigureAwait(false))
+            Logging.Log.WriteInformationMessage(LOGTAG, "BitLockerDecrypted",
+                "Partition {0}{1} ({2}) on {3} is encrypted with BitLocker, but is unlocked and is backed up decrypted. The recovery key is not needed after a restore, but the restored partition is not protected until BitLocker is turned on again.",
+                partition.PartitionNumber, name, size, disk.DevicePath);
     }
 
     /// <summary>
