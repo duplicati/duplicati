@@ -163,7 +163,8 @@ namespace Duplicati.Server.Database
             // The token is automatically decrypted when the settings are loaded
             // In case the password has changed, this will fail and return the encrypted
             // hex-string, but will crash before reaching this point
-            if (this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields)
+            var changed = this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields;
+            if (changed)
             {
                 var backups = this.Backups;
                 foreach (var b in backups)
@@ -174,13 +175,58 @@ namespace Duplicati.Server.Database
 
                 this.SetSettings(this.GetSettings(ANY_BACKUP_ID), ANY_BACKUP_ID);
                 this.ApplicationSettings.EncryptedFields = m_encryptSensitiveFields;
+            }
 
+            // Earlier versions changed the setting without the connection strings, so they are checked on each start
+            changed |= ReWriteConnectionStringUrls();
+
+            if (changed)
+            {
                 // Also vacuum the database to reclaim space and flush any unencrypted data.
                 // SQLite refuses to VACUUM while any other statement is running on the
                 // connection, so this must hold the lock like every other access.
                 lock (m_lock)
                     using (var cmd = this.m_connection.CreateCommand("VACUUM"))
                         cmd.ExecuteNonQuery();
+            }
+        }
+
+        /// <summary>
+        /// Stores the URLs of the connection strings again that are encrypted when they should not be, or the reverse
+        /// </summary>
+        /// <returns><c>true</c> if any were changed; <c>false</c> otherwise</returns>
+        private bool ReWriteConnectionStringUrls()
+        {
+            lock (m_lock)
+            {
+                var changed = false;
+                var stored = ReadFromDb(
+                    rd => (ID: ConvertToInt64(rd, 0), BaseUrl: ConvertToString(rd, 1) ?? ""),
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""BaseUrl"" FROM ""ConnectionString"""))
+                    .Where(x => EncryptedFieldHelper.IsEncryptedString(x.BaseUrl) != m_encryptSensitiveFields);
+
+                using var cmd = m_connection.CreateCommand(@"UPDATE ""ConnectionString"" SET ""BaseUrl"" = @BaseUrl WHERE ""ID"" = @ID");
+                foreach (var (id, storedUrl) in stored)
+                {
+                    string url;
+                    try
+                    {
+                        url = m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(storedUrl, m_key) : EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+                    }
+                    catch (Exception ex)
+                    {
+                        // It can be encrypted with a key that is no longer used, which must not keep the server from starting
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringNotReadable", ex, "The connection string with ID {0} could not be decrypted and is left as it is", id);
+                        continue;
+                    }
+
+                    cmd.SetParameterValue("@BaseUrl", url)
+                        .SetParameterValue("@ID", id)
+                        .ExecuteNonQuery();
+                    changed = true;
+                }
+
+                return changed;
             }
         }
 
@@ -1234,6 +1280,30 @@ namespace Duplicati.Server.Database
                 }
         }
 
+        /// <summary>
+        /// Stores the times of a finished run on its schedule. The schedule can be edited or removed
+        /// while the run is queued or active, so it is read again and the changes are kept.
+        /// </summary>
+        /// <param name="queued">The schedule as it was when the run was queued</param>
+        /// <param name="nextTime">The time of the next run</param>
+        /// <param name="lastRun">The time the run started</param>
+        internal void UpdateScheduleAfterRun(ISchedule queued, DateTime nextTime, DateTime lastRun)
+        {
+            lock (m_lock)
+            {
+                // The ID of a removed schedule is used again, so the schedule can now belong to another backup
+                var current = GetSchedule(queued.ID);
+                if (current == null || !(current.Tags ?? []).Intersect(queued.Tags ?? []).Any())
+                    return;
+
+                // The next run was calculated from the old schedule, so it does not apply to an edited one
+                if (current.Time == queued.Time && current.Repeat == queued.Repeat && current.Rule == queued.Rule)
+                    current.Time = nextTime;
+                current.LastRun = lastRun;
+                AddOrUpdateSchedule(current);
+            }
+        }
+
         private void AddOrUpdateSchedule(ISchedule item, IDbTransaction tr)
         {
             lock (m_lock)
@@ -2082,6 +2152,26 @@ namespace Duplicati.Server.Database
             return null;
         }
 
+        /// <summary>
+        /// Decrypts the URL of a connection string. One that cannot be decrypted with the current key gets
+        /// an empty URL, so the user can enter it again, and it does not affect anything but itself.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <param name="storedUrl">The URL as it is stored</param>
+        /// <returns>The URL, or an empty string if it cannot be read</returns>
+        private string DecryptConnectionStringUrl(long id, string storedUrl)
+        {
+            try
+            {
+                return EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+            }
+            catch (Exception ex) when (ex is Library.Interface.SettingsEncryptionKeyMismatchException or Library.Interface.SettingsEncryptionKeyMissingException)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringUrlNotReadable", ex, "The URL of the connection string with ID {0} cannot be decrypted with the current settings encryption key, use the key it was saved with or enter the URL again", id);
+                return "";
+            }
+        }
+
         public ConnectionString[] GetConnectionStrings()
         {
             lock (m_lock)
@@ -2092,7 +2182,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;
@@ -2110,7 +2200,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;

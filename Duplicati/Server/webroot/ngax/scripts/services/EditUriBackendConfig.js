@@ -24,6 +24,32 @@ backupApp.service('EditUriBackendConfig', function(AppService, AppUtils, SystemI
     // uri of that backend, they return the key of the form to show, or null for the backend itself
     this.alternates = { };
 
+    // The remote sources that have a form. The function takes a decomposed uri and returns the
+    // text that tells the source from others, without anything secret
+    this.sources = { };
+
+    // Splits a remote source, as in @/mountpoint|imap://server/folder, or returns null for a path
+    this.parse_source = function(source) {
+        var m = /^(@[^|]*)\|(.*)$/.exec(source || '');
+        return m == null ? null : { prefix: m[1], url: m[2], key: m[2].split('://')[0] };
+    };
+
+    // The name to show for a remote source. The url itself can have a password in it
+    this.describe_source = function(source) {
+        var remote = self.parse_source(source);
+        if (remote == null)
+            return source;
+
+        var parts = AppUtils.decode_uri(remote.url);
+        var module = (SystemInfo.state.SourceProviderModules || []).filter(function(m) { return m.Key == remote.key; })[0];
+        var name = module == null ? remote.key : module.DisplayName;
+        var target = self.sources[remote.key] == null
+            ? (parts['server-name'] || '') + (parts['server-path'] ? '/' + parts['server-path'] : '')
+            : self.sources[remote.key](parts);
+
+        return target ? name + ': ' + target : name;
+    };
+
     this.defaultbackend = 'file';
     this.defaulttemplate = 'templates/backends/generic.html';
     this.defaultbuilder = function(scope) {

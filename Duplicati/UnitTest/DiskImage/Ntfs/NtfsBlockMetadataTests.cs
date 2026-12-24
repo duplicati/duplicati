@@ -56,13 +56,13 @@ public class NtfsBlockMetadataTests
         return new NtfsBootSector(data);
     }
 
-    private static NtfsFilesystem.BlockMetadata[] Build(NtfsBootSector bootSector, long partitionSize, ISet<long> usedClusters, IReadOnlyDictionary<long, DateTime>? timestamps = null)
+    private static NtfsFilesystem.BlockMetadata[] Build(NtfsBootSector bootSector, long partitionSize, ISet<long> usedClusters, IEnumerable<NtfsMftWalker.ClusterRun>? runs = null)
         => NtfsFilesystem.BuildBlockMetadata(
             bootSector,
             partitionSize,
             BlockSize,
             usedClusters.Contains,
-            timestamps ?? new Dictionary<long, DateTime>(),
+            runs ?? [],
             Now);
 
     private static long[] AllocatedBlocks(NtfsFilesystem.BlockMetadata[] metadata)
@@ -121,11 +121,63 @@ public class NtfsBlockMetadataTests
     {
         // Cluster 300 is in block 1 (each 1 MiB block holds 256 clusters of 4 KiB).
         var bootSector = BootSector(10000);
-        var metadata = Build(bootSector, 10001L * SectorSize, new HashSet<long> { 0, 300 }, new Dictionary<long, DateTime> { [300] = FileTime });
+        var metadata = Build(bootSector, 10001L * SectorSize, new HashSet<long> { 0, 300 }, [new(300, 1, FileTime, 0)]);
 
         CollectionAssert.AreEqual(new long[] { 0, 1, 4 }, AllocatedBlocks(metadata));
-        Assert.AreEqual(FileTime, metadata[1].LastModified);
+        Assert.That(metadata[1].LastModified, Is.InRange(FileTime, FileTime.AddSeconds(2)));
         Assert.IsFalse(metadata[2].IsAllocated);
         Assert.IsFalse(metadata[3].IsAllocated);
+    }
+
+    /// <summary>
+    /// Gets the timestamp of block 1 when it only holds the clusters of the given runs
+    /// </summary>
+    private static DateTime BlockTime(params NtfsMftWalker.ClusterRun[] runs)
+        => Build(BootSector(10000), 10001L * SectorSize, runs.SelectMany(x => Enumerable.Range((int)x.Start, (int)x.Count)).Select(x => (long)x).ToHashSet(), runs)[1].LastModified;
+
+    [Test]
+    public void Test_ChangeNextToANewerFile_ChangesTheTimestamp()
+    {
+        var newer = new NtfsMftWalker.ClusterRun(300, 4, FileTime.AddYears(1), 1);
+        var before = BlockTime(newer, new(310, 2, FileTime, 2));
+
+        Assert.AreEqual(before, BlockTime(newer, new(310, 2, FileTime, 2)), "An unchanged block is not read again");
+        Assert.AreEqual(before, BlockTime(new(310, 2, FileTime, 2), newer), "The order of the runs does not matter");
+        Assert.AreNotEqual(before, BlockTime(newer, new(310, 2, FileTime.AddDays(1), 3)), "The file was changed");
+        Assert.AreNotEqual(before, BlockTime(newer), "The file was deleted");
+        Assert.AreNotEqual(before, BlockTime(newer, new(311, 2, FileTime, 2)), "The file was moved");
+    }
+
+    [Test]
+    public void Test_OverlappingRuns_UseTheNewestTimestamp()
+    {
+        var time = BlockTime(new(300, 4, FileTime, 1), new(302, 4, FileTime.AddDays(1), 2));
+
+        Assert.That(time, Is.InRange(FileTime.AddDays(1), FileTime.AddDays(1).AddSeconds(2)));
+    }
+
+    [Test]
+    public void Test_LastPossibleTimestamp_IsAccepted()
+    {
+        var last = DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Utc);
+
+        Assert.AreNotEqual(BlockTime(new NtfsMftWalker.ClusterRun(300, 1, last, 1)), BlockTime(new NtfsMftWalker.ClusterRun(300, 1, last, 2)));
+    }
+
+    [Test]
+    public void Test_ClusterWithoutARun_IsAlwaysRead()
+    {
+        var metadata = Build(BootSector(10000), 10001L * SectorSize, new HashSet<long> { 0, 300, 301 }, [new(300, 1, FileTime, 0)]);
+
+        Assert.AreEqual(Now, metadata[1].LastModified);
+    }
+
+    [Test]
+    public void Test_RunOutsideTheVolume_IsIgnored()
+    {
+        // 10000 sectors are 1250 clusters
+        var metadata = Build(BootSector(10000), 10001L * SectorSize, new HashSet<long> { 0, 300 }, [new(300, 1, FileTime, 0), new(1240, long.MaxValue / 2, FileTime, 0), new(-5, 3, FileTime, 0)]);
+
+        CollectionAssert.AreEqual(new long[] { 0, 1, 4 }, AllocatedBlocks(metadata));
     }
 }

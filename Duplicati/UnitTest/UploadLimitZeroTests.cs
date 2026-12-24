@@ -95,7 +95,10 @@ public class UploadLimitZeroTests : BasicSetupHelper
     /// Starts a backup of many volumes whose uploads are all held, and returns the
     /// most uploads that were held at once before they were let through
     /// </summary>
-    private async Task<int> HeldUploadsWithLimit(string limit)
+    /// <param name="limit">The value of the option</param>
+    /// <param name="expected">The number of held uploads to wait for</param>
+    /// <param name="extraWait">How long to wait for more uploads after that</param>
+    private async Task<int> HeldUploadsWithLimit(string limit, int expected, TimeSpan extraWait)
     {
         var rng = new Random(42);
         var data = new byte[64 * 1024];
@@ -123,13 +126,14 @@ public class UploadLimitZeroTests : BasicSetupHelper
         int held;
         try
         {
-            // Wait for the first upload, then give the others time to pile up behind it
+            // How fast the volumes are made depends on the machine, so wait for the uploads and not for a fixed time
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            while (HoldingUploadBackend.HeldPuts < 1 && sw.Elapsed < TimeSpan.FromMinutes(1) && !backupTask.IsCompleted)
+            while (Volatile.Read(ref HoldingUploadBackend.HeldPuts) < expected && sw.Elapsed < TimeSpan.FromMinutes(1) && !backupTask.IsCompleted)
                 await Task.Delay(100);
-            Assert.That(backupTask.IsCompleted, Is.False, "The backup finished before any upload was held");
-            await Task.Delay(5000);
-            held = Volatile.Read(ref HoldingUploadBackend.HeldPuts);        }
+            Assert.That(backupTask.IsCompleted, Is.False, "The backup finished while the uploads were held");
+            await Task.Delay(extraWait);
+            held = Volatile.Read(ref HoldingUploadBackend.HeldPuts);
+        }
         finally
         {
             HoldingUploadBackend.Release.Set();
@@ -145,7 +149,7 @@ public class UploadLimitZeroTests : BasicSetupHelper
     public async Task ZeroLetsMoreThanTheDefaultUploadAtOnceAsync()
     {
         // The default is 4 for this destination, so more than 4 shows there is no limit
-        var held = await HeldUploadsWithLimit("0");
+        var held = await HeldUploadsWithLimit("0", 5, TimeSpan.Zero);
         Assert.That(held, Is.GreaterThan(4));
     }
 
@@ -153,7 +157,8 @@ public class UploadLimitZeroTests : BasicSetupHelper
     [Category("Targeted")]
     public async Task AGivenLimitIsStillKeptAsync()
     {
-        var held = await HeldUploadsWithLimit("2");
+        // The extra time is for a third upload to show up, which must not happen
+        var held = await HeldUploadsWithLimit("2", 2, TimeSpan.FromSeconds(5));
         Assert.That(held, Is.EqualTo(2));
     }
 }

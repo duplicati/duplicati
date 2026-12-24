@@ -48,7 +48,7 @@ internal sealed class ResumingBackendReadStream : Stream
     private const int SKIP_BUFFER_SIZE = 64 * 1024;
 
     /// <summary>
-    /// The longest time to wait for an abandoned download to notice it was cancelled
+    /// The longest time to wait for a download to end, after it was cancelled or all of its data was read
     /// </summary>
     private static readonly TimeSpan ABANDON_WAIT = TimeSpan.FromSeconds(10);
 
@@ -64,6 +64,17 @@ internal sealed class ResumingBackendReadStream : Stream
         /// The stream delivering the remote data
         /// </summary>
         public Stream Stream => stream;
+
+        /// <summary>
+        /// Lets a download end on its own after all of its data has been read. The backend still has to
+        /// close the file, and stopping it there can cost the connection, which other downloads may be using.
+        /// </summary>
+        public async Task FinishAsync()
+        {
+            stream.Dispose();
+            if (transfer != null)
+                await Task.WhenAny(transfer, Task.Delay(ABANDON_WAIT)).ConfigureAwait(false);
+        }
 
         /// <inheritdoc/>
         public async ValueTask DisposeAsync()
@@ -178,6 +189,11 @@ internal sealed class ResumingBackendReadStream : Stream
     /// The number of times the download has been started again
     /// </summary>
     public int ResumeCount => resumeAttempts;
+
+    /// <summary>
+    /// Whether all the data the file is known to have was handed to the caller
+    /// </summary>
+    private bool IsFullyRead => length >= 0 && position >= length;
 
     /// <inheritdoc/>
     public override bool CanRead => true;
@@ -363,6 +379,8 @@ internal sealed class ResumingBackendReadStream : Stream
         if (disposing && !disposed)
         {
             disposed = true;
+            if (IsFullyRead)
+                current?.FinishAsync().GetAwaiter().GetResult();
             lifetime.Cancel();
             // The transfer task is not awaited here; it ends on its own once its token is cancelled
             current?.Stream.Dispose();
@@ -380,6 +398,8 @@ internal sealed class ResumingBackendReadStream : Stream
         if (!disposed)
         {
             disposed = true;
+            if (IsFullyRead && current != null)
+                await current.FinishAsync().ConfigureAwait(false);
             lifetime.Cancel();
             await AbandonCurrentAsync().ConfigureAwait(false);
             deliveredHash?.Dispose();

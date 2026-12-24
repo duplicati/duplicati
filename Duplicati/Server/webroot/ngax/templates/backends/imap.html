@@ -1,0 +1,29 @@
+<div class="input checkbox">
+    <label for="imap-ssl" translate>Use SSL</label>
+    <input type="checkbox" style="width: 15px; margin-right: 65%;" name="imap_ssl" id="imap-ssl" ng-model="$parent.UseSSL" />
+</div>
+
+<div class="input text">
+    <label for="imap-server" translate>Server</label>
+    <input type="text" name="imap_server" id="imap-server" ng-model="$parent.Server" placeholder="{{'Server hostname or IP' | translate}}" />
+</div>
+<div class="input text">
+    <label for="imap-port" translate>Port</label>
+    <input type="text" name="imap_port" id="imap-port" ng-model="$parent.Port" placeholder="{{$parent.UseSSL ? '993' : '143'}}" />
+</div>
+
+<div class="input text">
+    <label for="imap-folder" translate>Mail folder</label>
+    <input type="text" name="imap_folder" id="imap-folder" ng-model="$parent.Path" placeholder="{{'Leave empty for the whole mailbox' | translate}}" />
+</div>
+<div translate>The mail folder is backed up with the folders below it. Separate the levels with a slash, as in Archive/2025.</div>
+
+<div class="input text">
+    <label for="imap-username" translate>Username</label>
+    <input type="text" name="imap_username" id="imap-username" ng-model="$parent.Username" placeholder="{{'Authentication username' | translate}}" />
+</div>
+<div class="input password">
+    <label for="imap-password" translate>Password</label>
+    <input autocomplete="new-password" type="password" name="imap_password" id="imap-password" ng-model="$parent.Password" placeholder="{{'Authentication password' | translate}}" />
+</div>
+<div translate>Some mail providers need an app password here instead of the password of the account.</div>

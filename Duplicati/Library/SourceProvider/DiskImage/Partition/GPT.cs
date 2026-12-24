@@ -30,6 +30,7 @@ using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -463,6 +464,11 @@ internal class GPT : IPartitionTable
 
         if (typeGuid == "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7" && m_rawDisk is not null)
         {
+            // A removable drive with BitLocker looks like FAT32, but its FAT does not
+            // describe the encrypted data, so all of the partition must be read
+            if (BitLocker.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
+                return FileSystemType.Unknown;
+
             if (NtfsFilesystem.DetectAsync(m_rawDisk, offset, size, cancellationToken).Await())
                 return FileSystemType.NTFS;
 

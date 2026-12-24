@@ -11,7 +11,7 @@
     <!-- Keeps the database queries on the overloads that register with SlowQueryMonitor.
          An extension method cannot win against the command's own methods, so the ban is
          the only thing that stops the bare call shape from coming back. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="4.14.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" PrivateAssets="all" />
     <AdditionalFiles Include="BannedSymbols.txt" />
   </ItemGroup>
 
@@ -19,7 +19,7 @@
     <PackageReference Include="CoCoL" Version="1.8.4" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="StreamJsonRpc" Version="2.26.154" />
-    <PackageReference Include="System.CommandLine" Version="2.0.16" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
     <!-- Important! Avalonia also depends on this package, so make sure the versions are in sync -->
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.2" />
   </ItemGroup>

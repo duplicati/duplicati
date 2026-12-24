@@ -174,10 +174,8 @@ namespace Duplicati.Library.Backend
 
             // Since the SftpClient.CreateDirectory method does not create all the parent directories
             // as needed, this has to be done manually.
-            var partialPath = string.Empty;
-            foreach (string part in m_path.Split('/').Where(x => !String.IsNullOrEmpty(x)))
+            foreach (var partialPath in GetFolderPaths(m_path, m_useRelativePath ? m_initialDirectory : null))
             {
-                partialPath += $"/{part}";
                 if (await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => con.ExistsAsync(partialPath, ct)).ConfigureAwait(false))
                 {
                     if (!await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => con.GetAttributes(partialPath).IsDirectory).ConfigureAwait(false))
@@ -191,6 +189,19 @@ namespace Duplicati.Library.Backend
                 }
             }
 
+        }
+
+        /// <summary>
+        /// Gets the full path of each folder in a path, with the parents first
+        /// </summary>
+        /// <param name="path">The path of the destination</param>
+        /// <param name="initialDirectory">The folder the path is relative to, or <c>null</c> if the path is absolute</param>
+        /// <returns>The full paths</returns>
+        internal static IEnumerable<string> GetFolderPaths(string path, string? initialDirectory)
+        {
+            var partialPath = (initialDirectory ?? string.Empty).TrimEnd('/');
+            foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+                yield return partialPath += $"/{part}";
         }
 
         public string DisplayName => Strings.SSHv2Backend.DisplayName;
@@ -302,7 +313,7 @@ namespace Duplicati.Library.Backend
             {
                 await Utility.Utility.WithUploadTimeout(stream, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, (ts, ct) =>
                     WaitForTransferAsync(con, Task.Factory.FromAsync(
-                        (cb, state) => con.BeginUploadFile(ts, remotename, cb, state, _ => ct.ThrowIfCancellationRequested()),
+                        (cb, state) => con.BeginUploadFile(ts, remotename, cb, state),
                         con.EndUploadFile,
                         null), ct)).ConfigureAwait(false);
             }
@@ -325,7 +336,7 @@ namespace Duplicati.Library.Backend
                 try
                 {
                     await WaitForTransferAsync(con, Task.Factory.FromAsync(
-                        (cb, state) => con.BeginDownloadFile(remotename, ts, cb, state, _ => ct.ThrowIfCancellationRequested()),
+                        (cb, state) => con.BeginDownloadFile(remotename, ts, cb, state),
                         con.EndDownloadFile,
                         null), ct).ConfigureAwait(false);
                 }
@@ -358,6 +369,8 @@ namespace Duplicati.Library.Backend
         /// <summary>
         /// Waits for a transfer, until it is cancelled. SSH.NET takes no token for a transfer, and waits without
         /// a limit for the server, so a transfer that is cancelled is left behind together with its connection.
+        /// The progress callbacks of SSH.NET cannot stop a transfer: they run on the thread pool, where an exception
+        /// ends the process.
         /// </summary>
         /// <param name="con">The connection the transfer uses</param>
         /// <param name="transfer">The running transfer</param>

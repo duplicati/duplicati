@@ -98,6 +98,7 @@ namespace Duplicati.Library.Main.Operation
 
             if (knownRemotes <= 0)
             {
+                string previousDatabase = null;
                 if (m_options.Dryrun)
                 {
                     Logging.Log.WriteDryrunMessage(LOGTAG, "PerformingDryrunRecreate", "Performing dryrun recreate");
@@ -111,9 +112,10 @@ namespace Duplicati.Library.Main.Operation
 
                     Logging.Log.WriteInformationMessage(LOGTAG, "RenamingDatabase", "Renaming existing db from {0} to {1}", m_options.Dbpath, baseName);
                     File.Move(m_options.Dbpath, baseName);
+                    previousDatabase = baseName;
                 }
 
-                await RunRepairLocalAsync(backendManager, filter).ConfigureAwait(false);
+                await RunRepairLocalAsync(backendManager, filter, previousDatabase).ConfigureAwait(false);
                 await RunRepairCommonOnRecreatedDatabaseAsync().ConfigureAwait(false);
                 await RunRefreshLockInfoAfterRecreateAsync(backendManager).ConfigureAwait(false);
 
@@ -182,7 +184,7 @@ namespace Duplicati.Library.Main.Operation
             await RunRepairCommonAsync().ConfigureAwait(false);
         }
 
-        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter filter)
+        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter filter, string previousDatabase = null)
         {
             m_result.RecreateDatabaseResults = new RecreateDatabaseResults(m_result);
             using (new Logging.Timer(LOGTAG, "RecreateDbForRepair", "Recreate database for repair"))
@@ -194,7 +196,7 @@ namespace Duplicati.Library.Main.Operation
                 var filelistfilter = RestoreHandler.GetNumberedFilelistFilterDelegate(m_options.Time, m_options.Version);
 
                 await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null)
+                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase)
                     .ConfigureAwait(false);
 
                 // A full recreate describes the whole destination, so report it as a backup does, for the
@@ -496,7 +498,14 @@ namespace Duplicati.Library.Main.Operation
 
                     var missingDblocks = tp.MissingVolumes.Where(x => x.Type == RemoteVolumeType.Blocks);
                     if (!m_options.RebuildMissingDblockFiles && missingDblocks.Count() > 0)
+                    {
+                        // Not finding any of the data files is more likely a problem with the destination than
+                        // the loss of all of them, so do not suggest removing them from the backup
+                        if (!tp.ParsedVolumes.Any(x => x.FileType == RemoteVolumeType.Blocks))
+                            throw new UserInformationException($"None of the {missingDblocks.Count()} data files of this backup were found at the destination. Check that the destination url and folder are correct and that the storage is available. If the files are really lost, you can enable `--rebuild-missing-dblock-files` to rebuild them from the source files that have not changed.", "MissingDblockFiles");
+
                         throw new UserInformationException($"The backup storage destination is missing data files. You can either enable `--rebuild-missing-dblock-files` or run the purge-broken-files command to remove these files. The following files are missing: {string.Join(", ", missingDblocks.Select(x => x.Name))}", "MissingDblockFiles");
+                    }
 
                     foreach (var (filesetId, timestamp, isfull) in missingRemoteFilesets)
                     {
@@ -1465,10 +1474,7 @@ namespace Duplicati.Library.Main.Operation
                     using var blockhasher = HashFactory.CreateHasher(m_options.BlockHashAlgorithm);
                     var resulthash = Convert.ToBase64String(blockhasher.ComputeHash(blocklistHash));
                     var totalHashes = (lastBlocklist.BlocklistHashLength + m_options.Blocksize - 1) / m_options.Blocksize;
-                    var hashesInLastBlock = totalHashes % hashesPerBlock;
-                    var targetsize = lastBlocklist.Index >= totalHashes - 1
-                        ? hashesInLastBlock * blockhashsize
-                        : hashesPerBlock * blockhashsize;
+                    var targetsize = Math.Min(hashesPerBlock, totalHashes - lastBlocklist.BlocklistHashIndex * hashesPerBlock) * blockhashsize;
 
                     if (resulthash == lastBlocklist.BlocklistHash && targetsize == blocklistHash.Length)
                     {
