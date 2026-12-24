@@ -253,7 +253,7 @@ public class SchedulerEditedScheduleTests
             Assert.IsTrue(queue.TaskAdded.Wait(TimeSpan.FromSeconds(30)), "The due backup was not queued");
             var task = queue.Added.Single();
             await task.OnStarting!();
-            during(_connection.GetBackup(backup.ID)!);
+            during(_connection.GetBackup(backup.ID!)!);
             await task.OnFinished!(null);
         }
         finally
@@ -294,7 +294,7 @@ public class SchedulerEditedScheduleTests
         var after = _connection.Schedules.Single();
         Assert.AreEqual("1W", after.Repeat);
         Assert.AreEqual(time, after.Time);
-        CollectionAssert.AreEqual(new[] { time.DayOfWeek }, after.AllowedDays);
+        CollectionAssert.AreEqual(new[] { time.DayOfWeek }, after.AllowedDays!);
         Assert.Greater(after.LastRun, before.LastRun, "The run is still recorded");
     }
 
@@ -314,12 +314,12 @@ public class SchedulerEditedScheduleTests
         var before = await RunDueBackupAsync(backup =>
         {
             _connection.AddOrUpdateBackupAndSchedule(backup, null);
-            _connection.AddOrUpdateBackupAndSchedule(_connection.GetBackup(other.ID)!, BuildSchedule(time, "1W"));
+            _connection.AddOrUpdateBackupAndSchedule(_connection.GetBackup(other.ID!)!, BuildSchedule(time, "1W"));
         });
 
         var after = _connection.Schedules.Single();
         Assert.AreEqual(before.ID, after.ID, "The test needs the ID to be used again");
-        CollectionAssert.AreEqual(new[] { "ID=" + other.ID }, after.Tags);
+        CollectionAssert.AreEqual(new[] { "ID=" + other.ID }, after.Tags!);
         Assert.AreEqual("1W", after.Repeat);
         Assert.AreEqual(time, after.Time);
     }

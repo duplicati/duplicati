@@ -130,7 +130,7 @@ public class QueuedTaskCurrentSettingsTests
     }
 
     private string? LastBackupFinished(string id)
-        => _connection.GetBackup(id)!.Metadata.TryGetValue("LastBackupFinished", out var value) ? value : null;
+        => _connection.GetBackup(id)!.Metadata!.TryGetValue("LastBackupFinished", out var value) ? value : null;
 
     [Test]
     public async Task ABackupThatIsEditedWhileItWaitsUsesTheNewDestinationAsync()

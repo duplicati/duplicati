@@ -473,7 +473,7 @@ namespace Duplicati.Server
             if (task is not RunnerData { Backup.IsTemporary: false } data || data.Operation == DuplicatiOperation.Delete)
                 return;
 
-            var current = databaseConnection.GetBackup(data.Backup.ID);
+            var current = databaseConnection.GetBackup(data.Backup.ID!); // A stored backup has an ID
             if (current == null)
                 return;
 
