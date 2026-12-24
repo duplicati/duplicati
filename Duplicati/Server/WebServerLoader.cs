@@ -357,11 +357,11 @@ public static class WebServerLoader
             webroot,
             -1,
             listenInterface,
-            (connection.ApplicationSettings.AllowedHostnames ?? string.Empty).Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries),
+            (connection.ApplicationSettings.AllowedHostnames ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             Utility.ParseBoolOption(options, OPTION_WEBSERVICE_API_ONLY),
             tokenLifetimeInMinutes,
-            spaPathsString.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries),
-            options.GetValueOrDefault(OPTION_WEBSERVICE_CORS_ORIGINS)?.Split(new char[] { ';' }, StringSplitOptions.RemoveEmptyEntries) ?? Enumerable.Empty<string>(),
+            spaPathsString.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            options.GetValueOrDefault(OPTION_WEBSERVICE_CORS_ORIGINS)?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? Enumerable.Empty<string>(),
             preAuthTokens
         );
 
