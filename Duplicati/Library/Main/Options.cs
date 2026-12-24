@@ -239,6 +239,16 @@ namespace Duplicati.Library.Main
         private const int MIN_CONCURRENCY_FILEPROCESSORS = 1;
 
         /// <summary>
+        /// The smallest number of file processors, downloaders, decryptors and decompressors in a restore; it refuses a smaller value
+        /// </summary>
+        internal const int MIN_RESTORE_WORKERS = 1;
+
+        /// <summary>
+        /// The smallest size of the buffers in a restore; it refuses a smaller value
+        /// </summary>
+        internal const int MIN_RESTORE_CHANNEL_BUFFER_SIZE = 0;
+
+        /// <summary>
         /// The smallest value of the number of sync snapshots to keep; a smaller value is read as this one
         /// </summary>
         private const int MIN_SYNC_KEEP_SNAPSHOTS = 0;
@@ -880,7 +890,10 @@ namespace Duplicati.Library.Main
                     MIN_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture),
                     MAX_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture))
             },
-            new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString()),
+            new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
             new CommandLineArgument("restore-all-files", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreAllFilesShort, Strings.Options.RestoreAllFilesLong("restore-path"), nameof(RestoreAllFilesMode.False), null, Enum.GetNames(typeof(RestoreAllFilesMode))),
             new CommandLineArgument("restore-legacy", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreLegacyShort, Strings.Options.RestoreLegacyLong, "false"),
             new CommandLineArgument(RESTORE_EXACT_TIME_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreExactTimeShort, Strings.Options.RestoreExactTimeLong("time"), "false"),
@@ -893,10 +906,22 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("unfreeze-check-interval", CommandLineArgument.ArgumentType.Timespan, Strings.Options.UnfreezeCheckIntervalShort, Strings.Options.UnfreezeCheckIntervalLong, DEFAULT_UNFREEZE_CHECK_INTERVAL),
             new CommandLineArgument("restore-volume-cache-hint", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheHintShort, Strings.Options.RestoreVolumeCacheHintLong, DEFAULT_RESTORE_VOLUME_CACHE_HINT),
             new CommandLineArgument("restore-volume-cache-min-free", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheMinFreeShort, Strings.Options.RestoreVolumeCacheMinFreeLong, DEFAULT_RESTORE_VOLUME_CACHE_MIN_FREE),
-            new CommandLineArgument("restore-volume-decompressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecompressorsShort, Strings.Options.RestoreVolumeDecompressorsLong, DEFAULT_RESTORE_VOLUME_DECOMPRESSORS.ToString()),
-            new CommandLineArgument("restore-volume-decryptors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecryptorsShort, Strings.Options.RestoreVolumeDecryptorsLong, DEFAULT_RESTORE_VOLUME_DECRYPTORS.ToString()),
-            new CommandLineArgument("restore-volume-downloaders", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDownloadersShort, Strings.Options.RestoreVolumeDownloadersLong, DEFAULT_RESTORE_VOLUME_DOWNLOADERS.ToString()),
-            new CommandLineArgument("restore-channel-buffer-size", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreChannelBufferSizeShort, Strings.Options.RestoreChannelBufferSizeLong, DEFAULT_RESTORE_CHANNEL_BUFFER_SIZE.ToString()),
+            new CommandLineArgument("restore-volume-decompressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecompressorsShort, Strings.Options.RestoreVolumeDecompressorsLong, DEFAULT_RESTORE_VOLUME_DECOMPRESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-volume-decryptors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecryptorsShort, Strings.Options.RestoreVolumeDecryptorsLong, DEFAULT_RESTORE_VOLUME_DECRYPTORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-volume-downloaders", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDownloadersShort, Strings.Options.RestoreVolumeDownloadersLong, DEFAULT_RESTORE_VOLUME_DOWNLOADERS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-channel-buffer-size", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreChannelBufferSizeShort, Strings.Options.RestoreChannelBufferSizeLong, DEFAULT_RESTORE_CHANNEL_BUFFER_SIZE.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_CHANNEL_BUFFER_SIZE)
+            },
             new CommandLineArgument("internal-profiling", CommandLineArgument.ArgumentType.Boolean, Strings.Options.InternalProfilingShort, Strings.Options.InternalProfilingLong, "false"),
             new CommandLineArgument("ignore-update-if-version-exists", CommandLineArgument.ArgumentType.Boolean, Strings.Options.IgnoreUpdateIfVersionExistsShort, Strings.Options.IgnoreUpdateIfVersionExistsLong, "false"),
 

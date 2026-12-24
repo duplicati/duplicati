@@ -82,6 +82,11 @@ public partial class ServerApiIntegrationTests
             ["concurrency-compressors"] = ("1", null),
             ["concurrency-fileprocessors"] = ("1", null),
             ["sync-keep-snapshots"] = ("0", null),
+            ["restore-file-processors"] = ("1", null),
+            ["restore-volume-downloaders"] = ("1", null),
+            ["restore-volume-decryptors"] = ("1", null),
+            ["restore-volume-decompressors"] = ("1", null),
+            ["restore-channel-buffer-size"] = ("0", null),
         };
 
         await WithAuthenticatedServerAsync(async httpClient =>

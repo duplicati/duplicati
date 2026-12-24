@@ -1023,14 +1023,16 @@ namespace Duplicati.Library.Main.Operation
             await Utility.VerifyOptionsAndUpdateDatabaseAsync(database, m_options, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (m_options.RestoreChannelBufferSize < 0)
+            if (m_options.RestoreChannelBufferSize < Options.MIN_RESTORE_CHANNEL_BUFFER_SIZE)
                 throw new UserInformationException("Restore channel buffer size must be greater than or equal to 0", "RestoreChannelBufferSizeTooSmall");
-            if (m_options.RestoreVolumeDecryptors <= 0)
+            if (m_options.RestoreFileProcessors < Options.MIN_RESTORE_WORKERS)
+                throw new UserInformationException("Restore file processors must be greater than 0", "RestoreFileProcessorsTooSmall");
+            if (m_options.RestoreVolumeDecryptors < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume decryptors must be greater than 0", "RestoreVolumeDecryptorsTooSmall");
-            if (m_options.RestoreVolumeDecompressors <= 0)
+            if (m_options.RestoreVolumeDecompressors < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume decompressors must be greater than 0", "RestoreVolumeDecompressorsTooSmall");
             var volumeDownloaderCount = m_options.GetRestoreVolumeDownloaders(m_backendUrl);
-            if (volumeDownloaderCount <= 0)
+            if (volumeDownloaderCount < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume downloaders must be greater than 0", "RestoreVolumeDownloadersTooSmall");
 
             // Verify the backend if necessary
