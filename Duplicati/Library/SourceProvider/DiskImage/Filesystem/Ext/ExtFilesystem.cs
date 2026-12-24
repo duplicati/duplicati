@@ -245,7 +245,7 @@ internal class ExtFilesystem : UnknownFilesystem
         }
 
         // The boot code and the superblock with the group descriptors
-        MarkUsed(0, superblock.FirstDataBlock + 1 + superblock.LeadingDescriptorBlocks);
+        MarkUsed(0, superblock.SuperblockBlock + 1 + superblock.LeadingDescriptorBlocks);
 
         // The filesystem tells nothing about the space after it, so it is always read
         if (partition.Size > superblock.TotalSize)

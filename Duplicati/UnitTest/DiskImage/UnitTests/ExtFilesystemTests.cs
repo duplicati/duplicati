@@ -192,16 +192,25 @@ public class ExtFilesystemTests
     [TestCase("-t ext4 -b 1024 -O 64bit,meta_bg,^resize_inode", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 1024 -O 64bit,meta_bg,^resize_inode,^flex_bg", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 4096 -O bigalloc -C 65536", FileSystemType.Ext4)]
+    [TestCase("-t ext4 -b 1024 -O bigalloc -C 16384", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 1024 -O sparse_super2,^resize_inode", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 1024 -O ^sparse_super,^resize_inode,^flex_bg", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 1024 -O ^metadata_csum,uninit_bg", FileSystemType.Ext4)]
     [TestCase("-t ext4 -b 1024 -O ^metadata_csum,^uninit_bg", FileSystemType.Ext4)]
     [TestCase("-t ext3", FileSystemType.Ext3)]
     [TestCase("-t ext2", FileSystemType.Ext2)]
-    [TestCase("-t ext2 -b 1024 -r 0 -O none", FileSystemType.Ext2)]
-    public async Task OnlyFreeSpaceIsSkippedAsync(string options, FileSystemType expectedType)
+    [TestCase("-t ext2 -b 1024 -O none", FileSystemType.Ext2)]
+    [TestCase("-t ext2 -b 1024 -I 128 -O none", FileSystemType.Ext2, true)]
+    public async Task OnlyFreeSpaceIsSkippedAsync(string options, FileSystemType expectedType, bool revisionZero = false)
     {
         var files = CreateFilesystem(options);
+        if (revisionZero)
+        {
+            // The option for this is not the same in all versions of mke2fs
+            PatchSuperblock(0x4C, _ => 0);
+            CheckFilesystem(ImagePath, files);
+        }
+
         using var disk = new FileRawDisk(ImagePath, PartitionStart, PartitionStart + FilesystemSize);
 
         Assert.AreEqual(expectedType, await ExtFilesystem.DetectAsync(disk, PartitionStart, FilesystemSize, CancellationToken.None));

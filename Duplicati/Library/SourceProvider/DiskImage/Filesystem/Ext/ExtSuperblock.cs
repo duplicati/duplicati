@@ -97,6 +97,9 @@ internal sealed class ExtSuperblock
     /// <summary>Gets the first block of the first group.</summary>
     public uint FirstDataBlock { get; }
 
+    /// <summary>Gets the block that holds the superblock. With bigalloc, this is not always the first data block.</summary>
+    public long SuperblockBlock => Offset / BlockSize;
+
     /// <summary>Gets the number of blocks in a group.</summary>
     public uint BlocksPerGroup { get; }
 
@@ -239,7 +242,7 @@ internal sealed class ExtSuperblock
     public long GetDescriptorBlock(long index)
     {
         if (index < LeadingDescriptorBlocks)
-            return FirstDataBlock + 1 + index;
+            return SuperblockBlock + 1 + index;
 
         // With meta_bg, the descriptors are stored in the first of the groups they describe
         var group = index * DescriptorsPerBlock;
