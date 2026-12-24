@@ -1005,7 +1005,7 @@ namespace Duplicati.Library.Main.Database.Local
                     ""f"".""ID"" AS ""FilesetID"",
                     ""f"".""Timestamp"",
                     ""f"".""IsFullBackup"",
-                    COUNT(""fe"".""FileID"") AS ""NumberOfFiles"",
+                    COUNT(""b"".""ID"") AS ""NumberOfFiles"",
                     COALESCE(SUM(""b"".""Length""), 0) AS ""TotalFileSize"",
                     ""f"".""Label""
                 FROM ""Fileset"" ""f""
