@@ -94,7 +94,7 @@ namespace Duplicati.UnitTest
                 { "blocksize", "512b" }
             });
 
-            Assert.That(() => _ = options.Blocksize, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _ = options.Blocksize, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -106,7 +106,7 @@ namespace Duplicati.UnitTest
                 { "blocksize", "5gb" }
             });
 
-            Assert.That(() => _ = options.Blocksize, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _ = options.Blocksize, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -141,7 +141,7 @@ namespace Duplicati.UnitTest
                 { "restore-cache-max", "512kb" }
             });
 
-            Assert.That(() => _ = options.RestoreCacheMax, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _ = options.RestoreCacheMax, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -186,7 +186,7 @@ namespace Duplicati.UnitTest
                 { "restore-cache-evict", "abc" }
             });
 
-            Assert.That(() => _ = options.RestoreCacheEvict, Throws.TypeOf<ArgumentException>());
+            Assert.That(() => _ = options.RestoreCacheEvict, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -198,7 +198,7 @@ namespace Duplicati.UnitTest
                 { "restore-cache-evict", "150" }
             });
 
-            Assert.That(() => _ = options.RestoreCacheEvict, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _ = options.RestoreCacheEvict, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -219,7 +219,7 @@ namespace Duplicati.UnitTest
                 { "backup-test-percentage", "not-a-number" }
             });
 
-            Assert.That(() => _ = options.BackupTestPercentage, Throws.TypeOf<ArgumentException>());
+            Assert.That(() => _ = options.BackupTestPercentage, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -231,7 +231,7 @@ namespace Duplicati.UnitTest
                 { "backup-test-percentage", "150" }
             });
 
-            Assert.That(() => _ = options.BackupTestPercentage, Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _ = options.BackupTestPercentage, Throws.TypeOf<UserInformationException>());
         }
 
         [Test]
@@ -250,7 +250,7 @@ namespace Duplicati.UnitTest
                 Assert.That(ReadBackupTestPercentage(value), Is.EqualTo(value));
 
             foreach (var value in new[] { minimum - 0.001m, maximum + 0.001m })
-                Assert.That(() => ReadBackupTestPercentage(value), Throws.TypeOf<ArgumentOutOfRangeException>(), $"{value} was accepted");
+                Assert.That(() => ReadBackupTestPercentage(value), Throws.TypeOf<UserInformationException>(), $"{value} was accepted");
 
             static decimal ReadBackupTestPercentage(decimal value)
                 => CreateOptions(new Dictionary<string, string?>
@@ -271,7 +271,7 @@ namespace Duplicati.UnitTest
                 Assert.That(ReadRestoreCacheEvict(value), Is.EqualTo(value / 100f));
 
             foreach (var value in new[] { minimum - 1, maximum + 1 })
-                Assert.That(() => ReadRestoreCacheEvict(value), Throws.TypeOf<ArgumentOutOfRangeException>(), $"{value} was accepted");
+                Assert.That(() => ReadRestoreCacheEvict(value), Throws.TypeOf<UserInformationException>(), $"{value} was accepted");
 
             static float ReadRestoreCacheEvict(int value)
                 => CreateOptions(new Dictionary<string, string?>
