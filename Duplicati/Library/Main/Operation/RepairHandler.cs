@@ -1024,7 +1024,7 @@ namespace Duplicati.Library.Main.Operation
                 m_database = db;
                 m_options = options;
                 m_maxVolumeSize = options.VolumeSize - m_options.Blocksize;
-                m_activeWriter = new BlockVolumeWriter(options);
+                m_activeWriter = new BlockVolumeWriter(options, encryptWhileWriting: true);
             }
 
             /// <summary>
@@ -1101,7 +1101,7 @@ namespace Duplicati.Library.Main.Operation
 
                 m_completedWriters.Add(m_activeWriter);
 
-                m_activeWriter = new BlockVolumeWriter(m_options);
+                m_activeWriter = new BlockVolumeWriter(m_options, encryptWhileWriting: true);
                 m_activeWriter.VolumeID = await m_database
                     .RegisterRemoteVolumeAsync(m_activeWriter.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, -1, TimeSpan.Zero, cancellationToken)
                     .ConfigureAwait(false);
