@@ -141,6 +141,19 @@ namespace Duplicati.Library.Main.Operation
                 .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
 
+            // The check of the remote files removes the version of a backup that was stopped before
+            // its first upload. The versions are selected before that, so that their numbers are the
+            // ones that a listing shows, and such a version has no files to purge.
+            var unfinished = versions.Except(filesets.Select(x => x.Key)).ToArray();
+            if (unfinished.Length > 0)
+            {
+                versions = versions.Except(unfinished).ToArray();
+                if (versions.Length == 0)
+                    throw new UserInformationException("The selected version is from a backup that did not finish, so it has no files to purge", "NoFilesetFoundForTimeOrVersion");
+
+                Logging.Log.WriteInformationMessage(LOGTAG, "SkippingUnfinishedVersions", "Skipping {0} version(s) from a backup that did not finish", unfinished.Length);
+            }
+
             var versionprogress = ((doCompactStep ? 0.75f : 1.0f) / versions.Length) * pgspan;
             var currentprogress = pgoffset;
             var progress = 0;
