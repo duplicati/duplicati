@@ -594,9 +594,16 @@ namespace Duplicati.Library.Main
 
             return await RunActionAsync(new ListChangesResults(), inputsources, inputFilter, new { callback }, static async config =>
             {
-                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options);
+                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, allowNoSources: true);
+                var missingSources = Operation.CompareSourceHandler.FindMissingSources(config.Paths);
+
+                // When all sources are gone, their content is reported as deleted. Without a source
+                // that is known to be gone, there is nothing to compare.
+                if (expandedSources.Length == 0 && missingSources.Count == 0)
+                    throw new UserInformationException(Strings.Controller.NoSourcesError, "NoSources");
+
                 await new Operation.CompareSourceHandler(config.Options, config.Result)
-                    .RunAsync(expandedSources, Operation.CompareSourceHandler.FindMissingSources(config.Paths), filter, config.Context.callback)
+                    .RunAsync(expandedSources, missingSources, filter, config.Context.callback)
                     .ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
@@ -1974,8 +1981,9 @@ namespace Duplicati.Library.Main
         /// <param name="filter">The filter.</param>
         /// <param name="options">The options.</param>
         /// <param name="missingSources">When not null, and <c>--keep-missing-sources</c> is set, receives the full paths of the local sources that do not exist.</param>
+        /// <param name="allowNoSources">Whether to return an empty list, instead of failing, when none of the sources can be used.</param>
         /// <returns>The expanded and filtered sources.</returns>
-        internal static (string[] Sources, IFilter Filter) ExpandInputSources(string[] inputsources, IFilter filter, Options options, List<string> missingSources = null)
+        internal static (string[] Sources, IFilter Filter) ExpandInputSources(string[] inputsources, IFilter filter, Options options, List<string> missingSources = null, bool allowNoSources = false)
         {
             if (inputsources == null || inputsources.Length == 0)
                 throw new UserInformationException(Strings.Controller.NoSourceFoldersError, "NoSourceFolders");
@@ -2255,7 +2263,7 @@ namespace Duplicati.Library.Main
             }
 
             // If there is nothing to do, don't run the backup
-            if (sources.Count == 0)
+            if (sources.Count == 0 && !allowNoSources)
                 throw new UserInformationException(Strings.Controller.NoSourcesError, "NoSources");
 
             if (missingSources != null)

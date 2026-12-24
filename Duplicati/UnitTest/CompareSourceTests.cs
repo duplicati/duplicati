@@ -178,6 +178,22 @@ public class CompareSourceTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
+    public async Task AllIsDeletedWhenNoSourceExists([Values] bool allowMissing)
+    {
+        await BackupAsync(null, PathOf("folder"), PathOf("removed"));
+        Directory.Delete(PathOf("folder"), true);
+        Directory.Delete(PathOf("removed"), true);
+
+        var options = allowMissing ? Options(("allow-missing-source", "true")) : Options();
+        var result = await CompareAsync(options, null, PathOf("folder"), PathOf("removed"));
+        Assert.That(Changes(result), Is.EqualTo(new[] { "-folder", "-folder/kept.txt", "-removed", "-removed/a.txt" }));
+        Assert.That(result.CurrentSize, Is.EqualTo(0));
+        Assert.That(result.Errors, Is.Empty);
+        Assert.That(result.Warnings.Any(), Is.EqualTo(!allowMissing), "The missing sources are still pointed out");
+    }
+
+    [Test]
+    [Category("Targeted")]
     public async Task ExcludedFilesAreNotReported()
     {
         await BackupAsync();

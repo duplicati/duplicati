@@ -162,7 +162,10 @@ namespace Duplicati.Library.Main.Operation
 
             await using var storageKeeper = await db.CreateStorageHelperAsync(token).ConfigureAwait(false);
             using (var hasher = HashFactory.CreateHasher(hashAlgorithm))
-            using (var provider = await Common.SourceProviderFactory.GetSourceProviderAsync(sources, m_options, token).ConfigureAwait(false))
+            // Without any source left there is nothing to enumerate, and all of the version is reported as deleted
+            using (var provider = sources.Length == 0
+                ? Library.SourceProvider.Combiner.Combine([])
+                : await Common.SourceProviderFactory.GetSourceProviderAsync(sources, m_options, token).ConfigureAwait(false))
             {
                 var context = new CompareContext(db, storageKeeper, filesetId, new VersionFilter(filter, roots, [], seenFolders), hasher, seenFolders);
                 Backup.Channels channels = new();

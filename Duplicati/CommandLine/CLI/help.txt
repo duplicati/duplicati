@@ -305,6 +305,8 @@ Usage: %CLI_EXE% compare-source <storage-URL> "<source-path>" [...] [<options>]
 
   As in a backup, a file with the same size and modification time counts as unchanged. When only the time differs, the content is read and compared. Changes that are only in the permissions or attributes are not shown. This needs the local database, but does not download anything.
 
+  On Windows, write the source paths with the same upper and lower case letters as for the backup. Otherwise, all files are listed as both added and deleted.
+
   --version=<version>
     The version to compare with, where 0 is the latest. The default is the latest version.
   --time=<time>
