@@ -496,7 +496,14 @@ namespace Duplicati.Library.Main.Operation
 
                     var missingDblocks = tp.MissingVolumes.Where(x => x.Type == RemoteVolumeType.Blocks);
                     if (!m_options.RebuildMissingDblockFiles && missingDblocks.Count() > 0)
+                    {
+                        // Not finding any of the data files is more likely a problem with the destination than
+                        // the loss of all of them, so do not suggest removing them from the backup
+                        if (!tp.ParsedVolumes.Any(x => x.FileType == RemoteVolumeType.Blocks))
+                            throw new UserInformationException($"None of the {missingDblocks.Count()} data files of this backup were found at the destination. Check that the destination url and folder are correct and that the storage is available. If the files are really lost, you can enable `--rebuild-missing-dblock-files` to rebuild them from the source files that have not changed.", "MissingDblockFiles");
+
                         throw new UserInformationException($"The backup storage destination is missing data files. You can either enable `--rebuild-missing-dblock-files` or run the purge-broken-files command to remove these files. The following files are missing: {string.Join(", ", missingDblocks.Select(x => x.Name))}", "MissingDblockFiles");
+                    }
 
                     foreach (var (filesetId, timestamp, isfull) in missingRemoteFilesets)
                     {
