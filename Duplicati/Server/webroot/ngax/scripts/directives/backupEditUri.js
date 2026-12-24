@@ -4,6 +4,10 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
     scope: {
         uri: '=uri',
         backupId: '=backupId',
+        // Set to 'SourceProvider' to edit the url of a remote source instead of a destination
+        moduleType: '@?',
+        // The part of the source before the url, which the server uses to find a stored password
+        sourcePrefix: '=?',
         setBuilduriFn: '&',
         hide: '&?'
     },
@@ -12,8 +16,25 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
 
         var scope = $scope;
         scope.AppUtils = AppUtils;
+        scope.isSource = scope.moduleType == 'SourceProvider';
+
+        var sourceModules = [];
+        function updateSourceModules() {
+            // Only the sources that have a form here can be edited
+            sourceModules = (SystemInfo.state.SourceProviderModules || []).filter(function(m) {
+                return EditUriBackendConfig.sources[m.Key] != null;
+            });
+        }
+
+        scope.getModules = function() {
+            return scope.isSource ? sourceModules : scope.SystemInfo.GroupedBackendModules;
+        };
 
         var builduri = function(callback) {
+            if (scope.Backend == null) {
+                EditUriBackendConfig.show_error_dialog(gettextCatalog.getString('You must choose a type'));
+                return;
+            }
 
             function validationCompleted() {
                 if (EditUriBackendConfig.builders[scope.Backend.Key] == null)
@@ -37,13 +58,17 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
             var hasTriedHostkey = false;
             var dlg = null;
 
+            var testUrl = '/remoteoperation/test';
+            if (scope.isSource)
+                testUrl += '?type=SourceProvider&readOnlyTest=true';
+
             var testConnection = function() {
                 scope.Testing = true;
                 if (dlg != null)
                     dlg.dismiss();
 
                 dlg = DialogService.dialog(gettextCatalog.getString('Testing …'), gettextCatalog.getString('Testing connection …'), [], null, function() {
-                    AppService.postJson('/remoteoperation/test', { path: uri, backupId: scope.backupId }).then(function() {
+                    AppService.postJson(testUrl, { path: uri, backupId: scope.backupId, sourcePrefix: scope.sourcePrefix }).then(function() {
                         scope.Testing = false;
                         dlg.dismiss();
 
@@ -121,7 +146,12 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
 
                 var message = AppService.responseErrorMessage(data);
 
-                if (!hasTriedCreate && message == 'missing-folder')
+                if (scope.isSource && message == 'missing-folder')
+                {
+                    // There is nothing to back up in a new folder, so do not offer to create it
+                    DialogService.dialog(gettextCatalog.getString('Error'), gettextCatalog.getString('The folder {{folder}} does not exist', { folder: scope.Path || '' }));
+                }
+                else if (!hasTriedCreate && message == 'missing-folder')
                 {
                     var folder = scope.Folder;
                     if ((folder || "") == "")
@@ -221,7 +251,7 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
             for(var n in opts)
                 opts[n].Category = scope.Backend.DisplayName;
 
-            for(var m in SystemInfo.state.ConnectionModules)
+            for(var m in scope.isSource ? [] : SystemInfo.state.ConnectionModules)
             {
                 var t = angular.copy(SystemInfo.state.ConnectionModules[m].Options);
                 for(var n in t)
@@ -252,15 +282,16 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
 
             var parts = AppUtils.decode_uri(scope.uri);
 
-            for(var n in scope.SystemInfo.GroupedBackendModules) {
-                if (scope.SystemInfo.GroupedBackendModules[n].Key == parts['backend-type']) {
-                    scope.Backend = $scope.SystemInfo.GroupedBackendModules[n];
+            var modules = scope.getModules();
+            for(var n in modules) {
+                if (modules[n].Key == parts['backend-type']) {
+                    scope.Backend = modules[n];
                     break;
                 }
 
-                if ((scope.SystemInfo.GroupedBackendModules[n].Key + 's') == parts['backend-type']) {
+                if ((modules[n].Key + 's') == parts['backend-type']) {
                     var hasssl = false;
-                    var bk = scope.SystemInfo.GroupedBackendModules[n];
+                    var bk = modules[n];
 
                     for(var o in bk.Options) {
                         if (bk.Options[o].Name == 'use-ssl') {
@@ -303,12 +334,15 @@ backupApp.directive('backupEditUri', function(gettextCatalog) {
         };
 
         $scope.SystemInfo = SystemInfo.watch($scope, function() {
+            updateSourceModules();
+
             for(var n in scope.SystemInfo.GroupedBackendModules)
-                if (scope.SystemInfo.GroupedBackendModules[n].Key == EditUriBackendConfig.defaultbackend)
+                if (!scope.isSource && scope.SystemInfo.GroupedBackendModules[n].Key == EditUriBackendConfig.defaultbackend)
                     scope.DefaultBackend = scope.SystemInfo.GroupedBackendModules[n];
 
             reparseuri();
         });
+        updateSourceModules();
         $scope.$watch('uri', reparseuri);
     }
   };

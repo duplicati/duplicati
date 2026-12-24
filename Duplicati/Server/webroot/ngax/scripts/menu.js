@@ -4,6 +4,7 @@ document.addEventListener('DOMContentLoaded', function() {
         { button: '.menubutton', id: 'mainmenu', className: 'mobile-open' },
         { button: '#threedotmenubutton_add_destination', id: 'threedotmenu_add_destination', className: 'open' },
         { button: '#threedotmenubutton_add_destination_adv', id: 'threedotmenu_add_destination_adv', className: 'open' },
+        { button: '#threedotmenubutton_add_source_adv', id: 'threedotmenu_add_source_adv', className: 'open' },
         { button: '#threedotmenubutton_add_source_folders', id: 'threedotmenu_add_source_folders', className: 'open' },
         { button: '#threedotmenubutton_add_source_filters', id: 'threedotmenu_add_source_filters', className: 'open' },
         { button: '#threedotmenubutton_add_options_adv', id: 'threedotmenu_add_options_adv', className: 'open' }
