@@ -1111,25 +1111,42 @@ namespace Duplicati.Library.Main
                 if (string.IsNullOrEmpty(v))
                     return null;
 
-                var versions = v.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                if (v.Length == 0)
-                    return null;
-
                 var res = new List<long>();
-                foreach (var n in versions)
-                    if (n.Contains('-'))
-                    {
-                        //TODO: Throw errors if too many entries?
-                        var parts = n.Split(new char[] { '-' }, StringSplitOptions.RemoveEmptyEntries).Select(x => Convert.ToInt64(x.Trim())).ToArray();
-                        for (var i = Math.Min(parts[0], parts[1]); i <= Math.Max(parts[0], parts[1]); i++)
-                            res.Add(i);
-                    }
-                    else
-                        res.Add(Convert.ToInt64(n));
+                foreach (var n in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    // A single number is read as a range that starts and ends with it
+                    var parts = n.Split('-');
+                    if (parts.Length > 2 || !TryParseVersion(parts[0], out var first) || !TryParseVersion(parts[^1], out var last))
+                        throw new UserInformationException(Strings.Options.InvalidVersionError(n, "version"), "InvalidVersion");
+
+                    if (first > last)
+                        (first, last) = (last, first);
+
+                    // Each version is kept in memory, so a mistyped range must not fill it
+                    if (last - first >= MAX_SELECTED_VERSIONS - res.Count)
+                        throw new UserInformationException(Strings.Options.TooManyVersionsError(n, "version", MAX_SELECTED_VERSIONS), "TooManyVersions");
+
+                    for (var i = first; i <= last; i++)
+                        res.Add(i);
+                }
 
                 return res.ToArray();
             }
         }
+
+        /// <summary>
+        /// The most versions that can be selected with the version option
+        /// </summary>
+        private const int MAX_SELECTED_VERSIONS = 1_000_000;
+
+        /// <summary>
+        /// Reads the number of a version
+        /// </summary>
+        /// <param name="value">The text to read</param>
+        /// <param name="version">The number of the version</param>
+        /// <returns><c>true</c> if the text is the number of a version, <c>false</c> otherwise</returns>
+        private static bool TryParseVersion(string value, out long version)
+            => long.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out version);
 
         /// <summary>
         /// A value indicating if all versions are listed
