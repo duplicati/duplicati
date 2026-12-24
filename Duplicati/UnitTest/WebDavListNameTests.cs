@@ -73,9 +73,10 @@ public class WebDavListNameTests
     /// <summary>
     /// Lists the folder and returns the names of the files in it
     /// </summary>
-    private static async Task<List<string>> ListedFileNamesAsync(string url, string folderHref)
+    private static async Task<List<string>> ListedFileNamesAsync(string url, string folderHref, bool legacyParsing = false)
     {
-        using var backend = new WEBDAV(url, new Dictionary<string, string?>(), new PropfindHandler(folderHref));
+        var options = new Dictionary<string, string?> { ["use-legacy-parsing"] = legacyParsing.ToString() };
+        using var backend = new WEBDAV(url, options, new PropfindHandler(folderHref));
         var names = new List<string>();
         await foreach (var entry in backend.ListAsync(CancellationToken.None))
             if (!entry.IsFolder)
@@ -96,6 +97,18 @@ public class WebDavListNameTests
     // written as they are and escaped in the url
     [TestCase("webdav://webdav.yandex.ru/[BACKUP]/ttt/", "/%5BBACKUP%5D/ttt/")]
     [TestCase("webdav://webdav.yandex.ru/%5BBACKUP%5D/ttt/", "/%5BBACKUP%5D/ttt/")]
+    // The folder of issue #8518, where the url has an extra slash and the server answers without it
+    [TestCase("webdav://host:443//users/me/Backup", "/users/me/Backup/")]
+    [TestCase("webdav://host//users/me/Backup/", "http://host/users/me/Backup/")]
+    [TestCase("webdav://host//users//me///My%20Folder/", "/users/me/My%20Folder/")]
     public async Task TheListedNameIsTheFileNameAsync(string url, string folderHref)
         => Assert.That(await ListedFileNamesAsync(url, folderHref), Is.EqualTo(new[] { FileName }));
+
+    /// <summary>
+    /// The folder of issue #8518 with the previous way to read the names
+    /// </summary>
+    [TestCase("webdav://host//users/me/Backup/", "/users/me/Backup/")]
+    [TestCase("webdav://host/Backup/", "/Backup/")]
+    public async Task TheLegacyParsingFindsTheFileNameAsync(string url, string folderHref)
+        => Assert.That(await ListedFileNamesAsync(url, folderHref, true), Is.EqualTo(new[] { FileName }));
 }
