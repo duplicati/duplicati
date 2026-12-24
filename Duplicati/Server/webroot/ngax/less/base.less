@@ -801,6 +801,44 @@ body {
                 .task-state-info {
                     display: flex;
                 }
+
+                /* The number of running tasks that are not in the bar, and the list with them */
+                &.several-tasks > .content {
+                    margin-right: 85px;
+                }
+
+                .other-tasks-toggle {
+                    position: absolute;
+                    z-index: 10;
+                    top: 13px;
+                    right: 50px;
+                    padding: 1px 6px;
+                    border: 1px solid;
+                    font-size: 14px;
+                    line-height: 21px;
+                }
+
+                .other-tasks {
+                    position: fixed;
+                    top: 62px;
+                    left: 340px;
+                    width: 625px;
+                    margin: 0;
+                    padding: 0;
+                    list-style: none;
+                    background-color: inherit;
+                    border: 1px solid;
+
+                    li {
+                        position: relative;
+                        height: 25px;
+                        padding: 13px 15px;
+                    }
+
+                    li + li {
+                        border-top: 1px solid;
+                    }
+                }
             }
 
             .action-icons {
@@ -2587,6 +2625,13 @@ div.modal-dialog {
                     margin: 10px 40px;
                     clear: left;
                     float: left;
+
+                    .other-tasks {
+                        top: 128px;
+                        left: 40px;
+                        right: 18px;
+                        width: auto;
+                    }
                 }
 
                 .action-icons {
@@ -2695,6 +2740,11 @@ div.modal-dialog {
 
                 .state {
                     margin-left: 10px;
+
+                    .other-tasks {
+                        left: 10px;
+                        right: 8px;
+                    }
                 }
 
                 .menubutton {
@@ -2996,6 +3046,11 @@ div.modal-dialog {
 
                 .state {
                     margin-left: 5px;
+
+                    .other-tasks {
+                        left: 5px;
+                        right: 3px;
+                    }
                 }
 
                 .statepadding {

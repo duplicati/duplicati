@@ -19,7 +19,7 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
         connectionAttemptTimer: 0,
         failedConnectionAttempts: 0,
         failedAuthAttempts: 0,
-        lastPgEvent: null,
+        taskProgress: {}, // The progress of every running task that has reported it, by task ID
         updaterState: 'waiting',
         updateCheckError: null,
         updateCheckFinished: null,
@@ -194,35 +194,62 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
     var progressPollInProgress = false;
     var progressPollWait = 2000;
 
+    // Keeps the progress of the tasks that are still running
+    function setTaskProgress(progress) {
+        var running = {};
+        state.activeTasks.forEach(function (task) {
+            if (progress[task.Item1] != null)
+                running[task.Item1] = progress[task.Item1];
+        });
+
+        state.taskProgress = running;
+    }
+
     function startUpdateProgressPoll() {
         if (progressPollInProgress)
             return;
 
-        if (state.activeTask == null) {
-            if (progressPollTimer != null)
-                clearTimeout(progressPollTimer);
-            progressPollTimer = null;
-            state.lastPgEvent = null;
-        } else {
-            progressPollInProgress = true;
+        if (progressPollTimer != null)
+            clearTimeout(progressPollTimer);
+        progressPollTimer = null;
 
-            if (progressPollTimer != null)
-                clearTimeout(progressPollTimer);
-            progressPollTimer = null;
+        var pending = state.activeTasks.length;
+        if (pending == 0) {
+            setTaskProgress({});
+            return;
+        }
 
-            AppService.get('/progressstate').then(
+        progressPollInProgress = true;
+
+        // Without a task ID the server returns the progress of the task that started last,
+        // which is not the active task when several run, so each task is asked for by its ID
+        var progress = {};
+        function taskDone() {
+            pending--;
+            if (pending > 0)
+                return;
+
+            setTaskProgress(progress);
+            progressPollInProgress = false;
+            progressPollTimer = setTimeout(startUpdateProgressPoll, progressPollWait);
+        }
+
+        state.activeTasks.forEach(function (task) {
+            var taskid = task.Item1;
+            AppService.get('/progressstate?taskid=' + taskid).then(
                 function (resp) {
-                    state.lastPgEvent = resp.data;
-                    progressPollInProgress = false;
-                    progressPollTimer = setTimeout(startUpdateProgressPoll, progressPollWait);
+                    progress[taskid] = resp.data;
+                    taskDone();
                 },
 
                 function (resp) {
-                    progressPollInProgress = false;
-                    progressPollTimer = setTimeout(startUpdateProgressPoll, progressPollWait);
+                    // A task that has no progress gives 404; after other errors the last progress is kept
+                    if (resp == null || resp.status != 404)
+                        progress[taskid] = state.taskProgress[taskid];
+                    taskDone();
                 }
             );
-        }
+        });
     };
 
     let websocketReconnectTimer = null;
@@ -302,6 +329,7 @@ backupApp.service('ServerStatus', function ($rootScope, $timeout, AppService, Ap
         var activeTasks = response.data.ActiveTasks || (response.data.ActiveTask == null ? [] : [response.data.ActiveTask]);
         if (!angular.equals(state.activeTasks, activeTasks)) {
             state.activeTasks = activeTasks;
+            setTaskProgress(state.taskProgress);
             $rootScope.$broadcast('serverstatechanged.activeTasks', state.activeTasks);
             anychanged = true;
         }
