@@ -77,9 +77,11 @@ namespace Duplicati.Library.Main.Operation.Backup
             var incompleteSet = incompleteFilesets.Last();
             var badIds = incompleteFilesets.Select(n => n.Key);
 
+            // Ordered by time, as a purge that stopped leaves an incomplete fileset that is newer than
+            // the later versions, but takes the place of an older one
             var prevs = (await database.GetFilesetTimesAsync(taskreader.ProgressToken))
-                .Where(n => n.Key < incompleteSet.Key && !badIds.Contains(n.Key))
-                .OrderBy(n => n.Key)
+                .Where(n => n.Value < incompleteSet.Value && !badIds.Contains(n.Key))
+                .OrderBy(n => n.Value)
                 .Select(n => n.Key)
                 .ToArray();
 
