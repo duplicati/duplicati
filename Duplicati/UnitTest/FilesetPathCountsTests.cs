@@ -28,6 +28,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Newtonsoft.Json.Linq;
@@ -198,6 +199,43 @@ public class FilesetPathCountsTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// Changes the files inside a dlist file
+    /// </summary>
+    private static void ChangeDlist(string dlist, Action<Dictionary<string, byte[]>> change)
+    {
+        var entries = new Dictionary<string, byte[]>();
+        using (var zip = ZipFile.OpenRead(dlist))
+            foreach (var entry in zip.Entries)
+            {
+                using var s = entry.Open();
+                using var ms = new MemoryStream();
+                s.CopyTo(ms);
+                entries[entry.FullName] = ms.ToArray();
+            }
+
+        change(entries);
+        File.Delete(dlist);
+        using (var zip = ZipFile.Open(dlist, ZipArchiveMode.Create))
+            foreach (var (name, bytes) in entries)
+            {
+                using var s = zip.CreateEntry(name).Open();
+                s.Write(bytes);
+            }
+    }
+
+    /// <summary>
+    /// Runs a query on the local database that returns a number
+    /// </summary>
+    private long QueryDatabase(string sql)
+    {
+        using var con = new SqliteConnection($"Data Source={DBFILE};Pooling=False");
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = sql;
+        return Convert.ToInt64(cmd.ExecuteScalar());
+    }
+
+    /// <summary>
     /// Backs up a folder with two files, then again with one of them changed and impossible to read
     /// </summary>
     private async Task BackupWithASkippedFileAsync()
@@ -347,6 +385,88 @@ public class FilesetPathCountsTests : BasicSetupHelper
         Assert.That(File.Exists(newest), Is.True, "Repair writes the dlist file again");
         Assert.That(CountsIn(newest), Is.EqualTo(((long?)1, (long?)0)));
         Assert.That(FailedPathsIn(newest), Is.EqualTo(new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("Targeted")]
+    public async Task ARecreateDoesNotGiveThePathsOfAnUnreadableVersionToAnotherAsync(bool newestIsUnreadable)
+    {
+        // Two versions that each failed on a file of their own
+        var files = new[] { "first.txt", "second.txt" }.Select(x => Path.Combine(DATAFOLDER, x)).ToArray();
+        foreach (var file in files)
+        {
+            File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), file);
+            File.WriteAllText(file, file);
+            using (Unreadable(file))
+            using (var c = new Library.Main.Controller(Target, Options, null))
+                Assert.That((await c.BackupAsync([DATAFOLDER])).Errors, Is.Empty);
+        }
+
+        ChangeDlist(newestIsUnreadable ? DlistFiles.Last() : DlistFiles.First(), entries => entries["filelist.json"] = entries["filelist.json"][..^20]);
+        File.Delete(DBFILE);
+        // The unittest mode stops at the first problem
+        using (var c = new Library.Main.Controller(Target, new Dictionary<string, string>(Options) { ["unittest-mode"] = "false" }, null))
+            Assert.That((await c.RepairAsync()).Warnings.Any(x => x.Contains("FileProcessingFailed")), Is.True, "Reading the dlist file should fail");
+
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { new[] { (files[newestIsUnreadable ? 0 : 1], UnreadableReason, false) } }));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task RepairingABrokenFilesetKeepsEachPathOnceAsync()
+    {
+        await BackupWithASkippedFileAsync();
+
+        // A fileset with an entry for a file that is not in the database is read again from its dlist file
+        Assert.That(QueryDatabase(@"DELETE FROM ""FileLookup"" WHERE ""Path"" = 'a.txt'; SELECT changes()"), Is.EqualTo(1));
+        using (var c = new Library.Main.Controller(Target, Options, null))
+            Assert.That((await c.RepairAsync()).Messages.Any(x => x.Contains("RepairingBrokenFileset]")), Is.True, "The fileset should be repaired");
+
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), [(Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false)] }));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task AFilesetThatIsRemovedAsItBecameEmptyLeavesNoPathsAsync()
+    {
+        await BackupWithASkippedFileAsync();
+        Assert.That(QueryDatabase(@"SELECT COUNT(*) FROM ""FilesetFailedPath"""), Is.EqualTo(1));
+
+        // Without the metadata in the dblock files, nothing is left of the filesets
+        await using (var db = await Library.Main.Database.Local.LocalDatabase.CreateLocalDatabaseAsync(DBFILE, "test", true, null, CancellationToken.None))
+        {
+            await db.RemoveRemoteVolumesAsync(Directory.GetFiles(TARGETFOLDER, "*.dblock.*").Select(x => Path.GetFileName(x)), CancellationToken.None);
+            await db.Transaction.CommitAsync(CancellationToken.None);
+        }
+
+        Assert.That(QueryDatabase(@"SELECT COUNT(*) FROM ""Fileset"""), Is.Zero);
+        Assert.That(QueryDatabase(@"SELECT COUNT(*) FROM ""FilesetFailedPath"""), Is.Zero);
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ADamagedPathEntryIsIgnoredAsync()
+    {
+        await BackupWithASkippedFileAsync();
+        ChangeDlist(DlistFiles.Last(), entries => entries["failed-paths.json"] = System.Text.Encoding.UTF8.GetBytes(
+            @"[{""Path"":""/no-reason""},{""Reason"":""FileLocked""},null,{""Path"":""/a"",""Reason"":""FileLocked"",""InFileset"":true}]"));
+
+        await RecreateDatabaseAsync();
+        Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { Array.Empty<(string, string, bool)>(), [("/a", "FileLocked", true)] }));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task AVersionWithOnlyTheCountsDoesNotRecordThePathsAsync()
+    {
+        await BackupWithASkippedFileAsync();
+        ChangeDlist(DlistFiles.Last(), entries => Assert.That(entries.Remove("failed-paths.json"), Is.True));
+
+        await RecreateDatabaseAsync();
+        Assert.That(await GetCountsAsync(), Is.EqualTo(new (long, long?, long?)[] { (0, 1, 0), (1, 0, 0) }));
+        Assert.That(await ListFailedPathsAsync(0), Is.EqualTo((false, Array.Empty<(string, string, bool)>())));
+        Assert.That(await ListFailedPathsAsync(1), Is.EqualTo((true, Array.Empty<(string, string, bool)>())));
     }
 
     [Test]

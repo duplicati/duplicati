@@ -1406,10 +1406,6 @@ namespace Duplicati.Library.Main.Database.Local
                     DELETE FROM ""SourceProviderState""
                     WHERE ""FilesetID"" = @FilesetId
                 "))
-            await using (var failedPathCmd = m_connection.CreateCommand(m_rtr).SetCommandAndParameters(@"
-                    DELETE FROM ""FilesetFailedPath""
-                    WHERE ""FilesetID"" = @FilesetId
-                "))
             await using (var filesetEntryCmd = m_connection.CreateCommand(m_rtr).SetCommandAndParameters(@"
                     DELETE FROM ""FilesetEntry""
                     WHERE ""FilesetID"" = @FilesetId
@@ -1422,10 +1418,6 @@ namespace Duplicati.Library.Main.Database.Local
                         .ConfigureAwait(false);
 
                     await sourceProviderStateCmd.SetParameterValue("@FilesetId", filesetId)
-                        .ExecuteNonQueryAsync(true, token)
-                        .ConfigureAwait(false);
-
-                    await failedPathCmd.SetParameterValue("@FilesetId", filesetId)
                         .ExecuteNonQueryAsync(true, token)
                         .ConfigureAwait(false);
 
@@ -1451,6 +1443,18 @@ namespace Duplicati.Library.Main.Database.Local
                     )
             ", token)
                 .ConfigureAwait(false);
+
+            // Now that all the filesets to delete are known, also those that became empty, delete what else is
+            // recorded for them, as a later fileset can get the same ID
+            foreach (var table in new[] { "ChangeJournalData", "SourceProviderState", "FilesetFailedPath" })
+                await deletecmd.ExecuteNonQueryAsync($@"
+                    DELETE FROM ""{table}""
+                    WHERE ""FilesetID"" IN (
+                        SELECT ""ID""
+                        FROM ""{filesetidstable}""
+                    )
+                ", token)
+                    .ConfigureAwait(false);
 
             // Since we are deleting the fileset, we also need to mark the remote volume as deleting so it will be cleaned up later
             await deletecmd.SetCommandAndParameters($@"
@@ -3667,6 +3671,26 @@ namespace Duplicati.Library.Main.Database.Local
                     .SetParameterValue("@InFileset", path.InFileset ? 1 : 0)
                     .ExecuteNonQueryAsync(false, token)
                     .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Removes the source paths a backup failed on for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the paths are removed.</returns>
+        public async Task ClearFilesetFailedPathsAsync(long filesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                DELETE FROM ""FilesetFailedPath""
+                WHERE ""FilesetID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
         }
 
         /// <summary>

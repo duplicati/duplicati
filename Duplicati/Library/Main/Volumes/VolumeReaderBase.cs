@@ -174,10 +174,10 @@ namespace Duplicati.Library.Main.Volumes
         }
 
         /// <summary>
-        /// Reads the labels.json file from a fileset volume, if present.
+        /// Reads the failed-paths.json file from a fileset volume, if present.
         /// </summary>
         /// <param name="compressor">The compressor to use</param>
-        /// <returns>A dictionary mapping backup timestamps (UTC) to labels; empty if the volume has no labels file or the file cannot be parsed</returns>
+        /// <returns>The source paths the backup failed on; empty if the volume has no such file or the file cannot be parsed</returns>
         public static IReadOnlyList<FilesetFailedPath> GetFailedPathsData(ICompression compressor)
         {
             using (var s = compressor.OpenRead(FAILED_PATHS_FILENAME))
@@ -189,7 +189,7 @@ namespace Duplicati.Library.Main.Volumes
                     try
                     {
                         return JsonConvert.DeserializeObject<List<FilesetFailedPath>>(fs.ReadToEnd())?
-                            .Where(x => !string.IsNullOrWhiteSpace(x?.Path))
+                            .Where(x => !string.IsNullOrWhiteSpace(x?.Path) && !string.IsNullOrWhiteSpace(x.Reason))
                             .ToList() ?? [];
                     }
                     catch (Exception ex)
@@ -202,6 +202,11 @@ namespace Duplicati.Library.Main.Volumes
             }
         }
 
+        /// <summary>
+        /// Reads the labels.json file from a fileset volume, if present.
+        /// </summary>
+        /// <param name="compressor">The compressor to use</param>
+        /// <returns>A dictionary mapping backup timestamps (UTC) to labels; empty if the volume has no labels file or the file cannot be parsed</returns>
         public static IReadOnlyDictionary<DateTime, string> GetLabelsData(ICompression compressor)
         {
             using (var s = compressor.OpenRead(LABELS_FILENAME))

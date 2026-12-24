@@ -64,13 +64,16 @@ namespace Duplicati.Library.Main.Operation
             var fileset = filesets[version];
             result.BackupVersion = version;
             result.Time = fileset.Value;
-            // The counts are recorded whenever the paths are
-            result.Recorded = await db.GetFilesetPathCountsAsync(fileset.Key, token).ConfigureAwait(false) != null;
-            result.Paths = await db
+            var paths = await db
                 .GetFilesetFailedPathsAsync(fileset.Key, token)
                 .Select(x => (IListFailedPathsResultPath)new ListFailedPathsResultPath(x.Path, x.Reason, x.InFileset))
                 .ToListAsync(token)
                 .ConfigureAwait(false);
+            result.Paths = paths;
+
+            // The counts are recorded whenever the paths are, but there are versions with only the counts
+            var counts = await db.GetFilesetPathCountsAsync(fileset.Key, token).ConfigureAwait(false);
+            result.Recorded = counts != null && (paths.Count > 0 || counts.Value.Skipped + counts.Value.Incomplete == 0);
         }
     }
 }
