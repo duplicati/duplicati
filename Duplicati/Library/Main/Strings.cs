@@ -113,6 +113,8 @@ namespace Duplicati.Library.Main.Strings
         public static string TimeLong { get { return LC.L(@"By default, {AppName} will list and restore files from the most recent backup. Use this option to select another item. You may use relative times, like ""-2M"" for a backup from two months ago."); } }
         public static string TimeShort { get { return LC.L(@"The time to list/restore files"); } }
         public static string VersionLong { get { return LC.L(@"By default, {AppName} will list and restore files from the most recent backup. Use this option to select another item. You may enter multiple values separated with comma, and ranges using -, e.g. ""0,2-4,7"" ."); } }
+        public static string InvalidVersionError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not a version. Use the numbers of the versions, where 0 is the newest, separated with comma, and ranges using -, e.g. ""0,2-4,7""", value, option); }
+        public static string TooManyVersionsError(string value, string option, long limit) { return LC.L(@"The range ""{0}"" in --{1} is too large, as at most {2} versions can be selected", value, option, limit); }
         public static string VersionShort { get { return LC.L(@"The version to list/restore files"); } }
         public static string VersionnameLong { get { return LC.L(@"Use this option to assign a human-readable label to a backup version. When running a backup, the label is recorded in the local database and stored with the backup. When updating a version label, the label is stored in the local database and included in the next backup."); } }
         public static string VersionnameShort { get { return LC.L(@"A label to assign to the backup version"); } }
