@@ -1893,7 +1893,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var provider = ServerProgram.DuplicatiWebserver.Provider;
             var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
             var tracker = (Duplicati.WebserverCore.Abstractions.IDatabaseLockTracker)provider.GetService(typeof(Duplicati.WebserverCore.Abstractions.IDatabaseLockTracker))!;
-            var held = tracker.TryAcquire(Duplicati.Server.Runner.GetEffectiveDBPath(connection.GetBackup(backupId)!));
+            var held = tracker.TryAcquire(Duplicati.Server.Runner.GetEffectiveDBPath(connection.GetBackup(backupId)!)!); // A stored backup has a database path
             Assert.That(held, Is.Not.Null);
             try
             {
@@ -1931,7 +1931,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var tracker = (IDatabaseLockTracker)provider.GetService(typeof(IDatabaseLockTracker))!;
             var queue = (IQueueRunnerService)provider.GetService(typeof(IQueueRunnerService))!;
             var backup = connection.GetBackup(backupId)!;
-            var dbPath = Duplicati.Server.Runner.GetEffectiveDBPath(backup);
+            var dbPath = Duplicati.Server.Runner.GetEffectiveDBPath(backup)!; // A stored backup has a database path
 
             string? stateWhenFinished = null;
             bool? databaseFree = null;

@@ -2386,12 +2386,13 @@ namespace Duplicati.Server
         /// mirrors the precedence applied by <see cref="ApplyOptions"/> so that every operation agrees
         /// on which database file to use (see issue #1698).
         /// </summary>
-        public static string GetEffectiveDBPath(Serialization.Interface.IBackup backup)
+        /// <param name="backup">The backup</param>
+        /// <returns>The database path, or null for a backup that is not saved yet and has no "--dbpath" option</returns>
+        public static string? GetEffectiveDBPath(Serialization.Interface.IBackup backup)
         {
             var dbpath = backup.Settings?
                 .FirstOrDefault(s => s.Name.Equals("--dbpath", StringComparison.OrdinalIgnoreCase))?.Value;
-            // A stored or temporary backup has a database path
-            return string.IsNullOrWhiteSpace(dbpath) ? backup.DBPath! : dbpath;
+            return string.IsNullOrWhiteSpace(dbpath) ? backup.DBPath : dbpath;
         }
 
         /// <summary>

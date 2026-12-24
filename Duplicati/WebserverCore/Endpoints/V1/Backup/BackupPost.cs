@@ -121,9 +121,14 @@ public class BackupPost : IEndpointV1
         => connection.GetBackup(id) ?? throw new NotFoundException("Backup not found");
 
     private static void ExecuteDeleteDb(IBackup backup)
+    {
         // Delete the effective database (honoring a "--dbpath" advanced option) so the database the
         // backup actually uses is removed, not a stale DBPath that may not exist (see issue #1698).
-        => File.Delete(Runner.GetEffectiveDBPath(backup));
+        // A backup without a database path has no database to delete
+        var dbpath = Runner.GetEffectiveDBPath(backup);
+        if (!string.IsNullOrWhiteSpace(dbpath))
+            File.Delete(dbpath);
+    }
 
     private static void ExecuteSetEnabled(Connection connection, IBackup backup, bool enabled)
     {
