@@ -1577,13 +1577,13 @@ namespace Duplicati.Library.Main
         /// Gets a list of modules that should be loaded
         /// </summary>
         public string[] EnableModules
-            => m_options.GetValueOrDefault("enable-module")?.Trim().ToLower(CultureInfo.InvariantCulture).Split(',') ?? [];
+            => m_options.GetValueOrDefault("enable-module")?.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
         /// <summary>
         /// Gets a list of modules that should not be loaded
         /// </summary>
         public string[] DisableModules
-            => m_options.GetValueOrDefault("disable-module")?.Trim().ToLower(CultureInfo.InvariantCulture).Split(',') ?? [];
+            => m_options.GetValueOrDefault("disable-module")?.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
         /// <summary>
         /// Gets the snapshot strategy to use
@@ -2944,7 +2944,7 @@ namespace Duplicati.Library.Main
             /// <returns></returns>
             public static RetentionPolicyValue CreateFromString(string rententionPolicyValueString)
             {
-                var periodInterval = rententionPolicyValueString.Split(':');
+                var periodInterval = rententionPolicyValueString.Split(':', StringSplitOptions.TrimEntries);
 
                 // Each retention policy entry must be a timeframe and an interval separated by
                 // a single colon (e.g. "7D:1D"). Guard against malformed values so a user typo

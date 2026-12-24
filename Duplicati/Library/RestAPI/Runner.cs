@@ -2233,12 +2233,12 @@ namespace Duplicati.Server
         {
             if (options.TryGetValue("enable-module", out var enabledModules))
             {
-                var emods = (enabledModules ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                options["enable-module"] = string.Join(",", emods.Where(x => module.Equals(x, StringComparison.OrdinalIgnoreCase)));
+                var emods = (enabledModules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                options["enable-module"] = string.Join(",", emods.Where(x => !module.Equals(x, StringComparison.OrdinalIgnoreCase)));
             }
 
             options.TryGetValue("disable-module", out var disabledModules);
-            var mods = (disabledModules ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var mods = (disabledModules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             options["disable-module"] = string.Join(",", mods.Union(new string[] { module }).Distinct(StringComparer.OrdinalIgnoreCase));
         }
 
