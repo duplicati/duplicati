@@ -38,6 +38,11 @@ namespace Duplicati.Library.Backend.SMB;
 public class SMBShareConnection : IDisposable, IAsyncDisposable
 {
     /// <summary>
+    /// The help id of the error for a login that the server refuses
+    /// </summary>
+    public const string LOGIN_FAILED_HELP_ID = "SMBLoginFailed";
+
+    /// <summary>
     /// SMBConnection client
     /// </summary>
     private readonly SMB2Client _smb2Client;
@@ -186,7 +191,7 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
         ).ConfigureAwait(false);
 
         if (status != NTStatus.STATUS_SUCCESS)
-            throw new UserInformationException($"{LC.L("Failed to authenticate to server")} {connectionParameters.ServerName} with status {status}", "ConnectionError");
+            throw new UserInformationException($"{LC.L("Failed to authenticate to server")} {connectionParameters.ServerName} with status {status}", LOGIN_FAILED_HELP_ID);
 
         (var res, status) = await WithTimeoutAsync(client, timeouts.ShortTimeout, cancellationToken, _ =>
             {

@@ -21,6 +21,7 @@
 using System.Collections.Generic;
 
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
@@ -29,7 +30,10 @@ namespace Duplicati.Library.SourceProvider;
 
 /// <summary>
 /// A restore destination that wraps a backend. A backend stores whole files, so each file is put
-/// together in a temporary file and uploaded when it is committed.
+/// together in a temporary file and uploaded when it is committed. The temporary folder needs room
+/// for the files that are restored at the same time.
+/// The calls do not go through the backend manager, which is for the volumes of the backup, so
+/// the throttle options, the transfer progress and the backend statistics do not cover them.
 /// </summary>
 public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProviderModule, IRestoreFileCommitter
 {
@@ -179,6 +183,14 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// </summary>
     private readonly Func<string, IBackend?> m_createBackend;
     /// <summary>
+    /// Tells if the destination refuses the connection, so trying again does not help
+    /// </summary>
+    private readonly Func<Exception, bool> m_isConnectionRefusal;
+    /// <summary>
+    /// Whether a call has succeeded, so the settings for the connection are known to work
+    /// </summary>
+    private volatile bool m_hasConnected;
+    /// <summary>
     /// The backend that describes the destination
     /// </summary>
     private readonly IFolderEnabledBackend m_backend;
@@ -247,11 +259,13 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// <param name="url">The url the backend was created from</param>
     /// <param name="options">The options of the restore</param>
     /// <param name="createBackend">Makes another backend for a url, with the same options</param>
-    public BackendRestoreDestinationProvider(IFolderEnabledBackend backend, string url, IReadOnlyDictionary<string, string?> options, Func<string, IBackend?> createBackend)
+    /// <param name="isConnectionRefusal">Tells if an error is that the destination refuses the connection, such as for a wrong password</param>
+    public BackendRestoreDestinationProvider(IFolderEnabledBackend backend, string url, IReadOnlyDictionary<string, string?> options, Func<string, IBackend?> createBackend, Func<Exception, bool> isConnectionRefusal)
     {
         m_backend = backend;
         m_url = url;
         m_createBackend = createBackend;
+        m_isConnectionRefusal = isConnectionRefusal;
         m_idleBackends.Add(backend);
 
         m_caseSensitivity = backend.HasCaseSensitivePaths ? CaseSensitivity.Sensitive : CaseSensitivity.Unknown;
@@ -396,6 +410,18 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     }
 
     /// <inheritdoc/>
+    public async Task<bool> ReplaceFileOfOtherLength(string path, long length, CancellationToken cancel)
+    {
+        var relative = ToRelativePath(path);
+        // The size is negative when the listing does not have it
+        if (m_staged.ContainsKey(relative) || await FindFile(relative, cancel).ConfigureAwait(false) is not { Size: >= 0 } entry || entry.Size == length)
+            return false;
+
+        m_staged[relative] = new StagedFile(new TempFile()) { IsWritten = true };
+        return true;
+    }
+
+    /// <inheritdoc/>
     public async Task CommitFile(string path, CancellationToken cancel)
     {
         var relative = ToRelativePath(path);
@@ -428,7 +454,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (entry == null)
             return;
 
-        await WithBackend(m_url, backend => backend.DeleteAsync(Combine(GetParent(relative), entry.Name), cancel), "delete " + relative, cancel).ConfigureAwait(false);
+        await WithBackend(m_url, backend => backend.DeleteAsync(Combine(GetParent(relative), entry.Name), cancel), "delete " + relative, cancel, true).ConfigureAwait(false);
         (await GetFolder(GetParent(relative), cancel).ConfigureAwait(false))?.Remove(entry.Name);
     }
 
@@ -473,7 +499,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             }
             else
                 await backend.PutAsync(relative, staged.File.Name, cancel).ConfigureAwait(false);
-        }, "upload " + relative, cancel).ConfigureAwait(false);
+        }, "upload " + relative, cancel, true).ConfigureAwait(false);
 
         if (staged.LastModified != null && !keepsTime)
             Interlocked.Increment(ref m_skippedTimes);
@@ -528,7 +554,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             }
             else
                 await backend.GetAsync(relative, filename, cancel).ConfigureAwait(false);
-        }, "download " + relative, cancel);
+        }, "download " + relative, cancel, true);
 
     /// <summary>
     /// Opens the copy of a file
@@ -635,7 +661,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     private async Task<bool> FolderExists(string relative, CancellationToken cancel)
     {
         var exists = false;
-        await WithBackend(GetFolderUrl(relative), async backend => exists = await FolderExists(backend, cancel).ConfigureAwait(false), "look for the folder " + relative, cancel).ConfigureAwait(false);
+        await WithBackend(GetFolderUrl(relative), async backend => exists = await FolderExists(backend, cancel).ConfigureAwait(false), "look for the folder " + relative, cancel, false).ConfigureAwait(false);
         return exists;
     }
 
@@ -668,9 +694,13 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (relative == "")
             return m_url;
 
-        var uri = new RelaxedUri(m_url);
-        var basePath = uri.Path?.TrimEnd('/', '\\') ?? "";
-        return uri.SetPath(basePath == "" ? relative : basePath + "/" + relative).ToString();
+        // The backends do not agree on how a url is decoded, such as whether a "+" is a space, so
+        // the part that was given is kept as it is. Only what is added is encoded.
+        var queryStart = m_url.IndexOf('?');
+        var folderUrl = queryStart < 0 ? m_url : m_url.Substring(0, queryStart);
+        var query = queryStart < 0 ? "" : m_url.Substring(queryStart);
+        var separator = folderUrl.EndsWith('/') || folderUrl.EndsWith('\\') ? "" : "/";
+        return folderUrl + separator + string.Join('/', relative.Split('/').Select(x => UrlEncoding.UrlPathEncode(x))) + query;
     }
 
     /// <summary>
@@ -739,7 +769,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             {
                 folder = null;
             }
-        }, "list " + (relative == "" ? "the destination folder" : relative), cancel).ConfigureAwait(false);
+        }, "list " + (relative == "" ? "the destination folder" : relative), cancel, true).ConfigureAwait(false);
 
         return m_folders[relative] = folder;
     }
@@ -798,7 +828,7 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             {
                 // Someone else created it, which is the desired outcome
             }
-        }, "create the folder " + relative, cancel).ConfigureAwait(false);
+        }, "create the folder " + relative, cancel, false).ConfigureAwait(false);
 
         var name = GetName(relative);
         m_folders[relative] = new RemoteFolder(parent == null ? relative : Combine(parent.Path, name));
@@ -814,8 +844,10 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
     /// <param name="description">What the call does, for the log</param>
     /// <param name="cancel">The cancellation token</param>
     /// <param name="canReuse">Whether the backend can be used for another call afterwards</param>
-    private Task WithBackend(string url, Func<IBackend, Task> action, string description, CancellationToken cancel, bool canReuse = true)
-        => RetryHelper.Retry(async () =>
+    private async Task WithBackend(string url, Func<IBackend, Task> action, string description, CancellationToken cancel, bool canReuse)
+    {
+        ExceptionDispatchInfo? refusal = null;
+        await RetryHelper.Retry(async () =>
         {
             cancel.ThrowIfCancellationRequested();
 
@@ -829,6 +861,13 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
             {
                 await action(backend).ConfigureAwait(false);
                 succeeded = true;
+                m_hasConnected = true;
+            }
+            // Once a call has succeeded the settings are right, and a refusal can be temporary,
+            // such as for a token that expired or a server with too many connections
+            catch (Exception ex) when (!m_hasConnected && m_isConnectionRefusal(ex))
+            {
+                refusal = ExceptionDispatchInfo.Capture(ex);
             }
             finally
             {
@@ -841,7 +880,10 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         {
             if (!cancel.IsCancellationRequested && attempt <= m_retries)
                 Logging.Log.WriteRetryMessage(LOGTAG, "RestoreDestinationRetry", ex, "Failed to {0}, attempt {1} of {2}: {3}", description, attempt, m_retries + 1, ex.Message);
-        }, m_retries + 1, attempt => Utility.Utility.GetRetryDelay(m_retryDelay, attempt, m_exponentialBackoff), cancel);
+        }, m_retries + 1, attempt => Utility.Utility.GetRetryDelay(m_retryDelay, attempt, m_exponentialBackoff), cancel).ConfigureAwait(false);
+
+        refusal?.Throw();
+    }
 
     /// <summary>
     /// Maps a path below <see cref="TargetDestination"/> to a path below the destination folder,

@@ -1350,6 +1350,17 @@ namespace Duplicati.Library.Main.Operation.Restore
                 && await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false))
             {
                 target_exists = true;
+
+                // A file that is overwritten in any case is not fetched from a storage
+                // destination only to find the blocks it has in common with the restored one
+                if (options.Overwrite
+                    && RestoreHandler.AsFileCommitter(restoreDestination) is { } committer
+                    && await committer.ReplaceFileOfOtherLength(file.TargetPath, file.Length, cancellationToken).ConfigureAwait(false))
+                {
+                    missing_blocks.AddRange(blocks);
+                    return (bytes_read, missing_blocks, verified_blocks, target_differs, target_truncated, target_exists);
+                }
+
                 filehasher.Initialize();
                 try
                 {

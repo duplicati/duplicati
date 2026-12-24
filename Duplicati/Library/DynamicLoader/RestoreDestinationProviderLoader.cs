@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility.Options;
 using System.Linq;
 using System.Runtime.ExceptionServices;
 using Duplicati.Library.SourceProviders;
@@ -134,6 +135,21 @@ namespace Duplicati.Library.DynamicLoader
         /// </summary>
         private static readonly RestoreDestinationProviderLoaderSub _RestoreDestinationProvider = new RestoreDestinationProviderLoaderSub();
 
+        /// <summary>
+        /// The options of a restore that are not about the server that holds the backup, so they
+        /// are used for a storage destination as well
+        /// </summary>
+        private static readonly IReadOnlySet<string> SharedBackendOptions = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "number-of-retries",
+            "retry-delay",
+            "retry-with-exponential-backoff",
+            TimeoutOptionsHelper.ShortTimeoutOption,
+            TimeoutOptionsHelper.ListTimeoutOption,
+            TimeoutOptionsHelper.ReadWriteTimeoutOption,
+            TimeoutOptionsHelper.UploadCompletionTimeoutOption
+        };
+
         #region Public static API
 
         /// <summary>
@@ -203,10 +219,12 @@ namespace Duplicati.Library.DynamicLoader
 
             if (provider == null)
             {
-                // The suffix is for the volumes of the backup, so the restored files only get
-                // one that is given in the url of the restore destination
-                var backendOptions = new Dictionary<string, string?>(options);
-                backendOptions.Remove(RemoteFilenameSuffixBackend.OptionName);
+                // The options are for the backend that holds the backup, and can have its login.
+                // The restore destination is another server, so its settings are only taken from
+                // its url, which the loader adds.
+                var backendOptions = options
+                    .Where(x => SharedBackendOptions.Contains(x.Key))
+                    .ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
                 // The user is waiting for the result of a test
                 if (getForTesting)
                     backendOptions["number-of-retries"] = "0";
@@ -216,7 +234,7 @@ namespace Duplicati.Library.DynamicLoader
                 try
                 {
                     if (await backend.GetCapabilityAsync<IFolderEnabledBackend>(cancellationToken).ConfigureAwait(false) is { } folderBackend)
-                        provider = new BackendRestoreDestinationProvider(folderBackend, url, backendOptions, x => BackendLoader.GetBackend(x, backendOptions));
+                        provider = new BackendRestoreDestinationProvider(folderBackend, url, backendOptions, x => BackendLoader.GetBackend(x, backendOptions), Backends.BackendErrors.IsConnectionRefusal);
                 }
                 finally
                 {

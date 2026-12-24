@@ -25,6 +25,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.DynamicLoader;
@@ -66,6 +68,16 @@ public class RestoreToBackendTests : BasicSetupHelper
         /// </summary>
         public static bool IsObjectStore { get; set; }
 
+        /// <summary>
+        /// The errors to fail the next listings with
+        /// </summary>
+        public static ConcurrentQueue<Exception> ListFailures { get; } = new();
+
+        /// <summary>
+        /// The options the last instance was made with
+        /// </summary>
+        public static Dictionary<string, string?> LastOptions { get; set; } = [];
+
         private readonly Library.Backend.File m_inner = null!;
         private readonly string m_root = "";
 
@@ -80,18 +92,32 @@ public class RestoreToBackendTests : BasicSetupHelper
         public RecordingBackend(string url, Dictionary<string, string?> options)
         {
             m_inner = new Library.Backend.File("file" + url.Substring(Scheme.Length), options);
-            m_root = url.Substring(Scheme.Length + "://".Length);
+            m_root = url.Substring(Scheme.Length + "://".Length).Split('?')[0];
+            LastOptions = options;
         }
 
         public string DisplayName => "Restore recorder";
         public string ProtocolKey => Scheme;
         public string Description => "Records the calls of a restore";
-        public IList<ICommandLineArgument> SupportedCommands => [];
+        public IList<ICommandLineArgument> SupportedCommands => [
+            new CommandLineArgument("auth-username", CommandLineArgument.ArgumentType.String, "Test", "Test"),
+            new CommandLineArgument("auth-password", CommandLineArgument.ArgumentType.Password, "Test", "Test"),
+            new CommandLineArgument("use-ssl", CommandLineArgument.ArgumentType.Boolean, "Test", "Test"),
+            new CommandLineArgument("s3-server-name", CommandLineArgument.ArgumentType.String, "Test", "Test")
+        ];
         public bool HasCaseSensitivePaths => false;
         public bool SupportsStreaming => true;
 
         public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken) => m_inner.ListAsync(cancellationToken);
-        public IAsyncEnumerable<IFileEntry> ListAsync(string? path, CancellationToken cancellationToken) => m_inner.ListAsync(path, cancellationToken);
+        public IAsyncEnumerable<IFileEntry> ListAsync(string? path, CancellationToken cancellationToken)
+        {
+            if (ListFailures.TryDequeue(out var failure))
+            {
+                Calls.Enqueue("failed list");
+                throw failure;
+            }
+            return m_inner.ListAsync(path, cancellationToken);
+        }
 
         // The same as the SFTP backend, which cannot answer this
         public Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancellationToken) => Task.FromResult<IFileEntry?>(null);
@@ -142,8 +168,13 @@ public class RestoreToBackendTests : BasicSetupHelper
         BackendLoader.AddBackend(new RecordingBackend());
         RecordingBackend.Calls.Clear();
         RecordingBackend.UploadFailures.Clear();
+        RecordingBackend.ListFailures.Clear();
         RecordingBackend.IsObjectStore = false;
     }
+
+    [TearDown]
+    public void TearDownBackend()
+        => BackendLoader.RemoveBackend(RecordingBackend.Scheme);
 
     private Dictionary<string, string> Options(string? restorePath = null, params (string Key, string Value)[] extra)
     {
@@ -263,6 +294,87 @@ public class RestoreToBackendTests : BasicSetupHelper
         TestUtils.AssertResults(await RestoreAsync(RecorderUrl()));
         Assert.That(FilesBelow(RESTOREFOLDER), Has.Length.EqualTo(overwrite ? 2 : 4));
     }
+
+    [Test]
+    public async Task TheOptionsOfTheBackupAreNotUsedForTheDestinationAsync()
+    {
+        WriteSource("a.bin", 10, 1);
+        await BackUpAsync();
+
+        TestUtils.AssertResults(await RestoreAsync(RecorderUrl() + "?use-ssl=true&auth-username=other",
+            ("auth-username", "backup"), ("auth-password", "secret"), ("accept-any-ssl-certificate", "true"), ("s3-server-name", "backup.example.com"),
+            ("read-write-timeout", "77s"), ("number-of-retries", "3")));
+
+        Assert.That(RecordingBackend.LastOptions, Is.EquivalentTo(new Dictionary<string, string?>
+        {
+            ["use-ssl"] = "true",
+            ["auth-username"] = "other",
+            ["read-write-timeout"] = "77s",
+            ["number-of-retries"] = "3",
+            ["retry-delay"] = "0s"
+        }));
+    }
+
+    [Test]
+    public async Task AFileOfAnotherLengthIsNotDownloadedToOverwriteItAsync()
+    {
+        WriteSource("same.bin", 20_000, 1);
+        WriteSource("longer.bin", 20_000, 2);
+        WriteSource("shorter.bin", 20_000, 3);
+        WriteSource("empty.bin", 0, 4);
+        await BackUpAsync();
+        foreach (var (name, length) in new[] { ("same.bin", 20_000), ("longer.bin", 25_000), ("shorter.bin", 5), ("empty.bin", 5) })
+            File.WriteAllBytes(Path.Combine(RESTOREFOLDER, name), new byte[length]);
+
+        TestUtils.AssertResults(await RestoreAsync(RecorderUrl(), ("overwrite", "true")));
+
+        Assert.That(RecordingBackend.Calls.Where(x => x.StartsWith("get ")), Is.EqualTo(new[] { "get same.bin" }));
+        Assert.That(FilesBelow(RESTOREFOLDER), Is.EqualTo(FilesBelow(DATAFOLDER)));
+        foreach (var name in FilesBelow(DATAFOLDER))
+            Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, name)), Is.EqualTo(File.ReadAllBytes(Path.Combine(DATAFOLDER, name))), name);
+    }
+
+    [Test]
+    public async Task ARefusedLoginIsNotTriedAgainAsync()
+    {
+        WriteSource("a.bin", 10, 1);
+        await BackUpAsync();
+
+        foreach (var _ in Enumerable.Range(0, 3))
+            RecordingBackend.ListFailures.Enqueue(new HttpRequestException("Wrong password", null, HttpStatusCode.Unauthorized));
+        var ex = Assert.CatchAsync<HttpRequestException>(() => RestoreAsync(RecorderUrl(), ("number-of-retries", "2")));
+        Assert.That(ex!.Message, Is.EqualTo("Wrong password"));
+        Assert.That(RecordingBackend.Calls, Is.EqualTo(new[] { "failed list" }));
+    }
+
+    [Test]
+    public async Task AFailedConnectionIsTriedAgainAsync()
+    {
+        WriteSource("a.bin", 10, 1);
+        await BackUpAsync();
+
+        RecordingBackend.ListFailures.Enqueue(new HttpRequestException("Unavailable", null, HttpStatusCode.ServiceUnavailable));
+        RecordingBackend.ListFailures.Enqueue(new IOException("The connection was closed"));
+        TestUtils.AssertResults(await RestoreAsync(RecorderUrl(), ("number-of-retries", "2")));
+        Assert.That(RecordingBackend.Calls.Count(x => x == "failed list"), Is.EqualTo(2));
+        Assert.That(FilesBelow(RESTOREFOLDER), Is.EqualTo(new[] { "a.bin" }));
+    }
+
+    private static readonly object[] ConnectionErrors =
+    [
+        new object[] { new Renci.SshNet.Common.SshAuthenticationException("Permission denied (password)."), true },
+        new object[] { new Amazon.S3.AmazonS3Exception("Wrong key") { ErrorCode = "InvalidAccessKeyId" }, true },
+        new object[] { new Amazon.S3.AmazonS3Exception("Busy") { ErrorCode = "SlowDown" }, false },
+        new object[] { new UserInformationException("Wrong password", "SMBLoginFailed"), true },
+        new object[] { new UserInformationException("Cannot connect", "ConnectionError"), false },
+        new object[] { new Exception("Outer", new HttpRequestException("Wrong password", null, HttpStatusCode.Unauthorized)), true },
+        new object[] { new HttpRequestException("Gateway", null, HttpStatusCode.BadGateway), false },
+        new object[] { new TimeoutException(), false },
+    ];
+
+    [TestCaseSource(nameof(ConnectionErrors))]
+    public void TellsARefusedConnectionFromOtherErrors(Exception error, bool isRefusal)
+        => Assert.That(Library.Backends.BackendErrors.IsConnectionRefusal(error), Is.EqualTo(isRefusal));
 
     [Test]
     public async Task AFailedUploadIsTriedAgainAsync()
@@ -394,9 +506,12 @@ public class RestoreToBackendTests : BasicSetupHelper
         public ConcurrentDictionary<string, bool> Folders { get; } = new(isCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase);
         public ConcurrentQueue<string> Downloads { get; } = new();
 
-        public BackendRestoreDestinationProvider CreateProvider()
-            => new(new MemoryBackend(this, ""), "memory://server", new Dictionary<string, string?> { ["number-of-retries"] = "0" },
-                url => new MemoryBackend(this, new Library.Utility.RelaxedUri(url).Path ?? ""));
+        public BackendRestoreDestinationProvider CreateProvider(string url)
+            => new(CreateBackend(url), url, new Dictionary<string, string?> { ["number-of-retries"] = "0" }, CreateBackend, _ => false);
+
+        // The url is read the way the SSH, WebDAV and SMB backends do
+        private MemoryBackend CreateBackend(string url)
+            => new(this, Uri.UnescapeDataString(new Uri(url).AbsolutePath));
 
         public string[] Contents => Files.Select(x => x.Key + "=" + System.Text.Encoding.UTF8.GetString(x.Value)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
     }
@@ -480,7 +595,7 @@ public class RestoreToBackendTests : BasicSetupHelper
         var server = new MemoryServer(isCaseSensitive);
         server.Files["Same.txt"] = "old"u8.ToArray();
         server.Files["Other.txt"] = "old"u8.ToArray();
-        using var provider = server.CreateProvider();
+        using var provider = server.CreateProvider("memory://server");
         await provider.Initialize(CancellationToken.None);
 
         var path = Path.Combine(provider.TargetDestination, "same.txt");
@@ -496,13 +611,28 @@ public class RestoreToBackendTests : BasicSetupHelper
             : new[] { "Other.txt=old", "same.txt=new" }));
     }
 
+    [TestCase("memory://server/a+b", "a+b")]
+    [TestCase("memory://server/a+b/?x=1+2", "a+b")]
+    [TestCase("memory://user:p%2B+w@server/a%20b%2Bc", "a b+c")]
+    public async Task FoldersAreCreatedBelowTheFolderOfTheUrlAsync(string url, string folder)
+    {
+        var server = new MemoryServer(true);
+        using var provider = server.CreateProvider(url);
+        await provider.Initialize(CancellationToken.None);
+
+        await WriteAsync(provider, "c+d e/f?%20/x.txt", "1");
+
+        Assert.That(server.Folders.Keys, Is.EquivalentTo(new[] { folder, folder + "/c+d e", folder + "/c+d e/f?%20" }));
+        Assert.That(server.Contents, Is.EqualTo(new[] { folder + "/c+d e/f?%20/x.txt=1" }));
+    }
+
     [Test]
     [TestCase(true)]
     [TestCase(false)]
     public async Task FoldersInAnotherCasingAreKeptApartIfTheServerDoesSoAsync(bool isCaseSensitive)
     {
         var server = new MemoryServer(isCaseSensitive);
-        using var provider = server.CreateProvider();
+        using var provider = server.CreateProvider("memory://server");
         await provider.Initialize(CancellationToken.None);
 
         await WriteAsync(provider, "Docs/upper.txt", "1");

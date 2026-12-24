@@ -33,6 +33,17 @@ namespace Duplicati.Library.Interface;
 public interface IRestoreFileCommitter
 {
     /// <summary>
+    /// Starts a new file in place of the one at the destination if that one has another length, so
+    /// its content does not have to be fetched to find out that it differs. The one at the
+    /// destination is left as it is until the new one is committed.
+    /// </summary>
+    /// <param name="path">The path of the file</param>
+    /// <param name="length">The length the file should have</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns><c>true</c> if a new file was started; <c>false</c> if the content must be compared</returns>
+    Task<bool> ReplaceFileOfOtherLength(string path, long length, CancellationToken cancel);
+
+    /// <summary>
     /// Puts a file at the destination, if anything was written to it, and lets go of what is kept
     /// for it. When this fails, the file is still kept, until it is discarded.
     /// </summary>
