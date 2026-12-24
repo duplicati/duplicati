@@ -121,6 +121,14 @@ namespace Duplicati.Library.Main.Database.Local
             /// Gets the label assigned to the fileset, or null if no label is set.
             /// </summary>
             string? Label { get; }
+            /// <summary>
+            /// Gets the number of source paths left out of the fileset, or null if it is not recorded.
+            /// </summary>
+            long? SkippedPaths { get; }
+            /// <summary>
+            /// Gets the number of source paths in the fileset that had a problem, or null if it is not recorded.
+            /// </summary>
+            long? IncompletePaths { get; }
         }
 
         /// <summary>
@@ -231,7 +239,9 @@ namespace Duplicati.Library.Main.Database.Local
                             ""ID"" AS ""FilesetID"",
                             ""IsFullBackup"" AS ""IsFullBackup"",
                             ""Timestamp"" AS ""Timestamp"",
-                            ""Label"" AS ""Label""
+                            ""Label"" AS ""Label"",
+                            ""SkippedPaths"" AS ""SkippedPaths"",
+                            ""IncompletePaths"" AS ""IncompletePaths""
                         FROM ""Fileset"" {Query}
                     ", Values, token)
                         .ConfigureAwait(false);
@@ -278,6 +288,14 @@ namespace Duplicati.Library.Main.Database.Local
                 /// The label assigned to this fileset, if any.
                 /// </summary>
                 public string? Label { get; private set; }
+                /// <summary>
+                /// The number of source paths left out of this fileset, if recorded.
+                /// </summary>
+                public long? SkippedPaths { get; private set; }
+                /// <summary>
+                /// The number of source paths in this fileset that had a problem, if recorded.
+                /// </summary>
+                public long? IncompletePaths { get; private set; }
 
                 /// <summary>
                 /// Initializes a new instance of the <see cref="Fileset"/> class.
@@ -288,7 +306,9 @@ namespace Duplicati.Library.Main.Database.Local
                 /// <param name="filecount">The count of files in this fileset.</param>
                 /// <param name="filesizes">The total sizes of files in this fileset.</param>
                 /// <param name="label">The label assigned to the fileset, if any.</param>
-                public Fileset(long version, int isFullBackup, DateTime time, long filecount, long filesizes, string? label)
+                /// <param name="skippedPaths">The number of source paths left out of the fileset, if recorded.</param>
+                /// <param name="incompletePaths">The number of source paths in the fileset that had a problem, if recorded.</param>
+                public Fileset(long version, int isFullBackup, DateTime time, long filecount, long filesizes, string? label, long? skippedPaths, long? incompletePaths)
                 {
                     Version = version;
                     IsFullBackup = isFullBackup;
@@ -296,6 +316,8 @@ namespace Duplicati.Library.Main.Database.Local
                     FileCount = filecount;
                     FileSizes = filesizes;
                     Label = label;
+                    SkippedPaths = skippedPaths;
+                    IncompletePaths = incompletePaths;
                 }
             }
 
@@ -864,7 +886,9 @@ namespace Duplicati.Library.Main.Database.Local
                     SELECT DISTINCT
                         ""ID"",
                         ""IsFullBackup"",
-                        ""Label""
+                        ""Label"",
+                        ""SkippedPaths"",
+                        ""IncompletePaths""
                     FROM ""Fileset""
                     ORDER BY ""Timestamp"" DESC
                 ", token)
@@ -882,7 +906,9 @@ namespace Duplicati.Library.Main.Database.Local
                         m_filesets[e].Value,
                         -1L,
                         -1L,
-                        label
+                        label,
+                        rd.IsDBNull(3) ? null : rd.GetInt64(3),
+                        rd.IsDBNull(4) ? null : rd.GetInt64(4)
                     );
                 }
             }
@@ -919,7 +945,9 @@ namespace Duplicati.Library.Main.Database.Local
                         ""A"".""IsFullBackup"",
                         ""B"".""FileCount"",
                         ""B"".""FileSizes"",
-                        ""A"".""Label""
+                        ""A"".""Label"",
+                        ""A"".""SkippedPaths"",
+                        ""A"".""IncompletePaths""
                     FROM ""{m_tablename}"" ""A""
                     LEFT OUTER JOIN ( {summation} ) ""B""
                         ON ""A"".""FilesetID"" = ""B"".""FilesetID""
@@ -942,7 +970,9 @@ namespace Duplicati.Library.Main.Database.Local
                         m_filesets[e].Value,
                         filecount,
                         filesizes,
-                        label
+                        label,
+                        rd.IsDBNull(5) ? null : rd.GetInt64(5),
+                        rd.IsDBNull(6) ? null : rd.GetInt64(6)
                     );
                 }
             }
