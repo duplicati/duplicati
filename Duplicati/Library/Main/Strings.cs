@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 using System;
+using System.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Localization.Short;
 
@@ -588,7 +589,7 @@ namespace Duplicati.Library.Main.Strings
         {
             return seemsToHavePermissions
                 ? LC.L(@"Failed to create a snapshot. The process appears to have the necessary permissions, but the snapshot failed anyway. Error message: {0}", message)
-                : LC.L(@"Failed to create a snapshot. This may be caused by insufficient permissions. Try running {AppName} with elevated privileges. Error message: {0}", message);
+                : LC.L(@"Failed to create a snapshot. The backup is run by the program {0} as the user {1}, which does not seem to have the permissions for this. Run {AppName} with elevated privileges, or as a service. Error message: {2}", Path.GetFileNameWithoutExtension(Environment.ProcessPath), Environment.UserName, message);
         }
         public static string BackupReadNotAvailable { get { return LC.L(@"Failed to activate BackupRead as the current process does not have sufficient permissions"); } }
         /// <summary>

@@ -148,7 +148,9 @@ public static class WindowsShimLoader
         }
         catch (Exception ex)
         {
-            throw new NotImplementedException($"Failed to load Windows Component {classname}: {ex.Message}", ex);
+            // An error from the constructor is wrapped, and the message of the wrapper says nothing about it
+            var reason = ex is TargetInvocationException { InnerException: Exception inner } ? inner : ex;
+            throw new NotImplementedException($"Failed to load Windows Component {classname}: {reason.Message}", ex);
         }
     }
 
