@@ -496,6 +496,18 @@ namespace Duplicati.CommandLine
             }
         }
 
+        /// <summary>
+        /// Describes why a version may not have everything from the source, to show after it in a list
+        /// </summary>
+        /// <param name="isFullBackup">False if the backup was interrupted</param>
+        /// <param name="skippedPaths">The number of source paths left out of the version, if recorded</param>
+        /// <param name="incompletePaths">The number of source paths in the version that had a problem, if recorded</param>
+        /// <returns>The text to append, which is empty if there is nothing to tell</returns>
+        private static string DescribeProblems(bool isFullBackup, long? skippedPaths, long? incompletePaths)
+            => (isFullBackup ? "" : ", partial")
+                + (skippedPaths > 0 ? $", {skippedPaths} skipped" : "")
+                + (incompletePaths > 0 ? $", {incompletePaths} with warnings" : "");
+
         public static int ListFilesets(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? _)
         {
             using (var console = new ConsoleOutput(outwriter, options))
@@ -530,9 +542,8 @@ namespace Duplicati.CommandLine
                 foreach (var e in res.Filesets)
                 {
                     var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
-                    var problems = (e.SkippedPaths > 0 ? $", {e.SkippedPaths} skipped" : "") + (e.IncompletePaths > 0 ? $", {e.IncompletePaths} with warnings" : "");
                     if (e.FileCount != null && e.FileSizes != null && e.IsFullBackup != null)
-                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}{problems}");
+                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){DescribeProblems(e.IsFullBackup.Value, e.SkippedPaths, e.IncompletePaths)}");
                     else
                         outwriter.WriteLine($"{e.Version}\t: {e.Time}{label}");
                 }
@@ -724,10 +735,11 @@ namespace Duplicati.CommandLine
                     foreach (var e in res.Filesets)
                     {
                         var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
+                        var problems = DescribeProblems(e.IsFullBackup != Library.Main.Database.Local.BackupType.PARTIAL_BACKUP, e.SkippedPaths, e.IncompletePaths);
                         if (e.FileCount >= 0)
-                            outwriter.WriteLine("{0}\t: {1}{2} ({3} files, {4})", e.Version, e.Time, label, e.FileCount, Library.Utility.Utility.FormatSizeString(e.FileSizes));
+                            outwriter.WriteLine("{0}\t: {1}{2} ({3} files, {4}){5}", e.Version, e.Time, label, e.FileCount, Library.Utility.Utility.FormatSizeString(e.FileSizes), problems);
                         else
-                            outwriter.WriteLine("{0}\t: {1}{2}", e.Version, e.Time, label);
+                            outwriter.WriteLine("{0}\t: {1}{2}{3}", e.Version, e.Time, label, problems);
                     }
                 }
                 else if (isRequestForFiles)

@@ -119,6 +119,37 @@ public class FilesetPathCountsTests : BasicSetupHelper
         return JObject.Parse(reader.ReadToEnd());
     }
 
+    private static void ChangeFilesetData(string dlist, Action<JObject> change)
+    {
+        var data = ReadFilesetData(dlist);
+        change(data);
+
+        using var zip = ZipFile.Open(dlist, ZipArchiveMode.Update);
+        zip.GetEntry("fileset")!.Delete();
+        using var writer = new StreamWriter(zip.CreateEntry("fileset").Open());
+        writer.Write(data.ToString(Newtonsoft.Json.Formatting.None));
+    }
+
+    /// <summary>
+    /// Gets what the command line prints after the time of each version, newest first
+    /// </summary>
+    private string[] VersionsInOutput(string command, params string[] extra)
+    {
+        using var output = new StringWriter();
+        var args = new[] { command, Target }
+            .Concat(Options.Select(x => $"--{x.Key}={x.Value}"))
+            .Concat(extra)
+            .ToArray();
+        Assert.That(Duplicati.CommandLine.Program.RunCommandLine(output, output, _ => { }, args), Is.EqualTo(0), output.ToString());
+
+        return output.ToString()
+            .Split('\n')
+            .Select(x => System.Text.RegularExpressions.Regex.Match(x.TrimEnd(), @"^\d+\t: [^,(]*(?<rest>.*)$"))
+            .Where(x => x.Success)
+            .Select(x => x.Groups["rest"].Value)
+            .ToArray();
+    }
+
     private static (long? Skipped, long? Incomplete) CountsIn(string dlist)
     {
         var data = ReadFilesetData(dlist);
@@ -230,29 +261,55 @@ public class FilesetPathCountsTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         // Remove the counts from the dlist file, as an older release writes it
-        var dlist = DlistFiles.Single();
-        var entries = new Dictionary<string, byte[]>();
-        using (var zip = ZipFile.OpenRead(dlist))
-            foreach (var entry in zip.Entries)
-            {
-                using var s = entry.Open();
-                using var ms = new MemoryStream();
-                s.CopyTo(ms);
-                entries[entry.FullName] = ms.ToArray();
-            }
-        var data = ReadFilesetData(dlist);
-        data.Remove("SkippedPaths");
-        data.Remove("IncompletePaths");
-        entries["fileset"] = System.Text.Encoding.UTF8.GetBytes(data.ToString(Newtonsoft.Json.Formatting.None));
-        File.Delete(dlist);
-        using (var zip = ZipFile.Open(dlist, ZipArchiveMode.Create))
-            foreach (var (name, bytes) in entries)
-            {
-                using var s = zip.CreateEntry(name).Open();
-                s.Write(bytes);
-            }
+        ChangeFilesetData(DlistFiles.Single(), data =>
+        {
+            data.Remove("SkippedPaths");
+            data.Remove("IncompletePaths");
+        });
 
         await RecreateDatabaseAsync();
         Assert.That(await GetCountsAsync(), Is.EqualTo(new (long, long?, long?)[] { (0, null, null) }));
+    }
+
+    /// <summary>
+    /// The list command shows which versions may not have everything from the source,
+    /// from the local database, without counting the files, and from the dlist files
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task TheListCommandShowsTheProblemsOfAVersionAsync()
+    {
+        await BackupWithASkippedFileAsync();
+
+        // The oldest version looks like the one of a backup that was interrupted
+        ChangeFilesetData(DlistFiles.First(), data => data["IsFullBackup"] = false);
+        await RecreateDatabaseAsync();
+
+        var fromDatabase = VersionsInOutput("list");
+        Assert.That(fromDatabase, Has.Length.EqualTo(2));
+        Assert.That(fromDatabase[0], Does.StartWith("(").And.EndsWith("), 1 skipped"));
+        Assert.That(fromDatabase[1], Does.StartWith("(").And.EndsWith("), partial"));
+
+        // The number of files is not compared, as list-filesets counts the folders as well
+        var expected = new[] { ", 1 skipped", ", partial" };
+        Assert.That(VersionsInOutput("list-filesets").Select(x => x[(x.IndexOf(')') + 1)..]), Is.EqualTo(expected), "Both commands show the same");
+        Assert.That(VersionsInOutput("list", "--list-sets-only=true"), Is.EqualTo(expected));
+        Assert.That(VersionsInOutput("list", "--no-local-db=true"), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// A version without problems is shown as before
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task TheListCommandShowsNothingForACompleteVersionAsync()
+    {
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
+        using (var c = new Library.Main.Controller(Target, Options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        Assert.That(VersionsInOutput("list"), Has.Length.EqualTo(1).And.All.EndsWith(")"));
+        Assert.That(VersionsInOutput("list", "--list-sets-only=true"), Is.EqualTo(new[] { "" }));
+        Assert.That(VersionsInOutput("list", "--no-local-db=true"), Is.EqualTo(new[] { "" }));
     }
 }

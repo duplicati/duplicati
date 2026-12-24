@@ -610,7 +610,9 @@ namespace Duplicati.Library.Main
         public long FileCount { get; private set; }
         public long FileSizes { get; private set; }
         public string Label { get; private set; }
-        public ListResultFileset(long version, int isFullBackup, DateTime time, long fileCount, long fileSizes, string label = null)
+        public long? SkippedPaths { get; private set; }
+        public long? IncompletePaths { get; private set; }
+        public ListResultFileset(long version, int isFullBackup, DateTime time, long fileCount, long fileSizes, string label = null, long? skippedPaths = null, long? incompletePaths = null)
         {
             this.Version = version;
             this.IsFullBackup = isFullBackup;
@@ -618,6 +620,8 @@ namespace Duplicati.Library.Main
             this.FileCount = fileCount;
             this.FileSizes = fileSizes;
             this.Label = label;
+            this.SkippedPaths = skippedPaths;
+            this.IncompletePaths = incompletePaths;
         }
     }
 
