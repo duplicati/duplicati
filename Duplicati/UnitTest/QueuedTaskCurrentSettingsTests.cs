@@ -112,7 +112,7 @@ public class QueuedTaskCurrentSettingsTests
             Metadata = new Dictionary<string, string>()
         };
         _connection.AddOrUpdateBackupAndSchedule(backup, null);
-        return backup.ID;
+        return backup.ID!;
     }
 
     /// <summary>
