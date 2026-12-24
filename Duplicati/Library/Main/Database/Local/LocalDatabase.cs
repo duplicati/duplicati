@@ -610,6 +610,25 @@ namespace Duplicati.Library.Main.Database.Local
                     JOIN ""Metadataset"" ms ON ms.""ID"" = fl.""MetadataID""
                     JOIN ""BlocksetEntry"" be ON be.""BlocksetID"" = ms.""BlocksetID""
                     JOIN ""Block"" b ON b.""ID"" = be.""BlockID""
+
+                    UNION
+
+                    -- blocklists of the data
+                    SELECT b.""VolumeID""
+                    FROM selected_files sf
+                    JOIN ""FileLookup"" fl ON fl.""ID"" = sf.""FileID""
+                    JOIN ""BlocklistHash"" bh ON bh.""BlocksetID"" = fl.""BlocksetID""
+                    JOIN ""Block"" b ON b.""Hash"" = bh.""Hash""
+
+                    UNION
+
+                    -- blocklists of the metadata
+                    SELECT b.""VolumeID""
+                    FROM selected_files sf
+                    JOIN ""FileLookup"" fl ON fl.""ID"" = sf.""FileID""
+                    JOIN ""Metadataset"" ms ON ms.""ID"" = fl.""MetadataID""
+                    JOIN ""BlocklistHash"" bh ON bh.""BlocksetID"" = ms.""BlocksetID""
+                    JOIN ""Block"" b ON b.""Hash"" = bh.""Hash""
                 ),
 
                 index_volumes AS (
