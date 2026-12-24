@@ -48,9 +48,14 @@ internal static class BitLocker
     private const int ToGoIdentifierOffset = 0x1A8;
 
     /// <summary>
-    /// The identifier that marks a volume header as BitLocker.
+    /// The identifiers that mark a volume header as BitLocker. The second one is for
+    /// volumes that are encrypted when they are written (encrypt-on-write).
     /// </summary>
-    private static readonly byte[] Identifier = new Guid("4967d63b-2e29-4ad8-8399-f6a339e3d001").ToByteArray();
+    private static readonly byte[][] Identifiers =
+    [
+        new Guid("4967d63b-2e29-4ad8-8399-f6a339e3d001").ToByteArray(),
+        new Guid("92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8").ToByteArray()
+    ];
 
     /// <summary>
     /// Checks if a partition is encrypted with BitLocker, as seen through the given disk.
@@ -85,15 +90,15 @@ internal static class BitLocker
     /// </summary>
     /// <param name="header">The first sector of the volume.</param>
     /// <returns>True if the header is a BitLocker header, otherwise false.</returns>
-    private static bool IsBitLockerHeader(ReadOnlySpan<byte> header)
+    private static bool IsBitLockerHeader(byte[] header)
     {
-        var oemId = header.Slice(OemIdOffset, 8);
+        var oemId = header.AsSpan(OemIdOffset, 8);
         if (oemId.SequenceEqual("-FVE-FS-"u8))
             return true;
 
         // A removable drive starts with a small FAT volume that holds the reader
         // application, so only the identifier tells it from a normal FAT volume
         return oemId.SequenceEqual("MSWIN4.1"u8)
-            && header.Slice(ToGoIdentifierOffset, Identifier.Length).SequenceEqual(Identifier);
+            && Array.Exists(Identifiers, x => header.AsSpan(ToGoIdentifierOffset, x.Length).SequenceEqual(x));
     }
 }

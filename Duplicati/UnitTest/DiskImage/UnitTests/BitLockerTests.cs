@@ -92,7 +92,7 @@ public class BitLockerTests
     /// <summary>
     /// A FAT32 boot sector as made by Windows, optionally with the BitLocker To Go identifier.
     /// </summary>
-    private static byte[] Fat32Sector(bool bitLockerToGo)
+    private static byte[] Fat32Sector(string? bitLockerIdentifier = null)
     {
         const int totalSectors = PartitionSize / SectorSize;
         var sector = BootSector("MSWIN4.1");
@@ -104,8 +104,8 @@ public class BitLockerTests
         BinaryPrimitives.WriteUInt32LittleEndian(sector.AsSpan(0x2C, 4), 2);
         BinaryPrimitives.WriteUInt16LittleEndian(sector.AsSpan(0x30, 2), 1);
         Encoding.ASCII.GetBytes("FAT32   ").CopyTo(sector, 0x52);
-        if (bitLockerToGo)
-            new Guid("4967d63b-2e29-4ad8-8399-f6a339e3d001").ToByteArray().CopyTo(sector, 0x1A8);
+        if (bitLockerIdentifier != null)
+            new Guid(bitLockerIdentifier).ToByteArray().CopyTo(sector, 0x1A8);
         return sector;
     }
 
@@ -180,11 +180,13 @@ public class BitLockerTests
         StringAssert.Contains("recovery key", Text(messages[0]));
     }
 
-    [TestCase(PartitionTableType.GPT)]
-    [TestCase(PartitionTableType.MBR)]
-    public async Task EncryptedRemovableDriveIsNotReadAsFat32Async(PartitionTableType tableType)
+    [TestCase(PartitionTableType.GPT, "4967d63b-2e29-4ad8-8399-f6a339e3d001")]
+    [TestCase(PartitionTableType.MBR, "4967d63b-2e29-4ad8-8399-f6a339e3d001")]
+    [TestCase(PartitionTableType.GPT, "92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8")]
+    [TestCase(PartitionTableType.MBR, "92a84d3b-dd80-4d0e-9e4e-b1e3284eaed8")]
+    public async Task EncryptedRemovableDriveIsNotReadAsFat32Async(PartitionTableType tableType, string identifier)
     {
-        using var disk = CreateDisk(tableType, FileSystemType.FAT32, Fat32Sector(bitLockerToGo: false), Fat32Sector(bitLockerToGo: true));
+        using var disk = CreateDisk(tableType, FileSystemType.FAT32, Fat32Sector(), Fat32Sector(identifier));
 
         var partitions = await GetPartitionsAsync(disk);
         Assert.AreEqual(FileSystemType.FAT32, partitions[0].FilesystemType, "A normal FAT32 volume is still detected");
