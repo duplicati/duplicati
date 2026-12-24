@@ -239,7 +239,7 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
         if (_disk == null)
             throw new InvalidOperationException("Provider not initialized.");
 
-        yield return new DiskSourceEntry(this, _disk, _subpath);
+        yield return new DiskSourceEntry(this, _disk, _subpath, reportBitLocker: true);
     }
 
     /// <inheritdoc />
