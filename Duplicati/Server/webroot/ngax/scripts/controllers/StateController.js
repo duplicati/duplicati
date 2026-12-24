@@ -3,125 +3,152 @@ backupApp.controller('StateController', function($scope, $timeout, ServerStatus,
     $scope.backups = BackupList.watch($scope);
     $scope.ServerStatus = ServerStatus;
 
-    $scope.activeTask = null;
+    // Every running task with what the status bar shows about it; the first is in the bar
+    // itself, and the others are in the list below it
+    $scope.tasks = [];
+    $scope.showOtherTasks = false;
+    var stopRequested = {};
 
-    var updateActiveTask = function() {
-        $scope.activeTaskID = $scope.state.activeTask == null ? null : $scope.state.activeTask.Item1;
-        $scope.activeBackup = $scope.state.activeTask == null ? null : BackupList.lookup[$scope.state.activeTask.Item2];
+    var updateTasks = function() {
+        $scope.tasks = $scope.state.activeTasks.map(function(task) {
+            var progress = $scope.state.taskProgress[task.Item1];
+            var display = describeProgress(progress);
+            return {
+                id: task.Item1,
+                backup: BackupList.lookup[task.Item2],
+                phase: progress == null ? '' : (progress.Phase || ''),
+                text: display.text,
+                progress: display.progress,
+                stopping: stopRequested[task.Item1] === true
+            };
+        });
+        if ($scope.tasks.length < 2)
+            $scope.showOtherTasks = false;
+
         $scope.nextTask = ($scope.state.schedulerQueueIds == null || $scope.state.schedulerQueueIds.length == 0) ? null : BackupList.lookup[$scope.state.schedulerQueueIds[0].Item2];
         $scope.nextScheduledTask = ($scope.state.proposedSchedule == null || $scope.state.proposedSchedule.length == 0) ? null : BackupList.lookup[$scope.state.proposedSchedule[0].Item1];
         $scope.nextScheduledTime = ($scope.state.proposedSchedule == null || $scope.state.proposedSchedule.length == 0) ? null : $scope.state.proposedSchedule[0].Item2;
     };
 
-    $scope.$on('backuplistchanged', updateActiveTask);
-    $scope.$on('serverstatechanged', updateActiveTask);
+    $scope.$on('backuplistchanged', updateTasks);
+    $scope.$on('serverstatechanged', updateTasks);
     $scope.$on('serverstatechanged.pauseTimeRemain', function() { $timeout(function() {$scope.$digest(); }) });
 
     $scope.sendResume = function() {
         ServerStatus.resume().then(function() {}, AppUtils.connectionError);
     };
 
-    function updateStateDisplay() {
+    // Gives the text for the progress of a task, and how far it is from 0 to 1, or -1 if that is not known
+    function describeProgress(pgEvent) {
         var text = gettextCatalog.getString('Running …');
         var pg = -1;
-        if ($scope.state.lastPgEvent != null && $scope.state.activeTask != null)
+        if (pgEvent != null)
         {
-            text = ServerStatus.progress_state_text[$scope.state.lastPgEvent.Phase || ''] || $scope.state.lastPgEvent.Phase;
+            text = ServerStatus.progress_state_text[pgEvent.Phase || ''] || pgEvent.Phase;
 
 
-            if ($scope.state.lastPgEvent.Phase == 'Backup_ProcessingFiles' || $scope.state.lastPgEvent.Phase == 'Restore_DownloadingRemoteFiles') {
-                if ($scope.state.lastPgEvent.StillCounting) {
-                    text = gettextCatalog.getString('Counting ({{files}} files found, {{size}})', { files: AppUtils.formatCount($scope.state.lastPgEvent.TotalFileCount), size: AppUtils.formatSizeString($scope.state.lastPgEvent.TotalFileSize) });
+            if (pgEvent.Phase == 'Backup_ProcessingFiles' || pgEvent.Phase == 'Restore_DownloadingRemoteFiles') {
+                if (pgEvent.StillCounting) {
+                    text = gettextCatalog.getString('Counting ({{files}} files found, {{size}})', { files: AppUtils.formatCount(pgEvent.TotalFileCount), size: AppUtils.formatSizeString(pgEvent.TotalFileSize) });
                     pg = 0;
                 } else {
-                    var unaccountedbytes = ($scope.state.lastPgEvent.CurrentFilecomplete) ? 0 : $scope.state.lastPgEvent.CurrentFileoffset;
+                    var unaccountedbytes = (pgEvent.CurrentFilecomplete) ? 0 : pgEvent.CurrentFileoffset;
                     // Without the file scanner, the totals are those of the previous backup,
                     // so the files processed can pass them, and they can be 0
-                    var filesleft = Math.max(0, $scope.state.lastPgEvent.TotalFileCount - $scope.state.lastPgEvent.ProcessedFileCount);
-                    var sizeleft = Math.max(0, $scope.state.lastPgEvent.TotalFileSize - $scope.state.lastPgEvent.ProcessedFileSize - unaccountedbytes);
-                    pg = ($scope.state.lastPgEvent.ProcessedFileSize + unaccountedbytes) / $scope.state.lastPgEvent.TotalFileSize;
+                    var filesleft = Math.max(0, pgEvent.TotalFileCount - pgEvent.ProcessedFileCount);
+                    var sizeleft = Math.max(0, pgEvent.TotalFileSize - pgEvent.ProcessedFileSize - unaccountedbytes);
+                    pg = (pgEvent.ProcessedFileSize + unaccountedbytes) / pgEvent.TotalFileSize;
 
-                    if ($scope.state.lastPgEvent.ProcessedFileCount == 0 || !($scope.state.lastPgEvent.TotalFileSize > 0))
+                    if (pgEvent.ProcessedFileCount == 0 || !(pgEvent.TotalFileSize > 0))
                         pg = 0;
                     else if (pg >= 0.90)
                         pg = 0.90;
 
                     // If we have a speed append it
-                    var speed_txt = ($scope.state.lastPgEvent.BackendSpeed < 0) ? "" : " at "+AppUtils.formatSizeString($scope.state.lastPgEvent.BackendSpeed)+"/s";
+                    var speed_txt = (pgEvent.BackendSpeed < 0) ? "" : " at "+AppUtils.formatSizeString(pgEvent.BackendSpeed)+"/s";
 
-                    var restoring_text = $scope.state.lastPgEvent.Phase == 'Restore_DownloadingRemoteFiles' ? 'Restoring: ' : '';
+                    var restoring_text = pgEvent.Phase == 'Restore_DownloadingRemoteFiles' ? 'Restoring: ' : '';
 
                     // Finally construct the whole text
                     text = gettextCatalog.getString(restoring_text + '{{files}} files ({{size}}) to go {{speed_txt}}', { files: AppUtils.formatCount(filesleft), size: AppUtils.formatSizeString(sizeleft), speed_txt: speed_txt});
                 }
             }
-            else if ($scope.state.lastPgEvent.Phase == 'Backup_Finalize' || $scope.state.lastPgEvent.Phase == 'Backup_WaitForUpload')
+            else if (pgEvent.Phase == 'Backup_Finalize' || pgEvent.Phase == 'Backup_WaitForUpload')
             {
                 pg = 0.90;
             }
-            else if ($scope.state.lastPgEvent.Phase == 'Backup_Delete' || $scope.state.lastPgEvent.Phase == 'Backup_Compact')
+            else if (pgEvent.Phase == 'Backup_Delete' || pgEvent.Phase == 'Backup_Compact')
             {
                 pg = 0.95;
             }
-            else if ($scope.state.lastPgEvent.Phase == 'Backup_VerificationUpload' || $scope.state.lastPgEvent.Phase == 'Backup_PostBackupVerify')
+            else if (pgEvent.Phase == 'Backup_VerificationUpload' || pgEvent.Phase == 'Backup_PostBackupVerify')
             {
                 pg = 0.98;
             }
-            else if ($scope.state.lastPgEvent.Phase == 'Backup_Complete' || $scope.state.lastPgEvent.Phase == 'Backup_WaitForUpload')
+            else if (pgEvent.Phase == 'Backup_Complete' || pgEvent.Phase == 'Backup_WaitForUpload')
             {
                 pg = 1;
             }
-            else if ($scope.state.lastPgEvent.Phase == 'Backup_RemoteSynchronization')
+            else if (pgEvent.Phase == 'Backup_RemoteSynchronization')
             {
-                if ($scope.state.lastPgEvent.TotalFileCount > 0) {
-                    var filesleft = $scope.state.lastPgEvent.TotalFileCount - $scope.state.lastPgEvent.ProcessedFileCount;
-                    var sizeleft = $scope.state.lastPgEvent.TotalFileSize - $scope.state.lastPgEvent.ProcessedFileSize;
-                    pg = $scope.state.lastPgEvent.OverallProgress > 0 ? $scope.state.lastPgEvent.OverallProgress : 0;
+                if (pgEvent.TotalFileCount > 0) {
+                    var filesleft = pgEvent.TotalFileCount - pgEvent.ProcessedFileCount;
+                    var sizeleft = pgEvent.TotalFileSize - pgEvent.ProcessedFileSize;
+                    pg = pgEvent.OverallProgress > 0 ? pgEvent.OverallProgress : 0;
 
-                    var speed_txt = ($scope.state.lastPgEvent.BackendSpeed < 0) ? "" : " at "+AppUtils.formatSizeString($scope.state.lastPgEvent.BackendSpeed)+"/s";
+                    var speed_txt = (pgEvent.BackendSpeed < 0) ? "" : " at "+AppUtils.formatSizeString(pgEvent.BackendSpeed)+"/s";
                     text = gettextCatalog.getString('Synchronizing remote destination: {{files}} files ({{size}}) to go{{speed_txt}}', { files: AppUtils.formatCount(filesleft), size: AppUtils.formatSizeString(sizeleft), speed_txt: speed_txt});
                 }
             }
-            else if ($scope.state.lastPgEvent.OverallProgress > 0) {
-                pg = $scope.state.lastPgEvent.OverallProgress;
+            else if (pgEvent.OverallProgress > 0) {
+                pg = pgEvent.OverallProgress;
             }
         }
 
-        $scope.StateText = text;
-        $scope.Progress = pg;
+        return { text: text, progress: pg };
+    }
+
+    $scope.$watch('state.taskProgress', updateTasks);
+
+    $scope.toggleOtherTasks = function() {
+        $scope.showOtherTasks = !$scope.showOtherTasks;
     };
 
-    $scope.$watch('state.lastPgEvent', updateStateDisplay, true);
-    $scope.$on('serverstatechanged', updateStateDisplay);
+    function markStopping(tasks) {
+        tasks.forEach(function(task) { stopRequested[task.id] = true; });
+        updateTasks();
+    }
 
-    $scope.stopDialog = function() {
-        if ($scope.activeTaskID == null)
-            return;
-
-        var taskId = $scope.activeTaskID;
-        var txt = $scope.state.lastPgEvent == null ? '' : ($scope.state.lastPgEvent.Phase || '');
+    $scope.stopDialog = function(task) {
+        var taskId = task.id;
+        var txt = task.phase;
 
         // The tasks waiting behind this one can be removed with it, so they do not start one by one
         var waiting = ($scope.state.schedulerQueueIds || []).length;
+
+        // That stops every running task, so the button has to say so when there are more
+        var severalRunning = $scope.tasks.length > 1;
 
         function handleClick(ix) {
             if (ix == 0)
             {
                 AppService.post('/task/' + taskId + '/stop');
-                $scope.StopReqId = taskId;
+                markStopping([task]);
             }
             else if (ix == 1) {
                 AppService.post('/task/' + taskId + '/abort');
-                $scope.StopReqId = taskId;
+                markStopping([task]);
             }
-            else if (ix == 2 && waiting > 0) {
+            else if (ix == 2 && (waiting > 0 || severalRunning)) {
                 AppService.post('/tasks/stop');
-                $scope.StopReqId = taskId;
+                markStopping($scope.tasks);
             }
         };
 
         var buttons = [gettextCatalog.getString("Stop after the current file"), gettextCatalog.getString("Terminate")];
-        if (waiting > 0)
+        if (severalRunning)
+            buttons.push(gettextCatalog.getString("Stop all tasks"));
+        else if (waiting > 0)
             buttons.push(gettextCatalog.getString("Stop and remove the waiting tasks"));
         buttons.push(gettextCatalog.getString("Cancel"));
 
@@ -149,6 +176,5 @@ backupApp.controller('StateController', function($scope, $timeout, ServerStatus,
         }
     };
 
-    updateStateDisplay();
-    updateActiveTask();
+    updateTasks();
 });

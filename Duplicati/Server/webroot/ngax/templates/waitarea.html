@@ -1,12 +1,12 @@
 <div class="waitarea">
-    <div ng-show="serverstate.activeTask == null || serverstate.activeTask.Item1 != taskid" translate>Waiting for task to begin</div>
-    <div ng-show="serverstate.activeTask != null &amp;&amp; serverstate.activeTask.Item1 == taskid">
+    <div ng-hide="isRunning()" translate>Waiting for task to begin</div>
+    <div ng-show="isRunning()">
         <div ng-show="text">{{text}}</div>
         <div ng-hide="text" translate>Task is running</div>
         <div class="progress" style="border: 1px solid;">
-            <span>{{ServerStatus.progress_state_text[serverstate.lastPgEvent.Phase] || serverstate.lastPgEvent.Phase}}</span>
+            <span>{{ServerStatus.progress_state_text[serverstate.taskProgress[taskid].Phase] || serverstate.taskProgress[taskid].Phase}}</span>
 
-            <div class="progress-bar progress-bar-striped" ng-class="{active: serverstate.lastPgEvent.OverallProgress <= 0}" role="progressbar" aria-valuenow="{{serverstate.lastPgEvent.OverallProgress * 100}}" aria-valuemin="0" aria-valuemax="100" style="width:{{serverstate.lastPgEvent.OverallProgress * 100}}%">
+            <div class="progress-bar progress-bar-striped" ng-class="{active: serverstate.taskProgress[taskid].OverallProgress <= 0}" role="progressbar" aria-valuenow="{{serverstate.taskProgress[taskid].OverallProgress * 100}}" aria-valuemin="0" aria-valuemax="100" style="width:{{serverstate.taskProgress[taskid].OverallProgress * 100}}%">
             </div>
         </div>
     </div>

@@ -145,10 +145,132 @@ test("ngax shows every running backup as running", async ({ page }) => {
       await expect(task.getByText("Running", { exact: true })).toBeVisible({ timeout: 15000 });
       await expect(task.locator("a.action-link", { hasText: "Run now" })).toBeHidden();
     }
+    // The icon of the backup, too
+    for (const name of names.slice(0, 2))
+      await expect(backupTask(page, name).locator('img[src="img/backuprunning.png"]')).toBeVisible();
     const idle = backupTask(page, names[2]);
     await expect(idle.locator("a.action-link", { hasText: "Run now" })).toBeVisible();
     await expect(idle.getByText("Running", { exact: true })).toBeHidden();
   } finally {
+    for (const id of ids)
+      await callApi(page, "delete", `/backup/${id}?delete-local-db=true&delete-remote-files=false`);
+    for (const folder of folders) fs.rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// The server state has two running tasks. The progress endpoint without a task ID gives that
+// of the task that started last, so the page has to ask for each by its ID (issue #2775)
+test("ngax shows the progress of every running task, and stops the chosen one", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await login(page);
+  await page.goto(`${NGAX_URL}#/home`);
+  await page.waitForLoadState("networkidle");
+
+  const folders: string[] = [];
+  const ids: string[] = [];
+  const names: string[] = [];
+  try {
+    for (const label of ["one", "two"]) {
+      const source = fs.mkdtempSync(path.join(os.tmpdir(), "duplicati-statusbar-source-"));
+      const target = fs.mkdtempSync(path.join(os.tmpdir(), "duplicati-statusbar-target-"));
+      folders.push(source, target);
+      const name = `Status bar ${label} ${Date.now()}`;
+      const defaults: any = await callApi(page, "get", "/backupdefaults");
+      defaults.Backup.Name = name;
+      defaults.Backup.Sources = [source + path.sep];
+      defaults.Backup.TargetURL = "file://" + target;
+      defaults.Backup.Settings = [{ Name: "--no-encryption", Value: "true" }];
+      const created: any = await callApi(page, "post", "/backups", { Backup: defaults.Backup, Schedule: null });
+      ids.push(String(created.ID));
+      names.push(name);
+    }
+
+    // The third task belongs to no backup and has no progress
+    let running = [
+      { Item1: 999997, Item2: ids[0] },
+      { Item1: 999998, Item2: ids[1] },
+      { Item1: 999999, Item2: null as string | null },
+    ];
+    let sendState = () => {};
+    await page.routeWebSocket(/\/notifications/, (ws) => {
+      const server = ws.connectToServer();
+      let last: any = null;
+      const send = () => {
+        if (last === null) return;
+        last.ActiveTask = running[0] ?? null;
+        last.ActiveTasks = running;
+        last.SchedulerQueueIds = [];
+        ws.send(JSON.stringify(last));
+      };
+      sendState = send;
+      server.onMessage((message) => {
+        const data = JSON.parse(String(message));
+        if (!("ActiveTask" in data)) return ws.send(message);
+        last = data;
+        send();
+      });
+    });
+    await page.route("**/api/v1/progressstate*", (route) => {
+      const taskid = new URL(route.request().url()).searchParams.get("taskid");
+      const progress: Record<string, unknown> = {
+        "999997": { TaskID: 999997, Phase: "Backup_Compact", OverallProgress: 0, CurrentFilename: "file-one.txt", CurrentFilesize: 100, CurrentFileoffset: 25 },
+        "999998": { TaskID: 999998, Phase: "Backup_VerifyDatabase", OverallProgress: 0.4, CurrentFilename: "file-two.txt", CurrentFilesize: 100, CurrentFileoffset: 50 },
+      };
+      const data = progress[taskid ?? "999998"];
+      return data === undefined
+        ? route.fulfill({ status: 404, contentType: "application/json", body: "{}" })
+        : route.fulfill({ contentType: "application/json", body: JSON.stringify(data) });
+    });
+    await page.reload();
+
+    // The bar has the first task, with its own progress
+    const bar = page.locator("div.state > div.content");
+    await expect(bar).toContainText(names[0], { timeout: 15000 });
+    await expect(bar).toContainText("Compacting remote data …", { timeout: 15000 });
+    await expect(page.locator("div.state > div.progress-bar")).toHaveAttribute("aria-valuenow", "95");
+
+    // The others are in the list
+    const toggle = page.locator("div.state a.other-tasks-toggle");
+    const others = page.locator("div.state ul.other-tasks > li");
+    await expect(toggle).toHaveText("+2");
+    await expect(others).toHaveCount(0);
+    await toggle.click();
+    await expect(others).toHaveCount(2);
+    await expect(others.nth(0)).toBeInViewport({ ratio: 1 });
+    await expect(others.nth(0)).toContainText(names[1]);
+    await expect(others.nth(0)).toContainText("Verifying local database …");
+    await expect(others.nth(0).locator("div.progress-bar")).toHaveAttribute("aria-valuenow", "40");
+    await expect(others.nth(1)).toContainText("Running task:");
+    await expect(others.nth(1)).toBeInViewport({ ratio: 1 });
+
+    // Each backup on the home page has its own file
+    await expect(backupTask(page, names[0])).toContainText("file-one.txt");
+    await expect(backupTask(page, names[1])).toContainText("file-two.txt");
+
+    // The button in the list stops that task only
+    await page.route("**/api/v1/task/*/stop", (route) => route.fulfill({ contentType: "application/json", body: "{}" }));
+    await others.nth(0).locator("button.stop").click();
+    const dialog = page.locator("div.modal-dialog");
+    await expect(dialog.locator("a.button", { hasText: "Stop all tasks" })).toBeVisible();
+    const stop = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith("/stop"));
+    await dialog.locator("a.button", { hasText: "Stop after the current file" }).click();
+    expect((await stop).url()).toContain("/api/v1/task/999998/stop");
+    await expect(others.nth(0).getByText("Stopping after the current file:")).toBeVisible();
+    await expect(bar.getByText("Stopping after the current file:")).toBeHidden();
+
+    // When the first task ends, the next one takes its place in the bar
+    running = [running[1]];
+    sendState();
+    await expect(bar).toContainText(names[1]);
+    await expect(toggle).toBeHidden();
+    await expect(others).toHaveCount(0);
+
+    running = [];
+    sendState();
+    await expect(page.locator("div.state button.stop")).toBeHidden();
+    await expect(bar).toContainText("No scheduled tasks");
+  } finally {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
     for (const id of ids)
       await callApi(page, "delete", `/backup/${id}?delete-local-db=true&delete-remote-files=false`);
     for (const folder of folders) fs.rmSync(folder, { recursive: true, force: true });

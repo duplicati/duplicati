@@ -9,6 +9,10 @@ backupApp.directive('waitArea', function() {
     controller: function($scope, ServerStatus) {
         $scope.ServerStatus = ServerStatus;
         $scope.serverstate = ServerStatus.watch($scope);
+
+        $scope.isRunning = function() {
+            return $scope.serverstate.activeTasks.some(function(task) { return task.Item1 == $scope.taskid; });
+        };
     }
   }
 });

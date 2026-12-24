@@ -90,10 +90,11 @@ test("ngax stops the running task and removes the waiting ones", async ({ page }
       server.onMessage((message) => {
         const data = JSON.parse(String(message));
         data.ActiveTask = { Item1: 999999, Item2: ids[0] };
+        data.ActiveTasks = [data.ActiveTask];
         ws.send(JSON.stringify(data));
       });
     });
-    await page.route("**/api/v1/progressstate", (route) =>
+    await page.route("**/api/v1/progressstate?taskid=*", (route) =>
       route.fulfill({ contentType: "application/json", body: JSON.stringify({ Phase: "Backup_ProcessingFiles", OverallProgress: 0 }) }),
     );
     await page.reload();
