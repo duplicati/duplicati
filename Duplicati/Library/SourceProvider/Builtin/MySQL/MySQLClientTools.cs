@@ -41,6 +41,12 @@ public static class MySQLClientTools
     /// <summary>The oldest MariaDB version that is supported</summary>
     public static readonly Version MinimumMariaDBVersion = new(10, 6);
 
+    /// <summary>
+    /// The write timeout of the server, in seconds, below which a dump by the program of MariaDB is
+    /// likely to be ended while a backup waits for an upload
+    /// </summary>
+    public const long ShortWriteTimeout = 600;
+
     /// <summary>The most text kept from the error output of a program</summary>
     private const int MaxErrorOutput = 8 * 1024;
     /// <summary>The largest row the programs pass on, which is the largest the servers support</summary>
@@ -544,6 +550,20 @@ public static class MySQLClientTools
     /// <returns>The grants, as the server writes them</returns>
     public static async Task<IReadOnlyList<string>> ReadGrantsAsync(ClientProgram client, MySQLOptions options, CancellationToken cancellationToken)
         => (await QueryAsync(client, "show grants", options, cancellationToken).ConfigureAwait(false)).Select(x => x[0]).ToList();
+
+    /// <summary>
+    /// Reads how long the server waits for a client to take what it sends before it ends the
+    /// connection. A new session starts with the value of the server.
+    /// </summary>
+    /// <param name="client">The client program</param>
+    /// <param name="options">The provider options</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The timeout, in seconds</returns>
+    public static async Task<long> ReadWriteTimeoutAsync(ClientProgram client, MySQLOptions options, CancellationToken cancellationToken)
+    {
+        var rows = await QueryAsync(client, "select @@global.net_write_timeout", options, cancellationToken).ConfigureAwait(false);
+        return rows.Count == 1 && rows[0].Length == 1 && long.TryParse(rows[0][0], out var seconds) ? seconds : throw UnexpectedAnswer();
+    }
 
     /// <summary>
     /// Reads what the statements for the server information return

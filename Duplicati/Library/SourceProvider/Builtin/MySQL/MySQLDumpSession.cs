@@ -72,10 +72,13 @@ public sealed class MySQLDumpSession : IDisposable
     private bool m_inRow;
     private bool m_ended;
     private Exception? m_failure;
+    /// <summary>What is added to the error of a dump that lost its connection to the server, or null</summary>
+    private readonly string? m_lostConnectionHint;
 
-    private MySQLDumpSession(MySQLClientTools.IRunningProgram program, IEnumerable<(string Name, IEnumerable<string> Columns)> tables)
+    private MySQLDumpSession(MySQLClientTools.IRunningProgram program, IEnumerable<(string Name, IEnumerable<string> Columns)> tables, string? lostConnectionHint)
     {
         m_program = program;
+        m_lostConnectionHint = lostConnectionHint;
         m_tables = tables
             .Select((table, index) => (table, index))
             .ToDictionary(x => x.table.Name, x => (x.index, x.table.Columns.ToHashSet(StringComparer.OrdinalIgnoreCase)), StringComparer.Ordinal);
@@ -87,11 +90,12 @@ public sealed class MySQLDumpSession : IDisposable
     /// </summary>
     /// <param name="program">The started dump program</param>
     /// <param name="tables">The tables, in the order of the dump, with their columns</param>
+    /// <param name="lostConnectionHint">What is added to the error of a dump that lost its connection to the server, or null</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>The session</returns>
-    public static async Task<MySQLDumpSession> StartAsync(MySQLClientTools.IRunningProgram program, IEnumerable<(string Name, IEnumerable<string> Columns)> tables, CancellationToken cancellationToken)
+    public static async Task<MySQLDumpSession> StartAsync(MySQLClientTools.IRunningProgram program, IEnumerable<(string Name, IEnumerable<string> Columns)> tables, string? lostConnectionHint, CancellationToken cancellationToken)
     {
-        var session = new MySQLDumpSession(program, tables);
+        var session = new MySQLDumpSession(program, tables, lostConnectionHint);
         try
         {
             await session.MoveToRowAsync(cancellationToken).ConfigureAwait(false);
@@ -190,7 +194,7 @@ public sealed class MySQLDumpSession : IDisposable
                 m_ended = true;
                 var (exitCode, errorOutput) = await m_program.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
                 if (exitCode != 0)
-                    throw new IOException(Strings.MySQLSourceProvider.ToolFailed(m_program.Name, exitCode, errorOutput));
+                    throw new IOException(FailureMessage(exitCode, errorOutput));
                 return;
             }
 
@@ -327,7 +331,25 @@ public sealed class MySQLDumpSession : IDisposable
     private async Task<IOException> EndedInsideRowAsync(CancellationToken cancellationToken)
     {
         var (exitCode, errorOutput) = await m_program.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
-        return new IOException(Strings.MySQLSourceProvider.ToolFailed(m_program.Name, exitCode, errorOutput));
+        return new IOException(FailureMessage(exitCode, errorOutput));
+    }
+
+    /// <summary>
+    /// Tells whether the errors of a dump program say that the server ended the connection, which it
+    /// does when nothing reads what it sends for longer than its write timeout
+    /// </summary>
+    /// <param name="errorOutput">What the program wrote as errors</param>
+    /// <returns>True when the connection was lost</returns>
+    public static bool IsLostConnection(string errorOutput)
+        => errorOutput.Contains("Lost connection", StringComparison.OrdinalIgnoreCase) || errorOutput.Contains("Error 2013", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The error for a dump program that failed, with the hint when it lost its connection
+    /// </summary>
+    private string FailureMessage(int exitCode, string errorOutput)
+    {
+        var message = Strings.MySQLSourceProvider.ToolFailed(m_program.Name, exitCode, errorOutput);
+        return m_lostConnectionHint != null && IsLostConnection(errorOutput) ? message + " " + m_lostConnectionHint : message;
     }
 
     /// <summary>

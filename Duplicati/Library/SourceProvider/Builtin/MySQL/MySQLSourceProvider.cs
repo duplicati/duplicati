@@ -175,6 +175,18 @@ public sealed class MySQLSourceProvider : ISourceProviderModule, ISequentialSour
 
         await WarnAboutHiddenProgramsAsync(client, options, cancellationToken).ConfigureAwait(false);
 
+        // The server ends a connection it cannot write to for longer than its timeout, which happens when the
+        // backup waits for an upload or reads another source. The program of MySQL raises the timeout for its
+        // session; that of MariaDB does not, and has no option that does.
+        string? lostConnectionHint = null;
+        if (dump.IsMariaDB)
+        {
+            var writeTimeout = await MySQLClientTools.ReadWriteTimeoutAsync(client, options, cancellationToken).ConfigureAwait(false);
+            lostConnectionHint = Strings.MySQLSourceProvider.WriteTimeoutHint(writeTimeout);
+            if (writeTimeout < MySQLClientTools.ShortWriteTimeout)
+                Logging.Log.WriteInformationMessage(LOGTAG, "ShortWriteTimeout", "{0}", lostConnectionHint);
+        }
+
         for (var attempt = 1; ; attempt++)
         {
             var columns = await MySQLClientTools.ReadColumnsAsync(client, options, cancellationToken).ConfigureAwait(false);
@@ -202,6 +214,7 @@ public sealed class MySQLSourceProvider : ISourceProviderModule, ISequentialSour
             m_session = await MySQLDumpSession.StartAsync(
                 MySQLClientTools.Start(dump.Name, MySQLClientTools.BuildStartInfo(dump, MySQLClientTools.BuildRowArguments(dump, options, leftOut), options)),
                 tables.Select(x => (x, columns.GetValueOrDefault(x, []).Select(y => y.Name))),
+                lostConnectionHint,
                 cancellationToken).ConfigureAwait(false);
 
             // A table that was changed after the statements that create it were read, and before the
@@ -427,7 +440,7 @@ public sealed class MySQLSourceEntry : ISequentialSourceProviderEntry
     private readonly Dictionary<string, string?> m_metadata;
     private readonly List<MySQLSourceEntry> m_children = [];
 
-    private MySQLSourceEntry(string path, bool isFolder, bool isRoot, DateTime runStarted, Dictionary<string, string?> metadata, byte[]? content = null, MySQLDumpSession? session = null, string? table = null, int blockSize = 0)
+    private MySQLSourceEntry(string path, bool isFolder, bool isRoot, DateTime runStarted, Dictionary<string, string?> metadata, byte[]? content, MySQLDumpSession? session, string? table, int blockSize)
     {
         Path = path;
         IsFolder = isFolder;
@@ -466,7 +479,7 @@ public sealed class MySQLSourceEntry : ISequentialSourceProviderEntry
         var rootMetadata = Metadata(MySQLSourceProvider.TypeDatabase);
         rootMetadata[MySQLSourceProvider.MetadataDatabase] = options.Database;
         rootMetadata[PostgreSQLSourceProvider.MetadataExtendedType] = MySQLOptions.Scheme;
-        var root = new MySQLSourceEntry(rootPath, true, true, runStarted, rootMetadata);
+        var root = new MySQLSourceEntry(rootPath, true, true, runStarted, rootMetadata, null, null, null, 0);
 
         foreach (var (name, content) in new[]
         {
@@ -483,10 +496,10 @@ public sealed class MySQLSourceEntry : ISequentialSourceProviderEntry
                 metadata[MySQLSourceProvider.MetadataDatabaseSize] = statements.Server.DatabaseSize.ToString();
             }
 
-            root.m_children.Add(new MySQLSourceEntry(rootPath + name, false, false, runStarted, metadata, content));
+            root.m_children.Add(new MySQLSourceEntry(rootPath + name, false, false, runStarted, metadata, content, null, null, 0));
         }
 
-        var folder = new MySQLSourceEntry(tablesPath, true, false, runStarted, Metadata(MySQLSourceProvider.TypeTables));
+        var folder = new MySQLSourceEntry(tablesPath, true, false, runStarted, Metadata(MySQLSourceProvider.TypeTables), null, null, null, 0);
         root.m_children.Add(folder);
         foreach (var table in tables)
         {

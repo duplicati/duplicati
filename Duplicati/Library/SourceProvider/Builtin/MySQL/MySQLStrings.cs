@@ -62,6 +62,7 @@ internal static class MySQLSourceProvider
     public static string UnexpectedDump(string what) => LC.L(@"The dump of the database has something that is not expected: {0}", what);
     public static string GeneratedColumns(string tables, string option) => LC.L(@"The server is MySQL, and these tables have generated columns, which the dump program of MariaDB writes in a way that MySQL cannot restore: {0}. Install the client programs of MySQL, and set --{1} to their folder if those of MariaDB are found first.", tables, option);
     public static string TableChanged(string table, string column) => LC.L(@"The table {0} was changed while the database was dumped: its rows have the column {1}, which the table did not have when the dump started", table, column);
+    public static string WriteTimeoutHint(long seconds) => LC.L(@"The server ends a connection that it cannot write to for {0} seconds (net_write_timeout), and the dump program of MariaDB does not raise that for its session. A backup that waits longer for an upload, or reads other sources first, loses the dump. Raise net_write_timeout on the server.", seconds);
     public static string DumpEndedEarly(string message) => LC.L(@"The dump ended before it was complete: {0}", message);
     public static string TableOpenedTwice(string path) => LC.L(@"The entry {0} can only be read once", path);
     public static string ListedEntryNotReadable(string path) => LC.L(@"The entry {0} was listed to be shown and has no dump to be read from", path);
