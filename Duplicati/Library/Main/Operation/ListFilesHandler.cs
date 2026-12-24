@@ -119,7 +119,7 @@ namespace Duplicati.Library.Main.Operation
                         SetResult(
                             await filesets
                                 .QuickSetsAsync(m_result.TaskControl.ProgressToken)
-                                .Select(x => new ListResultFileset(x.Version, x.IsFullBackup, x.Time, x.FileCount, x.FileSizes, x.Label))
+                                .Select(x => new ListResultFileset(x.Version, x.IsFullBackup, x.Time, x.FileCount, x.FileSizes, x.Label, x.SkippedPaths, x.IncompletePaths))
                                 .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false),
                             null
@@ -130,7 +130,7 @@ namespace Duplicati.Library.Main.Operation
                         SetResult(
                             await filesets
                                 .SetsAsync(m_result.TaskControl.ProgressToken)
-                                .Select(x => new ListResultFileset(x.Version, x.IsFullBackup, x.Time, x.FileCount, x.FileSizes, x.Label))
+                                .Select(x => new ListResultFileset(x.Version, x.IsFullBackup, x.Time, x.FileCount, x.FileSizes, x.Label, x.SkippedPaths, x.IncompletePaths))
                                 .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false),
                             files == null
@@ -296,7 +296,7 @@ namespace Duplicati.Library.Main.Operation
                 {
                     var ent = map[name];
                     var filesetData = VolumeReaderBase.GetFilesetData(ent.Value.CompressionModule, file, options, name);
-                    list.Add(new ListResultFileset(ent.Key, filesetData.IsFullBackup ? BackupType.FULL_BACKUP : BackupType.PARTIAL_BACKUP, ent.Value.Time.ToLocalTime(), -1, -1));
+                    list.Add(new ListResultFileset(ent.Key, filesetData.IsFullBackup ? BackupType.FULL_BACKUP : BackupType.PARTIAL_BACKUP, ent.Value.Time.ToLocalTime(), -1, -1, null, filesetData.SkippedPaths, filesetData.IncompletePaths));
                 }
             }
 
