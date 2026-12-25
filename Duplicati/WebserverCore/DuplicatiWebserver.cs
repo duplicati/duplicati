@@ -487,6 +487,9 @@ public class DuplicatiWebserver
             });
         });
 
+        // After the exception handler, which makes the response of a refused request
+        app.UseRestrictedLoginAccessControl();
+
         if (connection.ApplicationSettings.RemoteControlEnabled)
             app.Services.GetRequiredService<IRemoteController>().Enable(false);
 

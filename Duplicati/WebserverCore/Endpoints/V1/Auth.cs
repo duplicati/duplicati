@@ -25,6 +25,7 @@ using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Middlewares;
+using Duplicati.WebserverCore.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 
@@ -133,8 +134,14 @@ public partial class Auth : IEndpointV1
         group.MapPost("auth/refresh/logout", ([FromServices] ILoginProvider loginProvider, [FromServices] IHttpContextAccessor httpContextAccessor, [FromBody] Dto.RefreshTokenInputDto? input) =>
             PerformLogout(loginProvider, httpContextAccessor, input));
 
-        group.MapPost("auth/issuetoken/{operation}", ([FromServices] Connection connection, [FromServices] IJWTTokenProvider tokenProvider, [FromServices] IHttpContextAccessor httpContextAccessor, [FromRoute] string operation, [FromQuery] long? id) =>
+        group.MapPost("auth/issuetoken/{operation}", ([FromServices] Connection connection, [FromServices] IJWTTokenProvider tokenProvider, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] RestrictedAccess access, [FromRoute] string operation, [FromQuery] long? id) =>
         {
+            // The download has no login, so what the login can download is decided when the token is issued
+            if (operation == RestoreDownload.TokenOperation)
+                access.RequireLevel(RestrictedLoginLevel.Restore);
+            else if (operation != "websocket")
+                access.RequireFullAccess();
+
             string? resourceId;
             switch (operation)
             {
@@ -155,7 +162,7 @@ public partial class Auth : IEndpointV1
             }
             var singleOperationToken = CreateSingleOperationToken(tokenProvider, httpContextAccessor.HttpContext?.User, operation, resourceId);
             return new Dto.SingleOperationTokenOutputDto(singleOperationToken);
-        }).RequireAuthorization();
+        }).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapPost("auth/issue-forever-token", ([FromServices] Connection connection, [FromServices] IJWTTokenProvider tokenProvider) =>
         {
@@ -168,7 +175,7 @@ public partial class Auth : IEndpointV1
             return new Dto.AccessTokenOutputDto(tokenProvider.CreateForeverToken(), null);
         }).RequireAuthorization();
 
-        group.MapPost("auth/status", ([FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider tokenProvider) =>
+        group.MapPost("auth/status", ([FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider tokenProvider, [FromServices] RestrictedAccess access) =>
         {
             var httpContext = httpContextAccessor.HttpContext;
             var user = httpContext?.User;
@@ -182,6 +189,7 @@ public partial class Auth : IEndpointV1
                     message = "Not authorized",
                 });
 
+            var restricted = access.Current;
 
             // If we are authenticated, we can return the socket token
             return Results.Ok(new
@@ -189,6 +197,8 @@ public partial class Auth : IEndpointV1
                 authorized = true,
                 message = "Authorized",
                 socketToken = CreateSingleOperationToken(tokenProvider, user, "websocket", null),
+                accessLevel = restricted?.Level.ToString() ?? "Full",
+                restoreRoots = restricted?.RestoreRoots ?? [],
             });
         });
     }

@@ -21,6 +21,8 @@
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
+using Duplicati.WebserverCore.Services;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -28,9 +30,9 @@ public class Backups : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/backups", ([FromServices] IBackupListService backupListService, [FromQuery] string? orderBy = null)
-            => backupListService.List(orderBy))
-               .RequireAuthorization();
+        group.MapGet("/backups", ([FromServices] IBackupListService backupListService, [FromServices] RestrictedAccess access, [FromQuery] string? orderBy = null)
+            => access.Redact(backupListService.List(orderBy)))
+               .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapGet("/backups/temporary", ([FromServices] Connection connection)
             => connection.TemporaryBackups.Select(x =>

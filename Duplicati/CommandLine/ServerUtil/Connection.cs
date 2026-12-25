@@ -856,7 +856,7 @@ public class Connection
     /// <summary>
     /// The options for reading the MCP token responses, which use the server's property names and enum names
     /// </summary>
-    private static readonly JsonSerializerOptions McpTokenJsonOptions = new()
+    private static readonly JsonSerializerOptions V2JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
@@ -869,7 +869,7 @@ public class Connection
     /// <returns>The description of the token, and the token itself</returns>
     public async Task<WebserverCore.Dto.V2.CreateMcpTokenOutputDto> CreateMcpTokenAsync(WebserverCore.Dto.V2.CreateMcpTokenInputDto input)
         => await ReadV2ResultAsync<WebserverCore.Dto.V2.CreateMcpTokenOutputDto>(
-            client.PostAsync(V2Uri("mcp/tokens"), JsonContent.Create(input, options: McpTokenJsonOptions)))
+            client.PostAsync(V2Uri("mcp/tokens"), JsonContent.Create(input, options: V2JsonOptions)))
             ?? throw new UserReportedException("Failed to parse response");
 
     /// <summary>
@@ -889,6 +889,23 @@ public class Connection
         => await ReadV2ResultAsync<object>(client.DeleteAsync(V2Uri($"mcp/token/{Uri.EscapeDataString(id)}")));
 
     /// <summary>
+    /// Creates or changes the restricted login
+    /// </summary>
+    /// <param name="input">The password and the rules of the login</param>
+    /// <returns>The rules of the login</returns>
+    public async Task<WebserverCore.Dto.V2.RestrictedLoginDto> SetRestrictedLoginAsync(WebserverCore.Dto.V2.SetRestrictedLoginInputDto input)
+        => await ReadV2ResultAsync<WebserverCore.Dto.V2.RestrictedLoginDto>(
+            client.PutAsync(V2Uri("restricted-login"), JsonContent.Create(input, options: V2JsonOptions)))
+            ?? throw new UserReportedException("Failed to parse response");
+
+    /// <summary>
+    /// Removes the restricted login
+    /// </summary>
+    /// <returns>The task</returns>
+    public async Task RemoveRestrictedLoginAsync()
+        => await ReadV2ResultAsync<object>(client.DeleteAsync(V2Uri("restricted-login")));
+
+    /// <summary>
     /// Builds the address of a V2 API endpoint; the client itself is rooted at the V1 API
     /// </summary>
     /// <param name="path">The path below the V2 API</param>
@@ -906,7 +923,7 @@ public class Connection
     {
         var response = await responseTask;
         await EnsureSuccessStatusCodeWithParsingAsync(response);
-        var envelope = await response.Content.ReadFromJsonAsync<WebserverCore.Dto.V2.ResponseEnvelope<T>>(McpTokenJsonOptions)
+        var envelope = await response.Content.ReadFromJsonAsync<WebserverCore.Dto.V2.ResponseEnvelope<T>>(V2JsonOptions)
             ?? throw new UserReportedException("Failed to parse response");
         if (!envelope.Success)
             throw new UserReportedException(envelope.Error ?? $"The server reported the error {envelope.StatusCode}");

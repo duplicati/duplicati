@@ -21,6 +21,7 @@
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -29,7 +30,7 @@ public class ProgressState : IEndpointV1
     public static void Map(RouteGroupBuilder group)
     {
         group.MapGet("/progressstate", ([FromServices] IProgressStateProviderService progressStateProviderService, [FromQuery] long? taskid) => Execute(progressStateProviderService, taskid))
-        .RequireAuthorization();
+        .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     /// <summary>

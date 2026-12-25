@@ -70,6 +70,8 @@ public static class ServiceCollectionsExtensions
             })
             .AddTransient<ITokenFamilyStore, TokenFamilyStore>()
             .AddTransient<IMcpTokenStore, McpTokenStore>()
+            .AddTransient<IRestrictedLoginStore, RestrictedLoginStore>()
+            .AddTransient<RestrictedAccess>()
             .AddTransient<ILoginProvider, LoginProvider>()
             .AddSingleton<ILoginAttemptThrottle>(_ => new LoginAttemptThrottle())
             .AddSingleton<ISigninTokenUseTracker>(_ => new SigninTokenUseTracker(JWTTokenProvider.TokenClockSkew))

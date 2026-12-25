@@ -26,6 +26,7 @@ using Duplicati.Library.Logging;
 using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
+using Duplicati.WebserverCore.Services;
 
 namespace Duplicati.WebserverCore.Notifications;
 
@@ -38,6 +39,23 @@ public class WebsocketAccessor : IWebsocketAccessor
     /// The token family each connection was authenticated with; connections not tied to a token family are not listed
     /// </summary>
     private readonly ConcurrentDictionary<WebSocket, IJWTTokenProvider.TokenFamilyReference> _tokenFamilies = new();
+    /// <summary>
+    /// The connections of the restricted login. A connection is added before it can receive anything, and is
+    /// not removed, so it can never be taken for a connection with full access.
+    /// </summary>
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WebSocket, object> _restricted = new();
+    /// <summary>
+    /// The services the restricted login can subscribe to
+    /// </summary>
+    private static readonly IReadOnlySet<SubscriptionService> RestrictedServices = new HashSet<SubscriptionService>
+    {
+        SubscriptionService.LegacyStatus,
+        SubscriptionService.BackupList,
+        SubscriptionService.Progress,
+        SubscriptionService.TaskQueue,
+        SubscriptionService.TaskCompleted,
+        SubscriptionService.Notifications
+    };
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly IStatusService _statusService;
     private readonly ITaskQueueService _taskQueueService;
@@ -118,6 +136,9 @@ public class WebsocketAccessor : IWebsocketAccessor
 
     public async Task AddConnectionAsync(WebSocket newConnection, bool subscribeToLegacyStatus, IJWTTokenProvider.TokenFamilyReference? tokenFamily)
     {
+        if (tokenFamily?.UserId == IRestrictedLoginStore.UserId)
+            _restricted.AddOrUpdate(newConnection, true);
+
         var subscribed = new ConcurrentDictionary<SubscriptionService, string>();
         if (subscribeToLegacyStatus)
             subscribed.TryAdd(SubscriptionService.LegacyStatus, "");
@@ -243,6 +264,14 @@ public class WebsocketAccessor : IWebsocketAccessor
         ClearClosed();
     }
 
+    /// <summary>
+    /// Checks if a connection was made with the restricted login
+    /// </summary>
+    /// <param name="connection">The connection</param>
+    /// <returns><c>true</c> if the connection is limited</returns>
+    private bool IsRestricted(WebSocket connection)
+        => _restricted.TryGetValue(connection, out _);
+
     private IEnumerable<WebSocket> GetConnections()
     {
         ClearClosed();
@@ -365,8 +394,12 @@ public class WebsocketAccessor : IWebsocketAccessor
                             return (c.Key, found, order);
                         })
                         .Where(c => c.found)
-                        .GroupBy(c => c.order)
-                        .Select(c => SendDataAsync(SubscriptionService.BackupList, _backupListService.List(c.Key), c.Select(x => x.Key)))
+                        .GroupBy(c => (c.order, restricted: IsRestricted(c.Key)))
+                        .Select(c =>
+                        {
+                            var list = _backupListService.List(c.Key.order);
+                            return SendDataAsync(SubscriptionService.BackupList, c.Key.restricted ? RestrictedAccess.RedactAll(list) : list, c.Select(x => x.Key));
+                        })
                 );
                 break;
             case SubscriptionService.Notifications:
@@ -457,6 +490,12 @@ public class WebsocketAccessor : IWebsocketAccessor
                     if (!Enum.TryParse<SubscriptionService>(message.Service, true, out var serviceEnum))
                     {
                         await SendRequestFailureReplyAsync(socket, message, "Unknown subscription service");
+                        return;
+                    }
+
+                    if (IsRestricted(socket) && !RestrictedServices.Contains(serviceEnum))
+                    {
+                        await SendRequestFailureReplyAsync(socket, message, "This login is not allowed to subscribe to this service");
                         return;
                     }
 

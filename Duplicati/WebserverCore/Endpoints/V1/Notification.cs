@@ -21,6 +21,7 @@
 
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -30,11 +31,11 @@ public class Notification : IEndpointV1
     {
         group.MapGet("/notification/{id}", ([FromRoute] long id, [FromServices] INotificationService notificationService)
             => notificationService.GetNotification(id))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapGet("/notifications", ([FromServices] INotificationService notificationService)
             => notificationService.GetNotifications())
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapDelete("/notification/{id}", ([FromRoute] long id, [FromServices] INotificationService notificationService)
             => notificationService.DeleteNotification(id))

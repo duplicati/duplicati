@@ -21,6 +21,7 @@
 using System.Globalization;
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -28,7 +29,7 @@ public class SystemInfo : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/systeminfo", ([FromServices] ILanguageService languageService, [FromServices] ISystemInfoProvider systemInfoProvider) => Execute(systemInfoProvider, languageService.GetLanguage())).RequireAuthorization();
+        group.MapGet("/systeminfo", ([FromServices] ILanguageService languageService, [FromServices] ISystemInfoProvider systemInfoProvider) => Execute(systemInfoProvider, languageService.GetLanguage())).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
         group.MapGet("/systeminfo/filtergroups", () => ExecuteFilterGroups()).RequireAuthorization();
     }
 

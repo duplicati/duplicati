@@ -26,6 +26,7 @@ using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 
@@ -35,19 +36,19 @@ public class BackupListing : IEndpointV2
     {
         group.MapPost("/backup/list-filesets", async ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromBody] Dto.V2.ListFilesetsRequestDto input)
             => await ExecuteGetFilesetsAsync(queueRunnerService, GetBackup(connection, input.BackupId), input).ConfigureAwait(false))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapPost("/backup/list-folder", async ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromBody] Dto.V2.ListFolderContentRequestDto input)
             => await ExecuteListFolderAsync(queueRunnerService, GetBackup(connection, input.BackupId), input).ConfigureAwait(false))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapPost("/backup/list-versions", async ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromBody] Dto.V2.ListFileVersionsRequestDto input)
             => await ExecuteListVersionsAsync(queueRunnerService, GetBackup(connection, input.BackupId), input).ConfigureAwait(false))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapPost("/backup/search", async ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromBody] Dto.V2.SearchEntriesRequestDto input)
             => await ExecuteSearchAsync(queueRunnerService, GetBackup(connection, input.BackupId), input).ConfigureAwait(false))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     private static IBackup GetBackup(Connection connection, string id)

@@ -85,7 +85,7 @@ public class LoginAttemptThrottle(TimeSpan baseDelay, TimeSpan maxDelay, TimeSpa
     }
 
     /// <inheritdoc/>
-    public async Task<bool> VerifyAsync(Func<bool> verify, CancellationToken ct)
+    public async Task<bool> VerifyAsync(Func<bool> verify, CancellationToken ct, Func<bool>? keepFailures = null)
     {
         // Bound the queue, so an attack cannot tie up an unlimited number of requests
         if (Interlocked.Increment(ref m_pending) > maxPendingAttempts)
@@ -109,8 +109,11 @@ public class LoginAttemptThrottle(TimeSpan baseDelay, TimeSpan maxDelay, TimeSpa
 
                 if (verify())
                 {
-                    m_failures = 0;
-                    m_nextAttempt = default;
+                    if (keepFailures?.Invoke() != true)
+                    {
+                        m_failures = 0;
+                        m_nextAttempt = default;
+                    }
                     return true;
                 }
 

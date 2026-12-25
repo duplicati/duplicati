@@ -30,6 +30,8 @@ using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Endpoints.Shared;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
+using Duplicati.WebserverCore.Services;
 
 namespace Duplicati.WebserverCore.Endpoints.V1.Backup;
 
@@ -61,9 +63,9 @@ public class BackupPost : IEndpointV1
             => UpdateDatabasePath(connection, GetBackup(connection, id), input.path, false))
             .RequireAuthorization();
 
-        group.MapPost("/backup/{id}/restore", ([FromServices] Connection connection, [FromServices] IBackupTaskService backupTaskService, [FromRoute] string id, [FromBody] Dto.RestoreInputDto input, CancellationToken cancellationToken)
-            => ExecuteRestoreAsync(GetBackup(connection, id), backupTaskService, input, cancellationToken))
-            .RequireAuthorization();
+        group.MapPost("/backup/{id}/restore", ([FromServices] Connection connection, [FromServices] IBackupTaskService backupTaskService, [FromServices] RestrictedAccess access, [FromRoute] string id, [FromBody] Dto.RestoreInputDto input, CancellationToken cancellationToken)
+            => ExecuteRestoreAsync(GetBackup(connection, id), backupTaskService, access.CheckRestore(input), cancellationToken))
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Restore);
 
         group.MapPost("/backup/{id}/createreport", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id)
             => ExecuteCreateReport(GetBackup(connection, id), queueRunnerService))
@@ -91,11 +93,11 @@ public class BackupPost : IEndpointV1
 
         group.MapPost("/backup/{id}/start", ([FromServices] Connection connection, [FromServices] IBackupTaskService backupTaskService, [FromRoute] string id, [FromQuery] bool? skipQueue)
             => ExecuteRunBackup(GetBackup(connection, id), skipQueue ?? false, backupTaskService))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
 
         group.MapPost("/backup/{id}/run", ([FromServices] Connection connection, [FromServices] IBackupTaskService backupTaskService, [FromRoute] string id, [FromQuery] bool? skipQueue)
             => ExecuteRunBackup(GetBackup(connection, id), skipQueue ?? false, backupTaskService))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
 
         group.MapPost("/backup/{id}/report-remote-size", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id)
             => ExecuteReportRemoteSize(GetBackup(connection, id), queueRunnerService))

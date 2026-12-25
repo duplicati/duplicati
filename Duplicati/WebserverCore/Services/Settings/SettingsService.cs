@@ -140,6 +140,10 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
     /// <param name="password">The new password</param>
     private void SetWebserverPassword(string password)
     {
+        // The password decides which login it is, so the two must differ
+        if (RestrictedLoginStore.VerifyPassword(connection.ApplicationSettings, password))
+            throw new BadRequestException("This is the password of the restricted login, use another one");
+
         connection.ApplicationSettings.SetWebserverPassword(password);
         jwtConfigProvider.Reset();
     }

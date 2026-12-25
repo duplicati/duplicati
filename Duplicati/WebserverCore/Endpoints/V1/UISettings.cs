@@ -21,6 +21,7 @@
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -28,8 +29,8 @@ public class UISettings : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/uisettings", ([FromServices] Connection connection) => ExecuteGet(connection)).RequireAuthorization();
-        group.MapGet("/uisettings/{scheme}", ([FromServices] Connection connection, [FromRoute] string scheme) => ExecuteSchemeGet(connection, scheme)).RequireAuthorization();
+        group.MapGet("/uisettings", ([FromServices] Connection connection) => ExecuteGet(connection)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
+        group.MapGet("/uisettings/{scheme}", ([FromServices] Connection connection, [FromRoute] string scheme) => ExecuteSchemeGet(connection, scheme)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
         group.MapPatch("/uisettings/{scheme}", ([FromServices] Connection connection, [FromRoute] string scheme, [FromBody] Dictionary<string, string?> settings) => ExecutePatch(connection, scheme, settings)).RequireAuthorization();
     }
 

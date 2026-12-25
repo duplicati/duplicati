@@ -60,6 +60,8 @@ public static class Program
                 IssueMcpToken.Create(),
                 ListMcpTokens.Create(),
                 RevokeMcpToken.Create(),
+                SetRestrictedLogin.Create(),
+                RemoveRestrictedLogin.Create(),
                 Mcp.Create(),
                 ServerStatus.Create()
             };

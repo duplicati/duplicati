@@ -23,6 +23,7 @@ using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -30,7 +31,7 @@ public class Changelog : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/changelog", ([FromQuery(Name = "from-update")] bool? fromUpdate, [FromServices] Connection connection) => Execute(connection, fromUpdate ?? false)).RequireAuthorization();
+        group.MapGet("/changelog", ([FromQuery(Name = "from-update")] bool? fromUpdate, [FromServices] Connection connection) => Execute(connection, fromUpdate ?? false)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     private static Dto.ChangelogDto Execute(Connection connection, bool fromUpdate)

@@ -30,6 +30,7 @@ using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Services;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1.Backup;
 
@@ -39,13 +40,13 @@ public class BackupGet : IEndpointV1
 
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/backup/{id}", ([FromServices] Connection connection, [FromRoute] string id)
-            => ExecuteGet(connection, GetBackup(connection, id)))
-            .RequireAuthorization();
+        group.MapGet("/backup/{id}", ([FromServices] Connection connection, [FromServices] RestrictedAccess access, [FromRoute] string id)
+            => ExecuteGet(connection, access, GetBackup(connection, id)))
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapGet("/backup/{id}/files", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id, [FromQuery] string? filter, [FromQuery] string? time, [FromQuery(Name = "all-versions")] bool? allVersions, [FromQuery(Name = "prefix-only")] bool? prefixOnly, [FromQuery(Name = "folder-contents")] bool? folderContents, [FromQuery(Name = "missing-only")] bool? missingOnly)
             => ExecuteGetFilesAsync(queueRunnerService, GetBackup(connection, id), filter, time, allVersions ?? false, prefixOnly ?? false, folderContents ?? false, missingOnly ?? false, new Dictionary<string, string>()))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapGet("/backup/{id}/log", ([FromServices] Connection connection, [FromServices] IDatabaseLockTracker databaseLockTracker, [FromRoute] string id, [FromQuery] long? offset, [FromQuery] long? pagesize)
             => ExecuteGetLog(connection, databaseLockTracker, GetBackup(connection, id), offset, pagesize ?? 100))
@@ -61,7 +62,7 @@ public class BackupGet : IEndpointV1
 
         group.MapGet("/backup/{id}/filesets", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id, [FromQuery(Name = "include-metadata")] bool? includeMetadata, [FromQuery(Name = "from-remote-only")] bool? fromRemoteOnly)
             => ExecuteGetFilesetsAsync(queueRunnerService, GetBackup(connection, id), includeMetadata ?? false, fromRemoteOnly ?? false))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapGet("/backup/{id}/export-argsonly", ([FromServices] Connection connection, [FromRoute] string id, [FromQuery(Name = "export-passwords")] bool? exportPasswords, [FromQuery] string? passphrase)
             => ExecuteGetExportArgsOnly(connection, GetBackup(connection, id), exportPasswords ?? false))
@@ -82,7 +83,7 @@ public class BackupGet : IEndpointV1
 
         group.MapGet("/backup/{id}/isactive", ([FromServices] Connection connection, [FromServices] IQueueRunnerService queueRunnerService, [FromRoute] string id)
             => ExecuteGetIsActive(queueRunnerService, GetBackup(connection, id)))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     private static IBackup GetBackup(Connection connection, string id)
@@ -101,7 +102,7 @@ public class BackupGet : IEndpointV1
         await response.Body.WriteAsync(data, ct).ConfigureAwait(false);
     }
 
-    private static GetBackupResultDto ExecuteGet(Connection connection, IBackup bk)
+    private static GetBackupResultDto ExecuteGet(Connection connection, RestrictedAccess access, IBackup bk)
     {
         var scheduleId = connection.GetScheduleIDsFromTags(new string[] { "ID=" + bk.ID });
         var schedule = scheduleId.Any() ? connection.GetSchedule(scheduleId.First()) : null;
@@ -119,7 +120,7 @@ public class BackupGet : IEndpointV1
                 Rule = schedule.Rule,
                 AllowedDays = schedule.AllowedDays
             },
-            new Dto.BackupDto()
+            access.Redact(new Dto.BackupDto()
             {
                 ID = bk.ID!, // A stored backup has an ID
                 ExternalID = bk.ExternalID,
@@ -160,7 +161,7 @@ public class BackupGet : IEndpointV1
                     ConnectionStringID = x.ConnectionStringID,
                     Options = x.Options,
                 }).ToArray() ?? Array.Empty<Dto.TargetUrlDto>(),
-            },
+            }),
             sourcenames
         );
     }
