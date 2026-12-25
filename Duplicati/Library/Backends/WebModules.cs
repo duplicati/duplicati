@@ -77,6 +77,7 @@ public static class WebModules
         new Filen.GetApiKeyModule(),
         new SourceProvider.DiskImage.WebModule(),
         new SourceProvider.Builtin.PostgreSQL.PostgreSQLWebModule(),
+        new SourceProvider.Builtin.MySQL.MySQLWebModule(),
     }
     .Concat(ProprietaryWebModules.Value)
     .WhereNotNull()
