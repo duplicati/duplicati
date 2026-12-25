@@ -35,7 +35,7 @@ namespace Duplicati.Library.Backend;
 /// hashes to. The listing is the union of the destinations, and the backend remembers
 /// where each file is. There is no redundancy, so every destination must be reachable.
 /// </summary>
-public sealed class Raid0Backend : IBackend
+public sealed class Raid0Backend : IStreamingBackend
 {
     /// <summary>
     /// The log tag for this backend
@@ -271,12 +271,28 @@ public sealed class Raid0Backend : IBackend
     }
 
     /// <inheritdoc/>
-    public async Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+    /// <remarks>A file can go to any destination, so all of them must support it</remarks>
+    public bool SupportsStreaming => m_destinations.All(x => x is IStreamingBackend { SupportsStreaming: true });
+
+    /// <inheritdoc/>
+    public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+        => PutAsync(remotename, destination => destination.PutAsync(remotename, filename, cancellationToken));
+
+    /// <inheritdoc/>
+    public Task PutAsync(string remotename, Stream stream, CancellationToken cancellationToken)
+        => PutAsync(remotename, destination => ((IStreamingBackend)destination).PutAsync(remotename, stream, cancellationToken));
+
+    /// <summary>
+    /// Uploads a file to its destination and records it
+    /// </summary>
+    /// <param name="remotename">The remote name</param>
+    /// <param name="upload">Uploads the file to a destination</param>
+    private async Task PutAsync(string remotename, Func<IBackend, Task> upload)
     {
         // A file that is already on a destination is replaced there, so it is never on two
         var known = GetKnownLocations(remotename);
         var destination = known?.First() ?? GetPlacement(remotename, m_destinations.Length);
-        await m_destinations[destination].PutAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+        await upload(m_destinations[destination]).ConfigureAwait(false);
 
         lock (m_lock)
             if (m_locations != null && !m_locations.ContainsKey(remotename))
@@ -284,12 +300,26 @@ public sealed class Raid0Backend : IBackend
     }
 
     /// <inheritdoc/>
-    public async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+    public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+        => GetAsync(remotename, destination => destination.GetAsync(remotename, filename, cancellationToken), cancellationToken);
+
+    /// <inheritdoc/>
+    public Task GetAsync(string remotename, Stream stream, CancellationToken cancellationToken)
+        => GetAsync(remotename, destination => ((IStreamingBackend)destination).GetAsync(remotename, stream, cancellationToken), cancellationToken);
+
+    /// <summary>
+    /// Downloads a file from the destination it is on. Another destination is only tried when
+    /// the first one does not have the file, so nothing was written before the second download.
+    /// </summary>
+    /// <param name="remotename">The remote name</param>
+    /// <param name="download">Downloads the file from a destination</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    private async Task GetAsync(string remotename, Func<IBackend, Task> download, CancellationToken cancellationToken)
     {
         var known = GetKnownLocations(remotename);
         if (known != null)
         {
-            await m_destinations[known.First()].GetAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+            await download(m_destinations[known.First()]).ConfigureAwait(false);
             return;
         }
 
@@ -298,7 +328,7 @@ public sealed class Raid0Backend : IBackend
         var placed = GetPlacement(remotename, m_destinations.Length);
         try
         {
-            await m_destinations[placed].GetAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+            await download(m_destinations[placed]).ConfigureAwait(false);
             return;
         }
         catch (Exception) when (!cancellationToken.IsCancellationRequested)
@@ -306,7 +336,7 @@ public sealed class Raid0Backend : IBackend
             var found = await FindAsync(remotename, cancellationToken).ConfigureAwait(false);
             if (found.Contains(placed))
                 throw;
-            await m_destinations[found.First()].GetAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+            await download(m_destinations[found.First()]).ConfigureAwait(false);
         }
     }
 
