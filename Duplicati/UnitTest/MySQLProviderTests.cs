@@ -423,6 +423,13 @@ public class MySQLProviderTests
     }
 
     [Test]
+    public void DatesThatDoNotExistAreKeptWhenTheRowsAreLoaded()
+    {
+        // Without the mode, the server replaces a date such as 2026-02-30 by zeros and only gives a warning
+        Assert.That(MySQLRestoreProvider.BuildLoadScript("t", false), Does.Match("sql_mode = '[^']*ALLOW_INVALID_DATES"));
+    }
+
+    [Test]
     public void EntriesAreToldApartByName()
     {
         Assert.That(MySQLSourceProvider.TableEntryName("we.ird/name%"), Is.EqualTo("we%2Eird%2Fname%25.sql"));

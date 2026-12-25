@@ -142,12 +142,13 @@ public sealed class MySQLRestoreProvider : IRestoreDestinationProviderModule, IR
     /// <summary>
     /// The settings of a session that loads rows, which are those the dump was made with: the
     /// constraints are not checked, as the tables arrive in any order, a zero is not replaced by the
-    /// next number, and times are in UTC. The server does not end the session while the restore
-    /// waits for data.
+    /// next number, and times are in UTC. A date that does not exist, such as February 30, which a
+    /// server can be set to store, is kept and not replaced by zeros. The server does not end the
+    /// session while the restore waits for data.
     /// </summary>
     public const string LoadSessionSettings =
         "SET NAMES utf8mb4;\n"
-        + "SET SESSION foreign_key_checks = 0, unique_checks = 0, sql_mode = 'NO_AUTO_VALUE_ON_ZERO', time_zone = '+00:00', wait_timeout = 86400, net_read_timeout = 86400;\n"
+        + "SET SESSION foreign_key_checks = 0, unique_checks = 0, sql_mode = 'NO_AUTO_VALUE_ON_ZERO,ALLOW_INVALID_DATES', time_zone = '+00:00', wait_timeout = 86400, net_read_timeout = 86400;\n"
         + "START TRANSACTION;\n";
 
     private readonly MySQLRestoreOptions? m_options;
