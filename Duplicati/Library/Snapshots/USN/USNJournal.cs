@@ -250,7 +250,7 @@ namespace Duplicati.Library.Snapshots.USN
                 throw new Exception(Strings.USNHelper.UnsupportedUsnVersion);
 
             var filenamePointer = new IntPtr(bufferPointer.ToInt64() + offset + nativeEntry.FileNameOffset);
-            fileName = Marshal.PtrToStringUni(filenamePointer, nativeEntry.FileNameLength / sizeof(char));
+            fileName = RawFileName.FromWindows(Marshal.PtrToStringUni(filenamePointer, nativeEntry.FileNameLength / sizeof(char)));
             return nativeEntry;
         }
 

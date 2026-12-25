@@ -282,7 +282,7 @@ public class Filesystem : IEndpointV1
     private static IEnumerable<Dto.TreeNodeDto> ListFolderAsNodes(string entrypath, bool skipFiles, bool showHidden)
     {
         //Helper function for finding out if a folder has sub elements
-        Func<string, bool> hasSubElements = (p) => skipFiles ? Directory.EnumerateDirectories(p).Any() : Directory.EnumerateFileSystemEntries(p).Any();
+        Func<string, bool> hasSubElements = (p) => skipFiles ? SystemIO.IO_OS.EnumerateDirectories(new PathString(p)).Any() : SystemIO.IO_OS.EnumerateFileSystemEntries(new PathString(p)).Any();
 
         //Helper function for dealing with exceptions when accessing off-limits folders
         Func<string, bool> isEmptyFolder = (p) =>

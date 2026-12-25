@@ -229,11 +229,16 @@ namespace Duplicati.Library.Common.IO
             if (string.IsNullOrWhiteSpace(targetDestination))
                 throw new ArgumentNullException(nameof(targetDestination));
 
+            // The links are followed with the names that the file system has
+            path = RawFileName.ToWindows(path);
+            targetDestination = RawFileName.ToWindows(targetDestination);
+
             string realTarget;
             string realPath;
             try
             {
                 var followed = 0;
+                var followedFromRoot = 0;
                 realTarget = ResolveAllLinks(targetDestination, ref followed);
 
                 // The path is nearly always given as something below the target, so it goes on from where the target
@@ -244,7 +249,7 @@ namespace Duplicati.Library.Common.IO
                 var fullTarget = AppendDirSeparator(Path.GetFullPath(targetDestination));
                 realPath = fullPath.StartsWith(fullTarget, StringComparison.Ordinal)
                     ? FollowLinks(realTarget, fullPath.Substring(fullTarget.Length), path, ref followed) + path.Substring(basePath.Length)
-                    : ResolveAllLinks(path);
+                    : ResolveAllLinks(path, ref followedFromRoot);
             }
             catch (IOException ex)
             {
@@ -292,7 +297,7 @@ namespace Duplicati.Library.Common.IO
         public static string ResolveAllLinks(string path)
         {
             var followed = 0;
-            return ResolveAllLinks(path, ref followed);
+            return RawFileName.FromWindows(ResolveAllLinks(RawFileName.ToWindows(path), ref followed));
         }
 
         /// <summary>
@@ -357,13 +362,13 @@ namespace Duplicati.Library.Common.IO
                 {
                     // The attributes say if this is a link without reading it. They are -1 for a path that does not exist.
                     var info = new DirectoryInfo(resolved);
-                    var attributes = info.Attributes;
+                    var attributes = RawPathIO.IsRaw(resolved) ? RawPathIO.GetAttributesOrMissing(resolved) : info.Attributes;
                     if ((int)attributes == -1 || !attributes.HasFlag(FileAttributes.ReparsePoint))
                         continue;
 
                     linkTarget = OperatingSystem.IsWindows()
                         ? GetWindowsLinkTarget(info, resolved, path, ref followed)
-                        : info.LinkTarget ?? throw new IOException($"The symbolic link cannot be read: {resolved}");
+                        : GetUnixLinkTarget(info, resolved) ?? throw new IOException($"The symbolic link cannot be read: {resolved}");
                 }
                 catch (Exception ex) when (ex is not IOException)
                 {
@@ -392,6 +397,21 @@ namespace Duplicati.Library.Common.IO
             }
 
             return resolved;
+        }
+
+        /// <summary>
+        /// Gets the target that a link on Linux or macOS holds. .NET cannot open a link with a name that is not
+        /// valid UTF-8, and gives another name for such a target, so these are read with their bytes.
+        /// </summary>
+        /// <param name="info">The link</param>
+        /// <param name="linkPath">The path of the link</param>
+        /// <returns>The target in the form of <see cref="RawFileName"/>, or <c>null</c> if it cannot be read</returns>
+        private static string? GetUnixLinkTarget(DirectoryInfo info, string linkPath)
+        {
+            var target = RawPathIO.IsRaw(linkPath) ? null : info.LinkTarget;
+            return target == null || RawFileName.NeedsRawListing(target)
+                ? SystemIO.IO_OS.GetSymlinkTarget(new PathString(linkPath))
+                : target;
         }
 
         /// <summary>

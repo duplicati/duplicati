@@ -47,7 +47,7 @@ public static class RawPathIO
     /// <param name="path">The path to examine</param>
     /// <returns><c>true</c> if the path needs the raw operations</returns>
     public static bool IsRaw(string? path)
-        => RawFileName.IsInUse && RawFileName.HasEscapes(path);
+        => RawFileName.NamesAreBytes && RawFileName.HasEscapes(path);
 
     /// <summary>
     /// Lists the entries of a folder with the names in text form, as
@@ -104,7 +104,7 @@ public static class RawPathIO
     /// <returns>The full paths of the folders or of the files</returns>
     private static string[] ListEntries(string path, bool folders)
     {
-        if (!RawFileName.IsInUse)
+        if (!RawFileName.NamesAreBytes)
             return folders ? Directory.GetDirectories(path) : Directory.GetFiles(path);
 
         if (!IsRaw(path))
@@ -183,6 +183,23 @@ public static class RawPathIO
     /// <returns><c>true</c> if the folder exists</returns>
     public static bool DirectoryExists(string path)
         => Syscall.stat(RawFileName.ToMonoForm(path), out var st) == 0 && IsDirectory(st);
+
+    /// <summary>
+    /// Returns the attributes of a file or folder, or -1 if it does not exist, as <see cref="FileSystemInfo.Attributes"/> does
+    /// </summary>
+    /// <param name="path">The path in text form</param>
+    /// <returns>The attributes, or -1</returns>
+    /// <exception cref="IOException">The path cannot be examined</exception>
+    public static FileAttributes GetAttributesOrMissing(string path)
+    {
+        if (Syscall.lstat(RawFileName.ToMonoForm(path), out _) == 0)
+            return GetAttributes(path);
+
+        var errno = Stdlib.GetLastError();
+        if (errno is Errno.ENOENT or Errno.ENOTDIR)
+            return (FileAttributes)(-1);
+        throw new IOException($"Unable to examine {path}: {errno}");
+    }
 
     /// <summary>
     /// Returns the attributes of the path as <see cref="File.GetAttributes(string)"/> does on Unix

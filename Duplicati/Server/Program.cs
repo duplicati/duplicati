@@ -313,7 +313,7 @@ namespace Duplicati.Server
                 if (!connection.ApplicationSettings.FixedInvalidBackupId)
                     connection.FixInvalidBackupId();
 
-                if (Library.Common.IO.RawFileName.IsInUse && !connection.ApplicationSettings.HasRawFileNames)
+                if (!connection.ApplicationSettings.HasRawFileNames)
                     connection.RewriteRawFileNames();
 
                 connection.ApplicationSettings.UpgradePasswordToKBDF();

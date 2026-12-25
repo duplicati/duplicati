@@ -87,12 +87,12 @@ public class RawFileNameServerTests
 
         _connection.RewriteRawFileNames();
 
-        var newForm = RawFileName.IsInUse ? RawFileName.FromLegacy(LegacyPath) : LegacyPath;
+        var newForm = RawFileName.FromLegacy(LegacyPath);
         Assert.That(ReadColumn(@"SELECT ""Path"" FROM ""Source"" ORDER BY ""rowid"""),
             Is.EqualTo(new[] { newForm, "/data/plain/", "@" + newForm + "|s3://bucket/\uEFFC" }), "The URL of a special source is left as it is");
         Assert.That(ReadColumn(@"SELECT ""Expression"" FROM ""Filter"" ORDER BY ""Order"""),
             Is.EqualTo(new[] { newForm + "*", "[.*\uEFFC.*]", "*.txt" }), "A regular expression is left as it is");
-        Assert.That(_connection.ApplicationSettings.HasRawFileNames, Is.EqualTo(RawFileName.IsInUse));
+        Assert.That(_connection.ApplicationSettings.HasRawFileNames, Is.True);
     }
 
     /// <summary>

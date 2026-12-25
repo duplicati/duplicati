@@ -26,6 +26,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Database;
 using Duplicati.Library.Main.Database.Local;
@@ -1326,7 +1327,7 @@ namespace Duplicati.Library.Main.Operation
 
                 try
                 {
-                    if (!File.Exists(block.File))
+                    if (!SystemIO.IO_OS.FileExists(new PathString(block.File)))
                     {
                         Logging.Log.WriteVerboseMessage(LOGTAG, "FileNotFound", null, "File not found: {0}", block.File);
                         continue;
@@ -1335,7 +1336,7 @@ namespace Duplicati.Library.Main.Operation
                     Stream f;
                     try
                     {
-                        f = File.OpenRead(block.File);
+                        f = SystemIO.IO_OS.FileOpenRead(new PathString(block.File));
                     }
                     catch (Exception ex) when (retryLockedFiles && ex is IOException or UnauthorizedAccessException && ex is not FileNotFoundException && ex is not DirectoryNotFoundException)
                     {
@@ -1419,8 +1420,8 @@ namespace Duplicati.Library.Main.Operation
 
                 try
                 {
-                    var isFile = File.Exists(block.Path);
-                    var isDir = Directory.Exists(block.Path);
+                    var isFile = SystemIO.IO_OS.FileExists(new PathString(block.Path));
+                    var isDir = SystemIO.IO_OS.DirectoryExists(new PathString(block.Path));
                     if (!isFile && !isDir)
                     {
                         Logging.Log.WriteVerboseMessage(LOGTAG, "EntryNotFound", null, "Entry not found: {0}", block.Path);

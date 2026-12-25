@@ -103,14 +103,13 @@ public class RawFileNameVolumeTests
     }
 
     [Test]
-    public void AnOldDlistIsReadInTheNewFormOnLinuxAndMacOS()
+    public void AnOldDlistIsReadInTheNewForm()
     {
         var options = new Options(new Dictionary<string, string?>());
         using var file = new TempFile();
         WriteDlist(options, LegacyPath, file, false);
 
-        // Elsewhere the names are not in the new form, so they stay as they are
-        Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { RawFileName.IsInUse ? NewFormPath : LegacyPath }));
+        Assert.That(ReadPaths(options, file), Is.EqualTo(new[] { NewFormPath }));
     }
 
     [Test]
@@ -140,21 +139,17 @@ public class RawFileNameVolumeTests
     }
 
     [Test]
-    public async Task ADatabaseIsMarkedWhenItIsOpenedOnLinuxAndMacOS()
+    public async Task ADatabaseIsMarkedWhenItIsOpened()
     {
         using var dbfile = new TempFile();
         File.Delete(dbfile);
         await using var db = await LocalDatabase.CreateLocalDatabaseAsync(dbfile, "test", true, null, CancellationToken.None);
 
-        Assert.That(await db.HasRawFileNamesAsync(CancellationToken.None), Is.EqualTo(RawFileName.IsInUse));
-        Assert.That((await db.GetDbOptionsAsync(CancellationToken.None)).ContainsKey(RawFileNamesStore.ConfigurationKey), Is.EqualTo(RawFileName.IsInUse));
-
-        await db.MarkRawFileNamesAsync(CancellationToken.None);
         Assert.That(await db.HasRawFileNamesAsync(CancellationToken.None), Is.True);
+        Assert.That((await db.GetDbOptionsAsync(CancellationToken.None)).ContainsKey(RawFileNamesStore.ConfigurationKey), Is.True);
     }
 
     [Test]
-    [Platform("Linux,MacOsX")]
     public async Task AnOlderDatabaseIsRewrittenOnceWhenItIsOpened()
     {
         using var dbfile = new TempFile();

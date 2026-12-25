@@ -463,7 +463,7 @@ namespace Duplicati.Library.Main.Volumes
         /// older version are brought to the form of <see cref="RawFileName"/>, so a character in
         /// the range it uses for bytes keeps its meaning.
         /// </summary>
-        public IEnumerable<IFileEntry> Files { get { return new FileEntryEnumerable(m_compression, Library.Common.IO.RawFileName.IsInUse && !HasRawFileNames); } }
+        public IEnumerable<IFileEntry> Files { get { return new FileEntryEnumerable(m_compression, !HasRawFileNames); } }
 
         public IEnumerable<KeyValuePair<string, Stream>> ControlFiles { get { return new ControlFileEnumerable(m_compression); } }
     }

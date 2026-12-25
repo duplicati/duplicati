@@ -32,9 +32,9 @@ using Microsoft.Data.Sqlite;
 namespace Duplicati.Library.Main.Database.Local
 {
     /// <summary>
-    /// Keeps the form of the paths in a local database. Since paths on Linux and macOS are written as in
-    /// <see cref="RawFileName"/>, a character in U+EF80 to U+EFFF stands for a byte of a name that is
-    /// not valid UTF-8. A path stored by an older version holds such a character only as a real
+    /// Keeps the form of the paths in a local database. Since paths are written as in
+    /// <see cref="RawFileName"/>, a character in U+EF80 to U+EFFF stands for a byte of a name that has
+    /// no valid UTF-8 form. A path stored by an older version holds such a character only as a real
     /// character of the name. The key <see cref="ConfigurationKey"/> in the <c>Configuration</c> table
     /// says that the stored paths are in the new form, and a dlist file written from the database
     /// says the same in its manifest, so the form follows the data from one system to another.
@@ -97,15 +97,14 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// On Linux and macOS, brings the stored paths to the form of <see cref="RawFileName"/> once,
-        /// and says so in the database. Elsewhere the paths are left as they are.
+        /// Brings the stored paths to the form of <see cref="RawFileName"/> once, and says so in the database.
         /// </summary>
         /// <param name="connection">The open connection</param>
         /// <param name="token">The cancellation token</param>
         /// <returns>A task that completes when the paths are in the new form</returns>
         public static async Task EnsureRawAsync(SqliteConnection connection, CancellationToken token)
         {
-            if (!RawFileName.IsInUse || await IsRawAsync(connection, null, token).ConfigureAwait(false))
+            if (await IsRawAsync(connection, null, token).ConfigureAwait(false))
                 return;
 
             await using var transaction = (SqliteTransaction)await connection.BeginTransactionAsync(token).ConfigureAwait(false);

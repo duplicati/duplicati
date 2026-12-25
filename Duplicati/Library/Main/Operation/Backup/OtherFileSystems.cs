@@ -171,7 +171,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             {
                 do
                 {
-                    result.AddRange(GetVolumePathNames(volumeName.ToString()));
+                    result.AddRange(GetVolumePathNames(volumeName.ToString()).Select(RawFileName.FromWindows));
                 } while (FindNextVolumeW(handle, volumeName, (uint)volumeName.Capacity));
             }
             finally
