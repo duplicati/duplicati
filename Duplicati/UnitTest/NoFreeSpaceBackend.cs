@@ -91,7 +91,7 @@ namespace Duplicati.UnitTest
             await src.CopyToAsync(dst, cancellationToken).ConfigureAwait(false);
         }
 
-        public async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+        public virtual async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
         {
             await using var src = File.OpenRead(Path.Combine(m_folder, remotename));
             await using var dst = File.Create(filename);
