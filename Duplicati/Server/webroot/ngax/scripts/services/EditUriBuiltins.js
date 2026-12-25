@@ -1506,6 +1506,24 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         return user == parts['--auth-username'] ? 'nextcloud' : null;
     };
 
+    // The path can be encoded in the url, depending on what wrote it
+    var webdav_source_text = function (parts, path) {
+        try {
+            path = decodeURIComponent(path || '');
+        } catch (e) {
+        }
+        return (parts['server-name'] || '') + (path ? '/' + path : '');
+    };
+
+    EditUriBackendConfig.sources['webdav'] = function (parts) {
+        return webdav_source_text(parts, parts['server-path']);
+    };
+
+    // The path to the files of the user is the same for every folder, so only the folder is shown
+    EditUriBackendConfig.sources['nextcloud'] = function (parts) {
+        return webdav_source_text(parts, NEXTCLOUD_FILES_PATH.exec(parts['server-path'])[2]);
+    };
+
     EditUriBackendConfig.loaders['nextcloud'] = function (scope) {
         // A destination that was not a WebDAV one before uses SSL, as Nextcloud and ownCloud
         // servers on the internet do; a stored WebDAV url keeps its own setting
