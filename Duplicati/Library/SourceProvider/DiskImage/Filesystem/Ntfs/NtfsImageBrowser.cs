@@ -99,6 +99,9 @@ public sealed class NtfsImageBrowser : IImageBrowser
     /// <inheritdoc />
     public long RootRecord => RootDirectoryRecord;
 
+    /// <inheritdoc />
+    public bool ReadsFoldersOnDemand => false;
+
     /// <summary>
     /// The number of files and folders found in the MFT.
     /// </summary>
@@ -173,10 +176,14 @@ public sealed class NtfsImageBrowser : IImageBrowser
         }
     }
 
+    /// <inheritdoc />
+    public Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(long folderRecord, CancellationToken cancellationToken)
+        => Task.FromResult(ListFolder(folderRecord));
+
     /// <summary>
     /// Lists the content of a folder, folders first.
     /// </summary>
-    /// <param name="folderRecord">The MFT record number of the folder.</param>
+    /// <param name="folderRecord">The number of the folder.</param>
     /// <returns>The entries in the folder.</returns>
     public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord = RootDirectoryRecord)
     {

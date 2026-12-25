@@ -1393,6 +1393,61 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task ServerDiskImageBrowsesExt4_Async()
+    {
+        if (!DiskImage.UnitTests.ExtImageBrowserTests.ToolsExist)
+            Assert.Ignore("The test needs mke2fs and debugfs");
+
+        // The names of Linux can hold characters that a download name cannot
+        const string name = "dev\\x2ddisk.swap";
+        const int blockSize = 1024 * 1024;
+        using var source = new Library.Utility.TempFolder();
+        using var image = new Library.Utility.TempFile();
+        Directory.CreateDirectory(Path.Combine(source, "etc", "systemd"));
+        File.WriteAllText(Path.Combine(source, "etc", "systemd", name), "content");
+        DiskImage.UnitTests.ExtImageBrowserTests.CreateFilesystem(image, source, "-t ext4", 16 * blockSize);
+
+        var partition = Path.Combine(DATAFOLDER, "disk", "part_GPT_1");
+        var blocks = Path.Combine(partition, "fs_Ext4");
+        Directory.CreateDirectory(blocks);
+        var volume = File.ReadAllBytes(image);
+        for (var offset = 0; offset < volume.Length; offset += blockSize)
+            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016")), volume.AsSpan(offset, blockSize).ToArray());
+        File.WriteAllText(Path.Combine(partition, "partitioninfo.json"), """{"Version":1,"Filesystem":{"Type":"Ext4","BlockSize":1048576}}""");
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            var item = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+
+            async Task<DiskImageEntryDto[]> ListAsync(long? record)
+            {
+                using var response = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, record), JsonOptions).ConfigureAwait(false);
+                return (await response.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!.ToArray();
+            }
+
+            var root = await ListAsync(null).ConfigureAwait(false);
+            Assert.That(root.Select(x => x.Name), Is.EqualTo(new[] { "etc", "lost+found" }));
+            var systemd = (await ListAsync(root[0].Record).ConfigureAwait(false)).Single();
+            var file = (await ListAsync(systemd.Record).ConfigureAwait(false)).Single();
+            Assert.That(file.Name, Is.EqualTo(name));
+
+            using var download = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, item.Id, file.ParentRecord, file.Record, file.Name), JsonOptions).ConfigureAwait(false);
+            download.EnsureSuccessStatusCode();
+            Assert.That(await download.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("content"));
+            Assert.That(download.Content.Headers.ContentDisposition?.FileName?.Trim('"'), Is.EqualTo("dev_x2ddisk.swap"));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task ServerDiskImageBrowsesLogicalPartitions_Async()
     {
         const int blockSize = DiskImage.UnitTests.LogicalPartitionReaderTests.BlockSize;

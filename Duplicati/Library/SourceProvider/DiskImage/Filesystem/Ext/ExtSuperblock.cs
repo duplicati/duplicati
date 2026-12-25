@@ -26,7 +26,7 @@ using Duplicati.Library.SourceProvider.DiskImage.General;
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 
 /// <summary>
-/// The parts of an ext2, ext3 or ext4 superblock that are needed to find the free space.
+/// The parts of an ext2, ext3 or ext4 superblock that are needed to find the free space and the files.
 /// </summary>
 internal sealed class ExtSuperblock
 {
@@ -132,6 +132,24 @@ internal sealed class ExtSuperblock
 
     private bool HasMetaBg => (m_incompat & IncompatMetaBg) != 0;
 
+    /// <summary>Gets the number of inodes in the filesystem.</summary>
+    public uint InodeCount { get; }
+
+    /// <summary>Gets the number of inodes in a group.</summary>
+    public uint InodesPerGroup { get; }
+
+    /// <summary>Gets the size of an inode, in bytes.</summary>
+    public int InodeSize { get; }
+
+    /// <summary>Gets a value indicating whether the inodes can be found with the values in the superblock.</summary>
+    public bool HasValidInodeLayout => InodesPerGroup > 0 && InodeSize >= 128 && InodeSize <= BlockSize && (InodeSize & (InodeSize - 1)) == 0;
+
+    /// <summary>Gets a value indicating whether files can be stored in a way that is not known.</summary>
+    public bool HasUnknownLayout => (m_incompat & ~KnownIncompat) != 0;
+
+    /// <summary>Gets a value indicating whether the journal holds changes that are not in their place on the disk.</summary>
+    public bool IsRecoveryNeeded => (m_incompat & IncompatRecover) != 0;
+
     /// <summary>
     /// Gets the type of the filesystem.
     /// </summary>
@@ -165,8 +183,10 @@ internal sealed class ExtSuperblock
         m_backupGroup1 = ReadUInt32(data, 0x24C);
         m_backupGroup2 = ReadUInt32(data, 0x250);
 
-        var inodeSize = ReadUInt32(data, 0x4C) > 0 ? ReadUInt16(data, 0x58) : 128;
-        InodeTableBlocks = ((long)ReadUInt32(data, 0x28) * inodeSize + BlockSize - 1) / BlockSize;
+        InodeCount = ReadUInt32(data, 0x00);
+        InodesPerGroup = ReadUInt32(data, 0x28);
+        InodeSize = ReadUInt32(data, 0x4C) > 0 ? ReadUInt16(data, 0x58) : 128;
+        InodeTableBlocks = ((long)InodesPerGroup * InodeSize + BlockSize - 1) / BlockSize;
         GroupCount = (BlockCount - FirstDataBlock + BlocksPerGroup - 1) / BlocksPerGroup;
     }
 

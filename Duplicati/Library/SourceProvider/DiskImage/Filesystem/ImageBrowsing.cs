@@ -79,6 +79,11 @@ public interface IImageBrowser
     long RootRecord { get; }
 
     /// <summary>
+    /// True if listing a folder reads from the backup, so it cannot run at the same time as another read.
+    /// </summary>
+    bool ReadsFoldersOnDemand { get; }
+
+    /// <summary>
     /// Reads the file system structures that are needed to list the folders.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -88,8 +93,9 @@ public interface IImageBrowser
     /// Lists the content of a folder, folders first.
     /// </summary>
     /// <param name="folderRecord">The number of the folder.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The entries in the folder.</returns>
-    IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord);
+    Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(long folderRecord, CancellationToken cancellationToken);
 
     /// <summary>
     /// Writes the content of a file to a stream.

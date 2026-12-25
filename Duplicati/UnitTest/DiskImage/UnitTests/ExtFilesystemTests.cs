@@ -76,7 +76,7 @@ public class ExtFilesystemTests
             Directory.Delete(m_folder, true);
     }
 
-    private static string? FindTool(string name)
+    internal static string? FindTool(string name)
         => new[] { "/usr/sbin", "/sbin", "/usr/bin", "/bin" }.Select(x => Path.Combine(x, name)).FirstOrDefault(File.Exists);
 
     private static (int ExitCode, string Output) Run(string tool, params string[] args)
@@ -92,7 +92,7 @@ public class ExtFilesystemTests
         return (process.ExitCode, output + error.Result);
     }
 
-    private static void RunChecked(string tool, params string[] args)
+    internal static void RunChecked(string tool, params string[] args)
     {
         var (exitCode, output) = Run(tool, args);
         Assert.AreEqual(0, exitCode, $"{tool} {string.Join(' ', args)}: {output}");

@@ -25,6 +25,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -41,13 +42,13 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 
-/// <summary>Read-only browsing of individual files inside the NTFS and FAT32 partitions of disk image backups, including the logical partitions of MBR disks.</summary>
+/// <summary>Read-only browsing of individual files inside the NTFS, FAT32, ext2, ext3 and ext4 partitions of disk image backups, including the NTFS and FAT32 logical partitions of MBR disks.</summary>
 public sealed class DiskImageBrowse : IEndpointV2
 {
     /// <summary>
     /// Matches a block of a partition whose file system can be browsed, such as ".../part_GPT_1/fs_NTFS/0000000000000000".
     /// </summary>
-    private static readonly Regex BrowsableBlock = new(@"^(?<folder>.*/)fs_(?<fs>NTFS|FAT32)/(?<offset>[0-9A-Fa-f]{16})$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex BrowsableBlock = new(@"^(?<folder>.*/)fs_(?<fs>NTFS|FAT32|Ext[234])/(?<offset>[0-9A-Fa-f]{16})$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     /// <summary>
     /// Matches the first block of a partition of an MBR disk without a known file system, which can be an extended partition.
     /// </summary>
@@ -70,9 +71,7 @@ public sealed class DiskImageBrowse : IEndpointV2
         {
             if (input.Page < 0 || input.PageSize is < 1 or > MaxPageSize || input.Page > int.MaxValue / input.PageSize || input.FolderRecord < 0)
                 throw new BadRequestException("Invalid folder or page.");
-            var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
-            // The folder tree does not change after loading, so listing needs no lock
-            var entries = opened.Browser.ListFolder(input.FolderRecord ?? opened.Browser.RootRecord);
+            var entries = await ListFolderAsync(db, queue, input, ct).ConfigureAwait(false);
             return ResponseEnvelope.PageResult(entries.Skip(input.Page * input.PageSize).Take(input.PageSize)
                 .Select(e => new DiskImageEntryDto(e.RecordNumber, e.ParentRecord, e.Name, e.IsDirectory, e.Size, e.LastModified)).ToArray(),
                 entries.Count, input.PageSize, input.Page, (entries.Count + input.PageSize - 1) / input.PageSize);
@@ -86,26 +85,16 @@ public sealed class DiskImageBrowse : IEndpointV2
             if (input.ParentRecord < 0 || input.FileRecord < 0 || string.IsNullOrEmpty(input.Name) || input.Name.Length > 255)
                 throw new BadRequestException("Invalid file entry.");
 
-            // Reading a file uses the block source, which serves one reader at a time.
-            // A partition that is evicted from the cache meanwhile is loaded again.
-            OpenedPartition opened;
-            while (true)
-            {
-                opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
-                await opened.Lock.WaitAsync(ct).ConfigureAwait(false);
-                if (!opened.Closed)
-                    break;
-                opened.Lock.Release();
-            }
+            var opened = await LockPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
             try
             {
                 var browser = opened.Browser;
-                var entry = browser.ListFolder(input.ParentRecord).FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
+                var entry = (await browser.ListFolderAsync(input.ParentRecord, ct).ConfigureAwait(false)).FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
                     ?? throw new NotFoundException("File not found in the selected directory.");
                 if (entry.Size < 0 || entry.Size > MaxDownloadSize)
                     throw new UserInformationException($"The file is larger than {MaxDownloadSize / (1024 * 1024)} MiB; restore the disk to get it.", "DiskImageBrowseFileTooLarge");
-                if (entry.Name.Any(char.IsControl) || entry.Name.IndexOfAny(['/', '\\']) >= 0)
-                    throw new BadRequestException("Invalid download file name.");
+                // Linux allows names such as "dev-disk\x2dlabel.swap", which other systems do not
+                var downloadName = string.Concat(entry.Name.Select(c => char.IsControl(c) || c is '/' or '\\' ? '_' : c));
 
                 using var temporary = new Library.Utility.TempFile();
                 var stream = new FileStream(temporary, new FileStreamOptions
@@ -123,7 +112,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                     stream.Position = 0;
                     context.Response.Headers.CacheControl = "no-store";
                     temporary.Protected = true;
-                    return Results.File(stream, "application/octet-stream", entry.Name);
+                    return Results.File(stream, "application/octet-stream", downloadName);
                 }
                 catch (NotSupportedException ex)
                 {
@@ -141,6 +130,47 @@ public sealed class DiskImageBrowse : IEndpointV2
                 opened.Lock.Release();
             }
         }).RequireAuthorization();
+    }
+
+    /// <summary>
+    /// Lists a folder, or the root folder if none is given.
+    /// </summary>
+    private static async Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(Connection db, IQueueRunnerService queue, DiskImageFolderRequestDto input, CancellationToken ct)
+    {
+        var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
+        // A folder tree that is read when the partition is loaded does not change, so listing needs no lock
+        if (!opened.Browser.ReadsFoldersOnDemand)
+            return await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false);
+
+        opened = await LockPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
+        try
+        {
+            return await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new UserInformationException($"This folder cannot be listed: {ex.Message}", "DiskImageBrowseUnsupportedFolder");
+        }
+        finally
+        {
+            opened.Lock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Gets a partition with its lock held, for reading from the backup. The block source serves one reader
+    /// at a time. A partition that is evicted from the cache meanwhile is loaded again.
+    /// </summary>
+    private static async Task<OpenedPartition> LockPartitionAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, string partitionId, CancellationToken ct)
+    {
+        while (true)
+        {
+            var opened = await GetPartitionAsync(db, queue, input, partitionId, ct).ConfigureAwait(false);
+            await opened.Lock.WaitAsync(ct).ConfigureAwait(false);
+            if (!opened.Closed)
+                return opened;
+            opened.Lock.Release();
+        }
     }
 
     /// <summary>
@@ -408,7 +438,7 @@ public sealed class DiskImageBrowse : IEndpointV2
             throw new NotFoundException("The requested backup snapshot does not exist.");
 
         // The filter matches the whole path
-        var files = await ListFilesAsync(queue, backup, time, @".*(?:[\\/]partitioninfo\.json|[\\/]fs_(?:NTFS|FAT32)[\\/][0-9A-Fa-f]{16}|[\\/]part_MBR_[0-9]+[\\/]fs_Unknown[\\/]0{16})", ct).ConfigureAwait(false);
+        var files = await ListFilesAsync(queue, backup, time, @".*(?:[\\/]partitioninfo\.json|[\\/]fs_(?:NTFS|FAT32|Ext[234])[\\/][0-9A-Fa-f]{16}|[\\/]part_MBR_[0-9]+[\\/]fs_Unknown[\\/]0{16})", ct).ConfigureAwait(false);
         var metadata = files.Where(f => f.Normalized.EndsWith("/" + PartitionInfoMetadata.FileName, StringComparison.Ordinal))
             .ToDictionary(f => f.Normalized[..^PartitionInfoMetadata.FileName.Length], f => f.Path, StringComparer.Ordinal);
         var found = files.Select(f => (f.Path, Match: BrowsableBlock.Match(f.Normalized)))
@@ -533,9 +563,12 @@ public sealed class DiskImageBrowse : IEndpointV2
             IImageBlockSource blocks = partition.Logical is { } logical
                 ? new PartitionSliceBlockSource(source, fs.BlockSize, logical.Offset, logical.Size)
                 : source;
-            IImageBrowser browser = partition.FileSystem == "FAT32"
-                ? new FatImageBrowser(blocks, fs.BlockSize)
-                : new NtfsImageBrowser(blocks, fs.BlockSize);
+            IImageBrowser browser = partition.FileSystem switch
+            {
+                "NTFS" => new NtfsImageBrowser(blocks, fs.BlockSize),
+                "FAT32" => new FatImageBrowser(blocks, fs.BlockSize),
+                _ => new ExtImageBrowser(blocks, fs.BlockSize)
+            };
             await browser.LoadAsync(ct).ConfigureAwait(false);
             return (browser, source);
         }

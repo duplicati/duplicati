@@ -357,7 +357,7 @@ internal class ExtFilesystem : UnknownFilesystem
     /// <summary>
     /// The parts of a group descriptor that are needed to find the free space.
     /// </summary>
-    private readonly struct GroupDescriptor
+    internal readonly struct GroupDescriptor
     {
         public readonly long BlockBitmap;
         public readonly long InodeBitmap;
