@@ -61,66 +61,97 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
+        /// A set of paths that can tell if a path is one of them, or is inside one of them
+        /// </summary>
+        private sealed class PathSet
+        {
+            private readonly HashSet<string> m_paths = new(Library.Utility.Utility.ClientFilenameStringComparer);
+
+            public PathSet(IEnumerable<string> paths)
+            {
+                foreach (var path in paths)
+                    m_paths.Add(WithoutDirSeparator(path));
+            }
+
+            private static string WithoutDirSeparator(string path)
+                => path.EndsWith(Util.DirectorySeparatorString, StringComparison.Ordinal) ? path[..^1] : path;
+
+            /// <summary>
+            /// Checks if the path is at or below one of the paths in the set
+            /// </summary>
+            /// <param name="path">The path to check</param>
+            /// <returns><c>true</c> if the set has the path or a folder above it</returns>
+            public bool Covers(string path)
+            {
+                if (m_paths.Count == 0)
+                    return false;
+
+                // The path and each folder above it are looked up, so the cost does not grow with the set
+                var lookup = m_paths.GetAlternateLookup<ReadOnlySpan<char>>();
+                var current = WithoutDirSeparator(path).AsSpan();
+                while (true)
+                {
+                    if (lookup.Contains(current))
+                        return true;
+
+                    var ix = current.LastIndexOf(Path.DirectorySeparatorChar);
+                    if (ix < 0)
+                        return false;
+                    current = current[..ix];
+                }
+            }
+        }
+
+        /// <summary>
+        /// The paths that failed so far, while the source is still being enumerated
+        /// </summary>
+        /// <param name="recorder">The recorder of the failed paths</param>
+        private sealed class FailedPaths(Backup.FailedPathRecorder recorder)
+        {
+            private int m_count;
+            private PathSet m_paths = new([]);
+
+            /// <summary>
+            /// Checks if the path, or a folder above it, has failed
+            /// </summary>
+            /// <param name="path">The path to check</param>
+            /// <returns><c>true</c> if the path is at or below a failed path</returns>
+            public bool Covers(string path)
+            {
+                // Paths are only added, so the set is current as long as the count is the same
+                var count = recorder.Count;
+                if (count != m_count)
+                {
+                    m_paths = new PathSet(recorder.GetPaths());
+                    m_count = count;
+                }
+
+                return m_paths.Covers(path);
+            }
+        }
+
+        /// <summary>
         /// Limits the entries of a version to those the source paths and the filter cover, and leaves
         /// out what could not be read in the source, as it is not known whether it still exists
         /// </summary>
         /// <param name="filter">The filter of the backup</param>
         /// <param name="roots">The source paths</param>
         /// <param name="unreadable">The paths that could not be read</param>
-        /// <param name="seenFolders">The folders that were found in the source, also if their content could not be read</param>
-        private sealed class VersionFilter(IFilter? filter, IReadOnlyList<string> roots, IReadOnlyList<string> unreadable, IReadOnlySet<string> seenFolders) : IFilter
+        /// <param name="compared">The paths that were found in the source although they, or a folder above them, could not be fully read. They have a current state to compare with.</param>
+        private sealed class VersionFilter(IFilter? filter, PathSet roots, PathSet unreadable, IReadOnlySet<string> compared) : IFilter
         {
             public bool Empty => false;
 
             public bool Matches(string entry, out bool result, out IFilter? match)
             {
-                result = roots.Any(x => IsAtOrBelow(entry, x))
-                    && (seenFolders.Contains(entry) || !unreadable.Any(x => IsAtOrBelow(entry, x)))
+                result = roots.Covers(entry)
+                    && (!unreadable.Covers(entry) || compared.Contains(entry))
                     && FilterExpression.Matches(filter, entry);
                 match = this;
                 return true;
             }
 
             public string GetFilterHash() => throw new NotSupportedException();
-
-            private static bool IsAtOrBelow(string path, string root)
-                => path.Equals(root, Library.Utility.Utility.ClientFilenameStringComparison)
-                    || path.StartsWith(Util.AppendDirSeparator(root), Library.Utility.Utility.ClientFilenameStringComparison);
-        }
-
-        /// <summary>
-        /// Finds the source paths that no longer exist, so their content is reported as deleted
-        /// </summary>
-        /// <param name="inputsources">The source paths, as given to the backup</param>
-        /// <returns>The full paths of the missing sources</returns>
-        public static List<string> FindMissingSources(IEnumerable<string> inputsources)
-        {
-            var missing = new List<string>();
-            foreach (var source in inputsources)
-            {
-                // Only a source that names one local path can be told to be missing
-                if (source.StartsWith('@')
-                    || SourceProviders.SourceProviderModules.BuiltInPrefixSourceProviderModules.Any(m => m.MatchesSource(source))
-                    || (OperatingSystem.IsWindows() && (source.StartsWith("*:", StringComparison.Ordinal) || source.StartsWith("?:", StringComparison.Ordinal) || source.StartsWith(@"\\?\Volume{", StringComparison.OrdinalIgnoreCase))))
-                    continue;
-
-                var path = Path.GetFullPath(Util.ExpandBareDriveRoot(source));
-                try
-                {
-                    File.GetAttributes(path);
-                }
-                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
-                {
-                    missing.Add(path);
-                }
-                catch (Exception ex)
-                {
-                    // It may still exist, and the expansion of the sources has warned about it
-                    Logging.Log.WriteVerboseMessage(LOGTAG, "SourceNotAccessible", ex, "Failed to check if the source exists: {0}", path);
-                }
-            }
-
-            return missing;
         }
 
         /// <summary>
@@ -150,24 +181,28 @@ namespace Duplicati.Library.Main.Operation
             if (!dbOptions.TryGetValue("filehash", out var hashAlgorithm) || string.IsNullOrWhiteSpace(hashAlgorithm))
                 hashAlgorithm = m_options.FileHashAlgorithm;
 
-            var roots = sources
+            var roots = new PathSet(sources
                 .Select(x => Common.SourceProviderFactory.ParseRemoteSource(x) is { } remote ? Common.SourceProviderFactory.NormalizeMountpoint(remote.Mountpoint) : x)
-                .Concat(missingSources)
-                .ToList();
+                .Concat(missingSources));
 
             // Paths that cannot be read are recorded by the enumeration and by this handler
             var failedPaths = Backup.FailedPathRecorder.Start(int.MaxValue);
-            var seenFolders = new HashSet<string>(Library.Utility.Utility.ClientFilenameStringComparer);
+            // A failed path is left out of the version, as its state in the source is not known.
+            // Some failures still leave a state to compare with: a folder is found before it fails
+            // to be listed, and an entry is still enumerated when only its attributes cannot be read.
+            // Leaving such an entry out of the version would report it as added.
+            var compared = new HashSet<string>(Library.Utility.Utility.ClientFilenameStringComparer);
             var compareTime = DateTime.Now;
 
             await using var storageKeeper = await db.CreateStorageHelperAsync(token).ConfigureAwait(false);
+            await using var entryFinder = await db.CreateEntryFinderAsync(filesetId, token).ConfigureAwait(false);
             using (var hasher = HashFactory.CreateHasher(hashAlgorithm))
             // Without any source left there is nothing to enumerate, and all of the version is reported as deleted
             using (var provider = sources.Length == 0
                 ? Library.SourceProvider.Combiner.Combine([])
                 : await Common.SourceProviderFactory.GetSourceProviderAsync(sources, m_options, token).ConfigureAwait(false))
             {
-                var context = new CompareContext(db, storageKeeper, filesetId, new VersionFilter(filter, roots, [], seenFolders), hasher, seenFolders);
+                var context = new CompareContext(entryFinder, storageKeeper, new VersionFilter(filter, roots, new PathSet([]), compared), hasher, new FailedPaths(failedPaths), compared);
                 Backup.Channels channels = new();
                 var enumeration = Backup.FileEnumerationProcess.RunAsync(channels, provider, null,
                     m_options.FileAttributeFilter, filter ?? new FilterExpression(), m_options.SymlinkPolicy,
@@ -194,7 +229,7 @@ namespace Duplicati.Library.Main.Operation
                 Logging.Log.WriteWarningMessage(LOGTAG, "SourceNotFullyCompared", null, "{0} path(s) in the source could not be read, and are left out of the comparison", unreadable.Count);
 
             await storageKeeper
-                .AddFromDbAsync(filesetId, false, new VersionFilter(filter, roots, unreadable, seenFolders), token)
+                .AddFromDbAsync(filesetId, false, new VersionFilter(filter, roots, new PathSet(unreadable), compared), token)
                 .ConfigureAwait(false);
 
             var changes = await storageKeeper.CreateChangeCountReportAsync(token).ConfigureAwait(false);
@@ -216,7 +251,7 @@ namespace Duplicati.Library.Main.Operation
         /// <summary>
         /// The parts of the comparison that stay the same for all entries
         /// </summary>
-        private sealed record CompareContext(LocalListChangesDatabase Db, LocalListChangesDatabase.IStorageHelper Storage, long FilesetId, IFilter VersionFilter, System.Security.Cryptography.HashAlgorithm Hasher, HashSet<string> SeenFolders);
+        private sealed record CompareContext(LocalListChangesDatabase.EntryFinder Finder, LocalListChangesDatabase.IStorageHelper Storage, IFilter VersionFilter, System.Security.Cryptography.HashAlgorithm Hasher, FailedPaths FailedPaths, HashSet<string> Compared);
 
         /// <summary>
         /// Compares one entry of the source with the same path in the version, and records its current state
@@ -224,10 +259,16 @@ namespace Duplicati.Library.Main.Operation
         private async Task CompareEntryAsync(CompareContext context, ISourceProviderEntry entry, CancellationToken token)
         {
             var path = entry.Path;
-            var old = await context.Db.FindEntryAsync(context.FilesetId, path, token).ConfigureAwait(false);
+            var old = await context.Finder.FindAsync(path, token).ConfigureAwait(false);
 
-            Task AddCurrentAsync(ListChangesElementType type, string? fileHash, string metaHash, long size)
-                => context.Storage.AddElementAsync(path, fileHash, metaHash, size, type, true, false, token);
+            async Task AddCurrentAsync(ListChangesElementType type, string? fileHash, string metaHash, long size)
+            {
+                await context.Storage.AddElementAsync(path, fileHash, metaHash, size, type, true, false, token).ConfigureAwait(false);
+
+                // A folder is found before its content is listed, so it can still fail after this
+                if (type == ListChangesElementType.Folder || context.FailedPaths.Covers(path))
+                    context.Compared.Add(path);
+            }
 
             // The entry counts as it is in the version, so it is not reported as changed or deleted
             async Task AddUnchangedAsync()
@@ -264,7 +305,6 @@ namespace Duplicati.Library.Main.Operation
             // The time of a folder changes with each file in it, so only its existence is compared
             if ((attributes & FileAttributes.Directory) == FileAttributes.Directory)
             {
-                context.SeenFolders.Add(path);
                 await AddCurrentAsync(ListChangesElementType.Folder, null, old?.MetaHash ?? string.Empty, NO_SIZE).ConfigureAwait(false);
                 return;
             }

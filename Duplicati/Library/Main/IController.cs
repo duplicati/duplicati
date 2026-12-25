@@ -170,10 +170,10 @@ public interface IController : IDisposable
     /// Lists the changes between a version and the current content of the source
     /// </summary>
     /// <param name="inputsources">The source paths, as given to the backup</param>
-    /// <param name="filter">Optional filter to apply</param>
-    /// <param name="callback">Optional callback for the results</param>
+    /// <param name="filter">The filter to apply, or null</param>
+    /// <param name="callback">A callback for the results, or null</param>
     /// <returns>The list changes results, where the source has the version index -1</returns>
-    Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null);
+    Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback);
 
     /// <summary>
     /// Lists control files in the backup

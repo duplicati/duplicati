@@ -763,7 +763,7 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         => await InvokeAsync<IListChangesResults>(nameof(IController.ListChangesAsync), baseVersion, targetVersion, filterstrings, filter).ConfigureAwait(false);
 
     /// <inheritdoc />
-    public async Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
+    public async Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback)
         => await InvokeAsync<IListChangesResults>(nameof(IController.CompareSourceAsync), inputsources, filter).ConfigureAwait(false);
 
     /// <inheritdoc />

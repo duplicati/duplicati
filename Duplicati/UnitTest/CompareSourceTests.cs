@@ -67,7 +67,7 @@ public class CompareSourceTests : BasicSetupHelper
     private async Task<IListChangesResults> CompareAsync(Dictionary<string, string>? options = null, IFilter? filter = null, params string[] sources)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options ?? Options(), null);
-        return await c.CompareSourceAsync(sources.Length == 0 ? [DATAFOLDER] : sources, filter);
+        return await c.CompareSourceAsync(sources.Length == 0 ? [DATAFOLDER] : sources, filter, null);
     }
 
     /// <summary>
@@ -297,6 +297,11 @@ public class CompareSourceTests : BasicSetupHelper
         Assert.That(output.ToString(), Does.Contain("  + " + PathOf("added.txt")));
         Assert.That(output.ToString(), Does.Contain("  - " + PathOf("gone.txt")));
         Assert.That(output.ToString(), Does.Contain("Size of source: "));
-        Assert.That(output.ToString(), Does.Not.Contain("-1"));
+
+        // The source has no version number. Only these lines are checked, as the paths
+        // and the dates, which are written for the current culture, can hold "-1" as well
+        Assert.That(output.ToString(), Does.Contain(Environment.NewLine + "  source: "));
+        Assert.That(output.ToString(), Does.Not.Contain("  -1: "));
+        Assert.That(output.ToString(), Does.Not.Contain("backup -1"));
     }
 }

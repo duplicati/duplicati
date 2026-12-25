@@ -303,7 +303,7 @@ Usage: %CLI_EXE% compare-source <storage-URL> "<source-path>" [...] [<options>]
 
   Compares a backup version with the current files on the disk, to show what a restore would bring back. Give the same source paths, filters and options as for the backup. Files that were created since the backup are listed as added, and files that no longer exist as deleted.
 
-  As in a backup, a file with the same size and modification time counts as unchanged. When only the time differs, the content is read and compared. Changes that are only in the permissions or attributes are not shown. This needs the local database, but does not download anything.
+  As in a backup, a file with the same size and modification time counts as unchanged. When only the time differs, the content is read and compared. Changes that are only in the permissions or attributes of a file or a folder are not shown. A stored symlink is compared with all of its metadata. This needs the local database, but does not download anything.
 
   On Windows, write the source paths with the same upper and lower case letters as for the backup. Otherwise, all files are listed as both added and deleted.
 

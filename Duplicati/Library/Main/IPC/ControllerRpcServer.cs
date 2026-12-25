@@ -277,7 +277,7 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.ListChangesAsync(baseVersion, targetVersion, filterstrings, filter, null);
 
     /// <inheritdoc />
-    public Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
+    public Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter? filter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback)
         => Controller.CompareSourceAsync(inputsources, filter, null);
 
     /// <inheritdoc />

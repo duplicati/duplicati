@@ -864,61 +864,108 @@ namespace Duplicati.Library.Main.Database.Local
         internal sealed record VersionEntry(Interface.ListChangesElementType Type, string? FileHash, string MetaHash, long Size, DateTime LastModified);
 
         /// <summary>
-        /// Finds a path in a version
+        /// Finds paths in a version, with a query that is prepared once for all of them
+        /// </summary>
+        internal sealed class EntryFinder : IAsyncDisposable
+        {
+            private readonly SqliteCommand m_command;
+
+            private EntryFinder(SqliteCommand command)
+            {
+                m_command = command;
+            }
+
+            /// <summary>
+            /// Creates a finder for a version
+            /// </summary>
+            /// <param name="db">The database to look in</param>
+            /// <param name="filesetId">The ID of the fileset</param>
+            /// <param name="token">A cancellation token to cancel the operation.</param>
+            /// <returns>A task that, when awaited, returns the finder</returns>
+            public static async Task<EntryFinder> CreateAsync(LocalListChangesDatabase db, long filesetId, CancellationToken token)
+            {
+                var cmd = db.Connection.CreateCommand(db.Transaction)
+                    .SetCommandAndParameters(@"
+                        SELECT
+                            ""FileLookup"".""BlocksetID"",
+                            ""FB"".""FullHash"",
+                            ""MB"".""FullHash"",
+                            ""FB"".""Length"",
+                            ""FilesetEntry"".""Lastmodified""
+                        FROM ""PathPrefix""
+                        INNER JOIN ""FileLookup""
+                            ON ""FileLookup"".""PrefixID"" = ""PathPrefix"".""ID""
+                            AND ""FileLookup"".""Path"" = @Path
+                        INNER JOIN ""FilesetEntry""
+                            ON ""FilesetEntry"".""FileID"" = ""FileLookup"".""ID""
+                            AND ""FilesetEntry"".""FilesetID"" = @FilesetId
+                        INNER JOIN ""Metadataset""
+                            ON ""Metadataset"".""ID"" = ""FileLookup"".""MetadataID""
+                        INNER JOIN ""Blockset"" ""MB""
+                            ON ""MB"".""ID"" = ""Metadataset"".""BlocksetID""
+                        LEFT JOIN ""Blockset"" ""FB""
+                            ON ""FB"".""ID"" = ""FileLookup"".""BlocksetID""
+                        WHERE ""PathPrefix"".""Prefix"" = @Prefix
+                        LIMIT 1
+                    ")
+                    .SetParameterValue("@FilesetId", filesetId);
+                try
+                {
+                    await cmd.PrepareAsync(token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    await cmd.DisposeAsync().ConfigureAwait(false);
+                    throw;
+                }
+
+                return new EntryFinder(cmd);
+            }
+
+            /// <summary>
+            /// Finds a path in the version
+            /// </summary>
+            /// <param name="path">The path to find</param>
+            /// <param name="token">A cancellation token to cancel the operation.</param>
+            /// <returns>A task that, when awaited, returns the entry, or null if the version does not have the path</returns>
+            public async Task<VersionEntry?> FindAsync(string path, CancellationToken token)
+            {
+                var split = SplitIntoPrefixAndName(path);
+                var cmd = m_command
+                    .SetParameterValue("@Path", split.Value)
+                    .SetParameterValue("@Prefix", split.Key);
+
+                await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+                if (!await rd.ReadAsync(token).ConfigureAwait(false))
+                    return null;
+
+                var type = rd.ConvertValueToInt64(0) switch
+                {
+                    FOLDER_BLOCKSET_ID => Interface.ListChangesElementType.Folder,
+                    SYMLINK_BLOCKSET_ID => Interface.ListChangesElementType.Symlink,
+                    _ => Interface.ListChangesElementType.File
+                };
+
+                return new VersionEntry(
+                    type,
+                    type == Interface.ListChangesElementType.File ? rd.ConvertValueToString(1) : null,
+                    rd.ConvertValueToString(2) ?? string.Empty,
+                    type == Interface.ListChangesElementType.File ? rd.ConvertValueToInt64(3) : -1,
+                    new DateTime(rd.ConvertValueToInt64(4), DateTimeKind.Utc));
+            }
+
+            /// <inheritdoc/>
+            public ValueTask DisposeAsync() => m_command.DisposeAsync();
+        }
+
+        /// <summary>
+        /// Creates a finder for the paths of a version
         /// </summary>
         /// <param name="filesetId">The ID of the fileset</param>
-        /// <param name="path">The path to find</param>
         /// <param name="token">A cancellation token to cancel the operation.</param>
-        /// <returns>A task that, when awaited, returns the entry, or null if the version does not have the path</returns>
-        internal async Task<VersionEntry?> FindEntryAsync(long filesetId, string path, CancellationToken token)
-        {
-            var split = SplitIntoPrefixAndName(path);
-            await using var cmd = Connection.CreateCommand(Transaction)
-                .SetCommandAndParameters(@"
-                    SELECT
-                        ""FileLookup"".""BlocksetID"",
-                        ""FB"".""FullHash"",
-                        ""MB"".""FullHash"",
-                        ""FB"".""Length"",
-                        ""FilesetEntry"".""Lastmodified""
-                    FROM ""PathPrefix""
-                    INNER JOIN ""FileLookup""
-                        ON ""FileLookup"".""PrefixID"" = ""PathPrefix"".""ID""
-                        AND ""FileLookup"".""Path"" = @Path
-                    INNER JOIN ""FilesetEntry""
-                        ON ""FilesetEntry"".""FileID"" = ""FileLookup"".""ID""
-                        AND ""FilesetEntry"".""FilesetID"" = @FilesetId
-                    INNER JOIN ""Metadataset""
-                        ON ""Metadataset"".""ID"" = ""FileLookup"".""MetadataID""
-                    INNER JOIN ""Blockset"" ""MB""
-                        ON ""MB"".""ID"" = ""Metadataset"".""BlocksetID""
-                    LEFT JOIN ""Blockset"" ""FB""
-                        ON ""FB"".""ID"" = ""FileLookup"".""BlocksetID""
-                    WHERE ""PathPrefix"".""Prefix"" = @Prefix
-                    LIMIT 1
-                ")
-                .SetParameterValue("@Path", split.Value)
-                .SetParameterValue("@Prefix", split.Key)
-                .SetParameterValue("@FilesetId", filesetId);
-
-            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
-            if (!await rd.ReadAsync(token).ConfigureAwait(false))
-                return null;
-
-            var type = rd.ConvertValueToInt64(0) switch
-            {
-                FOLDER_BLOCKSET_ID => Interface.ListChangesElementType.Folder,
-                SYMLINK_BLOCKSET_ID => Interface.ListChangesElementType.Symlink,
-                _ => Interface.ListChangesElementType.File
-            };
-
-            return new VersionEntry(
-                type,
-                type == Interface.ListChangesElementType.File ? rd.ConvertValueToString(1) : null,
-                rd.ConvertValueToString(2) ?? string.Empty,
-                type == Interface.ListChangesElementType.File ? rd.ConvertValueToInt64(3) : -1,
-                new DateTime(rd.ConvertValueToInt64(4), DateTimeKind.Utc));
-        }
+        /// <returns>A task that, when awaited, returns the finder</returns>
+        internal Task<EntryFinder> CreateEntryFinderAsync(long filesetId, CancellationToken token)
+            => EntryFinder.CreateAsync(this, filesetId, token);
 
         /// <summary>
         /// Creates a new instance of the <see cref="IStorageHelper"/> for managing temporary storage of file changes.

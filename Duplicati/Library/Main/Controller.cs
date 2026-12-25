@@ -230,7 +230,7 @@ namespace Duplicati.Library.Main
                 Operation.Backup.TemporarySpaceLimiter.Log(config.Context.temporarySpaceMessages);
 
                 var missingSources = new List<string>();
-                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, missingSources);
+                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, missingSources, false);
                 using (var h = new Operation.BackupHandler(config.Options, config.Result, config.Context.changeListProvider))
                     await h.RunAsync(expandedSources, config.BackendManager, filter, missingSources)
                         .ConfigureAwait(false);
@@ -588,14 +588,14 @@ namespace Duplicati.Library.Main
         }
 
         /// <inheritdoc />
-        public async Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter inputFilter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>> callback = null)
+        public async Task<IListChangesResults> CompareSourceAsync(string[] inputsources, IFilter inputFilter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>> callback)
         {
             SourceProviderFactory.EnableCaseSensitiveFiltersIfRequiredBySources(inputsources, m_options.RawOptions, true);
 
             return await RunActionAsync(new ListChangesResults(), inputsources, inputFilter, new { callback }, static async config =>
             {
-                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, allowNoSources: true);
-                var missingSources = Operation.CompareSourceHandler.FindMissingSources(config.Paths);
+                var missingSources = new List<string>();
+                var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, missingSources, true);
 
                 // When all sources are gone, their content is reported as deleted. Without a source
                 // that is known to be gone, there is nothing to compare.
@@ -669,7 +669,7 @@ namespace Duplicati.Library.Main
             {
                 return await RunActionAsync(new TestFilterResults(), paths, inputFilter, false, static config =>
                 {
-                    var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options);
+                    var (expandedSources, filter) = ExpandInputSources(config.Paths, config.Filter, config.Options, null, false);
                     return new Operation.TestFilterHandler(config.Options, config.Result)
                         .RunAsync(expandedSources, filter);
                 }
@@ -1980,10 +1980,10 @@ namespace Duplicati.Library.Main
         /// <param name="inputsources">The input sources.</param>
         /// <param name="filter">The filter.</param>
         /// <param name="options">The options.</param>
-        /// <param name="missingSources">When not null, and <c>--keep-missing-sources</c> is set, receives the full paths of the local sources that do not exist.</param>
-        /// <param name="allowNoSources">Whether to return an empty list, instead of failing, when none of the sources can be used.</param>
+        /// <param name="missingSources">When not null, receives the full paths of the local sources that do not exist. For a backup, only when <c>--keep-missing-sources</c> is set.</param>
+        /// <param name="compareOnly">Whether the sources are only compared with a version. All missing sources are then given, and it is not an error when none of the sources can be used.</param>
         /// <returns>The expanded and filtered sources.</returns>
-        internal static (string[] Sources, IFilter Filter) ExpandInputSources(string[] inputsources, IFilter filter, Options options, List<string> missingSources = null, bool allowNoSources = false)
+        internal static (string[] Sources, IFilter Filter) ExpandInputSources(string[] inputsources, IFilter filter, Options options, List<string> missingSources, bool compareOnly)
         {
             if (inputsources == null || inputsources.Length == 0)
                 throw new UserInformationException(Strings.Controller.NoSourceFoldersError, "NoSourceFolders");
@@ -2180,7 +2180,7 @@ namespace Duplicati.Library.Main
                         Logging.Log.WriteWarningMessage(LOGTAG, "SourceIsMissing", null, Strings.Controller.SourceIsMissingWarning(inputsource));
                     }
 
-                    if (missingPath != null && missingSources != null && options.KeepMissingSources)
+                    if (missingPath != null && missingSources != null && (compareOnly || options.KeepMissingSources))
                         missingSources.Add(missingPath);
                 }
             }
@@ -2263,7 +2263,7 @@ namespace Duplicati.Library.Main
             }
 
             // If there is nothing to do, don't run the backup
-            if (sources.Count == 0 && !allowNoSources)
+            if (sources.Count == 0 && !compareOnly)
                 throw new UserInformationException(Strings.Controller.NoSourcesError, "NoSources");
 
             if (missingSources != null)
@@ -2274,8 +2274,10 @@ namespace Duplicati.Library.Main
                     s.EndsWith(Util.DirectorySeparatorString, Library.Utility.Utility.ClientFilenameStringComparison)
                     && missing.StartsWith(s, Library.Utility.Utility.ClientFilenameStringComparison)));
 
-                foreach (var missing in missingSources)
-                    Logging.Log.WriteInformationMessage(LOGTAG, "KeepingMissingSource", "Keeping the files of the missing source \"{0}\" from the previous version", missing);
+                // A comparison keeps nothing, it reports the files of a missing source as deleted
+                if (!compareOnly)
+                    foreach (var missing in missingSources)
+                        Logging.Log.WriteInformationMessage(LOGTAG, "KeepingMissingSource", "Keeping the files of the missing source \"{0}\" from the previous version", missing);
             }
 
             return (sources.ToArray(), filter);
