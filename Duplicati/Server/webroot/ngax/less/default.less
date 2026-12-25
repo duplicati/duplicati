@@ -1,18 +1,18 @@
 @import 'variables.less';
 @import 'base.less';
 
-@tColor: #505050; /* Text-color */
-@hColor: #568301; /* Heading-color */
-@lColor: #277DB0; /* Link-color */
-
-/* Shades of the colors above, as computed by the Less color functions */
-@lColorDark10: #1e5f86; /* darken(@lColor, 10%) */
-@lColorDark20: #14425d; /* darken(@lColor, 20%) */
-@lColorDark25: #103348; /* darken(@lColor, 25%) */
-@lColorLight15: #4ca4d7; /* lighten(@lColor, 15%) */
-@hColorDark10: #355001; /* darken(@hColor, 10%) */
-@hColorFade25: rgba(86, 131, 1, 0.25); /* fade(@hColor, 25%) */
-@tColorDark25: #101010; /* darken(@tColor, 25%) */
-@tColorLight15: #767676; /* lighten(@tColor, 15%) */
-@tColorLight20: #838383; /* lighten(@tColor, 20%) */
-@tColorLight25: #909090; /* lighten(@tColor, 25%) */
+:root {
+    --text-color: #505050;
+    --heading-color: #568301;
+    --link-color: #277DB0;
+    --link-color-dark-10: #1e5f86; /* darken(--link-color, 10%) */
+    --link-color-dark-20: #14425d; /* darken(--link-color, 20%) */
+    --link-color-dark-25: #103348; /* darken(--link-color, 25%) */
+    --link-color-light-15: #4ca4d7; /* lighten(--link-color, 15%) */
+    --heading-color-dark-10: #355001; /* darken(--heading-color, 10%) */
+    --heading-color-fade-25: rgb(86 131 1 / 25%); /* fade(--heading-color, 25%) */
+    --text-color-dark-25: #101010; /* darken(--text-color, 25%) */
+    --text-color-light-15: #767676; /* lighten(--text-color, 15%) */
+    --text-color-light-20: #838383; /* lighten(--text-color, 20%) */
+    --text-color-light-25: #909090; /* lighten(--text-color, 25%) */
+}
