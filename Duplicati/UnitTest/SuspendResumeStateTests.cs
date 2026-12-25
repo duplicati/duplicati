@@ -155,7 +155,7 @@ public class SuspendResumeStateTests : BasicSetupHelper
             if (!ServerProgram.ServerStartedEvent.WaitOne(TimeSpan.FromSeconds(60)))
                 Assert.Fail("Server did not start");
 
-            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{ServerProgram.DuplicatiWebserver.Port}") };
+            using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{(ServerProgram.DuplicatiWebserver ?? throw new InvalidOperationException("The server is not started")).Port}") };
             var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { password = "suspend-resume-test", rememberMe = true });
             login.EnsureSuccessStatusCode();
             using var loginDoc = JsonDocument.Parse(await login.Content.ReadAsStringAsync());

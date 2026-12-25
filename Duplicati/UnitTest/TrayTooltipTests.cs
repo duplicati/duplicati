@@ -71,7 +71,7 @@ public class TrayTooltipTests
 
         protected override void SetTooltip(string text) => Tooltips.Add(text);
         protected override void Run(string[] args) { }
-        protected override IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem> subitems) => new MenuItem();
+        protected override IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem>? subitems) => new MenuItem();
         protected override void Exit() { }
         protected override void SetIcon(TrayIcons icon) { }
         protected override void SetMenu(IEnumerable<IMenuItem> items) { }
@@ -187,7 +187,7 @@ public class TrayTooltipTests
         });
 
         var passwords = await PasswordStorageHelper.CreateAsync(prefix, true, "password", Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>());
-        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string>(), passwords);
+        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string?>(), passwords);
         try
         {
             await connection.UpdateStatusAsync().WaitAsync(TimeSpan.FromSeconds(30));

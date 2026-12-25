@@ -194,7 +194,7 @@ public class Connection
             {
                 if (File.Exists(Path.Combine(DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly), DataFolderManager.SERVER_DATABASE_FILENAME)))
                 {
-                    var opts = new Dictionary<string, string>();
+                    var opts = new Dictionary<string, string?>();
                     if (settings.Key != null)
                         opts["settings-encryption-key"] = settings.Key.Key;
                     using (var dbConnection = Server.Program.GetDatabaseConnection(new ApplicationSettings(), opts, true, false))
@@ -309,7 +309,7 @@ public class Connection
         {
             try
             {
-                var opts = new Dictionary<string, string>();
+                var opts = new Dictionary<string, string?>();
                 if (settings.Key != null)
                     opts["settings-encryption-key"] = settings.Key.Key;
                 if (File.Exists(Path.Combine(DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly), DataFolderManager.SERVER_DATABASE_FILENAME)))

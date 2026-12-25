@@ -43,8 +43,8 @@ namespace Duplicati.GUI.TrayIcon
 
         private readonly Thread m_runner;
         private readonly TimeSpan m_stopTimeout;
-        private Exception m_runnerException = null;
-        public Action InstanceShutdown;
+        private Exception? m_runnerException = null;
+        public Action? InstanceShutdown;
         private int _InstanceShutdownInvoked = 0;
 
         public readonly IApplicationSettings applicationSettings;

@@ -6,8 +6,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 
-#nullable enable
-
 namespace Duplicati.GUI.TrayIcon;
 
 public class PasswordStorageHelper

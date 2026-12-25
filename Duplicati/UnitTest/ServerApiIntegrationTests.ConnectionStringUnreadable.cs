@@ -55,7 +55,7 @@ public partial class ServerApiIntegrationTests
             var linkedId = await CreateBackupWithConnectionStringAsync(httpClient, "Linked backup", url, unreadableId, withSchedule: false).ConfigureAwait(false);
             var otherId = await CreateBackupWithConnectionStringAsync(httpClient, "Other backup", url, -1, withSchedule: false).ConfigureAwait(false);
 
-            var connection = (Duplicati.Server.Database.Connection)ServerProgram.DuplicatiWebserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
+            var connection = (Duplicati.Server.Database.Connection)Webserver.Provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
             connection.ExecuteWithCommand(cmd => cmd
                 .SetCommandAndParameters(@"UPDATE ""ConnectionString"" SET ""BaseUrl"" = @Url WHERE ""ID"" = @Id")
                 .SetParameterValue("@Url", EncryptedFieldHelper.Encrypt(url, EncryptedFieldHelper.KeyInstance.CreateKey("the key used before this one")))

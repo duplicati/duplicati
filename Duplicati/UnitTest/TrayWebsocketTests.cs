@@ -230,7 +230,7 @@ public class TrayWebsocketTests
     private static async Task<(HttpServerConnection Connection, Func<long, Task> WaitForEvent)> ConnectAsync(StandInServer server)
     {
         var passwords = await PasswordStorageHelper.CreateAsync(server.Prefix, true, "password", Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>());
-        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string>(), passwords);
+        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string?>(), passwords);
 
         var seen = new List<long>();
         var changed = new SemaphoreSlim(0);

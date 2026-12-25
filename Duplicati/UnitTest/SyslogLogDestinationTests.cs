@@ -100,7 +100,7 @@ public class SyslogLogDestinationTests
     [TestCase("")]
     public void AnUnknownTargetOrFacilityIsNotUsed(string facilityOrEmpty)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             [Program.SYSLOG_OPTION] = facilityOrEmpty == "" ? "http://127.0.0.1:514" : "udp://127.0.0.1",
             [Program.SYSLOG_FACILITY_OPTION] = facilityOrEmpty
