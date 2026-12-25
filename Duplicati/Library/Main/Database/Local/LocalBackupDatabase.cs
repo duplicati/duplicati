@@ -1511,6 +1511,84 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Counts the files of the last full fileset before the current one, and those of them that have
+        /// other content in the current fileset or are not in it. A partial fileset is passed over, as it can
+        /// already have the changes. Unlike <see cref="BackupResults.ModifiedFiles"/>, files where only
+        /// the metadata has changed are not counted.
+        /// </summary>
+        /// <param name="token">The cancellation token to cancel the operation.</param>
+        /// <returns>The number of files in the last full fileset, and how many of them have new content and are gone.</returns>
+        internal async Task<(long Previous, long Changed, long Deleted)> CountChangedContentAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            var previousFilesetId = await cmd
+                .SetCommandAndParameters(@"
+                    SELECT ""ID""
+                    FROM ""Fileset""
+                    WHERE
+                        ""Timestamp"" < @Timestamp
+                        AND ""ID"" != @FilesetId
+                        AND ""IsFullBackup"" = @IsFullBackup
+                    ORDER BY ""Timestamp"" DESC
+                    LIMIT 1
+                ")
+                .SetParameterValue("@Timestamp", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(OperationTimestamp))
+                .SetParameterValue("@FilesetId", m_filesetId)
+                .SetParameterValue("@IsFullBackup", BackupType.FULL_BACKUP)
+                .ExecuteScalarInt64Async(-1, token)
+                .ConfigureAwait(false);
+            if (previousFilesetId < 0)
+                return (0, 0, 0);
+
+            // An entry that is in both filesets is the same file with the same content,
+            // so only the others are looked up by their path
+            cmd.SetCommandAndParameters($@"
+                SELECT
+                    COUNT(*),
+                    COALESCE(SUM(""State"" = 1), 0),
+                    COALESCE(SUM(""State"" = 2), 0)
+                FROM (
+                    SELECT
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1
+                                FROM ""FilesetEntry"" ""Same""
+                                WHERE
+                                    ""Same"".""FilesetID"" = @CurrentFilesetId
+                                    AND ""Same"".""FileID"" = ""Old"".""ID""
+                            ) THEN 0
+                            ELSE COALESCE((
+                                SELECT MIN(""New"".""BlocksetID"" IS NOT ""Old"".""BlocksetID"")
+                                FROM ""FileLookup"" ""New""
+                                JOIN ""FilesetEntry"" ""NewEntry""
+                                    ON ""NewEntry"".""FileID"" = ""New"".""ID""
+                                WHERE
+                                    ""NewEntry"".""FilesetID"" = @CurrentFilesetId
+                                    AND ""New"".""PrefixID"" = ""Old"".""PrefixID""
+                                    AND ""New"".""Path"" = ""Old"".""Path""
+                            ), 2)
+                        END AS ""State""
+                    FROM ""FilesetEntry"" ""OldEntry""
+                    JOIN ""FileLookup"" ""Old""
+                        ON ""Old"".""ID"" = ""OldEntry"".""FileID""
+                    WHERE
+                        ""OldEntry"".""FilesetID"" = @PreviousFilesetId
+                        AND ""Old"".""BlocksetID"" != {FOLDER_BLOCKSET_ID}
+                        AND ""Old"".""BlocksetID"" != {SYMLINK_BLOCKSET_ID}
+                )
+            ")
+                .SetParameterValue("@CurrentFilesetId", m_filesetId)
+                .SetParameterValue("@PreviousFilesetId", previousFilesetId);
+
+            await using var reader = await cmd.ExecuteReaderAsync(true, token)
+                .ConfigureAwait(false);
+            if (!await reader.ReadAsync(token).ConfigureAwait(false))
+                return (0, 0, 0);
+
+            return (reader.ConvertValueToInt64(0), reader.ConvertValueToInt64(1), reader.ConvertValueToInt64(2));
+        }
+
+        /// <summary>
         /// Populates FilesetEntry table with files from previous fileset, which aren't
         /// yet part of the new fileset, and which aren't on the (optional) list of <c>deleted</c> paths.
         /// </summary>
