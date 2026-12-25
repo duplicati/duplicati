@@ -120,6 +120,8 @@ public class ControllerRpcServer : IController, IDisposable
                         operation = OperationMode.SetLock;
                     else if (results is ISetVersionLabelResults)
                         operation = OperationMode.SetVersionLabel;
+                    else if (results is IListFailedPathsResults)
+                        operation = OperationMode.ListFailedPaths;
                     else if (results is IReadLockInfoResults)
                         operation = OperationMode.ReadLockInfo;
 
@@ -239,6 +241,10 @@ public class ControllerRpcServer : IController, IDisposable
     /// <inheritdoc />
     public Task<ISetVersionLabelResults> SetVersionLabelAsync()
         => Controller.SetVersionLabelAsync();
+
+    /// <inheritdoc />
+    public Task<IListFailedPathsResults> ListFailedPathsAsync()
+        => Controller.ListFailedPathsAsync();
 
     /// <inheritdoc />
     public Task<IReadLockInfoResults> ReadLockInfoAsync()

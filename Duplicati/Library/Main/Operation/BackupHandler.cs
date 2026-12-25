@@ -411,25 +411,28 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Counts the paths the run failed on, split into those left out of the fileset and
-        /// those in it. Every warning about a path is recorded the same way, whether the path was
-        /// left out or only lost some of its metadata, so the fileset itself tells them apart.
+        /// Lists the paths the run failed on, and whether each is in the fileset. Every warning
+        /// about a path is recorded the same way, whether the path was left out or only lost some
+        /// of its metadata, so the fileset itself tells them apart.
         /// </summary>
         /// <param name="database">The database</param>
         /// <param name="failedPaths">The paths the run failed on</param>
         /// <param name="filesetId">The fileset of the run</param>
         /// <param name="cancellationToken">The cancellation token</param>
-        /// <returns>The counts, or null if the run failed on too many paths to keep them</returns>
-        private static async Task<FilesetPathCounts?> CountFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
+        /// <returns>The paths, or null if the run failed on too many paths to keep them</returns>
+        private static async Task<List<FilesetFailedPath>> GetFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
         {
             if (failedPaths.Overflowed)
                 return null;
 
-            var paths = failedPaths.GetPaths();
+            var paths = failedPaths.GetPathsWithReasons();
             var inFileset = paths.Count == 0
-                ? 0
-                : await database.CountPathsInFilesetAsync(filesetId, paths, cancellationToken).ConfigureAwait(false);
-            return new FilesetPathCounts(paths.Count - inFileset, inFileset);
+                ? []
+                : await database.GetPathsInFilesetAsync(filesetId, paths.Keys, cancellationToken).ConfigureAwait(false);
+            return paths
+                .OrderBy(x => x.Key, StringComparer.Ordinal)
+                .Select(x => new FilesetFailedPath(x.Key, x.Value, inFileset.Contains(x.Key)))
+                .ToList();
         }
 
         /// <summary>
@@ -1467,13 +1470,20 @@ namespace Duplicati.Library.Main.Operation
 
                     // Record the paths this backup had problems with, so a restore can tell the version
                     // is not complete also when this machine and its logs are gone (issue #2346)
-                    var pathCounts = await CountFailedPathsAsync(db, failedPaths, filesetid, m_taskReader.ProgressToken)
+                    var failedPathList = await GetFailedPathsAsync(db, failedPaths, filesetid, m_taskReader.ProgressToken)
                         .ConfigureAwait(false);
+                    var pathCounts = failedPathList == null
+                        ? (FilesetPathCounts?)null
+                        : new FilesetPathCounts(failedPathList.Count(x => !x.InFileset), failedPathList.Count(x => x.InFileset));
                     await db.UpdateFilesetPathCountsAsync(filesetid, pathCounts, m_taskReader.ProgressToken)
                         .ConfigureAwait(false);
+                    if (failedPathList != null)
+                        await db.AddFilesetFailedPathsAsync(filesetid, failedPathList, m_taskReader.ProgressToken)
+                            .ConfigureAwait(false);
 
                     // Add the fileset file to the dlist file
                     filesetvolume.CreateFilesetFile(!m_result.PartialBackup, pathCounts: pathCounts);
+                    filesetvolume.AddFailedPathsFile(failedPathList ?? []);
 
                     // The tables have just grown by everything this backup added, which can be
                     // several orders of magnitude when the previous run was small. Rebuild the

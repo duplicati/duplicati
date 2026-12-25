@@ -701,11 +701,13 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
             using var dbfile = new TempFile();
             await CreateCurrentLocalDatabaseAsync(dbfile);
             var latest = DatabaseUpgrader.GetSchemaScripts(LocalMarker).LatestVersion;
+            // The version before the one that adds the SourceProviderState table
+            const int target = 21;
 
-            await Downgrade.ApplyDowngradeAsync(dbfile, latest, latest - 3, LocalScriptsUpTo(latest - 2), true);
+            await Downgrade.ApplyDowngradeAsync(dbfile, latest, target, LocalScriptsUpTo(latest - 2), true);
 
-            Assert.AreEqual(latest - 3, await ReadVersionAsync(dbfile));
-            Assert.AreEqual(latest - 3, await ReadMaxSchemaScriptVersionAsync(dbfile), "Rows above the new version must be removed");
+            Assert.AreEqual(target, await ReadVersionAsync(dbfile));
+            Assert.AreEqual(target, await ReadMaxSchemaScriptVersionAsync(dbfile), "Rows above the new version must be removed");
             Assert.IsFalse(await SyncTableExistsAsync(dbfile, "SourceProviderState"));
 
             // The upgrader keeps a backup beside the database before it runs the scripts

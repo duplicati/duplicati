@@ -39,7 +39,7 @@ internal sealed class FailedPathRecorder
     private static readonly AsyncLocal<FailedPathRecorder?> _current = new();
 
     private readonly object _lock = new();
-    private readonly HashSet<string> _paths = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
     private readonly int _limit;
 
     /// <summary>
@@ -72,10 +72,11 @@ internal sealed class FailedPathRecorder
     /// Records a failed path with the current recorder, if any
     /// </summary>
     /// <param name="path">The path</param>
-    public static void Record(string? path)
+    /// <param name="reason">Why the path failed, the id of the warning that tells it; the first reason for a path is kept</param>
+    public static void Record(string? path, string reason)
     {
         if (!string.IsNullOrWhiteSpace(path))
-            _current.Value?.Add(path);
+            _current.Value?.Add(path, reason);
     }
 
     /// <summary>
@@ -83,14 +84,14 @@ internal sealed class FailedPathRecorder
     /// </summary>
     public bool Overflowed { get; private set; }
 
-    private void Add(string path)
+    private void Add(string path, string reason)
     {
         lock (_lock)
         {
             if (Overflowed)
                 return;
 
-            _paths.Add(path);
+            _paths.TryAdd(path, reason);
             if (_paths.Count > _limit)
             {
                 Overflowed = true;
@@ -106,6 +107,16 @@ internal sealed class FailedPathRecorder
     public List<string> GetPaths()
     {
         lock (_lock)
-            return new List<string>(_paths);
+            return new List<string>(_paths.Keys);
+    }
+
+    /// <summary>
+    /// The recorded paths with why each failed
+    /// </summary>
+    /// <returns>A copy of the recorded paths and reasons</returns>
+    public Dictionary<string, string> GetPathsWithReasons()
+    {
+        lock (_lock)
+            return new Dictionary<string, string>(_paths, StringComparer.Ordinal);
     }
 }

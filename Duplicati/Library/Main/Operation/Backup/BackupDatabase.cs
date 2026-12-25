@@ -55,11 +55,20 @@ namespace Duplicati.Library.Main.Operation.Backup
             m_database = database;
         }
 
-        public Task<long> CountPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken cancellationToken)
+        public Task<HashSet<string>> GetPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
-                    .CountPathsInFilesetAsync(filesetId, paths, cancellationToken)
+                    .GetPathsInFilesetAsync(filesetId, paths, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
+        public Task AddFilesetFailedPathsAsync(long filesetId, IEnumerable<Volumes.FilesetFailedPath> paths, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .AddFilesetFailedPathsAsync(filesetId, paths, cancellationToken)
                     .ConfigureAwait(false)
             );
         }

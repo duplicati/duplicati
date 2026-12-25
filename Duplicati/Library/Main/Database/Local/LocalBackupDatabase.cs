@@ -1524,13 +1524,13 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Counts how many of the given paths are in a fileset.
+        /// Finds which of the given paths are in a fileset.
         /// </summary>
         /// <param name="filesetId">The fileset to look in.</param>
         /// <param name="paths">The paths to look for, each listed once.</param>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>The number of the paths that are in the fileset.</returns>
-        public async Task<long> CountPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken token)
+        /// <returns>The paths that are in the fileset.</returns>
+        public async Task<HashSet<string>> GetPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken token)
         {
             var table = $"PathsInFileset-{Library.Utility.Utility.GetHexGuid()}";
             await using var cmd = m_connection.CreateCommand();
@@ -1540,6 +1540,7 @@ namespace Duplicati.Library.Main.Database.Local
                 await cmd
                     .ExecuteNonQueryAsync($@"
                         CREATE TEMPORARY TABLE ""{table}"" (
+                            ""FullPath"" TEXT NOT NULL,
                             ""Prefix"" TEXT NOT NULL,
                             ""Path"" TEXT NOT NULL
                         )
@@ -1547,21 +1548,22 @@ namespace Duplicati.Library.Main.Database.Local
                     .ConfigureAwait(false);
 
                 cmd.SetCommandAndParameters($@"
-                    INSERT INTO ""{table}"" (""Prefix"", ""Path"")
-                    VALUES (@Prefix, @Path)
+                    INSERT INTO ""{table}"" (""FullPath"", ""Prefix"", ""Path"")
+                    VALUES (@FullPath, @Prefix, @Path)
                 ");
                 foreach (var path in paths)
                 {
                     var split = SplitIntoPrefixAndName(path);
                     await cmd
+                        .SetParameterValue("@FullPath", path)
                         .SetParameterValue("@Prefix", split.Key)
                         .SetParameterValue("@Path", split.Value)
                         .ExecuteNonQueryAsync(false, token)
                         .ConfigureAwait(false);
                 }
 
-                return await cmd.SetCommandAndParameters($@"
-                        SELECT COUNT(*)
+                cmd.SetCommandAndParameters($@"
+                        SELECT ""t"".""FullPath""
                         FROM ""{table}"" ""t""
                         WHERE EXISTS (
                             SELECT 1
@@ -1573,9 +1575,13 @@ namespace Duplicati.Library.Main.Database.Local
                                 AND ""fe"".""FilesetID"" = @FilesetId
                         )
                     ")
-                    .SetParameterValue("@FilesetId", filesetId)
-                    .ExecuteScalarInt64Async(0, token)
-                    .ConfigureAwait(false);
+                    .SetParameterValue("@FilesetId", filesetId);
+
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: true, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        found.Add(rd.ConvertValueToString(0) ?? "");
+                return found;
             }
             finally
             {

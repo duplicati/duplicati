@@ -397,6 +397,12 @@ namespace Duplicati.Library.Main
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
+        public async Task<IListFailedPathsResults> ListFailedPathsAsync()
+            => await RunActionAsync(new ListFailedPathsResults(), null, null, false, static config =>
+                Operation.ListFailedPathsHandler.RunAsync(config.Options, config.Result)
+            ).ConfigureAwait(false);
+
+        /// <inheritdoc />
         public async Task<ISetVersionLabelResults> SetVersionLabelAsync()
             => await RunActionAsync(new SetVersionLabelResults(), null, null, false, static config =>
                 Operation.SetVersionLabelHandler.RunAsync(config.Options, config.Result)

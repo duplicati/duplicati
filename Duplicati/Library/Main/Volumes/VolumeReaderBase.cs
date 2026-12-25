@@ -22,6 +22,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Newtonsoft.Json;
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.IO;
 
@@ -168,6 +169,35 @@ namespace Duplicati.Library.Main.Volumes
                 using (var fs = new StreamReader(s, ENCODING))
                 {
                     return JsonConvert.DeserializeObject<FilesetData>(fs.ReadToEnd());
+                }
+            }
+        }
+
+        /// <summary>
+        /// Reads the failed-paths.json file from a fileset volume, if present.
+        /// </summary>
+        /// <param name="compressor">The compressor to use</param>
+        /// <returns>The source paths the backup failed on; empty if the volume has no such file or the file cannot be parsed</returns>
+        public static IReadOnlyList<FilesetFailedPath> GetFailedPathsData(ICompression compressor)
+        {
+            using (var s = compressor.OpenRead(FAILED_PATHS_FILENAME))
+            {
+                if (s == null)
+                    return [];
+                using (var fs = new StreamReader(s, ENCODING))
+                {
+                    try
+                    {
+                        return JsonConvert.DeserializeObject<List<FilesetFailedPath>>(fs.ReadToEnd())?
+                            .Where(x => !string.IsNullOrWhiteSpace(x?.Path) && !string.IsNullOrWhiteSpace(x.Reason))
+                            .ToList() ?? [];
+                    }
+                    catch (Exception ex)
+                    {
+                        // A damaged list should not fail the operation using the volume, as the version is still usable
+                        Logging.Log.WriteWarningMessage(LOGTAG, "InvalidFailedPathsFile", ex, "Failed to parse the {0} file in the volume, ignoring it", FAILED_PATHS_FILENAME);
+                        return [];
+                    }
                 }
             }
         }

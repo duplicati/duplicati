@@ -1522,6 +1522,21 @@ namespace Duplicati.Library.Main.Database.Local
                 .ExecuteNonQueryAsync(true, token)
                 .ConfigureAwait(false);
 
+            // The next fileset can get the same ID, and must not get the paths of this one
+            await cmd.SetCommandAndParameters(@"
+                DELETE FROM ""FilesetFailedPath""
+                WHERE ""FilesetID"" IN (
+                    SELECT ""Fileset"".""ID""
+                    FROM ""Fileset""
+                    INNER JOIN ""RemoteVolume""
+                        ON ""RemoteVolume"".""ID"" = ""Fileset"".""VolumeID""
+                    WHERE ""RemoteVolume"".""Name"" = @Name
+                )
+            ")
+                .SetParameterValue("@Name", name)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
+
             await cmd.SetCommandAndParameters(@"
                 DELETE FROM ""Fileset""
                 WHERE ""VolumeID"" IN (

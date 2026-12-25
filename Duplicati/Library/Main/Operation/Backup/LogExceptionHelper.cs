@@ -61,34 +61,40 @@ public static class LogExceptionHelper
         // so the exception (and its stack trace) is not attached: it would only bloat the logs
         // (issue #6426). The fallback below keeps the exception so genuinely unexpected failures
         // remain fully debuggable.
-        // A run driven by a change list retries the paths that failed; a skip decided by the
-        // provider is final, and a full scan would skip the entry again, so it is not retried
-        if (ex is not SourceEntrySkippedException)
-            FailedPathRecorder.Record(path);
+        // Each warning records the path (see Warn below): a run driven by a change list retries
+        // the paths that failed, and the version records them. A skip decided by the provider is
+        // final, and a full scan would skip the entry again, so it is not recorded.
 
         // The provider decided the entry is to be left out, for a reason that is final and
         // expected, so the user is informed and not warned
         if (ex is SourceEntrySkippedException)
             Log.WriteInformationMessage(logtag, "SourceEntrySkipped", "Skipping path {0}: {1}", path, ex.Message);
         else if (ex.IsPathNotFoundException())
-            Log.WriteWarningMessage(logtag, "PathNotFound", null, "Excluding path due to path not found: {0}", path);
+            Warn("PathNotFound", null, "Excluding path due to path not found: {0}", path);
         // The provider knows why the service refused the entry, and the reason tells the user
         // what must change for it to be backed up
         else if (ex is SourceEntryAccessDeniedException denied)
-            Log.WriteWarningMessage(logtag, "PermissionDenied", null, "Excluding path due to permission denied: {0} (reason: {1})", path, denied.Reason);
+            Warn("PermissionDenied", null, "Excluding path due to permission denied: {0} (reason: {1})", path, denied.Reason);
         // A placeholder from a sync tool (OneDrive, Dropbox, Google Drive, ...) or a file moved to
         // tiered storage opens fine, but the read fails with an unhelpful error such as
         // ERROR_INVALID_FUNCTION when the provider cannot fetch the content. The error code alone
         // does not identify the cause, but the attributes read during enumeration do.
         else if ((ex is IOException || ex is UnauthorizedAccessException) && (attributes & ExtendedFileAttributes.NonLocalAttributes) != 0)
-            Log.WriteWarningMessage(logtag, "NonLocalFile", null, "Excluding path because the file is not stored locally and could not be read, use --exclude-non-local-files to skip such files: {0}", path);
+            Warn("NonLocalFile", null, "Excluding path because the file is not stored locally and could not be read, use --exclude-non-local-files to skip such files: {0}", path);
         else if (ex.IsPermissionDeniedException())
-            Log.WriteWarningMessage(logtag, "PermissionDenied", null, "Excluding path due to permission denied: {0}", path);
+            Warn("PermissionDenied", null, "Excluding path due to permission denied: {0}", path);
         else if (ex.IsFileLockedException())
-            Log.WriteWarningMessage(logtag, "FileLocked", null, "Excluding path due to file locked: {0}", path);
+            Warn("FileLocked", null, "Excluding path due to file locked: {0}", path);
         else if (ex.IsPathTooLongException())
-            Log.WriteWarningMessage(logtag, "PathTooLong", null, "Excluding path due to path too long: {0}", path);
+            Warn("PathTooLong", null, "Excluding path due to path too long: {0}", path);
         else
-            Log.WriteWarningMessage(logtag, id, ex, message, path);
+            Warn(id, ex, message, path);
+
+        // The path is recorded with the id of the warning, which tells why it failed
+        void Warn(string warningId, Exception? exception, string format, params object?[] args)
+        {
+            FailedPathRecorder.Record(path, warningId);
+            Log.WriteWarningMessage(logtag, warningId, exception, format, args);
+        }
     }
 }

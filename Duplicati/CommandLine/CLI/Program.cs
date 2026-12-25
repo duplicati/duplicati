@@ -114,6 +114,8 @@ namespace Duplicati.CommandLine
                         ["setlocks"] = Commands.SetLocks,
                         ["set-version-label"] = Commands.SetVersionLabel,
                         ["setversionlabel"] = Commands.SetVersionLabel,
+                        ["list-failed-paths"] = Commands.ListFailedPaths,
+                        ["listfailedpaths"] = Commands.ListFailedPaths,
                         ["read-lock-info"] = Commands.ReadLockInfo,
                         ["readlockinfo"] = Commands.ReadLockInfo,
                         ["system-info"] = Commands.SystemInfo,

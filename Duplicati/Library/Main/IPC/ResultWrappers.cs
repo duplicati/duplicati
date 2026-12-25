@@ -232,6 +232,38 @@ public class SetLockResultsWrapper : BasicResultsWrapper, ISetLockResults
 }
 
 /// <summary>
+/// Wrapper for list failed paths results
+/// </summary>
+public class ListFailedPathsResultsWrapper : BasicResultsWrapper, IListFailedPathsResults
+{
+    public ListFailedPathsResultsWrapper(ListFailedPathsResultsDto dto) : base(dto) { }
+
+    protected new ListFailedPathsResultsDto _dto => (ListFailedPathsResultsDto)base._dto;
+
+    public long BackupVersion => _dto.BackupVersion;
+    public DateTime Time => _dto.Time;
+    public bool Recorded => _dto.Recorded;
+    public IEnumerable<IListFailedPathsResultPath> Paths => (_dto.Paths ?? []).Select(x => new ListFailedPathsResultPathWrapper(x));
+}
+
+/// <summary>
+/// Wrapper for a failed path
+/// </summary>
+public class ListFailedPathsResultPathWrapper : IListFailedPathsResultPath
+{
+    private readonly ListFailedPathsResultPathDto _dto;
+
+    public ListFailedPathsResultPathWrapper(ListFailedPathsResultPathDto dto)
+    {
+        _dto = dto;
+    }
+
+    public string Path => _dto.Path;
+    public string Reason => _dto.Reason;
+    public bool InVersion => _dto.InVersion;
+}
+
+/// <summary>
 /// Wrapper for set version label results
 /// </summary>
 public class SetVersionLabelResultsWrapper : BasicResultsWrapper, ISetVersionLabelResults

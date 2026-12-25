@@ -885,7 +885,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                         // looked at again by the next run, as a full scan would
                         if (!await IsGoneAsync(path).ConfigureAwait(false))
                         {
-                            FailedPathRecorder.Record(path);
+                            FailedPathRecorder.Record(path, "ChangeListPathNotAccessible");
                             Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "ChangeListPathNotAccessible", null, "Excluding path because its folder cannot be listed: {0}", path);
                         }
                     }
