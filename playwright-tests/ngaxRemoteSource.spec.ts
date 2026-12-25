@@ -135,6 +135,55 @@ test("ngax edits a remote source without changing where it is stored", async ({ 
   ]);
 });
 
+test("ngax adds a Nextcloud folder as a remote source", async ({ page }) => {
+  const saved = await editSources(page, ["%HOME%"]);
+
+  await page.click("#remote-source-add");
+  await page.selectOption("#source-type", { label: "Nextcloud / ownCloud" });
+  await expect(page.locator("#nextcloud_ssl")).toBeChecked();
+  await page.fill("#nextcloud_server", "cloud.example.com");
+  await page.fill("#nextcloud_username", "jane@example.com");
+  await page.fill("#nextcloud_password", "app-password");
+  // Without a folder all files are backed up, so there is nothing to warn about
+  await page.click("#remote-source-save");
+  const names = page.locator(".remote-source-name");
+  await expect(names).toHaveText(["Nextcloud / ownCloud: cloud.example.com"]);
+
+  // The stored url opens in the same form again
+  await page.click(".remote-source-edit");
+  await expect(page.locator("#source-type")).toHaveValue("nextcloud");
+  await page.fill("#nextcloud_path", "Photos/2026");
+  await page.click("#remote-source-save");
+  await expect(names).toHaveText(["Nextcloud / ownCloud: cloud.example.com/Photos/2026"]);
+
+  const sources = await save(page, saved);
+  expect(sources).toHaveLength(2);
+  expect(sources[1]).toMatch(
+    /^@(\/|X:\\)dupl-webdav-[a-z0-9]+\|webdav:\/\/cloud\.example\.com\/remote\.php\/dav\/files\/jane%40example\.com\/Photos\/2026\?/,
+  );
+  const options = new URLSearchParams(sources[1].split("?").pop());
+  expect(Object.fromEntries(options)).toEqual({
+    "auth-username": "jane@example.com",
+    "auth-password": "app-password",
+    "use-ssl": "true",
+  });
+});
+
+test("ngax keeps a WebDAV source in the WebDAV form", async ({ page }) => {
+  const source =
+    "@/dupl-webdav-abc123|webdav://dav.example.com:8443/My%20files?auth-username=jane&auth-password=***************";
+  const saved = await editSources(page, [source]);
+
+  await expect(page.locator(".remote-source-name")).toHaveText(["WebDAV: dav.example.com/My files"]);
+  await page.click(".remote-source-edit");
+  await expect(page.locator("#source-type")).toHaveValue("webdav");
+  await expect(page.locator("#generic_path")).toHaveValue("My%20files");
+  await page.fill("#generic-port", "8444");
+  await page.click("#remote-source-save");
+
+  expect(await save(page, saved)).toEqual([source.replace("8443", "8444")]);
+});
+
 test("ngax removes a remote source and lists one it has no form for", async ({ page }) => {
   const saved = await editSources(page, [
     "%HOME%",

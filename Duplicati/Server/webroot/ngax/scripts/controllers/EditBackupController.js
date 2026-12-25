@@ -151,9 +151,7 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
 
     // The remote sources that both the server and this page support
     $scope.remoteSourceModules = function() {
-        return ($scope.SystemInfo.SourceProviderModules || []).filter(function(m) {
-            return EditUriBackendConfig.sources[m.Key] != null;
-        });
+        return EditUriBackendConfig.source_modules();
     };
 
     $scope.$watchCollection('Backup.Sources', updateRemoteSources);

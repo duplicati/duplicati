@@ -20,7 +20,7 @@
 
 <div class="input text">
     <label for="nextcloud_path" translate>Folder path</label>
-    <input type="text" name="nextcloud_path" id="nextcloud_path" ng-model="$parent.Path" placeholder="{{'Folder in your files' | translate}}" />
+    <input type="text" name="nextcloud_path" id="nextcloud_path" ng-model="$parent.Path" placeholder="{{isSource ? ('Leave empty for all files' | translate) : ('Folder in your files' | translate)}}" />
 </div>
 
 <div class="input text">
