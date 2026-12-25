@@ -45,6 +45,24 @@ internal static class GptPartitionTypeGuids
     private static readonly Guid BiosBootGuid = Guid.Parse("21686148-6449-6E6F-744E-656564454649");
 
     /// <summary>
+    /// Checks if a partition type is used for Linux partitions that hold a filesystem. Besides the general
+    /// type, these are the types that name the use of the partition (the Discoverable Partitions Specification).
+    /// </summary>
+    /// <param name="typeGuid">The partition type GUID, in upper case.</param>
+    /// <returns>True if the partition can hold a Linux filesystem.</returns>
+    public static bool IsLinuxData(string typeGuid) => typeGuid is
+        "0FC63DAF-8483-4772-8E79-3D69D8477DE4" // Linux filesystem
+        or "44479540-F297-41B2-9AF7-D131D5F0458A" // Root (x86)
+        or "4F68BCE3-E8CD-4DB1-96E7-FBCAF984B709" // Root (x86-64)
+        or "B921B045-1DF0-41C3-AF44-4C6F280D3FAE" // Root (ARM64)
+        or "8484680C-9521-48C6-9C11-B0720656F69E" // /usr (x86-64)
+        or "933AC7E1-2EB4-4F13-B844-0E14E2AEF915" // /home
+        or "3B8F8425-20E0-4F3B-907F-1A25A76F98E8" // /srv
+        or "4D21B016-B534-45C2-A9FB-5C16E091FD2D" // /var
+        or "7EC6F557-3BC5-4ACA-B293-16EF5DF639D1" // /var/tmp
+        or "BC13C2FF-59E6-4262-A352-B275FD6F7172"; // Extended boot loader
+
+    /// <summary>
     /// Maps a GPT partition type GUID to the corresponding <see cref="PartitionType"/>.
     /// </summary>
     /// <param name="typeGuid">The partition type GUID.</param>
