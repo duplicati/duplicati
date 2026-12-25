@@ -18,8 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.MicrosoftGraph
 {
@@ -30,10 +29,10 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
 
     public class Identity
     {
-        [JsonProperty("id", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Id { get; set; }
 
-        [JsonProperty("displayName", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("displayName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? DisplayName { get; set; }
     }
 
@@ -42,40 +41,40 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// <summary>
         /// The optional application associated with this action
         /// </summary>
-        [JsonProperty("application", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("application"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Identity? Application { get; set; }
 
         /// <summary>
         /// The optional device associated with this action
         /// </summary>
-        [JsonProperty("device", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("device"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Identity? Device { get; set; }
 
         /// <summary>
         /// The optional user associated with this action
         /// </summary>
-        [JsonProperty("user", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("user"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Identity? User { get; set; }
     }
 
     public class BaseItem
     {
-        [JsonProperty("id", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Id { get; set; }
 
-        [JsonProperty("createdBy", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("createdBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IdentitySet? CreatedBy { get; set; }
 
-        [JsonProperty("createdDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("createdDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? CreatedDateTime { get; set; }
 
-        [JsonProperty("description", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("description"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Description { get; set; }
 
-        [JsonProperty("lastModifiedBy", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("lastModifiedBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IdentitySet? LastModifiedBy { get; set; }
 
-        [JsonProperty("lastModifiedDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("lastModifiedDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? LastModifiedDateTime { get; set; }
 
         /// <summary>
@@ -86,13 +85,14 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// meaning the ASCII space character is trimmed off of both the front and back of the file name:
         /// https://support.microsoft.com/en-us/help/2829981/support-for-whitespace-characters-in-file-and-folder-names-for-windows
         /// </summary>
-        [JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
 
-        [JsonProperty("webUrl", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("webUrl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? WebUrl { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<QuotaState>))]
     public enum QuotaState
     {
         /// <summary>
@@ -114,34 +114,27 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// No remaining quota - files can only be deleted and no new files can be added
         /// </summary>
         Exceeded,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        normal = Normal,
-        nearing = Nearing,
-        critical = Critical,
-        exceeded = Exceeded,
     }
 
     public class Quota
     {
-        [JsonProperty("total", NullValueHandling = NullValueHandling.Ignore)]
-        public long Total { get; set; }
+        [JsonPropertyName("total"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Total { get; set; }
 
-        [JsonProperty("used", NullValueHandling = NullValueHandling.Ignore)]
-        public long Used { get; set; }
+        [JsonPropertyName("used"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Used { get; set; }
 
-        [JsonProperty("remaining", NullValueHandling = NullValueHandling.Ignore)]
-        public long Remaining { get; set; }
+        [JsonPropertyName("remaining"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Remaining { get; set; }
 
-        [JsonProperty("deleted", NullValueHandling = NullValueHandling.Ignore)]
-        public long Deleted { get; set; }
+        [JsonPropertyName("deleted"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public long? Deleted { get; set; }
 
-        [JsonProperty("state", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("state"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public QuotaState? State { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<DriveType>))]
     public enum DriveType
     {
         /// <summary>
@@ -158,24 +151,17 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// SharePoint document libraries
         /// </summary>
         DocumentLibrary,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        personal = Personal,
-        business = Business,
-        documentLibrary = DocumentLibrary,
     }
 
     public class Drive : BaseItem
     {
-        [JsonProperty("driveType", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
-        public DriveType DriveType { get; set; }
+        [JsonPropertyName("driveType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DriveType? DriveType { get; set; }
 
-        [JsonProperty("owner", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("owner"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IdentitySet? Owner { get; set; }
 
-        [JsonProperty("quota", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("quota"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public Quota? Quota { get; set; }
     }
 
@@ -185,33 +171,34 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// SHA1 hash
         /// Available only in OneDrive personal
         /// </summary>
-        [JsonProperty("sha1Hash", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("sha1Hash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Sha1Hash { get; set; }
 
         /// <summary>
         /// CRC32 hash
         /// Available only in OneDrive personal
         /// </summary>
-        [JsonProperty("crc32Hash", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("crc32Hash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Crc32Hash { get; set; }
 
         /// <summary>
         /// A proprietary hash of the file that can be used to determine if the file's contents have changed.
         /// Available on in OneDrive for Business and SharePoint Server 2016.
         /// </summary>
-        [JsonProperty("quickXorHash", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("quickXorHash"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? QuickXorHash { get; set; }
     }
 
     public class FileFacet
     {
-        [JsonProperty("hashes", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("hashes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public HashesType? Hashes { get; set; }
 
-        [JsonProperty("mimeType", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("mimeType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? MimeType { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<SortBy>))]
     public enum SortBy
     {
         Default = 0,
@@ -245,65 +232,42 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// Sorted by a custom user specified sequence
         /// </summary>
         Sequence,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        @default = Default,
-        name = Name,
-        type = Type,
-        size = Size,
-        takenOrCreatedDateTime = TakenOrCreatedDateTime,
-        lastModifiedDateTime = LastModifiedDateTime,
-        sequence = Sequence,
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<SortOrder>))]
     public enum SortOrder
     {
         Ascending,
         Descending,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        ascending = Ascending,
-        descending = Descending,
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<ViewType>))]
     public enum ViewType
     {
         Default = 0,
         Icons,
         Details,
         Thumbnails,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        @default = Default,
-        icons = Icons,
-        details = Details,
-        thumbnails = Thumbnails,
     }
 
     public class FolderView
     {
-        [JsonProperty("sortBy", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("sortBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SortBy? SortBy { get; set; }
 
-        [JsonProperty("sortOrder", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("sortOrder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SortOrder? SortOrder { get; set; }
 
-        [JsonProperty("viewType", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("viewType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ViewType? ViewType { get; set; }
     }
 
     public class FolderFacet
     {
-        [JsonProperty("childCount", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("childCount"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? ChildCount { get; set; }
 
-        [JsonProperty("view", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("view"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public FolderView? View { get; set; }
     }
 
@@ -315,16 +279,16 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
     /// </summary>
     public class FileSystemInfoFacet
     {
-        [JsonProperty("createdDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("createdDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? CreatedDateTime { get; set; }
 
         /// <summary>
         /// This is not available in OneDrive for Business or SharePoint.
         /// </summary>
-        [JsonProperty("lastAccessedDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("lastAccessedDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? LastAccessedDateTime { get; set; }
 
-        [JsonProperty("lastModifiedDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("lastModifiedDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? LastModifiedDateTime { get; set; }
     }
 
@@ -333,19 +297,19 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// <summary>
         /// Package type - currently only oneNote is defined, but others could be used.
         /// </summary>
-        [JsonProperty("type", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("type"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Type { get; set; }
     }
 
     public class DeletedFacet
     {
-        [JsonProperty("state", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("state"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? State { get; set; }
     }
 
     public class RemoteItemFacet
     {
-        [JsonProperty("remoteItem", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("remoteItem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public RemoteItemFacet? RemoteItem { get; set; }
     }
 
@@ -358,7 +322,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         /// <summary>
         /// The unique identifier which can be used under /drive/special/
         /// </summary>
-        [JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
     }
 
@@ -368,72 +332,66 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
     /// </summary>
     public class ItemReference
     {
-        [JsonProperty("driveId", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("driveId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? DriveId { get; set; }
 
-        [JsonProperty("driveType", NullValueHandling = NullValueHandling.Ignore)]
-        public DriveType DriveType { get; set; }
+        [JsonPropertyName("driveType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public DriveType? DriveType { get; set; }
 
-        [JsonProperty("id", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("id"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Id { get; set; }
 
-        [JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Name { get; set; }
 
-        [JsonProperty("path", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("path"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Path { get; set; }
     }
 
+    [JsonConverter(typeof(JsonStringEnumConverter<ConflictBehavior>))]
     public enum ConflictBehavior
     {
         Fail,
         Replace,
         Rename,
-
-        // Newer versions of JSON.NET add StringEnumCaseInsensitiveConverter, which can be used to serialize/deserialize enums
-        // without respecting cases. Once we can use that, we can remove these copies of the nicely named enums.
-        fail = Fail,
-        replace = Replace,
-        rename = Rename,
     }
 
     public class DriveItem : BaseItem
     {
-        [JsonProperty("parentReference", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("parentReference"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ItemReference? ParentReference { get; set; }
 
-        [JsonProperty("size", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("size"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? Size { get; set; }
 
-        [JsonProperty("file", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("file"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public FileFacet? File { get; set; }
 
-        [JsonProperty("folder", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("folder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public FolderFacet? Folder { get; set; }
 
-        [JsonProperty("fileSystemInfo", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("fileSystemInfo"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public FileSystemInfoFacet? FileSystemInfo { get; set; }
 
-        [JsonProperty("package", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("package"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public PackageFacet? Package { get; set; }
 
-        [JsonProperty("deleted", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("deleted"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DeletedFacet? Deleted { get; set; }
 
-        [JsonProperty("remoteItem", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("remoteItem"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public RemoteItemFacet? RemoteItem { get; set; }
 
-        [JsonProperty("root", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("root"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public RootFacet? Root { get; set; }
 
-        [JsonProperty("specialFolder", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("specialFolder"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public SpecialFolderFacet? SpecialFolder { get; set; }
 
-        [JsonProperty("@microsoft.graph.conflictBehavior", NullValueHandling = NullValueHandling.Ignore)]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("@microsoft.graph.conflictBehavior"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public ConflictBehavior? ConflictBehavior { get; set; }
 
-        [JsonProperty("@microsoft.graph.downloadUrl", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("@microsoft.graph.downloadUrl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? DownloadUrl { get; set; }
 
         [JsonIgnore]
@@ -511,25 +469,25 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
 
     public class GraphCollection<T>
     {
-        [JsonProperty("value", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("value"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public T[]? Value { get; set; }
 
-        [JsonProperty("@odata.nextLink", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("@odata.nextLink"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? ODataNextLink { get; set; }
     }
 
     public class UploadSession
     {
-        [JsonProperty("uploadUrl", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("uploadUrl"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? UploadUrl { get; set; }
 
-        [JsonProperty("expirationDateTime", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("expirationDateTime"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DateTimeOffset? ExpirationDateTime { get; set; }
 
-        [JsonProperty("nextExpectedRanges", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("nextExpectedRanges"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string[]? NextExpectedRanges { get; set; }
 
-        [JsonProperty("item", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("item"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public DriveItem? Item { get; set; }
     }
 
@@ -539,16 +497,16 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
 
     public class Group : BaseItem
     {
-        [JsonProperty("mail", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("mail"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Mail { get; set; }
 
-        [JsonProperty("proxyAddresses", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("proxyAddresses"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string[]? ProxyAddresses { get; set; }
 
-        [JsonProperty("mailNickname", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("mailNickname"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? MailNickname { get; set; }
 
-        [JsonProperty("groupTypes", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("groupTypes"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string[]? GroupTypes { get; set; }
 
         [JsonIgnore]

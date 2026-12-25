@@ -23,12 +23,11 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
-using System.Text;
+using System.Text.Json;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
 using Duplicati.StreamUtil;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
@@ -103,7 +102,7 @@ namespace Duplicati.Library.Backend.Box
                 using var reader = new StreamReader(stream);
                 var rawData = await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancellationToken, ct => reader.ReadToEndAsync(ct)).ConfigureAwait(false);
                 ErrorResponse? errorResponse = null;
-                try { errorResponse = JsonConvert.DeserializeObject<ErrorResponse>(rawData); }
+                try { errorResponse = JsonSerializer.Deserialize<ErrorResponse>(rawData, JsonOptions); }
                 catch { }
 
                 errorResponse ??= new ErrorResponse { Status = (int)responseContext.StatusCode, Code = "Unknown", Message = rawData };
@@ -112,7 +111,7 @@ namespace Duplicati.Library.Backend.Box
 
             public async Task<T> PutAndGetJsonDataAsync<T>(string url, object item, CancellationToken cancellationToken)
             {
-                var data = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(item));
+                var data = JsonSerializer.SerializeToUtf8Bytes(item, item.GetType(), JsonOptions);
 
                 return await GetJsonDataAsync<T>(
                     url,
@@ -286,11 +285,11 @@ namespace Duplicati.Library.Backend.Box
             else
             {
                 fe.IsFolder = false;
-                fe.Size = n.Size;
+                fe.Size = n.Size ?? -1;
             }
 
-            if (n.ModifiedAt != default)
-                fe.LastModification = fe.LastAccess = n.ModifiedAt.ToUniversalTime();
+            if (n.ModifiedAt is { } modifiedAt)
+                fe.LastModification = fe.LastAccess = modifiedAt.ToUniversalTime();
 
             return fe;
         }

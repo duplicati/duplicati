@@ -388,7 +388,7 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
             response.EnsureSuccessStatusCode();
 
             await using var rdata = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
-            var fileinfo = await JsonSerializer.DeserializeAsync<UploadFileResponse>(rdata, JsonWebHelperHttpClient.DefaultJsonOptions, cancelToken).ConfigureAwait(false)
+            var fileinfo = await JsonSerializer.DeserializeAsync<UploadFileResponse>(rdata, JsonWebHelperHttpClient.JsonOptions, cancelToken).ConfigureAwait(false)
                 ?? throw new Exception("Failed to parse response");
 
             // Delete old versions
