@@ -23,6 +23,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -88,11 +89,14 @@ public sealed class Raid0Backend : IBackend
     /// <summary>
     /// Creates the backend and its destinations
     /// </summary>
-    /// <param name="url">The url, which only names the backend</param>
+    /// <param name="url">The url, which names the backend; a path in it is a folder inside each destination</param>
     /// <param name="options">The options, which hold the destination urls</param>
     public Raid0Backend(string url, Dictionary<string, string?> options)
     {
-        m_destinations = RaidDestinations.Create(GetDestinationUrls(options), options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
+        // The engine points a backend without folders at a sub-folder by adding it to the url
+        var folder = new RelaxedUri(url).HostAndPath;
+        var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
+        m_destinations = RaidDestinations.Create(urls, options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
     }
 
     /// <summary>

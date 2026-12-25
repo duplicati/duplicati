@@ -53,6 +53,7 @@ internal static class Raid5Backend
     public static string NoDestinationForPart(int count) => LC.L(@"The file was stored on {0} destinations, and there are fewer now", count);
     public static string RebuildFailed(string name, string message) => LC.L(@"Failed to upload the missing part of {0}: {1}", name, message);
     public static string Rebuilt(int count, int total) => LC.L(@"Uploaded the missing part of {0} of {1} remote files", count, total);
+    public static string RemoveFailedUploadFailed(string name, string message) => LC.L(@"Failed to remove the parts of the failed upload of {0}: {1}", name, message);
     public static string DeletePartFailed(string name, int number, string message) => LC.L(@"Failed to delete the unused part {0} on destination {1}: {2}", name, number, message);
     public static string TooFewParts(string name, int count, int needed) => LC.L(@"The remote file {0} cannot be read: {1} of its parts were found, and {2} are needed", name, count, needed);
     public static string PartDamaged(string name, int number) => LC.L(@"The part {0} on destination {1} is damaged", name, number);

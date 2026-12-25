@@ -66,9 +66,15 @@ public sealed class Raid5Backend : IBackend
     public const string REBUILD_OPTION = OPTION_PREFIX + "rebuild";
 
     /// <summary>
-    /// The option of an operation that must not change anything
+    /// The names of the option of an operation that must not change anything
     /// </summary>
-    private const string DRY_RUN_OPTION = "dry-run";
+    private static readonly string[] DRY_RUN_OPTIONS = ["dry-run", "dryrun"];
+
+    /// <summary>
+    /// How long the parts of a failed upload are removed for; the upload may have failed
+    /// because the operation was cancelled, so this does not use its token
+    /// </summary>
+    private static readonly TimeSpan FAILED_UPLOAD_CLEANUP_TIMEOUT = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// The number of destinations that can be given
@@ -161,12 +167,16 @@ public sealed class Raid5Backend : IBackend
     /// <summary>
     /// Creates the backend and its destinations
     /// </summary>
-    /// <param name="url">The url, which only names the backend</param>
+    /// <param name="url">The url, which names the backend; a path in it is a folder inside each destination</param>
     /// <param name="options">The options, which hold the destination urls</param>
     public Raid5Backend(string url, Dictionary<string, string?> options)
     {
-        m_rebuild = Utility.Utility.ParseBoolOption(options, REBUILD_OPTION) && !Utility.Utility.ParseBoolOption(options, DRY_RUN_OPTION);
-        m_destinations = RaidDestinations.Create(GetDestinationUrls(options), options, OPTION_PREFIX, HELP_ID_PREFIX);
+        m_rebuild = Utility.Utility.ParseBoolOption(options, REBUILD_OPTION) && !DRY_RUN_OPTIONS.Any(x => Utility.Utility.ParseBoolOption(options, x));
+
+        // The engine points a backend without folders at a sub-folder by adding it to the url
+        var folder = new RelaxedUri(url).HostAndPath;
+        var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
+        m_destinations = RaidDestinations.Create(urls, options, OPTION_PREFIX, HELP_ID_PREFIX);
     }
 
     /// <summary>
@@ -205,17 +215,20 @@ public sealed class Raid5Backend : IBackend
         => (int)((BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(Encoding.UTF8.GetBytes(name))) % (uint)count + (uint)index) % (uint)count);
 
     /// <summary>
-    /// Gets a number that is higher than any given out before, also by an earlier process
+    /// Gets a number that is higher than any given out before by this process, and higher
+    /// than the uploads of the same name that are known. The clock alone does not give that:
+    /// it can be set back, and an earlier upload can come from another machine.
     /// </summary>
+    /// <param name="highestKnown">The highest number of the known uploads of the name, or zero</param>
     /// <returns>The number</returns>
-    private static long GetNextGeneration()
+    private static long GetNextGeneration(long highestKnown)
     {
         while (true)
         {
             var last = Interlocked.Read(ref _lastGeneration);
             var next = Math.Max(last + 1, DateTime.UtcNow.Ticks);
             if (Interlocked.CompareExchange(ref _lastGeneration, next, last) == last)
-                return next;
+                return Math.Max(next, highestKnown == long.MaxValue ? highestKnown : highestKnown + 1);
         }
     }
 
@@ -297,10 +310,10 @@ public sealed class Raid5Backend : IBackend
         {
             m_files = files;
             m_unavailable = unavailable;
-        }
 
-        // The caller gets a copy, as the recorded one changes with each upload
-        return (files.ToDictionary(x => x.Key, x => x.Value.ToList(), StringComparer.Ordinal), unavailable);
+            // The caller gets a copy, as the recorded one changes with each upload and delete
+            return (files.ToDictionary(x => x.Key, x => x.Value.ToList(), StringComparer.Ordinal), unavailable);
+        }
     }
 
     /// <inheritdoc/>
@@ -443,12 +456,13 @@ public sealed class Raid5Backend : IBackend
     }
 
     /// <summary>
-    /// Runs one action for each item at the same time. The first failure stops the others.
+    /// Runs one action for each item at the same time, and throws the first failure
     /// </summary>
     /// <param name="items">The items</param>
     /// <param name="action">The action</param>
+    /// <param name="stopOnFailure">Whether the first failure stops the other actions</param>
     /// <param name="cancellationToken">The cancellation token</param>
-    private static async Task ForEachAsync<T>(IEnumerable<T> items, Func<T, CancellationToken, Task> action, CancellationToken cancellationToken)
+    private static async Task ForEachAsync<T>(IEnumerable<T> items, Func<T, CancellationToken, Task> action, bool stopOnFailure, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ExceptionDispatchInfo? first = null;
@@ -460,7 +474,7 @@ public sealed class Raid5Backend : IBackend
             }
             catch (Exception ex)
             {
-                if (Interlocked.CompareExchange(ref first, ExceptionDispatchInfo.Capture(ex), null) == null)
+                if (Interlocked.CompareExchange(ref first, ExceptionDispatchInfo.Capture(ex), null) == null && stopOnFailure)
                     stop.Cancel();
             }
         })).ConfigureAwait(false);
@@ -470,6 +484,15 @@ public sealed class Raid5Backend : IBackend
     /// <inheritdoc/>
     public async Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
     {
+        // The earlier uploads of the name must be known: the new one has to count as newer, and
+        // their parts are removed. An instance that has not listed knows none of them, and
+        // one that listed without a destination does not know the parts on it.
+        bool listed;
+        lock (m_lock)
+            listed = m_files != null && m_unavailable == null;
+        if (!listed)
+            await ListAllAsync(cancellationToken).ConfigureAwait(false);
+
         var count = m_destinations.Length;
         var earlier = GetKnownParts(remotename) ?? [];
         var parts = new List<TempFile>();
@@ -479,20 +502,22 @@ public sealed class Raid5Backend : IBackend
                 parts.Add(new TempFile());
 
             var size = await Raid5Parts.SplitAsync(filename, parts.Select(x => x.Name).ToList(), cancellationToken).ConfigureAwait(false);
-            var name = new Raid5PartName(remotename, 0, count, size, GetNextGeneration());
+            var name = new Raid5PartName(remotename, 0, count, size, GetNextGeneration(earlier.Select(x => x.Name.Generation).DefaultIfEmpty(0).Max()));
             var uploaded = new ConcurrentBag<Part>();
             try
             {
                 await ForEachAsync(
                     Enumerable.Range(0, count),
                     async (i, token) => uploaded.Add(await UploadPartAsync(GetPlacement(remotename, i, count), name with { Index = i }, parts[i].Name, token).ConfigureAwait(false)),
+                    true,
                     cancellationToken).ConfigureAwait(false);
             }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            catch
             {
                 // With one part missing the file can be read, so the next listing would take
-                // the upload for a finished one, and the file would stay without redundancy
-                await TryDeletePartsAsync(uploaded, cancellationToken).ConfigureAwait(false);
+                // the upload for a finished one, and the file would stay without redundancy.
+                // That is also so when the upload was cancelled.
+                await RemoveFailedUploadAsync(name, uploaded).ConfigureAwait(false);
                 throw;
             }
         }
@@ -504,6 +529,40 @@ public sealed class Raid5Backend : IBackend
 
         // The new upload is used from here on, so a leftover of the earlier one does no harm
         await TryDeletePartsAsync(earlier, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Removes every part of an upload that failed, also a part that was stored although its
+    /// upload reported a failure. What cannot be removed is only reported.
+    /// </summary>
+    /// <param name="name">The name of the parts of the upload</param>
+    /// <param name="uploaded">The parts that were uploaded</param>
+    private async Task RemoveFailedUploadAsync(Raid5PartName name, IReadOnlyCollection<Part> uploaded)
+    {
+        using var timeout = new CancellationTokenSource(FAILED_UPLOAD_CLEANUP_TIMEOUT);
+        try
+        {
+            await TryDeletePartsAsync(uploaded, timeout.Token).ConfigureAwait(false);
+
+            var done = uploaded.Select(x => x.Name.Index).ToHashSet();
+            foreach (var index in Enumerable.Range(0, name.Count).Where(x => !done.Contains(x)))
+            {
+                var part = name with { Index = index };
+                try
+                {
+                    await m_destinations[GetPlacement(name.Name, index, name.Count)].DeleteAsync(part.ToString(), timeout.Token).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!timeout.IsCancellationRequested)
+                {
+                    // The usual case: the part was not stored, so there is nothing to delete
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "Raid5FailedPartNotDeleted", ex, "The part {0} of the failed upload was not deleted: {1}", part, ex.Message);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.WriteWarningMessage(LOGTAG, "Raid5RemoveFailedUploadFailed", ex, Strings.Raid5Backend.RemoveFailedUploadFailed(name.Name, ex.Message));
+        }
     }
 
     /// <summary>
@@ -615,7 +674,36 @@ public sealed class Raid5Backend : IBackend
     /// <inheritdoc/>
     public async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
     {
-        var file = Select(await FindAsync(remotename, cancellationToken).ConfigureAwait(false));
+        // What this instance knows can be out of date: another instance may have finished or
+        // replaced the upload, and a destination that could not be listed may be back. So a
+        // read that fails with it is tried again with a new listing.
+        var known = GetKnownParts(remotename);
+        if (known != null && Select(known) is { IsReadable: true } file)
+        {
+            try
+            {
+                await GetAsync(file, filename, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "Raid5ReadAgainAfterListing", "Failed to read {0} from the parts that were known, listing the destinations and trying again: {1}", remotename, ex.Message);
+            }
+        }
+
+        var parts = (await ListAllAsync(cancellationToken).ConfigureAwait(false)).Files.GetValueOrDefault(remotename)
+            ?? throw new FileMissingException(Strings.RaidDestinations.FileNotFound(remotename));
+        await GetAsync(Select(parts), filename, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Downloads one upload of a file
+    /// </summary>
+    /// <param name="file">The upload</param>
+    /// <param name="filename">The path to write the file to</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    private async Task GetAsync(StoredFile file, string filename, CancellationToken cancellationToken)
+    {
         using var downloads = await DownloadPartsAsync(file, cancellationToken).ConfigureAwait(false);
 
         // The parity stands in for the data part that is not there
@@ -654,7 +742,9 @@ public sealed class Raid5Backend : IBackend
     /// <inheritdoc/>
     /// <remarks>
     /// Needs every destination: a part that stays on one that is away would show up as a
-    /// damaged file when that destination is back.
+    /// damaged file when that destination is back. A destination can also go away after the
+    /// listing. The parts on the others are deleted then, so what is left is the same each
+    /// time, and the delete fails, so the caller tries it again.
     /// </remarks>
     public async Task DeleteAsync(string remotename, CancellationToken cancellationToken)
     {
@@ -673,7 +763,7 @@ public sealed class Raid5Backend : IBackend
                 ?? throw new FileMissingException(Strings.RaidDestinations.FileNotFound(remotename));
         }
 
-        await ForEachAsync(parts, DeletePartAsync, cancellationToken).ConfigureAwait(false);
+        await ForEachAsync(parts, DeletePartAsync, false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

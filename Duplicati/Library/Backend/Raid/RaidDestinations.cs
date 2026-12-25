@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.Backend;
 
@@ -66,6 +67,23 @@ internal static class RaidDestinations
         }
 
         return urls;
+    }
+
+    /// <summary>
+    /// Adds a folder to the path of a destination url
+    /// </summary>
+    /// <param name="url">The url of the destination</param>
+    /// <param name="folder">The folder inside the destination, or nothing for the destination itself</param>
+    /// <returns>The url of the folder</returns>
+    public static string AppendPath(string url, string? folder)
+    {
+        var sub = folder?.Trim('/', '\\');
+        if (string.IsNullOrEmpty(sub))
+            return url;
+
+        var uri = new RelaxedUri(url);
+        var path = uri.Path?.TrimEnd('/', '\\');
+        return uri.SetPath(string.IsNullOrEmpty(path) ? sub : path + "/" + sub).ToString();
     }
 
     /// <summary>

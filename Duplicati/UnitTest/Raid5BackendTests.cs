@@ -244,9 +244,12 @@ public class Raid5BackendTests : BasicSetupHelper
         var before = Directory.GetFiles(Folder(1)).ToDictionary(x => Path.GetFileName(x)!, File.ReadAllBytes);
         Directory.Delete(Folder(1), true);
 
-        using (var backend = CreateBackend(3, "raid5-rebuild", "dry-run"))
-            Assert.That(await ListAsync(backend), Has.Count.EqualTo(4));
-        Assert.That(Directory.Exists(Folder(1)), Is.False, "A dry run changes nothing");
+        foreach (var dryRun in new[] { "dry-run", "dryrun" })
+        {
+            using (var backend = CreateBackend(3, "raid5-rebuild", dryRun))
+                Assert.That(await ListAsync(backend), Has.Count.EqualTo(4));
+            Assert.That(Directory.Exists(Folder(1)), Is.False, "A dry run changes nothing");
+        }
 
         using (var backend = CreateBackend())
         {
@@ -306,9 +309,19 @@ public class Raid5BackendTests : BasicSetupHelper
         await backend.CreateFolderAsync(CancellationToken.None);
         await backend.PutAsync("a", WriteSource(RandomData(500)), CancellationToken.None);
 
-        // This instance does not know of the first upload, so it leaves the parts
+        // This instance has not listed, and still removes the parts of the first upload
+        var first = Directory.GetDirectories(TARGETFOLDER).SelectMany(Directory.GetFiles).ToDictionary(x => x, File.ReadAllBytes);
         using (var other = CreateBackend())
             await other.PutAsync("a", WriteSource(RandomData(600)), CancellationToken.None);
+        for (var i = 0; i < 3; i++)
+            Assert.That(Directory.GetFiles(Folder(i)), Has.Length.EqualTo(1));
+
+        // The first instance still knows the parts that are gone, and lists again
+        Assert.That(await GetAsync(backend, "a"), Is.EqualTo(RandomData(600)));
+
+        // With the parts of both uploads there, the newest one is used
+        foreach (var (path, content) in first)
+            File.WriteAllBytes(path, content);
         Assert.That(Directory.GetFiles(Folder(0)), Has.Length.EqualTo(2));
         Assert.That(await ListAsync(backend), Is.EquivalentTo(new Dictionary<string, long> { ["a"] = 600 }));
         Assert.That(await GetAsync(backend, "a"), Is.EqualTo(RandomData(600)));
@@ -326,6 +339,152 @@ public class Raid5BackendTests : BasicSetupHelper
         Assert.That(await ListAsync(fresh), Is.EquivalentTo(new Dictionary<string, long> { ["a"] = 700 }));
         await fresh.DeleteAsync("a", CancellationToken.None);
         Assert.That(Directory.GetFiles(TARGETFOLDER, "*", SearchOption.AllDirectories), Is.Empty);
+    }
+
+    /// <summary>A destination in a folder, which fails when the test says so</summary>
+    private sealed class FaultyDestination(IBackend inner) : IBackend
+    {
+        /// <summary>An upload stores the part and then reports a failure</summary>
+        public bool FailAfterPut { get; set; }
+        /// <summary>An upload stores nothing and waits until it is cancelled</summary>
+        public bool BlockPut { get; set; }
+        /// <summary>Completes when an upload waits to be cancelled</summary>
+        public TaskCompletionSource PutBlocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>A delete fails</summary>
+        public bool FailDelete { get; set; }
+
+        public string DisplayName => inner.DisplayName;
+        public string ProtocolKey => inner.ProtocolKey;
+        public string Description => inner.Description;
+        public IList<ICommandLineArgument> SupportedCommands => inner.SupportedCommands;
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken) => inner.ListAsync(cancellationToken);
+        public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken) => inner.GetAsync(remotename, filename, cancellationToken);
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => inner.GetDNSNamesAsync(cancelToken);
+        public Task TestAsync(bool alsoWrite, CancellationToken cancellationToken) => inner.TestAsync(alsoWrite, cancellationToken);
+        public Task CreateFolderAsync(CancellationToken cancellationToken) => inner.CreateFolderAsync(cancellationToken);
+        public void Dispose() => inner.Dispose();
+
+        public async Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+        {
+            if (BlockPut)
+            {
+                PutBlocked.TrySetResult();
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            await inner.PutAsync(remotename, filename, cancellationToken);
+            if (FailAfterPut)
+                throw new IOException("The connection was lost");
+        }
+
+        public Task DeleteAsync(string remotename, CancellationToken cancellationToken)
+            => FailDelete ? throw new IOException("The destination is away") : inner.DeleteAsync(remotename, cancellationToken);
+    }
+
+    /// <summary>Creates the backend on three folders that can be made to fail</summary>
+    private (Raid5Backend Backend, FaultyDestination[] Destinations) CreateFaultyBackend()
+    {
+        var destinations = Enumerable.Range(0, 3)
+            .Select(x => new FaultyDestination(BackendLoader.GetBackend("file://" + Folder(x), new Dictionary<string, string?>())!))
+            .ToArray();
+        return (new Raid5Backend(destinations, false), destinations);
+    }
+
+    private string[] AllParts() => Directory.GetFiles(TARGETFOLDER, "*", SearchOption.AllDirectories);
+
+    [Test]
+    public async Task AFailedUploadLeavesNoPartAsync()
+    {
+        var (backend, destinations) = CreateFaultyBackend();
+        using var _ = backend;
+        await backend.CreateFolderAsync(CancellationToken.None);
+
+        // The part is stored, but the destination reports a failure
+        destinations[1].FailAfterPut = true;
+        Assert.That(await CatchAsync(() => backend.PutAsync("a", WriteSource(RandomData(500)), CancellationToken.None)), Is.InstanceOf<IOException>());
+        Assert.That(AllParts(), Is.Empty);
+        destinations[1].FailAfterPut = false;
+
+        // The upload is cancelled when two of the three parts are stored. With the two parts
+        // left, the file would be listed as a complete one that has no redundancy.
+        destinations[1].BlockPut = true;
+        using var cancel = new CancellationTokenSource();
+        var upload = backend.PutAsync("a", WriteSource(RandomData(500)), cancel.Token);
+        await destinations[1].PutBlocked.Task;
+        while (AllParts().Length < 2)
+            await Task.Delay(10);
+        cancel.Cancel();
+        Assert.That(await CatchAsync(() => upload), Is.InstanceOf<OperationCanceledException>());
+        Assert.That(AllParts(), Is.Empty);
+        Assert.That(await ListAsync(backend), Is.Empty);
+    }
+
+    [Test]
+    public async Task ADeleteThatFailsOnOneDestinationRemovesTheOtherPartsAsync()
+    {
+        var (backend, destinations) = CreateFaultyBackend();
+        using var _ = backend;
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.PutAsync("a", WriteSource(RandomData(500)), CancellationToken.None);
+
+        // What is left does not depend on which delete finished before the failure
+        destinations[2].FailDelete = true;
+        Assert.That(await CatchAsync(() => backend.DeleteAsync("a", CancellationToken.None)), Is.InstanceOf<IOException>());
+        Assert.That(AllParts().Select(Path.GetDirectoryName), Is.EqualTo(new[] { Folder(2) }));
+
+        // The caller tries again, which removes the rest
+        destinations[2].FailDelete = false;
+        await backend.DeleteAsync("a", CancellationToken.None);
+        Assert.That(AllParts(), Is.Empty);
+    }
+
+    [Test]
+    public async Task AnUploadIsNewerThanTheKnownOnesWhateverTheClockSaysAsync()
+    {
+        using (var backend = CreateBackend())
+        {
+            await backend.CreateFolderAsync(CancellationToken.None);
+            await backend.PutAsync("a", WriteSource(RandomData(500)), CancellationToken.None);
+        }
+
+        // The first upload was made by a machine with the clock a day ahead
+        var ahead = DateTime.UtcNow.AddDays(1).Ticks;
+        foreach (var path in AllParts())
+            File.Move(path, Path.Combine(Path.GetDirectoryName(path)!, (Raid5PartName.Parse(Path.GetFileName(path))!.Value with { Generation = ahead }).ToString()));
+
+        using (var backend = CreateBackend())
+        {
+            await backend.PutAsync("a", WriteSource(RandomData(600)), CancellationToken.None);
+            Assert.That(AllParts().Select(x => Raid5PartName.Parse(Path.GetFileName(x))!.Value.Generation), Is.All.GreaterThan(ahead));
+        }
+
+        using var fresh = CreateBackend();
+        Assert.That(await GetAsync(fresh, "a"), Is.EqualTo(RandomData(600)));
+    }
+
+    [Test]
+    public async Task APathInTheUrlIsAFolderInEachDestinationAsync()
+    {
+        // The engine points a backend without folders at a sub-folder through the url
+        IBackend Create(string url) => BackendLoader.GetBackend(url, RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value))!;
+
+        using var one = Create("raid5://one");
+        using var two = Create("raid5://one/two");
+        foreach (var backend in new[] { one, two })
+            await backend.CreateFolderAsync(CancellationToken.None);
+        await one.PutAsync("x", WriteSource(RandomData(500)), CancellationToken.None);
+        await two.PutAsync("x", WriteSource(RandomData(600)), CancellationToken.None);
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.That(Directory.GetFiles(Folder(i)), Is.Empty);
+            Assert.That(Directory.GetFiles(Path.Combine(Folder(i), "one")), Has.Length.EqualTo(1));
+            Assert.That(Directory.GetFiles(Path.Combine(Folder(i), "one", "two")), Has.Length.EqualTo(1));
+        }
+
+        Assert.That(await ListAsync(one), Is.EquivalentTo(new Dictionary<string, long> { ["x"] = 500 }));
+        Assert.That(await GetAsync(one, "x"), Is.EqualTo(RandomData(500)));
+        Assert.That(await GetAsync(two, "x"), Is.EqualTo(RandomData(600)));
     }
 
     [Test]

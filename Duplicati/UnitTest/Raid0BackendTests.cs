@@ -210,6 +210,27 @@ public class Raid0BackendTests : BasicSetupHelper
     }
 
     [Test]
+    public async Task APathInTheUrlIsAFolderInEachDestinationAsync()
+    {
+        // The engine points a backend without folders at a sub-folder through the url
+        IBackend Create(string url) => BackendLoader.GetBackend(url, RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value))!;
+
+        using var one = Create("raid0://one");
+        using var two = Create("raid0://one/two");
+        foreach (var backend in new[] { one, two })
+            await backend.CreateFolderAsync(CancellationToken.None);
+        await one.PutAsync("x", WriteSource("in one"), CancellationToken.None);
+        await two.PutAsync("x", WriteSource("in two"), CancellationToken.None);
+
+        var folder = Raid0Backend.GetPlacement("x", 2) == 0 ? First : Second;
+        Assert.That(Directory.GetFiles(folder), Is.Empty);
+        Assert.That(File.ReadAllText(Path.Combine(folder, "one", "x")), Is.EqualTo("in one"));
+        Assert.That(File.ReadAllText(Path.Combine(folder, "one", "two", "x")), Is.EqualTo("in two"));
+        Assert.That(await Names(one), Is.EqualTo(new[] { "x" }));
+        Assert.That(await Names(two), Is.EqualTo(new[] { "x" }));
+    }
+
+    [Test]
     public void TheDestinationsAreNumberedWithoutGaps()
     {
         var prefix = Raid0Backend.DESTINATION_OPTION_PREFIX;
