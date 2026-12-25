@@ -199,3 +199,60 @@ test("ngax removes a remote source and lists one it has no form for", async ({ p
 
   expect(await save(page, saved)).toEqual(["%HOME%"]);
 });
+
+test("ngax adds a PostgreSQL database as a remote source", async ({ page }) => {
+  const saved = await editSources(page, []);
+
+  await page.click("#remote-source-add");
+  // The SSL choice of the IMAP form must not end up in the PostgreSQL source
+  await page.selectOption("#source-type", { label: "IMAP mailbox" });
+  await expect(page.locator("#imap-ssl")).toBeChecked();
+  await page.selectOption("#source-type", { label: "PostgreSQL database" });
+  await expect(page.locator("#postgresql-sslmode")).toHaveValue("require");
+  await expect(page.locator("#postgresql-sslrootcert-content")).toBeHidden();
+  await page.fill("#postgresql-host", "db.example.com");
+  await page.fill("#postgresql-username", "backup");
+  await page.fill("#postgresql-password", "p&ss=1");
+
+  await page.click("#remote-source-save");
+  await expect(page.getByText("You must fill in Database")).toBeVisible();
+  await page.getByText("OK", { exact: true }).click();
+
+  const certificate = "-----BEGIN CERTIFICATE-----\nMIIB+/=\n-----END CERTIFICATE-----";
+  await page.fill("#postgresql-database", "shop");
+  await page.selectOption("#postgresql-sslmode", "verify-full");
+  await page.fill("#postgresql-sslrootcert-content", certificate);
+  await page.click("#remote-source-save");
+  await expect(page.locator(".remote-source-name")).toHaveText([
+    "PostgreSQL database: db.example.com/shop",
+  ]);
+
+  const sources = await save(page, saved);
+  expect(sources).toHaveLength(1);
+  expect(sources[0]).toMatch(/^@(\/|X:\\)dupl-postgresql-[a-z0-9]+\|postgresql:\/\/\?/);
+  const options = new URLSearchParams(sources[0].split("?").pop());
+  expect(Object.fromEntries(options)).toEqual({
+    "postgresql-host": "db.example.com",
+    "postgresql-database": "shop",
+    "postgresql-username": "backup",
+    "postgresql-password": "p&ss=1",
+    "postgresql-sslmode": "verify-full",
+    "postgresql-sslrootcert-content": certificate,
+  });
+});
+
+test("ngax keeps the options of a PostgreSQL source that have no field", async ({ page }) => {
+  const url =
+    "postgresql://?postgresql-host=db.example.com&postgresql-port=5433&postgresql-database=shop" +
+    "&postgresql-username=backup&postgresql-password=***************&postgresql-sslmode=prefer";
+  const source = `@/dupl-postgresql-abc123|${url}&postgresql-include-large-objects=true`;
+  const saved = await editSources(page, [source]);
+
+  await page.click(".remote-source-edit");
+  await expect(page.locator("#postgresql-port")).toHaveValue("5433");
+  await expect(page.locator("#postgresql-sslmode")).toHaveValue("prefer");
+  await page.fill("#postgresql-database", "blog");
+  await page.click("#remote-source-save");
+
+  expect(await save(page, saved)).toEqual([source.replace("database=shop", "database=blog")]);
+});
