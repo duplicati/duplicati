@@ -68,7 +68,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             string filelist;
             if (args.Count == 2)
             {
-                var time = List.ParseListFiles(folder).First();
+                var time = List.GetListFiles(folder).First();
                 filelist = time.Value;
 
                 Console.WriteLine("Using set 0 with timestamp {0}", time.Key.ToLocalTime());
@@ -168,6 +168,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                         {
                             Console.WriteLine($"WARNING: Path traversal detected: {targetfile} resolves outside {targetpath}, skipping entry. Use --allow-restore-outside-target-directory if you are sure this is safe.");
                             errorCount++;
+                            i++;
                             continue;
                         }
 
@@ -413,10 +414,11 @@ namespace Duplicati.CommandLine.RecoveryTool
                 //Special case, restoring to new folder, but files are from different drives
                 // So we use the format <restore path> / <drive letter> / <source path>
                 // To avoid generating paths with a colon
-                if (path.Substring(1, 1) == ":")
-                    prefixpath = path.Substring(0, 1) + path.Substring(2);
+                if (path.Length > 1 && path[1] == ':')
+                    path = path.Substring(0, 1) + path.Substring(2);
 
-                return systemIO.PathCombine(restorepath, prefixpath);
+                // The path of a network share starts with separators, and would replace the restore path
+                return systemIO.PathCombine(restorepath, path.TrimStart(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             }
 
             return systemIO.PathCombine(restorepath, path.Substring(prefixpath.Length));
