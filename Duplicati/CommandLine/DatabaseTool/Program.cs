@@ -35,7 +35,7 @@ public static class Program
     /// </summary>
     /// <param name="args">The arguments</param>
     /// <returns>The return code</returns>
-    public static Task<int> MainAsync(string[] args)
+    public static async Task<int> MainAsync(string[] args)
     {
         Library.AutoUpdater.PreloadSettingsLoader.ConfigurePreloadSettings(ref args, Library.AutoUpdater.PackageHelper.NamedExecutable.DatabaseTool);
 
@@ -66,7 +66,7 @@ public static class Program
 
         try
         {
-            return rootCmd.Parse(args).InvokeAsync(new InvocationConfiguration
+            return await rootCmd.Parse(args).InvokeAsync(new InvocationConfiguration
             {
                 EnableDefaultExceptionHandler = false
             });
@@ -74,12 +74,12 @@ public static class Program
         catch (UserInformationException uie)
         {
             Console.WriteLine(uie.Message);
-            return Task.FromResult(2);
+            return 2;
         }
         catch (Exception ex)
         {
             Console.WriteLine(ex.ToString());
-            return Task.FromResult(1);
+            return 1;
         }
     }
 }

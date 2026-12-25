@@ -34,7 +34,7 @@ public static class Program
     /// <summary>
     /// The main entry point for the application.
     /// </summary>
-    public static Task<int> MainAsync(string[] args)
+    public static async Task<int> MainAsync(string[] args)
     {
         Library.AutoUpdater.PreloadSettingsLoader.ConfigurePreloadSettings(ref args, Library.AutoUpdater.PackageHelper.NamedExecutable.ConfigureTool);
 
@@ -59,7 +59,7 @@ public static class Program
 
         try
         {
-            return rootCmd.Parse(args).InvokeAsync(new InvocationConfiguration
+            return await rootCmd.Parse(args).InvokeAsync(new InvocationConfiguration
             {
                 EnableDefaultExceptionHandler = false
             });
@@ -74,12 +74,12 @@ public static class Program
             {
                 Console.WriteLine("ErrorID: {0}", userInformationException.HelpID);
                 Console.WriteLine("Message: {0}", userInformationException.Message);
-                return Task.FromResult(2);
+                return 2;
             }
             else
             {
                 Console.WriteLine("Exception: " + rex);
-                return Task.FromResult(1);
+                return 1;
             }
         }
     }
