@@ -1387,6 +1387,58 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task ServerDiskImageBrowsesLogicalPartitions_Async()
+    {
+        const int blockSize = DiskImage.UnitTests.LogicalPartitionReaderTests.BlockSize;
+        void WritePartition(int number, byte type, byte[] data)
+        {
+            var partition = Path.Combine(DATAFOLDER, "disk", $"part_MBR_{number}");
+            var blocks = Path.Combine(partition, "fs_Unknown");
+            Directory.CreateDirectory(blocks);
+            for (var offset = 0; offset < data.Length; offset += blockSize)
+                File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016")), data.AsSpan(offset, Math.Min(blockSize, data.Length - offset)).ToArray());
+            File.WriteAllText(Path.Combine(partition, "partitioninfo.json"),
+                $$$"""{"Version":1,"Partition":{"Number":{{{number}}},"Size":{{{data.Length}}},"MbrTypeByte":{{{type}}}},"Filesystem":{"Type":"Unknown","BlockSize":{{{blockSize}}}}}""");
+        }
+
+        // The same content in a partition that is not an extended partition must not be followed
+        var extended = DiskImage.UnitTests.LogicalPartitionReaderTests.BuildExtendedPartition();
+        WritePartition(1, 0x83, extended);
+        WritePartition(2, 0x05, extended);
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            filesetsResponse.EnsureSuccessStatusCode();
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var partitions = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(partitions, Has.Length.EqualTo(2), "The NTFS and FAT32 partitions are listed, the unformatted one is not");
+            Assert.That(partitions[0].Label, Does.StartWith("Partition 5 (Logical, "));
+            Assert.That(partitions[1].Label, Does.StartWith("Partition 7 (Logical, "));
+
+            using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partitions[0].Id), JsonOptions).ConfigureAwait(false);
+            root.EnsureSuccessStatusCode();
+            var entries = (await root.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(entries.Select(x => x.Name), Does.Contain("Docs"));
+
+            using var fatRoot = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partitions[1].Id), JsonOptions).ConfigureAwait(false);
+            fatRoot.EnsureSuccessStatusCode();
+            var readme = (await fatRoot.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!.Single(x => x.Name == "readme.txt");
+            using var download = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, partitions[1].Id, readme.ParentRecord, readme.Record, readme.Name), JsonOptions).ConfigureAwait(false);
+            download.EnsureSuccessStatusCode();
+            Assert.That(await download.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("hello"));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task ServerRepairUpdateListsRootPaths_Async()
     {
         var backupPassphrase = "repair-update-passphrase";
