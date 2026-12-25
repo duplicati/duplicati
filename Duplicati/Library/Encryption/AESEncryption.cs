@@ -212,7 +212,7 @@ namespace Duplicati.Library.Encryption
         /// <param name="input">The target stream</param>
         /// <returns>An encrypted stream that can be written to</returns>
         public override Stream Encrypt(Stream input)
-            => new SharpAESCrypt.EncryptingStream(m_key, input, m_encryptionOptions);
+            => new WholeBlockStream(new SharpAESCrypt.EncryptingStream(m_key, input, m_encryptionOptions));
 
         /// <summary>
         /// Decrypts the stream to the output stream
