@@ -627,6 +627,17 @@ namespace Duplicati.Library.Main
 
     internal sealed record ListFilesetResultFileset(long Version, DateTime Time, bool? IsFullBackup, long? FileCount, long? FileSizes, string Label = null) : IListFilesetResultFileset;
 
+    internal sealed record ListFailedPathsResultPath(string Path, string Reason, bool InVersion) : IListFailedPathsResultPath;
+
+    internal class ListFailedPathsResults : BasicResults, IListFailedPathsResults
+    {
+        public override OperationMode MainOperation => OperationMode.ListFailedPaths;
+        public long BackupVersion { get; set; }
+        public DateTime Time { get; set; }
+        public bool Recorded { get; set; }
+        public IEnumerable<IListFailedPathsResultPath> Paths { get; set; } = [];
+    }
+
     internal class SetVersionLabelResults : BasicResults, ISetVersionLabelResults
     {
         public override OperationMode MainOperation => OperationMode.SetVersionLabel;

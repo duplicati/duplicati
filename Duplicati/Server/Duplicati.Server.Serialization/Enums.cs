@@ -55,6 +55,7 @@ namespace Duplicati.Server.Serialization
         PurgeFiles,
         SetVersionLabel,
         RestoreTest,
+        ListFailedPaths,
     }
 
     public enum SuggestedStatusIcon

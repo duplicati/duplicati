@@ -1444,6 +1444,18 @@ namespace Duplicati.Library.Main.Database.Local
             ", token)
                 .ConfigureAwait(false);
 
+            // Now that all the filesets to delete are known, also those that became empty, delete what else is
+            // recorded for them, as a later fileset can get the same ID
+            foreach (var table in new[] { "ChangeJournalData", "SourceProviderState", "FilesetFailedPath" })
+                await deletecmd.ExecuteNonQueryAsync($@"
+                    DELETE FROM ""{table}""
+                    WHERE ""FilesetID"" IN (
+                        SELECT ""ID""
+                        FROM ""{filesetidstable}""
+                    )
+                ", token)
+                    .ConfigureAwait(false);
+
             // Since we are deleting the fileset, we also need to mark the remote volume as deleting so it will be cleaned up later
             await deletecmd.SetCommandAndParameters($@"
                 UPDATE ""RemoteVolume""
@@ -3634,6 +3646,103 @@ namespace Duplicati.Library.Main.Database.Local
                 return null;
 
             return new Volumes.FilesetPathCounts(rd.ConvertValueToInt64(0), rd.ConvertValueToInt64(1));
+        }
+
+        /// <summary>
+        /// Records the source paths a backup failed on for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset.</param>
+        /// <param name="paths">The paths.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the paths are stored.</returns>
+        public async Task AddFilesetFailedPathsAsync(long filesetId, IEnumerable<Volumes.FilesetFailedPath> paths, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                INSERT INTO ""FilesetFailedPath"" (""FilesetID"", ""Path"", ""Reason"", ""InFileset"")
+                VALUES (@FilesetId, @Path, @Reason, @InFileset)
+            ", token)
+                .ConfigureAwait(false);
+            cmd.SetTransaction(m_rtr).SetParameterValue("@FilesetId", filesetId);
+
+            foreach (var path in paths)
+                await cmd
+                    .SetParameterValue("@Path", path.Path)
+                    .SetParameterValue("@Reason", path.Reason)
+                    .SetParameterValue("@InFileset", path.InFileset ? 1 : 0)
+                    .ExecuteNonQueryAsync(false, token)
+                    .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Removes the source paths a backup failed on for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the paths are removed.</returns>
+        public async Task ClearFilesetFailedPathsAsync(long filesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                DELETE FROM ""FilesetFailedPath""
+                WHERE ""FilesetID"" = @FilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gets the source paths a backup failed on for a fileset.
+        /// </summary>
+        /// <param name="filesetId">The fileset.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The paths, ordered by path.</returns>
+        public async IAsyncEnumerable<Volumes.FilesetFailedPath> GetFilesetFailedPathsAsync(long filesetId, [EnumeratorCancellation] CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                SELECT ""Path"", ""Reason"", ""InFileset""
+                FROM ""FilesetFailedPath""
+                WHERE ""FilesetID"" = @FilesetId
+                ORDER BY ""Path""
+            ", token)
+                .ConfigureAwait(false);
+
+            await using var rd = await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", filesetId)
+                .ExecuteReaderAsync(writeLog: false, token)
+                .ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+                yield return new Volumes.FilesetFailedPath(
+                    rd.ConvertValueToString(0) ?? "",
+                    rd.ConvertValueToString(1) ?? "",
+                    rd.ConvertValueToInt64(2) != 0);
+        }
+
+        /// <summary>
+        /// Copies the source paths a backup failed on from one fileset to another,
+        /// for a fileset that replaces another.
+        /// </summary>
+        /// <param name="fromFilesetId">The fileset to copy from.</param>
+        /// <param name="toFilesetId">The fileset to copy to.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the paths are copied.</returns>
+        public async Task CopyFilesetFailedPathsAsync(long fromFilesetId, long toFilesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                INSERT INTO ""FilesetFailedPath"" (""FilesetID"", ""Path"", ""Reason"", ""InFileset"")
+                SELECT @ToFilesetId, ""Path"", ""Reason"", ""InFileset""
+                FROM ""FilesetFailedPath""
+                WHERE ""FilesetID"" = @FromFilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FromFilesetId", fromFilesetId)
+                .SetParameterValue("@ToFilesetId", toFilesetId)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
         }
 
         /// <summary>

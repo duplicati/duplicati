@@ -184,6 +184,10 @@ namespace Duplicati.Library.Main.Database.Local
                     DELETE FROM ""SourceProviderState""
                     WHERE ""FilesetID"" = @FilesetId
                 "))
+            await using (var failedPathCmd = m_connection.CreateCommand(m_rtr).SetCommandAndParameters(@"
+                    DELETE FROM ""FilesetFailedPath""
+                    WHERE ""FilesetID"" = @FilesetId
+                "))
             await using (var filesetCmd = m_connection.CreateCommand(m_rtr).SetCommandAndParameters(@"
                     DELETE FROM ""Fileset""
                     WHERE ""ID"" = @FilesetId
@@ -200,6 +204,10 @@ namespace Duplicati.Library.Main.Database.Local
                         .ConfigureAwait(false);
 
                     await sourceProviderStateCmd.SetParameterValue("@FilesetId", filesetId)
+                        .ExecuteNonQueryAsync(true, token)
+                        .ConfigureAwait(false);
+
+                    await failedPathCmd.SetParameterValue("@FilesetId", filesetId)
                         .ExecuteNonQueryAsync(true, token)
                         .ConfigureAwait(false);
 

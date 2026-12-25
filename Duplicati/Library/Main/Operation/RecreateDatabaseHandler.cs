@@ -1184,6 +1184,11 @@ namespace Duplicati.Library.Main.Operation
             await restoredb
                 .UpdateFilesetPathCountsAsync(filesetid, filesetData.GetPathCounts(), cancellationToken)
                 .ConfigureAwait(false);
+            // A repair recreates a fileset that already has them
+            await restoredb.ClearFilesetFailedPathsAsync(filesetid, cancellationToken).ConfigureAwait(false);
+            await restoredb
+                .AddFilesetFailedPathsAsync(filesetid, VolumeReaderBase.GetFailedPathsData(compressor), cancellationToken)
+                .ConfigureAwait(false);
 
             // clear any existing fileset entries
             await restoredb.ClearFilesetEntriesAsync(filesetid, cancellationToken).ConfigureAwait(false);

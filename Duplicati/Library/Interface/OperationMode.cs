@@ -57,5 +57,6 @@ public enum OperationMode
     SetVersionLabel,
     RestoreTest,
     ListRestoreVolumes,
-    Unfreeze
+    Unfreeze,
+    ListFailedPaths
 }

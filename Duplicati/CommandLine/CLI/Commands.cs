@@ -1888,6 +1888,52 @@ namespace Duplicati.CommandLine
             return 0;
         }
 
+        public static int ListFailedPaths(
+            TextWriter outwriter,
+            Action<Duplicati.Library.Main.Controller> setup,
+            List<string> args,
+            Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
+        {
+            if (args.Count != 1 && args.Count != 2)
+                return PrintWrongNumberOfArguments(outwriter, args, 1);
+
+            if (args.Count == 2)
+            {
+                if (!long.TryParse(args[1], out var version))
+                {
+                    outwriter.WriteLine("The version must be a number, got: \"{0}\"", args[1]);
+                    return 200;
+                }
+                options["version"] = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            using (var console = new ConsoleOutput(outwriter, options))
+            using (var controller = new Library.Main.Controller(args[0], options, console))
+            {
+                setup(controller);
+                var res = controller.ListFailedPathsAsync().Await();
+
+                if (console.FullResults)
+                {
+                    Library.Utility.Utility.PrintSerializeObject(res, outwriter);
+                    outwriter.WriteLine();
+                }
+                else if (!res.Recorded)
+                    outwriter.WriteLine("Version {0} ({1}) does not record the paths the backup failed on", res.BackupVersion, res.Time);
+                else if (!res.Paths.Any())
+                    outwriter.WriteLine("The backup of version {0} ({1}) failed on no paths", res.BackupVersion, res.Time);
+                else
+                {
+                    outwriter.WriteLine("Paths the backup of version {0} ({1}) failed on:", res.BackupVersion, res.Time);
+                    foreach (var p in res.Paths)
+                        outwriter.WriteLine("{0}\t{1} ({2})", p.InVersion ? "in version" : "skipped", p.Path, p.Reason);
+                }
+            }
+
+            return 0;
+        }
+
         public static int SetLocks(
             TextWriter outwriter,
             Action<Duplicati.Library.Main.Controller> setup,

@@ -418,6 +418,49 @@ public class SetLockResultsDto : BasicResultsDto
 }
 
 /// <summary>
+/// DTO for a failed path
+/// </summary>
+[Serializable]
+public class ListFailedPathsResultPathDto
+{
+    public string Path { get; set; }
+    public string Reason { get; set; }
+    public bool InVersion { get; set; }
+}
+
+/// <summary>
+/// DTO for list failed paths results
+/// </summary>
+[Serializable]
+public class ListFailedPathsResultsDto : BasicResultsDto
+{
+    public long BackupVersion { get; set; }
+    public DateTime Time { get; set; }
+    public bool Recorded { get; set; }
+    public List<ListFailedPathsResultPathDto> Paths { get; set; }
+
+    public static ListFailedPathsResultsDto FromResults(IListFailedPathsResults results)
+    {
+        if (results == null) return null;
+        return new ListFailedPathsResultsDto
+        {
+            BeginTime = results.BeginTime,
+            EndTime = results.EndTime,
+            Duration = results.Duration,
+            Errors = results.Errors?.ToList() ?? new List<string>(),
+            Warnings = results.Warnings?.ToList() ?? new List<string>(),
+            Messages = results.Messages?.ToList() ?? new List<string>(),
+            ParsedResult = results.ParsedResult,
+            Interrupted = results.Interrupted,
+            BackupVersion = results.BackupVersion,
+            Time = results.Time,
+            Recorded = results.Recorded,
+            Paths = results.Paths?.Select(x => new ListFailedPathsResultPathDto { Path = x.Path, Reason = x.Reason, InVersion = x.InVersion }).ToList() ?? new List<ListFailedPathsResultPathDto>()
+        };
+    }
+}
+
+/// <summary>
 /// DTO for set version label results
 /// </summary>
 [Serializable]

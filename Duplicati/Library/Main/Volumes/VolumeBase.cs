@@ -327,6 +327,10 @@ namespace Duplicati.Library.Main.Volumes
         protected const string MANIFEST_FILENAME = "manifest";
         protected const string FILELIST = "filelist.json";
         protected const string LABELS_FILENAME = "labels.json";
+        /// <summary>
+        /// The source paths the backup of the version failed on
+        /// </summary>
+        protected const string FAILED_PATHS_FILENAME = "failed-paths.json";
 
         protected const string INDEX_VOLUME_FOLDER = "vol/";
         protected const string INDEX_BLOCKLIST_FOLDER = "list/";

@@ -53,22 +53,22 @@ namespace Duplicati.UnitTest
         /// last line of <c>Duplicati/Library/Main/Database/Local/Database schema/Schema.sql</c>
         /// and must be kept in sync if the schema is bumped.
         /// </summary>
-        private const int EXPECTED_LATEST_SCHEMA_VERSION = 24;
+        private const int EXPECTED_LATEST_SCHEMA_VERSION = 25;
 
         /// <summary>
         /// The most recent numbered upgrade script in the LocalDatabase schema
-        /// resources, e.g. <c>24. Add path counts to fileset.sql</c>. This is the
+        /// resources, e.g. <c>25. Add failed paths table.sql</c>. This is the
         /// last upgrade the upgrader should be able to discover and apply.
         /// </summary>
-        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 24;
+        private const int EXPECTED_HIGHEST_UPGRADE_SCRIPT = 25;
 
         /// <summary>
         /// Undoes the most recent upgrade script, so a database at the latest
         /// version looks like one at the version before it.
         /// </summary>
         private const string REWIND_LATEST_UPGRADE = @"
-            ALTER TABLE ""Fileset"" DROP COLUMN ""SkippedPaths"";
-            ALTER TABLE ""Fileset"" DROP COLUMN ""IncompletePaths"";
+            DROP INDEX ""FilesetFailedPathFilesetID"";
+            DROP TABLE ""FilesetFailedPath"";
         ";
 
         /// <summary>
@@ -117,13 +117,12 @@ namespace Duplicati.UnitTest
             using (var cmd = db.CreateCommand())
             {
                 // Load the current schema, then rewind it to look like the previous
-                // version: drop the columns the most recent upgrade script introduces.
+                // version: drop the table the most recent upgrade script introduces.
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-                // The final upgrade script ("24. Add path counts to fileset.sql") adds the
-                // "SkippedPaths" and "IncompletePaths" columns. Remove them to simulate the
-                // pre-upgrade (version 23) state so the upgrader has an outstanding upgrade
-                // to apply.
+                // The final upgrade script ("25. Add failed paths table.sql") adds the
+                // "FilesetFailedPath" table. Remove it to simulate the pre-upgrade
+                // (version 24) state so the upgrader has an outstanding upgrade to apply.
                 cmd.CommandText = REWIND_LATEST_UPGRADE;
                 await cmd.ExecuteNonQueryAsync();
 
@@ -143,10 +142,10 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, version,
                     "Upgrader should apply the outstanding upgrade script and reach the latest version.");
 
-                // The columns added by the final upgrade script must now exist again,
+                // The table added by the final upgrade script must now exist again,
                 // proving the upgrade script was actually executed and not just skipped.
-                Assert.IsTrue(await ColumnExistsAsync(db, "Fileset", "SkippedPaths"),
-                    "The SkippedPaths column (added by the final upgrade script) should exist after the upgrade.");
+                Assert.IsTrue(await TableExistsAsync(db, "FilesetFailedPath"),
+                    "The FilesetFailedPath table (added by the final upgrade script) should exist after the upgrade.");
             }
         }
 
@@ -279,7 +278,7 @@ namespace Duplicati.UnitTest
 
             DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
 
-            // Drop the columns the most recent upgrade script introduces, so that
+            // Drop the table the most recent upgrade script introduces, so that
             // re-applying that script is valid.
             cmd.CommandText = REWIND_LATEST_UPGRADE;
             await cmd.ExecuteNonQueryAsync();
@@ -396,8 +395,8 @@ namespace Duplicati.UnitTest
                 DatabaseUpgrader.UpgradeDatabase(db, dbfile, typeof(DatabaseSchemaMarker));
                 cmd.CommandText = @"
                     DROP TABLE ""SchemaScript"";
-                    ALTER TABLE ""Fileset"" DROP COLUMN ""SkippedPaths"";
-                    ALTER TABLE ""Fileset"" DROP COLUMN ""IncompletePaths"";
+                    DROP INDEX ""FilesetFailedPathFilesetID"";
+                    DROP TABLE ""FilesetFailedPath"";
                     UPDATE ""Version"" SET ""Version"" = @ver;
                 ";
                 cmd.Parameters.AddWithValue("@ver", EXPECTED_LATEST_SCHEMA_VERSION - 1);
@@ -497,7 +496,7 @@ namespace Duplicati.UnitTest
                     Assert.That(errors.Where(x => x != null), Is.Empty, $"An upgrade failed in run {run}");
                     using var check = await SQLiteLoader.LoadConnectionAsync(dbfile);
                     Assert.AreEqual(EXPECTED_LATEST_SCHEMA_VERSION, await ReadVersionAsync(check));
-                    Assert.IsTrue(await ColumnExistsAsync(check, "Fileset", "SkippedPaths"));
+                    Assert.IsTrue(await TableExistsAsync(check, "FilesetFailedPath"));
                 }
                 finally
                 {
