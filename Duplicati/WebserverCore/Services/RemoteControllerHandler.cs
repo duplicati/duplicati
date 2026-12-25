@@ -296,7 +296,7 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
         var existingBackups = connection.Backups.Where(x => !string.IsNullOrWhiteSpace(x.ExternalID) && x.ExternalID.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
             .ToDictionary(x => x.ExternalID!, x => x);
 
-        var deletedBackupIds = existingBackups.Where(kv => !backupConfigs.Contains(kv.Key)).Select(kv => kv.Value.ID).ToList();
+        var deletedBackupIds = existingBackups.Where(kv => !backupConfigs.Contains(kv.Key)).Select(kv => kv.Value.ID!).ToList(); // A stored backup has an ID
         foreach (var id in deletedBackupIds)
             connection.DeleteBackup(long.Parse(id));
 

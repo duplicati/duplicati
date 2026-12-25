@@ -29,7 +29,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The filter expression
         /// </summary>
-        string Filter { get; }
+        string? Filter { get; }
         /// <summary>
         /// The setting option
         /// </summary>
@@ -37,12 +37,12 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The setting value
         /// </summary>
-        string Value { get; set; }
+        string? Value { get; set; }
 
         /// <summary>
         /// The actual option arguments
         /// </summary>
-        Library.Interface.ICommandLineArgument Argument { get; }
+        Library.Interface.ICommandLineArgument? Argument { get; }
 
     }
 }

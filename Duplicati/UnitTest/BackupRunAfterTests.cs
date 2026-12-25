@@ -154,7 +154,7 @@ public class BackupRunAfterTests
     /// </summary>
     private string? TrySetRunAfter(IBackup backup, string? runAfter)
     {
-        var update = (Backup)Loaded(backup.ID);
+        var update = (Backup)Loaded(backup.ID!);
         update.RunAfterBackupID = runAfter!;
         var error = _connection.ValidateBackup(update, null);
         if (error == null)
@@ -192,10 +192,10 @@ public class BackupRunAfterTests
     {
         var backup = Save("default");
 
-        Assert.IsNull(Listed(backup.ID).RunAfterBackupID);
-        Assert.IsNull(Loaded(backup.ID).RunAfterBackupID);
-        Assert.AreEqual(RunAfterCondition.Success, Loaded(backup.ID).RunAfterCondition);
-        CollectionAssert.IsEmpty(_connection.GetBackupIDsRunningAfter(backup.ID));
+        Assert.IsNull(Listed(backup.ID!).RunAfterBackupID);
+        Assert.IsNull(Loaded(backup.ID!).RunAfterBackupID);
+        Assert.AreEqual(RunAfterCondition.Success, Loaded(backup.ID!).RunAfterCondition);
+        CollectionAssert.IsEmpty(_connection.GetBackupIDsRunningAfter(backup.ID!));
     }
 
     [Test]
@@ -204,11 +204,11 @@ public class BackupRunAfterTests
         var first = Save("first");
         var second = Save("second", first.ID, RunAfterCondition.Always);
 
-        Assert.AreEqual(first.ID, Listed(second.ID).RunAfterBackupID, "The backup list should report the stored reference.");
-        Assert.AreEqual(RunAfterCondition.Always, Listed(second.ID).RunAfterCondition);
-        Assert.AreEqual(first.ID, Loaded(second.ID).RunAfterBackupID, "GetBackup should report the stored reference.");
-        Assert.AreEqual(RunAfterCondition.Always, Loaded(second.ID).RunAfterCondition);
-        CollectionAssert.AreEqual(new[] { second.ID }, _connection.GetBackupIDsRunningAfter(first.ID));
+        Assert.AreEqual(first.ID, Listed(second.ID!).RunAfterBackupID, "The backup list should report the stored reference.");
+        Assert.AreEqual(RunAfterCondition.Always, Listed(second.ID!).RunAfterCondition);
+        Assert.AreEqual(first.ID, Loaded(second.ID!).RunAfterBackupID, "GetBackup should report the stored reference.");
+        Assert.AreEqual(RunAfterCondition.Always, Loaded(second.ID!).RunAfterCondition);
+        CollectionAssert.AreEqual(new[] { second.ID }, _connection.GetBackupIDsRunningAfter(first.ID!));
     }
 
     [Test]
@@ -219,11 +219,11 @@ public class BackupRunAfterTests
         var second = Save("second", first.ID, RunAfterCondition.Success);
 
         Assert.IsNull(TrySetRunAfter(second, other.ID));
-        Assert.AreEqual(other.ID, Loaded(second.ID).RunAfterBackupID);
+        Assert.AreEqual(other.ID, Loaded(second.ID!).RunAfterBackupID);
 
         Assert.IsNull(TrySetRunAfter(second, null));
-        Assert.IsNull(Loaded(second.ID).RunAfterBackupID);
-        CollectionAssert.IsEmpty(_connection.GetBackupIDsRunningAfter(other.ID));
+        Assert.IsNull(Loaded(second.ID!).RunAfterBackupID);
+        CollectionAssert.IsEmpty(_connection.GetBackupIDsRunningAfter(other.ID!));
     }
 
     [Test]
@@ -238,7 +238,7 @@ public class BackupRunAfterTests
     {
         var backup = Save("self");
         Assert.IsNotNull(TrySetRunAfter(backup, backup.ID));
-        Assert.IsNull(Loaded(backup.ID).RunAfterBackupID);
+        Assert.IsNull(Loaded(backup.ID!).RunAfterBackupID);
     }
 
     [Test]
@@ -250,11 +250,11 @@ public class BackupRunAfterTests
 
         Assert.IsNotNull(TrySetRunAfter(a, b.ID), "A loop of two backups should be rejected.");
         Assert.IsNotNull(TrySetRunAfter(a, c.ID), "A loop of three backups should be rejected.");
-        Assert.IsNull(Loaded(a.ID).RunAfterBackupID);
+        Assert.IsNull(Loaded(a.ID!).RunAfterBackupID);
 
         // Two backups that run after the same backup are not a loop
         var d = Save("d", a.ID, RunAfterCondition.Success);
-        CollectionAssert.AreEqual(new[] { b.ID, d.ID }, _connection.GetBackupIDsRunningAfter(a.ID));
+        CollectionAssert.AreEqual(new[] { b.ID, d.ID }, _connection.GetBackupIDsRunningAfter(a.ID!));
     }
 
     [Test]
@@ -263,9 +263,9 @@ public class BackupRunAfterTests
         var first = Save("first");
         var second = Save("second", first.ID, RunAfterCondition.Always);
 
-        _connection.DeleteBackup(Loaded(first.ID));
+        _connection.DeleteBackup(Loaded(first.ID!));
 
-        var kept = Loaded(second.ID);
+        var kept = Loaded(second.ID!);
         Assert.IsNull(kept.RunAfterBackupID, "The reference to the deleted backup should be removed.");
         Assert.AreEqual("second", kept.Name);
     }
@@ -276,9 +276,9 @@ public class BackupRunAfterTests
         var first = Save("first");
         var second = Save("second", first.ID, RunAfterCondition.Success);
 
-        Assert.IsNull(_connection.PrepareBackupForExport(Loaded(second.ID)).Backup.RunAfterBackupID,
+        Assert.IsNull(_connection.PrepareBackupForExport(Loaded(second.ID!)).Backup.RunAfterBackupID,
             "A backup ID has no meaning on another server, so it should not be exported.");
-        Assert.AreEqual(first.ID, Loaded(second.ID).RunAfterBackupID, "Exporting should not change the stored backup.");
+        Assert.AreEqual(first.ID, Loaded(second.ID!).RunAfterBackupID, "Exporting should not change the stored backup.");
     }
 
     [Test]
@@ -335,7 +335,7 @@ public class BackupRunAfterTests
     {
         var first = Save("first");
         var second = Save("second", first.ID, RunAfterCondition.Success);
-        _connection.SetBackupEnabled(Loaded(second.ID), false);
+        _connection.SetBackupEnabled(Loaded(second.ID!), false);
 
         CollectionAssert.IsEmpty(QueuedAfter(Finished(first, ParsedResultType.Success, false)));
     }

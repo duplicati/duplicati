@@ -52,7 +52,7 @@ public class BackupTools(Connection connection, IBackupTaskService backupTaskSer
             // The list of backups holds no sources, so each backup is loaded by its ID
             return Task.FromResult(new McpBackupList(connection.Backups
                 .Where(x => scope.CanAccessBackup(x.ID))
-                .Select(x => connection.GetBackup(x.ID))
+                .Select(x => connection.GetBackup(x.ID!)) // A stored backup has an ID
                 .WhereNotNull()
                 .Where(x => !x.IsTemporary)
                 .Select(x =>
@@ -61,7 +61,7 @@ public class BackupTools(Connection connection, IBackupTaskService backupTaskSer
                     return x;
                 })
                 .Select(x => new McpBackupInfo(
-                    x.ID,
+                    x.ID!, // A stored backup has an ID
                     x.Name,
                     string.IsNullOrWhiteSpace(x.Description) ? null : x.Description,
                     x.OperationType.ToString(),

@@ -33,7 +33,7 @@ public interface ISettingsService
     /// Gets the current server settings with sensitive information masked.
     /// </summary>
     /// <returns>A dictionary of settings with sensitive information masked.</returns>
-    Dictionary<string, string> GetSettingsMasked();
+    Dictionary<string, string?> GetSettingsMasked();
 
     /// <summary>
     /// Patches the server settings with the provided values, ignoring any sensitive information.
