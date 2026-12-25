@@ -45,6 +45,8 @@
       <_WinMods Include="$(_WinModulesOutDir)*.dll" />
       <!-- Native DLLs for the current architecture -->
       <_WinModNative Include="$(_WinModulesOutDir)runtimes\win-$(_WinModArch)\native\*.dll" />
+      <!-- Managed assemblies that are a stub in the root output, with the implementation under runtimes/win/lib -->
+      <_WinModRidLib Include="$(_WinModulesOutDir)runtimes\win\lib\**\*.dll" />
       <!-- Managed and mixed-mode (C++/CLI) assemblies that only exist under runtimes/win-<arch>/lib -->
       <_WinModRidLib Include="$(_WinModulesOutDir)runtimes\win-$(_WinModArch)\lib\**\*.dll" />
     </ItemGroup>
