@@ -28,6 +28,7 @@ using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
+using Duplicati.Library.SourceProvider.DiskImage.Partition;
 using Duplicati.Library.Utility;
 using Duplicati.Server;
 using Duplicati.Server.Database;
@@ -40,13 +41,17 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 
-/// <summary>Read-only browsing of individual files inside the NTFS and FAT32 partitions of disk image backups.</summary>
+/// <summary>Read-only browsing of individual files inside the NTFS and FAT32 partitions of disk image backups, including the logical partitions of MBR disks.</summary>
 public sealed class DiskImageBrowse : IEndpointV2
 {
     /// <summary>
     /// Matches a block of a partition whose file system can be browsed, such as ".../part_GPT_1/fs_NTFS/0000000000000000".
     /// </summary>
     private static readonly Regex BrowsableBlock = new(@"^(?<folder>.*/)fs_(?<fs>NTFS|FAT32)/(?<offset>[0-9A-Fa-f]{16})$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    /// <summary>
+    /// Matches the first block of a partition of an MBR disk without a known file system, which can be an extended partition.
+    /// </summary>
+    private static readonly Regex RawMbrBlock = new(@"^(?<folder>.*/part_MBR_[0-9]+/)fs_Unknown/0{16}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private const string PartitionNameMetadata = "diskimage:Name";
     private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType<DiskImageBrowse>();
     private const int MaxPageSize = 500;
@@ -240,7 +245,8 @@ public sealed class DiskImageBrowse : IEndpointV2
             throw new BadRequestException("Invalid partition ID.");
     }
 
-    private sealed record Partition(string Id, string Label, string FileSystem, string MetadataPath, IReadOnlyDictionary<long, string> Blocks);
+    /// <param name="Logical">The logical partition, when the blocks are those of the extended partition that holds it.</param>
+    private sealed record Partition(string Id, string Label, string FileSystem, string MetadataPath, IReadOnlyDictionary<long, string> Blocks, LogicalPartition? Logical);
     private sealed record Catalog(IBackup Backup, DateTime Time, Partition[] Partitions);
 
     private static string NormalizePath(string path) => path.Replace('\\', '/');
@@ -309,6 +315,82 @@ public sealed class DiskImageBrowse : IEndpointV2
         return names;
     }
 
+    /// <summary>
+    /// Lists the files of exactly one backup version.
+    /// </summary>
+    /// <param name="pattern">The regular expression that matches the whole path.</param>
+    private static async Task<(string Path, string Normalized)[]> ListFilesAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string pattern, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        var task = Runner.CreateListTask(backup, [$"[{pattern}]"], false, false, false, time);
+        task.ExtraOptions!["version"] = "";
+        task.ExtraOptions["list-prefix-only"] = "false";
+        task.ExtraOptions["list-folder-contents"] = "false";
+        task.ExtraOptions["list-missing-from-source"] = "false";
+        task.ExtraOptions["list-sets-only"] = "false";
+        var result = await queue.RunImmediatelyAsync(task).ConfigureAwait(false) as IListResults
+            ?? throw new ServerErrorException("The backup catalog could not be read.");
+        ct.ThrowIfCancellationRequested();
+        var sets = result.Filesets.ToArray();
+        if (sets.Length != 1 || new DateTimeOffset(sets[0].Time.ToUniversalTime()).ToUnixTimeSeconds() != new DateTimeOffset(time).ToUnixTimeSeconds())
+            throw new NotFoundException("The requested backup snapshot does not exist.");
+
+        return (result.Files ?? []).Select(f => (Path: f.Path, Normalized: NormalizePath(f.Path)))
+            .Where(f => !f.Normalized.Any(char.IsControl) && !f.Normalized.Split('/').Any(segment => segment is "." or ".."))
+            .ToArray();
+    }
+
+    private static readonly Dictionary<string, (IReadOnlyList<LogicalPartition> Partitions, DateTime LastUsed)> s_logicalPartitions = new(StringComparer.Ordinal);
+    private const int MaxLogicalPartitionLists = 32;
+
+    /// <summary>
+    /// Finds the logical partitions in a raw MBR partition; there are none unless it is an extended partition.
+    /// This takes some restores, so the result is kept for a while.
+    /// A partition that cannot be read is left out, so the other partitions can still be browsed.
+    /// </summary>
+    private static async Task<IReadOnlyList<LogicalPartition>> LoadLogicalPartitionsAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string metadataPath, string firstBlockPath, CancellationToken ct)
+    {
+        var key = $"{backup.ID}|{new DateTimeOffset(time).ToUnixTimeSeconds()}|{metadataPath}";
+        lock (s_cacheLock)
+            if (s_logicalPartitions.TryGetValue(key, out var cached) && DateTime.UtcNow - cached.LastUsed <= CacheLifetime)
+            {
+                s_logicalPartitions[key] = (cached.Partitions, DateTime.UtcNow);
+                return cached.Partitions;
+            }
+
+        IReadOnlyList<LogicalPartition> partitions = [];
+        try
+        {
+            var info = await ReadPartitionInfoAsync(queue, backup, time, metadataPath, ct).ConfigureAwait(false);
+            if (info.Partition is { Size: > 0 } extended && (extended.MbrTypeByte is { } type ? LogicalPartitionReader.IsExtended(type) : extended.Type == PartitionType.Extended))
+            {
+                using var source = new BackupBlockSource(await ListRawBlocksAsync(queue, backup, time, firstBlockPath, ct).ConfigureAwait(false),
+                    (paths, dir, token) => RestoreFilesAsync(queue, backup, time, paths, dir, token));
+                partitions = await LogicalPartitionReader.ReadAsync(source, info.Filesystem!.BlockSize, extended.Size, ct).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or NotFoundException))
+        {
+            Library.Logging.Log.WriteWarningMessage(LOGTAG, "DiskImageLogicalPartitions", ex, "The logical partitions could not be read with {0}", metadataPath);
+            return [];
+        }
+
+        lock (s_cacheLock)
+        {
+            while (s_logicalPartitions.Count >= MaxLogicalPartitionLists)
+                s_logicalPartitions.Remove(s_logicalPartitions.MinBy(x => x.Value.LastUsed).Key);
+            s_logicalPartitions[key] = (partitions, DateTime.UtcNow);
+        }
+        return partitions;
+    }
+
+    /// <summary>
+    /// Lists the blocks of a raw partition, which can be many, so it is only done for an extended partition.
+    /// </summary>
+    private static async Task<IReadOnlyDictionary<long, string>> ListRawBlocksAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string firstBlockPath, CancellationToken ct)
+        => (await ListFilesAsync(queue, backup, time, Regex.Escape(firstBlockPath[..^16]) + "[0-9A-Fa-f]{16}", ct).ConfigureAwait(false))
+            .ToDictionary(f => long.Parse(f.Normalized[^16..], NumberStyles.HexNumber, CultureInfo.InvariantCulture), f => f.Path);
+
     private static async Task<Catalog> LoadCatalogAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, CancellationToken ct)
     {
         var time = input.SnapshotTime.UtcDateTime;
@@ -325,23 +407,8 @@ public sealed class DiskImageBrowse : IEndpointV2
         if (!filesets.Filesets.Any(f => new DateTimeOffset(f.Time.ToUniversalTime()).ToUnixTimeSeconds() == epoch))
             throw new NotFoundException("The requested backup snapshot does not exist.");
 
-        ct.ThrowIfCancellationRequested();
-        var task = Runner.CreateListTask(backup, [@"[.*(?:[\\/]partitioninfo\.json|[\\/]fs_(?:NTFS|FAT32)[\\/][0-9A-Fa-f]{16})]"] /* the filter matches the whole path */, false, false, false, time);
-        task.ExtraOptions!["version"] = "";
-        task.ExtraOptions["list-prefix-only"] = "false";
-        task.ExtraOptions["list-folder-contents"] = "false";
-        task.ExtraOptions["list-missing-from-source"] = "false";
-        task.ExtraOptions["list-sets-only"] = "false";
-        var result = await queue.RunImmediatelyAsync(task).ConfigureAwait(false) as IListResults
-            ?? throw new ServerErrorException("The backup catalog could not be read.");
-        ct.ThrowIfCancellationRequested();
-        var sets = result.Filesets.ToArray();
-        if (sets.Length != 1 || new DateTimeOffset(sets[0].Time.ToUniversalTime()).ToUnixTimeSeconds() != epoch)
-            throw new NotFoundException("The requested backup snapshot does not exist.");
-
-        var files = (result.Files ?? []).Select(f => (Path: f.Path, Normalized: NormalizePath(f.Path)))
-            .Where(f => !f.Normalized.Any(char.IsControl) && !f.Normalized.Split('/').Any(segment => segment is "." or ".."))
-            .ToArray();
+        // The filter matches the whole path
+        var files = await ListFilesAsync(queue, backup, time, @".*(?:[\\/]partitioninfo\.json|[\\/]fs_(?:NTFS|FAT32)[\\/][0-9A-Fa-f]{16}|[\\/]part_MBR_[0-9]+[\\/]fs_Unknown[\\/]0{16})", ct).ConfigureAwait(false);
         var metadata = files.Where(f => f.Normalized.EndsWith("/" + PartitionInfoMetadata.FileName, StringComparison.Ordinal))
             .ToDictionary(f => f.Normalized[..^PartitionInfoMetadata.FileName.Length], f => f.Path, StringComparer.Ordinal);
         var found = files.Select(f => (f.Path, Match: BrowsableBlock.Match(f.Normalized)))
@@ -358,59 +425,81 @@ public sealed class DiskImageBrowse : IEndpointV2
             .Where(p => p.Blocks.ContainsKey(0))
             .ToArray();
 
+        // The logical partitions of an MBR disk are in the blocks of its extended partition
+        var logical = new List<(string Folder, LogicalPartition Partition, IReadOnlyDictionary<long, string> Blocks)>();
+        foreach (var (path, match) in files.Select(f => (f.Path, Match: RawMbrBlock.Match(f.Normalized))).Where(x => x.Match.Success))
+        {
+            var folder = match.Groups["folder"].Value;
+            if (!metadata.TryGetValue(folder, out var metadataPath))
+                continue;
+            var browsable = (await LoadLogicalPartitionsAsync(queue, backup, time, metadataPath, path, ct).ConfigureAwait(false))
+                .Where(p => p.FilesystemType is FileSystemType.NTFS or FileSystemType.FAT32).ToArray();
+            if (browsable.Length == 0)
+                continue;
+            var blocks = await ListRawBlocksAsync(queue, backup, time, path, ct).ConfigureAwait(false);
+            logical.AddRange(browsable.Select(p => (folder, p, blocks)));
+        }
+
         // The list operation takes the paths as stored, so the disk folders are taken from the stored partitioninfo.json paths
         var diskFolders = found.Select(p => ParentFolder(metadata[p.Folder][..^PartitionInfoMetadata.FileName.Length])).Distinct(StringComparer.Ordinal).ToArray();
         var names = found.Length == 0 ? new Dictionary<string, string>() : await LoadPartitionNamesAsync(queue, backup, time, diskFolders, ct).ConfigureAwait(false);
-        var severalDisks = found.Select(p => ParsePartitionFolder(p.Folder).Disk).Distinct(StringComparer.Ordinal).Count() > 1;
+        var severalDisks = found.Select(p => p.Folder).Concat(logical.Select(p => p.Folder)).Select(p => ParsePartitionFolder(p).Disk).Distinct(StringComparer.Ordinal).Count() > 1;
 
         var partitions = found
+            .Select(p => (p.Folder, ParsePartitionFolder(p.Folder).Number, Partition: new Partition(PartitionId(p.Folder),
+                PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), p.FileSystem, metadata[p.Folder], p.Blocks, null)))
+            .Concat(logical.Select(p => (p.Folder, p.Partition.Number, Partition: new Partition(PartitionId($"{p.Folder}logical_{p.Partition.Number}/"),
+                PartitionLabel(p.Folder, $"Partition {p.Partition.Number} (Logical, {Library.Utility.Utility.FormatSizeString(p.Partition.Size)})", severalDisks),
+                p.Partition.FilesystemType.ToString(), metadata[p.Folder], p.Blocks, p.Partition))))
             .OrderBy(p => ParsePartitionFolder(p.Folder).Disk, StringComparer.Ordinal)
-            .ThenBy(p => ParsePartitionFolder(p.Folder).Number)
+            .ThenBy(p => p.Number)
             .ThenBy(p => p.Folder, StringComparer.Ordinal)
-            .Select(p => new Partition(Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(p.Folder))),
-                PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), p.FileSystem, metadata[p.Folder], p.Blocks))
+            .Select(p => p.Partition)
             .ToArray();
         return new Catalog(backup, time, partitions);
     }
 
-    private static async Task<(IImageBrowser Browser, BackupBlockSource Source)> OpenPartitionAsync(IQueueRunnerService queue, Catalog catalog,
-        string partitionId, CancellationToken ct)
+    /// <summary>
+    /// Restores exactly the given paths of a backup version into a folder.
+    /// </summary>
+    private static async Task RestoreFilesAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string[] paths, string dir, CancellationToken token)
     {
-        ValidatePartitionId(partitionId);
-        var partition = catalog.Partitions.FirstOrDefault(p => p.Id == partitionId) ?? throw new NotFoundException("Partition not found.");
-        async Task RestoreAsync(string[] paths, string dir, CancellationToken token)
+        token.ThrowIfCancellationRequested();
+        // A plain path is looked up directly, which is much faster than a regular expression per block;
+        // a path with wildcard characters (such as \\?\ on Windows) is matched exactly with one
+        var exactPaths = paths.Select(path => path.IndexOfAny(['*', '?', '[', '{']) < 0 ? path : $@"[\A{Regex.Escape(path)}\z]").ToArray();
+        var task = Runner.CreateRestoreTask(backup, exactPaths, null, time, dir, false, false, true, null,
+            new Dictionary<string, string?>
+            {
+                [Library.Main.Options.RESTORE_EXACT_TIME_OPTION] = "true",
+                ["version"] = "",
+                ["restore-all-files"] = "false",
+                ["restore-legacy"] = "false",
+                ["allow-restore-through-symlinks"] = "false",
+                ["disable-ads-restore"] = "true",
+                ["no-local-blocks"] = "true",
+                ["dry-run"] = "false"
+            });
+        try
         {
-            token.ThrowIfCancellationRequested();
-            // A plain path is looked up directly, which is much faster than a regular expression per block;
-            // a path with wildcard characters (such as \\?\ on Windows) is matched exactly with one
-            var exactPaths = paths.Select(path => path.IndexOfAny(['*', '?', '[', '{']) < 0 ? path : $@"[\A{Regex.Escape(path)}\z]").ToArray();
-            var task = Runner.CreateRestoreTask(catalog.Backup, exactPaths, null, catalog.Time, dir, false, false, true, null,
-                new Dictionary<string, string?>
-                {
-                    [Library.Main.Options.RESTORE_EXACT_TIME_OPTION] = "true",
-                    ["version"] = "",
-                    ["restore-all-files"] = "false",
-                    ["restore-legacy"] = "false",
-                    ["allow-restore-through-symlinks"] = "false",
-                    ["disable-ads-restore"] = "true",
-                    ["no-local-blocks"] = "true",
-                    ["dry-run"] = "false"
-                });
-            try
-            {
-                var response = await queue.RunImmediatelyAsync(task).ConfigureAwait(false);
-                if (response == null || response.Interrupted || response.ParsedResult is ParsedResultType.Error or ParsedResultType.Fatal)
-                    throw new ServerErrorException("Could not restore the requested disk image blocks.");
-            }
-            catch (UserInformationException ex) when (ex.HelpID == "NoBackupAtDate")
-            {
-                throw new NotFoundException("The requested backup snapshot does not exist.");
-            }
-            token.ThrowIfCancellationRequested();
+            var response = await queue.RunImmediatelyAsync(task).ConfigureAwait(false);
+            if (response == null || response.Interrupted || response.ParsedResult is ParsedResultType.Error or ParsedResultType.Fatal)
+                throw new ServerErrorException("Could not restore the requested disk image blocks.");
         }
+        catch (UserInformationException ex) when (ex.HelpID == "NoBackupAtDate")
+        {
+            throw new NotFoundException("The requested backup snapshot does not exist.");
+        }
+        token.ThrowIfCancellationRequested();
+    }
 
+    /// <summary>
+    /// Reads and checks the description the backup stored for a partition; its file system part is always set.
+    /// </summary>
+    private static async Task<PartitionInfoMetadata> ReadPartitionInfoAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string metadataPath, CancellationToken ct)
+    {
         using var folder = new TempFolder();
-        await RestoreAsync([partition.MetadataPath], folder, ct).ConfigureAwait(false);
+        await RestoreFilesAsync(queue, backup, time, [metadataPath], folder, ct).ConfigureAwait(false);
         var path = Directory.EnumerateFiles(folder, PartitionInfoMetadata.FileName, new EnumerationOptions
         {
             RecurseSubdirectories = true,
@@ -421,16 +510,32 @@ public sealed class DiskImageBrowse : IEndpointV2
         var info = PartitionInfoMetadata.FromJson(await File.ReadAllTextAsync(path, ct).ConfigureAwait(false));
         if (info?.Version != PartitionInfoMetadata.CurrentVersion || info.Filesystem is not { BlockSize: >= 512 and <= 16 * 1024 * 1024 } fs || fs.BlockSize % 512 != 0)
             throw new BadRequestException("Unsupported partition metadata.");
+        return info;
+    }
+
+    private static string PartitionId(string folder) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)));
+
+    private static async Task<(IImageBrowser Browser, BackupBlockSource Source)> OpenPartitionAsync(IQueueRunnerService queue, Catalog catalog,
+        string partitionId, CancellationToken ct)
+    {
+        ValidatePartitionId(partitionId);
+        var partition = catalog.Partitions.FirstOrDefault(p => p.Id == partitionId) ?? throw new NotFoundException("Partition not found.");
+        var info = await ReadPartitionInfoAsync(queue, catalog.Backup, catalog.Time, partition.MetadataPath, ct).ConfigureAwait(false);
+        var fs = info.Filesystem!;
         // The blocks are only read as the file system the partition was backed up as
-        if (!string.Equals(fs.Type.ToString(), partition.FileSystem, StringComparison.Ordinal))
+        // and a logical partition as part of an extended partition, which has none
+        if (!string.Equals(fs.Type.ToString(), partition.Logical != null ? nameof(FileSystemType.Unknown) : partition.FileSystem, StringComparison.Ordinal))
             throw new BadRequestException("The partition metadata does not match its file system.");
 
-        var source = new BackupBlockSource(partition.Blocks, RestoreAsync);
+        var source = new BackupBlockSource(partition.Blocks, (paths, dir, token) => RestoreFilesAsync(queue, catalog.Backup, catalog.Time, paths, dir, token));
         try
         {
+            IImageBlockSource blocks = partition.Logical is { } logical
+                ? new PartitionSliceBlockSource(source, fs.BlockSize, logical.Offset, logical.Size)
+                : source;
             IImageBrowser browser = partition.FileSystem == "FAT32"
-                ? new FatImageBrowser(source, fs.BlockSize)
-                : new NtfsImageBrowser(source, fs.BlockSize);
+                ? new FatImageBrowser(blocks, fs.BlockSize)
+                : new NtfsImageBrowser(blocks, fs.BlockSize);
             await browser.LoadAsync(ct).ConfigureAwait(false);
             return (browser, source);
         }
