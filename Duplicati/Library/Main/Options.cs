@@ -289,6 +289,11 @@ namespace Duplicati.Library.Main
         private const int DEFAULT_QUOTA_WARNING_THRESHOLD = 10;
 
         /// <summary>
+        /// The default threshold for warning about changed files, where 0 gives no warning
+        /// </summary>
+        private const int DEFAULT_CHANGED_FILES_WARNING_THRESHOLD = 0;
+
+        /// <summary>
         /// The default value for the maximum size of the restore cache
         /// </summary>
         private const string DEFAULT_RESTORE_CACHE_MAX = "4gb";
@@ -731,6 +736,7 @@ namespace Duplicati.Library.Main
 
             new CommandLineArgument("quota-size", CommandLineArgument.ArgumentType.Size, Strings.Options.QuotasizeShort, Strings.Options.QuotasizeLong),
             new CommandLineArgument("quota-warning-threshold", CommandLineArgument.ArgumentType.Integer, Strings.Options.QuotaWarningThresholdShort, Strings.Options.QuotaWarningThresholdLong, DEFAULT_QUOTA_WARNING_THRESHOLD.ToString()),
+            new CommandLineArgument("changed-files-warning-threshold", CommandLineArgument.ArgumentType.Integer, Strings.Options.ChangedFilesWarningThresholdShort, Strings.Options.ChangedFilesWarningThresholdLong(Operation.BackupHandler.MIN_CHANGED_FILES_FOR_WARNING), DEFAULT_CHANGED_FILES_WARNING_THRESHOLD.ToString()),
             new CommandLineArgument("quota-disable", CommandLineArgument.ArgumentType.Boolean, Strings.Options.QuotaDisableShort, Strings.Options.QuotaDisableLong("quota-size"), "false"),
 
             new CommandLineArgument("symlink-policy", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.SymlinkpolicyShort, Strings.Options.SymlinkpolicyLong("store", "ignore", "follow"), Enum.GetName(typeof(SymlinkStrategy), SymlinkStrategy.Store), null, Enum.GetNames(typeof(SymlinkStrategy))),
@@ -1871,6 +1877,22 @@ namespace Duplicati.Library.Main
         /// </remarks>
         public int QuotaWarningThreshold
             => GetInt("quota-warning-threshold", DEFAULT_QUOTA_WARNING_THRESHOLD);
+
+        /// <summary>
+        /// Gets the percentage of the files in the previous complete version that can be changed or deleted
+        /// before a backup gives a warning, or 0 for no warning
+        /// </summary>
+        /// <exception cref="UserInformationException">The value is not a percentage</exception>
+        public int ChangedFilesWarningThreshold
+        {
+            get
+            {
+                var value = GetInt("changed-files-warning-threshold", DEFAULT_CHANGED_FILES_WARNING_THRESHOLD);
+                if (value < 0 || value > 100)
+                    throw new UserInformationException(Strings.Options.ChangedFilesWarningThresholdInvalid("changed-files-warning-threshold", value), "InvalidChangedFilesWarningThreshold");
+                return value;
+            }
+        }
 
         /// <summary>
         /// Gets a flag indicating that backup quota reported by the backend should be ignored
