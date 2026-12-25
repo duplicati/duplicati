@@ -59,7 +59,7 @@ namespace Duplicati.Server.Serialization
             }
         }
 
-        public static T Deserialize<T>(System.IO.TextReader sr)
+        public static T? Deserialize<T>(System.IO.TextReader sr)
         {
             JsonSerializer jsonSerializer = JsonSerializer.Create(JsonSettings);
             using (var jsonReader = new JsonTextReader(sr))

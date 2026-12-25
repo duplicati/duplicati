@@ -93,11 +93,11 @@ public static class McpHelpers
         if (byId != null && scope.CanAccessBackup(byId.ID))
             return byId;
 
-        // The list of backups holds no sources or settings, so the match is loaded by its ID
+        // The list of backups holds no sources or settings, so the match is loaded by its ID, which a stored backup has
         var byName = connection.Backups.Where(x => scope.CanAccessBackup(x.ID) && string.Equals(x.Name, backup, StringComparison.OrdinalIgnoreCase)).ToList();
         return byName.Count switch
         {
-            1 => connection.GetBackup(byName[0].ID) ?? throw new McpException($"The backup \"{backup}\" no longer exists."),
+            1 => connection.GetBackup(byName[0].ID!) ?? throw new McpException($"The backup \"{backup}\" no longer exists."),
             0 => throw new McpException($"No backup has the ID or name \"{backup}\". Use list_backups to find the ID."),
             _ => throw new McpException($"More than one backup is named \"{backup}\". Use the ID from list_backups.")
         };

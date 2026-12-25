@@ -165,7 +165,7 @@ public class SchedulerSkipNextRunTests
         DateTime? next;
         try
         {
-            next = scheduler.SkipNextRun(backup.ID);
+            next = scheduler.SkipNextRun(backup.ID!);
         }
         finally
         {
@@ -173,7 +173,7 @@ public class SchedulerSkipNextRunTests
         }
 
         Assert.AreEqual(firstRun.AddDays(1), next, "Skipping should move the next run to the following day.");
-        Assert.AreEqual(firstRun.AddDays(1), StoredSchedule(backup.ID).Time.ToUniversalTime(),
+        Assert.AreEqual(firstRun.AddDays(1), StoredSchedule(backup.ID!).Time.ToUniversalTime(),
             "The skipped slot should be stored, so it survives a restart.");
     }
 
@@ -190,7 +190,7 @@ public class SchedulerSkipNextRunTests
         DateTime? next;
         try
         {
-            next = scheduler.SkipNextRun(skipped.ID);
+            next = scheduler.SkipNextRun(skipped.ID!);
             Assert.IsTrue(queue.TaskAdded.Wait(TimeSpan.FromSeconds(30)),
                 "The scheduler should queue the backup that was not skipped.");
         }
@@ -237,11 +237,11 @@ public class SchedulerSkipNextRunTests
         try
         {
             scheduler.Reschedule();
-            WaitFor(() => Proposed(scheduler, backup.ID) == firstRun, "The scheduler should propose the first run.");
+            WaitFor(() => Proposed(scheduler, backup.ID!) == firstRun, "The scheduler should propose the first run.");
 
             // The websocket builds the status it pushes from the proposed schedule when the event is signalled
-            _eventPollNotify.NewEvent += (_, _) => signalled.Enqueue(Proposed(scheduler, backup.ID));
-            next = scheduler.SkipNextRun(backup.ID);
+            _eventPollNotify.NewEvent += (_, _) => signalled.Enqueue(Proposed(scheduler, backup.ID!));
+            next = scheduler.SkipNextRun(backup.ID!);
         }
         finally
         {
@@ -272,7 +272,7 @@ public class SchedulerSkipNextRunTests
         try
         {
             scheduler.Reschedule();
-            WaitFor(() => Proposed(scheduler, backup.ID) == firstRun, "The scheduler should propose the first run.");
+            WaitFor(() => Proposed(scheduler, backup.ID!) == firstRun, "The scheduler should propose the first run.");
 
             // Hold a pass after it has read the schedule as it was before the skip
             scheduler.AfterSchedulesRead = () =>
@@ -299,8 +299,8 @@ public class SchedulerSkipNextRunTests
                 releasePass.Set();
                 passSet.Wait(TimeSpan.FromSeconds(30));
             };
-            _eventPollNotify.NewEvent += (_, _) => signalled.Enqueue(Proposed(scheduler, backup.ID));
-            next = scheduler.SkipNextRun(backup.ID);
+            _eventPollNotify.NewEvent += (_, _) => signalled.Enqueue(Proposed(scheduler, backup.ID!));
+            next = scheduler.SkipNextRun(backup.ID!);
         }
         finally
         {
@@ -329,10 +329,10 @@ public class SchedulerSkipNextRunTests
             scheduler.Reschedule();
             Assert.IsTrue(queue.TaskAdded.Wait(TimeSpan.FromSeconds(30)), "The scheduler should queue the overdue run.");
             // Once the overdue run is queued, the scheduler holds the following slot, which the database does not have yet
-            WaitFor(() => Proposed(scheduler, backup.ID) == firstRun.AddDays(1),
+            WaitFor(() => Proposed(scheduler, backup.ID!) == firstRun.AddDays(1),
                 "The scheduler should move on to the slot after the queued run.");
 
-            next = scheduler.SkipNextRun(backup.ID);
+            next = scheduler.SkipNextRun(backup.ID!);
 
             // The queued run starts and finishes after the skip
             var job = (Runner.IRunnerData)queue.Added.Single();
@@ -345,7 +345,7 @@ public class SchedulerSkipNextRunTests
         }
 
         Assert.AreEqual(firstRun.AddDays(2), next, "The skip should move past the slot the scheduler already holds.");
-        Assert.AreEqual(firstRun.AddDays(2), StoredSchedule(backup.ID).Time.ToUniversalTime(),
+        Assert.AreEqual(firstRun.AddDays(2), StoredSchedule(backup.ID!).Time.ToUniversalTime(),
             "The queued run should not write the skipped slot back when it finishes.");
     }
 
@@ -357,7 +357,7 @@ public class SchedulerSkipNextRunTests
         var scheduler = new Scheduler(_connection, new RecordingQueueRunnerService());
         try
         {
-            Assert.IsNull(scheduler.SkipNextRun(backup.ID), "A backup without a schedule has no run to skip.");
+            Assert.IsNull(scheduler.SkipNextRun(backup.ID!), "A backup without a schedule has no run to skip.");
         }
         finally
         {

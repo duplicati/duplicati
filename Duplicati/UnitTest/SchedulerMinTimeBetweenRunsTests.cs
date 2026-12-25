@@ -156,8 +156,8 @@ public class SchedulerMinTimeBetweenRunsTests
         var longEnough = SaveDueBackup("long-enough", TimeSpan.FromMinutes(10), "5m");
         var noOption = SaveDueBackup("no-option", TimeSpan.FromMinutes(10), null);
 
-        Assert.AreEqual("1h", _connection.GetBackup(tooSoon.ID)!.Settings.Single(x => x.Name == OPTION).Value);
-        Assert.IsTrue(_connection.GetBackup(tooSoon.ID)!.Metadata.ContainsKey("LastBackupFinished"),
+        Assert.AreEqual("1h", _connection.GetBackup(tooSoon.ID!)!.Settings.Single(x => x.Name == OPTION).Value);
+        Assert.IsTrue(_connection.GetBackup(tooSoon.ID!)!.Metadata!.ContainsKey("LastBackupFinished"),
             "The test setup should store the last run time.");
 
         var queue = new RecordingQueueRunnerService();

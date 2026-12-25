@@ -161,8 +161,8 @@ public class BackupEnabledTests
     {
         var backup = Save(BuildBackup("default-enabled"));
 
-        Assert.IsTrue(Listed(backup.ID).Enabled, "The backup list should report a new backup as enabled.");
-        Assert.IsTrue(Loaded(backup.ID).Enabled, "GetBackup should report a new backup as enabled.");
+        Assert.IsTrue(Listed(backup.ID!).Enabled, "The backup list should report a new backup as enabled.");
+        Assert.IsTrue(Loaded(backup.ID!).Enabled, "GetBackup should report a new backup as enabled.");
     }
 
     [Test]
@@ -170,8 +170,8 @@ public class BackupEnabledTests
     {
         var backup = Save(BuildBackup("saved-disabled", enabled: false));
 
-        Assert.IsFalse(Listed(backup.ID).Enabled, "The backup list should report the stored disabled flag.");
-        Assert.IsFalse(Loaded(backup.ID).Enabled, "GetBackup should report the stored disabled flag.");
+        Assert.IsFalse(Listed(backup.ID!).Enabled, "The backup list should report the stored disabled flag.");
+        Assert.IsFalse(Loaded(backup.ID!).Enabled, "GetBackup should report the stored disabled flag.");
     }
 
     [Test]
@@ -179,11 +179,11 @@ public class BackupEnabledTests
     {
         var backup = Save(BuildBackup("updated-flag"));
 
-        var update = (Backup)Loaded(backup.ID);
+        var update = (Backup)Loaded(backup.ID!);
         update.Enabled = false;
         _connection.AddOrUpdateBackupAndSchedule(update, null);
 
-        Assert.IsFalse(Loaded(backup.ID).Enabled, "Saving an existing backup should persist a changed Enabled flag.");
+        Assert.IsFalse(Loaded(backup.ID!).Enabled, "Saving an existing backup should persist a changed Enabled flag.");
     }
 
     [Test]
@@ -191,16 +191,16 @@ public class BackupEnabledTests
     {
         var backup = Save(BuildBackup("toggled", enabled: true));
 
-        _connection.SetBackupEnabled(Loaded(backup.ID), false);
-        var disabled = Loaded(backup.ID);
+        _connection.SetBackupEnabled(Loaded(backup.ID!), false);
+        var disabled = Loaded(backup.ID!);
         Assert.IsFalse(disabled.Enabled, "SetBackupEnabled(false) should disable the backup.");
         Assert.AreEqual("toggled", disabled.Name, "Toggling should not change other fields.");
         Assert.AreEqual("secret", disabled.Settings.Single(x => x.Name == "passphrase").Value,
             "Toggling should not touch the backup settings.");
         CollectionAssert.AreEquivalent(new[] { backup.ID }, _connection.GetDisabledBackupIDs());
 
-        _connection.SetBackupEnabled(Loaded(backup.ID), true);
-        Assert.IsTrue(Loaded(backup.ID).Enabled, "SetBackupEnabled(true) should enable the backup again.");
+        _connection.SetBackupEnabled(Loaded(backup.ID!), true);
+        Assert.IsTrue(Loaded(backup.ID!).Enabled, "SetBackupEnabled(true) should enable the backup again.");
         Assert.IsEmpty(_connection.GetDisabledBackupIDs());
     }
 
@@ -229,7 +229,7 @@ public class BackupEnabledTests
     {
         var backup = Save(BuildBackup("exported", enabled: false));
 
-        var export = _connection.PrepareBackupForExport(Loaded(backup.ID));
+        var export = _connection.PrepareBackupForExport(Loaded(backup.ID!));
         Assert.IsFalse(export.Backup.Enabled, "An exported disabled backup should stay disabled when imported.");
     }
 
@@ -374,7 +374,7 @@ public class BackupEnabledTests
             "The proposed schedule should not list a disabled backup.");
 
         // Enabling the backup again brings it back into the proposed schedule
-        _connection.SetBackupEnabled(Loaded(disabled.ID), true);
+        _connection.SetBackupEnabled(Loaded(disabled.ID!), true);
         CollectionAssert.AreEquivalent(new[] { enabled.ID, disabled.ID },
             scheduler.GetProposedSchedule().Select(x => x.Item1).ToArray());
     }

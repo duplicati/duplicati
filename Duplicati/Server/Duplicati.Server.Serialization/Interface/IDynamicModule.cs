@@ -48,7 +48,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// <summary>
         /// The lookups supported by the module
         /// </summary>
-        IDictionary<string, IDictionary<string, string>> Lookups { get; }
+        IDictionary<string, IDictionary<string, string?>>? Lookups { get; }
         /// <summary>
         /// Indicated the module is deprecated
         /// </summary>

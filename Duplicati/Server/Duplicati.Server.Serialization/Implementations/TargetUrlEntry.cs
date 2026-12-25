@@ -29,12 +29,12 @@ namespace Duplicati.Server.Serialization.Implementations
     {
         public long ID { get; set; }
         public long BackupID { get; set; }
-        public string TargetUrlKey { get; set; }
-        public string TargetUrl { get; set; }
-        public string Mode { get; set; }
-        public string Interval { get; set; }
+        public string TargetUrlKey { get; set; } = "";
+        public string TargetUrl { get; set; } = "";
+        public string Mode { get; set; } = "inline";
+        public string? Interval { get; set; }
         public long ConnectionStringID { get; set; }
-        public Dictionary<string, object> Options { get; set; }
+        public Dictionary<string, object>? Options { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }

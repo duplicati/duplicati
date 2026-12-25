@@ -40,11 +40,11 @@ public sealed record BackupDto
     /// <summary>
     /// The backup description
     /// </summary>
-    public required string Description { get; init; }
+    public required string? Description { get; init; }
     /// <summary>
     /// The backup tags
     /// </summary>
-    public required string[] Tags { get; init; }
+    public required string[]? Tags { get; init; }
     /// <summary>
     /// The backup target url
     /// </summary>
@@ -72,7 +72,7 @@ public sealed record BackupDto
     /// <summary>
     /// The path to the local database
     /// </summary>
-    public required string DBPath { get; init; }
+    public required string? DBPath { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the database path exists
@@ -82,7 +82,7 @@ public sealed record BackupDto
     /// <summary>
     /// The backup source folders and files
     /// </summary>
-    public required string[] Sources { get; init; }
+    public required string[]? Sources { get; init; }
 
     /// <summary>
     /// The backup settings

@@ -60,7 +60,7 @@ namespace Duplicati.Server.Serialization
     {
         #region implemented abstract members of JsonConverter
 
-        public override void WriteJson(JsonWriter writer, object value, Newtonsoft.Json.JsonSerializer serializer)
+        public override void WriteJson(JsonWriter writer, object? value, Newtonsoft.Json.JsonSerializer serializer)
         {
             if (value == null)
             {
@@ -97,14 +97,15 @@ namespace Duplicati.Server.Serialization
             }
         }
 
-        public override object ReadJson(JsonReader reader, Type objectType, object existingValue, Newtonsoft.Json.JsonSerializer serializer)
+        public override object ReadJson(JsonReader reader, Type objectType, object? existingValue, Newtonsoft.Json.JsonSerializer serializer)
         {
             if (reader.TokenType == JsonToken.Null)
                 throw new JsonSerializationException(string.Format("Cannot convert null value to {0}", objectType));
             else if (reader.TokenType != JsonToken.String)
                 throw new JsonSerializationException(string.Format("Cannot convert {0} value to {1}", reader.TokenType, objectType));
 
-            var v = (string)reader.Value;
+            // The token type was checked to be a string above
+            var v = (string)reader.Value!;
             DayOfWeek result;
             if (Enum.TryParse(v, out result))
                 return result;

@@ -39,5 +39,5 @@ public sealed record FilterDto
     /// The filter expression.
     /// If the filter is a regular expression, it starts and ends with hard brackets [ ]
     /// </summary>
-    public required string Expression { get; init; }
+    public required string? Expression { get; init; }
 }

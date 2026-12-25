@@ -40,7 +40,7 @@ namespace Duplicati.Server.Serialization.Interface
         /// The filter expression.
         /// If the filter is a regular expression, it starts and ends with hard brackets [ ]
         /// </summary>
-        string Expression { get; set; }
+        string? Expression { get; set; }
     }
 }
 

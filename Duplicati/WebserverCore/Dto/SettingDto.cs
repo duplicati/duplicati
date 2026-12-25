@@ -36,7 +36,7 @@ public sealed record SettingDto
     /// <summary>
     /// The setting value
     /// </summary>
-    public required string Value { get; init; }
+    public required string? Value { get; init; }
 
     /// <summary>
     /// The actual option arguments
