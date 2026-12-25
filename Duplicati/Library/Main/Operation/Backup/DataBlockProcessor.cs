@@ -96,7 +96,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                                 continue;
                             }
 
-                            blockvolume = new BlockVolumeWriter(options);
+                            blockvolume = new BlockVolumeWriter(options, encryptWhileWriting: true);
                             blockvolume.VolumeID = await database.RegisterRemoteVolumeAsync(blockvolume.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, taskreader.ProgressToken);
 
                             indexvolume = noIndexFiles ? null : new TemporaryIndexVolume(options);

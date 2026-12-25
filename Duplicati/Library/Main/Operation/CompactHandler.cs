@@ -131,7 +131,7 @@ namespace Duplicati.Library.Main.Operation
                 if (!hasVerifiedBackend)
                     await FilelistProcessor.VerifyRemoteListAsync(backendManager, m_options, db, m_result.BackendWriter, true, FilelistProcessor.VerifyMode.VerifyStrict, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
-                var newvol = new BlockVolumeWriter(m_options);
+                var newvol = new BlockVolumeWriter(m_options, encryptWhileWriting: true);
                 newvol.VolumeID = await db
                     .RegisterRemoteVolumeAsync(newvol.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
@@ -269,7 +269,7 @@ namespace Duplicati.Library.Main.Operation
                                                 await FinishVolumeAndUploadAsync(db, backendManager, newvol, newvolindex, uploadedVolumes)
                                                     .ConfigureAwait(false);
 
-                                                newvol = new BlockVolumeWriter(m_options);
+                                                newvol = new BlockVolumeWriter(m_options, encryptWhileWriting: true);
                                                 newvol.VolumeID = await db
                                                     .RegisterRemoteVolumeAsync(newvol.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, m_result.TaskControl.ProgressToken)
                                                     .ConfigureAwait(false);

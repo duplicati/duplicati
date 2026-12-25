@@ -35,6 +35,11 @@ namespace Duplicati.Library.Main.Volumes
         public string RemoteFilename { get { return m_volumename; } }
         public Library.Utility.TempFile TempFile { get { return m_localfile; } }
 
+        /// <summary>
+        /// True if the local file is encrypted while it is written, so it is ready to be uploaded
+        /// </summary>
+        public bool IsEncrypted { get; private set; }
+
         public abstract RemoteVolumeType FileType { get; }
 
         public long VolumeID { get; set; }
@@ -75,7 +80,8 @@ namespace Duplicati.Library.Main.Volumes
         /// <param name="options">The options</param>
         /// <param name="timestamp">The time in the name of the volume</param>
         /// <param name="rawFileNames"><c>true</c> if the paths in the volume are written as in <see cref="Library.Common.IO.RawFileName"/>, which the manifest then says</param>
-        protected VolumeWriterBase(Options options, DateTime timestamp, bool rawFileNames)
+        /// <param name="encryptWhileWriting"><c>true</c> to encrypt the volume while it is written, where possible, see <see cref="IsEncrypted"/></param>
+        protected VolumeWriterBase(Options options, DateTime timestamp, bool rawFileNames, bool encryptWhileWriting = false)
             : base(options)
         {
             if (!string.IsNullOrWhiteSpace(options.AsynchronousUploadFolder))
@@ -86,6 +92,12 @@ namespace Duplicati.Library.Main.Volumes
             ResetRemoteFilename(options, timestamp);
 
             m_localFileStream = new System.IO.FileStream(m_localfile, FileMode.Create, FileAccess.Write, FileShare.Read);
+            if (encryptWhileWriting && CanEncryptWhileWriting(options))
+            {
+                m_localFileStream = CreateEncryptingStream(options, m_localFileStream);
+                IsEncrypted = true;
+            }
+
             m_compression = DynamicLoader.CompressionLoader.GetModule(options.CompressionModule, m_localFileStream, ArchiveMode.Write, options.RawOptions);
 
             if (m_compression == null)
@@ -93,6 +105,42 @@ namespace Duplicati.Library.Main.Volumes
 
             AddManifestFile(rawFileNames);
         }
+
+        /// <summary>
+        /// Checks if a volume can be encrypted while it is written. GPG is a separate program that would run for as long
+        /// as the volume is filled, so only the built-in encryption is used this way. A dry run uploads nothing.
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <returns><c>true</c> if the volume can be encrypted while it is written</returns>
+        private static bool CanEncryptWhileWriting(Options options)
+            => !options.NoEncryption && !options.Dryrun && options.EncryptionModule == "aes";
+
+        /// <summary>
+        /// Creates a stream that encrypts what is written to the file
+        /// </summary>
+        /// <param name="options">The options</param>
+        /// <param name="file">The file to write to</param>
+        /// <returns>The stream to write the archive to</returns>
+        private static EntryBufferStream CreateEncryptingStream(Options options, Stream file)
+        {
+            try
+            {
+                using var encryption = DynamicLoader.EncryptionLoader.GetModule(options.EncryptionModule, options.Passphrase, options.RawOptions)
+                    ?? throw new Exception(Strings.BackendMananger.EncryptionModuleNotFound(options.EncryptionModule));
+                return new EntryBufferStream(encryption.Encrypt(file));
+            }
+            catch
+            {
+                file.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Encrypts and writes the files added so far. Must not be called while a file is being added.
+        /// </summary>
+        protected void CommitEntries()
+            => (m_localFileStream as EntryBufferStream)?.Commit();
 
         protected void AddManifestFile(bool rawFileNames)
         {

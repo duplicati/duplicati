@@ -541,6 +541,7 @@ internal partial class BackendManager : IBackendManager
             LocalTempfile = volume.TempFile,
             OriginalIndexFile = indexVolume,
             Unencrypted = false,
+            AlreadyEncrypted = volume.IsEncrypted,
             TrackedInDb = true,
             IndexVolumeFinishedCallback = indexVolumeFinished,
             OnDbUpdate = onDbUpdate ?? PutOperation.OnDbUpdateDefault,

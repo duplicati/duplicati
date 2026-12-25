@@ -78,7 +78,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                     if (lst.Count == 0)
                     {
                         // No more targets, make one
-                        target = new SpillVolumeRequest(new BlockVolumeWriter(options), source.IndexVolume == null ? null : new TemporaryIndexVolume(options));
+                        target = new SpillVolumeRequest(new BlockVolumeWriter(options, encryptWhileWriting: true), source.IndexVolume == null ? null : new TemporaryIndexVolume(options));
                         target.BlockVolume.VolumeID = await database.RegisterRemoteVolumeAsync(target.BlockVolume.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, taskreader.ProgressToken).ConfigureAwait(false);
                     }
                     else
@@ -111,7 +111,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                     // Remove it from the list of active operations
                     lst.RemoveAt(0);
 
-                    using (var rd = new BlockVolumeReader(options.CompressionModule, source.BlockVolume.LocalFilename, options))
+                    using (var decrypted = source.BlockVolume.IsEncrypted
+                        ? backendManager.DecryptFile(source.BlockVolume.TempFile, source.BlockVolume.RemoteFilename, options, false)
+                        : null)
+                    using (var rd = new BlockVolumeReader(options.CompressionModule, decrypted ?? source.BlockVolume.TempFile, options))
                     {
                         // Make sure we process the blocklisthashes, even if the blockvolume is empty
                         target = await GetNextTarget(source).ConfigureAwait(false);
