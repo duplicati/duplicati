@@ -51,6 +51,12 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         private static readonly string LOGTAG = Log.LogTagFromType<BackupHandler>();
 
+        /// <summary>
+        /// The fewest changed files that give a warning about many changed files. In a small backup, the
+        /// files of a normal day can be a large part of all files
+        /// </summary>
+        internal const int MIN_CHANGED_FILES_FOR_WARNING = 50;
+
         private readonly Options m_options;
 
         private LocalBackupDatabase m_database;
@@ -1077,6 +1083,33 @@ namespace Duplicati.Library.Main.Operation
             return false;
         }
 
+        /// <summary>
+        /// Gives a warning if many files of the previous version have new content or are gone
+        /// </summary>
+        /// <param name="database">The database</param>
+        /// <param name="threshold">The percentage of the files that can be changed or deleted without a warning</param>
+        /// <param name="token">The cancellation token</param>
+        private static async Task WarnAboutChangedFilesAsync(Backup.BackupDatabase database, int threshold, CancellationToken token)
+        {
+            var (previous, changed, deleted) = await database.CountChangedContentAsync(token).ConfigureAwait(false);
+            if (!IsUnusualChange(previous, changed + deleted, threshold))
+                return;
+
+            Log.WriteWarningMessage(LOGTAG, "ManyFilesChanged", null,
+                "Of the {0} files in the previous version, {1} have new content and {2} are gone, which is more than {3}%. If you do not expect this, check the source for ransomware, and keep the older versions of the backup.",
+                previous, changed, deleted, threshold);
+        }
+
+        /// <summary>
+        /// Gets a value indicating if so many files were changed that a warning is given
+        /// </summary>
+        /// <param name="previous">The number of files in the previous version</param>
+        /// <param name="changed">The number of these files that were changed or deleted</param>
+        /// <param name="threshold">The percentage of the files that can be changed without a warning</param>
+        /// <returns><c>true</c> if a warning is given</returns>
+        internal static bool IsUnusualChange(long previous, long changed, int threshold)
+            => changed >= MIN_CHANGED_FILES_FOR_WARNING && changed * 100 > previous * threshold;
+
         private async Task CompactIfRequiredAsync(IBackendManager backendManager, long lastVolumeSize)
         {
             var currentIsSmall = lastVolumeSize != -1 && lastVolumeSize <= m_options.SmallFileSize;
@@ -1285,6 +1318,7 @@ namespace Duplicati.Library.Main.Operation
 
             // Only reads the options, so it refuses a bad combination before the database is opened
             ValidateChangeListOptions();
+            var changedFilesWarningThreshold = m_options.ChangedFilesWarningThreshold;
 
             // Do a remote verification, unless disabled
             var (database, lastTempFilelist) = await PreBackupVerifyAsync(m_options, m_result, backendManager)
@@ -1515,6 +1549,10 @@ namespace Duplicati.Library.Main.Operation
                     if (uploadedNewFileset && !m_result.PartialBackup && m_result.ExaminedFiles == 0)
                         Logging.Log.WriteWarningMessage(LOGTAG, "NoFilesInBackup", null,
                             "The backup completed but no files were processed. This is likely a misconfiguration; please check the source paths and filter settings.");
+
+                    if (changedFilesWarningThreshold > 0 && uploadedNewFileset && !m_result.PartialBackup)
+                        await WarnAboutChangedFilesAsync(db, changedFilesWarningThreshold, m_taskReader.ProgressToken)
+                            .ConfigureAwait(false);
 
                     // Wait for upload completion
                     m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Backup_WaitForUpload);

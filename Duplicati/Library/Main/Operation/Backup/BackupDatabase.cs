@@ -478,6 +478,15 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
+        public Task<(long Previous, long Changed, long Deleted)> CountChangedContentAsync(CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .CountChangedContentAsync(cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task VerifyConsistencyAsync(int blocksize, int blockhashSize, bool verifyfilelists, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
