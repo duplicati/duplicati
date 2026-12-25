@@ -343,9 +343,9 @@ public class EncryptionDowngradeTests : BasicSetupHelper
         Assert.That(Restored("file.txt"), Is.EqualTo("first"));
     }
 
-    private GPGEncryption Module(Dictionary<string, string>? extra = null)
+    private GPGEncryption Module(Dictionary<string, string?>? extra = null)
     {
-        var options = new Dictionary<string, string> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
+        var options = new Dictionary<string, string?> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
         foreach (var o in extra ?? [])
             options[o.Key] = o.Value;
         return new GPGEncryption(Passphrase, options);

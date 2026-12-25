@@ -164,13 +164,14 @@ namespace Duplicati.Server
                 m_awakeSince = now;
             m_lastCheck = now;
 
-            foreach (var id in m_connection.Backups.Select(x => x.ID))
+            // Backups from the database always have an ID
+            foreach (var id in m_connection.Backups.Select(x => x.ID!))
             {
                 // A failure for one backup must not hide the others
                 try
                 {
                     if (m_connection.GetBackup(id) is { Enabled: true } backup)
-                        await CheckBackupAsync(backup, now).ConfigureAwait(false);
+                        await CheckBackupAsync(backup, id, now).ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -182,36 +183,36 @@ namespace Duplicati.Server
         /// <summary>
         /// Checks a backup
         /// </summary>
-        private async Task CheckBackupAsync(IBackup backup, DateTime now)
+        private async Task CheckBackupAsync(IBackup backup, string id, DateTime now)
         {
             var options = Runner.GetCommonOptions(m_connection);
             Runner.ApplyOptions(m_connection, backup, options, false, out var url);
-            if (GetLimit(backup, options) is not { } limit)
+            if (GetLimit(backup, id, options) is not { } limit)
                 return;
 
             var lastRun = GetLastCompletedRun(backup);
             if (lastRun == null)
-                m_firstSeen.TryAdd(backup.ID, now);
+                m_firstSeen.TryAdd(id, now);
             else
-                m_firstSeen.Remove(backup.ID);
+                m_firstSeen.Remove(id);
 
-            if (now - (lastRun ?? m_firstSeen[backup.ID]) < limit)
+            if (now - (lastRun ?? m_firstSeen[id]) < limit)
                 return;
 
             // After the computer was off, the backup gets the time to run before anything is said
-            if (now - m_awakeSince < (limit < StartupGrace ? limit : StartupGrace) || IsAboutToComplete(backup.ID, limit, now))
+            if (now - m_awakeSince < (limit < StartupGrace ? limit : StartupGrace) || IsAboutToComplete(id, limit, now))
                 return;
 
             // The user is told again each time the limit has passed. After a restart, the time comes from
             // the notification, which stays until a run completes or the user dismisses it.
-            DateTime? lastNotice = m_lastNotice.TryGetValue(backup.ID, out var sent)
+            DateTime? lastNotice = m_lastNotice.TryGetValue(id, out var sent)
                 ? sent
                 : m_connection.GetNotifications()
-                    .FirstOrDefault(x => x.BackupID == backup.ID && x.MessageID == NO_RECENT_BACKUP_MESSAGE_ID)?.Timestamp.ToUniversalTime();
+                    .FirstOrDefault(x => x.BackupID == id && x.MessageID == NO_RECENT_BACKUP_MESSAGE_ID)?.Timestamp.ToUniversalTime();
             if (lastNotice > lastRun.GetValueOrDefault() && now - lastNotice < limit)
                 return;
 
-            m_lastNotice[backup.ID] = now;
+            m_lastNotice[id] = now;
 
             var message = lastRun == null
                 ? Strings.NoRecentBackupMonitor.NeverCompleted(backup.Name)
@@ -223,7 +224,7 @@ namespace Duplicati.Server
                 Strings.NoRecentBackupMonitor.Title(backup.Name),
                 message,
                 null,
-                backup.ID,
+                id,
                 "backup:show-log",
                 null,
                 NO_RECENT_BACKUP_MESSAGE_ID,
@@ -237,7 +238,7 @@ namespace Duplicati.Server
         /// Reads the time without a completed run after which the user is told
         /// </summary>
         /// <returns>The time, or null if the user is not told</returns>
-        private TimeSpan? GetLimit(IBackup backup, Dictionary<string, string?> options)
+        private TimeSpan? GetLimit(IBackup backup, string id, Dictionary<string, string?> options)
         {
             var value = options.GetValueOrDefault(NOTIFY_WHEN_NO_BACKUP_OPTION);
             if (string.IsNullOrWhiteSpace(value))
@@ -251,7 +252,7 @@ namespace Duplicati.Server
             catch
             {
                 // The value is not logged, as option values can hold secrets
-                if (m_warnedValues.Add((backup.ID, value)))
+                if (m_warnedValues.Add((id, value)))
                     Library.Logging.Log.WriteWarningMessage(LOGTAG, "InvalidNotifyWhenNoBackup", null,
                         "Ignoring the {0} option for backup {1} because its value is not a valid timespan.", NOTIFY_WHEN_NO_BACKUP_OPTION, backup.Name);
                 return null;
@@ -262,7 +263,7 @@ namespace Duplicati.Server
         /// Gets the time the last completed run of a backup finished
         /// </summary>
         private static DateTime? GetLastCompletedRun(IBackup backup)
-            => backup.Metadata.TryGetValue(LastRunMetadata.FinishedKey(backup.OperationType), out var value)
+            => backup.Metadata != null && backup.Metadata.TryGetValue(LastRunMetadata.FinishedKey(backup.OperationType), out var value)
                 && Library.Utility.Utility.TryDeserializeDateTime(value, out var finished)
                     ? finished.ToUniversalTime()
                     : null;
