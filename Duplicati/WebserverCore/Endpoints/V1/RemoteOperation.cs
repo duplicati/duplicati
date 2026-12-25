@@ -68,7 +68,7 @@ namespace Duplicati.WebserverCore.Endpoints.V1
                 {
                     using var wrapper = await SharedRemoteOperation.GetRestoreDestinationProviderForTestingAsync(connection, applicationSettings, maskedurl, null, backupId, connectionStringId ?? -1, sourcePrefix, cancelToken);
                     using (var r = wrapper.RestoreDestinationProvider)
-                        await r.Test(cancelToken).ConfigureAwait(false);
+                        await SharedRemoteOperation.TestRestoreDestinationAsync(r, autoCreate && !readOnlyTest, cancelToken).ConfigureAwait(false);
                 }
                 else
                 {

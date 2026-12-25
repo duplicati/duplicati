@@ -268,6 +268,10 @@ namespace Duplicati.Server.Serializable
                 return
                     (from n in Library.DynamicLoader.RestoreDestinationProviderLoader.Modules
                      select new DynamicModule(n))
+                    .Concat(from n in Library.DynamicLoader.BackendLoader.Backends
+                            // The same check as the loader uses
+                            where Library.Utility.Utility.Await(Library.Interface.BackendCapabilityExtensions.SupportsAsync<Library.Interface.IFolderEnabledBackend>(n, System.Threading.CancellationToken.None))
+                            select new DynamicModule(n))
                     .ToArray();
             }
         }
