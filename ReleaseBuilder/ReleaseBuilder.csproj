@@ -11,7 +11,7 @@
   <ItemGroup>
     <PackageReference Include="AWSSDK.Core" Version="4.0.100.5" />
     <PackageReference Include="AWSSDK.S3" Version="4.0.100.3" />
-    <PackageReference Include="SharpAESCrypt" Version="2.0.3" />
+    <PackageReference Include="SharpAESCrypt" Version="3.0.1" />
     <PackageReference Include="System.CommandLine" Version="3.0.1" />
   </ItemGroup>
 
