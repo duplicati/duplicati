@@ -26,10 +26,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Vanara.PInvoke;
-using Vanara.Security.AccessControl;
-using static Vanara.PInvoke.AdvApi32;
-using static Vanara.PInvoke.Kernel32;
+using Microsoft.Win32.SafeHandles;
 
 namespace Duplicati.Library.WindowsModules;
 
@@ -51,11 +48,11 @@ public sealed class SeBackupPrivilegeScope : IDisposable
         /// <summary>
         /// The token handle for the current process
         /// </summary>
-        public required SafeHTOKEN Token { get; init; }
+        public required SafeAccessTokenHandle Token { get; init; }
         /// <summary>
         /// The state of the privilege before the first scope enabled it
         /// </summary>
-        public required TOKEN_PRIVILEGES OriginalState { get; init; }
+        public required TokenPrivileges OriginalState { get; init; }
         /// <summary>
         /// The number of scopes that use the privilege
         /// </summary>
@@ -69,12 +66,12 @@ public sealed class SeBackupPrivilegeScope : IDisposable
     /// <summary>
     /// The privileges that scopes have enabled
     /// </summary>
-    private static readonly Dictionary<SystemPrivilege, EnabledPrivilege> _enabled = [];
+    private static readonly Dictionary<string, EnabledPrivilege> _enabled = [];
 
     /// <summary>
     /// The privilege this scope uses
     /// </summary>
-    private readonly SystemPrivilege _privilege;
+    private readonly string _privilege;
     /// <summary>
     /// Indicates whether the scope has been disposed.
     /// </summary>
@@ -85,26 +82,18 @@ public sealed class SeBackupPrivilegeScope : IDisposable
     /// and enables the SeBackupPrivilege for the current process.
     /// </summary>
     public SeBackupPrivilegeScope()
-        : this(SystemPrivilege.Backup)
+        : this("Backup")
     {
     }
 
     /// <summary>
     /// Initializes a new instance of the <see cref="SeBackupPrivilegeScope"/> class
-    /// for another privilege, named as in <see cref="SystemPrivilege"/>, such as "Shutdown".
+    /// for another privilege, named without the "Se" and "Privilege" around it, such as "Shutdown".
     /// This is used to test the scope without the backup privilege.
+    /// Enables the privilege, or counts this scope as another user of it.
     /// </summary>
-    /// <param name="privilegeName">The name of the privilege</param>
-    public SeBackupPrivilegeScope(string privilegeName)
-        : this(Enum.Parse<SystemPrivilege>(privilegeName))
-    {
-    }
-
-    /// <summary>
-    /// Enables the privilege, or counts this scope as another user of it
-    /// </summary>
-    /// <param name="privilege">The privilege to enable</param>
-    private SeBackupPrivilegeScope(SystemPrivilege privilege)
+    /// <param name="privilege">The name of the privilege</param>
+    public SeBackupPrivilegeScope(string privilege)
     {
         _privilege = privilege;
         lock (_lock)
@@ -115,22 +104,29 @@ public sealed class SeBackupPrivilegeScope : IDisposable
                 return;
             }
 
-            const TokenAccess Access = TokenAccess.TOKEN_ADJUST_PRIVILEGES | TokenAccess.TOKEN_QUERY;
+            if (!LookupPrivilegeValueW(null, $"Se{privilege}Privilege", out var id))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
 
-            if (!OpenProcessToken(GetCurrentProcess(), Access, out var token))
-                throw Win32Error.GetLastError().GetException()
-                   ?? new Win32Exception(Marshal.GetLastWin32Error());
+            if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, out var token))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
 
-            var originalState = token.AdjustPrivilege(privilege, PrivilegeAttributes.SE_PRIVILEGE_ENABLED);
+            try
+            {
+                var state = new TokenPrivileges { Count = 1, Id = id, Attributes = SE_PRIVILEGE_ENABLED };
+                if (!AdjustTokenPrivileges(token, false, in state, Marshal.SizeOf<TokenPrivileges>(), out var originalState, out _))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
 
-            // Even if AdjustPrivilege "succeeds", we must verify it worked:
-            if (Win32Error.GetLastError() == Win32Error.ERROR_NOT_ALL_ASSIGNED)
+                // The call also succeeds when the process does not have the privilege
+                if (Marshal.GetLastWin32Error() == ERROR_NOT_ALL_ASSIGNED)
+                    throw new InvalidOperationException($"{privilege} privilege is not available or cannot be enabled.");
+
+                _enabled[privilege] = new EnabledPrivilege { Token = token, OriginalState = originalState, Users = 1 };
+            }
+            catch
             {
                 token.Dispose();
-                throw new InvalidOperationException($"{privilege} privilege is not available or cannot be enabled.");
+                throw;
             }
-
-            _enabled[privilege] = new EnabledPrivilege { Token = token, OriginalState = originalState, Users = 1 };
         }
     }
 
@@ -150,7 +146,10 @@ public sealed class SeBackupPrivilegeScope : IDisposable
             _enabled.Remove(_privilege);
             try
             {
-                enabled.Token.AdjustPrivileges(enabled.OriginalState);
+                // Empty if the privilege was enabled before the first scope
+                var state = enabled.OriginalState;
+                if (state.Count > 0 && !AdjustTokenPrivileges(enabled.Token, false, in state, Marshal.SizeOf<TokenPrivileges>(), out _, out _))
+                    throw new Win32Exception(Marshal.GetLastWin32Error());
             }
             finally
             {
@@ -158,4 +157,32 @@ public sealed class SeBackupPrivilegeScope : IDisposable
             }
         }
     }
+
+    private const uint TOKEN_QUERY = 0x0008;
+    private const uint TOKEN_ADJUST_PRIVILEGES = 0x0020;
+    private const uint SE_PRIVILEGE_ENABLED = 0x0002;
+    private const int ERROR_NOT_ALL_ASSIGNED = 1300;
+
+    /// <summary>
+    /// The TOKEN_PRIVILEGES structure with one privilege
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct TokenPrivileges
+    {
+        public uint Count;
+        public long Id;
+        public uint Attributes;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool OpenProcessToken(IntPtr process, uint desiredAccess, out SafeAccessTokenHandle token);
+
+    [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern bool LookupPrivilegeValueW(string? systemName, string name, out long id);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    private static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, bool disableAll, in TokenPrivileges newState, int previousStateSize, out TokenPrivileges previousState, out int returnedSize);
 }

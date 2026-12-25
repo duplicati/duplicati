@@ -31,15 +31,14 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.SourceProvider.DiskImage.General;
-using Vanara.InteropServices;
-using Vanara.PInvoke;
-using static Vanara.PInvoke.Kernel32;
+using Microsoft.Win32.SafeHandles;
+using static Duplicati.Library.SourceProvider.DiskImage.Disk.WindowsNative;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Disk
 {
     /// <summary>
     /// Windows implementation of the <see cref="IRawDisk"/> interface for raw disk access.
-    /// Uses Windows API calls via Vanara.PInvoke to read from and write to physical disk devices.
+    /// Uses Windows API calls to read from and write to physical disk devices.
     /// </summary>
     [SupportedOSPlatform("windows")]
     public class Windows : IRawDisk
@@ -47,7 +46,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
         private static readonly string LOGTAG = Duplicati.Library.Logging.Log.LogTagFromType<Windows>();
 
         private readonly string m_devicePath;
-        private SafeHFILE? m_deviceHandle;
+        private SafeFileHandle? m_deviceHandle;
         private bool m_disposed = false;
         private bool m_initialized = false;
         private bool m_writeable = false;
@@ -57,7 +56,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
         private const string DEVICE_PREFIX = @"\\.\PHYSICALDRIVE";
 
         // Reusable aligned native buffer for zero-copy I/O
-        private SafeHGlobalHandle? m_alignedBuffer;
+        private NativeBuffer? m_alignedBuffer;
         private int m_alignedBufferSize = 0;
         private readonly SemaphoreSlim m_ioLock = new(1, 1);
 
@@ -201,20 +200,8 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
             if (m_initialized)
                 return null;
 
-            // Determine access rights
-            var access = enableWrite
-                ? Kernel32.FileAccess.GENERIC_READ | Kernel32.FileAccess.GENERIC_WRITE
-                : Kernel32.FileAccess.GENERIC_READ;
-
             // Open the device
-            m_deviceHandle = CreateFile(
-                m_devicePath,
-                access,
-                FILE_SHARE.FILE_SHARE_READ | FILE_SHARE.FILE_SHARE_WRITE,
-                null,
-                CreationOption.OPEN_EXISTING,
-                FileFlagsAndAttributes.FILE_FLAG_NO_BUFFERING,
-                IntPtr.Zero);
+            m_deviceHandle = OpenDevice(m_devicePath, enableWrite);
 
             if (m_deviceHandle.IsInvalid)
             {
@@ -225,14 +212,10 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
             }
 
             // Allow extended DASD I/O
-            DeviceIoControl(m_deviceHandle, IOControlCode.FSCTL_ALLOW_EXTENDED_DASD_IO);
+            AllowExtendedAccess(m_deviceHandle);
 
-            DeviceIoControl(m_deviceHandle, IOControlCode.IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, out DISK_GEOMETRY_EX diskGeometry);
-
-            m_sectorSize = diskGeometry.Geometry.BytesPerSector;
-
-            DeviceIoControl(m_deviceHandle, IOControlCode.IOCTL_DISK_GET_LENGTH_INFO, out GET_LENGTH_INFORMATION lengthInfo);
-            m_size = lengthInfo.Length;
+            m_sectorSize = GetSectorSize(m_deviceHandle);
+            m_size = GetLength(m_deviceHandle);
 
             m_writeable = enableWrite;
             m_initialized = true;
@@ -257,7 +240,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
                     return;
                 m_disposed = true;
 
-                if (m_shouldFlush)
+                if (m_shouldFlush && m_deviceHandle != null)
                 {
                     var flushed = FlushFileBuffers(m_deviceHandle);
                     if (!flushed)
@@ -367,7 +350,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
                     throw new IOException($"Failed to seek to offset {alignedOffset}. Win32 Error Code: {error}. Message: {msg}");
                 }
 
-                bool result = ReadFile(m_deviceHandle, m_alignedBuffer!, (uint)alignedLength, out uint bytesRead, IntPtr.Zero);
+                bool result = ReadFile(m_deviceHandle, m_alignedBuffer!.DangerousGetHandle(), (uint)alignedLength, out uint bytesRead, IntPtr.Zero);
 
                 if (!result || bytesRead < offsetDelta + length)
                 {
@@ -462,7 +445,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
                     }
 
                     // Read existing data first (read-modify-write)
-                    bool readResult = ReadFile(m_deviceHandle, m_alignedBuffer!, (uint)alignedLength, out uint bytesRead, IntPtr.Zero);
+                    bool readResult = ReadFile(m_deviceHandle, m_alignedBuffer!.DangerousGetHandle(), (uint)alignedLength, out uint bytesRead, IntPtr.Zero);
                     if (!readResult)
                     {
                         var error = Marshal.GetLastWin32Error();
@@ -491,7 +474,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
                     throw new IOException($"Failed to seek to aligned offset {alignedOffset} for writing. Win32 Error Code: {error}. Message: {msg}");
                 }
 
-                bool result = WriteFile(m_deviceHandle, m_alignedBuffer!, (uint)alignedLength, out uint bytesWritten, IntPtr.Zero);
+                bool result = WriteFile(m_deviceHandle, m_alignedBuffer!.DangerousGetHandle(), (uint)alignedLength, out uint bytesWritten, IntPtr.Zero);
 
                 if (!result)
                 {
@@ -551,7 +534,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
                 return;
 
             m_alignedBuffer?.Dispose();
-            m_alignedBuffer = new SafeHGlobalHandle(requiredSize);
+            m_alignedBuffer = new NativeBuffer(requiredSize);
             m_alignedBufferSize = requiredSize;
         }
 
