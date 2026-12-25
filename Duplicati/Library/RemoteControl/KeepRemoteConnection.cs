@@ -22,8 +22,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
-using System.Reactive.Concurrency;
-using System.Reactive.Linq;
 using System.Security.Cryptography;
 using Jose;
 using System.Text.Json;
@@ -65,17 +63,12 @@ public class KeepRemoteConnection : IDisposable
     private static readonly string LogTag = Log.LogTagFromType<KeepRemoteConnection>();
 
     /// <summary>
-    /// The interval between reconnect attempts
-    /// </summary>
-    private static readonly TimeSpan ReconnectInterval = TimeSpan.FromSeconds(30);
-
-    /// <summary>
     /// The interval between heartbeats
     /// </summary>
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// The time between reconnect attempts if no response is received
+    /// The time to wait for a message from the server before the connection is considered lost
     /// </summary>
     private static readonly TimeSpan NoResponseTimeout = HeartbeatInterval * 5;
 
@@ -148,9 +141,13 @@ public class KeepRemoteConnection : IDisposable
     }
 
     /// <summary>
-    /// The websocket client
+    /// The address to connect to
     /// </summary>
-    private readonly Websocket.Client.WebsocketClient _client;
+    private readonly Uri _serverUri;
+    /// <summary>
+    /// The current websocket connection, or null if not connected
+    /// </summary>
+    private volatile WebSocketConnection? _connection;
     /// <summary>
     /// The cancellation token source
     /// </summary>
@@ -273,7 +270,7 @@ public class KeepRemoteConnection : IDisposable
         _onMessage = onMessage;
         _refreshSettingsBy = refreshSettingsBy ?? DateTimeOffset.MinValue;
 
-        _client = new Websocket.Client.WebsocketClient(new Uri(serverUrl));
+        _serverUri = new Uri(serverUrl);
         _runnerTask = RunMainLoopAsync(forceConnect);
     }
 
@@ -283,74 +280,18 @@ public class KeepRemoteConnection : IDisposable
     /// <param name="forceConnect">If the connection should be force enabled, ignoring re-connect delays</param>
     private async Task RunMainLoopAsync(bool forceConnect)
     {
-        _client.ReconnectTimeout = NoResponseTimeout;
-        _client.IsReconnectionEnabled = true;
-        RandomizeReconnectDelays();
-
-        // The very first connection is made without a delay
-        var isFirstConnect = true;
-
-        // Set while waiting to reconnect after the server closed the connection
-        var isServerClosePending = false;
-
         // Set up the periodic refreshers
-        using var reconnectHelper = new PeriodicRefresher(
-            System.Threading.Timeout.InfiniteTimeSpan,
-            ReconnectInterval,
-            async token =>
-            {
-                if (!isFirstConnect)
-                    await Task.Delay(ReconnectDelay.NextAfterDisconnect(), token);
-                isFirstConnect = false;
-                await _client.Start();
-            },
-            _cancellationTokenSource.Token);
-
-        // The reconnect helper ignores signals that arrive shortly after the last connect, but the
-        // server can close the connection at any time, so that case is handled without a minimum interval
-        using var serverClosedHelper = new PeriodicRefresher(
-            System.Threading.Timeout.InfiniteTimeSpan,
-            TimeSpan.Zero,
-            async token =>
-            {
-                try
-                {
-                    await Task.Delay(ReconnectDelay.NextAfterDisconnect(), token);
-
-                    // Turned off in the disconnect handler
-                    _client.IsReconnectionEnabled = true;
-
-                    // If the server closes the connection while it is being set up, the websocket client
-                    // still considers itself started, and ignores a request to start
-                    if (_client.IsStarted && _client.NativeClient?.State != System.Net.WebSockets.WebSocketState.Open)
-                        await _client.Reconnect();
-                    else
-                        await _client.Start();
-                }
-                finally
-                {
-                    isServerClosePending = false;
-                }
-            },
-            _cancellationTokenSource.Token);
-
         using var heartbeatHelper = new PeriodicRefresher(
             HeartbeatInterval,
             TimeSpan.FromSeconds(1),
             _ =>
             {
-                // Reconnect if we have disconnected (but not if auto-reconnect is disabled)
-                if (!_client.IsRunning && !IsAutoReconnectDisabled())
-                {
-                    if (!isServerClosePending)
-                        reconnectHelper.Signal();
-                }
                 // If we do not get any response from the server, we should reconnect
-                else if ((_state == ConnectionState.Authenticated || _state == ConnectionState.WelcomeReceived) && _lastMessageReceived.Add(NoResponseTimeout) < DateTimeOffset.UtcNow)
+                if (_connection is { } connection && _lastMessageReceived.Add(NoResponseTimeout) < DateTimeOffset.UtcNow)
                 {
                     SetState(ConnectionState.Error);
                     SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketDisconnect", null, "No response from server");
-                    _client.Stop(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "No response").FireAndForget();
+                    connection.Close("No response");
                 }
 
                 SendEnvelope(new EnvelopedMessage()
@@ -373,87 +314,9 @@ public class KeepRemoteConnection : IDisposable
             RefreshCertificatesAsync,
             _cancellationTokenSource.Token);
 
-        // Note: this handler is invoked synchronously by the websocket client.
-        // An exception escaping here would detach the subscription and be passed
-        // back into the websocket client, leaving it unable to ever reconnect,
-        // so everything in here must be exception free.
-        using var h1 = _client.DisconnectionHappened.Subscribe(info =>
-        {
-            try
-            {
-                SetState(ConnectionState.NotConnected);
-                _serverCertificate = null;
-                _serverPublicKey = null;
-                RandomizeReconnectDelays();
-
-                // The websocket client reconnects right away when the server closes the connection,
-                // and has no setting for a delay, so here the reconnect is left to the helper
-                var closedByServer = info.Type == Websocket.Client.DisconnectionType.ByServer;
-                if (closedByServer && !IsAutoReconnectDisabled())
-                    _client.IsReconnectionEnabled = false;
-
-                if (!IsAutoReconnectDisabled())
-                {
-                    if (closedByServer)
-                    {
-                        isServerClosePending = true;
-                        serverClosedHelper.Signal();
-                    }
-                    else
-                        reconnectHelper.Signal();
-
-                    SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketDisconnect", null, "Disconnected from server. Type: {0}, Status: {1}, Description: {2}", info.Type, info.CloseStatus, info.CloseStatusDescription);
-                }
-                else
-                {
-                    SafeLog.Write(LogMessageType.Information, LogTag, "WebsocketDisconnect", null, "Disconnected from the server. Auto-reconnect disabled until {0}", _refreshSettingsBy.ToLocalTime());
-                }
-            }
-            catch (Exception ex)
-            {
-                // Make sure the reconnect is still attempted, even if the handler failed
-                try
-                {
-                    if (!IsAutoReconnectDisabled())
-                        reconnectHelper.Signal();
-                }
-                catch { }
-                SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketDisconnectHandlerError", ex, "Failed to handle the disconnect event");
-            }
-        });
-
-        using var h2 = _client.MessageReceived
-            // Use specific pool to avoid deep-sleep pausing the receive
-            .ObserveOn(TaskPoolScheduler.Default)
-            // The remote UI may send multiple concurrent requests,
-            // and the SelectMany allows us to handle multiple messages concurrently.
-            // Only the initial handshake requires strict ordering, but here the
-            // server will only send a single message anyway.
-            // Nothing must escape this handler; an exception here would detach the
-            // subscription, and no further messages would ever be processed,
-            // leaving the connection unable to complete the handshake
-            .SelectMany(async msg =>
-            {
-                try
-                {
-                    await OnMessageAsync(msg, certificateRefreshHelper, reconnectHelper);
-                }
-                catch (Exception ex)
-                {
-                    SafeLog.Write(LogMessageType.Warning, LogTag, "MessageProcessingError", ex, "Failed to process message");
-                }
-                return System.Reactive.Unit.Default;
-            })
-            .Subscribe();
-
-        // Start the connection
-        if (forceConnect || !IsAutoReconnectDisabled())
-            reconnectHelper.Signal();
-
         var t = await Task.WhenAny(
             heartbeatHelper.RunLoopAsync(),
-            reconnectHelper.RunLoopAsync(),
-            serverClosedHelper.RunLoopAsync(),
+            Task.Run(() => RunConnectionLoopAsync(forceConnect, certificateRefreshHelper, _cancellationTokenSource.Token)),
             certificateRefreshHelper.RunLoopAsync()
         );
 
@@ -464,15 +327,101 @@ public class KeepRemoteConnection : IDisposable
     }
 
     /// <summary>
-    /// Picks new random delays for the reconnects that the websocket client does on its own
+    /// Connects to the server, and connects again each time the connection has ended
     /// </summary>
-    private void RandomizeReconnectDelays()
+    /// <param name="forceConnect">If the first connection is made even if automatic reconnect is disabled</param>
+    /// <param name="certificateRefreshHelper">The helper used to request new server certificates</param>
+    /// <param name="cancellationToken">The token that stops the loop</param>
+    private async Task RunConnectionLoopAsync(bool forceConnect, PeriodicRefresher certificateRefreshHelper, CancellationToken cancellationToken)
     {
-        _client.LostReconnectTimeout = ReconnectDelay.NextAfterDisconnect();
-        _client.ErrorReconnectTimeout = ReconnectDelay.NextAfterFailedConnect();
+        // The very first connection is made without a delay
+        var delay = TimeSpan.Zero;
+
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!forceConnect && IsAutoReconnectDisabled())
+                {
+                    // Wait in steps, so a change of the system time is noticed
+                    while (AutoReconnectDisabledUntil is { } until)
+                        await Task.Delay(TimeSpan.FromSeconds(Math.Clamp((until - DateTimeOffset.UtcNow).TotalSeconds, 1, 60)), cancellationToken);
+
+                    delay = ReconnectDelay.NextAfterDisconnect();
+                }
+
+                forceConnect = false;
+                await Task.Delay(delay, cancellationToken);
+
+                delay = ReconnectDelay.NextAfterFailedConnect();
+                using var connection = await WebSocketConnection.ConnectAsync(_serverUri, cancellationToken);
+
+                delay = ReconnectDelay.NextAfterDisconnect();
+                await RunConnectionAsync(connection, certificateRefreshHelper, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                    return;
+
+                SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketConnectionFailed", null, "The connection to the server failed: {0}", ex.Message);
+            }
+        }
     }
 
-    private async Task OnMessageAsync(Websocket.Client.ResponseMessage msg, PeriodicRefresher certificateRefreshHelper, PeriodicRefresher reconnectHelper)
+    /// <summary>
+    /// Processes messages until the connection has ended
+    /// </summary>
+    /// <param name="connection">The connection to use</param>
+    /// <param name="certificateRefreshHelper">The helper used to request new server certificates</param>
+    /// <param name="cancellationToken">The token that ends the connection</param>
+    private async Task RunConnectionAsync(WebSocketConnection connection, PeriodicRefresher certificateRefreshHelper, CancellationToken cancellationToken)
+    {
+        // An error on the previous connection says nothing about this one
+        SetState(ConnectionState.NotConnected);
+
+        string description;
+        _lastMessageReceived = DateTimeOffset.UtcNow;
+        _connection = connection;
+        try
+        {
+            // The remote UI may send multiple concurrent requests, so the next message is
+            // received while the previous ones are still being processed.
+            // Only the initial handshake requires strict ordering, but here the
+            // server will only send a single message anyway.
+            description = await connection.RunAsync(text => OnMessageAsync(connection, text, certificateRefreshHelper).FireAndForget());
+        }
+        catch (Exception ex)
+        {
+            description = $"The connection was lost: {ex.Message}";
+        }
+        finally
+        {
+            _connection = null;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
+            return;
+
+        _serverCertificate = null;
+        _serverPublicKey = null;
+
+        if (IsAutoReconnectDisabled())
+            SafeLog.Write(LogMessageType.Information, LogTag, "WebsocketDisconnect", null, "Disconnected from the server. Auto-reconnect disabled until {0}", _refreshSettingsBy.ToLocalTime());
+        else
+            SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketDisconnect", null, "Disconnected from server. {0}", description);
+
+        // Last, as the handlers of the event can throw
+        SetState(ConnectionState.NotConnected);
+    }
+
+    /// <summary>
+    /// Processes a message from the server. This method does not throw.
+    /// </summary>
+    /// <param name="connection">The connection the message was received on</param>
+    /// <param name="text">The message</param>
+    /// <param name="certificateRefreshHelper">The helper used to request new server certificates</param>
+    private async Task OnMessageAsync(WebSocketConnection connection, string text, PeriodicRefresher certificateRefreshHelper)
     {
         // Ignore messages if we are in an error state or already disposed
         if (_state == ConnectionState.Error || Volatile.Read(ref _disposed) != 0)
@@ -480,20 +429,20 @@ public class KeepRemoteConnection : IDisposable
 
         _lastMessageReceived = DateTimeOffset.UtcNow;
         if (_state == ConnectionState.NotConnected)
-            SafeLog.Write(LogMessageType.Verbose, LogTag, "WebsocketMessage", null, "Received message from server: {0}", msg);
+            SafeLog.Write(LogMessageType.Verbose, LogTag, "WebsocketMessage", null, "Received message from server: {0}", text);
         else // Encrypted messages are not logged, as the content has no meaning before being decrypted
             SafeLog.Write(LogMessageType.Verbose, LogTag, "WebsocketMessage", null, "Received encrypted message from server");
 
         try
         {
-            if (string.IsNullOrWhiteSpace(msg.Text))
+            if (string.IsNullOrWhiteSpace(text))
                 throw new ProtocolViolationException("Empty message");
 
             if (_serverCertificate == null || _serverPublicKey == null || _state == ConnectionState.NotConnected)
             {
                 // Should be safe from replay, as the response is encrypted with the server public key
                 // So even a replay attack would not let the attacker know the client's token
-                var welcomeEnvelope = EnvelopedMessage.ForceParse(msg.Text);
+                var welcomeEnvelope = EnvelopedMessage.ForceParse(text);
                 if (welcomeEnvelope.GetMessageType() != MessageType.Welcome)
                     throw new ProtocolViolationException("Expected welcome message");
                 if (string.IsNullOrWhiteSpace(welcomeEnvelope.Payload))
@@ -567,7 +516,7 @@ public class KeepRemoteConnection : IDisposable
                 throw new ProtocolViolationException("No valid server certificate");
             }
 
-            if (!_clientKey.TryUse(key => TransportHelper.ParseFromEncryptedMessage(msg.Text, key), out var envelope))
+            if (!_clientKey.TryUse(key => TransportHelper.ParseFromEncryptedMessage(text, key), out var envelope))
                 return;
             if (_state == ConnectionState.WelcomeReceived)
             {
@@ -605,7 +554,7 @@ public class KeepRemoteConnection : IDisposable
                             refreshSettingsBy =>
                             {
                                 _refreshSettingsBy = DateTimeOffset.FromUnixTimeMilliseconds(Math.Min(Math.Max(refreshSettingsBy.ToUnixTimeMilliseconds(), DateTimeOffset.UtcNow.AddSeconds(30).ToUnixTimeMilliseconds()), DateTimeOffset.UtcNow.AddDays(7).ToUnixTimeMilliseconds()));
-                                _client.Stop(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "Disconnect requested").FireAndForget();
+                                connection.Close("Disconnect requested");
                             }
                         ));
                         break;
@@ -624,13 +573,15 @@ public class KeepRemoteConnection : IDisposable
             if (Volatile.Read(ref _disposed) != 0)
                 return;
 
-            SetState(ConnectionState.Error);
             SafeLog.Write(LogMessageType.Error, LogTag, "WebsocketMessage", ex, "Failed to process message");
 
-            await _client.Stop(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "Error");
-            reconnectHelper.Signal();
-        }
+            // The connection can have ended while the message was processed; the error says nothing about the next one
+            if (!ReferenceEquals(connection, _connection))
+                return;
 
+            connection.Close("Error");
+            SetState(ConnectionState.Error);
+        }
     }
 
     /// <summary>
@@ -821,8 +772,7 @@ public class KeepRemoteConnection : IDisposable
         if ((_state != ConnectionState.Authenticated && !force) || _serverPublicKey == null)
             return false;
 
-        _client.Send(TransportHelper.CreateEncryptedMessage(envelope with { From = ClientId }, _serverPublicKey));
-        return true;
+        return _connection?.Send(TransportHelper.CreateEncryptedMessage(envelope with { From = ClientId }, _serverPublicKey)) ?? false;
     }
 
     /// <summary>
@@ -835,7 +785,7 @@ public class KeepRemoteConnection : IDisposable
         if (_state != ConnectionState.Authenticated || _serverPublicKey == null)
             return false;
 
-        _client.Send(TransportHelper.CreateEncryptedMessage(new EnvelopedMessage()
+        return _connection?.Send(TransportHelper.CreateEncryptedMessage(new EnvelopedMessage()
         {
             From = ClientId,
             To = "server",
@@ -843,9 +793,7 @@ public class KeepRemoteConnection : IDisposable
             MessageId = Guid.NewGuid().ToString(),
             Payload = JsonSerializer.Serialize(message, options: JsonOptions),
             ErrorMessage = null
-        }, _serverPublicKey));
-
-        return true;
+        }, _serverPublicKey)) ?? false;
     }
 
     /// <summary>
@@ -982,7 +930,7 @@ public class KeepRemoteConnection : IDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
-        DisposeResources(_cancellationTokenSource, _client, _clientKey);
+        DisposeResources(_cancellationTokenSource, _connection, _clientKey);
     }
 
     /// <summary>
@@ -990,9 +938,9 @@ public class KeepRemoteConnection : IDisposable
     /// cancellation callbacks or closing the websocket throw.
     /// </summary>
     /// <param name="cancellationTokenSource">The connection cancellation token source</param>
-    /// <param name="client">The underlying websocket client</param>
+    /// <param name="client">The current websocket connection, if any</param>
     /// <param name="clientKey">The per-connection client key holder</param>
-    internal static void DisposeResources(CancellationTokenSource cancellationTokenSource, IDisposable client, ClientKeyHolder clientKey)
+    internal static void DisposeResources(CancellationTokenSource cancellationTokenSource, IDisposable? client, ClientKeyHolder clientKey)
     {
         try
         {
@@ -1002,7 +950,7 @@ public class KeepRemoteConnection : IDisposable
         {
             try
             {
-                client.Dispose();
+                client?.Dispose();
             }
             finally
             {
