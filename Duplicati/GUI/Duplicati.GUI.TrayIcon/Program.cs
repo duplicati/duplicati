@@ -61,12 +61,12 @@ namespace Duplicati.GUI.TrayIcon
         /// <summary>
         /// The connection to the server
         /// </summary>
-        public static HttpServerConnection Connection;
+        public static HttpServerConnection Connection = null!; // Set by StartTray before the tray icon starts
 
         /// <summary>
         /// The default secret provider
         /// </summary>
-        public static PasswordStorageHelper PasswordStorage;
+        public static PasswordStorageHelper PasswordStorage = null!; // Set by StartTray before the tray icon starts
 
         private const string HOSTURL_OPTION = "hosturl";
         private const string NOHOSTEDSERVER_OPTION = "no-hosted-server";
@@ -88,11 +88,11 @@ namespace Duplicati.GUI.TrayIcon
 
         private static string DEFAULT_HOSTURL => $"http://{Utility.IpVersionCompatibleLoopback}:8200";
 
-        private static string _browser_command = null;
+        private static string? _browser_command = null;
         private static bool disableTrayIconLogin = false;
         private static bool openui = false;
-        public static string BrowserCommand { get { return _browser_command; } }
-        public static Server.Database.Connection databaseConnection = null;
+        public static string? BrowserCommand { get { return _browser_command; } }
+        public static Server.Database.Connection? databaseConnection = null;
 
         /// <summary>
         /// The main entry point for the application.
@@ -169,9 +169,9 @@ namespace Duplicati.GUI.TrayIcon
 
             options.TryGetValue(BROWSER_COMMAND_OPTION, out _browser_command);
 
-            HostedInstanceKeeper hosted = null;
+            HostedInstanceKeeper? hosted = null;
 
-            string password = null;
+            string? password = null;
             var passwordSource = PasswordSource.SuppliedPassword;
             var acceptedHostCertificate = options.GetValueOrDefault(ACCEPTED_SSL_CERTIFICATE, null);
             var ignoreRevocationFailure = Utility.ParseBoolOption(options, IGNORE_REVOCATION_FAILURE);
@@ -222,13 +222,14 @@ namespace Duplicati.GUI.TrayIcon
 
                 // We have a hosted server, if this is the first run,
                 // we should open the main page
-                var connection = Server.Program.DuplicatiWebserver.Provider.GetRequiredService<Connection>();
+                var webserver = Server.Program.DuplicatiWebserver!; // The hosted server has started
+                var connection = webserver.Provider.GetRequiredService<Connection>();
                 openui = connection.ApplicationSettings.IsFirstRun || connection.ApplicationSettings.ServerPortChanged;
 
                 var scheme = connection.ApplicationSettings.UseHTTPS ? "https" : "http";
                 serverURL = new UriBuilder(serverURL)
                 {
-                    Port = Server.Program.DuplicatiWebserver.Port,
+                    Port = webserver.Port,
                     Scheme = scheme
                 }.Uri;
 
@@ -275,7 +276,7 @@ namespace Duplicati.GUI.TrayIcon
 
             if (options.TryGetValue(HOSTURL_OPTION, out var url))
             {
-                serverURL = new Uri(url);
+                serverURL = new Uri(url ?? "");
                 customUrl = true;
             }
 
@@ -284,7 +285,7 @@ namespace Duplicati.GUI.TrayIcon
             return 0;
         }
 
-        private static void StartTray(string[] _args, Dictionary<string, string> options, HostedInstanceKeeper hosted, PasswordSource passwordSource, string password, Uri serverURL, bool customUrl, string acceptedHostCertificate, bool ignoreRevocationFailure)
+        private static void StartTray(string[] _args, Dictionary<string, string?> options, HostedInstanceKeeper? hosted, PasswordSource passwordSource, string? password, Uri serverURL, bool customUrl, string? acceptedHostCertificate, bool ignoreRevocationFailure)
         {
             PasswordStorage = PasswordStorageHelper.CreateAsync(serverURL.ToString(), customUrl, password, passwordSource, options)
                 .Await();
@@ -323,7 +324,8 @@ namespace Duplicati.GUI.TrayIcon
                                         }
 
                                         tk.ShowUrlInWindow(t.Result);
-                                        var connection = Server.Program.DuplicatiWebserver.Provider.GetRequiredService<Connection>();
+                                        // The page is only opened on the first run of a hosted server, which has started
+                                        var connection = Server.Program.DuplicatiWebserver!.Provider.GetRequiredService<Connection>();
                                         connection.ApplicationSettings.IsFirstRun = false;
                                         connection.ApplicationSettings.ServerPortChanged = false;
 

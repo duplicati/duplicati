@@ -95,7 +95,7 @@ public class EncryptedFieldsWarningTests
     public void CleanInstallWithoutKeyDoesNotWarnAboutEncryptedDatabase()
     {
         var logSink = new LogSink();
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             // Prevent interference from a default secret provider on the test machine
             { "disable-default-secret-provider", "true" }
@@ -133,7 +133,7 @@ public class EncryptedFieldsWarningTests
     public void CleanInstallWithKeyDoesNotWarnAboutEncryptedDatabase()
     {
         var logSink = new LogSink();
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             { "disable-default-secret-provider", "true" },
             { "settings-encryption-key", "a valid test encryption key" }
@@ -158,7 +158,7 @@ public class EncryptedFieldsWarningTests
     public void EncryptedDatabaseWithoutKeyWarnsAboutEncryptedDatabase()
     {
         // Create a clean database first
-        var setupOptions = new Dictionary<string, string>
+        var setupOptions = new Dictionary<string, string?>
         {
             { "disable-default-secret-provider", "true" }
         };
@@ -183,7 +183,7 @@ public class EncryptedFieldsWarningTests
 
         // Open the same database again, but now without a key
         var logSink = new LogSink();
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             { "disable-default-secret-provider", "true" }
         };

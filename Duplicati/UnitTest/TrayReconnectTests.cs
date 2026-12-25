@@ -133,7 +133,7 @@ public class TrayReconnectTests
     private static async Task<HttpServerConnection> ConnectAsync(StandInServer server)
     {
         var passwords = await PasswordStorageHelper.CreateAsync(server.Prefix, true, "password", Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>());
-        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string>(), passwords);
+        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string?>(), passwords);
         await connection.UpdateStatusAsync().WaitAsync(TimeSpan.FromSeconds(30));
         return connection;
     }

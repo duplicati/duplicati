@@ -187,7 +187,7 @@ public class TrayLoginTests
     private static async Task<HttpServerConnection> ConnectAsync(StandInServer server)
     {
         var passwords = await PasswordStorageHelper.CreateAsync(server.Prefix, true, "password", Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>());
-        return new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string>(), passwords);
+        return new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string?>(), passwords);
     }
 
     /// <summary>
