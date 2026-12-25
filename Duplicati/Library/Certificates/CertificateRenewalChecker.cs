@@ -194,7 +194,7 @@ public static class CertificateRenewalChecker
             }
 
             // Delegate to the shared renewal logic
-            return CertificateConfigurationHelper.RenewServerCertificate(caData);
+            return CertificateConfigurationHelper.RenewServerCertificate(caData, null, serverCert);
         }
         catch (Exception ex)
         {
@@ -278,8 +278,9 @@ public static class CertificateRenewalChecker
     /// When custom hostnames are provided, always includes localhost variants.
     /// </summary>
     /// <param name="hostnames">Comma-separated list of hostnames, or null to auto-detect.</param>
+    /// <param name="existingServerCert">The certificate that is replaced, if any. Its hostnames are kept when none are provided.</param>
     /// <returns>List of hostnames.</returns>
-    public static List<string> ParseHostnames(string? hostnames)
+    public static List<string> ParseHostnames(string? hostnames, X509Certificate2Collection? existingServerCert = null)
     {
         if (!string.IsNullOrWhiteSpace(hostnames))
         {
@@ -296,6 +297,24 @@ public static class CertificateRenewalChecker
             return parsed;
         }
 
-        return HostnameDetector.DetectHostnames();
+        return HostnameDetector.DetectHostnames()
+            .Union(GetHostnames(existingServerCert), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Gets the hostnames and IP addresses the server certificate in a collection was made for.
+    /// </summary>
+    /// <param name="serverCert">The server certificate collection.</param>
+    /// <returns>The hostnames and IP addresses; empty if there is no server certificate or it has none.</returns>
+    private static IEnumerable<string> GetHostnames(X509Certificate2Collection? serverCert)
+    {
+        var names = serverCert?.FirstOrDefault(c => c.HasPrivateKey)?.Extensions
+            .OfType<X509SubjectAlternativeNameExtension>()
+            .FirstOrDefault();
+
+        return names == null
+            ? []
+            : names.EnumerateDnsNames().Concat(names.EnumerateIPAddresses().Select(ip => ip.ToString()));
     }
 }
