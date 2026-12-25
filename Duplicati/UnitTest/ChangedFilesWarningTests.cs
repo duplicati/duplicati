@@ -93,9 +93,41 @@ public class ChangedFilesWarningTests : BasicSetupHelper
         for (var i = 45; i < 65; i++)
             File.Move(FilePath(i), FilePath(i) + ".locked");
 
-        AssertWarned(await BackupAsync("30"), "Of the 200 files in the previous version, 25 have new content and 40 are gone");
+        AssertWarned(await BackupAsync("30"), "Of the 200 files in the previous complete version, 25 have new content and 40 are gone");
         Assert.IsEmpty(await BackupAsync("30"), "Nothing has changed since the last version");
     }
+
+#if DEBUG
+    [Test]
+    [Category("Backup")]
+    public async Task ChangesInAStoppedBackupAreCountedByTheNextOneAsync()
+    {
+        CreateFiles();
+        Assert.IsEmpty(await BackupAsync("30"));
+
+        for (var i = 0; i < FileCount; i++)
+            File.WriteAllText(FilePath(i), $"encrypted {i}");
+
+        await Task.Delay(TimeSpan.FromSeconds(1.1)).ConfigureAwait(false);
+        using (var c = new Controller("file://" + TARGETFOLDER, GetOptions("30"), null))
+        {
+            var files = 0;
+            c.OnOperationStarted = r =>
+                ((ITaskControlProvider)r).TaskControl.TestMethodCallback = path =>
+                {
+                    if (path.EndsWith(".txt") && ++files == 160)
+                        c.StopAsync().GetAwaiter().GetResult();
+                };
+            var stopped = await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false);
+            Assert.IsTrue(stopped.PartialBackup, "The backup was not stopped");
+            Assert.Greater(stopped.ModifiedFiles, 100, "The stopped backup must have most of the changes");
+            Assert.IsFalse(stopped.Warnings.Any(x => x.Contains(WarningId)), string.Join("\n", stopped.Warnings));
+        }
+
+        AssertWarned(await BackupAsync("30"), "Of the 200 files in the previous complete version, 200 have new content and 0 are gone");
+        Assert.IsEmpty(await BackupAsync("30"), "Nothing has changed since the last complete version");
+    }
+#endif
 
     [Test]
     [Category("Backup")]

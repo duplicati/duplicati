@@ -1879,7 +1879,7 @@ namespace Duplicati.Library.Main
             => GetInt("quota-warning-threshold", DEFAULT_QUOTA_WARNING_THRESHOLD);
 
         /// <summary>
-        /// Gets the percentage of the files in the previous version that can be changed or deleted
+        /// Gets the percentage of the files in the previous complete version that can be changed or deleted
         /// before a backup gives a warning, or 0 for no warning
         /// </summary>
         /// <exception cref="UserInformationException">The value is not a percentage</exception>

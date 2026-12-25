@@ -1511,16 +1511,31 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Counts the files of the previous fileset, and those of them that have other content in the
-        /// current fileset or are not in it. Unlike <see cref="BackupResults.ModifiedFiles"/>, files
-        /// where only the metadata has changed are not counted.
+        /// Counts the files of the last full fileset before the current one, and those of them that have
+        /// other content in the current fileset or are not in it. A partial fileset is passed over, as it can
+        /// already have the changes. Unlike <see cref="BackupResults.ModifiedFiles"/>, files where only
+        /// the metadata has changed are not counted.
         /// </summary>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>The number of files in the previous fileset, and how many of them have new content and are gone.</returns>
+        /// <returns>The number of files in the last full fileset, and how many of them have new content and are gone.</returns>
         internal async Task<(long Previous, long Changed, long Deleted)> CountChangedContentAsync(CancellationToken token)
         {
             await using var cmd = m_connection.CreateCommand(m_rtr);
-            var previousFilesetId = await GetPreviousFilesetIDAsync(cmd, token)
+            var previousFilesetId = await cmd
+                .SetCommandAndParameters(@"
+                    SELECT ""ID""
+                    FROM ""Fileset""
+                    WHERE
+                        ""Timestamp"" < @Timestamp
+                        AND ""ID"" != @FilesetId
+                        AND ""IsFullBackup"" = @IsFullBackup
+                    ORDER BY ""Timestamp"" DESC
+                    LIMIT 1
+                ")
+                .SetParameterValue("@Timestamp", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(OperationTimestamp))
+                .SetParameterValue("@FilesetId", m_filesetId)
+                .SetParameterValue("@IsFullBackup", BackupType.FULL_BACKUP)
+                .ExecuteScalarInt64Async(-1, token)
                 .ConfigureAwait(false);
             if (previousFilesetId < 0)
                 return (0, 0, 0);

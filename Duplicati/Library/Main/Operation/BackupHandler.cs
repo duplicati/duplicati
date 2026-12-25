@@ -1084,7 +1084,7 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Gives a warning if many files of the previous version have new content or are gone
+        /// Gives a warning if many files of the previous complete version have new content or are gone
         /// </summary>
         /// <param name="database">The database</param>
         /// <param name="threshold">The percentage of the files that can be changed or deleted without a warning</param>
@@ -1096,14 +1096,14 @@ namespace Duplicati.Library.Main.Operation
                 return;
 
             Log.WriteWarningMessage(LOGTAG, "ManyFilesChanged", null,
-                "Of the {0} files in the previous version, {1} have new content and {2} are gone, which is more than {3}%. If you do not expect this, check the source for ransomware, and keep the older versions of the backup.",
+                "Of the {0} files in the previous complete version, {1} have new content and {2} are gone, which is more than {3}%. If you do not expect this, check the source for ransomware, and keep the older versions of the backup.",
                 previous, changed, deleted, threshold);
         }
 
         /// <summary>
         /// Gets a value indicating if so many files were changed that a warning is given
         /// </summary>
-        /// <param name="previous">The number of files in the previous version</param>
+        /// <param name="previous">The number of files in the previous complete version</param>
         /// <param name="changed">The number of these files that were changed or deleted</param>
         /// <param name="threshold">The percentage of the files that can be changed without a warning</param>
         /// <returns><c>true</c> if a warning is given</returns>
