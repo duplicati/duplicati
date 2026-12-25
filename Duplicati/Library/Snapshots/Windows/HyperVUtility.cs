@@ -312,9 +312,7 @@ namespace Duplicati.Library.Snapshots.Windows
             var mObject1 = _cimSession.QueryInstances(_wmiNamespace, "WQL", wmiQuery).First();
             if (_wmiv2Namespace)
             {
-                path = IO_WIN.PathCombine(GetStringProperty(mObject1, "ConfigurationDataRoot")!, GetStringProperty(mObject1, "ConfigurationFile")!);
-                if (File.Exists(path))
-                    result.Add(path);
+                result.AddRange(GetConfigurationFiles(mObject1));
 
                 var snaps = _cimSession.QueryInstances(_wmiNamespace, "WQL", string.Format(
                     "SELECT * FROM Msvm_VirtualSystemSettingData where VirtualSystemType='Microsoft:Hyper-V:Snapshot:Realized' and {0}='{1}'",
@@ -322,9 +320,7 @@ namespace Duplicati.Library.Snapshots.Windows
 
                 foreach (var snap in snaps)
                 {
-                    path = IO_WIN.PathCombine(GetStringProperty(snap, "ConfigurationDataRoot")!, GetStringProperty(snap, "ConfigurationFile")!);
-                    if (File.Exists(path))
-                        result.Add(path);
+                    result.AddRange(GetConfigurationFiles(snap));
                     path = Util.AppendDirSeparator(IO_WIN.PathCombine(GetStringProperty(snap, "ConfigurationDataRoot")!, GetStringProperty(snap, "SuspendDataRoot")!));
                     if (Directory.Exists(path))
                         result.Add(path);
@@ -355,6 +351,25 @@ namespace Duplicati.Library.Snapshots.Windows
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Gets the configuration file of a machine or a checkpoint, and the files that belong to it.
+        /// Hyper-V cannot import the configuration without the runtime state (<c>.vmrs</c>), and a
+        /// generation 2 machine keeps its firmware settings and virtual TPM in the guest state (<c>.vmgs</c>).
+        /// </summary>
+        /// <param name="settings">The <c>Msvm_VirtualSystemSettingData</c> of the machine or the checkpoint</param>
+        /// <returns>The paths of the files that exist</returns>
+        private static IEnumerable<string> GetConfigurationFiles(CimInstance settings)
+        {
+            var configuration = IO_WIN.PathCombine(GetStringProperty(settings, "ConfigurationDataRoot")!, GetStringProperty(settings, "ConfigurationFile")!);
+            var files = new List<string> { configuration, Path.ChangeExtension(configuration, ".vmrs") };
+
+            var guestStateFile = GetStringProperty(settings, "GuestStateFile");
+            if (!string.IsNullOrEmpty(guestStateFile))
+                files.Add(IO_WIN.PathCombine(GetStringProperty(settings, "GuestStateDataRoot") ?? string.Empty, guestStateFile));
+
+            return files.Where(File.Exists);
         }
 
         /// <summary>
@@ -399,10 +414,13 @@ namespace Duplicati.Library.Snapshots.Windows
             }
 
             var imgMan = _cimSession.EnumerateInstances(_wmiNamespace, "MsVM_ImageManagementService").First();
-            var parentPaths = new List<string>();
 
-            foreach (var vhdPath in result)
+            // The parent of a differencing disk can be a differencing disk as well,
+            // so the parents are added to the list that is being processed
+            var found = new HashSet<string>(result, Utility.Utility.ClientFilenameStringComparer);
+            for (var i = 0; i < result.Count; i++)
             {
+                var vhdPath = result[i];
                 var inParams = new CimMethodParametersCollection
                 {
                     CimMethodParameter.Create("Path", vhdPath, CimType.String, CimFlags.In)
@@ -417,12 +435,10 @@ namespace Duplicati.Library.Snapshots.Windows
                     doc.LoadXml(propertyValue);
                     var node = doc.SelectSingleNode("//PROPERTY[@NAME = 'ParentPath']/VALUE/child::text()");
 
-                    if (node != null && File.Exists(node.Value))
-                        parentPaths.Add(node.Value!);
+                    if (node != null && File.Exists(node.Value) && found.Add(node.Value!))
+                        result.Add(node.Value!);
                 }
             }
-
-            result.AddRange(parentPaths);
 
             return result;
         }
