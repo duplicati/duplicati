@@ -73,7 +73,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
         /// <param name="previousDatabase">A database that was set aside for this one, whose job log is kept, or null</param>
         /// <param name="keepProgress">If a recreate that is interrupted is kept, so that the next one can continue. Only for a recreate of everything.</param>
-        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase = null, bool keepProgress = false)
+        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase, bool keepProgress)
         {
             if (File.Exists(path))
                 throw new UserInformationException(string.Format("Cannot recreate database because file already exists: {0}", path), "RecreateTargetDatabaseExists");
@@ -109,8 +109,19 @@ namespace Duplicati.Library.Main.Operation
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Recreate_Running);
             var token = m_result.TaskControl.ProgressToken;
 
-            var remotefiles = await ListRemoteVolumesAsync(backendManager, m_options, token).ConfigureAwait(false);
-            
+            IParsedVolume[] remotefiles;
+            try
+            {
+                remotefiles = await ListRemoteVolumesAsync(backendManager, m_options, token).ConfigureAwait(false);
+            }
+            catch (UserInformationException uex) when (uex.HelpID == "EmptyRemoteLocation" || uex.HelpID == "EmptyRemoteLocationWithPrefix")
+            {
+                // The files an interrupted recreate has read are gone, so it cannot continue.
+                // Left in place, what it kept would stop a backup to the empty destination from starting.
+                RemoveKeptProgress(path);
+                throw;
+            }
+
             // Some destinations can hold two files with the same name
             var remoteSizes = remotefiles
                 .GroupBy(x => x.File.Name, StringComparer.Ordinal)
@@ -122,6 +133,7 @@ namespace Duplicati.Library.Main.Operation
 
             LocalRecreateProgress progress = null;
             var movable = false;
+            Exception failure = null;
             try
             {
                 await using var db =
@@ -131,7 +143,7 @@ namespace Duplicati.Library.Main.Operation
                 // Before anything else is logged, so the old log comes first
                 await ImportJobLogAsync(db, continuing ? null : LocalJobLog.GetSetAsidePath(path), previousDatabase).ConfigureAwait(false);
 
-                progress = await LocalRecreateProgress.OpenAsync(db, remoteSizes, token).ConfigureAwait(false);
+                progress = await LocalRecreateProgress.OpenAsync(db, remoteSizes, continuing, token).ConfigureAwait(false);
                 if (progress.ProcessedCount > 0)
                 {
                     Logging.Log.WriteInformationMessage(LOGTAG, "RecreateContinues", "Continuing the interrupted recreate, {0} of {1} files are already processed", progress.ProcessedCount, remotefiles.Length);
@@ -155,10 +167,11 @@ namespace Duplicati.Library.Main.Operation
                         .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, token)
                         .ConfigureAwait(false);
                 }
-                catch (Exception) when (m_allFilesProcessed && !token.IsCancellationRequested)
+                catch (Exception ex) when ((m_allFilesProcessed || ex is LocalRecreateDatabase.BlocksetInsertFailedException) && !token.IsCancellationRequested)
                 {
                     // Continuing would give the same result. The database is kept, so that the user
-                    // can run list-broken-files and purge-broken-files against it.
+                    // can run list-broken-files and purge-broken-files against it, or create a bug report from it.
+                    failure = ex;
                     await progress.RemoveAsync(token).ConfigureAwait(false);
                     movable = true;
                     throw;
@@ -171,7 +184,7 @@ namespace Duplicati.Library.Main.Operation
             {
                 // Nothing is lost by starting over, and the reason can be something that is stored, such as the passphrase
                 if (progress is { ProcessedCount: 0 })
-                    RemoveIncompleteDatabase(LocalRecreateProgress.GetPath(path));
+                    RemoveKeptProgress(path);
                 else if (progress != null)
                     Logging.Log.WriteInformationMessage(LOGTAG, "RecreateProgressKept", "The recreate did not complete ({0}). The files that were processed are kept in {1}, and the next repair continues from there.", ex.Message, LocalRecreateProgress.GetPath(path));
                 throw;
@@ -180,7 +193,35 @@ namespace Duplicati.Library.Main.Operation
             {
                 // The database is closed here
                 if (movable)
-                    await LocalRecreateProgress.MoveIntoPlaceAsync(path).ConfigureAwait(false);
+                    try
+                    {
+                        await LocalRecreateProgress.MoveIntoPlaceAsync(path).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (failure != null)
+                    {
+                        // The reason the recreate failed is the error to report
+                        Logging.Log.WriteErrorMessage(LOGTAG, "RecreatedDatabaseNotMoved", ex, "Failed to move the recreated database from {0} to {1}: {2}", LocalRecreateProgress.GetPath(path), path, ex.Message);
+                    }
+            }
+        }
+
+        /// <summary>
+        /// Removes what an interrupted recreate has kept. This is best-effort and must never mask the error.
+        /// </summary>
+        /// <param name="path">The path to the local database.</param>
+        private static void RemoveKeptProgress(string path)
+        {
+            try
+            {
+                if (File.Exists(LocalRecreateProgress.GetPath(path)))
+                {
+                    LocalRecreateProgress.Delete(path);
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RemovedIncompleteRecreateDatabase", "Removed incomplete recreate database at {0}", LocalRecreateProgress.GetPath(path));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "RecreateCleanupFailed", ex, "Failed to remove incomplete recreate database at {0}: {1}", LocalRecreateProgress.GetPath(path), ex.Message);
             }
         }
 
@@ -205,7 +246,7 @@ namespace Duplicati.Library.Main.Operation
                     // Before anything else is logged, so the old log comes first
                     await ImportJobLogAsync(db, LocalJobLog.GetSetAsidePath(path), previousDatabase).ConfigureAwait(false);
 
-                    completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
+                    completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor, null, null).ConfigureAwait(false);
 
                     // Ensure database is consistent after the recreate
                     if (completed)
@@ -329,7 +370,7 @@ namespace Duplicati.Library.Main.Operation
                 await Utility.VerifyOptionsAndUpdateDatabaseAsync(db, m_options, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
 
-            await DoRunAsync(backendManager, db, true, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
+            await DoRunAsync(backendManager, db, true, filter, filelistfilter, blockprocessor, null, null).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -344,13 +385,13 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="remotefiles">The remote volumes, or null to list them.</param>
         /// <param name="keptProgress">Keeps track of the files that are done, or null if the recreate cannot be continued.</param>
         /// <returns><c>true</c> if the recreate completed, <c>false</c> if it was stopped before it completed.</returns>
-        internal async Task<bool> DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter = null, NumberedFilterFilelistDelegate filelistfilter = null, BlockVolumePostProcessor blockprocessor = null, IParsedVolume[] remotefiles = null, LocalRecreateProgress keptProgress = null)
+        internal async Task<bool> DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, IParsedVolume[] remotefiles, LocalRecreateProgress keptProgress)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Recreate_Running);
 
             //We build a local database in steps.
             await using var restoredb =
-                await LocalRecreateDatabase.CreateAsync(dbparent, m_options, null, m_result.TaskControl.ProgressToken, keepTables: keptProgress != null)
+                await LocalRecreateDatabase.CreateAsync(dbparent, m_options, null, keptProgress != null, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
             await restoredb.RepairInProgressAsync(m_result.TaskControl.ProgressToken, true).ConfigureAwait(false);
 
@@ -399,8 +440,9 @@ namespace Duplicati.Library.Main.Operation
                     throw new UserInformationException("No filelists", "NoMatchingRemoteFilelists");
             }
 
-            // If we are updating, all files should be accounted for
-            var continuing = keptProgress != null && keptProgress.ProcessedCount > 0;
+            // If we are updating, all files should be accounted for.
+            // An interrupted recreate can have kept the files without any of them being done.
+            var continuing = keptProgress != null && keptProgress.Continues;
             foreach (var fl in remotefiles)
             {
                 var volumeId = updating || continuing

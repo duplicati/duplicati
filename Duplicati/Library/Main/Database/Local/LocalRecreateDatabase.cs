@@ -147,6 +147,12 @@ namespace Duplicati.Library.Main.Database.Local
         private bool m_keepTables;
 
         /// <summary>
+        /// The blockset entries could not be inserted, and copies of the tables above are left in the database for a bug report
+        /// </summary>
+        /// <param name="message">The message</param>
+        internal sealed class BlocksetInsertFailedException(string message) : Exception(message);
+
+        /// <summary>
         /// A lookup table that prevents multiple downloads of the same volume.
         /// </summary>
         private readonly Dictionary<long, long> m_proccessedVolumes = new Dictionary<long, long>();
@@ -218,10 +224,10 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="parentdb">The parent database from which to restore.</param>
         /// <param name="options">The options to use for the database creation.</param>
         /// <param name="dbnew">An optional existing instance of <see cref="LocalRecreateDatabase"/> to use; if null, a new instance will be created.</param>
-        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <param name="keepTables">If the tables with what was read so far are kept in the database, and used if they are already there, so that an interrupted recreate can continue. Otherwise they are temporary.</param>
+        /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that represents the asynchronous operation, containing the newly created <see cref="LocalRecreateDatabase"/> instance.</returns>
-        public static async Task<LocalRecreateDatabase> CreateAsync(LocalDatabase parentdb, Options options, LocalRecreateDatabase? dbnew, CancellationToken token, bool keepTables = false)
+        public static async Task<LocalRecreateDatabase> CreateAsync(LocalDatabase parentdb, Options options, LocalRecreateDatabase? dbnew, bool keepTables, CancellationToken token)
         {
             dbnew ??= new LocalRecreateDatabase();
 
@@ -266,6 +272,7 @@ namespace Duplicati.Library.Main.Database.Local
                 .ConfigureAwait(false);
 
             // The small files and metadata, which have a single block. The temporary tables are kept in memory,
+            // unless they are kept in the database for an interrupted recreate to continue with,
             // and this has two rows for every small file (#7538), so it is kept small:
             // - The key is the only index. The content decides both hashes, so a file hash and size
             //   has a single block hash, and the queries only scan this table.
@@ -647,7 +654,7 @@ namespace Duplicati.Library.Main.Database.Local
                         .ConfigureAwait(false);
                 }
 
-                throw new Exception("The recreate failed, please create a bug-report from this database and send it to the developers for further analysis");
+                throw new BlocksetInsertFailedException("The recreate failed, please create a bug-report from this database and send it to the developers for further analysis");
             }
 
             // A blocklist is done once every blockset that uses it has the blocklist block, with its size, in the Block table:

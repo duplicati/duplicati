@@ -166,7 +166,7 @@ namespace Duplicati.Library.Main.Operation
                     Logging.Log.WriteInformationMessage(LOGTAG, "RecreatingDatabase", LC.L("Recreating a temporary database for version {0} from the remote destination", requestedVersion));
                     using (new Logging.Timer(LOGTAG, "RecreateTempDbForRestoreTest", "Recreate temporary database for restore test"))
                         await new RecreateDatabaseHandler(m_options, recreateResults)
-                            .RunAsync(dbPath, backendManager, null, filelistFilter, null)
+                            .RunAsync(dbPath, backendManager, null, filelistFilter, null, null, false)
                             .ConfigureAwait(false);
 
                     // The temporary database contains only the requested version

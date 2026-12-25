@@ -322,7 +322,7 @@ namespace Duplicati.Library.Main.Operation
                         m_result.RecreateDatabaseResults = new RecreateDatabaseResults(m_result);
                         using (new Logging.Timer(LOGTAG, "RecreateTempDbForRestore", "Recreate temporary database for restore"))
                             await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                                .DoRunAsync(backendManager, db, false, filter, filelistfilter, null)
+                                .DoRunAsync(backendManager, db, false, filter, filelistfilter, null, null, null)
                                 .ConfigureAwait(false);
                     }
 

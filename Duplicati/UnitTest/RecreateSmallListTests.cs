@@ -42,7 +42,7 @@ public class RecreateSmallListTests : BasicSetupHelper
     public async Task TheSmallFileListHasNoExtraIndexAndSkipsAnEqualBlockHashAsync()
     {
         await using var parent = await LocalDatabase.CreateLocalDatabaseAsync(DBFILE, "Recreate", true, null, CancellationToken.None);
-        await using var db = await LocalRecreateDatabase.CreateAsync(parent, new Options(TestOptions), null, CancellationToken.None);
+        await using var db = await LocalRecreateDatabase.CreateAsync(parent, new Options(TestOptions), null, false, CancellationToken.None);
 
         await db.AddSmallBlocksetLinkAsync("same", "same", 10, CancellationToken.None);
         await db.AddSmallBlocksetLinkAsync("file", "block", 20, CancellationToken.None);

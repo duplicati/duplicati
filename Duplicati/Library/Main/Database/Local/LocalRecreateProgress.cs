@@ -88,11 +88,24 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         private long m_lastCommit = Environment.TickCount64;
 
-        private LocalRecreateProgress(LocalDatabase db, HashSet<string> processed)
+        private LocalRecreateProgress(LocalDatabase db, HashSet<string> processed, bool continues)
         {
             m_db = db;
             m_processed = processed;
+            Continues = continues;
         }
+
+        /// <summary>
+        /// The version of the program, as stored with the progress. A recreate that was interrupted
+        /// with another version starts over, so that a correction to the recreate is not left out.
+        /// </summary>
+        private static string ProgramVersion => AutoUpdater.UpdaterManager.SelfVersion.Version ?? "";
+
+        /// <summary>
+        /// True if this continues with a database that an interrupted recreate has left,
+        /// which can hold remote files even if none of them are done
+        /// </summary>
+        public bool Continues { get; }
 
         /// <summary>
         /// Gets the file that holds a local database while it is recreated
@@ -127,20 +140,38 @@ namespace Duplicati.Library.Main.Database.Local
                     File.Delete(file);
 
             // Closing the database empties and removes this file, but the data is lost if one is left behind
-            if (File.Exists(path + "-wal"))
+            var movedWal = File.Exists(path + "-wal");
+            if (movedWal)
                 File.Move(path + "-wal", dbpath + "-wal");
 
-            // Another program, such as a virus scanner, can hold on to the file for a moment
-            for (var attempt = 1; ; attempt++)
+            try
+            {
+                // Another program, such as a virus scanner, can hold on to the file for a moment
+                for (var attempt = 1; ; attempt++)
+                    try
+                    {
+                        File.Move(path, dbpath);
+                        return;
+                    }
+                    catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException && !File.Exists(dbpath))
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
+                    }
+            }
+            catch (Exception) when (movedWal)
+            {
+                // The two files belong together, so the database is left as it was
                 try
                 {
-                    File.Move(path, dbpath);
-                    return;
+                    File.Move(dbpath + "-wal", path + "-wal");
                 }
-                catch (Exception ex) when (attempt < 5 && ex is IOException or UnauthorizedAccessException && !File.Exists(dbpath))
+                catch (Exception ex)
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(attempt)).ConfigureAwait(false);
+                    Logging.Log.WriteWarningMessage(LOGTAG, "RecreateWalNotMovedBack", ex, "Failed to move {0} back to {1}: {2}", dbpath + "-wal", path + "-wal", ex.Message);
                 }
+
+                throw;
+            }
         }
 
         /// <summary>
@@ -177,6 +208,16 @@ namespace Duplicati.Library.Main.Database.Local
                 if (version as string != FORMAT_VERSION)
                     return false;
 
+                var programVersion = await cmd
+                    .SetCommandAndParameters($@"SELECT ""Value"" FROM ""{STATE_TABLE}"" WHERE ""Name"" = 'program-version'")
+                    .ExecuteScalarAsync(false, token)
+                    .ConfigureAwait(false);
+                if (programVersion as string != ProgramVersion)
+                {
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RecreateStartsOverNewVersion", "The recreate was interrupted with version {0}, and this is version {1}, so it starts over", programVersion, ProgramVersion);
+                    return false;
+                }
+
                 var known = 0;
                 await using var rd = await cmd
                     .SetCommandAndParameters($@"SELECT ""Name"", ""Size"" FROM ""{FILE_TABLE}""")
@@ -210,9 +251,10 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         /// <param name="db">The database that is being recreated</param>
         /// <param name="remoteFiles">The names and sizes of the remote files</param>
+        /// <param name="continues">True if the database is one that an interrupted recreate has left, as <see cref="CanContinueAsync"/> found</param>
         /// <param name="token">The cancellation token</param>
         /// <returns>The progress</returns>
-        public static async Task<LocalRecreateProgress> OpenAsync(LocalDatabase db, IReadOnlyDictionary<string, long> remoteFiles, CancellationToken token)
+        public static async Task<LocalRecreateProgress> OpenAsync(LocalDatabase db, IReadOnlyDictionary<string, long> remoteFiles, bool continues, CancellationToken token)
         {
             await using var cmd = db.Connection.CreateCommand(db.Transaction);
             await cmd.ExecuteNonQueryAsync($@"
@@ -227,6 +269,12 @@ namespace Duplicati.Library.Main.Database.Local
                 );
                 INSERT OR IGNORE INTO ""{STATE_TABLE}"" (""Name"", ""Value"") VALUES ('version', '{FORMAT_VERSION}');
             ", token).ConfigureAwait(false);
+
+            await cmd
+                .SetCommandAndParameters($@"INSERT OR IGNORE INTO ""{STATE_TABLE}"" (""Name"", ""Value"") VALUES ('program-version', @Value)")
+                .SetParameterValue("@Value", ProgramVersion)
+                .ExecuteNonQueryAsync(false, token)
+                .ConfigureAwait(false);
 
             await using (var insert = db.Connection.CreateCommand(db.Transaction))
             {
@@ -259,7 +307,7 @@ namespace Duplicati.Library.Main.Database.Local
                     processed.Add(rd.GetString(0));
 
             await db.Transaction.CommitAsync("CommitRecreateProgressStart", token: token).ConfigureAwait(false);
-            return new LocalRecreateProgress(db, processed);
+            return new LocalRecreateProgress(db, processed, continues);
         }
 
         /// <summary>

@@ -418,6 +418,48 @@ public class RecreateContinueTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
+    public async Task AnEmptyDestinationRemovesTheProgressAsync()
+    {
+        await MakeBackupsAsync();
+        Assert.CatchAsync(() => RepairAsync(failAfter: 2));
+        Assert.That(File.Exists(WorkFile), Is.True);
+
+        // The backup is started from the beginning, with a destination that was emptied
+        foreach (var file in Directory.GetFiles(TARGETFOLDER))
+            File.Delete(file);
+
+        var ex = Assert.CatchAsync(() => RepairAsync());
+        Assert.That(ex, Is.InstanceOf<UserInformationException>());
+        Assert.That(((UserInformationException)ex!).HelpID, Is.EqualTo("EmptyRemoteLocation"));
+        Assert.That(File.Exists(WorkFile), Is.False, "The progress would stop the backup from starting");
+
+        using var c = new Controller(TARGET + TARGETFOLDER, Options, null);
+        TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ARecreateStartsOverWithAnotherVersionOfTheProgramAsync()
+    {
+        var expected = await MakeBackupsAsync();
+        var all = m_downloaded.Count;
+        Assert.CatchAsync(() => RepairAsync(failAfter: 3));
+        Assert.That(File.Exists(WorkFile), Is.True);
+
+        await using (var connection = await SQLiteLoader.LoadConnectionAsync(WorkFile))
+        await using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = @"UPDATE ""RecreateProgress-State"" SET ""Value"" = '0.0.0.1' WHERE ""Name"" = 'program-version'";
+            Assert.That(await cmd.ExecuteNonQueryAsync(), Is.EqualTo(1));
+        }
+
+        await RepairAsync();
+        Assert.That(m_downloaded, Has.Count.EqualTo(all), "Every file should be read again");
+        Assert.That(await DumpAsync(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    [Category("Targeted")]
     public async Task AFailureWhileTheMetadataIsReadContinuesAsync()
     {
         var options = Options;
