@@ -104,7 +104,7 @@ namespace Duplicati.Server
         internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
 
         /// <summary>
-        /// Removes the options that are handled by the scheduler, as the engine and the command line do not know them
+        /// Removes the options that are handled by the scheduler and the <see cref="NoRecentBackupMonitor"/>, as the engine and the command line do not know them
         /// </summary>
         /// <param name="options">The options to remove the scheduler options from</param>
         public static void RemoveSchedulerOptions(Dictionary<string, string?> options)
@@ -118,6 +118,7 @@ namespace Duplicati.Server
             options.Remove(POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION);
             options.Remove(POSTPONE_ON_METERED_CONNECTION_OPTION);
             options.Remove(POSTPONE_WHILE_OFFLINE_OPTION);
+            options.Remove(NoRecentBackupMonitor.NOTIFY_WHEN_NO_BACKUP_OPTION);
         }
 
         /// <summary>
