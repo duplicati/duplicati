@@ -47,7 +47,7 @@
                     </a>
                 </h3>
                 <div class="task-group-actions">
-                    <a href class="action-link group-run" ng-show="runnableInGroup(group).length > 0" ng-click="doRunGroup(group)" translate>Run group now</a>
+                    <a href class="action-link group-run" ng-show="loginAccess.canBackup() && runnableInGroup(group).length > 0" ng-click="doRunGroup(group)" translate>Run group now</a>
                     <span ng-show="groupSchedulesSupported">
                         <span ng-show="runnableInGroup(group).length > 0"> - </span>
                         <a href class="action-link group-schedule" ng-click="doEditGroupSchedule(group.tag)">

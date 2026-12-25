@@ -4,6 +4,8 @@ backupApp.controller('SystemSettingsController', function($rootScope, $scope, $r
         // Avoid a race when the system info is loaded after obtaining the settings
         if (($scope.timezone ?? '').trim().length == 0)
             $scope.timezone = $scope.SystemInfo.ServerTimeZone;
+
+        loadRestrictedLogin();
     });    
     $scope.theme = $scope.$parent.$parent.saved_theme;
     if (($scope.theme || '').trim().length == 0)
@@ -230,6 +232,61 @@ backupApp.controller('SystemSettingsController', function($rootScope, $scope, $r
     }
 
     $scope.refreshRemoteControlStatus();
+
+    // A second password for the user interface, which gives access to a part of it (issue #2901).
+    // It is not one of the server settings, so it has buttons of its own.
+    $scope.restrictedLogin = { supported: false, enabled: false, busy: false };
+    var restrictedLoginRequested = false;
+
+    function showRestrictedLogin(data) {
+        $scope.restrictedLogin = {
+            supported: true,
+            enabled: data.Enabled,
+            level: data.Level || 'Restore',
+            restoreRoots: (data.RestoreRoots || []).join('\n'),
+            password: '',
+            confirmPassword: '',
+            busy: false
+        };
+    }
+
+    function loadRestrictedLogin() {
+        if (restrictedLoginRequested || ($scope.SystemInfo.APIExtensions || []).indexOf('v2:restricted-login') < 0)
+            return;
+
+        restrictedLoginRequested = true;
+        AppService.requestV2('GET', '/restricted-login').then(showRestrictedLogin, AppUtils.connectionError);
+    }
+
+    function changeRestrictedLogin(request) {
+        $scope.restrictedLogin.busy = true;
+        request.then(showRestrictedLogin, function(resp) {
+            $scope.restrictedLogin.busy = false;
+            AppUtils.connectionError(gettextCatalog.getString('Failed to save:') + ' ', resp);
+        });
+    }
+
+    $scope.saveRestrictedLogin = function() {
+        var login = $scope.restrictedLogin;
+        if (!login.enabled && login.password.trim().length == 0)
+            return AppUtils.notifyInputError(gettextCatalog.getString('Cannot use empty password'));
+        if (login.password != login.confirmPassword)
+            return AppUtils.notifyInputError(gettextCatalog.getString('The passwords do not match'));
+
+        changeRestrictedLogin(AppService.requestV2('PUT', '/restricted-login', {
+            // Without a password, the one that is set is kept
+            Password: login.password.length == 0 ? null : login.password,
+            Level: login.level,
+            RestoreRoots: login.level == 'Restore' ? login.restoreRoots.split('\n') : []
+        }));
+    };
+
+    $scope.removeRestrictedLogin = function() {
+        DialogService.confirm(gettextCatalog.getString('Are you sure you want to remove the restricted login?'), function(ix) {
+            if (ix == 1)
+                changeRestrictedLogin(AppService.requestV2('DELETE', '/restricted-login').then(function() { return { Enabled: false }; }));
+        });
+    };
 
     $scope.save = function() {
         if (!$scope.canSave())

@@ -31,6 +31,39 @@
             <div class="sublabel" translate>By default, the tray icon will open the user interface with a token that unlocks the user interface. This ensures that you can access the user interface from the tray icon, while requiring others to enter a password. If you prefer having to type in the password, even when accessing the user interface from the tray icon, enable this option.</div>
         </div>
 
+        <div id="restricted-login" ng-if="restrictedLogin.supported">
+            <h2 translate>Restricted login</h2>
+            <div class="sublabel"><p translate>A second password for people who only need a part of the user interface. They can not see or change the settings, the destinations and the passwords.</p></div>
+            <div class="input mixed multiple">
+                <label for="restrictedLoginLevel" translate>Permissions</label>
+                <select id="restrictedLoginLevel" name="restrictedLoginLevel" ng-model="restrictedLogin.level">
+                    <option value="Read" translate>See the backups and the files in them</option>
+                    <option value="Backup" translate>Also run backups, and pause and resume</option>
+                    <option value="Restore" translate>Also restore and download files</option>
+                </select>
+            </div>
+            <div class="input mixed multiple">
+                <label for="restrictedLoginPassword" translate>Password</label>
+                <input type="password" id="restrictedLoginPassword" name="restrictedLoginPassword" ng-model="restrictedLogin.password" autocomplete="new-password" />
+                <div class="sublabel" ng-show="restrictedLogin.enabled" translate>Leave the password empty to keep the one that is set.</div>
+            </div>
+            <div class="input mixed multiple">
+                <label for="restrictedLoginConfirm" translate>Confirm password</label>
+                <input type="password" id="restrictedLoginConfirm" name="restrictedLoginConfirm" ng-model="restrictedLogin.confirmPassword" autocomplete="new-password" />
+            </div>
+            <div class="input textarea" ng-show="restrictedLogin.level == 'Restore'">
+                <label for="restrictedLoginRoots" translate>Folders to restore to</label>
+                <textarea id="restrictedLoginRoots" name="restrictedLoginRoots" ng-model="restrictedLogin.restoreRoots"></textarea>
+                <div class="sublabel" translate>One full path on each line. Files can also be restored to these folders and the folders in them. Without a folder, they can only be restored to the original location or downloaded.</div>
+            </div>
+            <div class="input mixed multiple">
+                <input type="button" id="addRestrictedLogin" class="submit" ng-show="!restrictedLogin.enabled" value="{{'Turn on restricted login' | translate}}" ng-click="saveRestrictedLogin()" ng-disabled="restrictedLogin.busy" />
+                <input type="button" id="saveRestrictedLogin" class="submit" ng-show="restrictedLogin.enabled" value="{{'Change restricted login' | translate}}" ng-click="saveRestrictedLogin()" ng-disabled="restrictedLogin.busy" />
+                <input type="button" id="removeRestrictedLogin" class="submit" ng-show="restrictedLogin.enabled" value="{{'Remove restricted login' | translate}}" ng-click="removeRestrictedLogin()" ng-disabled="restrictedLogin.busy" />
+                <div class="sublabel" ng-show="restrictedLogin.enabled" translate>A change logs out everyone who uses the restricted login.</div>
+            </div>
+        </div>
+
         <h2 translate>Remote access control</h2>
         <div class="input mixed multiple">
             <label translate>Status: {{getRemoteControlStatusText()}}</label>

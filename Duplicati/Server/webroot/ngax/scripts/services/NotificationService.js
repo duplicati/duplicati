@@ -8,6 +8,16 @@ backupApp.service('NotificationService', function($rootScope, $timeout, AppServi
 
     this.notifications = notifications;
 
+    // The notifications that are hidden on this page, but still on the server
+    var hidden = {};
+
+    this.hide = function(ids) {
+        ids.forEach(function(id) { hidden[id] = true; });
+        for (var i = notifications.length - 1; i >= 0; i--)
+            if (hidden[notifications[i].ID])
+                notifications.splice(i, 1);
+    };
+
     function refresh_notifications() {
 
         if (isRefreshing) {
@@ -23,7 +33,8 @@ backupApp.service('NotificationService', function($rootScope, $timeout, AppServi
                 
                 var idmap = {};
                 for(var n in resp.data)
-                    idmap[resp.data[n].ID] = resp.data[n];
+                    if (!hidden[resp.data[n].ID])
+                        idmap[resp.data[n].ID] = resp.data[n];
 
                 // Sync map and list
                 for (var i = notifications.length - 1; i >= 0; i--)
