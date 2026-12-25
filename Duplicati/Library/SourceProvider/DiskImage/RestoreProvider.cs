@@ -2009,7 +2009,8 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
             {
                 FileSystemType.FAT32 => new Fat32Filesystem(partition, fsGeom.BlockSize),
                 FileSystemType.NTFS => new NtfsFilesystem(partition, fsGeom.BlockSize),
-                _ => new UnknownFilesystem(partition, fsGeom.BlockSize)
+                // The blocks are written as they are. The type is part of the paths in the backup, so it is kept
+                _ => new UnknownFilesystem(partition, fsGeom.BlockSize, fsGeom.Type)
             };
         }
         catch
