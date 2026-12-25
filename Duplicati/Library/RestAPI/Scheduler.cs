@@ -216,6 +216,11 @@ namespace Duplicati.Server
             /// The number of runs that have not finished
             /// </summary>
             public int Remaining { get; set; }
+
+            /// <summary>
+            /// Whether any run of the group has started
+            /// </summary>
+            public bool HasStarted { get; set; }
         }
 
         /// <summary>
@@ -647,18 +652,15 @@ namespace Duplicati.Server
         /// Counts a run of a group as finished
         /// </summary>
         /// <param name="task">The run</param>
-        /// <param name="saveFor">The run whose times are set on the schedule now: the run itself when
-        /// it has no group, the last run of the group when every run of it has finished, or null</param>
-        /// <returns>True if the run belonged to a group</returns>
-        private bool FinishGroupRun(Runner.IRunnerData task, out Runner.IRunnerData? saveFor)
+        /// <returns>The run whose times are set on the schedule now: the run itself when
+        /// it has no group, the last run of the group when every run of it has finished, or null</returns>
+        private Runner.IRunnerData? FinishGroupRun(Runner.IRunnerData task)
         {
-            saveFor = task;
             if (!m_jobGroups.Remove(task, out var group))
-                return false;
+                return task;
 
             group.Remaining--;
-            saveFor = group.Remaining > 0 ? null : group.LastJob;
-            return true;
+            return group.Remaining > 0 ? null : group.LastJob;
         }
 
         private Task OnCompletedAsync(Runner.IRunnerData task)
@@ -668,7 +670,7 @@ namespace Duplicati.Server
             {
                 if (task != null)
                 {
-                    FinishGroupRun(task, out var saveFor);
+                    var saveFor = FinishGroupRun(task);
                     if (saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
                         m_updateTasks.Remove(saveFor);
                 }
@@ -692,24 +694,25 @@ namespace Duplicati.Server
                 Tuple<ISchedule, DateTime, DateTime>? t = null;
                 lock (m_lock)
                 {
-                    // This run does not set the schedule, but the group it belongs to may now be done
-                    m_updateTasks.Remove(task);
-                    if (FinishGroupRun(task, out var saveFor) && saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
-                        m_updateTasks.Remove(saveFor);
+                    // This run does not count for the schedule, but the group it belongs to may now be done.
+                    // The times stay until then, as this can be the run that holds them for the others.
+                    var othersStarted = m_jobGroups.TryGetValue(task, out var group) && group.HasStarted;
+                    var saveFor = FinishGroupRun(task);
+                    if (saveFor != null && m_updateTasks.Remove(saveFor, out var times) && othersStarted)
+                        t = times;
                 }
 
                 if (t != null)
-                {
-                    t.Item1.Time = t.Item2;
-                    t.Item1.LastRun = t.Item3;
-                    m_dataConnection.AddOrUpdateSchedule(t.Item1);
-                }
+                    m_dataConnection.UpdateScheduleAfterRun(t.Item1, t.Item2, t.Item3);
 
                 throw new RunNoLongerScheduledException(task.BackupID);
             }
 
             lock (m_lock)
             {
+                if (m_jobGroups.TryGetValue(task, out var group))
+                    group.HasStarted = true;
+
                 if (m_updateTasks.TryGetValue(task, out var scheduleInfo))
                 {
                     // Item2 is the scheduled start time (Time in the Schedule table).
