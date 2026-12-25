@@ -327,6 +327,11 @@ namespace Duplicati.Library.Main
                     return;
                 }
 
+                // The restored files would end up between the files of the backup
+                if ((config.Options.Restorepath ?? "").StartsWith("@")
+                    && SourceProvider.BackendRestoreDestinationProvider.IsSameLocation(config.Options.Restorepath.Substring(1), config.BackendUrl))
+                    throw new UserInformationException("The restore destination is the folder that holds the backup. Choose another folder to restore to.", "RestoreDestinationIsBackupDestination");
+
                 using var restoreDestination =
                     (config.Options.Restorepath ?? "").StartsWith("@")
 
@@ -341,7 +346,7 @@ namespace Duplicati.Library.Main
                     : new SourceProvider.FileRestoreDestinationProvider(config.Options.Restorepath ?? "", config.Options.AllowRestoreOutsideTargetDirectory, config.Options.AllowRestoreThroughSymlinks, config.Options.Overwrite);
 
                 if (restoreDestination == null)
-                    throw new UserInformationException($"Could not find restore destination for path: {config.Options.Restorepath}", "InvalidRestoreDestination");
+                    throw new UserInformationException($"Could not find restore destination for path: {Library.Utility.Utility.GetUrlWithoutCredentials(config.Options.Restorepath)}", "InvalidRestoreDestination");
 
                 await new Operation.RestoreHandler(config.Options, config.Result)
                     .RunAsync(config.Context.paths, config.BackendManager, config.Filter, restoreDestination, config.BackendUrl)

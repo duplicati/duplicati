@@ -2317,6 +2317,50 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// The folder of a restore destination is only created when that is asked for
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task RestoreDestinationTestCreatesAMissingFolder_Async()
+    {
+        var folder = Path.Combine(BASEFOLDER, "missing-restore-destination");
+        if (Directory.Exists(folder))
+            Directory.Delete(folder, true);
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            async Task<DestinationTestResponseDto> TestAsync(bool autoCreate, bool readOnlyTest)
+            {
+                var request = new DestinationTestRequestDto
+                {
+                    DestinationUrl = "file://" + folder,
+                    DestinationType = RemoteDestinationType.RestoreDestinationProvider,
+                    AutoCreate = autoCreate,
+                    ReadOnlyTest = readOnlyTest,
+                    Options = new Dictionary<string, string>()
+                };
+                var response = await httpClient.PostAsJsonAsync("/api/v2/destination/test", request, JsonOptions).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                return await response.Content.ReadFromJsonAsync<DestinationTestResponseDto>(JsonOptions).ConfigureAwait(false)
+                    ?? throw new InvalidOperationException("destination/test response was empty");
+            }
+
+            Assert.That((await TestAsync(false, false).ConfigureAwait(false)).StatusCode, Is.EqualTo("missing-folder"));
+            Assert.That((await TestAsync(true, true).ConfigureAwait(false)).Success, Is.False, "A read-only test does not create the folder");
+            Assert.That(Directory.Exists(folder), Is.False);
+
+            var result = await TestAsync(true, false).ConfigureAwait(false);
+            Assert.That(result.Success, Is.True, $"got {result.StatusCode}: {result.Error}");
+            Assert.That(Directory.GetFileSystemEntries(folder), Is.Empty, "The folder is there, without the file of the test");
+
+            Directory.Delete(folder);
+            var v1 = await httpClient.PostAsJsonAsync("/api/v1/remoteoperation/test?autocreate=true&type=RestoreDestinationProvider", new { path = "file://" + folder }, JsonOptions).ConfigureAwait(false);
+            Assert.That(v1.IsSuccessStatusCode, Is.True, await v1.Content.ReadAsStringAsync().ConfigureAwait(false));
+            Assert.That(Directory.Exists(folder));
+        }).ConfigureAwait(false);
+    }
+
     [Test]
     [Category("Integration")]
     public async Task DestinationTestIgnoresTestFileOfAnotherTestV2_Async()
