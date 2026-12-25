@@ -162,10 +162,15 @@ namespace Duplicati.Library.Snapshots.Windows
                 var originalName = settings.CimInstanceProperties["ElementName"]?.Value as string ?? string.Empty;
                 var name = originalName + (nameSuffix ?? string.Empty);
 
+                // The checkpoints have settings of their own, which refer to other disks than the machine does
+                var allSettings = _session.EnumerateAssociatedInstances(WMI_NAMESPACE, planned, null, "Msvm_VirtualSystemSettingData", null, null)
+                    .DistinctBy(x => x.CimInstanceProperties["InstanceID"]?.Value as string, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
                 // Point the disks at the restored files, and disconnect the network
                 // adapters from switches that do not exist on this host
                 var changed = new List<CimInstance>();
-                foreach (var disk in _session.EnumerateAssociatedInstances(WMI_NAMESPACE, settings, null, "Msvm_StorageAllocationSettingData", null, null))
+                foreach (var disk in allSettings.SelectMany(x => _session.EnumerateAssociatedInstances(WMI_NAMESPACE, x, null, "Msvm_StorageAllocationSettingData", null, null)))
                 {
                     if (Convert.ToUInt16(disk.CimInstanceProperties["ResourceType"]?.Value) != RESOURCE_TYPE_LOGICAL_DISK)
                         continue;
@@ -183,7 +188,7 @@ namespace Duplicati.Library.Snapshots.Windows
                     .Where(x => x != null)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-                foreach (var port in _session.EnumerateAssociatedInstances(WMI_NAMESPACE, settings, null, "Msvm_EthernetPortAllocationSettingData", null, null))
+                foreach (var port in allSettings.SelectMany(x => _session.EnumerateAssociatedInstances(WMI_NAMESPACE, x, null, "Msvm_EthernetPortAllocationSettingData", null, null)))
                 {
                     var hostResource = port.CimInstanceProperties["HostResource"]?.Value as string[];
                     if (hostResource == null || hostResource.Length == 0)
@@ -217,7 +222,9 @@ namespace Duplicati.Library.Snapshots.Windows
                     CimMethodParameter.Create("PlannedSystem", planned, CimType.Reference, CimFlags.In)
                 ], $"register \"{name}\"");
 
-                var id = (realized.OutParameters["ResultingSystem"]?.Value as CimInstance)?.CimInstanceProperties["Name"]?.Value as string ?? string.Empty;
+                // The resulting system is not returned when the method continues as a job,
+                // but the machine keeps the ID of the planned machine
+                var id = (realized.OutParameters["ResultingSystem"]?.Value as CimInstance ?? planned).CimInstanceProperties["Name"]?.Value as string ?? string.Empty;
                 return (id, name);
             }
             catch
