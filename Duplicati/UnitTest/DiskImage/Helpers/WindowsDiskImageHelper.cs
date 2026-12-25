@@ -131,6 +131,21 @@ internal sealed class PowerShellSession : IDisposable
     }
 
     /// <summary>
+    /// Stops the PowerShell process without waiting for the command it runs.
+    /// </summary>
+    private void KillProcess()
+    {
+        if (_process == null)
+            return;
+
+        _process.OutputDataReceived -= OnOutputDataReceived;
+        _process.ErrorDataReceived -= OnErrorDataReceived;
+        try { _process.Kill(); } catch { }
+        _process.Dispose();
+        _process = null;
+    }
+
+    /// <summary>
     /// Handles the output data received from the PowerShell process.
     /// </summary>
     /// <param name="sender">The source of the event.</param>
@@ -206,6 +221,9 @@ internal sealed class PowerShellSession : IDisposable
             var timeout = TimeSpan.FromSeconds(timeoutSeconds);
             if (!_outputAvailable.Wait(timeout))
             {
+                // The output of this command would be taken for that of the next one,
+                // so the next command gets a new process
+                KillProcess();
                 throw new TimeoutException($"PowerShell command timed out after {timeout.TotalSeconds} seconds.\nScript:\n{script}");
             }
 
@@ -627,29 +645,33 @@ internal class WindowsDiskImageHelper : IDiskImageHelper
     /// <inheritdoc />
     public void CleanupDisk(string imagePath, string? diskIdentifier = null)
     {
-        try
+        const int maxAttempts = 10;
+
+        // The file cannot be deleted while the image is attached. If it stays,
+        // every later test fails to clear the data folder
+        for (var attempt = 1; File.Exists(imagePath); attempt++)
         {
-            var script = $@"
+            var output = "";
+            try
+            {
+                var script = $@"
                     $image = Get-DiskImage -ImagePath '{imagePath}'
                     if ($image -and $image.Attached) {{
-                        Dismount-DiskImage -ImagePath '{imagePath}'
+                        Dismount-DiskImage -ImagePath '{imagePath}' | Out-Null
                     }}
                 ";
-            RunPowerShell(script);
-        }
-        catch (Exception ex)
-        {
-            TestContext.Progress.WriteLine($"Warning: Failed to detach disk image: {ex.Message}");
-        }
-
-        try
-        {
-            if (File.Exists(imagePath))
+                // The session returns the errors of a command as output
+                output = RunPowerShell(script);
                 File.Delete(imagePath);
-        }
-        catch (Exception ex)
-        {
-            TestContext.Progress.WriteLine($"Warning: Failed to delete disk image file: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Warning: Failed to detach and delete disk image, attempt {attempt} of {maxAttempts}: {ex.Message} {output}");
+                if (attempt == maxAttempts)
+                    return;
+
+                Thread.Sleep(1000);
+            }
         }
     }
 
