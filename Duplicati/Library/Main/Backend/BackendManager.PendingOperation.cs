@@ -40,6 +40,30 @@ partial class BackendManager
         ThrottleManager? SharedDownloadThrottleManager)
     {
         /// <summary>
+        /// Whether the user was told that the limits are not applied, as 0 or 1
+        /// </summary>
+        private int throttleIgnoredReported;
+
+        /// <summary>
+        /// Tells the user, once for the operation, that a limit is set but cannot be applied to
+        /// the transfer of a file. Nothing is reported when streaming was turned off with the
+        /// option, as the help for it says that the limits are ignored.
+        /// </summary>
+        /// <param name="backend">The backend that transfers the file without a stream</param>
+        /// <param name="isUpload"><c>true</c> for an upload, <c>false</c> for a download</param>
+        public void ReportIgnoredThrottle(IBackend backend, bool isUpload)
+        {
+            var (own, shared) = isUpload
+                ? (UploadThrottleManager, SharedUploadThrottleManager)
+                : (DownloadThrottleManager, SharedDownloadThrottleManager);
+            if (Options.DisableStreamingTransfers || (own.Limit <= 0 && (shared?.Limit ?? 0) <= 0))
+                return;
+
+            if (Interlocked.Exchange(ref throttleIgnoredReported, 1) == 0)
+                Logging.Log.WriteWarningMessage(LOGTAG, "ThrottleNotSupported", null, Strings.BackendMananger.ThrottleNotSupported(backend.ProtocolKey, "throttle-disabled"));
+        }
+
+        /// <summary>
         /// Wraps a stream that is already limited by this operation's limits with the limits
         /// shared with other operations
         /// </summary>

@@ -327,7 +327,10 @@ partial class BackendManager
                     await streamingBackend.PutAsync(effectiveName, pgs, cancelToken).ConfigureAwait(false);
                 }
                 else
+                {
+                    Context.ReportIgnoredThrottle(backend, isUpload: true);
                     await backend.PutAsync(effectiveName, LocalFilename, cancelToken).ConfigureAwait(false);
+                }
             }
             finally
             {

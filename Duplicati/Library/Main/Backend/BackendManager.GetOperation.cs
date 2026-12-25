@@ -260,6 +260,7 @@ partial class BackendManager
                 }
                 else
                 {
+                    Context.ReportIgnoredThrottle(backend, isUpload: false);
                     await backend.GetAsync(effectiveName, dlTarget, cancelToken).ConfigureAwait(false);
                     retDownloadSize = new System.IO.FileInfo(dlTarget).Length;
                     retHashcode = CalculateFileHash(dlTarget, Context.Options);
