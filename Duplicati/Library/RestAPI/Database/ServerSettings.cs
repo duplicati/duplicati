@@ -968,7 +968,7 @@ namespace Duplicati.Server.Database
 
         /// <summary>
         /// <c>true</c> if the source paths and filters are in the form of <see cref="Library.Common.IO.RawFileName"/>,
-        /// which <see cref="Connection.RewriteRawFileNames"/> brings them to once on Linux and macOS
+        /// which <see cref="Connection.RewriteRawFileNames"/> brings them to once
         /// </summary>
         public bool HasRawFileNames
         {

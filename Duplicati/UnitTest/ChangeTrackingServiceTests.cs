@@ -916,6 +916,24 @@ public class ChangeTrackingServiceTests : BasicSetupHelper
 
     [Test]
     [Category("FileSystemWatcher")]
+    [Platform("Win")]
+    public async Task RealWatcher_ReportsAnUnpairedSurrogateInTheStoredFormAsync()
+    {
+        Directory.CreateDirectory(Root);
+        var seen = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var source = new FileSystemWatcherEventSource(Root);
+        source.Changed += (path, _) => seen.TrySetResult(path);
+        source.Start();
+
+        await File.WriteAllTextAsync(P("a\uD800.txt"), "1");
+
+        var path = await seen.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.That(path, Is.EqualTo(P("a\uEFED\uEFA0\uEF80.txt")).IgnoreCase);
+        Assert.That(ChangeListWriter.IsRepresentable(path), Is.True);
+    }
+
+    [Test]
+    [Category("FileSystemWatcher")]
     public async Task RealWatcher_ReportsCreateModifyRenameDeleteAsync()
     {
         Directory.CreateDirectory(Root);

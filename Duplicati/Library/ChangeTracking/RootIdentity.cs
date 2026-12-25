@@ -41,7 +41,7 @@ internal static class RootIdentity
     /// <param name="root">The root</param>
     /// <returns>The watched folder</returns>
     public static string GetWatchedFolder(string root)
-        => File.Exists(root) && !Directory.Exists(root) ? Path.GetDirectoryName(root) ?? root : root;
+        => SystemIO.IO_OS.FileExists(new PathString(root)) && !SystemIO.IO_OS.DirectoryExists(new PathString(root)) ? Path.GetDirectoryName(root) ?? root : root;
 
     /// <summary>
     /// Gets an identity for a folder that stays the same while the folder exists
@@ -52,10 +52,10 @@ internal static class RootIdentity
     {
         try
         {
-            if (!Directory.Exists(folder))
+            if (!SystemIO.IO_OS.DirectoryExists(new PathString(folder)))
                 return null;
             if (OperatingSystem.IsWindows())
-                return Windows.Get(folder);
+                return Windows.Get(RawFileName.ToWindows(folder));
             if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
                 return PosixFile.GetInodeTargetID(new PathString(folder));
             return null;

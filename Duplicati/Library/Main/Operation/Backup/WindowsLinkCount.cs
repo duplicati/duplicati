@@ -24,6 +24,7 @@
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Duplicati.Library.Common.IO;
 using Microsoft.Win32.SafeHandles;
 
 namespace Duplicati.Library.Main.Operation.Backup;
@@ -71,6 +72,8 @@ internal static class WindowsLinkCount
     /// <exception cref="IOException">The link count could not be read</exception>
     public static long Get(string path)
     {
+        path = RawFileName.ToWindows(path);
+
         // A long path is only opened with the extended-length prefix
         if (path.Length >= 248 && !path.StartsWith(@"\\?\", System.StringComparison.Ordinal))
             path = path.StartsWith(@"\\", System.StringComparison.Ordinal) ? @"\\?\UNC\" + path.Substring(2) : @"\\?\" + path;

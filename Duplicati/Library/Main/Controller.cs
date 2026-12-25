@@ -2075,8 +2075,9 @@ namespace Duplicati.Library.Main
                     try
                     {
                         // A bare drive is drive-relative, so GetFullPath would answer with
-                        // the current directory on that drive instead of the root of it
-                        source = Path.GetFullPath(Util.ExpandBareDriveRoot(expandedSource));
+                        // the current directory on that drive instead of the root of it.
+                        // The source is examined with the name that Windows has, whichever form it was given in.
+                        source = Path.GetFullPath(Util.ExpandBareDriveRoot(RawFileName.ToWindows(expandedSource)));
                     }
                     catch (Exception ex)
                     {
@@ -2118,7 +2119,8 @@ namespace Duplicati.Library.Main
                             source = Util.AppendDirSeparator(source);
                         }
 
-                        sources.Add(source);
+                        // The listed paths are in the form of RawFileName, so the source is as well
+                        sources.Add(RawFileName.FromWindows(source));
                     }
                     else
                     {
@@ -2128,7 +2130,7 @@ namespace Duplicati.Library.Main
                             // In this case, it is irrelevant to use fileinfo or directoryinfo to retrieve attributes.
                             var unused = fi.Attributes;
                             if (namesOnePath)
-                                missingPath = source;
+                                missingPath = RawFileName.FromWindows(source);
                         }
                         catch (UnauthorizedAccessException ex)
                         {

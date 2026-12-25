@@ -25,6 +25,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Text;
 using System.Text.RegularExpressions;
+using Duplicati.Library.Common.IO;
 
 namespace Duplicati.Library.ChangeTracking;
 
@@ -123,17 +124,18 @@ public sealed class FileSystemWatcherEventSource : IFileSystemEventSource
         string filter;
         bool includeSubdirectories;
 
-        if (Directory.Exists(_root))
+        var root = RawFileName.ToWindows(_root);
+        if (Directory.Exists(root))
         {
-            folder = _root;
+            folder = root;
             filter = "*";
             includeSubdirectories = true;
         }
-        else if (File.Exists(_root))
+        else if (File.Exists(root))
         {
             // A single file is watched through its folder
-            folder = Path.GetDirectoryName(_root) ?? throw new DirectoryNotFoundException($"The file has no folder: {_root}");
-            filter = Path.GetFileName(_root);
+            folder = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException($"The file has no folder: {_root}");
+            filter = Path.GetFileName(root);
             includeSubdirectories = false;
             _isFileRoot = true;
         }
@@ -174,7 +176,7 @@ public sealed class FileSystemWatcherEventSource : IFileSystemEventSource
         {
             // A rename onto a single-file root also reports the other name, such as the
             // temporary file of an atomic save, which is not part of the source
-            if (_isFileRoot && !string.Equals(path, _root, Utility.Utility.ClientFilenameStringComparison))
+            if (_isFileRoot && !string.Equals(RawFileName.FromWindows(path), _root, Utility.Utility.ClientFilenameStringComparison))
                 return;
 
             // Windows may report the short 8.3 name, which the backup does not store
@@ -189,7 +191,7 @@ public sealed class FileSystemWatcherEventSource : IFileSystemEventSource
                 path = expanded;
             }
 
-            Changed?.Invoke(path, kind);
+            Changed?.Invoke(RawFileName.FromWindows(path), kind);
         }
         catch (Exception ex)
         {
