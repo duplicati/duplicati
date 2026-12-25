@@ -133,11 +133,22 @@ public class Connection
     /// <param name="ActiveTask">The active task, if any</param>
     /// <param name="ProgramState">The state of the server</param>
     /// <param name="SchedulerQueueIds">The IDs of the tasks in the scheduler queue</param>
+    /// <param name="ActiveTasks">All active tasks, as a server can run more than one at a time; missing from older servers</param>
     public sealed record ServerState(
         Tuple<long, string>? ActiveTask,
         string ProgramState,
-        IList<Tuple<long, string>> SchedulerQueueIds
-    );
+        IList<Tuple<long, string>> SchedulerQueueIds,
+        IList<Tuple<long, string>>? ActiveTasks = null
+    )
+    {
+        /// <summary>
+        /// Checks if a task for the backup is running
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        /// <returns><c>true</c> if a task for the backup is running</returns>
+        public bool IsRunning(string backupId)
+            => ActiveTask?.Item2 == backupId || (ActiveTasks?.Any(x => x.Item2 == backupId) ?? false);
+    }
 
     /// <summary>
     /// The stop level
@@ -620,38 +631,44 @@ public class Connection
     }
 
     /// <summary>
-    /// Runs a backup
+    /// Waits for a backup that was queued, and returns right away if it has already finished
     /// </summary>
     /// <param name="backupId">The ID of the backup</param>
+    /// <param name="delay">The time between two checks</param>
+    /// <param name="statusMessage">Called with the status when the backup has not finished</param>
     /// <returns>The task</returns>
     public async Task WaitForBackupAsync(string backupId, TimeSpan delay, Action<string> statusMessage)
     {
-        var state = await GetServerStateAsync();
-
-        if (!state.SchedulerQueueIds.Any(x => x.Item2 == backupId) && state.ActiveTask?.Item2 != backupId)
-            throw new UserReportedException("Backup is not queued or running");
-
-        var hasStarted = state.ActiveTask?.Item2 == backupId;
+        var hasStarted = false;
+        var wasMissing = false;
 
         while (true)
         {
-            await Task.Delay(delay);
-            state = await GetServerStateAsync();
+            var state = await GetServerStateAsync();
 
-            if (state.ActiveTask?.Item2 == backupId)
+            if (state.IsRunning(backupId))
             {
                 statusMessage("Backup is running ...");
                 hasStarted = true;
-                continue;
             }
-
-            if (!hasStarted && state.SchedulerQueueIds.Any(x => x.Item2 == backupId))
+            else if (!hasStarted && state.SchedulerQueueIds.Any(x => x.Item2 == backupId))
             {
                 statusMessage("Backup is queued ...");
+            }
+            else if (hasStarted || wasMissing)
+            {
+                return;
+            }
+            else
+            {
+                // The backup has finished, or it was started while the server collected its state,
+                // which reads the running tasks before the queue. Another check tells the two apart.
+                wasMissing = true;
                 continue;
             }
 
-            break;
+            wasMissing = false;
+            await Task.Delay(delay);
         }
     }
 

@@ -135,7 +135,7 @@ public static class Export
                 foreach (var c in Path.GetInvalidFileNameChars())
                     name = name.Replace(c, '_');
 
-                var file = new FileInfo(Path.Combine(destination.FullName, $"{backup.ID}-{backup.Name}.json{(unencrypted ? "" : ".aes")}"));
+                var file = new FileInfo(Path.Combine(destination.FullName, $"{backup.ID}-{name}.json{(unencrypted ? "" : ".aes")}"));
                 if (file.Exists && !overwrite)
                 {
                     output.AppendConsoleMessage($"Skipping existing file {file.FullName}, use --overwrite to force");
