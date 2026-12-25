@@ -1,0 +1,40 @@
+<div class="input text">
+    <label for="postgresql-host" translate>Server</label>
+    <input type="text" name="postgresql_host" id="postgresql-host" ng-model="$parent.postgresql_host" placeholder="{{'Server hostname or IP' | translate}}" />
+</div>
+<div class="input text">
+    <label for="postgresql-port" translate>Port</label>
+    <input type="text" name="postgresql_port" id="postgresql-port" ng-model="$parent.postgresql_port" placeholder="5432" />
+</div>
+
+<div class="input text">
+    <label for="postgresql-database" translate>Database</label>
+    <input type="text" name="postgresql_database" id="postgresql-database" ng-model="$parent.postgresql_database" placeholder="{{'The database to back up' | translate}}" />
+</div>
+
+<div class="input text">
+    <label for="postgresql-username" translate>Username</label>
+    <input type="text" name="postgresql_username" id="postgresql-username" ng-model="$parent.postgresql_username" placeholder="{{'A user that can only read is enough' | translate}}" />
+</div>
+<div class="input password">
+    <label for="postgresql-password" translate>Password</label>
+    <input autocomplete="new-password" type="password" name="postgresql_password" id="postgresql-password" ng-model="$parent.postgresql_password" placeholder="{{'Authentication password' | translate}}" />
+</div>
+
+<div class="input select">
+    <label for="postgresql-sslmode" translate>TLS mode</label>
+    <select name="postgresql_sslmode" id="postgresql-sslmode" ng-model="$parent.postgresql_sslmode">
+        <option value="disable" translate>Connect without TLS</option>
+        <option value="allow" translate>Use TLS only if the server requires it</option>
+        <option value="prefer" translate>Use TLS if the server supports it</option>
+        <option value="require" translate>Require TLS</option>
+        <option value="verify-ca" translate>Require TLS and check the certificate</option>
+        <option value="verify-full" translate>Require TLS and check the certificate and the server name</option>
+    </select>
+</div>
+
+<div class="input textarea" ng-show="$parent.postgresql_uses_certificate()">
+    <label for="postgresql-sslrootcert-content" translate>Certificate authority</label>
+    <textarea name="postgresql_sslrootcert_content" id="postgresql-sslrootcert-content" ng-model="$parent.postgresql_sslrootcert_content" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+</div>
+<div ng-show="$parent.postgresql_uses_certificate()" translate>The certificate the server certificate is checked against, as PEM text. To use a file instead, set postgresql-sslrootcert in the advanced options.</div>
