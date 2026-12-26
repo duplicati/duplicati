@@ -119,6 +119,8 @@ namespace Duplicati.Library.Main
         public bool ReportedQuotaError { get; set; }
         public bool ReportedQuotaWarning { get; set; }
 
+        [System.Text.Json.Serialization.JsonIgnore]
+        [Newtonsoft.Json.JsonIgnore]
         public Action<long> UploadCompleted { get; set; }
 
         public override OperationMode MainOperation { get { return m_parent.MainOperation; } }
@@ -403,6 +405,7 @@ namespace Duplicati.Library.Main
                 filter: (prop, item) =>
                     !typeof(IBackendProgressUpdater).IsAssignableFrom(prop.PropertyType) &&
                     !typeof(IMessageSink).IsAssignableFrom(prop.PropertyType) &&
+                    !typeof(Delegate).IsAssignableFrom(prop.PropertyType) &&
                     !(prop.Name == "MainOperation" && item is BackendWriter) &&
                     !(prop.Name == "EndTime" && item is BackendWriter) &&
                     !(prop.Name == "Duration" && item is BackendWriter) &&
