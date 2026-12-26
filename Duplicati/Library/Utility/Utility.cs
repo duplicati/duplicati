@@ -1853,6 +1853,16 @@ namespace Duplicati.Library.Utility
         }
 
         /// <summary>
+        /// The flags for loading a certificate with a private key that can be exported.
+        /// </summary>
+        /// <remarks>On Windows, the private key is stored in a file until the certificate is disposed.
+        /// If the key is persisted, or the certificate is not disposed, a copy of the key is left on the machine for each load.</remarks>
+        public static X509KeyStorageFlags CertificateStorageFlags
+            => OperatingSystem.IsWindows()
+                ? X509KeyStorageFlags.Exportable
+                : X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet;
+
+        /// <summary>
         /// Loads the pfxcertificate from bytes into an exportable format.
         /// </summary>
         /// <remarks>This method masks a problem with loading certificates with EC based keys by using a temporary file</remarks>
@@ -1887,7 +1897,7 @@ namespace Duplicati.Library.Utility
             return X509CertificateLoader.LoadPkcs12CollectionFromFile(
                 pfxPath,
                 password,
-                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet);
+                CertificateStorageFlags);
         }
 
         /// <summary>
