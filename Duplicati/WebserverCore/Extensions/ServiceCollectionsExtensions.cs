@@ -42,7 +42,7 @@ public static class ServiceCollectionsExtensions
         //old part
         services
             .AddSingleton<LiveControls>()
-            .AddSingleton(Serializer.JsonSettings)
+            .AddSingleton(Serializer.JsonOptions)
             .AddSingleton<UpdatePollThread>()
             .AddSingleton<EventPollNotify>()
             .AddSingleton(connection);

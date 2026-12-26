@@ -20,12 +20,12 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System.Net.Http.Headers;
+using System.Text.Json;
 using Duplicati.Library.Logging;
 using Duplicati.Library.RemoteControl;
 using Duplicati.Server.Database;
 using Duplicati.Server.Serialization;
 using Duplicati.WebserverCore.Abstractions;
-using Newtonsoft.Json;
 
 namespace Duplicati.WebserverCore.Services;
 
@@ -109,9 +109,9 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
     {
         var oldCerts = connection.ApplicationSettings.RemoteControlConfig == null
             ? null
-            : JsonConvert.DeserializeObject<RemoteControlConfig>(connection.ApplicationSettings.RemoteControlConfig)?.ServerCertificates;
+            : RemoteControlConfig.Read(connection.ApplicationSettings.RemoteControlConfig)?.ServerCertificates;
 
-        connection.ApplicationSettings.RemoteControlConfig = JsonConvert.SerializeObject(new RemoteControlConfig
+        connection.ApplicationSettings.RemoteControlConfig = JsonSerializer.Serialize(new RemoteControlConfig
         {
             Token = data.JWT,
             ServerCertificates = data.ServerCertificates ?? oldCerts ?? [],
@@ -248,9 +248,9 @@ public class RemoteControllerHandler(Connection connection, IHttpClientFactory h
                             var connstr = connection.ApplicationSettings.RemoteControlConfig;
                             if (!string.IsNullOrWhiteSpace(connstr))
                             {
-                                var prevCfg = JsonConvert.DeserializeObject<RemoteControlConfig>(connstr);
+                                var prevCfg = RemoteControlConfig.Read(connstr);
                                 if (prevCfg != null)
-                                    connection.ApplicationSettings.RemoteControlConfig = JsonConvert.SerializeObject(
+                                    connection.ApplicationSettings.RemoteControlConfig = JsonSerializer.Serialize(
                                         prevCfg with { RefreshSettingsBy = target }
                                     );
                             }
