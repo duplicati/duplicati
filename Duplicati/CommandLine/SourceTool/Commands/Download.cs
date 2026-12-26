@@ -104,7 +104,7 @@ public static class Download
                             downloadSize += entry.Size;
                             Console.WriteLine($"Downloading {entry.Path} to {path} ({Library.Utility.Utility.FormatSizeString(entry.Size)})");
                             await using var stream = await entry.OpenRead(cancellationToken);
-                            await using var dest = File.OpenWrite(path);
+                            await using var dest = File.Create(path);
                             await stream.CopyToAsync(dest, cancellationToken);
                         }
                     }
