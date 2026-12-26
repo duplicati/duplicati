@@ -158,6 +158,10 @@ public class BackupPost : IEndpointV1
         if (!Path.IsPathRooted(targetpath))
             throw new BadRequestException("Target path is relative, please supply a fully qualified path");
 
+        // The stored path is not used then, so moving it does nothing for the backup, and the file can be missing
+        if (Runner.GetEffectiveDBPath(backup) != backup.DBPath)
+            throw new BadRequestException("The database path is set with the advanced option \"dbpath\", change it there");
+
         if (move && (File.Exists(targetpath) || Directory.Exists(targetpath)))
             throw new ConflictException("A file already exists at the new location");
 
