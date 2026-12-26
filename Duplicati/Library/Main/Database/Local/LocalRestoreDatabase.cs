@@ -2516,6 +2516,30 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Returns the files in the prepared restore file list that do not have all of their data.
+        /// Requires the list of blocks to restore, which only the legacy restore builds.
+        /// </summary>
+        /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The IDs of the files.</returns>
+        public async Task<HashSet<long>> GetFilesWithMissingDataAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand($@"
+                SELECT DISTINCT ""FileID""
+                FROM ""{m_tempblocktable}""
+                WHERE
+                    ""Restored"" = 0
+                    AND ""Metadata"" = 0
+            ")
+                .SetTransaction(m_rtr);
+
+            var result = new HashSet<long>();
+            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+                result.Add(rd.ConvertValueToInt64(0));
+            return result;
+        }
+
+        /// <summary>
         /// Creates a persistent scratch table (a regular table in the database file, visible
         /// across connections) that records the file hashes already restored in previous
         /// versions during a <c>--restore-all-files=unique</c> run. The table is keyed by a
@@ -2559,8 +2583,8 @@ namespace Duplicati.Library.Main.Database.Local
         /// (<c>Restore.FileProcessor</c>) after a file's content has been successfully
         /// restored and its hash verified, so that <see cref="AddCurrentFilesToRestoredHashesAsync"/>
         /// can record only successfully restored files for de-duplication. The legacy restore
-        /// path sets this flag via the block marker; this method exposes the same update for
-        /// callers that do not have a block marker.
+        /// path sets this flag via the block marker for files that were already in the target,
+        /// and uses this method for the files it has written.
         /// </summary>
         /// <param name="targetfileid">The ID of the file in the prepared restore file list.</param>
         /// <param name="token">A cancellation token to monitor for cancellation requests.</param>

@@ -315,6 +315,76 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(expected.Split(',').Where(x => x != "").ToArray(), restored);
         }
 
+        /// <summary>
+        /// The legacy restore must also skip the files that an earlier version has restored
+        /// </summary>
+        /// <param name="skipVerification">The value of --skip-restore-verification</param>
+        /// <param name="isBlocked">Whether the files of the oldest version cannot be written</param>
+        [Test]
+        [Category("RestoreHandler")]
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public async Task RestoreAllFilesUniqueWithLegacyRestoreAsync(bool skipVerification, bool isBlocked)
+        {
+            async Task BackupAsync()
+            {
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+            }
+
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "same.txt"), "same");
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "empty.txt"), "");
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "changed.txt"), "one");
+            await BackupAsync();
+            await Task.Delay(1100);
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "changed.txt"), "two");
+            await BackupAsync();
+
+            async Task<Library.Interface.IRestoreResults> RestoreAsync(string mode)
+            {
+                var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+                {
+                    ["restore-path"] = this.RESTOREFOLDER,
+                    ["restore-all-files"] = mode,
+                    ["restore-legacy"] = "true",
+                    ["skip-restore-verification"] = skipVerification.ToString(),
+                    // Continue after a file that cannot be written
+                    ["unittest-mode"] = (!isBlocked).ToString()
+                };
+                using var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null);
+                return await c.RestoreAsync(new[] { "*" });
+            }
+
+            if (isBlocked)
+            {
+                // Folders with the names of the files are in the way in the folder of the oldest version
+                await RestoreAsync("true");
+                var oldest = Directory.GetDirectories(this.RESTOREFOLDER).OrderBy(x => x).First();
+                foreach (var file in Directory.GetFiles(this.RESTOREFOLDER, "*", SearchOption.AllDirectories))
+                {
+                    File.Delete(file);
+                    if (file.StartsWith(oldest, StringComparison.Ordinal))
+                        Directory.CreateDirectory(file);
+                }
+            }
+
+            var results = await RestoreAsync("unique");
+            if (!isBlocked)
+                TestUtils.AssertResults(results);
+
+            string[] GetNames(string folder)
+                => Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Select(x => Path.GetFileName(x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+
+            var folders = Directory.GetDirectories(this.RESTOREFOLDER).OrderBy(x => x).ToArray();
+            Assert.AreEqual(2, folders.Length);
+            var all = new[] { "changed.txt", "empty.txt", "same.txt" };
+            Assert.AreEqual(isBlocked ? [] : all, GetNames(folders[0]));
+            Assert.AreEqual(isBlocked ? all : ["changed.txt"], GetNames(folders[1]));
+            Assert.AreEqual("two", File.ReadAllText(Directory.GetFiles(folders[1], "changed.txt", SearchOption.AllDirectories).Single()));
+        }
+
         [Test]
         [Category("RestoreHandler")]
         public async Task RestoreAllFilesFailsIfNoVersionHasTheFileAsync()
