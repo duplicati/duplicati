@@ -564,7 +564,7 @@ public static class HttpsCommand
 
         Console.WriteLine("Renewing server certificate...");
 
-        var result = CertificateConfigurationHelper.RenewServerCertificate(caData);
+        var result = CertificateConfigurationHelper.RenewServerCertificate(caData, null, connection.ApplicationSettings.ServerSSLCertificate);
 
         if (!result.Renewed)
         {
