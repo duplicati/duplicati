@@ -22,6 +22,7 @@
 using System.CommandLine;
 using System.Text.Json;
 using Duplicati.Library.AutoUpdater;
+using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 using Duplicati.Library.Main.Database;
 using Duplicati.Library.SQLiteHelper;
@@ -147,21 +148,22 @@ public static class Verify
     /// Databases are discovered from three sources: <c>dbconfig.json</c> (which
     /// distinguishes backup databases from sync databases via the
     /// <see cref="CLIDatabaseLocator.BackendEntry.IsSyncDb"/> flag), the server
-    /// database (which only references backup databases through its
-    /// <c>Backup</c> table), and a filesystem scan of the data folder. Each
+    /// database (through its <c>Backup</c> table and the options of the backups),
+    /// and a filesystem scan of the data folder. The sync databases of additional
+    /// destinations are found next to the database of their job. Each
     /// discovered database is classified as <see cref="DatabaseType.Server"/>,
     /// <see cref="DatabaseType.Backup"/>, or <see cref="DatabaseType.Sync"/>:
     /// for databases that exist on disk the type is determined by examining the
     /// schema (see <see cref="Helper.ExamineDatabaseAsync"/>); for databases that
     /// are only referenced and missing from disk the type is inferred from the
     /// reference source (sync for <c>dbconfig.json</c> entries with
-    /// <c>IsSyncDb</c>, backup otherwise, including server-database references
-    /// since the server database only tracks backup databases).
+    /// <c>IsSyncDb</c>, backup otherwise).
     /// </summary>
     /// <param name="datafolder">The folder containing the databases.</param>
     /// <param name="includeServer">Whether to include the server database in the results.</param>
+    /// <param name="unreadable">Receives the files with references that could not be read; databases they refer to are reported as orphaned.</param>
     /// <returns>A list of database statuses, ordered by status then path.</returns>
-    public static async Task<List<DatabaseStatus>> AnalyzeDatabasesAsync(string datafolder, bool includeServer)
+    public static async Task<List<DatabaseStatus>> AnalyzeDatabasesAsync(string datafolder, bool includeServer, List<string>? unreadable = null)
     {
         var results = new List<DatabaseStatus>();
         var serverDbPath = Path.Combine(datafolder, DataFolderManager.SERVER_DATABASE_FILENAME);
@@ -197,34 +199,30 @@ public static class Verify
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Could not parse {CONFIG_FILE}: {ex.Message}");
+                unreadable?.Add(dbConfigPath);
             }
         }
 
-        // Get databases referenced in the server database. The server database only
-        // ever references backup databases (sync databases are not registered there),
-        // so every path collected here is a backup database by construction.
+        // Get databases referenced in the server database
         var serverDbPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (File.Exists(serverDbPath))
         {
             try
             {
-                await using var con = await SQLiteLoader.LoadConnectionAsync(serverDbPath);
-                await using var cmd = con.CreateCommand(@"
-                    SELECT ""DBPath""
-                    FROM ""Backup""
-                ");
-                await foreach (var rd in cmd.ExecuteReaderEnumerableAsync(CancellationToken.None))
-                {
-                    var path = rd.ConvertValueToString(0);
-                    if (!string.IsNullOrEmpty(path))
-                        serverDbPaths.Add(Path.GetFullPath(DataFolderManager.ResolveDataFolderRelativePath(datafolder, path)));
-                }
+                await Helper.AddServerReferencedDatabasesAsync(serverDbPath, datafolder, serverDbPaths);
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Could not read server database: {ex.Message}");
+                unreadable?.Add(serverDbPath);
             }
         }
+
+        // The sync databases of additional destinations belong to the job they are next to
+        serverDbPaths.UnionWith(serverDbPaths.SelectMany(Helper.FindSyncDatabasesOfJob).ToList());
+        var jobSyncPaths = dbConfigPaths.SelectMany(Helper.FindSyncDatabasesOfJob).ToList();
+        dbConfigPaths.UnionWith(jobSyncPaths);
+        dbConfigSyncPaths.UnionWith(jobSyncPaths);
 
         // Get all Duplicati databases in the datafolder. A sqlite file that cannot be
         // examined as a Duplicati database belongs to something else, so it is left out
@@ -382,9 +380,16 @@ public static class Verify
     /// <summary>
     /// Gets orphaned databases only
     /// </summary>
+    /// <param name="datafolder">The folder containing the databases.</param>
+    /// <returns>The orphaned databases.</returns>
+    /// <exception cref="UserInformationException">If references could not be read, as databases that are in use would be reported</exception>
     public static async Task<List<DatabaseStatus>> GetOrphanedDatabasesAsync(string datafolder)
     {
-        var all = await AnalyzeDatabasesAsync(datafolder, true);
+        var unreadable = new List<string>();
+        var all = await AnalyzeDatabasesAsync(datafolder, true, unreadable);
+        if (unreadable.Count > 0)
+            throw new UserInformationException($"Cannot tell which databases are orphaned, because these files could not be read: {string.Join(", ", unreadable)}", "DatabaseReferencesUnreadable");
+
         return all.Where(d => d.Status == "Orphaned").ToList();
     }
 

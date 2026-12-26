@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Duplicati.Library.AutoUpdater;
 using Duplicati.Library.Main;
 using Duplicati.Library.Main.Database;
@@ -17,6 +18,94 @@ public enum DatabaseType
 
 public static class Helper
 {
+    /// <summary>
+    /// The name of the option that gives a backup another database than the stored one
+    /// </summary>
+    private const string DBPATH_OPTION = "dbpath";
+
+    /// <summary>
+    /// The name of the option with destinations, which can name their sync databases
+    /// </summary>
+    private const string REMOTE_SYNC_OPTION = "remote-sync-json-config";
+
+    /// <summary>
+    /// Finds the databases that the backups in the server database refer to
+    /// </summary>
+    /// <param name="serverdb">The path of the server database</param>
+    /// <param name="datafolder">The folder that relative paths are resolved from</param>
+    /// <param name="result">Receives the full paths of the databases, which do not need to exist. The ones that are found before an error are kept.</param>
+    public static async Task AddServerReferencedDatabasesAsync(string serverdb, string datafolder, ICollection<string> result)
+    {
+        await using var con = await SQLiteLoader.LoadConnectionAsync(serverdb)
+            .ConfigureAwait(false);
+        await using var cmd = con.CreateCommand(@"
+            SELECT ""DBPath""
+            FROM ""Backup""
+        ");
+        await foreach (var rd in cmd.ExecuteReaderEnumerableAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            var path = rd.ConvertValueToString(0);
+            if (!string.IsNullOrEmpty(path))
+                result.Add(Path.GetFullPath(DataFolderManager.ResolveDataFolderRelativePath(datafolder, path)));
+        }
+
+        // An advanced option is stored with the dashes
+        await using var optionCmd = con.CreateCommand(@"
+            SELECT ""Name"", ""Value""
+            FROM ""Option""
+        ");
+        await foreach (var rd in optionCmd.ExecuteReaderEnumerableAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            var name = rd.ConvertValueToString(0)?.TrimStart('-');
+            var value = rd.ConvertValueToString(1);
+            if (string.IsNullOrWhiteSpace(value))
+                continue;
+
+            if (string.Equals(name, DBPATH_OPTION, StringComparison.OrdinalIgnoreCase))
+                result.Add(Path.GetFullPath(value));
+            else if (string.Equals(name, REMOTE_SYNC_OPTION, StringComparison.OrdinalIgnoreCase))
+                foreach (var path in GetNamedSyncDatabases(value))
+                    result.Add(path);
+        }
+    }
+
+    /// <summary>
+    /// Reads the sync databases that are named in a remote synchronization configuration
+    /// </summary>
+    /// <param name="config">The configuration, as JSON or as the path of a file with JSON</param>
+    /// <returns>The full paths of the databases</returns>
+    private static List<string> GetNamedSyncDatabases(string config)
+    {
+        var json = config.TrimStart().StartsWith('{') ? config : File.ReadAllText(config);
+        var destinations = JsonNode.Parse(json, new JsonNodeOptions { PropertyNameCaseInsensitive = true })?["destinations"] as JsonArray;
+        return (destinations ?? [])
+            .Select(x => x?["sync-database-path"]?.GetValue<string>())
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => Path.GetFullPath(x!))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Finds the sync databases of the additional destinations of a job. They are not registered
+    /// anywhere, but are next to the database of the job and have its name.
+    /// </summary>
+    /// <param name="jobDatabase">The path of the database of the job, which does not need to exist</param>
+    /// <returns>The full paths of the sync databases</returns>
+    public static IEnumerable<string> FindSyncDatabasesOfJob(string jobDatabase)
+    {
+        var full = Path.GetFullPath(jobDatabase);
+        var folder = Path.GetDirectoryName(full);
+        if (!Directory.Exists(folder))
+            return [];
+
+        var prefix = Path.GetFileNameWithoutExtension(full) + "-sync-";
+        return Directory.EnumerateFiles(folder, "*.sqlite")
+            .Where(x => Path.GetFileNameWithoutExtension(x) is { } name
+                && name.StartsWith(prefix, Library.Utility.Utility.ClientFilenameStringComparison)
+                && name.Length > prefix.Length
+                && name[prefix.Length..].All(char.IsAsciiHexDigit));
+    }
+
     /// <summary>
     /// Creates a backup of the file
     /// </summary>
@@ -68,26 +157,14 @@ public static class Helper
         {
             try
             {
-                await using var con = await SQLiteLoader.LoadConnectionAsync(serverdb)
-                    .ConfigureAwait(false);
-                await using var cmd = con.CreateCommand(@"
-                    SELECT ""DBPath""
-                    FROM ""Backup""
-                ");
-                await foreach (var rd in cmd.ExecuteReaderEnumerableAsync(CancellationToken.None).ConfigureAwait(false))
-                {
-                    var rawPath = rd.ConvertValueToString(0) ?? "";
-                    if (!string.IsNullOrEmpty(rawPath))
-                    {
-                        var resolvedPath = DataFolderManager.ResolveDataFolderRelativePath(datafolder, rawPath);
-                        dbpaths.Add(Path.GetFullPath(resolvedPath));
-                    }
-                }
+                await AddServerReferencedDatabasesAsync(serverdb, datafolder, dbpaths).ConfigureAwait(false);
             }
             catch
             {
             }
         }
+
+        dbpaths.AddRange(dbpaths.SelectMany(FindSyncDatabasesOfJob).ToList());
 
         if (scanExtra)
             dbpaths.AddRange(
