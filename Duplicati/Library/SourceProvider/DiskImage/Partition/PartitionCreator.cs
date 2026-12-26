@@ -195,6 +195,9 @@ internal static class PartitionCreator
         {
             // No recognizable partition table: treat the disk as blank and
             // reserve space for a new GPT table (primary and secondary)
+            if (pending.Count == 0) // Once for each disk
+                await CheckReplacedContentAsync(disk, cancel).ConfigureAwait(false);
+
             tableType = PartitionTableType.GPT;
             var (reservedStart, reservedEnd) = GetNewGptReservedSpace(sectorSize);
             usableStart = reservedStart;
@@ -239,6 +242,27 @@ internal static class PartitionCreator
         volumeGuid ??= Guid.NewGuid();
 
         return new AllocatedPartition(tableType, slot, start.Value, requiredSize, type, filesystemType, name, volumeGuid);
+    }
+
+    /// <summary>
+    /// Checks what a new partition table replaces on a disk without a recognizable one. Warns about
+    /// a filesystem, and stops at a partition table that is not valid, as it may still have data.
+    /// </summary>
+    /// <param name="disk">The target disk.</param>
+    /// <param name="cancel">Cancellation token.</param>
+    /// <returns>An awaitable task.</returns>
+    /// <exception cref="UserInformationException">Thrown if the first sector has the signature of a partition table, but the entries are not valid.</exception>
+    private static async Task CheckReplacedContentAsync(IRawDisk disk, CancellationToken cancel)
+    {
+        var sector = new byte[PartitionConstants.MbrSize];
+        using (var stream = await disk.ReadSectorsAsync(0, 1, cancel).ConfigureAwait(false))
+            await stream.ReadAtLeastAsync(sector, sector.Length, cancellationToken: cancel).ConfigureAwait(false);
+
+        if (PartitionTableFactory.IsFilesystemBootSector(sector))
+            Log.WriteWarningMessage(LOGTAG, "TargetDiskHasFilesystem", null,
+                "The target disk {0} has a filesystem without a partition table. A new partition table is written, and the filesystem is overwritten.", disk.DevicePath);
+        else if (BinaryPrimitives.ReadUInt16LittleEndian(sector.AsSpan(510, 2)) == PartitionConstants.MbrBootSignature)
+            throw new UserInformationException($"Cannot create a partition on '{disk.DevicePath}': the partition table is not valid. If nothing on the disk is needed, clear the disk first.", "DiskRestoreInvalidPartitionTable");
     }
 
     /// <summary>
