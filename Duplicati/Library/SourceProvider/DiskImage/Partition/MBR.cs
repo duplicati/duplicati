@@ -111,8 +111,8 @@ internal class MBR : IPartitionTable
     {
         m_bytesPerSector = sectorSize;
 
-        // Read MBR from the first sector
-        m_mbrBytes = bytes[0..sectorSize];
+        // The MBR is the first 512 bytes, also when the sectors are larger
+        m_mbrBytes = bytes[0..MbrSize];
         return await ParseMBRBytesAsync(m_mbrBytes, token).ConfigureAwait(false);
     }
 
