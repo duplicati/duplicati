@@ -177,6 +177,49 @@ namespace Duplicati.Library.Main.Operation.Backup
         }
 
         /// <summary>
+        /// Reads the target of a symlink
+        /// </summary>
+        /// <param name="entry">The source provider entry to read.</param>
+        /// <returns>The target, or <c>null</c> if it cannot be read</returns>
+        internal static string ReadSymlinkTarget(ISourceProviderEntry entry)
+        {
+            try
+            {
+                return entry.SymlinkTarget;
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteExplicitMessage(FILELOGTAG, "SymlinkTargetReadFailure", ex, "Failed to read symlink target for path: {0}", entry.Path);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Generates the metadata that is stored for a symlink
+        /// </summary>
+        /// <param name="entry">The source provider entry of the symlink.</param>
+        /// <param name="attributes">The file attributes of the entry.</param>
+        /// <param name="symlinkTarget">The target of the symlink.</param>
+        /// <param name="options">The options for the backup operation.</param>
+        /// <param name="cancellationToken">The cancellation token to use for the operation.</param>
+        /// <returns>The metadata</returns>
+        internal static async Task<Dictionary<string, string>> GenerateSymlinkMetadataAsync(ISourceProviderEntry entry, FileAttributes attributes, string symlinkTarget, Options options, CancellationToken cancellationToken)
+        {
+            var metadata = await MetadataGenerator.GenerateMetadataUnlessAbortedAsync(entry, attributes, options, cancellationToken).ConfigureAwait(false);
+
+            if (!metadata.ContainsKey("CoreSymlinkTarget"))
+                metadata["CoreSymlinkTarget"] = symlinkTarget;
+
+            // A junction and a symbolic link to a folder both have a target, but
+            // they are different kinds of link, so the kind is kept to make the
+            // same kind again on restore
+            if (OperatingSystem.IsWindows() && !metadata.ContainsKey("CoreSymlinkType") && new Duplicati.Library.Common.IO.SystemIOWindows().IsJunction(entry.Path))
+                metadata["CoreSymlinkType"] = "junction";
+
+            return metadata;
+        }
+
+        /// <summary>
         /// Processes the metadata for the given path.
         /// </summary>
         /// <param name="entry">The source provider entry to process.</param>
@@ -196,15 +239,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 // For example, on Windows 10 Fall Creator's Update, the OneDrive folder (and all subfolders)
                 // are reparse points, which allows the folder to hook into the OneDrive service and download things on-demand.
                 // If we can't find a symlink target for the current path, we won't treat it as a symlink.
-                string symlinkTarget = null;
-                try
-                {
-                    symlinkTarget = entry.SymlinkTarget;
-                }
-                catch (Exception ex)
-                {
-                    Logging.Log.WriteExplicitMessage(FILELOGTAG, "SymlinkTargetReadFailure", ex, "Failed to read symlink target for path: {0}", entry.Path);
-                }
+                var symlinkTarget = ReadSymlinkTarget(entry);
 
                 if (!string.IsNullOrWhiteSpace(symlinkTarget))
                 {
@@ -216,16 +251,7 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                     if (options.SymlinkPolicy == Options.SymlinkStrategy.Store)
                     {
-                        var metadata = await MetadataGenerator.GenerateMetadataUnlessAbortedAsync(entry, attributes, options, cancellationToken);
-
-                        if (!metadata.ContainsKey("CoreSymlinkTarget"))
-                            metadata["CoreSymlinkTarget"] = symlinkTarget;
-
-                        // A junction and a symbolic link to a folder both have a target, but
-                        // they are different kinds of link, so the kind is kept to make the
-                        // same kind again on restore
-                        if (OperatingSystem.IsWindows() && !metadata.ContainsKey("CoreSymlinkType") && new Duplicati.Library.Common.IO.SystemIOWindows().IsJunction(entry.Path))
-                            metadata["CoreSymlinkType"] = "junction";
+                        var metadata = await GenerateSymlinkMetadataAsync(entry, attributes, symlinkTarget, options, cancellationToken).ConfigureAwait(false);
 
                         var metahash = Utility.WrapMetadata(metadata, options);
                         await AddSymlinkToOutputAsync(entry.Path, DateTime.UtcNow, metahash, database, streamblockchannel, cancellationToken).ConfigureAwait(false);
