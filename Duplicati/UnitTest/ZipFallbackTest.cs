@@ -20,8 +20,11 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Duplicati.Library.Compression.ZipCompression;
+using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 using System.Threading.Tasks;
@@ -273,6 +276,47 @@ namespace Duplicati.UnitTest
             var warning = messages.Single(x => x.Id == "system-io-compression-error");
             Assert.That(warning.FormattedMessage, Does.Not.Contain("create"), "Only reading falls back, so the warning should not talk about creating the archive");
             Assert.That(warning.FormattedMessage, Does.Contain("SharpCompress"));
+        }
+
+        /// <summary>
+        /// An archive that lost its end has no central directory, but the entries before the cut are read
+        /// </summary>
+        [Test]
+        [Category("Targeted")]
+        public void TheCompleteEntriesOfACutOffArchiveAreRead()
+        {
+            var options = new Dictionary<string, string>();
+            var contents = Enumerable.Range(0, 5).ToDictionary(i => $"{i}.bin", i =>
+            {
+                var data = new byte[10 * 1024];
+                new Random(i).NextBytes(data);
+                return data;
+            });
+
+            using var stream = new MemoryStream();
+            using (var archive = new FileArchiveZip(stream, ArchiveMode.Write, options))
+                foreach (var (name, data) in contents)
+                    using (var entry = archive.CreateFile(name, CompressionHint.Noncompressible, DateTime.UtcNow))
+                        entry.Write(data);
+
+            // The cut is in the fourth entry
+            stream.SetLength(35 * 1024);
+
+            using (var archive = new FileArchiveZip(stream, ArchiveMode.Read, options))
+            {
+                Assert.That(archive.ListFiles(null), Is.EqualTo(new[] { "0.bin", "1.bin", "2.bin" }));
+
+                // In another order than they are stored in
+                foreach (var name in new[] { "2.bin", "0.bin", "1.bin" })
+                {
+                    using var entry = archive.OpenRead(name);
+                    using var data = new MemoryStream();
+                    entry.CopyTo(data);
+                    Assert.That(data.ToArray(), Is.EqualTo(contents[name]), name);
+                }
+            }
+
+            Assert.That(stream.CanRead, Is.True, "The stream belongs to the caller");
         }
     }
 }

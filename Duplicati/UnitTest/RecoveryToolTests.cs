@@ -703,5 +703,68 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(1, exitExisting, "Damaged restore over existing target must return exit code 1");
             Assert.AreEqual(originalContent, File.ReadAllBytes(existingTargetFile), "Existing destination file must not be overwritten");
         }
+
+        /// <summary>
+        /// The intact blocks of a cut off volume are restored
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        [TestCase(false, false)]
+        [TestCase(false, true)]
+        [TestCase(true, false)]
+        public async Task TheIntactBlocksOfACutOffVolumeAreRestoredAsync(bool encrypted, bool disableWrappedZip)
+        {
+            const int fileCount = 8;
+            const int fileSize = 40 * 1024;
+            for (var i = 0; i < fileCount; i++)
+            {
+                var data = new byte[fileSize];
+                new Random(i).NextBytes(data);
+                File.WriteAllBytes(Path.Combine(this.DATAFOLDER, $"{i}.bin"), data);
+            }
+
+            var options = new Dictionary<string, string>(this.TestOptions)
+            {
+                ["no-encryption"] = (!encrypted).ToString(),
+                ["blocksize"] = "50kb",
+                ["dblock-size"] = "10mb"
+            };
+            var backendURL = "file://" + this.TARGETFOLDER;
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
+
+            // Losing the end also loses the central directory of the zip file
+            var dblock = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").Single();
+            using (var fs = File.OpenWrite(dblock))
+                fs.SetLength(fs.Length * 3 / 4);
+
+            var downloadFolder = Path.Combine(this.RESTOREFOLDER, "downloaded");
+            var restoreFolder = Path.Combine(this.RESTOREFOLDER, "restored");
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["download", backendURL, downloadFolder, $"--passphrase={options["passphrase"]}"]), Is.EqualTo(encrypted ? 200 : 0));
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["index", downloadFolder]), Is.EqualTo(0));
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["restore", downloadFolder, $"--targetpath={restoreFolder}", $"--disable-wrapped-zip={disableWrappedZip}"]), Is.EqualTo(1));
+
+            var restored = Directory.GetFiles(restoreFolder);
+            Assert.That(restored.Length, Is.InRange(fileCount / 2, fileCount - 1));
+            foreach (var file in restored)
+                Assert.That(File.ReadAllBytes(file), Is.EqualTo(File.ReadAllBytes(Path.Combine(this.DATAFOLDER, Path.GetFileName(file)))), file);
+        }
+
+        /// <summary>
+        /// Nothing is kept of the volumes when the passphrase is wrong
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        public async Task NothingIsKeptWithAWrongPassphraseAsync()
+        {
+            File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file.txt"), [1, 2, 3]);
+            var backendURL = "file://" + this.TARGETFOLDER;
+            using (var c = new Controller(backendURL, new Dictionary<string, string>(this.TestOptions), null))
+                TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
+
+            var downloadFolder = Path.Combine(this.RESTOREFOLDER, "downloaded");
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["download", backendURL, downloadFolder, "--passphrase=wrong"]), Is.EqualTo(200));
+            Assert.That(Directory.GetFiles(downloadFolder), Is.Empty);
+        }
     }
 }
