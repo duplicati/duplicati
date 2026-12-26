@@ -373,6 +373,14 @@ public class QueueRunnerService(
             if (task.OnStarting != null)
                 await task.OnStarting().ConfigureAwait(false);
 
+            if (Runner.IsBackupDeleted(connection, task))
+            {
+                Library.Logging.Log.WriteInformationMessage(LOGTAG, "DeletedBackupTaskSkipped", "Task {0} was skipped, as backup {1} was deleted", task.TaskID, task.BackupID);
+                completed = true;
+                AddTaskResult(new CachedTaskResult(task.TaskID, task.BackupID, task.TaskStarted, DateTime.UtcNow, null, null, null, task.Operation, true));
+                return;
+            }
+
             // Before the lock is taken, as the path of the local database can have changed as well
             Runner.ReloadBackup(connection, task);
             dbLock = await AcquireDatabaseLockAsync(task, lockCts.Token).ConfigureAwait(false);

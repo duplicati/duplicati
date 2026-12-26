@@ -487,6 +487,17 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Checks if the backup of a queued task was deleted while the task waited
+        /// </summary>
+        /// <param name="databaseConnection">The database connection</param>
+        /// <param name="task">The task that is about to run</param>
+        /// <returns><c>true</c> if the task has nothing to run on, <c>false</c> otherwise</returns>
+        public static bool IsBackupDeleted(Connection databaseConnection, IQueuedTask task)
+            => task is RunnerData { Backup: { IsTemporary: false, ID: { Length: > 0 } id } } data
+                && data.Operation != DuplicatiOperation.Delete
+                && databaseConnection.GetBackup(id) == null;
+
+        /// <summary>
         /// The settings of a delete task, which are read by the task and not passed to the engine
         /// </summary>
         private static readonly HashSet<string> DeleteTaskOptions = new(StringComparer.OrdinalIgnoreCase)
