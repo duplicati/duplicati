@@ -20,6 +20,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 using System.CommandLine;
+using Duplicati.Library.Interface;
 using Duplicati.Library.SQLiteHelper;
 
 namespace Duplicati.CommandLine.DatabaseTool.Commands;
@@ -68,6 +69,10 @@ public static class Execute
             var command = parseResult.GetValue(commandArgument)!;
             var createbackup = parseResult.GetValue(createBackupOption);
             var outputjson = parseResult.GetValue(outputJsonOption);
+
+            // Opening a database that does not exist creates it
+            if (!File.Exists(database))
+                throw new UserInformationException($"Database {database} does not exist", "DatabaseNotFound");
 
             if (createbackup)
                 Helper.CreateFileBackup(database);
