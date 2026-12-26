@@ -444,7 +444,12 @@ public class Connection
         json.TryGetValue("RefreshNonce", out var refreshNonce);
 
         response.Headers.TryGetValues("Set-Cookie", out var cookies);
-        var refreshToken = cookies?.SelectMany(c => c.Split(';')).FirstOrDefault(c => c.StartsWith("RefreshToken_"))?.Split('=', 2)[1];
+        // The server also sends an empty cookie of the same name, to remove the one that earlier versions set
+        var refreshToken = cookies?
+            .Select(c => c.Split(';')[0])
+            .Where(c => c.StartsWith("RefreshToken_"))
+            .Select(c => c.Split('=', 2).ElementAtOrDefault(1))
+            .LastOrDefault(v => !string.IsNullOrWhiteSpace(v));
 
         return (accessToken, refreshToken, refreshNonce);
     }
@@ -688,19 +693,23 @@ public class Connection
     }
 
     /// <summary>
-    /// Logs out of the server
+    /// Logs out of the server. The saved login is all that is needed for this, so it does not log in first
     /// </summary>
     /// <param name="settings">The settings to use</param>
-    /// <param name="output"></param>
+    /// <param name="output">Console messages interceptor</param>
     /// <returns>The task</returns>
-    public async Task LogoutAsync(Settings settings, OutputInterceptor output)
+    public static async Task LogoutAsync(Settings settings, OutputInterceptor output)
     {
+        using var client = new HttpClient(CreateHttpHandler(settings, output)) { BaseAddress = new Uri(settings.HostUrl + "api/v1/") };
+
+        // The server only accepts the refresh token together with the nonce it was issued with
         var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Post, "auth/refresh/logout")
         {
-            Headers = { { "Cookie", $"RefreshToken_{client.BaseAddress!.Port}={settings.RefreshToken}" } }
+            Headers = { { "Cookie", $"RefreshToken_{client.BaseAddress.Port}={settings.RefreshToken}" } },
+            Content = JsonContent.Create(new { Nonce = settings.RefreshNonce })
         });
         await EnsureSuccessStatusCodeWithParsingAsync(response);
-        (settings with { RefreshToken = null }).Save(output);
+        (settings with { RefreshToken = null, RefreshNonce = null }).Save(output);
     }
 
     /// <summary>

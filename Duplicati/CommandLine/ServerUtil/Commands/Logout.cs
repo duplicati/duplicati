@@ -34,7 +34,10 @@ public static class Logout
             var output = OutputInterceptorBinder.GetConsoleInterceptor(parseResult);
 
             output.AppendConsoleMessage("Logging out of the server...");
-            await (await settings.GetConnectionAsync(output)).LogoutAsync(settings, output);
+            if (string.IsNullOrWhiteSpace(settings.RefreshToken))
+                output.AppendConsoleMessage("There is no saved login for the server");
+            else
+                await Connection.LogoutAsync(settings, output);
             // If no exception we presume success
             output.SetResult(true);
         });
