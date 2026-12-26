@@ -748,6 +748,10 @@ namespace Duplicati.Library.Backend
                 DestinationKey = target
             };
 
+            // A copy gets the storage class of the request, which is the standard class when it has none
+            if (!string.IsNullOrWhiteSpace(m_storageClass))
+                copyObjectRequest.StorageClass = new S3StorageClass(m_storageClass);
+
             // A copy is encrypted as the request says, not as its source is
             if (m_sseMethod != null)
             {
