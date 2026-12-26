@@ -71,7 +71,7 @@ public class SourcePathExpansionTests
         Directory.SetCurrentDirectory(from);
         try
         {
-            return Controller.ExpandInputSources([inputsource], null, new Options(new Dictionary<string, string?>())).Sources;
+            return Controller.ExpandInputSources([inputsource], null, new Options(new Dictionary<string, string?>()), null, false).Sources;
         }
         finally
         {
@@ -104,7 +104,7 @@ public class SourcePathExpansionTests
                 Util.AppendDirSeparator(excludeNested ? nested : middle), false);
 
             var (sources, resulting) = Controller.ExpandInputSources(
-                [root, nested], filter, new Options(new Dictionary<string, string?>()));
+                [root, nested], filter, new Options(new Dictionary<string, string?>()), null, false);
 
             var kept = sources.Contains(Util.AppendDirSeparator(nested), Library.Utility.Utility.ClientFilenameStringComparer);
             Assert.AreEqual(expectKept, kept,
@@ -138,7 +138,7 @@ public class SourcePathExpansionTests
         try
         {
             var sources = Controller.ExpandInputSources(
-                [root, nested], null, new Options(new Dictionary<string, string?>())).Sources;
+                [root, nested], null, new Options(new Dictionary<string, string?>()), null, false).Sources;
 
             Assert.AreEqual(1, sources.Length, $"sources: {string.Join(", ", sources)}");
             Assert.AreEqual(Util.AppendDirSeparator(root), sources[0]);

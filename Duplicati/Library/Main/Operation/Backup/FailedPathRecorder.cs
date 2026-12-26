@@ -101,6 +101,18 @@ internal sealed class FailedPathRecorder
     }
 
     /// <summary>
+    /// The number of recorded paths
+    /// </summary>
+    public int Count
+    {
+        get
+        {
+            lock (_lock)
+                return _paths.Count;
+        }
+    }
+
+    /// <summary>
     /// The recorded paths
     /// </summary>
     /// <returns>A copy of the recorded paths</returns>
