@@ -270,10 +270,14 @@ namespace Duplicati.Library.Main.Operation
                                 .ConfigureAwait(false);
                             await db.CopyFilesetFailedPathsAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false);
+                            await db.CopyFilesetLabelAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
+                                .ConfigureAwait(false);
                             vol.CreateFilesetFile(isOriginalFilesetFullBackup, pathCounts: pathCounts);
                             vol.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ToListAsync(m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false));
+                            // The original fileset is still in the database, but is removed after the upload
+                            await vol.AddLabelsFileAsync(db, tsOriginal, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
                             Logging.Log.WriteInformationMessage(LOGTAG, "ReplacingFileset", "Replacing fileset {0} with {1} which has with {2} fewer file(s) ({3} reduction)", prevfilename, vol.RemoteFilename, tempset.RemovedFileCount, Library.Utility.Utility.FormatSizeString(tempset.RemovedFileSize));
 
