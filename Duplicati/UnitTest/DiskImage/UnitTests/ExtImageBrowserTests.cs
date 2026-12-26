@@ -94,13 +94,15 @@ public class ExtImageBrowserTests
     {
         private readonly HashSet<long> m_available = new();
         public int FetchCount;
+        /// <summary>A fetch does not end before this task.</summary>
+        public Task Gate = Task.CompletedTask;
 
         public Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken)
         {
             Assert.IsTrue(blockAddresses.All(x => x % blockSize == 0), "The addresses must be aligned");
             FetchCount++;
             m_available.UnionWith(blockAddresses);
-            return Task.CompletedTask;
+            return Gate;
         }
 
         public async Task<byte[]?> ReadBlockAsync(long blockAddress, CancellationToken cancellationToken)
@@ -119,7 +121,7 @@ public class ExtImageBrowserTests
     private async Task<(ExtImageBrowser Browser, FileBlockSource Source)> OpenAsync(int blockSize)
     {
         var source = new FileBlockSource(ImagePath, blockSize);
-        var browser = new ExtImageBrowser(source, blockSize);
+        var browser = new ExtImageBrowser(source, new FileBlockSource(ImagePath, blockSize), blockSize);
         await browser.LoadAsync(CancellationToken.None);
         return (browser, source);
     }
@@ -288,6 +290,35 @@ public class ExtImageBrowserTests
     }
 
     [Test]
+    public async Task FoldersAreListedWhileAFileIsCopiedAsync()
+    {
+        CreateSource(true);
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -N 2048", FilesystemSize);
+
+        var gate = new TaskCompletionSource();
+        var content = new FileBlockSource(ImagePath, MiB) { Gate = gate.Task };
+        var browser = new ExtImageBrowser(new FileBlockSource(ImagePath, MiB), content, MiB);
+        await browser.LoadAsync(CancellationToken.None);
+        var file = await FindAsync(browser, "large/second");
+
+        var copy = ReadAsync(browser, file.RecordNumber);
+        try
+        {
+            // This folder was not listed before, so it is read from the backup
+            var many = await FindAsync(browser, "many").WaitAsync(TimeSpan.FromSeconds(30));
+            var entries = await browser.ListFolderAsync(many.RecordNumber, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.AreEqual(LargeFolderFiles, entries.Count);
+            Assert.AreEqual(1, content.FetchCount, "The file is still being fetched");
+            Assert.IsFalse(copy.IsCompleted);
+        }
+        finally
+        {
+            gate.SetResult();
+        }
+        Assert.IsTrue((await copy).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(SourcePath, "large", "second"))));
+    }
+
+    [Test]
     public async Task AllocatedBlocksThatWereNotWrittenAreZerosAsync()
     {
         Write("file", [1, 2, 3]);
@@ -374,6 +405,6 @@ public class ExtImageBrowserTests
     {
         File.WriteAllBytes(ImagePath, new byte[4 * MiB]);
         NUnit.Framework.Assert.ThrowsAsync<InvalidDataException>(() => OpenAsync(MiB));
-        NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => new ExtImageBrowser(new FileBlockSource(ImagePath, MiB), MiB).ListFolderAsync(2, CancellationToken.None));
+        NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => new ExtImageBrowser(new FileBlockSource(ImagePath, MiB), new FileBlockSource(ImagePath, MiB), MiB).ListFolderAsync(2, CancellationToken.None));
     }
 }
