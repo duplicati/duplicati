@@ -52,13 +52,13 @@ public class PCloudUploadStatusTests
     private sealed class StubHandler : HttpMessageHandler
     {
         private readonly HttpStatusCode _status;
-        private readonly string _body;
+        public string Body { get; set; }
         private readonly string _mediaType;
 
         public StubHandler(HttpStatusCode status, string body, string mediaType = "application/json")
         {
             _status = status;
-            _body = body;
+            Body = body;
             _mediaType = mediaType;
         }
 
@@ -69,7 +69,7 @@ public class PCloudUploadStatusTests
             Calls++;
             return Task.FromResult(new HttpResponseMessage(_status)
             {
-                Content = new StringContent(_body, Encoding.UTF8, _mediaType)
+                Content = new StringContent(Body, Encoding.UTF8, _mediaType)
             });
         }
     }
@@ -95,6 +95,27 @@ public class PCloudUploadStatusTests
 
         Assert.AreEqual(HttpStatusCode.InternalServerError, ex!.StatusCode);
         Assert.AreEqual(1, handler.Calls);
+    }
+
+    /// <summary>
+    /// Only the code for a missing file says that the file is missing
+    /// </summary>
+    [TestCase(2009, true)]
+    [TestCase(1000, false)]
+    [TestCase(4000, false)]
+    [TestCase(5002, false)]
+    [Category("Backend")]
+    public async Task ADownloadIsOnlyReportedAsMissingWhenTheFileIsMissing(int result, bool missing)
+    {
+        const string name = "duplicati-b0123456789.dblock.zip.aes";
+        var handler = new StubHandler(HttpStatusCode.OK, "{\"result\":0,\"fileids\":[1]}");
+        using var backend = CreateBackend(handler);
+        await using (var volume = Volume())
+            await backend.PutAsync(name, volume, CancellationToken.None);
+
+        handler.Body = $"{{\"result\":{result}}}";
+        var ex = Assert.CatchAsync(async () => await backend.GetAsync(name, new MemoryStream(), CancellationToken.None));
+        Assert.AreEqual(missing, ex is Duplicati.Library.Interface.FileMissingException, ex!.ToString());
     }
 
     [Test]
