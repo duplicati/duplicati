@@ -71,6 +71,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 var DISABLEFILETIMECHECK = options.DisableFiletimeCheck;
                 var DISABLEFILETIMECHECKFOR = options.DisableFiletimeCheckFor;
                 var CHECKFILETIMEONLY = options.CheckFiletimeOnly;
+                var ALWAYSCHECKMETADATA = options.AlwaysCheckMetadata;
                 var SKIPMETADATA = options.SkipMetadata;
 
                 while (true)
@@ -138,9 +139,15 @@ namespace Duplicati.Library.Main.Operation.Backup
                     // Otherwise we check that the timestamps are different or if any of them are empty
                     e.TimestampChanged = DISABLEFILETIMECHECK || DISABLEFILETIMECHECKFOR.Matches(e.Entry.Path, out _, out _) || e.LastWrite != e.OldModified || e.LastWrite.Ticks == 0 || e.OldModified.Ticks == 0;
 
+                    // A file with the same timestamp and size as in the previous backup is taken as unchanged.
+                    // Reading and hashing the metadata of every such file is most of the time an unchanged
+                    // source takes, so it is only done when asked for. A folder has no recorded size, so its
+                    // metadata is still compared.
+                    var sizeUnchanged = filestatsize >= 0 && e.LastFileSize >= 0 && filestatsize == e.LastFileSize;
+
                     // Avoid generating a new metadata blob if timestamp has not changed
                     // and we only check for timestamp changes
-                    if (CHECKFILETIMEONLY && !e.TimestampChanged && !isNewFile)
+                    if ((CHECKFILETIMEONLY || (sizeUnchanged && !ALWAYSCHECKMETADATA)) && !e.TimestampChanged && !isNewFile)
                     {
                         Logging.Log.WriteVerboseMessage(FILELOGTAG, "SkipCheckNoTimestampChange", "Skipped checking file, because timestamp was not updated {0}", e.Entry.Path);
                         try

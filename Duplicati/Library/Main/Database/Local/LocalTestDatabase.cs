@@ -550,9 +550,24 @@ namespace Duplicati.Library.Main.Database.Local
             ";
 
             /// <summary>
+            /// The number of entries that are inserted with one statement
+            /// </summary>
+            private const int BATCH_SIZE = 100;
+
+            /// <summary>
             /// The sequence number of the next entry
             /// </summary>
             private long m_seq;
+
+            /// <summary>
+            /// The entries that are not yet inserted
+            /// </summary>
+            private readonly List<(string Path, long Seq, long Size, string? Hash, long Metasize, string Metahash)> m_pending = new(BATCH_SIZE);
+
+            /// <summary>
+            /// The command that inserts <see cref="BATCH_SIZE"/> entries, made when first needed
+            /// </summary>
+            private SqliteCommand? m_batchInsertCommand;
 
             /// <summary>
             /// Calling this constructor will throw an exception. Use the CreateAsync method instead.
@@ -587,16 +602,67 @@ namespace Duplicati.Library.Main.Database.Local
             /// <inheritdoc/>
             public async Task AddAsync(string path, long size, string hash, long metasize, string metahash, IEnumerable<string> blocklistHashes, FilelistEntryType type, DateTime time, CancellationToken token)
             {
-                await m_insertCommand
-                    .SetTransaction(m_db.Transaction)
-                    .SetParameterValue("@Path", path)
-                    .SetParameterValue("@Seq", m_seq++)
-                    .SetParameterValue("@Size", hash == null ? -1 : size)
-                    .SetParameterValue("@Hash", hash)
-                    .SetParameterValue("@Metasize", metasize)
-                    .SetParameterValue("@Metahash", metahash)
-                    .ExecuteNonQueryAsync(true, token)
+                // A list has an entry for each file in the backup, and a statement for each of them
+                // takes most of the time, so the entries are inserted many at a time
+                m_pending.Add((path, m_seq++, hash == null ? -1 : size, hash, metasize, metahash));
+                if (m_pending.Count < BATCH_SIZE)
+                    return;
+
+                m_batchInsertCommand ??= await m_db.Connection.CreateCommandAsync($@"
+                    INSERT INTO ""{m_tablename}"" (""Path"", ""Seq"", ""Size"", ""Hash"", ""Metasize"", ""Metahash"")
+                    VALUES {string.Join(", ", Enumerable.Range(0, BATCH_SIZE).Select(i => $"(@Path{i}, @Seq{i}, @Size{i}, @Hash{i}, @Metasize{i}, @Metahash{i})"))}
+                ", token)
                     .ConfigureAwait(false);
+
+                m_batchInsertCommand.SetTransaction(m_db.Transaction);
+                for (var i = 0; i < BATCH_SIZE; i++)
+                {
+                    var entry = m_pending[i];
+                    m_batchInsertCommand
+                        .SetParameterValue($"@Path{i}", entry.Path)
+                        .SetParameterValue($"@Seq{i}", entry.Seq)
+                        .SetParameterValue($"@Size{i}", entry.Size)
+                        .SetParameterValue($"@Hash{i}", entry.Hash)
+                        .SetParameterValue($"@Metasize{i}", entry.Metasize)
+                        .SetParameterValue($"@Metahash{i}", entry.Metahash);
+                }
+
+                m_pending.Clear();
+                await m_batchInsertCommand
+                    .ExecuteNonQueryAsync(false, token)
+                    .ConfigureAwait(false);
+            }
+
+            /// <summary>
+            /// Inserts the entries that did not fill a batch
+            /// </summary>
+            /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
+            /// <returns>A task that completes when all entries are in the table.</returns>
+            private async Task FlushPendingAsync(CancellationToken token)
+            {
+                foreach (var entry in m_pending)
+                    await m_insertCommand
+                        .SetTransaction(m_db.Transaction)
+                        .SetParameterValue("@Path", entry.Path)
+                        .SetParameterValue("@Seq", entry.Seq)
+                        .SetParameterValue("@Size", entry.Size)
+                        .SetParameterValue("@Hash", entry.Hash)
+                        .SetParameterValue("@Metasize", entry.Metasize)
+                        .SetParameterValue("@Metahash", entry.Metahash)
+                        .ExecuteNonQueryAsync(false, token)
+                        .ConfigureAwait(false);
+
+                m_pending.Clear();
+            }
+
+            /// <inheritdoc/>
+            public override async ValueTask DisposeAsync()
+            {
+                if (m_batchInsertCommand != null)
+                    await m_batchInsertCommand.DisposeAsync().ConfigureAwait(false);
+                m_batchInsertCommand = null;
+
+                await base.DisposeAsync().ConfigureAwait(false);
             }
 
             /// <inheritdoc/>
@@ -695,6 +761,8 @@ namespace Duplicati.Library.Main.Database.Local
                 ";
 
                 var drop = $@"DROP TABLE IF EXISTS ""{matchedName}"" ";
+
+                await FlushPendingAsync(token).ConfigureAwait(false);
 
                 await using var cmd = m_db.Connection.CreateCommand(m_db.Transaction);
                 try

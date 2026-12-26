@@ -49,6 +49,13 @@ partial class BackendManager
         public bool AllowParityRepair { get; set; } = true;
 
         /// <summary>
+        /// The size and hash of the content that failed verification in the latest attempt,
+        /// or <c>null</c> if the latest attempt did not fail verification. Two attempts that
+        /// give the same value received the same wrong content, which a transfer error does not do.
+        /// </summary>
+        public string? FailedVerificationSignature { get; private set; }
+
+        /// <summary>
         /// The operation type
         /// </summary>
         public override BackendActionType Operation => BackendActionType.Get;
@@ -76,6 +83,7 @@ partial class BackendManager
         public override async Task<(TempFile File, string Hash, long Size)> ExecuteAsync(IBackend backend, CancellationToken cancelToken)
         {
             TempFile? tmpfile = null;
+            FailedVerificationSignature = null;
 
             try
             {
@@ -117,6 +125,9 @@ partial class BackendManager
                             sizeMismatch = Size >= 0 && dataSizeDownloaded != Size;
                             hashMismatch = !string.IsNullOrEmpty(Hash) && fileHash != Hash;
                         }
+
+                        if (sizeMismatch || hashMismatch)
+                            FailedVerificationSignature = $"{dataSizeDownloaded}:{fileHash}";
 
                         if (sizeMismatch)
                             throw new HashMismatchException(Strings.Controller.DownloadedFileSizeError(RemoteFilename, dataSizeDownloaded, Size));
