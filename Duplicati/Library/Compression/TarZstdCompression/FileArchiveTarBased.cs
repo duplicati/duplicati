@@ -338,14 +338,17 @@ public abstract class FileArchiveTarBased : ICompression
         {
             if (m_mode == ArchiveMode.Write)
             {
-                WriteEofHeader();
-                m_compressorStream?.Flush();
-                m_compressorStream?.Dispose();
+                // The archive is not complete if this fails, so the caller must see the error
+                try
+                {
+                    WriteEofHeader();
+                    m_compressorStream?.Flush();
+                }
+                finally
+                {
+                    m_compressorStream?.Dispose();
+                }
             }
-        }
-        catch (Exception ex)
-        {
-            Log.WriteErrorMessage(LOGTAG, "DisposeError", ex, "Error during disposal");
         }
         finally
         {
