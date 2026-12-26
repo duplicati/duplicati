@@ -264,7 +264,7 @@ namespace Duplicati.Library.Backend
         /// <summary>
         /// The server initial working directory
         /// </summary>
-        private string? _initialCwd;
+        internal string? _initialCwd;
 
         /// <inheritdoc />
         public virtual IList<ICommandLineArgument> SupportedCommands =>
@@ -942,15 +942,16 @@ namespace Duplicati.Library.Backend
         /// <param name="cwdFlag">A flag to override the CWD strategy.</param>
         /// <param name="client">The FTP client, if not using the class instance.</param>
         /// <returns>The prepared path.</returns>
-        private string PreparePathForClient(string? path, bool? cwdFlag = null, AsyncFtpClient? client = null)
+        internal string PreparePathForClient(string? path, bool? cwdFlag = null, AsyncFtpClient? client = null)
         {
             client = client ?? _client;
             if (cwdFlag ?? _useCwdNames)
                 return string.IsNullOrWhiteSpace(path)
                     ? string.Empty
-                    : Uri.UnescapeDataString(path);
+                    : path;
 
-            var remotePath = _url.AbsolutePath.TrimEnd('/');
+            // Only the url is escaped. A % in a file name, or in the folder from the server, is a part of the name
+            var remotePath = Uri.UnescapeDataString(_url.AbsolutePath).TrimEnd('/');
             if (_relativePaths)
             {
                 if (client == null)
@@ -961,12 +962,12 @@ namespace Duplicati.Library.Backend
             }
 
             if (string.IsNullOrEmpty(path))
-                return Uri.UnescapeDataString(remotePath);
+                return remotePath;
 
             if (path.StartsWith("/", StringComparison.Ordinal))
-                return Uri.UnescapeDataString(path);
+                return path;
 
-            return Uri.UnescapeDataString(remotePath + "/" + path);
+            return remotePath + "/" + path;
         }
 
         /// <summary>

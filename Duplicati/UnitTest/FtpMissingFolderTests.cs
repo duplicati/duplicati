@@ -31,6 +31,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Backend;
 using Duplicati.Library.Interface;
+using FluentFTP;
 using FluentFTP.Exceptions;
 using NUnit.Framework;
 
@@ -91,6 +92,20 @@ namespace Duplicati.UnitTest
                 await foreach (var _ in backend.ListAsync(CancellationToken.None)) { }
             });
             Assert.That(elapsed.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
+        }
+
+        /// <summary>
+        /// The url is escaped, but the file names and the folder the server starts in are not
+        /// </summary>
+        [Test]
+        public void OnlyTheUrlIsUnescaped()
+        {
+            using var backend = new FTP("ftp://127.0.0.1/my%20backup", Options()) { _initialCwd = "/home/100%25" };
+            using var client = new AsyncFtpClient();
+
+            Assert.That(backend.PreparePathForClient("a%20b.txt", false, client), Is.EqualTo("/home/100%25/my backup/a%20b.txt"));
+            Assert.That(backend.PreparePathForClient(null, false, client), Is.EqualTo("/home/100%25/my backup"));
+            Assert.That(backend.PreparePathForClient("a%20b.txt", true, client), Is.EqualTo("a%20b.txt"));
         }
 
         private static Dictionary<string, string?> Options() => new()
