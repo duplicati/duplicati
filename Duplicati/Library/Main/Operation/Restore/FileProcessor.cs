@@ -1541,11 +1541,23 @@ namespace Duplicati.Library.Main.Operation.Restore
                     return (0, blocks);
                 }
                 using var f_original = opened_original;
-                using var f_target = options.Dryrun ?
-                    (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
-                        await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
-                        null) :
-                    await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+
+                Stream? opened_target;
+                try
+                {
+                    opened_target = options.Dryrun ?
+                        (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
+                            await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
+                            null) :
+                        await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                {
+                    // The file is opened again to write the blocks from the backup, and a failure is reported there
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "TargetFileNotWritable", ex, "Cannot open the target file {0}, the blocks of the original file are not used", file.TargetPath);
+                    return (0, blocks);
+                }
+                using var f_target = opened_target;
                 long bytes_read = 0;
                 long bytes_written = 0;
 
