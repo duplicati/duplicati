@@ -467,6 +467,26 @@ namespace Duplicati.Library.Main.Operation.Restore
                             Version: file.Version,
                             BackupTimestamp: file.BackupTimestamp);
 
+                        // A read-only file cannot be opened for writing. The metadata, restored last, sets the attribute
+                        // again, unless --skip-metadata is used. Without --overwrite the file is not to be changed.
+                        if (options.Overwrite
+                            && target_exists == true
+                            && !options.Dryrun
+                            && file.BlocksetID != LocalDatabase.SYMLINK_BLOCKSET_ID
+                            && (missing_blocks.Count > 0 || file.Length == 0))
+                        {
+                            try
+                            {
+                                if (await restoreDestination.HasReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
+                                    await restoreDestination.ClearReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                // Opening the file fails as well then, and that is reported for the file
+                                Logging.Log.WriteVerboseMessage(LOGTAG, "ClearReadOnlyAttributeFailed", ex, "Failed to clear the read-only attribute of {0}: {1}", file.TargetPath, ex.Message);
+                            }
+                        }
+
                         sw_work_verify_local?.Start();
                         if (missing_blocks.Count > 0 && options.UseLocalBlocks)
                         {
