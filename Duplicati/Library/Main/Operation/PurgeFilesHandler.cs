@@ -250,11 +250,11 @@ namespace Duplicati.Library.Main.Operation
                             .ConfigureAwait(false);
                         continue;
                     }
-                    else if (filtercommand == null && DeleteHandler.HasActiveLock((await db.GetRemoteVolumeFromFilesetIDAsync(versionid, m_result.TaskControl.ProgressToken).ConfigureAwait(false)).LockExpirationTime))
+                    else if (filtercommand == null && (await db.GetRemoteVolumeFromFilesetIDAsync(versionid, m_result.TaskControl.ProgressToken).ConfigureAwait(false)).LockExpirationTime is { } lockExpiration && DeleteHandler.HasActiveLock(lockExpiration))
                     {
                         // The filelist cannot be deleted, so replacing it would leave both on the destination.
                         // A purge of broken files goes on, as the version cannot be used as it is.
-                        Logging.Log.WriteWarningMessage(LOGTAG, "SkipPurgeLockedFileset", null, "Not purging {0} file(s) from the version at {1} because its filelist {2} has an active lock", tempset.RemovedFileCount, tsOriginal.ToLocalTime(), prevfilename);
+                        Logging.Log.WriteWarningMessage(LOGTAG, "SkipPurgeLockedFileset", null, "Not purging {0} file(s) from the version at {1} because its filelist {2} has an active lock until {3:u}", tempset.RemovedFileCount, tsOriginal.ToLocalTime(), prevfilename, lockExpiration.ToUniversalTime());
                         currentprogress += versionprogress;
                         await db.Transaction
                             .RollBackAsync()

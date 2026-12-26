@@ -181,6 +181,7 @@ namespace Duplicati.UnitTest
             }
 
             string lockedName;
+            var lockExpiration = DateTime.UtcNow.AddHours(lockHours);
             await using (var db = await LocalDatabase.CreateLocalDatabaseAsync(DBFILE, null, true, null, token).ConfigureAwait(false))
             {
                 var oldest = await db.FilesetTimesAsync(token).LastAsync(token).ConfigureAwait(false);
@@ -188,7 +189,7 @@ namespace Duplicati.UnitTest
             }
             await using (var lockDb = await LocalLockDatabase.CreateAsync(DBFILE, null, token).ConfigureAwait(false))
             {
-                await lockDb.UpdateRemoteVolumeLockExpirationAsync(lockedName, DateTime.UtcNow.AddHours(lockHours), token).ConfigureAwait(false);
+                await lockDb.UpdateRemoteVolumeLockExpirationAsync(lockedName, lockExpiration, token).ConfigureAwait(false);
                 await lockDb.Transaction.CommitAsync(token: token).ConfigureAwait(false);
             }
 
@@ -196,7 +197,7 @@ namespace Duplicati.UnitTest
             {
                 var results = await c.PurgeFilesAsync(null, new FilterExpression("*secret.txt"));
                 Assert.That(results.Errors, Is.Empty);
-                Assert.That(results.Warnings.Count(x => x.Contains("SkipPurgeLockedFileset", StringComparison.Ordinal)), Is.EqualTo(isKept ? 1 : 0));
+                Assert.That(results.Warnings.Count(x => x.Contains("SkipPurgeLockedFileset", StringComparison.Ordinal) && x.Contains($"until {lockExpiration:u}", StringComparison.Ordinal)), Is.EqualTo(isKept ? 1 : 0));
                 Assert.That(results.RewrittenFileLists, Is.EqualTo(isKept ? 1 : 2));
             }
 
