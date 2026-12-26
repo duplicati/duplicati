@@ -23,6 +23,7 @@ using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -55,13 +56,12 @@ public sealed class Raid0Backend : IStreamingBackend
     /// <summary>
     /// The number of destinations that can be given
     /// </summary>
-    public const int MAX_DESTINATIONS = 10;
+    public const int MAX_DESTINATIONS = RaidDestinations.MAX_DESTINATIONS;
 
     /// <summary>
-    /// The option that appends a suffix to the remote names. The backend loader applies it
-    /// around this backend, so the destinations must not apply it again.
+    /// The start of the help ids of this backend
     /// </summary>
-    private const string REMOTE_FILENAME_SUFFIX_OPTION = "remote-filename-suffix";
+    private const string HELP_ID_PREFIX = "Raid0";
 
     /// <summary>
     /// The destinations, in the order of their numbers
@@ -89,38 +89,14 @@ public sealed class Raid0Backend : IStreamingBackend
     /// <summary>
     /// Creates the backend and its destinations
     /// </summary>
-    /// <param name="url">The url, which only names the backend</param>
+    /// <param name="url">The url, which names the backend; a path in it is a folder inside each destination</param>
     /// <param name="options">The options, which hold the destination urls</param>
     public Raid0Backend(string url, Dictionary<string, string?> options)
     {
-        var urls = GetDestinationUrls(options);
-
-        // The destinations get the other options, as a single destination would
-        var shared = new Dictionary<string, string?>(options);
-        foreach (var key in shared.Keys.Where(x => x.StartsWith(DESTINATION_OPTION_PREFIX, StringComparison.OrdinalIgnoreCase)).ToList())
-            shared.Remove(key);
-        shared.Remove(REMOTE_FILENAME_SUFFIX_OPTION);
-
-        var destinations = new List<IBackend>();
-        try
-        {
-            for (var i = 0; i < urls.Count; i++)
-            {
-                var destination = BackendFactory.Create(urls[i], new Dictionary<string, string?>(shared))
-                    ?? throw new UserInformationException(Strings.Raid0Backend.UnsupportedDestination(i + 1), "Raid0UnsupportedDestination");
-                destinations.Add(destination);
-                if (destination is Raid0Backend || destination is IWrappingBackend { WrappedBackend: Raid0Backend })
-                    throw new UserInformationException(Strings.Raid0Backend.NestedDestination(i + 1), "Raid0NestedDestination");
-            }
-        }
-        catch
-        {
-            foreach (var destination in destinations)
-                destination.Dispose();
-            throw;
-        }
-
-        m_destinations = destinations.ToArray();
+        // The engine points a backend without folders at a sub-folder by adding it to the url
+        var folder = new RelaxedUri(url).HostAndPath;
+        var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
+        m_destinations = RaidDestinations.Create(urls, options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
     }
 
     /// <summary>
@@ -141,23 +117,7 @@ public sealed class Raid0Backend : IStreamingBackend
     /// <returns>The urls, in the order of their numbers</returns>
     internal static List<string> GetDestinationUrls(IReadOnlyDictionary<string, string?> options)
     {
-        var urls = new List<string>();
-        string? missing = null;
-        for (var i = 1; i <= MAX_DESTINATIONS; i++)
-        {
-            var name = DESTINATION_OPTION_PREFIX + i;
-            options.TryGetValue(name, out var value);
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                missing ??= name;
-                continue;
-            }
-
-            if (missing != null)
-                throw new UserInformationException(Strings.Raid0Backend.DestinationGap(missing, name), "Raid0DestinationGap");
-            urls.Add(value);
-        }
-
+        var urls = RaidDestinations.GetUrls(options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
         if (urls.Count < 2)
             throw new UserInformationException(Strings.Raid0Backend.TooFewDestinations(DESTINATION_OPTION_PREFIX + 1), "Raid0TooFewDestinations");
         return urls;
@@ -183,14 +143,8 @@ public sealed class Raid0Backend : IStreamingBackend
     public string Description => Strings.Raid0Backend.Description(DESTINATION_OPTION_PREFIX + 1, MAX_DESTINATIONS);
 
     /// <inheritdoc/>
-    /// <remarks>
-    /// The urls hold the credentials of the destinations, so they are password options:
-    /// the server encrypts them and leaves them out of an export without passwords.
-    /// </remarks>
     public IList<ICommandLineArgument> SupportedCommands
-        => Enumerable.Range(1, MAX_DESTINATIONS)
-            .Select(i => (ICommandLineArgument)new CommandLineArgument(DESTINATION_OPTION_PREFIX + i, CommandLineArgument.ArgumentType.Password, Strings.Raid0Backend.DestinationShort(i), Strings.Raid0Backend.DestinationLong(i)))
-            .ToList();
+        => RaidDestinations.GetOptions(DESTINATION_OPTION_PREFIX).ToList();
 
     /// <inheritdoc/>
     public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancellationToken)
@@ -267,7 +221,7 @@ public sealed class Raid0Backend : IStreamingBackend
 
         await ListAllAsync(cancellationToken).ConfigureAwait(false);
         return GetKnownLocations(remotename)
-            ?? throw new FileMissingException(Strings.Raid0Backend.FileNotFound(remotename));
+            ?? throw new FileMissingException(Strings.RaidDestinations.FileNotFound(remotename));
     }
 
     /// <inheritdoc/>
@@ -351,13 +305,8 @@ public sealed class Raid0Backend : IStreamingBackend
     }
 
     /// <inheritdoc/>
-    public async Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken)
-    {
-        var names = new List<string>();
-        foreach (var destination in m_destinations)
-            names.AddRange(await destination.GetDNSNamesAsync(cancelToken).ConfigureAwait(false) ?? []);
-        return names.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
-    }
+    public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken)
+        => RaidDestinations.GetDNSNamesAsync(m_destinations, cancelToken);
 
     /// <inheritdoc/>
     public async Task TestAsync(bool alsoWrite, CancellationToken cancellationToken)
@@ -368,21 +317,8 @@ public sealed class Raid0Backend : IStreamingBackend
 
     /// <inheritdoc/>
     /// <remarks>Creates the folder on each destination that does not have it</remarks>
-    public async Task CreateFolderAsync(CancellationToken cancellationToken)
-    {
-        foreach (var destination in m_destinations)
-        {
-            try
-            {
-                await using var entries = destination.ListAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
-                await entries.MoveNextAsync().ConfigureAwait(false);
-            }
-            catch (FolderMissingException)
-            {
-                await destination.CreateFolderAsync(cancellationToken).ConfigureAwait(false);
-            }
-        }
-    }
+    public Task CreateFolderAsync(CancellationToken cancellationToken)
+        => RaidDestinations.CreateFoldersAsync(m_destinations, cancellationToken);
 
     /// <inheritdoc/>
     public void Dispose()

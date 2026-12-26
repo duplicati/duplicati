@@ -76,6 +76,7 @@ public static class BackendModules
         new Backend.OneDrive(),
         new Backend.OpenStack.OpenStackStorage(),
         new Backend.Raid0Backend(),
+        new Backend.Raid5Backend(),
         new Backend.CommandLineBackend(),
         new Backend.Rclone(),
         new Backend.S3(),
