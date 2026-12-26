@@ -21,10 +21,14 @@
 
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Partition;
@@ -39,6 +43,7 @@ internal static class PartitionTableFactory
     private const int MbrSize = PartitionConstants.MbrSize;
     private const ushort MbrBootSignature = PartitionConstants.MbrBootSignature;
     private const byte ProtectiveMbrType = PartitionConstants.ProtectiveMbrType;
+    private const int PartitionEntriesOffset = 446;
 
     // GPT constants (from PartitionConstants)
     private const int HeaderSize = PartitionConstants.GptHeaderSize;
@@ -62,11 +67,12 @@ internal static class PartitionTableFactory
         await stream.ReadAtLeastAsync(mbrBytes, MbrSize, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         // Detect partition table type from MBR
-        var tableType = DetectPartitionTableType(mbrBytes);
+        var hasGptHeader = HasProtectiveEntry(mbrBytes) && await HasValidGptHeaderAsync(disk, cancellationToken).ConfigureAwait(false);
+        var tableType = DetectPartitionTableType(mbrBytes, hasGptHeader, disk.Sectors);
 
         return tableType switch
         {
-            PartitionTableType.GPT => await CreateGPTAsync(disk, mbrBytes, cancellationToken).ConfigureAwait(false),
+            PartitionTableType.GPT => await CreateGPTAsync(disk, cancellationToken).ConfigureAwait(false),
             PartitionTableType.MBR => await CreateMBRAsync(disk, mbrBytes, cancellationToken).ConfigureAwait(false),
             _ => new UnknownPartitionTable(disk)
         };
@@ -93,8 +99,10 @@ internal static class PartitionTableFactory
         // Read the first sector (LBA 0 - MBR)
         var mbrBytes = bytes[0..sectorSize];
 
-        // Detect partition table type from MBR
-        var tableType = DetectPartitionTableType(mbrBytes);
+        // Detect partition table type from MBR. The bytes may be only the start of the disk,
+        // so the end of the partitions cannot be checked.
+        var hasGptHeader = HasProtectiveEntry(mbrBytes) && HasValidGptHeader(bytes, sectorSize);
+        var tableType = DetectPartitionTableType(mbrBytes, hasGptHeader, long.MaxValue);
 
         return tableType switch
         {
@@ -105,41 +113,128 @@ internal static class PartitionTableFactory
     }
 
     /// <summary>
-    /// Detects the partition table type by examining the MBR.
+    /// Checks for a GPT protective MBR (type 0xEE in the first partition entry)
     /// </summary>
-    private static PartitionTableType DetectPartitionTableType(byte[] mbrBytes)
+    private static bool HasProtectiveEntry(byte[] mbrBytes)
+        => mbrBytes[PartitionEntriesOffset + 4] == ProtectiveMbrType;
+
+    /// <summary>
+    /// Detects the partition table type by examining the MBR. A disk with an unknown type is
+    /// backed up as a whole, while the data outside the partitions of a wrongly detected MBR is
+    /// lost, so any doubt ends in <see cref="PartitionTableType.Unknown"/>.
+    /// </summary>
+    /// <param name="mbrBytes">The first sector of the disk</param>
+    /// <param name="hasGptHeader">Whether the disk has a protective MBR and a valid GPT header</param>
+    /// <param name="diskSectors">The number of sectors on the disk</param>
+    private static PartitionTableType DetectPartitionTableType(byte[] mbrBytes, bool hasGptHeader, long diskSectors)
     {
         // Check for valid MBR boot signature
         ushort bootSignature = BinaryPrimitives.ReadUInt16LittleEndian(mbrBytes.AsSpan(510, 2));
         if (bootSignature != MbrBootSignature)
             return PartitionTableType.Unknown;
 
-        if (IsFilesystemBootSector(mbrBytes))
-            return PartitionTableType.Unknown;
-
-        // Check for GPT protective MBR (type 0xEE in first partition entry)
-        byte partitionType = mbrBytes[450];
-
-        // If first partition entry has type 0xEE, this is likely a GPT disk
-        if (partitionType == ProtectiveMbrType)
-        {
+        if (hasGptHeader)
             return PartitionTableType.GPT;
-        }
 
-        // Otherwise, it's a traditional MBR disk
-        return PartitionTableType.MBR;
+        // Some boot tools copy the header of a filesystem into the MBR, so valid entries come first
+        var entries = mbrBytes.AsSpan(PartitionEntriesOffset, PartitionConstants.MaxMbrPartitionEntries * PartitionConstants.MbrPartitionEntrySize);
+        if (HasPlausibleEntries(entries, diskSectors))
+            return PartitionTableType.MBR;
+
+        // A disk that was initialized, but has no partitions yet
+        if (entries.IndexOfAnyExcept((byte)0) < 0 && !IsFilesystemBootSector(mbrBytes))
+            return PartitionTableType.MBR;
+
+        return PartitionTableType.Unknown;
     }
 
     /// <summary>
-    /// Checks for the boot sector of a filesystem that was written to the whole disk, without a
-    /// partition table. It ends with the same signature as an MBR.
+    /// Checks if the partition entries of an MBR describe at least one partition, and nothing
+    /// that cannot be on the disk. The boot code of a filesystem can be in the same place.
     /// </summary>
-    private static bool IsFilesystemBootSector(ReadOnlySpan<byte> sector)
-        => sector[0x03..].StartsWith("NTFS    "u8)
-            || sector[0x03..].StartsWith("EXFAT   "u8)
-            || sector[0x52..].StartsWith("FAT32   "u8)
-            || sector[0x36..].StartsWith("FAT12   "u8)
-            || sector[0x36..].StartsWith("FAT16   "u8);
+    /// <param name="entries">The four partition entries</param>
+    /// <param name="diskSectors">The number of sectors on the disk</param>
+    private static bool HasPlausibleEntries(ReadOnlySpan<byte> entries, long diskSectors)
+    {
+        var partitions = new List<(long Start, long End)>();
+        for (; entries.Length > 0; entries = entries[PartitionConstants.MbrPartitionEntrySize..])
+        {
+            // The status is either inactive or active
+            if (entries[0] is not (0x00 or 0x80))
+                return false;
+
+            // Type 0 marks an unused entry
+            if (entries[4] == 0)
+                continue;
+
+            long start = BinaryPrimitives.ReadUInt32LittleEndian(entries[8..]);
+            long size = BinaryPrimitives.ReadUInt32LittleEndian(entries[12..]);
+            if (start < 1 || size < 1 || start + size > diskSectors)
+                return false;
+
+            if (partitions.Any(p => start < p.End && p.Start < start + size))
+                return false;
+
+            partitions.Add((start, start + size));
+        }
+
+        return partitions.Count > 0;
+    }
+
+    /// <summary>
+    /// Checks for the boot sector of a filesystem. If it is the first sector of the disk, the
+    /// filesystem was written to the whole disk, without a partition table. It ends with the same
+    /// signature as an MBR.
+    /// </summary>
+    /// <param name="sector">The sector to check</param>
+    internal static bool IsFilesystemBootSector(ReadOnlySpan<byte> sector)
+    {
+        try
+        {
+            _ = new NtfsBootSector(sector);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        try
+        {
+            _ = new Fat32BootSector(sector);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+        }
+
+        return IsFat16BootSector(sector) || IsExFatBootSector(sector);
+    }
+
+    /// <summary>
+    /// Checks the header fields of a FAT12 or FAT16 boot sector. The name of the filesystem in it
+    /// is informational only.
+    /// </summary>
+    private static bool IsFat16BootSector(ReadOnlySpan<byte> sector)
+        => (sector[0] == 0xE9 || (sector[0] == 0xEB && sector[2] == 0x90))
+            && BinaryPrimitives.ReadUInt16LittleEndian(sector[0x0B..]) is 512 or 1024 or 2048 or 4096 // Bytes per sector
+            && BitOperations.IsPow2((uint)sector[0x0D]) // Sectors per cluster
+            && BinaryPrimitives.ReadUInt16LittleEndian(sector[0x0E..]) > 0 // Reserved sectors
+            && sector[0x10] is 1 or 2 // Number of FATs
+            && BinaryPrimitives.ReadUInt16LittleEndian(sector[0x11..]) > 0 // Root entries, zero for FAT32
+            && sector[0x15] is 0xF0 or >= 0xF8 // Media
+            && BinaryPrimitives.ReadUInt16LittleEndian(sector[0x16..]) > 0 // Sectors per FAT, zero for FAT32
+            && (BinaryPrimitives.ReadUInt16LittleEndian(sector[0x13..]) > 0 || BinaryPrimitives.ReadUInt32LittleEndian(sector[0x20..]) > 0); // Total sectors
+
+    /// <summary>
+    /// Checks the header fields of an exFAT boot sector
+    /// </summary>
+    private static bool IsExFatBootSector(ReadOnlySpan<byte> sector)
+        => sector[0x03..].StartsWith("EXFAT   "u8)
+            && sector[0x0B..0x40].IndexOfAnyExcept((byte)0) < 0 // Where FAT has its header
+            && BinaryPrimitives.ReadUInt64LittleEndian(sector[0x48..]) > 0 // Total sectors
+            && sector[0x6C] is >= 9 and <= 12 // Bytes per sector, as a power of 2
+            && sector[0x6D] <= 25 - sector[0x6C] // Sectors per cluster, as a power of 2
+            && sector[0x6E] is 1 or 2; // Number of FATs
 
     /// <summary>
     /// Checks if the disk has a valid GPT header at LBA 1.
@@ -185,17 +280,9 @@ internal static class PartitionTableFactory
         }
     }
 
-    private static async Task<IPartitionTable> CreateGPTAsync(IRawDisk disk, byte[] mbrBytes, CancellationToken cancellationToken)
+    private static async Task<IPartitionTable> CreateGPTAsync(IRawDisk disk, CancellationToken cancellationToken)
     {
         var gpt = new GPT(disk);
-
-        // Verify GPT signature at LBA 1
-        if (!await HasValidGptHeaderAsync(disk, cancellationToken).ConfigureAwait(false))
-        {
-            // Fall back to parsing as MBR if GPT header is invalid
-            return await CreateMBRAsync(disk, mbrBytes, cancellationToken).ConfigureAwait(false);
-        }
-
         await gpt.ParseAsync(cancellationToken).ConfigureAwait(false);
 
         return gpt;
@@ -204,14 +291,6 @@ internal static class PartitionTableFactory
     private static async Task<IPartitionTable> CreateGPTAsync(byte[] mbrBytes, int sectorSize, CancellationToken cancellationToken)
     {
         var gpt = new GPT(null);
-
-        // Verify GPT signature at LBA 1
-        if (!HasValidGptHeader(mbrBytes, sectorSize))
-        {
-            // Fall back to parsing as MBR if GPT header is invalid
-            return await CreateMBRAsync(mbrBytes, sectorSize, cancellationToken).ConfigureAwait(false);
-        }
-
         await gpt.ParseAsync(mbrBytes, sectorSize, cancellationToken).ConfigureAwait(false);
         return gpt;
     }
