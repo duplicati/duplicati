@@ -204,6 +204,21 @@ public class QueuedTaskCurrentSettingsTests
     }
 
     [Test]
+    public async Task ACommandFromTheCommandlinePageRunsAsync()
+    {
+        var ran = false;
+        var finished = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var task = (IQueuedTask)Runner.CreateCustomTask(_ => ran = true);
+        task.OnFinished = ex => { finished.TrySetResult(ex); return Task.CompletedTask; };
+        _queue.AddTask(task);
+
+        _queue.Resume();
+
+        Assert.That(await finished.Task.WaitAsync(Timeout), Is.Null);
+        Assert.That(ran, Is.True, "The command was not run");
+    }
+
+    [Test]
     public async Task ATaskQueuedBehindABackupKeepsTheResultOfTheBackupAsync()
     {
         var id = AddBackup();

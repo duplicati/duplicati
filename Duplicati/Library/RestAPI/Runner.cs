@@ -470,10 +470,11 @@ namespace Duplicati.Server
         /// <param name="task">The task that is about to run</param>
         public static void ReloadBackup(Connection databaseConnection, IQueuedTask task)
         {
-            if (task is not RunnerData { Backup.IsTemporary: false } data || data.Operation == DuplicatiOperation.Delete)
+            // The task of a command from the Commandline page has a backup without an ID, which is not stored
+            if (task is not RunnerData { Backup: { IsTemporary: false, ID: { Length: > 0 } id } } data || data.Operation == DuplicatiOperation.Delete)
                 return;
 
-            var current = databaseConnection.GetBackup(data.Backup.ID!); // A stored backup has an ID
+            var current = databaseConnection.GetBackup(id);
             if (current == null)
                 return;
 
