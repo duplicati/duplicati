@@ -21,6 +21,7 @@
 
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Web;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
@@ -186,7 +187,7 @@ public class AWSSecretProvider : ISecretProvider
 
         if (string.IsNullOrWhiteSpace(cred.Secrets))
             throw new UserInformationException($"{ArgName(nameof(AWSSettings.Secrets))} is required for {DisplayName}", "AwssmMissingSecrets");
-        _secrets = cred.Secrets.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+        _secrets = cred.Secrets.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         _caseSensitive = cred.CaseSensitive;
 
         var initssconf = new AmazonSecretsManagerConfig();
@@ -230,25 +231,13 @@ public class AWSSecretProvider : ISecretProvider
                 SecretId = secret
             }, cancellationToken).ConfigureAwait(false);
 
-            var secretString = response.SecretString;
-            if (string.IsNullOrWhiteSpace(secretString) && response.SecretBinary != null)
-            {
-                using var ms = response.SecretBinary;
-                using var sr = new StreamReader(ms);
-                secretString = await sr.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            var values = string.IsNullOrWhiteSpace(secretString) ? null : JsonSerializer.Deserialize<Dictionary<string, string>>(secretString);
+            // A secret without keys can still be found by its own name below
+            var values = ParseObject(await ReadSecretAsync(response, cancellationToken).ConfigureAwait(false));
             if (values != null)
             {
-                if (!_caseSensitive)
-                    values = values
-                        .GroupBy(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase)
-                        .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
-
                 foreach (var key in missing.ToList())
                 {
-                    if (values.TryGetValue(key, out var value))
+                    if (FindName(values, key, comparer) is string name && ReadValue(values[name]) is string value)
                     {
                         result[key] = value;
                         missing.Remove(key);
@@ -269,14 +258,7 @@ public class AWSSecretProvider : ISecretProvider
                     SecretId = key
                 }, cancellationToken).ConfigureAwait(false);
 
-                var secretString = response.SecretString;
-                if (string.IsNullOrEmpty(secretString) && response.SecretBinary != null)
-                {
-                    using var ms = response.SecretBinary;
-                    using var sr = new StreamReader(ms);
-                    secretString = await sr.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-                }
-
+                var secretString = await ReadSecretAsync(response, cancellationToken).ConfigureAwait(false);
                 if (!string.IsNullOrEmpty(secretString))
                 {
                     result[key] = secretString;
@@ -323,48 +305,24 @@ public class AWSSecretProvider : ISecretProvider
         }
 
         var comparer = _caseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
-        var values = new Dictionary<string, string>(comparer);
+        var values = new JsonObject();
 
         if (containerExists && existingResponse is not null)
         {
-            var secretString = existingResponse.SecretString;
-            if (string.IsNullOrWhiteSpace(secretString) && existingResponse.SecretBinary is not null)
-            {
-                using var ms = existingResponse.SecretBinary;
-                using var sr = new StreamReader(ms);
-                secretString = await sr.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
-            }
-
+            // Writing the key would remove the content, so it has to be possible to keep it
+            var secretString = await ReadSecretAsync(existingResponse, cancellationToken).ConfigureAwait(false);
             if (!string.IsNullOrWhiteSpace(secretString))
-            {
-                try
-                {
-                    var deserialized = JsonSerializer.Deserialize<Dictionary<string, string>>(secretString)
-                                       ?? new Dictionary<string, string>(comparer);
-
-                    if (!_caseSensitive)
-                    {
-                        deserialized = deserialized
-                            .GroupBy(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase)
-                            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
-                    }
-
-                    values = new Dictionary<string, string>(deserialized, comparer);
-                }
-                catch (JsonException)
-                {
-                    // If the existing payload is not JSON, start fresh with an empty dictionary.
-                    values = new Dictionary<string, string>(comparer);
-                }
-            }
+                values = ParseObject(secretString)
+                    ?? throw new UserInformationException($"The secret '{containerSecretId}' does not hold a JSON object, so the key '{key}' cannot be added to it", "AwssmSecretNotJsonObject");
         }
 
-        if (!overwrite && values.ContainsKey(key))
+        var existingName = FindName(values, key, comparer);
+        if (!overwrite && existingName != null)
             throw new UserInformationException($"The key '{key}' already exists", "KeyAlreadyExists");
 
-        values[key] = value;
+        values[existingName ?? key] = value;
 
-        var newSecretString = JsonSerializer.Serialize(values);
+        var newSecretString = values.ToJsonString();
 
         if (containerExists)
         {
@@ -383,4 +341,60 @@ public class AWSSecretProvider : ISecretProvider
             }, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <summary>
+    /// Gets the content of a secret, which is stored as either text or binary data
+    /// </summary>
+    /// <param name="response">The response with the secret</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    /// <returns>The content</returns>
+    private static async Task<string?> ReadSecretAsync(GetSecretValueResponse response, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(response.SecretString) || response.SecretBinary == null)
+            return response.SecretString;
+
+        using var ms = response.SecretBinary;
+        using var sr = new StreamReader(ms);
+        return await sr.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Parses the content of a secret that holds several keys
+    /// </summary>
+    /// <param name="content">The content of the secret</param>
+    /// <returns>The keys and their values, or null if the content is not a JSON object</returns>
+    private static JsonObject? ParseObject(string? content)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return null;
+
+        try
+        {
+            return JsonNode.Parse(content) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Finds the name that a key has in a secret
+    /// </summary>
+    /// <param name="values">The content of the secret</param>
+    /// <param name="key">The key to look for</param>
+    /// <param name="comparer">The comparer for the names</param>
+    /// <returns>The name as it is written in the secret, or null if the key is not found</returns>
+    private static string? FindName(JsonObject values, string key, StringComparer comparer)
+        => values.Select(x => x.Key).FirstOrDefault(x => comparer.Equals(x, key));
+
+    /// <summary>
+    /// Gets a value as text, as the values of a secret can also be numbers or booleans
+    /// </summary>
+    /// <param name="value">The value</param>
+    /// <returns>The text, or null if there is no value</returns>
+    private static string? ReadValue(JsonNode? value)
+        => value?.GetValueKind() == JsonValueKind.String
+            ? value.GetValue<string>()
+            : value?.ToJsonString();
 }
