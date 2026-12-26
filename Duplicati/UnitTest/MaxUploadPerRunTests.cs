@@ -28,6 +28,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
+using Duplicati.Library.Main.Database;
+using Duplicati.Library.SQLiteHelper;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -108,6 +110,27 @@ public class MaxUploadPerRunTests : BasicSetupHelper
         // The source is 2.5 MB of random data, so a full backup uploads far more than this
         Assert.That(results.BackendStatistics!.BytesUploaded, Is.LessThan(2L * 1024 * 1024));
         Assert.That(await RestoredFileCountAsync(), Is.LessThan(FileCount));
+    }
+
+    /// <summary>
+    /// The callback that watches the limit was written into the result with the reflection data of its
+    /// method, so each run added several megabytes to the job log in the local database
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task TheLimitIsNotWrittenIntoTheJobLogAsync()
+    {
+        WriteSourceFiles();
+        var results = await BackupAsync("1gb");
+
+        await using var con = await SQLiteLoader.LoadConnectionAsync(this.DBFILE);
+        await using var cmd = con.CreateCommand();
+        cmd.SetCommandAndParameters(@"SELECT ""Message"" FROM ""LogData"" WHERE ""Type"" = 'Result'");
+        var logged = (await cmd.ExecuteScalarAsync())?.ToString() ?? "";
+
+        Assert.That(logged, Does.Contain("BytesUploaded"));
+        Assert.That(logged.Length, Is.LessThan(100 * 1024), "the result in the job log should only hold the results");
+        Assert.That(results.ToString(), Does.Not.Contain("UploadCompleted"));
     }
 
     [Test]
