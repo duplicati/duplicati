@@ -43,7 +43,7 @@ public class ListBackupsModule : IWebModule
     }
 
     /// <inheritdoc />
-    public async Task<IDictionary<string, string>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
+    public async Task<IDictionary<string, string?>> Execute(IDictionary<string, string?> options, CancellationToken cancellationToken)
     {
         var opts = new Dictionary<string, string?>(options);
 
@@ -69,12 +69,12 @@ public class ListBackupsModule : IWebModule
         opts[DuplicatiBackend.BACKUP_ID_OPTION] = "--unused--";
 
         using var backend = new DuplicatiBackend(url, opts);
-        return new Dictionary<string, string>()
+        return new Dictionary<string, string?>()
         {
             { "folders", JsonSerializer.Serialize( await backend.ListBackupFolders(cancellationToken).ToArrayAsync(cancellationToken) ) }
         };
     }
 
     /// <inheritdoc />
-    public IDictionary<string, IDictionary<string, string>> GetLookups() => new Dictionary<string, IDictionary<string, string>>();
+    public IDictionary<string, IDictionary<string, string?>> GetLookups() => new Dictionary<string, IDictionary<string, string?>>();
 }

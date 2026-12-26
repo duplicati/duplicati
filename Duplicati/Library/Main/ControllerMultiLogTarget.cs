@@ -54,7 +54,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// The result the messages are collected in, which a nested result replaces
         /// </summary>
-        private readonly ILogDestination m_primaryTarget;
+        private readonly ILogDestination? m_primaryTarget;
 
         /// <summary>
         /// The nested result that collects the messages in place of <see cref="m_primaryTarget"/>, or null
@@ -67,7 +67,7 @@ namespace Duplicati.Library.Main
         /// <param name="target">The log target.</param>
         /// <param name="loglevel">The minimum log level to consider</param>
         /// <param name="filter">The log filter.</param>
-        public ControllerMultiLogTarget(ILogDestination target, Logging.LogMessageType loglevel, Library.Utility.IFilter? filter, HashSet<string>? supressWarningFilter)
+        public ControllerMultiLogTarget(ILogDestination? target, Logging.LogMessageType loglevel, Library.Utility.IFilter? filter, HashSet<string>? supressWarningFilter)
         {
             m_supressWarningFilter = supressWarningFilter;
             m_primaryTarget = target;

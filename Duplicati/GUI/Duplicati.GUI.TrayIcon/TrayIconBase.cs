@@ -75,15 +75,16 @@ namespace Duplicati.GUI.TrayIcon
 
     public abstract class TrayIconBase : IDisposable
     {
-        protected IMenuItem m_reconnectMenu;
-        protected IMenuItem m_changePasswordMenu;
-        protected IMenuItem m_openMenu;
-        protected IMenuItem m_pauseMenu;
-        protected IMenuItem m_quitMenu;
+        // The menu items are set by BuildMenu, when the tray icon starts
+        protected IMenuItem m_reconnectMenu = null!;
+        protected IMenuItem m_changePasswordMenu = null!;
+        protected IMenuItem m_openMenu = null!;
+        protected IMenuItem m_pauseMenu = null!;
+        protected IMenuItem m_quitMenu = null!;
         protected bool m_stateIsPaused;
-        protected Action m_onSingleClick;
-        protected Action m_onDoubleClick;
-        protected Action m_onNotificationClick;
+        protected Action? m_onSingleClick;
+        protected Action? m_onDoubleClick;
+        protected Action? m_onNotificationClick;
 
         public virtual void Init(string[] args)
         {
@@ -114,7 +115,7 @@ namespace Duplicati.GUI.TrayIcon
             return Task.CompletedTask;
         }
 
-        protected abstract IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem> subitems);
+        protected abstract IMenuItem CreateMenuItem(string text, MenuIcons icon, Action callback, IList<IMenuItem>? subitems);
 
         protected abstract void Exit();
 
@@ -164,12 +165,12 @@ namespace Duplicati.GUI.TrayIcon
             });
         }
 
-        public virtual IBrowserWindow ShowUrlInWindow(string url)
+        public virtual IBrowserWindow? ShowUrlInWindow(string url)
         {
             //Fallback is to just show the window in a browser
             // The signin token is passed in the fragment, and must not be readable from the arguments of the browser
             if (new Uri(url).Fragment.Length > 1)
-                Duplicati.Library.Utility.UrlUtility.OpenURLWithSecret(url, Program.BrowserCommand);
+                Duplicati.Library.Utility.UrlUtility.OpenURLWithSecret(url, Program.BrowserCommand ?? "");
             else
                 Duplicati.Library.Utility.UrlUtility.OpenURL(url, Program.BrowserCommand);
 

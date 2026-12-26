@@ -46,7 +46,7 @@ namespace Duplicati.Server.Database
             }
             else
             {
-                var id = long.Parse(this.ID);
+                var id = long.Parse(this.ID!); // A stored backup has an ID
                 this.Sources = con.GetSources(id);
                 this.Settings = con.GetSettings(id);
                 this.Filters = con.GetFilters(id);
@@ -55,36 +55,37 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void SetDBPath(string path) => this.DBPath = path;
+        public void SetDBPath(string? path) => this.DBPath = path;
 
         /// <summary>
         /// The backup ID
         /// </summary>
-        public string ID { get; set; }
+        public string? ID { get; set; }
         /// <summary>
         /// The external ID for tracking the backup, or null if not set
         /// </summary>
-        public string ExternalID { get; set; }
+        public string? ExternalID { get; set; }
         /// <summary>
         /// The backup name
         /// </summary>
-        public string Name { get; set; }
+        public string Name { get; set; } = null!; // Set by the database reader or the deserializer
         /// <summary>
-        /// The backup description
+        /// The backup description, or null if a posted or imported configuration has none;
+        /// it is stored as an empty text
         /// </summary>
-        public string Description { get; set; }
+        public string? Description { get; set; }
         /// <summary>
         /// The backup tags
         /// </summary>
-        public string[] Tags { get; set; }
+        public string[]? Tags { get; set; }
         /// <summary>
         /// The backup target url
         /// </summary>
-        public string TargetURL { get; set; }
+        public string TargetURL { get; set; } = null!; // Set by the database reader or the deserializer
         /// <summary>
         /// The path to the local database
         /// </summary>
-        public string DBPath { get; internal set; }
+        public string? DBPath { get; internal set; }
 
         /// <summary>
         /// The connection string ID, or -1 if not used
@@ -104,7 +105,7 @@ namespace Duplicati.Server.Database
         /// <summary>
         /// The ID of the backup this backup runs after, or <c>null</c> if it does not follow another backup.
         /// </summary>
-        public string RunAfterBackupID { get; set; }
+        public string? RunAfterBackupID { get; set; }
 
         /// <summary>
         /// The outcome the run of <see cref="RunAfterBackupID"/> must have for this backup to be queued.
@@ -114,22 +115,22 @@ namespace Duplicati.Server.Database
         /// <summary>
         /// The backup source folders and files
         /// </summary>
-        public string[] Sources { get; set; }
+        public string[]? Sources { get; set; }
 
         /// <summary>
         /// The backup settings
         /// </summary>
-        public ISetting[] Settings { get; set; }
+        public ISetting[] Settings { get; set; } = null!; // Set by the database reader or the deserializer
 
         /// <summary>
         /// The filters applied to the source files
         /// </summary>
-        public IFilter[] Filters { get; set; }
+        public IFilter[] Filters { get; set; } = null!; // Set by the database reader or the deserializer
 
         /// <summary>
         /// The backup metadata
         /// </summary>
-        public IDictionary<string, string> Metadata { get; set; }
+        public IDictionary<string, string>? Metadata { get; set; }
 
         /// <summary>
         /// Additional target URLs for remote synchronization
@@ -214,7 +215,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="value">The value, which is a string or the JSON it was read from</param>
         /// <returns>The text, or null if the value is not a string</returns>
-        private static string TargetOptionText(object value)
+        private static string? TargetOptionText(object? value)
             => value switch
             {
                 string text => text,
@@ -238,7 +239,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="value">The value, which is a list or the JSON it was read from</param>
         /// <returns>The items with the texts as strings, or null if the value is not a list</returns>
-        private static List<object> TargetOptionList(object value)
+        private static List<object>? TargetOptionList(object? value)
             => value switch
             {
                 string => null,
@@ -278,7 +279,7 @@ namespace Duplicati.Server.Database
         /// <param name="value">The value of the option</param>
         /// <param name="map">Gives the new entry for an entry, or null to leave the entry out</param>
         /// <returns>The new list, or the value itself if it is not a list or no entry changed</returns>
-        private static object MapTargetOptionList(object value, Func<string, string> map)
+        private static object MapTargetOptionList(object value, Func<string, string?> map)
         {
             var items = TargetOptionList(value);
             if (items == null)
@@ -310,7 +311,7 @@ namespace Duplicati.Server.Database
         /// <param name="options">The options of the destination</param>
         /// <param name="protectedNames">The names of the options that hold a secret</param>
         /// <returns>The options without the secrets</returns>
-        private static Dictionary<string, object> RemoveTargetOptionSecrets(Dictionary<string, object> options, IReadOnlySet<string> protectedNames)
+        private static Dictionary<string, object>? RemoveTargetOptionSecrets(Dictionary<string, object>? options, IReadOnlySet<string> protectedNames)
             => options?
                 .Where(x => !protectedNames.Contains(x.Key))
                 .ToDictionary(
@@ -351,7 +352,7 @@ namespace Duplicati.Server.Database
         /// <param name="previous">The stored value of the option, if there is one</param>
         /// <param name="targetUrlKey">The key of the destination, for the error message</param>
         /// <returns>The entry with the stored secret</returns>
-        private static string UnmaskTargetOptionEntry(string entry, string optionName, object previous, string targetUrlKey)
+        private static string UnmaskTargetOptionEntry(string entry, string optionName, object? previous, string targetUrlKey)
         {
             if (!IsMaskedTargetOptionEntry(entry))
                 return entry;
@@ -369,7 +370,7 @@ namespace Duplicati.Server.Database
         /// <param name="options">The options of the destination</param>
         /// <param name="protectedNames">The names of the options that hold a secret</param>
         /// <returns>The options without the secrets</returns>
-        private static Dictionary<string, object> MaskTargetOptions(Dictionary<string, object> options, IReadOnlySet<string> protectedNames)
+        private static Dictionary<string, object>? MaskTargetOptions(Dictionary<string, object>? options, IReadOnlySet<string> protectedNames)
             => options?.ToDictionary(
                 x => x.Key,
                 x => protectedNames.Contains(x.Key)
@@ -382,9 +383,9 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="target">The secondary destination</param>
         /// <param name="previous">The stored destination with the same key, if there is one</param>
-        private static void UnmaskTargetOptions(ITargetUrlEntry target, ITargetUrlEntry previous)
+        private static void UnmaskTargetOptions(ITargetUrlEntry target, ITargetUrlEntry? previous)
         {
-            if (!HasMaskedTargetOption(target))
+            if (target.Options == null || !HasMaskedTargetOption(target))
                 return;
 
             var prevOptions = new Dictionary<string, object>(previous?.Options ?? [], StringComparer.OrdinalIgnoreCase);
@@ -499,7 +500,7 @@ namespace Duplicati.Server.Database
                 ExternalID = this.ExternalID,
                 Name = this.Name,
                 Description = this.Description,
-                Tags = (string[])this.Tags?.Clone() ?? [],
+                Tags = (string[]?)this.Tags?.Clone() ?? [],
                 TargetURL = this.TargetURL,
                 ConnectionStringID = this.ConnectionStringID,
                 OperationType = this.OperationType,
@@ -507,10 +508,10 @@ namespace Duplicati.Server.Database
                 RunAfterBackupID = this.RunAfterBackupID,
                 RunAfterCondition = this.RunAfterCondition,
                 DBPath = this.DBPath,
-                Sources = (string[])this.Sources?.Clone() ?? [],
+                Sources = (string[]?)this.Sources?.Clone() ?? [],
                 Settings = this.Settings?.Select(s => new Setting { Name = s.Name, Value = s.Value, Filter = s.Filter }).ToArray() ?? [],
                 Filters = this.Filters?.Select(f => new Filter { Order = f.Order, Include = f.Include, Expression = f.Expression }).ToArray() ?? [],
-                Metadata = new Dictionary<string, string>(this.Metadata),
+                Metadata = this.Metadata == null ? null : new Dictionary<string, string>(this.Metadata),
                 AdditionalTargetURLs = this.AdditionalTargetURLs?.Select(t => new TargetUrlEntry
                 {
                     ID = t.ID,

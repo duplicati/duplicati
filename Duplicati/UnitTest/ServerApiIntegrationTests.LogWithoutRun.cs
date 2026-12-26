@@ -44,9 +44,9 @@ public partial class ServerApiIntegrationTests
         {
             var backupId = await CreateBackupAsync(httpClient, "integration-passphrase").ConfigureAwait(false);
 
-            var provider = ServerProgram.DuplicatiWebserver.Provider;
+            var provider = Webserver.Provider;
             var connection = (Duplicati.Server.Database.Connection)provider.GetService(typeof(Duplicati.Server.Database.Connection))!;
-            var dbPath = Duplicati.Server.Runner.GetEffectiveDBPath(connection.GetBackup(backupId)!);
+            var dbPath = Duplicati.Server.Runner.GetEffectiveDBPath(connection.GetBackup(backupId)!)!; // A stored backup has a database path
             Assert.That(File.Exists(dbPath), Is.False, "The backup has not run, so it has no database yet");
 
             await AssertTheLogIsEmptyAsync().ConfigureAwait(false);

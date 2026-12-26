@@ -26,9 +26,9 @@ namespace Duplicati.Server.Database
     public class ConnectionString
     {
         public long ID { get; set; }
-        public string Name { get; set; }
-        public string Description { get; set; }
-        public string BaseUrl { get; set; }
+        public string Name { get; set; } = null!; // Set by the database reader or the deserializer
+        public string Description { get; set; } = null!; // Set by the database reader or the deserializer
+        public string BaseUrl { get; set; } = null!; // Set by the database reader or the deserializer
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }

@@ -610,7 +610,9 @@ namespace Duplicati.Library.Main
         public long FileCount { get; private set; }
         public long FileSizes { get; private set; }
         public string Label { get; private set; }
-        public ListResultFileset(long version, int isFullBackup, DateTime time, long fileCount, long fileSizes, string label = null)
+        public long? SkippedPaths { get; private set; }
+        public long? IncompletePaths { get; private set; }
+        public ListResultFileset(long version, int isFullBackup, DateTime time, long fileCount, long fileSizes, string label = null, long? skippedPaths = null, long? incompletePaths = null)
         {
             this.Version = version;
             this.IsFullBackup = isFullBackup;
@@ -618,10 +620,23 @@ namespace Duplicati.Library.Main
             this.FileCount = fileCount;
             this.FileSizes = fileSizes;
             this.Label = label;
+            this.SkippedPaths = skippedPaths;
+            this.IncompletePaths = incompletePaths;
         }
     }
 
     internal sealed record ListFilesetResultFileset(long Version, DateTime Time, bool? IsFullBackup, long? FileCount, long? FileSizes, string Label = null) : IListFilesetResultFileset;
+
+    internal sealed record ListFailedPathsResultPath(string Path, string Reason, bool InVersion) : IListFailedPathsResultPath;
+
+    internal class ListFailedPathsResults : BasicResults, IListFailedPathsResults
+    {
+        public override OperationMode MainOperation => OperationMode.ListFailedPaths;
+        public long BackupVersion { get; set; }
+        public DateTime Time { get; set; }
+        public bool Recorded { get; set; }
+        public IEnumerable<IListFailedPathsResultPath> Paths { get; set; } = [];
+    }
 
     internal class SetVersionLabelResults : BasicResults, ISetVersionLabelResults
     {
@@ -1093,6 +1108,9 @@ namespace Duplicati.Library.Main
         public long FilesFailed { get; internal set; }
         public long FilesSkipped { get; internal set; }
         public long BytesRestored { get; internal set; }
+        public long DiskImagesTested { get; internal set; }
+        public long DiskImagesFailed { get; internal set; }
+        public long DiskImagesSkipped { get; internal set; }
         public long BytesDownloaded { get; internal set; }
         public long RemoteVolumesDownloaded { get; internal set; }
         public bool DatabaseRecreated { get; internal set; }
@@ -1153,14 +1171,14 @@ namespace Duplicati.Library.Main
                 }
                 else if ((RecreateDatabaseResults != null && RecreateDatabaseResults.ParsedResult == ParsedResultType.Error) ||
                     (RestoreResults != null && RestoreResults.ParsedResult == ParsedResultType.Error) ||
-                    FilesFailed > 0 || Budget.Exceeded ||
+                    FilesFailed > 0 || DiskImagesFailed > 0 || Budget.Exceeded ||
                     (Errors != null && Errors.Any()))
                 {
                     return ParsedResultType.Error;
                 }
                 else if ((RecreateDatabaseResults != null && RecreateDatabaseResults.ParsedResult == ParsedResultType.Warning) ||
                          (RestoreResults != null && RestoreResults.ParsedResult == ParsedResultType.Warning) ||
-                         FilesSkipped > 0 || m_sourceDifferences.Count > 0 ||
+                         FilesSkipped > 0 || DiskImagesSkipped > 0 || m_sourceDifferences.Count > 0 ||
                          (Warnings != null && Warnings.Any()))
                 {
                     return ParsedResultType.Warning;

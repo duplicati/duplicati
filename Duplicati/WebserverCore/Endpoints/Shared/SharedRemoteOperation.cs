@@ -154,6 +154,26 @@ public class SharedRemoteOperation
     }
 
     /// <summary>
+    /// Tests a restore destination, creating its folder first if that is asked for and it is missing
+    /// </summary>
+    /// <param name="restoreDestinationProvider">The restore destination</param>
+    /// <param name="createFolder">Whether a missing folder is created</param>
+    /// <param name="cancelToken">The cancellation token</param>
+    /// <returns>A task that completes when the destination works</returns>
+    public static async Task TestRestoreDestinationAsync(IRestoreDestinationProvider restoreDestinationProvider, bool createFolder, CancellationToken cancelToken)
+    {
+        try
+        {
+            await restoreDestinationProvider.Test(cancelToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (createFolder && GetInnerException<FolderMissingException>(ex) is FolderMissingException)
+        {
+            await restoreDestinationProvider.CreateFolderIfNotExists(restoreDestinationProvider.TargetDestination, cancelToken).ConfigureAwait(false);
+            await restoreDestinationProvider.Test(cancelToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
     /// The error for a url that no backend or provider supports
     /// </summary>
     /// <param name="url">The url</param>

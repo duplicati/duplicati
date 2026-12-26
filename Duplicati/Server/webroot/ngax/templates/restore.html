@@ -50,6 +50,9 @@
                 </select>
             </div>
 
+            <p id="version-skipped-paths" class="warning" ng-show="selectedFileset().SkippedPaths &gt; 0" translate translate-n="selectedFileset().SkippedPaths" translate-plural="The backup could not read {{$count}} files or folders and left them out of this version. An older version may still have them.">The backup could not read {{$count}} file or folder and left it out of this version. An older version may still have it.</p>
+            <p id="version-incomplete-paths" class="warning" ng-show="selectedFileset().IncompletePaths &gt; 0" translate translate-n="selectedFileset().IncompletePaths" translate-plural="The backup had problems reading {{$count}} files or folders in this version, so some of their data may be missing.">The backup had problems reading {{$count}} file or folder in this version, so some of its data may be missing.</p>
+
             <div class="input text search overlay-button multiple" style="max-width: none">
                 <label for="searchfilter" translate>Search for files</label>
                 <input type="search" id="searchfilter" name="searchfilter" ng-model="SearchFilter" placeholder="{{'Type to highlight files' | translate}}" ng-on-enter-press="doSearch()" ng-on-escape-press="clearSearch()" />

@@ -470,7 +470,12 @@ namespace Duplicati.Library.Modules.Builtin
                         if (!p.HasExited)
                             throw new UserInformationException(Strings.RunScript.ScriptTimeoutError(scriptpath), "RunScriptTimeout");
                         else if (p.ExitCode != 0)
-                            throw new UserInformationException(Strings.RunScript.InvalidExitCodeError(scriptpath, p.ExitCode), "RunScriptInvalidExitCode");
+                        {
+                            // Report what the script wrote, as that usually explains the failure
+                            cs.WaitForCompletion();
+                            SendStdOutToLogs(cs.StandardOutput);
+                            throw new UserInformationException(Strings.RunScript.ExitCodeError(scriptpath, p.ExitCode, cs.StandardError.Trim()), "RunScriptInvalidExitCode");
+                        }
                     }
 
                     if (p.HasExited)

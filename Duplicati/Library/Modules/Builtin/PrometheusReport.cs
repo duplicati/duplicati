@@ -155,7 +155,7 @@ public class PrometheusReport : IGenericCallbackModule, IOptionActivatedModule
     }
 
     /// <inheritdoc />
-    public void OnFinish(IBasicResults result, Exception exception)
+    public void OnFinish(IBasicResults? result, Exception? exception)
     {
         if ((m_textfile == null && m_pushgatewayUrl == null) || m_operationName == null || !m_operations.Contains(m_operationName))
             return;

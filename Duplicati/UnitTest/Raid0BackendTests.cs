@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Raid0Backend = Duplicati.Library.Backend.Raid0Backend;
@@ -170,6 +171,69 @@ public class Raid0BackendTests : BasicSetupHelper
             Assert.That(File.ReadAllText(Path.Combine(Second, name)), Is.EqualTo("new"));
             Assert.That(File.Exists(Path.Combine(First, name)), Is.False, "It is not copied to a second destination");
         }
+    }
+
+    [Test]
+    [TestCase(null)]
+    [TestCase(".bin")]
+    public async Task AFileIsStreamedToAndFromItsDestinationAsync(string? suffix)
+    {
+        var options = new Dictionary<string, string>();
+        if (suffix != null)
+            options["remote-filename-suffix"] = suffix;
+        using var backend = CreateBackend(options);
+        await backend.CreateFolderAsync(CancellationToken.None);
+        var streaming = await backend.GetCapabilityAsync<IStreamingBackend>(CancellationToken.None);
+        Assert.That(streaming?.SupportsStreaming, Is.True, "Without this, the speed limits are ignored");
+
+        var names = Enumerable.Range(0, 8).Select(i => $"file{i}").ToList();
+        foreach (var name in names)
+        {
+            using var source = new MemoryStream(Encoding.UTF8.GetBytes(name));
+            await streaming!.PutAsync(name, source, CancellationToken.None);
+            var folder = Raid0Backend.GetPlacement(name + suffix, 2) == 0 ? First : Second;
+            Assert.That(File.Exists(Path.Combine(folder, name + suffix)), Is.True, name);
+        }
+
+        // Another instance, which has not listed the files, finds one that is not where its name places it
+        var moved = "file3" + suffix;
+        var (from, to) = Raid0Backend.GetPlacement(moved, 2) == 0 ? (First, Second) : (Second, First);
+        File.Move(Path.Combine(from, moved), Path.Combine(to, moved));
+        using var other = CreateBackend(options);
+        foreach (var name in names)
+        {
+            using var target = new MemoryStream();
+            await ((IStreamingBackend)other).GetAsync(name, target, CancellationToken.None);
+            Assert.That(Encoding.UTF8.GetString(target.ToArray()), Is.EqualTo(name));
+        }
+    }
+
+    [Test]
+    public void StreamingNeedsEveryDestinationToSupportIt()
+    {
+        // The file backend does not stream when it moves the files
+        var streams = new Library.Backend.File("file://" + First, new Dictionary<string, string?>());
+        var moves = new Library.Backend.File("file://" + Second, new Dictionary<string, string?> { ["use-move-for-put"] = "true" });
+        using var backend = new Raid0Backend([streams, moves]);
+        Assert.That(streams.SupportsStreaming, Is.True);
+        Assert.That(moves.SupportsStreaming, Is.False);
+        Assert.That(backend.SupportsStreaming, Is.False);
+    }
+
+    [Test]
+    public async Task TheUploadLimitAppliesAsync()
+    {
+        var data = new byte[500 * 1024];
+        new Random(479).NextBytes(data);
+        File.WriteAllBytes(Path.Combine(DATAFOLDER, "data.bin"), data);
+
+        // At 100 KB per second, 500 KB takes about five seconds
+        var options = RaidOptions(TestOptions.Expand(new { throttle_upload = "100KB" }));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (var c = new Library.Main.Controller("raid0://", options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        TestContext.Progress.WriteLine($"The backup took {watch.Elapsed}");
+        Assert.That(watch.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(4)));
     }
 
     [Test]

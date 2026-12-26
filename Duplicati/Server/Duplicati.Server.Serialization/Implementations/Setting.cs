@@ -25,20 +25,20 @@ namespace Duplicati.Server.Serialization.Implementations
 {
     public class Setting : Interface.ISetting
     {
-        public string Filter { get; set; }
+        public string? Filter { get; set; }
         /// <summary>
         /// The setting option
         /// </summary>
-        public string Name { get; set; }
+        public string Name { get; set; } = "";
         /// <summary>
         /// The setting value
         /// </summary>
-        public string Value { get; set; }
+        public string? Value { get; set; }
         
         /// <summary>
         /// The actual option arguments
         /// </summary>
-        public Duplicati.Library.Interface.ICommandLineArgument Argument { get; private set; }
+        public Duplicati.Library.Interface.ICommandLineArgument? Argument { get; private set; }
     }
 }
 

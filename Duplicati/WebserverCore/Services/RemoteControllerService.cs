@@ -306,7 +306,7 @@ public class RemoteControllerService(Connection connection, IRemoteControllerHan
         var remoteBackupIds = connection.Backups.Where(x => !string.IsNullOrWhiteSpace(x.ExternalID) && x.ExternalID.StartsWith(ControlRequestMessage.BackupConfigKeyPrefix, StringComparison.OrdinalIgnoreCase))
             .Select(x => x.ID)
             .Where(x => long.TryParse(x, out _))
-            .Select(x => long.Parse(x))
+            .Select(x => long.Parse(x!)) // TryParse above rules out null
             .ToList();
 
         foreach (var id in remoteBackupIds)

@@ -220,6 +220,9 @@ namespace Duplicati.Library.Main.Operation
                 string s;
                 if (!tp.BackupPrefixes.Contains(options.Prefix) && tp.BackupPrefixes.Length > 0)
                     s = string.Format("Found {0} files that are missing from the remote storage, and no files with the backup prefix {1}, but found the following backup prefixes: {2}", missingCount, options.Prefix, string.Join(", ", tp.BackupPrefixes));
+                else if (!tp.ParsedVolumes.Any())
+                    // Avoid the text "please run repair", as the user interface shows a repair button for it
+                    s = string.Format("Found no files from this backup at the destination, but the local database lists {0} files. Check that the destination url and folder are correct and that the storage is available.", missingCount);
                 else
                     s = string.Format("Found {0} files that are missing from the remote storage, please run repair", missingCount);
 

@@ -128,6 +128,18 @@ public class SendMailHtmlBodyTests
         Assert.That(message, Does.Contain("Failed on <b> & \"c\""));
     }
 
+    /// <summary>
+    /// A local mail server can deliver to a user without a domain, such as root
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task ARecipientWithoutADomainGetsTheReportAsync()
+    {
+        var message = await SendReportAsync(new() { ["send-mail-to"] = "root" });
+
+        Assert.That(message, Does.Match("(?m)^To: <?root>?\\s*$"));
+    }
+
     [Test]
     [Category("Targeted")]
     public async Task TheBodyIsSentAsHtmlWhenAskedForAsync()

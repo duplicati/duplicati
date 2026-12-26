@@ -724,6 +724,10 @@ public class ControllerRpcProxy : IController, IDisposable, IControllerRpcCallba
         => await InvokeAsync<ISetVersionLabelResults>(nameof(IController.SetVersionLabelAsync)).ConfigureAwait(false);
 
     /// <inheritdoc />
+    public async Task<IListFailedPathsResults> ListFailedPathsAsync()
+        => await InvokeAsync<IListFailedPathsResults>(nameof(IController.ListFailedPathsAsync)).ConfigureAwait(false);
+
+    /// <inheritdoc />
     public async Task<IReadLockInfoResults> ReadLockInfoAsync()
         => await InvokeAsync<IReadLockInfoResults>(nameof(IController.ReadLockInfoAsync)).ConfigureAwait(false);
 

@@ -93,6 +93,11 @@ partial class BackendManager
         /// </summary>
         private OperationState operationState = OperationState.None;
         /// <summary>
+        /// True if the local file is already encrypted, as it was encrypted while it was written
+        /// </summary>
+        public bool AlreadyEncrypted { get; init; }
+
+        /// <summary>
         /// The pending index operation, if any
         /// </summary>
         private (IndexVolumeWriter Writer, PutOperation Operation)? indexOperation;
@@ -141,7 +146,7 @@ partial class BackendManager
             // Run detached to allow encrypting while waiting in upload queue
             encryptionAndHashingTask = Task.Run(() =>
             {
-                if (!Context.Options.NoEncryption && !Unencrypted)
+                if (!Context.Options.NoEncryption && !Unencrypted && !AlreadyEncrypted)
                 {
                     using var enc = DynamicLoader.EncryptionLoader.GetModule(Context.Options.EncryptionModule, Context.Options.Passphrase, Context.Options.RawOptions);
                     if (enc == null)
@@ -327,7 +332,10 @@ partial class BackendManager
                     await streamingBackend.PutAsync(effectiveName, pgs, cancelToken).ConfigureAwait(false);
                 }
                 else
+                {
+                    Context.ReportIgnoredThrottle(backend, isUpload: true);
                     await backend.PutAsync(effectiveName, LocalFilename, cancelToken).ConfigureAwait(false);
+                }
             }
             finally
             {

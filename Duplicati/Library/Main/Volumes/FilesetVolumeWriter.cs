@@ -250,6 +250,19 @@ namespace Duplicati.Library.Main.Volumes
         }
 
         /// <summary>
+        /// Adds the file with the source paths the backup failed on, if there are any.
+        /// </summary>
+        /// <param name="paths">The paths</param>
+        public void AddFailedPathsFile(IReadOnlyCollection<FilesetFailedPath> paths)
+        {
+            if (paths.Count == 0)
+                return;
+
+            using (var sr = new StreamWriter(this.m_compression.CreateFile(FAILED_PATHS_FILENAME, CompressionHint.Compressible, DateTime.UtcNow), ENCODING))
+                sr.Write(JsonConvert.SerializeObject(paths));
+        }
+
+        /// <summary>
         /// Adds the labels.json file to the volume, containing the labels of all backup versions.
         /// </summary>
         /// <param name="labels">The labels to write, where the key is the backup timestamp and the value is the label.</param>

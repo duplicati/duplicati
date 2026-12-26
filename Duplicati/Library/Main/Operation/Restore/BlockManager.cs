@@ -555,9 +555,24 @@ namespace Duplicati.Library.Main.Operation.Restore
             async self =>
             {
                 // Create a cache for the blocks,
-                using SleepableDictionary cache =
-                    await SleepableDictionary.CreateAsync(db, self.Output, options, fp_requests.Length, results.TaskControl)
+                SleepableDictionary created;
+                try
+                {
+                    created = await SleepableDictionary.CreateAsync(db, self.Output, options, fp_requests.Length, results.TaskControl)
                         .ConfigureAwait(false);
+                }
+                catch (Exception)
+                {
+                    // The block handlers below retire these channels when they end, but they have
+                    // not started yet. The `FileProcessor`s are already running, and without this
+                    // they would wait for a response forever when the restore is aborted here.
+                    foreach (var req in fp_requests)
+                        await req.RetireAsync(true).ConfigureAwait(false);
+                    foreach (var res in fp_responses)
+                        await res.RetireAsync(true).ConfigureAwait(false);
+                    throw;
+                }
+                using var cache = created;
 
                 // The volume consumer will read blocks from the input channel (data blocks from the volumes) and store them in the cache.
                 var volume_consumer = Task.Run(async () =>

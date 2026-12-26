@@ -209,13 +209,6 @@ namespace Duplicati.Library.Main
             UsageReporter.Reporter.Report("USE_COMPRESSION", m_options.CompressionModule);
             UsageReporter.Reporter.Report("USE_ENCRYPTION", m_options.EncryptionModule);
 
-            // Warn about experimental tar-based compression modules
-            if (m_options.CompressionModule.Equals("tzstd", StringComparison.OrdinalIgnoreCase) ||
-                m_options.CompressionModule.Equals("tgz", StringComparison.OrdinalIgnoreCase))
-            {
-                Logging.Log.WriteWarningMessage(LOGTAG, "ExperimentalCompressionModule", null, $"The compression module '{m_options.CompressionModule}' is experimental and for testing only.");
-            }
-
             CheckAutoCompactInterval();
             CheckAutoVacuumInterval();
             SourceProviderFactory.EnableMetadataStorageIfRequiredBySources(inputsources, m_options.RawOptions, true);
@@ -334,6 +327,11 @@ namespace Duplicati.Library.Main
                     return;
                 }
 
+                // The restored files would end up between the files of the backup
+                if ((config.Options.Restorepath ?? "").StartsWith("@")
+                    && SourceProvider.BackendRestoreDestinationProvider.IsSameLocation(config.Options.Restorepath.Substring(1), config.BackendUrl))
+                    throw new UserInformationException("The restore destination is the folder that holds the backup. Choose another folder to restore to.", "RestoreDestinationIsBackupDestination");
+
                 using var restoreDestination =
                     (config.Options.Restorepath ?? "").StartsWith("@")
 
@@ -348,7 +346,7 @@ namespace Duplicati.Library.Main
                     : new SourceProvider.FileRestoreDestinationProvider(config.Options.Restorepath ?? "", config.Options.AllowRestoreOutsideTargetDirectory, config.Options.AllowRestoreThroughSymlinks, config.Options.Overwrite);
 
                 if (restoreDestination == null)
-                    throw new UserInformationException($"Could not find restore destination for path: {config.Options.Restorepath}", "InvalidRestoreDestination");
+                    throw new UserInformationException($"Could not find restore destination for path: {Library.Utility.Utility.GetUrlWithoutCredentials(config.Options.Restorepath)}", "InvalidRestoreDestination");
 
                 await new Operation.RestoreHandler(config.Options, config.Result)
                     .RunAsync(config.Context.paths, config.BackendManager, config.Filter, restoreDestination, config.BackendUrl)
@@ -404,6 +402,12 @@ namespace Duplicati.Library.Main
         public async Task<IListFilesetResults> ListFilesetsAsync()
             => await RunActionAsync(new ListFilesetResults(), null, null, false, static config =>
                 Operation.ListFilesetsHandler.RunAsync(config.Options, config.Result, config.BackendManager)
+            ).ConfigureAwait(false);
+
+        /// <inheritdoc />
+        public async Task<IListFailedPathsResults> ListFailedPathsAsync()
+            => await RunActionAsync(new ListFailedPathsResults(), null, null, false, static config =>
+                Operation.ListFailedPathsHandler.RunAsync(config.Options, config.Result)
             ).ConfigureAwait(false);
 
         /// <inheritdoc />
@@ -2076,8 +2080,9 @@ namespace Duplicati.Library.Main
                     try
                     {
                         // A bare drive is drive-relative, so GetFullPath would answer with
-                        // the current directory on that drive instead of the root of it
-                        source = Path.GetFullPath(Util.ExpandBareDriveRoot(expandedSource));
+                        // the current directory on that drive instead of the root of it.
+                        // The source is examined with the name that Windows has, whichever form it was given in.
+                        source = Path.GetFullPath(Util.ExpandBareDriveRoot(RawFileName.ToWindows(expandedSource)));
                     }
                     catch (Exception ex)
                     {
@@ -2119,7 +2124,8 @@ namespace Duplicati.Library.Main
                             source = Util.AppendDirSeparator(source);
                         }
 
-                        sources.Add(source);
+                        // The listed paths are in the form of RawFileName, so the source is as well
+                        sources.Add(RawFileName.FromWindows(source));
                     }
                     else
                     {
@@ -2129,7 +2135,7 @@ namespace Duplicati.Library.Main
                             // In this case, it is irrelevant to use fileinfo or directoryinfo to retrieve attributes.
                             var unused = fi.Attributes;
                             if (namesOnePath)
-                                missingPath = source;
+                                missingPath = RawFileName.FromWindows(source);
                         }
                         catch (UnauthorizedAccessException ex)
                         {

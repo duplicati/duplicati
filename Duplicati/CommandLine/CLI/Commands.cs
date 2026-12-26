@@ -496,6 +496,18 @@ namespace Duplicati.CommandLine
             }
         }
 
+        /// <summary>
+        /// Describes why a version may not have everything from the source, to show after it in a list
+        /// </summary>
+        /// <param name="isFullBackup">False if the backup was interrupted</param>
+        /// <param name="skippedPaths">The number of source paths left out of the version, if recorded</param>
+        /// <param name="incompletePaths">The number of source paths in the version that had a problem, if recorded</param>
+        /// <returns>The text to append, which is empty if there is nothing to tell</returns>
+        private static string DescribeProblems(bool isFullBackup, long? skippedPaths, long? incompletePaths)
+            => (isFullBackup ? "" : ", partial")
+                + (skippedPaths > 0 ? $", {skippedPaths} skipped" : "")
+                + (incompletePaths > 0 ? $", {incompletePaths} with warnings" : "");
+
         public static int ListFilesets(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? _)
         {
             using (var console = new ConsoleOutput(outwriter, options))
@@ -530,9 +542,8 @@ namespace Duplicati.CommandLine
                 foreach (var e in res.Filesets)
                 {
                     var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
-                    var problems = (e.SkippedPaths > 0 ? $", {e.SkippedPaths} skipped" : "") + (e.IncompletePaths > 0 ? $", {e.IncompletePaths} with warnings" : "");
                     if (e.FileCount != null && e.FileSizes != null && e.IsFullBackup != null)
-                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){(e.IsFullBackup.Value ? "" : ", partial")}{problems}");
+                        outwriter.WriteLine($"{e.Version}\t: {e.Time}{label} ({e.FileCount.Value} files, {Library.Utility.Utility.FormatSizeString(e.FileSizes.Value)}){DescribeProblems(e.IsFullBackup.Value, e.SkippedPaths, e.IncompletePaths)}");
                     else
                         outwriter.WriteLine($"{e.Version}\t: {e.Time}{label}");
                 }
@@ -724,10 +735,11 @@ namespace Duplicati.CommandLine
                     foreach (var e in res.Filesets)
                     {
                         var label = string.IsNullOrWhiteSpace(e.Label) ? "" : $" [{e.Label}]";
+                        var problems = DescribeProblems(e.IsFullBackup != Library.Main.Database.Local.BackupType.PARTIAL_BACKUP, e.SkippedPaths, e.IncompletePaths);
                         if (e.FileCount >= 0)
-                            outwriter.WriteLine("{0}\t: {1}{2} ({3} files, {4})", e.Version, e.Time, label, e.FileCount, Library.Utility.Utility.FormatSizeString(e.FileSizes));
+                            outwriter.WriteLine("{0}\t: {1}{2} ({3} files, {4}){5}", e.Version, e.Time, label, e.FileCount, Library.Utility.Utility.FormatSizeString(e.FileSizes), problems);
                         else
-                            outwriter.WriteLine("{0}\t: {1}{2}", e.Version, e.Time, label);
+                            outwriter.WriteLine("{0}\t: {1}{2}{3}", e.Version, e.Time, label, problems);
                     }
                 }
                 else if (isRequestForFiles)
@@ -1163,6 +1175,8 @@ namespace Duplicati.CommandLine
                 {
                     console.MessageEvent(Strings.Program.RestoreTestSummary(result.Mode.ToString(), result.Version, result.Seed));
                     console.MessageEvent(Strings.Program.RestoreTestFilesSummary(result.FilesTested, result.FilesPassed, result.FilesFailed, result.FilesSkipped));
+                    if (result.DiskImagesTested > 0 || result.DiskImagesSkipped > 0)
+                        console.MessageEvent(Strings.Program.RestoreTestDiskImagesSummary(result.DiskImagesTested, result.DiskImagesFailed, result.DiskImagesSkipped));
                     console.MessageEvent(Strings.Program.RestoreTestDataSummary(Library.Utility.Utility.FormatSizeString(result.BytesRestored), Library.Utility.Utility.FormatSizeString(result.BytesDownloaded), result.RemoteVolumesDownloaded));
                     console.MessageEvent(result.DatabaseRecreated ? Strings.Program.RestoreTestDatabaseRecreated : Strings.Program.RestoreTestDatabaseReused);
                     console.MessageEvent(Strings.Program.RestoreTestDuration(result.Duration));
@@ -1229,6 +1243,14 @@ namespace Duplicati.CommandLine
         /// The time the background restore waits before another pass over blocks that failed
         /// </summary>
         private static readonly TimeSpan BackgroundRestoreRetryDelay = TimeSpan.FromSeconds(10);
+        /// <summary>
+        /// The number of NBD connections serve-disk-image serves at a time
+        /// </summary>
+        private const int NbdMaximumConnections = 8;
+        /// <summary>
+        /// The time an NBD client has to finish the handshake
+        /// </summary>
+        private static readonly TimeSpan NbdHandshakeTimeout = TimeSpan.FromSeconds(30);
 
         /// <summary>
         /// Exports a disk from a disk image backup over NBD while it is restored
@@ -1333,7 +1355,11 @@ namespace Duplicati.CommandLine
                 {
                     using var c = new Library.Main.Controller(backend, restoreOptions, null);
                     setup(c);
+                    // Stopping the export aborts the running restore, so Ctrl+C or SIGTERM
+                    // does not wait for the restore to download its volumes
+                    using var abort = cancellationToken.Register(() => c.AbortAsync());
                     var result = await c.RestoreAsync(exactPaths).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (result.Errors.Any())
                         throw new IOException($"Restoring blocks from the backup failed: {result.Errors.First()}");
                 }
@@ -1386,7 +1412,7 @@ namespace Duplicati.CommandLine
             {
                 await using var device = await Library.SourceProvider.DiskImage.Export.BackupDiskDevice.CreateAsync(
                     imagePath, geometry, chunks, RestoreItemsAsync, Path.Combine(tempFolder, "blocks"), readOnly, stop.Token).ConfigureAwait(false);
-                await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk");
+                await using var server = new Library.SourceProvider.DiskImage.Export.NbdServer(device, endpoint, "disk", NbdMaximumConnections, NbdHandshakeTimeout);
                 server.Start();
 
                 output.MessageEvent($"Serving {diskRoot} from the backup of {fileset.Time.ToLocalTime()} ({Library.Utility.Utility.FormatSizeString(device.Size)}, {chunks.Count} blocks{(readOnly ? ", read-only" : ", writable")}) at nbd://{server.LocalEndpoint}/disk");
@@ -1856,6 +1882,52 @@ namespace Duplicati.CommandLine
                 else
                 {
                     outwriter.WriteLine("Updated label for version {0} ({1}) to \"{2}\"", res.BackupVersion, res.Time, res.Label);
+                }
+            }
+
+            return 0;
+        }
+
+        public static int ListFailedPaths(
+            TextWriter outwriter,
+            Action<Duplicati.Library.Main.Controller> setup,
+            List<string> args,
+            Dictionary<string, string?> options,
+            Library.Utility.IFilter? filter)
+        {
+            if (args.Count != 1 && args.Count != 2)
+                return PrintWrongNumberOfArguments(outwriter, args, 1);
+
+            if (args.Count == 2)
+            {
+                if (!long.TryParse(args[1], out var version))
+                {
+                    outwriter.WriteLine("The version must be a number, got: \"{0}\"", args[1]);
+                    return 200;
+                }
+                options["version"] = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            using (var console = new ConsoleOutput(outwriter, options))
+            using (var controller = new Library.Main.Controller(args[0], options, console))
+            {
+                setup(controller);
+                var res = controller.ListFailedPathsAsync().Await();
+
+                if (console.FullResults)
+                {
+                    Library.Utility.Utility.PrintSerializeObject(res, outwriter);
+                    outwriter.WriteLine();
+                }
+                else if (!res.Recorded)
+                    outwriter.WriteLine("Version {0} ({1}) does not record the paths the backup failed on", res.BackupVersion, res.Time);
+                else if (!res.Paths.Any())
+                    outwriter.WriteLine("The backup of version {0} ({1}) failed on no paths", res.BackupVersion, res.Time);
+                else
+                {
+                    outwriter.WriteLine("Paths the backup of version {0} ({1}) failed on:", res.BackupVersion, res.Time);
+                    foreach (var p in res.Paths)
+                        outwriter.WriteLine("{0}\t{1} ({2})", p.InVersion ? "in version" : "skipped", p.Path, p.Reason);
                 }
             }
 

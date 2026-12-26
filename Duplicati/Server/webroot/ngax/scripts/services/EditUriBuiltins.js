@@ -42,6 +42,8 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['yandex']      = 'templates/backends/yandex.html';
     EditUriBackendConfig.templates['internxt']    = 'templates/backends/filen.html';
     EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
+    EditUriBackendConfig.templates['imap']        = 'templates/backends/imap.html';
+    EditUriBackendConfig.templates['postgresql']  = 'templates/backends/postgresql.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -1505,6 +1507,24 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
         return user == parts['--auth-username'] ? 'nextcloud' : null;
     };
 
+    // The path can be encoded in the url, depending on what wrote it
+    var webdav_source_text = function (parts, path) {
+        try {
+            path = decodeURIComponent(path || '');
+        } catch (e) {
+        }
+        return (parts['server-name'] || '') + (path ? '/' + path : '');
+    };
+
+    EditUriBackendConfig.sources['webdav'] = function (parts) {
+        return webdav_source_text(parts, parts['server-path']);
+    };
+
+    // The path to the files of the user is the same for every folder, so only the folder is shown
+    EditUriBackendConfig.sources['nextcloud'] = function (parts) {
+        return webdav_source_text(parts, NEXTCLOUD_FILES_PATH.exec(parts['server-path'])[2]);
+    };
+
     EditUriBackendConfig.loaders['nextcloud'] = function (scope) {
         // A destination that was not a WebDAV one before uses SSL, as Nextcloud and ownCloud
         // servers on the internet do; a stored WebDAV url keeps its own setting
@@ -1638,6 +1658,102 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
 
         continuation();
     };
+
+    // The mail folder can have any character in it, so it is encoded in the url
+    var imap_encode_folder = function (folder) {
+        return (folder || '').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
+    };
+
+    var imap_decode_folder = function (path) {
+        try {
+            return decodeURIComponent(path || '');
+        } catch (e) {
+            return path;
+        }
+    };
+
+    EditUriBackendConfig.sources['imap'] = function (parts) {
+        var folder = imap_decode_folder(parts['server-path']);
+        return parts['server-name'] + (folder == '' ? '' : '/' + folder);
+    };
+
+    EditUriBackendConfig.loaders['imap'] = function (scope) {
+        // A new source starts with SSL
+        if ((scope.uri || '') == '')
+            scope.UseSSL = true;
+    };
+
+    EditUriBackendConfig.parsers['imap'] = function (scope, module, server, path) {
+        scope.Path = imap_decode_folder(path);
+    };
+
+    EditUriBackendConfig.builders['imap'] = function (scope) {
+        return EditUriBackendConfig.defaultbuilder(angular.extend({}, scope, { Path: imap_encode_folder(scope.Path) }));
+    };
+
+    EditUriBackendConfig.validaters['imap'] = function (scope, continuation) {
+        if (EditUriBackendConfig.require_server(scope) && EditUriBackendConfig.require_username_and_password(scope))
+            continuation();
+    };
+
+    // The url of a database source has no server part, so everything is an option with the type as
+    // its prefix. The fields are the options with a field in the form, in the order they are
+    // written to the url, and the mode is the one the server uses when the url has none
+    var register_database_source = function (key, fields, defaultSslMode) {
+        var certificate = fields[fields.length - 1];
+
+        var scope_name = function (field) {
+            return key + '_' + field.replace(/-/g, '_');
+        };
+
+        EditUriBackendConfig.sources[key] = function (parts) {
+            return (parts['--' + key + '-host'] || '') + '/' + (parts['--' + key + '-database'] || '');
+        };
+
+        EditUriBackendConfig.loaders[key] = function (scope) {
+            scope[scope_name('sslmode')] = scope[scope_name('sslmode')] || defaultSslMode;
+            scope[scope_name('uses_certificate')] = function () {
+                return (scope[scope_name('sslmode')] || '').indexOf('verify') == 0 || (scope[scope_name(certificate)] || '') != '';
+            };
+        };
+
+        EditUriBackendConfig.parsers[key] = function (scope, module, server, path, port, options) {
+            fields.forEach(function (field) {
+                var name = '--' + key + '-' + field;
+                scope[scope_name(field)] = options[name];
+                delete options[name];
+            });
+            scope[scope_name('sslmode')] = scope[scope_name('sslmode')] || defaultSslMode;
+        };
+
+        EditUriBackendConfig.builders[key] = function (scope) {
+            var advanced = {};
+            EditUriBackendConfig.merge_in_advanced_options(scope, advanced, false);
+            // Set by the form of another type, and not an option here
+            delete advanced['use-ssl'];
+
+            var opts = {};
+            fields.forEach(function (field) {
+                var value = scope[scope_name(field)];
+                if ((value || '') != '')
+                    opts[key + '-' + field] = value;
+            });
+            for (var k in advanced)
+                if (opts[k] == null)
+                    opts[k] = advanced[k];
+
+            return key + '://' + AppUtils.encodeDictAsUrl(opts);
+        };
+
+        EditUriBackendConfig.validaters[key] = function (scope, continuation) {
+            if (EditUriBackendConfig.require_field(scope, scope_name('host'), gettextCatalog.getString('Server')) &&
+                EditUriBackendConfig.require_field(scope, scope_name('database'), gettextCatalog.getString('Database')) &&
+                EditUriBackendConfig.require_field(scope, scope_name('username'), gettextCatalog.getString('Username')))
+                continuation();
+        };
+    };
+
+    register_database_source('postgresql', ['host', 'port', 'database', 'username', 'password', 'sslmode', 'sslrootcert-content'], 'require');
 
     EditUriBackendConfig.loaders['yandex'] = function (scope) {
         scope.UseSSL = true;

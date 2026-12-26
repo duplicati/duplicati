@@ -872,7 +872,9 @@ namespace Duplicati.Library.Backend
         private void UseBouncyCastle()
         {
             _ftpConfig.CustomStream = typeof(BouncyCastleFtpStream);
-            _ftpConfig.CustomStreamConfig = new BouncyCastleFtpConfig();
+            // A session the server offers is still resumed. Servers that only use session tickets, as those written
+            // in Go do, have none to offer to Bouncy Castle, and a server that insists on one refuses the connection.
+            _ftpConfig.CustomStreamConfig = new BouncyCastleFtpConfig { RequireSessionResumption = false };
         }
 
         /// <summary>

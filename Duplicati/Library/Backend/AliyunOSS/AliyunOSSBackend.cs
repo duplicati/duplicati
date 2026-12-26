@@ -93,7 +93,11 @@ namespace Duplicati.Library.Backend.AliyunOSS
         {
             var bucketName = _ossOptions.BucketName;
 
-            var prefix = $"{_ossOptions.Path.TrimPath()}";
+            // "backup" is a prefix of "backup2". The separator makes the list
+            // the folder, and the delimiter keeps a nested key out of it.
+            // An empty path lists the bucket root, so it has no prefix.
+            var folder = _ossOptions.Path.TrimPath() ?? string.Empty;
+            var prefix = folder.Length == 0 ? string.Empty : Util.AppendDirSeparator(folder, "/");
 
             var client = GetClient(false);
 
@@ -105,8 +109,10 @@ namespace Duplicati.Library.Backend.AliyunOSS
                 {
                     MaxKeys = 1000,
                     Marker = nextMarker,
-                    Prefix = prefix,
+                    Delimiter = "/",
                 };
+                if (prefix.Length > 0)
+                    listObjectsRequest.Prefix = prefix;
 
                 ObjectListing result;
                 try
@@ -131,8 +137,26 @@ namespace Duplicati.Library.Backend.AliyunOSS
 
                 foreach (var summary in result.ObjectSummaries)
                 {
-                    var fileName = Path.GetFileName(summary.Key);
-                    var time = summary.LastModified; // DateTimeOffset.Parse(summary.LastModified).ToLocalTime().DateTime;
+                    var key = summary.Key;
+                    if (string.IsNullOrEmpty(key))
+                        continue;
+
+                    // The key is the full object name. A nested key is not a file
+                    // in this folder, even when the server returns it anyway.
+                    string fileName;
+                    if (prefix.Length > 0)
+                    {
+                        if (!key.StartsWith(prefix, StringComparison.Ordinal))
+                            continue;
+                        fileName = key.Substring(prefix.Length);
+                    }
+                    else
+                        fileName = key;
+
+                    if (fileName.Length == 0 || fileName.IndexOf('/') >= 0)
+                        continue;
+
+                    var time = summary.LastModified;
                     yield return new FileEntry(fileName, summary.Size, time, time);
                 }
 

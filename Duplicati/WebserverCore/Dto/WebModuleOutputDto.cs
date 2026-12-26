@@ -25,4 +25,4 @@ namespace Duplicati.WebserverCore.Dto;
 /// </summary>
 /// <param name="Status">The status</param>
 /// <param name="Result">The result</param>
-public record WebModuleOutputDto(string Status, IDictionary<string, string> Result);
+public record WebModuleOutputDto(string Status, IDictionary<string, string?> Result);

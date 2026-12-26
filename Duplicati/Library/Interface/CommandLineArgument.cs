@@ -84,14 +84,14 @@ namespace Duplicati.Library.Interface
         }
 
         private string m_name;
-        private string[] m_aliases = null;
+        private string[]? m_aliases = null;
         private ArgumentType m_type = ArgumentType.Unknown;
-        private string[] m_validValues = null;
+        private string[]? m_validValues = null;
         private string m_shortDescription = "";
         private string m_longDescription = "";
-        private string m_defaultValue = "";
+        private string? m_defaultValue = "";
         private bool m_deprecated = false;
-        private string m_deprecationMessage = "";
+        private string? m_deprecationMessage = "";
 
         /// <summary>
         /// The primary name for the argument
@@ -105,7 +105,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// A list of valid aliases, may be null or an empty array
         /// </summary>
-        public string[] Aliases
+        public string[]? Aliases
         {
             get { return m_aliases; }
             set { m_aliases = value; }
@@ -123,7 +123,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// A list of valid values, if applicable
         /// </summary>
-        public string[] ValidValues
+        public string[]? ValidValues
         {
             get { return m_validValues; }
             set { m_validValues = value; }
@@ -150,7 +150,7 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// The default value for the parameter
         /// </summary>
-        public string DefaultValue
+        public string? DefaultValue
         {
             get { return m_defaultValue; }
             set { m_defaultValue = value; }
@@ -168,18 +168,16 @@ namespace Duplicati.Library.Interface
         /// <summary>
         /// A message describing the deprecation reason and possible change suggestions
         /// </summary>
-        public string DeprecationMessage
+        public string? DeprecationMessage
         {
             get { return m_deprecationMessage; }
             set { m_deprecationMessage = value; }
         }
 
-#nullable enable
         /// <summary>
         /// The range of values the option accepts, or null if no range is published for it
         /// </summary>
         public CommandLineArgumentRange? ValueRange { get; init; }
-#nullable restore
 
         /// <summary>
         /// Creates a new CommandLineArgument instance
@@ -225,7 +223,7 @@ namespace Duplicati.Library.Interface
         /// <param name="shortDescription">The arguments short description</param>
         /// <param name="longDescription">The arguments long description</param>
         /// <param name="defaultValue">The default value of the argument</param>
-        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string defaultValue)
+        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string? defaultValue)
             : this(name, type, shortDescription, longDescription)
         {
             m_defaultValue = defaultValue;
@@ -242,7 +240,7 @@ namespace Duplicati.Library.Interface
         /// <param name="longDescription">The arguments long description</param>
         /// <param name="defaultValue">The default value of the argument</param>
         /// <param name="aliases">A list of aliases for the command</param>
-        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string defaultValue, string[] aliases)
+        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string? defaultValue, string[]? aliases)
             : this(name, type, shortDescription, longDescription, defaultValue)
         {
             m_aliases = aliases;
@@ -258,7 +256,7 @@ namespace Duplicati.Library.Interface
         /// <param name="defaultValue">The default value of the argument</param>
         /// <param name="aliases">A list of aliases for the command</param>
         /// <param name="values">A list of valid values for the command</param>
-        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string defaultValue, string[] aliases, string[] values)
+        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string? defaultValue, string[]? aliases, string[]? values)
             : this(name, type, shortDescription, longDescription, defaultValue)
         {
             m_aliases = aliases;
@@ -276,7 +274,7 @@ namespace Duplicati.Library.Interface
         /// <param name="aliases">A list of aliases for the command</param>
         /// <param name="values">A list of valid values for the command</param>
         /// <param name="deprecationMessage">A message indicating the reason for deprecation and any change suggestions</param>
-        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string defaultValue, string[] aliases, string[] values, string deprecationMessage)
+        public CommandLineArgument(string name, ArgumentType type, string shortDescription, string longDescription, string? defaultValue, string[]? aliases, string[]? values, string? deprecationMessage)
             : this(name, type, shortDescription, longDescription, defaultValue, aliases, values)
         {
             m_deprecated = true;

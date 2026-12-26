@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 using System;
+using System.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Localization.Short;
 
@@ -48,6 +49,7 @@ namespace Duplicati.Library.Main.Strings
         public static string SourceIsMissingError(string foldername) { return LC.L(@"Backup aborted since the source path {0} does not exist. Please verify that the source path exists, or remove the source path from the backup configuration, or unset the abort-if-source-missing option.", foldername); }
         public static string SourceIsMissingWarning(string foldername) { return LC.L(@"The source path {0} does not exist, skipping", foldername); }
         public static string NoSourcesError => LC.L(@"No valid source folders found, aborting backup as it would be empty");
+        public static string InvalidVersionToCompareError(string value) { return LC.L(@"The value ""{0}"" is not a version to compare. Use the number of a version, where 0 is the newest, a duration, for example ""1W"", or a date.", value); }
         public static string SourceUnauthorizedError(string foldername) { return LC.L(@"Unauthorized to access source folder {0}, aborting backup", foldername); }
         public static string SourceUnreadableError(string foldername, string message) { return LC.L(@"Backup aborted since the source folder {0} could not be read: {1}. Please verify that the folder and the drive it is on are available, or set the allow-missing-source option to run the backup without it.", foldername, message); }
         public static string UnsupportedOptionDisabledModuleWarning(string optionname, string modulename) { return LC.L(@"The option --{0} is not supported because the module {1} is not currently loaded", optionname, modulename); }
@@ -113,6 +115,8 @@ namespace Duplicati.Library.Main.Strings
         public static string TimeLong { get { return LC.L(@"By default, {AppName} will list and restore files from the most recent backup. Use this option to select another item. You may use relative times, like ""-2M"" for a backup from two months ago."); } }
         public static string TimeShort { get { return LC.L(@"The time to list/restore files"); } }
         public static string VersionLong { get { return LC.L(@"By default, {AppName} will list and restore files from the most recent backup. Use this option to select another item. You may enter multiple values separated with comma, and ranges using -, e.g. ""0,2-4,7"" ."); } }
+        public static string InvalidVersionError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not a version. Use the numbers of the versions, where 0 is the newest, separated with comma, and ranges using -, e.g. ""0,2-4,7""", value, option); }
+        public static string TooManyVersionsError(string value, string option, long limit) { return LC.L(@"The range ""{0}"" in --{1} is too large, as at most {2} versions can be selected", value, option, limit); }
         public static string VersionShort { get { return LC.L(@"The version to list/restore files"); } }
         public static string VersionnameLong { get { return LC.L(@"Use this option to assign a human-readable label to a backup version. When running a backup, the label is recorded in the local database and stored with the backup. When updating a version label, the label is stored in the local database and included in the next backup."); } }
         public static string VersionnameShort { get { return LC.L(@"A label to assign to the backup version"); } }
@@ -220,6 +224,9 @@ namespace Duplicati.Library.Main.Strings
         public static string QuotasizeLong { get { return LC.L(@"Set a limit to the amount of storage used on the backend (by this backup). This is in addition to the full backend quota, if available. Note: Backups will continue past the quota. This only creates warnings and error messages."); } }
         public static string QuotasizeShort { get { return LC.L(@"Limit storage use"); } }
         public static string QuotaWarningThresholdLong { get { return LC.L(@"Set a threshold for when to warn about the backend quota being nearly exceeded. It is given as a percentage, and a warning is generated if the amount of available quota is less than this percentage of the total backup size. If the backend does not report the quota information, this value will be ignored. The same percentage sets when to warn that the newest version is close to the limit set with --keep-size."); } }
+        public static string ChangedFilesWarningThresholdLong(int minimum) { return LC.L(@"Use this option to get a warning when a backup finds that many files were changed or deleted since the previous complete version, which can be a sign of ransomware. It is given as a percentage of the files in that version, such as 30, and the warning is given when more files than that have new content or are gone. A renamed file counts as deleted. Files where only the metadata has changed, and new files, are not counted. There is no warning for fewer than {0} files, or when the backup was stopped before it was complete. The backup is made as usual. The value 0 gives no warning.", minimum); }
+        public static string ChangedFilesWarningThresholdShort { get { return LC.L(@"Threshold for warning about many changed files"); } }
+        public static string ChangedFilesWarningThresholdInvalid(string optionName, int value) { return LC.L(@"The value {1} for --{0} is not a percentage from 0 to 100", optionName, value); }
         public static string QuotaWarningThresholdShort { get { return LC.L(@"Threshold for warning about low quota"); } }
         public static string QuotaDisableLong(string optionname) { return LC.L(@"Disable the quota reported by the backend. The option --{0} can still be used to set a manual quota", optionname); }
         public static string QuotaDisableShort { get { return LC.L(@"Disable backend quota"); } }
@@ -299,6 +306,12 @@ namespace Duplicati.Library.Main.Strings
         public static string RetentionPolicyDeletePartialsLong { get { return LC.L(@"By default, --{0} keeps every partial backup, the result of a stopped backup, within its time frames. Use this option to delete the partial backups that have a full backup both before and after them, as --{1} does. Partial backups in a time frame that keeps all versions, and a partial backup newer than every full backup, are still kept.", "retention-policy", "keep-versions"); } }
         public static string RetentionPolicyMinimumVersionsShort { get { return LC.L(@"Minimum number of versions the retention policy keeps"); } }
         public static string RetentionPolicyMinimumVersionsLong { get { return LC.L(@"Use this option together with --{0} to always keep at least this many full backup versions. If the retention policy would leave fewer full versions, the most recent of the versions it would delete are kept until the minimum is reached. The default value 0 disables the minimum.", "retention-policy"); } }
+        public static string InvalidSizeError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not a valid size. Use a whole number and a unit, for example ""50MB"".", value, option); }
+        public static string InvalidDurationError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not a valid duration. Use whole numbers and units, for example ""3M"" or ""1W2D"".", value, option); }
+        public static string InvalidTimeError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not a valid time. Use a duration, for example ""3M"" or ""1W2D"", or a date.", value, option); }
+        public static string InvalidPercentageError(string value, string option) { return LC.L(@"The value ""{0}"" in --{1} is not valid. It must be a number between 0 and 100.", value, option); }
+        public static string BlocksizeOutOfRangeError(long minimum, long maximum) { return LC.L(@"The value in --{0} cannot be less than {1} bytes, nor larger than {2} bytes.", "blocksize", minimum, maximum); }
+        public static string RestoreCacheMaxTooSmallError(long size, long blocksize) { return LC.L(@"The value in --{0} is {1} bytes, but it must be 0 or at least the block size, which is {2} bytes.", "restore-cache-max", size, blocksize); }
         public static string RetentionPolicyInvalidValue(string value) { return LC.L(@"The retention policy value '{0}' is not valid. Each entry must consist of a timeframe and an interval separated by a single colon, for example '7D:1D'.", value); }
         public static string AllowmissingsourceLong { get { return LC.L(@"Use this option to continue even if some source entries are missing or a source folder cannot be read. When this option is set, no warning is emitted for missing sources."); } }
         public static string AllowmissingsourceShort { get { return LC.L(@"Ignore missing source elements"); } }
@@ -556,6 +569,8 @@ namespace Duplicati.Library.Main.Strings
         public static string RestoreTestVersionLong(string versionoption) { return LC.L(@"The backup version to restore from, where 0 is the newest version. If not set, the first value of --{0} is used when present, otherwise the newest version is tested.", versionoption); }
         public static string RestoreTestRecreateDatabaseShort { get { return LC.L(@"Recreate the database from the remote destination"); } }
         public static string RestoreTestRecreateDatabaseLong { get { return LC.L(@"Rebuilds the local database into a temporary file from the remote destination before restoring, so the test does not rely on the existing local database. If not set, the existing local database is used, and a temporary database is only rebuilt when no usable local database exists. The real local database is never replaced."); } }
+        public static string RestoreTestDiskImageShort { get { return LC.L(@"How the restore test checks disk images"); } }
+        public static string RestoreTestDiskImageLong { get { return LC.L(@"Disk image backups store a disk as many small files, and checking those files does not show that the disk can be rebuilt from them. For each disk image in the tested version, the restore test restores the disk to an image file in the temporary folder and checks it. ""{0}"" restores the partition table and the first block of each partition, and checks the partition table and the boot sector of each file system. ""{1}"" restores the whole disk, which downloads all of its data, and also checks the parts of the file systems that lie further in. ""{2}"" turns the check off.", RestoreTestDiskImageMode.Structure, RestoreTestDiskImageMode.Full, RestoreTestDiskImageMode.None); } }
         public static string RestoreTestCompareSourceShort { get { return LC.L(@"Compare restored files with the source"); } }
         public static string RestoreTestCompareSourceLong { get { return LC.L(@"After verifying the restored files, also compare them with the live source files. A source file is only compared if it still exists and has the same size and modification time as when it was backed up. Differences are reported as warnings."); } }
         public static string RestoreTestVerifyMetadataShort { get { return LC.L(@"Verify restored metadata"); } }
@@ -586,7 +601,7 @@ namespace Duplicati.Library.Main.Strings
         {
             return seemsToHavePermissions
                 ? LC.L(@"Failed to create a snapshot. The process appears to have the necessary permissions, but the snapshot failed anyway. Error message: {0}", message)
-                : LC.L(@"Failed to create a snapshot. This may be caused by insufficient permissions. Try running {AppName} with elevated privileges. Error message: {0}", message);
+                : LC.L(@"Failed to create a snapshot. The backup is run by the program {0} as the user {1}, which does not seem to have the permissions for this. Run {AppName} with elevated privileges, or as a service. Error message: {2}", Path.GetFileNameWithoutExtension(Environment.ProcessPath), Environment.UserName, message);
         }
         public static string BackupReadNotAvailable { get { return LC.L(@"Failed to activate BackupRead as the current process does not have sufficient permissions"); } }
         /// <summary>
@@ -603,6 +618,7 @@ namespace Duplicati.Library.Main.Strings
 
     internal static class BackendMananger
     {
+        public static string ThrottleNotSupported(string backend, string option) { return LC.L(@"The speed limits are not applied, as the destination type ""{0}"" does not support them with the current options. The files are transferred at full speed. To run without the limits and without this message, use --{1}", backend, option); }
         public static string EncryptionModuleNotFound(string name) { return LC.L(@"The encryption module {0} was not found", name); }
         public static string UnencryptedRemoteFile(string filename) { return LC.L(@"The remote file {0} is not encrypted, but the backup uses encryption. The file is not used, as anyone with access to the destination could have placed it there. If the destination is supposed to have unencrypted files, set --{1} to accept them.", filename, "allow-unencrypted-volumes"); }
     }

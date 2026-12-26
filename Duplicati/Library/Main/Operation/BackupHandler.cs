@@ -51,6 +51,12 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         private static readonly string LOGTAG = Log.LogTagFromType<BackupHandler>();
 
+        /// <summary>
+        /// The fewest changed files that give a warning about many changed files. In a small backup, the
+        /// files of a normal day can be a large part of all files
+        /// </summary>
+        internal const int MIN_CHANGED_FILES_FOR_WARNING = 50;
+
         private readonly Options m_options;
 
         private LocalBackupDatabase m_database;
@@ -411,25 +417,28 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Counts the paths the run failed on, split into those left out of the fileset and
-        /// those in it. Every warning about a path is recorded the same way, whether the path was
-        /// left out or only lost some of its metadata, so the fileset itself tells them apart.
+        /// Lists the paths the run failed on, and whether each is in the fileset. Every warning
+        /// about a path is recorded the same way, whether the path was left out or only lost some
+        /// of its metadata, so the fileset itself tells them apart.
         /// </summary>
         /// <param name="database">The database</param>
         /// <param name="failedPaths">The paths the run failed on</param>
         /// <param name="filesetId">The fileset of the run</param>
         /// <param name="cancellationToken">The cancellation token</param>
-        /// <returns>The counts, or null if the run failed on too many paths to keep them</returns>
-        private static async Task<FilesetPathCounts?> CountFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
+        /// <returns>The paths, or null if the run failed on too many paths to keep them</returns>
+        private static async Task<List<FilesetFailedPath>> GetFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
         {
             if (failedPaths.Overflowed)
                 return null;
 
-            var paths = failedPaths.GetPaths();
+            var paths = failedPaths.GetPathsWithReasons();
             var inFileset = paths.Count == 0
-                ? 0
-                : await database.CountPathsInFilesetAsync(filesetId, paths, cancellationToken).ConfigureAwait(false);
-            return new FilesetPathCounts(paths.Count - inFileset, inFileset);
+                ? []
+                : await database.GetPathsInFilesetAsync(filesetId, paths.Keys, cancellationToken).ConfigureAwait(false);
+            return paths
+                .OrderBy(x => x.Key, StringComparer.Ordinal)
+                .Select(x => new FilesetFailedPath(x.Key, x.Value, inFileset.Contains(x.Key)))
+                .ToList();
         }
 
         /// <summary>
@@ -1077,6 +1086,33 @@ namespace Duplicati.Library.Main.Operation
             return false;
         }
 
+        /// <summary>
+        /// Gives a warning if many files of the previous complete version have new content or are gone
+        /// </summary>
+        /// <param name="database">The database</param>
+        /// <param name="threshold">The percentage of the files that can be changed or deleted without a warning</param>
+        /// <param name="token">The cancellation token</param>
+        private static async Task WarnAboutChangedFilesAsync(Backup.BackupDatabase database, int threshold, CancellationToken token)
+        {
+            var (previous, changed, deleted) = await database.CountChangedContentAsync(token).ConfigureAwait(false);
+            if (!IsUnusualChange(previous, changed + deleted, threshold))
+                return;
+
+            Log.WriteWarningMessage(LOGTAG, "ManyFilesChanged", null,
+                "Of the {0} files in the previous complete version, {1} have new content and {2} are gone, which is more than {3}%. If you do not expect this, check the source for ransomware, and keep the older versions of the backup.",
+                previous, changed, deleted, threshold);
+        }
+
+        /// <summary>
+        /// Gets a value indicating if so many files were changed that a warning is given
+        /// </summary>
+        /// <param name="previous">The number of files in the previous complete version</param>
+        /// <param name="changed">The number of these files that were changed or deleted</param>
+        /// <param name="threshold">The percentage of the files that can be changed without a warning</param>
+        /// <returns><c>true</c> if a warning is given</returns>
+        internal static bool IsUnusualChange(long previous, long changed, int threshold)
+            => changed >= MIN_CHANGED_FILES_FOR_WARNING && changed * 100 > previous * threshold;
+
         private async Task CompactIfRequiredAsync(IBackendManager backendManager, long lastVolumeSize)
         {
             var currentIsSmall = lastVolumeSize != -1 && lastVolumeSize <= m_options.SmallFileSize;
@@ -1285,6 +1321,7 @@ namespace Duplicati.Library.Main.Operation
 
             // Only reads the options, so it refuses a bad combination before the database is opened
             ValidateChangeListOptions();
+            var changedFilesWarningThreshold = m_options.ChangedFilesWarningThreshold;
 
             // Do a remote verification, unless disabled
             var (database, lastTempFilelist) = await PreBackupVerifyAsync(m_options, m_result, backendManager)
@@ -1467,13 +1504,20 @@ namespace Duplicati.Library.Main.Operation
 
                     // Record the paths this backup had problems with, so a restore can tell the version
                     // is not complete also when this machine and its logs are gone (issue #2346)
-                    var pathCounts = await CountFailedPathsAsync(db, failedPaths, filesetid, m_taskReader.ProgressToken)
+                    var failedPathList = await GetFailedPathsAsync(db, failedPaths, filesetid, m_taskReader.ProgressToken)
                         .ConfigureAwait(false);
+                    var pathCounts = failedPathList == null
+                        ? (FilesetPathCounts?)null
+                        : new FilesetPathCounts(failedPathList.Count(x => !x.InFileset), failedPathList.Count(x => x.InFileset));
                     await db.UpdateFilesetPathCountsAsync(filesetid, pathCounts, m_taskReader.ProgressToken)
                         .ConfigureAwait(false);
+                    if (failedPathList != null)
+                        await db.AddFilesetFailedPathsAsync(filesetid, failedPathList, m_taskReader.ProgressToken)
+                            .ConfigureAwait(false);
 
                     // Add the fileset file to the dlist file
                     filesetvolume.CreateFilesetFile(!m_result.PartialBackup, pathCounts: pathCounts);
+                    filesetvolume.AddFailedPathsFile(failedPathList ?? []);
 
                     // The tables have just grown by everything this backup added, which can be
                     // several orders of magnitude when the previous run was small. Rebuild the
@@ -1515,6 +1559,10 @@ namespace Duplicati.Library.Main.Operation
                     if (uploadedNewFileset && !m_result.PartialBackup && m_result.ExaminedFiles == 0)
                         Logging.Log.WriteWarningMessage(LOGTAG, "NoFilesInBackup", null,
                             "The backup completed but no files were processed. This is likely a misconfiguration; please check the source paths and filter settings.");
+
+                    if (changedFilesWarningThreshold > 0 && uploadedNewFileset && !m_result.PartialBackup)
+                        await WarnAboutChangedFilesAsync(db, changedFilesWarningThreshold, m_taskReader.ProgressToken)
+                            .ConfigureAwait(false);
 
                     // Wait for upload completion
                     m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Backup_WaitForUpload);

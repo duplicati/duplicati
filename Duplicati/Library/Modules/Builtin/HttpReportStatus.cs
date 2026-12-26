@@ -347,7 +347,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// </summary>
         /// <param name="result">The result object.</param>
         /// <param name="exception">The exception that stopped the operation, or null.</param>
-        public void OnFinish(IBasicResults result, Exception? exception)
+        public void OnFinish(IBasicResults? result, Exception? exception)
         {
             // Completion is handled by the IReportModule lifecycle; nothing to do here.
         }
@@ -385,7 +385,7 @@ namespace Duplicati.Library.Modules.Builtin
         }
 
         /// <inheritdoc />
-        public async Task OnOperationCompletedAsync(IBasicResults result, Exception? exception, CancellationToken cancellationToken)
+        public async Task OnOperationCompletedAsync(IBasicResults? result, Exception? exception, CancellationToken cancellationToken)
         {
             if (!IsActive)
                 return;

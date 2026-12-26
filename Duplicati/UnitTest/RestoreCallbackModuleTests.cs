@@ -85,7 +85,7 @@ namespace Duplicati.UnitTest
                 return Task.CompletedTask;
             }
 
-            public void Configure(IDictionary<string, string> commandlineOptions) { }
+            public void Configure(IDictionary<string, string?> commandlineOptions) { }
         }
 
         /// <summary>
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
             public string Description => "";
             public bool LoadAsDefault => false;
             public IList<ICommandLineArgument> SupportedCommands => new List<ICommandLineArgument>();
-            public void Configure(IDictionary<string, string> commandlineOptions) { }
+            public void Configure(IDictionary<string, string?> commandlineOptions) { }
         }
 
         [Test]
@@ -235,7 +235,7 @@ namespace Duplicati.UnitTest
             public bool LoadAsDefault => false;
             public IList<ICommandLineArgument> SupportedCommands => new List<ICommandLineArgument>();
 
-            public void Configure(IDictionary<string, string> commandlineOptions) { }
+            public void Configure(IDictionary<string, string?> commandlineOptions) { }
 
             public Task OnPreparePriorityFilesAsync(IList<string> priorityFiles, long version, DateTime backupTimestamp, CancellationToken cancellationToken)
             {

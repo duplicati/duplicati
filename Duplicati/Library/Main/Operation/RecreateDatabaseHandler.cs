@@ -66,7 +66,8 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="filter">Filters the files in a filelist to prevent downloading unwanted data.</param>
         /// <param name="filelistfilter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
         /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
-        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor)
+        /// <param name="previousDatabase">A database that was set aside for this one, whose job log is kept, or null</param>
+        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase = null)
         {
             if (File.Exists(path))
                 throw new UserInformationException(string.Format("Cannot recreate database because file already exists: {0}", path), "RecreateTargetDatabaseExists");
@@ -78,6 +79,9 @@ namespace Duplicati.Library.Main.Operation
                     await LocalDatabase.CreateLocalDatabaseAsync(path, "Recreate", true, null, m_result.TaskControl.ProgressToken)
                         .ConfigureAwait(false))
                 {
+                    // Before anything else is logged, so the old log comes first
+                    await ImportJobLogAsync(db, path, previousDatabase).ConfigureAwait(false);
+
                     completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
 
                     // Ensure database is consistent after the recreate
@@ -96,6 +100,16 @@ namespace Duplicati.Library.Main.Operation
                     RemoveIncompleteDatabase(path);
                     throw new UserInformationException("The recreate was stopped before it completed, so the incomplete database has been removed. Run the repair again to recreate the database.", "RecreateStopped");
                 }
+
+                // The log is in the new database now. It is kept if the recreate fails, for the next one.
+                try
+                {
+                    LocalJobLog.DeleteSetAside(path);
+                }
+                catch (Exception ex)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "JobLogNotRemoved", ex, "Failed to remove the job log kept at {0}: {1}", LocalJobLog.GetSetAsidePath(path), ex.Message);
+                }
             }
             catch (UserInformationException uex) when (uex.HelpID == "EmptyRemoteLocation" || uex.HelpID == "EmptyRemoteLocationWithPrefix")
             {
@@ -113,6 +127,32 @@ namespace Duplicati.Library.Main.Operation
                 // with the database left in place. This is best-effort and must never mask the error.
                 RemoveIncompleteDatabase(path);
                 throw;
+            }
+        }
+
+        /// <summary>
+        /// Copies the job log of the database this one replaces: the log kept when the database was deleted,
+        /// then the log of a database that was set aside for this one. A log that cannot be read is left out.
+        /// </summary>
+        /// <param name="db">The new database</param>
+        /// <param name="path">The path to the new database</param>
+        /// <param name="previousDatabase">A database that was set aside for this one, or null</param>
+        private async Task ImportJobLogAsync(LocalDatabase db, string path, string previousDatabase)
+        {
+            foreach (var source in new[] { LocalJobLog.GetSetAsidePath(path), previousDatabase })
+            {
+                if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
+                    continue;
+
+                try
+                {
+                    if (await db.ImportJobLogAsync(source, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                        Logging.Log.WriteInformationMessage(LOGTAG, "JobLogKept", "Copied the job log from {0}", source);
+                }
+                catch (Exception ex) when (!m_result.TaskControl.ProgressToken.IsCancellationRequested)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "JobLogNotKept", ex, "Failed to copy the job log from {0}: {1}", source, ex.Message);
+                }
             }
         }
 
@@ -1144,18 +1184,17 @@ namespace Duplicati.Library.Main.Operation
             await restoredb
                 .UpdateFilesetPathCountsAsync(filesetid, filesetData.GetPathCounts(), cancellationToken)
                 .ConfigureAwait(false);
+            // A repair recreates a fileset that already has them
+            await restoredb.ClearFilesetFailedPathsAsync(filesetid, cancellationToken).ConfigureAwait(false);
+            await restoredb
+                .AddFilesetFailedPathsAsync(filesetid, VolumeReaderBase.GetFailedPathsData(compressor), cancellationToken)
+                .ConfigureAwait(false);
 
             // clear any existing fileset entries
             await restoredb.ClearFilesetEntriesAsync(filesetid, cancellationToken).ConfigureAwait(false);
 
             using (var filelistreader = new FilesetVolumeReader(compressor, options))
             {
-                // On Linux and macOS the paths are read in the form of RawFileName, which the database already
-                // says. Elsewhere the paths of a dlist file in that form are stored as they are, so the database
-                // says so from then on, and a dlist file written from it keeps the mark.
-                if (filelistreader.HasRawFileNames && !await restoredb.HasRawFileNamesAsync(cancellationToken).ConfigureAwait(false))
-                    await restoredb.MarkRawFileNamesAsync(cancellationToken).ConfigureAwait(false);
-
                 foreach (var fe in filelistreader.Files.Where(x => Library.Utility.FilterExpression.Matches(filter, x.Path)))
                 {
                     try

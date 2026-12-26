@@ -29,7 +29,7 @@ namespace Duplicati.Server.Database
 
         public bool Include { get; set; }
 
-        public string Expression { get; set; }
+        public string? Expression { get; set; }
     }
 }
 

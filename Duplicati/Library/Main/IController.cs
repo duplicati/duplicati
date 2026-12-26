@@ -285,6 +285,13 @@ public interface IController : IDisposable
     Task<ISetVersionLabelResults> SetVersionLabelAsync();
 
     /// <summary>
+    /// Lists the source paths the backup of a version failed on.
+    /// The version is selected with the --version option, the newest by default.
+    /// </summary>
+    /// <returns>The list failed paths results</returns>
+    Task<IListFailedPathsResults> ListFailedPathsAsync();
+
+    /// <summary>
     /// Sets the secret provider to use for all operations
     /// </summary>
     /// <param name="secretProvider">The secret provider to use</param>

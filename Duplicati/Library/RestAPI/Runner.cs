@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using System;
 using System.Linq;
@@ -397,7 +396,7 @@ namespace Duplicati.Server
         /// <param name="backup">The job</param>
         /// <returns>The source folders</returns>
         private static string[] GetExpandedSources(IBackup backup)
-            => backup.Sources
+            => (backup.Sources ?? [])
                 .Select(n => SpecialFolders.ExpandEnvironmentVariables(n))
                 .WhereNotNullOrWhiteSpace()
                 .ToArray();
@@ -460,6 +459,31 @@ namespace Duplicati.Server
                 CaseSensitiveSearch = caseSensitiveSearch,
                 SearchMetadata = includeMetadata
             };
+        }
+
+        /// <summary>
+        /// Reads the backup of a queued task again, so the task runs with the current settings and
+        /// does not store the metadata from when it was queued. A delete task keeps the backup it was
+        /// created for, as its destinations were chosen from that.
+        /// </summary>
+        /// <param name="databaseConnection">The database connection</param>
+        /// <param name="task">The task that is about to run</param>
+        public static void ReloadBackup(Connection databaseConnection, IQueuedTask task)
+        {
+            if (task is not RunnerData { Backup.IsTemporary: false } data || data.Operation == DuplicatiOperation.Delete)
+                return;
+
+            var current = databaseConnection.GetBackup(data.Backup.ID!); // A stored backup has an ID
+            if (current == null)
+                return;
+
+            // The versions and files of these tasks were chosen from the old destination and database
+            if (data.Operation is DuplicatiOperation.DeleteVersions or DuplicatiOperation.PurgeFiles or DuplicatiOperation.SetVersionLabel or DuplicatiOperation.Restore or DuplicatiOperation.RestoreControlFiles
+                && (current.TargetURL != data.Backup.TargetURL || GetEffectiveDBPath(current) != GetEffectiveDBPath(data.Backup)))
+                return;
+
+            EnsureOperationIsSupported(data.Operation, current);
+            data.Backup = current;
         }
 
         /// <summary>
@@ -533,6 +557,18 @@ namespace Duplicati.Server
                 backup,
                 dict);
         }
+
+        /// <summary>
+        /// Creates a task that lists the source paths the backup of a version failed on.
+        /// </summary>
+        /// <param name="backup">The backup to list the failed paths for</param>
+        /// <param name="version">The version to list</param>
+        /// <returns>The runner task</returns>
+        public static IRunnerData CreateListFailedPathsTask(IBackup backup, long version)
+            => CreateTask(
+                DuplicatiOperation.ListFailedPaths,
+                backup,
+                new Dictionary<string, string?> { ["version"] = version.ToString(CultureInfo.InvariantCulture) });
 
         public static IRunnerData CreateListFolderContents(IBackup backup, string[]? folders, DateTime time, int pageSize, int pageOffset, bool returnExtended, bool pageRoots = false)
         {
@@ -1507,6 +1543,9 @@ namespace Duplicati.Server
 
                                         if (!string.IsNullOrWhiteSpace(dbpath) && System.IO.File.Exists(dbpath))
                                             System.IO.File.Delete(dbpath);
+                                        // The job log kept when the database was deleted earlier
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            Library.Main.Database.Local.LocalJobLog.DeleteSetAside(dbpath);
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher
@@ -1536,6 +1575,8 @@ namespace Duplicati.Server
                                 UpdateMetadataBase(databaseConnection, eventPollNotify, notificationUpdateService, backup, r);
                                 return r;
                             }
+                        case DuplicatiOperation.ListFailedPaths:
+                            return await controller.ListFailedPathsAsync().ConfigureAwait(false);
                         case DuplicatiOperation.ListFolderContents:
                             {
                                 if (backup.OperationType == OperationType.Sync)
@@ -1652,15 +1693,16 @@ namespace Duplicati.Server
 
             if (skipReason != null)
             {
-                // A watcher left from an earlier run records changes nobody reads, so it is stopped
-                if (await changeTracking.StopAsync(backup.ID, CancellationToken.None).ConfigureAwait(false) || useFileWatcher)
+                // A watcher left from an earlier run records changes nobody reads, so it is stopped (a stored backup has an ID)
+                if (await changeTracking.StopAsync(backup.ID!, CancellationToken.None).ConfigureAwait(false) || useFileWatcher)
                     Library.Logging.Log.WriteInformationMessage(LOGTAG, "FileWatcherSkipped", "The file watcher is not used for backup {0} because {1}", backup.ID, skipReason);
                 return null;
             }
 
             try
             {
-                return await changeTracking.PrepareHandoffAsync(backup.ID, localSources, ComputeChangeTrackingHash(sources, filter, options), CancellationToken.None).ConfigureAwait(false);
+                // A stored backup has an ID
+                return await changeTracking.PrepareHandoffAsync(backup.ID!, localSources, ComputeChangeTrackingHash(sources, filter, options), CancellationToken.None).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -1898,7 +1940,8 @@ namespace Duplicati.Server
                 {
                     taskdata = databaseConnection.Backups
                         .Where(x => !x.IsTemporary)
-                        .Select(x => PrepareBackupForExport(databaseConnection, databaseConnection.GetBackup(x.ID)!, effectiveMode.RemoveSecrets));
+                        // A stored backup has an ID
+                        .Select(x => PrepareBackupForExport(databaseConnection, databaseConnection.GetBackup(x.ID!)!, effectiveMode.RemoveSecrets));
                 }
                 else
                 {
@@ -1924,11 +1967,12 @@ namespace Duplicati.Server
 
         private static void UpdateMetadataError(Connection databaseConnection, INotificationUpdateService notificationUpdateService, IBackup backup, Exception ex)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             backup.Metadata["LastErrorDate"] = Utility.SerializeDateTime(DateTime.UtcNow);
             backup.Metadata["LastErrorMessage"] = ex.Message;
 
             if (!backup.IsTemporary)
-                databaseConnection.SetMetadata(backup.Metadata, long.Parse(backup.ID), null);
+                databaseConnection.SetMetadata(backup.Metadata, long.Parse(backup.ID!), null); // A stored backup has an ID
 
             string? messageid = null;
             if (ex is UserInformationException exception)
@@ -1955,6 +1999,7 @@ namespace Duplicati.Server
 
         private static void UpdateMetadataLastCompact(IBackup backup, ICompactResults r)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (r != null)
             {
                 backup.Metadata["LastCompactDuration"] = r.Duration.ToString();
@@ -1965,6 +2010,7 @@ namespace Duplicati.Server
 
         private static void UpdateMetadataLastVacuum(IBackup backup, IVacuumResults r)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (r != null)
             {
                 backup.Metadata["LastVacuumDuration"] = r.Duration.ToString();
@@ -1975,6 +2021,7 @@ namespace Duplicati.Server
 
         private static void UpdateMetadataLastRestoreTest(IBackup backup, IRestoreTestResults r)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (r != null)
             {
                 backup.Metadata["LastRestoreTestDuration"] = r.Duration.ToString();
@@ -1999,6 +2046,8 @@ namespace Duplicati.Server
             var isWarning = r.ParsedResult == ParsedResultType.Warning;
             var message = r.FilesFailed > 0
                 ? $"{r.FilesFailed} of {r.FilesTested} restored file(s) failed verification."
+                : r.DiskImagesFailed > 0
+                ? $"{r.DiskImagesFailed} of {r.DiskImagesTested} restored disk image(s) are not usable disks."
                 : r.Errors?.FirstOrDefault() ?? r.Warnings?.FirstOrDefault() ?? $"The restore test completed with status {r.ParsedResult}.";
 
             databaseConnection.RegisterNotification(
@@ -2026,6 +2075,7 @@ namespace Duplicati.Server
         /// <param name="r">The sync results</param>
         internal static void UpdateMetadataLastSync(IBackup backup, ISyncResults r)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (r != null && !r.Interrupted)
             {
                 backup.Metadata["SourceFilesSize"] = r.SizeOfSourceFiles.ToString();
@@ -2039,6 +2089,7 @@ namespace Duplicati.Server
 
         private static void UpdateMetadataStatistics(IBackup backup, IParsedBackendStatistics r)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (r != null && r.RemoteCalls > 0)
             {
                 backup.Metadata["LastBackupDate"] = Utility.SerializeDateTime(r.LastBackupDate.ToUniversalTime());
@@ -2056,6 +2107,7 @@ namespace Duplicati.Server
 
         internal static void UpdateMetadataBase(Connection databaseConnection, EventPollNotify eventPollNotify, INotificationUpdateService notificationUpdateService, IBackup backup, IBasicResults result)
         {
+            backup.Metadata ??= new Dictionary<string, string>();
             if (result is IRestoreResults r1)
             {
                 backup.Metadata["LastRestoreDuration"] = r1.Duration.ToString();
@@ -2132,7 +2184,7 @@ namespace Duplicati.Server
                 // whether or not this run has a warning or error of its own
                 try
                 {
-                    databaseConnection.DismissNotificationsForBackup(backup.ID);
+                    databaseConnection.DismissNotificationsForBackup(backup.ID!); // A stored backup has an ID
                 }
                 catch (Exception ex)
                 {
@@ -2214,7 +2266,7 @@ namespace Duplicati.Server
                 RegisterRestoreTestNotification(databaseConnection, backup, backupResults.RestoreTestResults);
 
             if (!backup.IsTemporary)
-                databaseConnection.SetMetadata(backup.Metadata, long.Parse(backup.ID), null);
+                databaseConnection.SetMetadata(backup.Metadata, long.Parse(backup.ID!), null); // A stored backup has an ID
 
             notificationUpdateService.IncrementLastDataUpdateId();
             eventPollNotify.SignalNewEvent();
@@ -2232,12 +2284,12 @@ namespace Duplicati.Server
         {
             if (options.TryGetValue("enable-module", out var enabledModules))
             {
-                var emods = (enabledModules ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                options["enable-module"] = string.Join(",", emods.Where(x => module.Equals(x, StringComparison.OrdinalIgnoreCase)));
+                var emods = (enabledModules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                options["enable-module"] = string.Join(",", emods.Where(x => !module.Equals(x, StringComparison.OrdinalIgnoreCase)));
             }
 
             options.TryGetValue("disable-module", out var disabledModules);
-            var mods = (disabledModules ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var mods = (disabledModules ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             options["disable-module"] = string.Join(",", mods.Union(new string[] { module }).Distinct(StringComparer.OrdinalIgnoreCase));
         }
 
@@ -2376,7 +2428,9 @@ namespace Duplicati.Server
         /// mirrors the precedence applied by <see cref="ApplyOptions"/> so that every operation agrees
         /// on which database file to use (see issue #1698).
         /// </summary>
-        public static string GetEffectiveDBPath(Serialization.Interface.IBackup backup)
+        /// <param name="backup">The backup</param>
+        /// <returns>The database path, or null for a backup that is not saved yet and has no "--dbpath" option</returns>
+        public static string? GetEffectiveDBPath(Serialization.Interface.IBackup backup)
         {
             var dbpath = backup.Settings?
                 .FirstOrDefault(s => s.Name.Equals("--dbpath", StringComparison.OrdinalIgnoreCase))?.Value;
@@ -2576,10 +2630,12 @@ namespace Duplicati.Server
             {
                 var nf =
                     (from n in f2
+                     // A stored filter has an expression
+                     let expression = n.Expression!
                      let exp =
-                         n.Expression.StartsWith("[", StringComparison.Ordinal) && n.Expression.EndsWith("]", StringComparison.Ordinal)
-                         ? SpecialFolders.ExpandEnvironmentVariablesRegexp(n.Expression)
-                         : SpecialFolders.ExpandEnvironmentVariables(n.Expression)
+                         expression.StartsWith("[", StringComparison.Ordinal) && expression.EndsWith("]", StringComparison.Ordinal)
+                         ? SpecialFolders.ExpandEnvironmentVariablesRegexp(expression)
+                         : SpecialFolders.ExpandEnvironmentVariables(expression)
                      orderby n.Order
                      select (Library.Utility.IFilter)new FilterExpression(exp, n.Include))
                     .Aggregate((a, b) => FilterExpression.Combine(a, b));
@@ -2625,7 +2681,8 @@ namespace Duplicati.Server
             return
                 (from n in filters
                  orderby n.Order
-                 let exp = Environment.ExpandEnvironmentVariables(n.Expression)
+                 // A stored filter has an expression
+                 let exp = Environment.ExpandEnvironmentVariables(n.Expression!)
                  select (Library.Utility.IFilter)new FilterExpression(exp, n.Include))
                 .Aggregate((a, b) => FilterExpression.Combine(a, b));
         }

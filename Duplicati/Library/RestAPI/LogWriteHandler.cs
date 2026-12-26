@@ -56,7 +56,7 @@ namespace Duplicati.Server
             private int m_key;
             private readonly object m_lock = new object();
 
-            public RingBuffer(int size, IEnumerable<T> initial = null)
+            public RingBuffer(int size, IEnumerable<T>? initial = null)
             {
                 m_buffer = new T[size];
                 if (initial != null)
@@ -98,7 +98,7 @@ namespace Duplicati.Server
             }
             #endregion
 
-            public T[] FlatArray(Func<T, bool> filter = null)
+            public T[] FlatArray(Func<T, bool>? filter = null)
             {
                 lock (m_lock)
                     if (filter == null)
@@ -140,7 +140,7 @@ namespace Duplicati.Server
         public void SetServerFile(string path, LogMessageType level)
         {
             var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
-            if (!System.IO.Directory.Exists(dir))
+            if (!string.IsNullOrEmpty(dir) && !System.IO.Directory.Exists(dir))
                 System.IO.Directory.CreateDirectory(dir);
 
             m_target.AddTarget(new StreamLogDestination(path), level, null);

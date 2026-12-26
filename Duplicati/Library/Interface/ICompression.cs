@@ -68,14 +68,14 @@ namespace Duplicati.Library.Interface
         /// </summary>
         /// <param name="prefix">An optional prefix for limiting the files returned</param>
         /// <returns>All files in the archive, matching the prefix, if any</returns>
-        string[] ListFiles(string prefix);
+        string[] ListFiles(string? prefix);
 
         /// <summary>
         /// Returns all files in the archive, matching the prefix, if any.
         /// </summary>
         /// <param name="prefix">An optional prefix for limiting the files returned</param>
         /// <returns>All files in the archive, matching the prefix, if any</returns>
-        IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string prefix);
+        IEnumerable<KeyValuePair<string, long>> ListFilesWithSize(string? prefix);
 
         /// <summary>
         /// Returns a stream with data from the given file in archive.
@@ -83,7 +83,7 @@ namespace Duplicati.Library.Interface
         /// <param name="file">The file to read the data from</param>
         /// <returns>A stream with data from the given file</returns>
         /// <remarks>This method has slightly strange logic, in that it will return a null value if the file does not exist, instead of throwing an exception</remarks>
-        System.IO.Stream OpenRead(string file);
+        System.IO.Stream? OpenRead(string file);
 
         /// <summary>
         /// Returns the last modification time for the file

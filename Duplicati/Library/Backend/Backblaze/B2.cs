@@ -787,7 +787,7 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
         await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancellationToken, async ct =>
             await _b2AuthHelper.PostAndGetJsonDataAsync<FileEntity>(
                 $"{config.APIUrl}/b2api/v1/b2_copy_file",
-                new CopyFileRequest(sourceFileId, _urlencodedPrefix + Utility.UrlEncoding.UrlPathEncode(newname)),
+                new CopyFileRequest(sourceFileId, _prefix + newname),
                 ct).ConfigureAwait(false)
         ).ConfigureAwait(false);
 

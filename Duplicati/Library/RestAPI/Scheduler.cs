@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 
 using Duplicati.Server.Serialization.Interface;
 
@@ -105,7 +104,7 @@ namespace Duplicati.Server
         internal static TimeSpan DestinationCheckInterval = TimeSpan.FromSeconds(30);
 
         /// <summary>
-        /// Removes the options that are handled by the scheduler, as the engine and the command line do not know them
+        /// Removes the options that are handled by the scheduler and the <see cref="NoRecentBackupMonitor"/>, as the engine and the command line do not know them
         /// </summary>
         /// <param name="options">The options to remove the scheduler options from</param>
         public static void RemoveSchedulerOptions(Dictionary<string, string?> options)
@@ -119,6 +118,7 @@ namespace Duplicati.Server
             options.Remove(POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION);
             options.Remove(POSTPONE_ON_METERED_CONNECTION_OPTION);
             options.Remove(POSTPONE_WHILE_OFFLINE_OPTION);
+            options.Remove(NoRecentBackupMonitor.NOTIFY_WHEN_NO_BACKUP_OPTION);
         }
 
         /// <summary>
@@ -217,6 +217,11 @@ namespace Duplicati.Server
             /// The number of runs that have not finished
             /// </summary>
             public int Remaining { get; set; }
+
+            /// <summary>
+            /// Whether any run of the group has started
+            /// </summary>
+            public bool HasStarted { get; set; }
         }
 
         /// <summary>
@@ -595,9 +600,9 @@ namespace Duplicati.Server
                 catch
                 {
                     // The value is not logged, as option values can hold secrets; the warning is written once per run
-                    if (!m_announcedRuns.TryGetValue(entry.ID, out var warned) || warned != nextRun)
+                    if (!m_announcedRuns.TryGetValue(entry.ID!, out var warned) || warned != nextRun) // A stored backup has an ID
                     {
-                        m_announcedRuns[entry.ID] = nextRun;
+                        m_announcedRuns[entry.ID!] = nextRun; // A stored backup has an ID
                         Library.Logging.Log.WriteWarningMessage(LOGTAG,
                             "InvalidNotifyBeforeScheduledRun", null,
                             "Ignoring the notify-before-scheduled-run option for backup {0} because its value is not a valid timespan.",
@@ -617,9 +622,9 @@ namespace Duplicati.Server
                     continue;
                 }
 
-                if (m_announcedRuns.TryGetValue(entry.ID, out var announced) && announced == nextRun)
+                if (m_announcedRuns.TryGetValue(entry.ID!, out var announced) && announced == nextRun) // A stored backup has an ID
                     continue;
-                m_announcedRuns[entry.ID] = nextRun;
+                m_announcedRuns[entry.ID!] = nextRun; // A stored backup has an ID
 
                 var localTime = TimeZoneInfo.ConvertTimeFromUtc(nextRun, timeZoneInfo);
                 // A notification for an earlier run of the same backup is replaced, so they do not pile up
@@ -648,18 +653,15 @@ namespace Duplicati.Server
         /// Counts a run of a group as finished
         /// </summary>
         /// <param name="task">The run</param>
-        /// <param name="saveFor">The run whose times are set on the schedule now: the run itself when
-        /// it has no group, the last run of the group when every run of it has finished, or null</param>
-        /// <returns>True if the run belonged to a group</returns>
-        private bool FinishGroupRun(Runner.IRunnerData task, out Runner.IRunnerData? saveFor)
+        /// <returns>The run whose times are set on the schedule now: the run itself when
+        /// it has no group, the last run of the group when every run of it has finished, or null</returns>
+        private Runner.IRunnerData? FinishGroupRun(Runner.IRunnerData task)
         {
-            saveFor = task;
             if (!m_jobGroups.Remove(task, out var group))
-                return false;
+                return task;
 
             group.Remaining--;
-            saveFor = group.Remaining > 0 ? null : group.LastJob;
-            return true;
+            return group.Remaining > 0 ? null : group.LastJob;
         }
 
         private Task OnCompletedAsync(Runner.IRunnerData task)
@@ -669,18 +671,14 @@ namespace Duplicati.Server
             {
                 if (task != null)
                 {
-                    FinishGroupRun(task, out var saveFor);
+                    var saveFor = FinishGroupRun(task);
                     if (saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
                         m_updateTasks.Remove(saveFor);
                 }
             }
 
             if (t != null)
-            {
-                t.Item1.Time = t.Item2;
-                t.Item1.LastRun = t.Item3;
-                m_dataConnection.AddOrUpdateSchedule(t.Item1);
-            }
+                m_dataConnection.UpdateScheduleAfterRun(t.Item1, t.Item2, t.Item3);
 
             return Task.CompletedTask;
         }
@@ -697,24 +695,25 @@ namespace Duplicati.Server
                 Tuple<ISchedule, DateTime, DateTime>? t = null;
                 lock (m_lock)
                 {
-                    // This run does not set the schedule, but the group it belongs to may now be done
-                    m_updateTasks.Remove(task);
-                    if (FinishGroupRun(task, out var saveFor) && saveFor != null && m_updateTasks.TryGetValue(saveFor, out t))
-                        m_updateTasks.Remove(saveFor);
+                    // This run does not count for the schedule, but the group it belongs to may now be done.
+                    // The times stay until then, as this can be the run that holds them for the others.
+                    var othersStarted = m_jobGroups.TryGetValue(task, out var group) && group.HasStarted;
+                    var saveFor = FinishGroupRun(task);
+                    if (saveFor != null && m_updateTasks.Remove(saveFor, out var times) && othersStarted)
+                        t = times;
                 }
 
                 if (t != null)
-                {
-                    t.Item1.Time = t.Item2;
-                    t.Item1.LastRun = t.Item3;
-                    m_dataConnection.AddOrUpdateSchedule(t.Item1);
-                }
+                    m_dataConnection.UpdateScheduleAfterRun(t.Item1, t.Item2, t.Item3);
 
                 throw new RunNoLongerScheduledException(task.BackupID);
             }
 
             lock (m_lock)
             {
+                if (m_jobGroups.TryGetValue(task, out var group))
+                    group.HasStarted = true;
+
                 if (m_updateTasks.TryGetValue(task, out var scheduleInfo))
                 {
                     // Item2 is the scheduled start time (Time in the Schedule table).
@@ -763,7 +762,7 @@ namespace Duplicati.Server
                     "Scheduled backup disabled while on battery power.");
                 // The set is only used by the scheduler thread, so only scheduled runs are recorded
                 if (scheduledRun && Utility.ParseBoolOption(options, RUN_SKIPPED_ON_AC_POWER_OPTION))
-                    m_skippedOnBattery.Add(entry.ID);
+                    m_skippedOnBattery.Add(entry.ID!); // A stored backup has an ID
                 return null;
             }
 
@@ -797,7 +796,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedUntilDestinationConnected",
                     "Postponing scheduled run of backup {0} until its destination is connected.", entry.Name);
-                m_postponedUntilConnected.Add(entry.ID);
+                m_postponedUntilConnected.Add(entry.ID!); // A stored backup has an ID
                 return null;
             }
 
@@ -805,10 +804,10 @@ namespace Duplicati.Server
             // postponed while offline or postponed until the destination is connected
             if (scheduledRun)
             {
-                m_skippedOnBattery.Remove(entry.ID);
-                m_postponedUntilConnected.Remove(entry.ID);
-                m_postponedOnMetered.Remove(entry.ID);
-                m_postponedWhileOffline.Remove(entry.ID);
+                m_skippedOnBattery.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedOnMetered.Remove(entry.ID!); // A stored backup has an ID
+                m_postponedWhileOffline.Remove(entry.ID!); // A stored backup has an ID
             }
 
             return Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, taskOptions);
@@ -915,7 +914,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedWhileOffline",
                     "Postponing scheduled run of backup {0} until the computer is connected to a network.", entry.Name);
-                m_postponedWhileOffline.Add(entry.ID);
+                m_postponedWhileOffline.Add(entry.ID!); // A stored backup has an ID
                 return true;
             }
 
@@ -924,7 +923,7 @@ namespace Duplicati.Server
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "BackupPostponedOnMeteredConnection",
                     "Postponing scheduled run of backup {0} until the connection is no longer metered.", entry.Name);
-                m_postponedOnMetered.Add(entry.ID);
+                m_postponedOnMetered.Add(entry.ID!); // A stored backup has an ID
                 return true;
             }
 
@@ -1122,7 +1121,7 @@ namespace Duplicati.Server
                     continue;
 
                 // The list does not hold the settings of the backups
-                var entry = m_dataConnection.GetBackup(listed.ID);
+                var entry = m_dataConnection.GetBackup(listed.ID!); // A stored backup has an ID
                 if (entry == null)
                     continue;
 
@@ -1131,7 +1130,7 @@ namespace Duplicati.Server
                 if (!Utility.ParseBoolOption(options, RUN_WHEN_DESTINATION_CONNECTED_OPTION))
                     continue;
 
-                watched.Add(entry.ID);
+                watched.Add(entry.ID!); // A stored backup has an ID
                 bool available;
                 try
                 {
@@ -1143,8 +1142,8 @@ namespace Duplicati.Server
                     available = false;
                 }
 
-                var wasAvailable = m_destinationAvailable.TryGetValue(entry.ID, out var before) ? before : (bool?)null;
-                m_destinationAvailable[entry.ID] = available;
+                var wasAvailable = m_destinationAvailable.TryGetValue(entry.ID!, out var before) ? before : (bool?)null; // A stored backup has an ID
+                m_destinationAvailable[entry.ID!] = available; // A stored backup has an ID
                 if (!available || wasAvailable != false || queued.Contains(entry.ID))
                     continue;
 
@@ -1162,7 +1161,7 @@ namespace Duplicati.Server
                 queued.Add(entry.ID);
 
                 // This run replaces a scheduled run that was postponed until the destination is connected
-                m_postponedUntilConnected.Remove(entry.ID);
+                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again

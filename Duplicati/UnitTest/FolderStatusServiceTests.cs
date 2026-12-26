@@ -96,22 +96,22 @@ public class FolderStatusServiceTests
     /// </summary>
     private sealed class MockBackup : IBackup
     {
-        public string ID { get; set; } = string.Empty;
-        public string ExternalID { get; set; } = string.Empty;
+        public string? ID { get; set; } = string.Empty;
+        public string? ExternalID { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
-        public string[] Tags { get; set; } = Array.Empty<string>();
+        public string? Description { get; set; } = string.Empty;
+        public string[]? Tags { get; set; } = Array.Empty<string>();
         public string TargetURL { get; set; } = string.Empty;
         public long ConnectionStringID { get; set; } = -1;
         public OperationType OperationType { get; set; } = OperationType.Backup;
         public bool Enabled { get; set; } = true;
-        public string RunAfterBackupID { get; set; } = null!;
+        public string? RunAfterBackupID { get; set; }
         public RunAfterCondition RunAfterCondition { get; set; } = RunAfterCondition.Success;
         public string DBPath => string.Empty;
-        public string[] Sources { get; set; } = Array.Empty<string>();
+        public string[]? Sources { get; set; } = Array.Empty<string>();
         public ISetting[] Settings { get; set; } = Array.Empty<ISetting>();
         public IFilter[] Filters { get; set; } = Array.Empty<IFilter>();
-        public IDictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>();
+        public IDictionary<string, string>? Metadata { get; set; } = new Dictionary<string, string>();
         public bool IsTemporary => false;
         public IEnumerable<ITargetUrlEntry> AdditionalTargetURLs { get; set; } = Array.Empty<ITargetUrlEntry>();
 

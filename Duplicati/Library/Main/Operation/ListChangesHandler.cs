@@ -50,7 +50,10 @@ namespace Duplicati.Library.Main.Operation
             Tuple<long, DateTime, T> res;
             if (!long.TryParse(value, out indexValue))
             {
-                var t = Timeparser.ParseTimeInterval(value, DateTime.Now, true);
+                DateTime t;
+                try { t = Timeparser.ParseTimeInterval(value, DateTime.Now, true); }
+                catch (Exception ex) { throw new UserInformationException(Strings.Controller.InvalidVersionToCompareError(value), "InvalidVersionToCompare", ex); }
+
                 res = list.OrderBy(x => Math.Abs((x.Item2 - t).Ticks)).First();
             }
             else

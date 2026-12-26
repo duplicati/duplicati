@@ -418,6 +418,49 @@ public class SetLockResultsDto : BasicResultsDto
 }
 
 /// <summary>
+/// DTO for a failed path
+/// </summary>
+[Serializable]
+public class ListFailedPathsResultPathDto
+{
+    public string Path { get; set; }
+    public string Reason { get; set; }
+    public bool InVersion { get; set; }
+}
+
+/// <summary>
+/// DTO for list failed paths results
+/// </summary>
+[Serializable]
+public class ListFailedPathsResultsDto : BasicResultsDto
+{
+    public long BackupVersion { get; set; }
+    public DateTime Time { get; set; }
+    public bool Recorded { get; set; }
+    public List<ListFailedPathsResultPathDto> Paths { get; set; }
+
+    public static ListFailedPathsResultsDto FromResults(IListFailedPathsResults results)
+    {
+        if (results == null) return null;
+        return new ListFailedPathsResultsDto
+        {
+            BeginTime = results.BeginTime,
+            EndTime = results.EndTime,
+            Duration = results.Duration,
+            Errors = results.Errors?.ToList() ?? new List<string>(),
+            Warnings = results.Warnings?.ToList() ?? new List<string>(),
+            Messages = results.Messages?.ToList() ?? new List<string>(),
+            ParsedResult = results.ParsedResult,
+            Interrupted = results.Interrupted,
+            BackupVersion = results.BackupVersion,
+            Time = results.Time,
+            Recorded = results.Recorded,
+            Paths = results.Paths?.Select(x => new ListFailedPathsResultPathDto { Path = x.Path, Reason = x.Reason, InVersion = x.InVersion }).ToList() ?? new List<ListFailedPathsResultPathDto>()
+        };
+    }
+}
+
+/// <summary>
 /// DTO for set version label results
 /// </summary>
 [Serializable]
@@ -574,6 +617,8 @@ public class ListResultFilesetDto
     public long FileCount { get; set; }
     public long FileSizes { get; set; }
     public string Label { get; set; }
+    public long? SkippedPaths { get; set; }
+    public long? IncompletePaths { get; set; }
 
     public static ListResultFilesetDto FromResult(IListResultFileset result)
     {
@@ -585,7 +630,9 @@ public class ListResultFilesetDto
             Time = result.Time,
             FileCount = result.FileCount,
             FileSizes = result.FileSizes,
-            Label = result.Label
+            Label = result.Label,
+            SkippedPaths = result.SkippedPaths,
+            IncompletePaths = result.IncompletePaths
         };
     }
 }
@@ -1115,6 +1162,9 @@ public class RestoreTestResultsDto : BasicResultsDto
     public long FilesFailed { get; set; }
     public long FilesSkipped { get; set; }
     public long BytesRestored { get; set; }
+    public long DiskImagesTested { get; set; }
+    public long DiskImagesFailed { get; set; }
+    public long DiskImagesSkipped { get; set; }
     public long BytesDownloaded { get; set; }
     public long RemoteVolumesDownloaded { get; set; }
     public bool DatabaseRecreated { get; set; }
@@ -1145,6 +1195,9 @@ public class RestoreTestResultsDto : BasicResultsDto
             FilesFailed = results.FilesFailed,
             FilesSkipped = results.FilesSkipped,
             BytesRestored = results.BytesRestored,
+            DiskImagesTested = results.DiskImagesTested,
+            DiskImagesFailed = results.DiskImagesFailed,
+            DiskImagesSkipped = results.DiskImagesSkipped,
             BytesDownloaded = results.BytesDownloaded,
             RemoteVolumesDownloaded = results.RemoteVolumesDownloaded,
             DatabaseRecreated = results.DatabaseRecreated,

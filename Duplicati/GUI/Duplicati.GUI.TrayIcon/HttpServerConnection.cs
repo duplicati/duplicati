@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -216,9 +214,9 @@ namespace Duplicati.GUI.TrayIcon
         public Program.PasswordSource PasswordSource => m_passwordSource;
 
         public HttpServerConnection(IApplicationSettings? applicationSettings,
-            Program.PasswordSource passwordSource, bool disableTrayIconLogin, string acceptedHostCertificate,
+            Program.PasswordSource passwordSource, bool disableTrayIconLogin, string? acceptedHostCertificate,
             bool ignoreRevocationFailure,
-            Dictionary<string, string> options,
+            Dictionary<string, string?> options,
             PasswordStorageHelper passwordStorageHelper)
         {
             _applicationExitEvent = applicationSettings?.ApplicationExit
@@ -855,11 +853,13 @@ namespace Duplicati.GUI.TrayIcon
             // If we have database access, grab the issuer key from the db and issue a token
             if (string.IsNullOrWhiteSpace(signinjwt) && m_passwordSource == Program.PasswordSource.Database)
             {
-                Program.databaseConnection.ApplicationSettings.ReloadSettings();
-                if (Program.databaseConnection.ApplicationSettings.DisableSigninTokens)
+                // The password source is only the database when the database connection was opened
+                var databaseConnection = Program.databaseConnection!;
+                databaseConnection.ApplicationSettings.ReloadSettings();
+                if (databaseConnection.ApplicationSettings.DisableSigninTokens)
                     return null;
 
-                var cfg = Program.databaseConnection.ApplicationSettings.JWTConfig;
+                var cfg = databaseConnection.ApplicationSettings.JWTConfig;
                 if (!string.IsNullOrWhiteSpace(cfg))
                 {
                     var jwtConfig = JsonSerializer.Deserialize<JWTConfig>(cfg) ?? throw new JsonException("Failed to deserialize JWT config");

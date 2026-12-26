@@ -202,7 +202,7 @@ public class StreamedSourceTests : BasicSetupHelper
         var listed = await c.ListAsync("*");
         return listed.Files
             .Where(x => !x.Path.EndsWith(Path.DirectorySeparatorChar))
-            .ToDictionary(x => Path.GetFileName(x.Path), x => x.Sizes.First());
+            .ToDictionary(x => Path.GetFileName(x.Path), x => x.Sizes!.First());
     }
 
     private async Task<byte[]> RestoreLatestAsync(string name)

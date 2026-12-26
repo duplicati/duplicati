@@ -232,6 +232,38 @@ public class SetLockResultsWrapper : BasicResultsWrapper, ISetLockResults
 }
 
 /// <summary>
+/// Wrapper for list failed paths results
+/// </summary>
+public class ListFailedPathsResultsWrapper : BasicResultsWrapper, IListFailedPathsResults
+{
+    public ListFailedPathsResultsWrapper(ListFailedPathsResultsDto dto) : base(dto) { }
+
+    protected new ListFailedPathsResultsDto _dto => (ListFailedPathsResultsDto)base._dto;
+
+    public long BackupVersion => _dto.BackupVersion;
+    public DateTime Time => _dto.Time;
+    public bool Recorded => _dto.Recorded;
+    public IEnumerable<IListFailedPathsResultPath> Paths => (_dto.Paths ?? []).Select(x => new ListFailedPathsResultPathWrapper(x));
+}
+
+/// <summary>
+/// Wrapper for a failed path
+/// </summary>
+public class ListFailedPathsResultPathWrapper : IListFailedPathsResultPath
+{
+    private readonly ListFailedPathsResultPathDto _dto;
+
+    public ListFailedPathsResultPathWrapper(ListFailedPathsResultPathDto dto)
+    {
+        _dto = dto;
+    }
+
+    public string Path => _dto.Path;
+    public string Reason => _dto.Reason;
+    public bool InVersion => _dto.InVersion;
+}
+
+/// <summary>
 /// Wrapper for set version label results
 /// </summary>
 public class SetVersionLabelResultsWrapper : BasicResultsWrapper, ISetVersionLabelResults
@@ -320,6 +352,8 @@ public class ListResultFilesetWrapper : IListResultFileset
     public long FileCount => _dto.FileCount;
     public long FileSizes => _dto.FileSizes;
     public string Label => _dto.Label;
+    public long? SkippedPaths => _dto.SkippedPaths;
+    public long? IncompletePaths => _dto.IncompletePaths;
 }
 
 /// <summary>
@@ -607,6 +641,9 @@ public class RestoreTestResultsWrapper : BasicResultsWrapper, IRestoreTestResult
     public long FilesFailed => _dto.FilesFailed;
     public long FilesSkipped => _dto.FilesSkipped;
     public long BytesRestored => _dto.BytesRestored;
+    public long DiskImagesTested => _dto.DiskImagesTested;
+    public long DiskImagesFailed => _dto.DiskImagesFailed;
+    public long DiskImagesSkipped => _dto.DiskImagesSkipped;
     public long BytesDownloaded => _dto.BytesDownloaded;
     public long RemoteVolumesDownloaded => _dto.RemoteVolumesDownloaded;
     public bool DatabaseRecreated => _dto.DatabaseRecreated;

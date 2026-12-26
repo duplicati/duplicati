@@ -208,6 +208,9 @@ namespace Duplicati.Library.Main.Operation
             if (m_options.RestoreExactTime && (m_options.Time.Ticks == 0 || m_options.Version is { Length: > 0 } || m_options.RestoreLegacy || m_options.RestoreAllFiles != RestoreAllFilesMode.False))
                 throw new UserInformationException("--restore-exact-time needs --time, and cannot be combined with --version, --restore-legacy or --restore-all-files.", "ExactRestoreModeNotSupported");
 
+            if (m_options.RestoreLegacy && AsFileCommitter(restoreDestination) != null)
+                throw new UserInformationException("--restore-legacy cannot restore to a storage destination, as it does not write one file at a time.", "RestoreLegacyNotSupportedByDestination");
+
             // Check tempdir free space before starting restore
             CheckTempDirFreeSpace();
 
@@ -641,6 +644,15 @@ namespace Duplicati.Library.Main.Operation
             => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileRenamer;
 
         /// <summary>
+        /// The destination as one that is told when a file is complete, looking through the wrapper of a
+        /// restore of several versions, or null when it does not need that
+        /// </summary>
+        /// <param name="restoreDestination">The destination</param>
+        /// <returns>The committer, or null</returns>
+        internal static IRestoreFileCommitter? AsFileCommitter(IRestoreDestinationProvider restoreDestination)
+            => (restoreDestination is VersionedRestoreDestinationProvider versioned ? versioned.Inner : restoreDestination) as IRestoreFileCommitter;
+
+        /// <summary>
         /// Gives the destination of a restore to the original location the means to tell a symbolic
         /// link that is in the backup from one that was put in the place of a folder or a file since.
         /// The destination asks when it meets a link on the way to a path it is to write, and does
@@ -1023,14 +1035,16 @@ namespace Duplicati.Library.Main.Operation
             await Utility.VerifyOptionsAndUpdateDatabaseAsync(database, m_options, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (m_options.RestoreChannelBufferSize < 0)
+            if (m_options.RestoreChannelBufferSize < Options.MIN_RESTORE_CHANNEL_BUFFER_SIZE)
                 throw new UserInformationException("Restore channel buffer size must be greater than or equal to 0", "RestoreChannelBufferSizeTooSmall");
-            if (m_options.RestoreVolumeDecryptors <= 0)
+            if (m_options.RestoreFileProcessors < Options.MIN_RESTORE_WORKERS)
+                throw new UserInformationException("Restore file processors must be greater than 0", "RestoreFileProcessorsTooSmall");
+            if (m_options.RestoreVolumeDecryptors < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume decryptors must be greater than 0", "RestoreVolumeDecryptorsTooSmall");
-            if (m_options.RestoreVolumeDecompressors <= 0)
+            if (m_options.RestoreVolumeDecompressors < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume decompressors must be greater than 0", "RestoreVolumeDecompressorsTooSmall");
             var volumeDownloaderCount = m_options.GetRestoreVolumeDownloaders(m_backendUrl);
-            if (volumeDownloaderCount <= 0)
+            if (volumeDownloaderCount < Options.MIN_RESTORE_WORKERS)
                 throw new UserInformationException("Restore volume downloaders must be greater than 0", "RestoreVolumeDownloadersTooSmall");
 
             // Verify the backend if necessary

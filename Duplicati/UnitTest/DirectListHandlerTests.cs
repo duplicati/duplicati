@@ -35,6 +35,27 @@ namespace Duplicati.UnitTest
             }
         }
 
+        /// <summary>
+        /// The folders in a version were counted as files, so the number did not match the one from the list command
+        /// </summary>
+        [Test]
+        public async Task ListFilesetsDoesNotCountFoldersAsFilesAsync()
+        {
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "folder", "empty"));
+            File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "abc");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "folder", "b.txt"), "de");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "folder", "no-content.txt"), "");
+
+            using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null);
+            TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
+
+            var fileset = (await c.ListFilesetsAsync()).Filesets.Single();
+            Assert.That((fileset.FileCount, fileset.FileSizes), Is.EqualTo(((long?)3, (long?)5)));
+
+            var listed = (await c.ListAsync()).Filesets.Single();
+            Assert.That((fileset.FileCount, fileset.FileSizes), Is.EqualTo(((long?)listed.FileCount, (long?)listed.FileSizes)), "Both lists show the same");
+        }
+
         [Test]
         public async Task ListFolderContentsAsync()
         {

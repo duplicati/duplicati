@@ -118,7 +118,7 @@ public partial class ServerApiIntegrationTests
         await WithAuthenticatedServerAsync(async httpClient =>
         {
             using var captured = new CapturingLoggerProvider();
-            ((ILoggerFactory)Duplicati.Server.Program.DuplicatiWebserver.Provider.GetService(typeof(ILoggerFactory))!).AddProvider(captured);
+            ((ILoggerFactory)Webserver.Provider.GetService(typeof(ILoggerFactory))!).AddProvider(captured);
 
             await using var mcp = await ConnectMcpAsync(httpClient).ConfigureAwait(false);
             await CallMcpAsync(mcp, "list_backups", []).ConfigureAwait(false);
@@ -513,7 +513,7 @@ public partial class ServerApiIntegrationTests
         await WithAuthenticatedServerAsync(async httpClient =>
         {
             // The API does not issue a token that lives for less than a minute, so this one comes from the store
-            var store = (IMcpTokenStore?)Duplicati.Server.Program.DuplicatiWebserver.Provider.GetService(typeof(IMcpTokenStore))
+            var store = (IMcpTokenStore?)Webserver.Provider.GetService(typeof(IMcpTokenStore))
                 ?? throw new InvalidOperationException("The server has no MCP token store");
             var lifetime = TimeSpan.FromSeconds(3);
             var (entry, token) = store.Create("short-lived", McpTokenLevel.Read, null, [], lifetime);

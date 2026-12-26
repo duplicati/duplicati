@@ -36,8 +36,8 @@ public class BackupPost : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapPost("/backup/{id}/deletedb", ([FromServices] Connection connection, [FromRoute] string id)
-            => ExecuteDeleteDb(GetBackup(connection, id)))
+        group.MapPost("/backup/{id}/deletedb", async ([FromServices] Connection connection, [FromRoute] string id)
+            => await ExecuteDeleteDbAsync(GetBackup(connection, id)).ConfigureAwait(false))
             .RequireAuthorization();
 
         group.MapPost("/backup/{id}/enable", ([FromServices] Connection connection, [FromRoute] string id)
@@ -120,10 +120,17 @@ public class BackupPost : IEndpointV1
     private static IBackup GetBackup(Connection connection, string id)
         => connection.GetBackup(id) ?? throw new NotFoundException("Backup not found");
 
-    private static void ExecuteDeleteDb(IBackup backup)
+    private static Task ExecuteDeleteDbAsync(IBackup backup)
+    {
         // Delete the effective database (honoring a "--dbpath" advanced option) so the database the
         // backup actually uses is removed, not a stale DBPath that may not exist (see issue #1698).
-        => File.Delete(Runner.GetEffectiveDBPath(backup));
+        // The job log is kept next to it, and a recreate of the database takes it back (issue #2365).
+        // A backup without a database path has no database to delete
+        var dbpath = Runner.GetEffectiveDBPath(backup);
+        return string.IsNullOrWhiteSpace(dbpath)
+            ? Task.CompletedTask
+            : Library.Main.Database.Local.LocalJobLog.DeleteDatabaseKeepingLogAsync(dbpath, CancellationToken.None);
+    }
 
     private static void ExecuteSetEnabled(Connection connection, IBackup backup, bool enabled)
     {
@@ -138,7 +145,7 @@ public class BackupPost : IEndpointV1
         if (backup.IsTemporary)
             throw new BadRequestException("Cannot skip a run of a temporary backup");
 
-        var next = schedulerService.SkipNextRun(backup.ID)
+        var next = schedulerService.SkipNextRun(backup.ID!) // A stored backup has an ID
             ?? throw new BadRequestException("The backup has no schedule");
 
         return new Dto.SkipNextRunOutputDto("OK", next);
@@ -155,7 +162,7 @@ public class BackupPost : IEndpointV1
             throw new ConflictException("A file already exists at the new location");
 
         if (move)
-            File.Move(backup.DBPath, targetpath);
+            File.Move(backup.DBPath!, targetpath); // A stored backup has a database path
 
         connection.UpdateBackupDBPath(backup, targetpath);
     }
@@ -254,7 +261,8 @@ public class BackupPost : IEndpointV1
     {
         // The destination is checked before the copy is made
         var target = CopyToTempDestination.Resolve(backup, destination);
-        var ipx = Serializer.Deserialize<Server.Database.Backup>(new StringReader(Newtonsoft.Json.JsonConvert.SerializeObject(backup)));
+        // The backup serialized here is never null, so neither is the copy read back
+        var ipx = Serializer.Deserialize<Server.Database.Backup>(new StringReader(Newtonsoft.Json.JsonConvert.SerializeObject(backup)))!;
         if (target != null)
             CopyToTempDestination.Apply(ipx, target);
 

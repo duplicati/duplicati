@@ -128,6 +128,11 @@ internal sealed class VssDiskWrapper : IRawDisk
             _snapshotVolumes.Add(new SnapshotVolume(startOffset, endOffset, handle));
     }
 
+    /// <summary>
+    /// Gets the disk without the snapshots, which shows the data as it is stored.
+    /// </summary>
+    internal IRawDisk UnderlyingDisk => _rawDisk;
+
     /// <inheritdoc />
     public static string Prefix => Windows.Prefix;
 

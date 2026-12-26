@@ -66,7 +66,7 @@ public class PostgreSQLWebModuleTests
 
     private static async Task<Dictionary<string, PostgreSQLWebModule.PermissionStatus>> ChecksAsync(Dictionary<string, string> answers, string url, bool requireEncryption, bool forRestore)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CheckPermissionsOperation,
             [PostgreSQLWebModule.UrlOption] = url,
@@ -77,7 +77,7 @@ public class PostgreSQLWebModuleTests
             options[PostgreSQLWebModule.PurposeOption] = PostgreSQLWebModule.RestorePurpose;
 
         var result = await Module(answers).Module.Execute(options, CancellationToken.None);
-        return JsonSerializer.Deserialize<List<PostgreSQLWebModule.PermissionStatus>>(result[PostgreSQLWebModule.PermissionsResultKey])!.ToDictionary(x => x.Name);
+        return JsonSerializer.Deserialize<List<PostgreSQLWebModule.PermissionStatus>>(result[PostgreSQLWebModule.PermissionsResultKey]!)!.ToDictionary(x => x.Name);
     }
 
     [Test]
@@ -184,13 +184,13 @@ public class PostgreSQLWebModuleTests
         answers[PostgreSQLWebModule.CreatePrivilegeQuery] = "f\n";
         var (module, asked) = Module(answers);
 
-        var result = await module.Execute(new Dictionary<string, string>
+        var result = await module.Execute(new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CheckPermissionsOperation,
             [PostgreSQLWebModule.UrlOption] = Url,
             [PostgreSQLWebModule.PurposeOption] = PostgreSQLWebModule.RestorePurpose,
         }, CancellationToken.None);
-        var checks = JsonSerializer.Deserialize<List<PostgreSQLWebModule.PermissionStatus>>(result[PostgreSQLWebModule.PermissionsResultKey])!.ToDictionary(x => x.Name);
+        var checks = JsonSerializer.Deserialize<List<PostgreSQLWebModule.PermissionStatus>>(result[PostgreSQLWebModule.PermissionsResultKey]!)!.ToDictionary(x => x.Name);
 
         Assert.That(checks.Keys, Is.EqualTo(new[]
         {
@@ -213,13 +213,13 @@ public class PostgreSQLWebModuleTests
     [Test]
     public async Task TheCountsAreTheTablesAndTheSizeTheServerReports()
     {
-        var result = await Module(HealthyDatabase()).Module.Execute(new Dictionary<string, string>
+        var result = await Module(HealthyDatabase()).Module.Execute(new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CountItemsOperation,
             [PostgreSQLWebModule.UrlOption] = Url,
         }, CancellationToken.None);
 
-        using var counts = JsonDocument.Parse(result[PostgreSQLWebModule.CountsResultKey]);
+        using var counts = JsonDocument.Parse(result[PostgreSQLWebModule.CountsResultKey]!);
         Assert.That(counts.RootElement.GetProperty("tables").GetProperty("total").GetInt64(), Is.EqualTo(12));
         Assert.That(counts.RootElement.GetProperty("database").GetProperty("sizeBytes").GetInt64(), Is.EqualTo(3221225473));
     }
@@ -229,7 +229,7 @@ public class PostgreSQLWebModuleTests
     {
         var (module, _) = Module([]);
 
-        var ex = Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string>
+        var ex = Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CheckPermissionsOperation,
             [PostgreSQLWebModule.UrlOption] = Url,
@@ -242,13 +242,13 @@ public class PostgreSQLWebModuleTests
     {
         var (module, asked) = Module(HealthyDatabase());
 
-        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string> { [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CountItemsOperation }, CancellationToken.None));
-        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string>
+        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string?> { [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CountItemsOperation }, CancellationToken.None));
+        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = PostgreSQLWebModule.CountItemsOperation,
             [PostgreSQLWebModule.UrlOption] = "office365://?postgresql-host=h&postgresql-database=d&postgresql-username=u",
         }, CancellationToken.None));
-        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string>
+        Assert.ThrowsAsync<UserInformationException>(() => module.Execute(new Dictionary<string, string?>
         {
             [PostgreSQLWebModule.OperationOption] = "DropEverything",
             [PostgreSQLWebModule.UrlOption] = Url,

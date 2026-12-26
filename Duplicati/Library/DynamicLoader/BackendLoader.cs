@@ -217,6 +217,13 @@ namespace Duplicati.Library.DynamicLoader
         }
 
         /// <summary>
+        /// Removes a backend from the loader
+        /// </summary>
+        /// <param name="protocolKey">The protocol key of the backend</param>
+        public static void RemoveBackend(string protocolKey)
+            => _backendLoader.RemoveModule(protocolKey);
+
+        /// <summary>
         /// Removes all backends except the specified ones
         /// </summary>
         /// <param name="protocolKeys">The protocol keys to keep, comma-separated</param>

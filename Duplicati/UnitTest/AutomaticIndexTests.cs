@@ -53,16 +53,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The automatic indexes that an index cannot remove, and why.
         /// </summary>
-        private static readonly HashSet<string> Accepted = new HashSet<string>(StringComparer.Ordinal)
-        {
-            // LocalDeleteDatabase.GetWastedSpaceReportAsync, the grouped scan times.
-            // An alias of a subquery, not of a table, so an index on the tables it reads does
-            // not remove it. Both sides of that join are grouped by "VolumeID", so the index
-            // is built over one row per block volume, which is nothing next to the join that
-            // produces those rows. Rewriting it to read the scan times one volume at a time
-            // was measured and is slower, and it does not remove the index either.
-            "B(VolumeID)"
-        };
+        private static readonly HashSet<string> Accepted = new HashSet<string>(StringComparer.Ordinal);
 
         [Test]
         public async Task AutomaticIndexesStayWithinTheKnownSet()

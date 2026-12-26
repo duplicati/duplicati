@@ -219,7 +219,7 @@ internal static class Strings
     /// <summary>
     /// Long description for the filesystem parsed option.
     /// </summary>
-    public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup.");
+    public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup. The free space of NTFS, FAT32, ext2, ext3 and ext4 filesystems is not read and is restored as zeros. For ext2, ext3 and ext4, this requires that the filesystem is not mounted and was unmounted cleanly.");
 
     /// <summary>
     /// Gets the short description for the NTFS skip-system-files option.

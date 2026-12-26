@@ -239,6 +239,16 @@ namespace Duplicati.Library.Main
         private const int MIN_CONCURRENCY_FILEPROCESSORS = 1;
 
         /// <summary>
+        /// The smallest number of file processors, downloaders, decryptors and decompressors in a restore; it refuses a smaller value
+        /// </summary>
+        internal const int MIN_RESTORE_WORKERS = 1;
+
+        /// <summary>
+        /// The smallest size of the buffers in a restore; it refuses a smaller value
+        /// </summary>
+        internal const int MIN_RESTORE_CHANNEL_BUFFER_SIZE = 0;
+
+        /// <summary>
         /// The smallest value of the number of sync snapshots to keep; a smaller value is read as this one
         /// </summary>
         private const int MIN_SYNC_KEEP_SNAPSHOTS = 0;
@@ -287,6 +297,11 @@ namespace Duplicati.Library.Main
         /// The default threshold for warning about coming close to quota
         /// </summary>
         private const int DEFAULT_QUOTA_WARNING_THRESHOLD = 10;
+
+        /// <summary>
+        /// The default threshold for warning about changed files, where 0 gives no warning
+        /// </summary>
+        private const int DEFAULT_CHANGED_FILES_WARNING_THRESHOLD = 0;
 
         /// <summary>
         /// The default value for the maximum size of the restore cache
@@ -731,6 +746,7 @@ namespace Duplicati.Library.Main
 
             new CommandLineArgument("quota-size", CommandLineArgument.ArgumentType.Size, Strings.Options.QuotasizeShort, Strings.Options.QuotasizeLong),
             new CommandLineArgument("quota-warning-threshold", CommandLineArgument.ArgumentType.Integer, Strings.Options.QuotaWarningThresholdShort, Strings.Options.QuotaWarningThresholdLong, DEFAULT_QUOTA_WARNING_THRESHOLD.ToString()),
+            new CommandLineArgument("changed-files-warning-threshold", CommandLineArgument.ArgumentType.Integer, Strings.Options.ChangedFilesWarningThresholdShort, Strings.Options.ChangedFilesWarningThresholdLong(Operation.BackupHandler.MIN_CHANGED_FILES_FOR_WARNING), DEFAULT_CHANGED_FILES_WARNING_THRESHOLD.ToString()),
             new CommandLineArgument("quota-disable", CommandLineArgument.ArgumentType.Boolean, Strings.Options.QuotaDisableShort, Strings.Options.QuotaDisableLong("quota-size"), "false"),
 
             new CommandLineArgument("symlink-policy", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.SymlinkpolicyShort, Strings.Options.SymlinkpolicyLong("store", "ignore", "follow"), Enum.GetName(typeof(SymlinkStrategy), SymlinkStrategy.Store), null, Enum.GetNames(typeof(SymlinkStrategy))),
@@ -880,7 +896,10 @@ namespace Duplicati.Library.Main
                     MIN_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture),
                     MAX_RESTORE_CACHE_EVICT.ToString(CultureInfo.InvariantCulture))
             },
-            new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString()),
+            new CommandLineArgument("restore-file-processors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreFileprocessorsShort, Strings.Options.RestoreFileprocessorsLong, DEFAULT_RESTORE_FILE_PROCESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
             new CommandLineArgument("restore-all-files", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreAllFilesShort, Strings.Options.RestoreAllFilesLong("restore-path"), nameof(RestoreAllFilesMode.False), null, Enum.GetNames(typeof(RestoreAllFilesMode))),
             new CommandLineArgument("restore-legacy", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreLegacyShort, Strings.Options.RestoreLegacyLong, "false"),
             new CommandLineArgument(RESTORE_EXACT_TIME_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreExactTimeShort, Strings.Options.RestoreExactTimeLong("time"), "false"),
@@ -893,10 +912,22 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("unfreeze-check-interval", CommandLineArgument.ArgumentType.Timespan, Strings.Options.UnfreezeCheckIntervalShort, Strings.Options.UnfreezeCheckIntervalLong, DEFAULT_UNFREEZE_CHECK_INTERVAL),
             new CommandLineArgument("restore-volume-cache-hint", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheHintShort, Strings.Options.RestoreVolumeCacheHintLong, DEFAULT_RESTORE_VOLUME_CACHE_HINT),
             new CommandLineArgument("restore-volume-cache-min-free", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreVolumeCacheMinFreeShort, Strings.Options.RestoreVolumeCacheMinFreeLong, DEFAULT_RESTORE_VOLUME_CACHE_MIN_FREE),
-            new CommandLineArgument("restore-volume-decompressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecompressorsShort, Strings.Options.RestoreVolumeDecompressorsLong, DEFAULT_RESTORE_VOLUME_DECOMPRESSORS.ToString()),
-            new CommandLineArgument("restore-volume-decryptors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecryptorsShort, Strings.Options.RestoreVolumeDecryptorsLong, DEFAULT_RESTORE_VOLUME_DECRYPTORS.ToString()),
-            new CommandLineArgument("restore-volume-downloaders", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDownloadersShort, Strings.Options.RestoreVolumeDownloadersLong, DEFAULT_RESTORE_VOLUME_DOWNLOADERS.ToString()),
-            new CommandLineArgument("restore-channel-buffer-size", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreChannelBufferSizeShort, Strings.Options.RestoreChannelBufferSizeLong, DEFAULT_RESTORE_CHANNEL_BUFFER_SIZE.ToString()),
+            new CommandLineArgument("restore-volume-decompressors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecompressorsShort, Strings.Options.RestoreVolumeDecompressorsLong, DEFAULT_RESTORE_VOLUME_DECOMPRESSORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-volume-decryptors", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDecryptorsShort, Strings.Options.RestoreVolumeDecryptorsLong, DEFAULT_RESTORE_VOLUME_DECRYPTORS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-volume-downloaders", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreVolumeDownloadersShort, Strings.Options.RestoreVolumeDownloadersLong, DEFAULT_RESTORE_VOLUME_DOWNLOADERS.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_WORKERS)
+            },
+            new CommandLineArgument("restore-channel-buffer-size", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreChannelBufferSizeShort, Strings.Options.RestoreChannelBufferSizeLong, DEFAULT_RESTORE_CHANNEL_BUFFER_SIZE.ToString())
+            {
+                ValueRange = AtLeast(MIN_RESTORE_CHANNEL_BUFFER_SIZE)
+            },
             new CommandLineArgument("internal-profiling", CommandLineArgument.ArgumentType.Boolean, Strings.Options.InternalProfilingShort, Strings.Options.InternalProfilingLong, "false"),
             new CommandLineArgument("ignore-update-if-version-exists", CommandLineArgument.ArgumentType.Boolean, Strings.Options.IgnoreUpdateIfVersionExistsShort, Strings.Options.IgnoreUpdateIfVersionExistsLong, "false"),
 
@@ -927,6 +958,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("restore-test-rolling-window", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RestoreTestRollingWindowShort, Strings.Options.RestoreTestRollingWindowLong, DEFAULT_RESTORE_TEST_ROLLING_WINDOW),
             new CommandLineArgument("restore-test-version", CommandLineArgument.ArgumentType.Integer, Strings.Options.RestoreTestVersionShort, Strings.Options.RestoreTestVersionLong("version"), "0"),
             new CommandLineArgument("restore-test-recreate-database", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestRecreateDatabaseShort, Strings.Options.RestoreTestRecreateDatabaseLong, "false"),
+            new CommandLineArgument("restore-test-diskimage", CommandLineArgument.ArgumentType.Enumeration, Strings.Options.RestoreTestDiskImageShort, Strings.Options.RestoreTestDiskImageLong, Enum.GetName(typeof(RestoreTestDiskImageMode), RestoreTestDiskImageMode.Structure), null, Enum.GetNames(typeof(RestoreTestDiskImageMode))),
             new CommandLineArgument("restore-test-compare-source", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestCompareSourceShort, Strings.Options.RestoreTestCompareSourceLong, "false"),
             new CommandLineArgument("restore-test-verify-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoreTestVerifyMetadataShort, Strings.Options.RestoreTestVerifyMetadataLong, "false"),
             new CommandLineArgument("restore-test-max-download-size", CommandLineArgument.ArgumentType.Size, Strings.Options.RestoreTestMaxDownloadSizeShort, Strings.Options.RestoreTestMaxDownloadSizeLong),
@@ -964,9 +996,9 @@ namespace Duplicati.Library.Main
             {
                 var volsize = GetString("dblock-size", DEFAULT_VOLUME_SIZE);
 #if DEBUG
-                return Math.Max(1024 * 10, Library.Utility.Sizeparser.ParseSize(volsize, "mb"));
+                return Math.Max(1024 * 10, ParseSize("dblock-size", volsize, "mb"));
 #else
-                return Math.Max(1024 * 1024, Library.Utility.Sizeparser.ParseSize(volsize, "mb"));
+                return Math.Max(1024 * 1024, ParseSize("dblock-size", volsize, "mb"));
 #endif
             }
         }
@@ -981,7 +1013,7 @@ namespace Duplicati.Library.Main
                 var value = m_options.GetValueOrDefault("skip-files-larger-than");
                 return string.IsNullOrWhiteSpace(value)
                     ? long.MaxValue
-                    : Library.Utility.Sizeparser.ParseSize(value, "mb");
+                    : ParseSize("skip-files-larger-than", value, "mb");
             }
         }
 
@@ -995,7 +1027,7 @@ namespace Duplicati.Library.Main
                 var value = m_options.GetValueOrDefault("skip-files-smaller-than");
                 return string.IsNullOrWhiteSpace(value)
                     ? 0
-                    : Library.Utility.Sizeparser.ParseSize(value, "mb");
+                    : ParseSize("skip-files-smaller-than", value, "mb");
             }
         }
 
@@ -1038,7 +1070,7 @@ namespace Duplicati.Library.Main
 
             // A date is the same from any base time, an interval or a number of seconds is not
             var start = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Local);
-            return Library.Utility.Timeparser.ParseTimeInterval(value, start, true) != Library.Utility.Timeparser.ParseTimeInterval(value, start.AddDays(1), true);
+            return ParseTime(name, value, start, true) != ParseTime(name, value, start.AddDays(1), true);
         }
 
         /// <summary>
@@ -1051,7 +1083,7 @@ namespace Duplicati.Library.Main
             var value = m_options.GetValueOrDefault(name);
             return string.IsNullOrWhiteSpace(value)
                 ? null
-                : Library.Utility.Timeparser.ParseTimeInterval(value, DateTime.Now, true).ToUniversalTime();
+                : ParseTime(name, value, DateTime.Now, true).ToUniversalTime();
         }
 
         /// <summary>
@@ -1095,7 +1127,7 @@ namespace Duplicati.Library.Main
                 var value = m_options.GetValueOrDefault("time");
                 return string.IsNullOrEmpty(value)
                     ? new DateTime(0, DateTimeKind.Utc)
-                    : Library.Utility.Timeparser.ParseTimeInterval(value, DateTime.Now);
+                    : ParseTime("time", value, DateTime.Now, false);
             }
         }
 
@@ -1110,25 +1142,42 @@ namespace Duplicati.Library.Main
                 if (string.IsNullOrEmpty(v))
                     return null;
 
-                var versions = v.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                if (v.Length == 0)
-                    return null;
-
                 var res = new List<long>();
-                foreach (var n in versions)
-                    if (n.Contains('-'))
-                    {
-                        //TODO: Throw errors if too many entries?
-                        var parts = n.Split(new char[] { '-' }, StringSplitOptions.RemoveEmptyEntries).Select(x => Convert.ToInt64(x.Trim())).ToArray();
-                        for (var i = Math.Min(parts[0], parts[1]); i <= Math.Max(parts[0], parts[1]); i++)
-                            res.Add(i);
-                    }
-                    else
-                        res.Add(Convert.ToInt64(n));
+                foreach (var n in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    // A single number is read as a range that starts and ends with it
+                    var parts = n.Split('-');
+                    if (parts.Length > 2 || !TryParseVersion(parts[0], out var first) || !TryParseVersion(parts[^1], out var last))
+                        throw new UserInformationException(Strings.Options.InvalidVersionError(n, "version"), "InvalidVersion");
+
+                    if (first > last)
+                        (first, last) = (last, first);
+
+                    // Each version is kept in memory, so a mistyped range must not fill it
+                    if (last - first >= MAX_SELECTED_VERSIONS - res.Count)
+                        throw new UserInformationException(Strings.Options.TooManyVersionsError(n, "version", MAX_SELECTED_VERSIONS), "TooManyVersions");
+
+                    for (var i = first; i <= last; i++)
+                        res.Add(i);
+                }
 
                 return res.ToArray();
             }
         }
+
+        /// <summary>
+        /// The most versions that can be selected with the version option
+        /// </summary>
+        private const int MAX_SELECTED_VERSIONS = 1_000_000;
+
+        /// <summary>
+        /// Reads the number of a version
+        /// </summary>
+        /// <param name="value">The text to read</param>
+        /// <param name="version">The number of the version</param>
+        /// <returns><c>true</c> if the text is the number of a version, <c>false</c> otherwise</returns>
+        private static bool TryParseVersion(string value, out long version)
+            => long.TryParse(value.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out version);
 
         /// <summary>
         /// A value indicating if all versions are listed
@@ -1242,7 +1291,7 @@ namespace Duplicati.Library.Main
             get
             {
                 var value = m_options.GetValueOrDefault("keep-size");
-                return string.IsNullOrEmpty(value) ? 0 : Math.Max(0, Library.Utility.Sizeparser.ParseSize(value, "mb"));
+                return string.IsNullOrEmpty(value) ? 0 : Math.Max(0, ParseSize("keep-size", value, "mb"));
             }
         }
 
@@ -1261,9 +1310,9 @@ namespace Duplicati.Library.Main
                 var tolerance =
                     this.DisableTimeTolerance ?
                     TimeSpan.FromSeconds(0) :
-                    TimeSpan.FromSeconds(Math.Min(Library.Utility.Timeparser.ParseTimeSpan(v).TotalSeconds / 100, 60.0 * 60.0));
+                    TimeSpan.FromSeconds(Math.Min(ParseDuration("keep-time", v).TotalSeconds / 100, 60.0 * 60.0));
 
-                return Library.Utility.Timeparser.ParseTimeInterval(v, DateTime.Now, true) - tolerance;
+                return ParseTime("keep-time", v, DateTime.Now, true) - tolerance;
             }
         }
 
@@ -1279,7 +1328,7 @@ namespace Duplicati.Library.Main
                 if (string.IsNullOrWhiteSpace(value))
                     return null;
 
-                return Library.Utility.Timeparser.ParseTimeSpan(value);
+                return ParseDuration("remote-file-lock-duration", value);
             }
         }
 
@@ -1453,7 +1502,7 @@ namespace Duplicati.Library.Main
         {
             get
             {
-                var ts = Library.Utility.Utility.ParseTimespanOption(m_options, "read-write-timeout", DEFAULT_READ_WRITE_TIMEOUT);
+                var ts = GetDuration("read-write-timeout", DEFAULT_READ_WRITE_TIMEOUT);
                 return ts.Ticks <= 0 ? Timeout.Infinite : (int)ts.TotalMilliseconds;
             }
         }
@@ -1461,7 +1510,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the delay period to retry uploads
         /// </summary>
-        public TimeSpan RetryDelay => Library.Utility.Utility.ParseTimespanOption(m_options, "retry-delay", DEFAULT_RETRY_DELAY);
+        public TimeSpan RetryDelay => GetDuration("retry-delay", DEFAULT_RETRY_DELAY);
 
         /// <summary>
         /// Gets whether exponential backoff is enabled
@@ -1493,7 +1542,7 @@ namespace Duplicati.Library.Main
             get
             {
                 var value = m_options.GetValueOrDefault("max-upload-per-run");
-                return string.IsNullOrWhiteSpace(value) ? 0 : Math.Max(0, Library.Utility.Sizeparser.ParseSize(value, "mb"));
+                return string.IsNullOrWhiteSpace(value) ? 0 : Math.Max(0, ParseSize("max-upload-per-run", value, "mb"));
             }
         }
 
@@ -1504,7 +1553,7 @@ namespace Duplicati.Library.Main
         {
             get
             {
-                var value = Library.Utility.Utility.ParseTimespanOption(m_options, "max-backup-runtime", "0");
+                var value = GetDuration("max-backup-runtime", "0");
                 return value < TimeSpan.Zero ? TimeSpan.Zero : value;
             }
         }
@@ -1576,13 +1625,13 @@ namespace Duplicati.Library.Main
         /// Gets a list of modules that should be loaded
         /// </summary>
         public string[] EnableModules
-            => m_options.GetValueOrDefault("enable-module")?.Trim().ToLower(CultureInfo.InvariantCulture).Split(',') ?? [];
+            => m_options.GetValueOrDefault("enable-module")?.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
         /// <summary>
         /// Gets a list of modules that should not be loaded
         /// </summary>
         public string[] DisableModules
-            => m_options.GetValueOrDefault("disable-module")?.Trim().ToLower(CultureInfo.InvariantCulture).Split(',') ?? [];
+            => m_options.GetValueOrDefault("disable-module")?.ToLower(CultureInfo.InvariantCulture).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
 
         /// <summary>
         /// Gets the snapshot strategy to use
@@ -1761,7 +1810,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the threshold for a database query to be considered slow
         /// </summary>
-        public TimeSpan SlowQueryThreshold => Library.Utility.Utility.ParseTimespanOption(m_options, "long-database-query-threshold", DEFAULT_LONG_DATABASE_QUERY_THRESHOLD);
+        public TimeSpan SlowQueryThreshold => GetDuration("long-database-query-threshold", DEFAULT_LONG_DATABASE_QUERY_THRESHOLD);
 
         /// <summary>
         /// A value indicating if metadata content should be stored in the database
@@ -1841,7 +1890,7 @@ namespace Duplicati.Library.Main
             get
             {
                 var value = m_options.GetValueOrDefault("quota-size");
-                return string.IsNullOrEmpty(value) ? -1 : Library.Utility.Sizeparser.ParseSize(value, "mb");
+                return string.IsNullOrEmpty(value) ? -1 : ParseSize("quota-size", value, "mb");
             }
         }
 
@@ -1853,6 +1902,22 @@ namespace Duplicati.Library.Main
         /// </remarks>
         public int QuotaWarningThreshold
             => GetInt("quota-warning-threshold", DEFAULT_QUOTA_WARNING_THRESHOLD);
+
+        /// <summary>
+        /// Gets the percentage of the files in the previous complete version that can be changed or deleted
+        /// before a backup gives a warning, or 0 for no warning
+        /// </summary>
+        /// <exception cref="UserInformationException">The value is not a percentage</exception>
+        public int ChangedFilesWarningThreshold
+        {
+            get
+            {
+                var value = GetInt("changed-files-warning-threshold", DEFAULT_CHANGED_FILES_WARNING_THRESHOLD);
+                if (value < 0 || value > 100)
+                    throw new UserInformationException(Strings.Options.ChangedFilesWarningThresholdInvalid("changed-files-warning-threshold", value), "InvalidChangedFilesWarningThreshold");
+                return value;
+            }
+        }
 
         /// <summary>
         /// Gets a flag indicating that backup quota reported by the backend should be ignored
@@ -1907,7 +1972,7 @@ namespace Duplicati.Library.Main
             {
                 var blocksize = GetSize("blocksize", "kb", DEFAULT_BLOCKSIZE);
                 if (blocksize > int.MaxValue || blocksize < 1024)
-                    throw new ArgumentOutOfRangeException(nameof(blocksize), string.Format("The blocksize cannot be less than {0}, nor larger than {1}", 1024, int.MaxValue));
+                    throw new UserInformationException(Strings.Options.BlocksizeOutOfRangeError(1024, int.MaxValue), "InvalidOptionValue");
 
                 return (int)blocksize;
             }
@@ -2120,12 +2185,12 @@ namespace Duplicati.Library.Main
                 }
                 catch (Exception ex)
                 {
-                    throw new ArgumentException("The value provided for the backup-test-percentage option must lie between 0 and 100.", ex);
+                    throw new UserInformationException(Strings.Options.InvalidPercentageError(s, "backup-test-percentage"), "InvalidOptionValue", ex);
                 }
 
                 if ((percentage < MIN_BACKUP_TEST_PERCENTAGE) || (percentage > MAX_BACKUP_TEST_PERCENTAGE))
                 {
-                    throw new ArgumentOutOfRangeException(nameof(percentage), "The value provided for the backup-test-percentage option must lie between 0 and 100.");
+                    throw new UserInformationException(Strings.Options.InvalidPercentageError(s, "backup-test-percentage"), "InvalidOptionValue");
                 }
 
                 return percentage;
@@ -2150,7 +2215,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the minimum time that must elapse after last compaction before running next automatic compaction
         /// </summary>
-        public TimeSpan AutoCompactInterval => Library.Utility.Utility.ParseTimespanOption(m_options, "auto-compact-interval", "0s");
+        public TimeSpan AutoCompactInterval => GetDuration("auto-compact-interval", "0s");
 
         /// <summary>
         /// Gets a flag indicating if missing source elements should be ignored
@@ -2287,12 +2352,12 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the minimum time that must elapse after last vacuum before running next automatic vacuum
         /// </summary>
-        public TimeSpan AutoVacuumInterval => Library.Utility.Utility.ParseTimespanOption(m_options, "auto-vacuum-interval", "0s");
+        public TimeSpan AutoVacuumInterval => GetDuration("auto-vacuum-interval", "0s");
 
         /// <summary>
         /// Gets the minimum time between restore tests run after a backup, or zero to never run one
         /// </summary>
-        public TimeSpan PerformRestoreTestAfter => Library.Utility.Utility.ParseTimespanOption(m_options, "perform-restore-test-after", "0s");
+        public TimeSpan PerformRestoreTestAfter => GetDuration("perform-restore-test-after", "0s");
 
         /// <summary>
         /// Gets a flag indicating if the local filescanner should be disabled
@@ -2339,7 +2404,7 @@ namespace Duplicati.Library.Main
             get
             {
                 var value = GetString("log-retention", DEFAULT_LOG_RETENTION);
-                return Library.Utility.Timeparser.ParseTimeInterval(value, DateTime.Now, true);
+                return ParseTime("log-retention", value, DateTime.Now, true);
             }
         }
 
@@ -2498,7 +2563,70 @@ namespace Duplicati.Library.Main
         /// <param name="default">The default value</param>
         /// <returns>The value of the option, or the default value if the option is not present or empty</returns>
         private long GetSize(string name, string unit, string @default)
-            => Library.Utility.Utility.ParseSizeOption(m_options, name, unit, @default);
+            {
+            var value = m_options.GetValueOrDefault(name);
+            return ParseSize(name, string.IsNullOrWhiteSpace(value) ? @default : value, unit);
+        }
+
+        /// <summary>
+        /// Helper method to extract durations.
+        /// </summary>
+        /// <param name="name">The option name</param>
+        /// <param name="default">The default value</param>
+        /// <returns>The value of the option, or the default value if the option is not present or empty</returns>
+        private TimeSpan GetDuration(string name, string @default)
+        {
+            var value = m_options.GetValueOrDefault(name);
+            return ParseDuration(name, string.IsNullOrWhiteSpace(value) ? @default : value);
+        }
+
+        /// <summary>
+        /// Reads a size, and names the option if the value is not valid
+        /// </summary>
+        /// <param name="name">The option name</param>
+        /// <param name="value">The value to read</param>
+        /// <param name="unit">The unit if the value has none</param>
+        /// <returns>The size in bytes</returns>
+        private static long ParseSize(string name, string value, string unit)
+            => ParseValue(() => Library.Utility.Sizeparser.ParseSize(value, unit), () => Strings.Options.InvalidSizeError(value, name));
+
+        /// <summary>
+        /// Reads a duration, and names the option if the value is not valid
+        /// </summary>
+        /// <param name="name">The option name</param>
+        /// <param name="value">The value to read</param>
+        /// <returns>The duration</returns>
+        private static TimeSpan ParseDuration(string name, string value)
+            => ParseValue(() => Library.Utility.Timeparser.ParseTimeSpan(value), () => Strings.Options.InvalidDurationError(value, name));
+
+        /// <summary>
+        /// Reads a point in time, and names the option if the value is not valid
+        /// </summary>
+        /// <param name="name">The option name</param>
+        /// <param name="value">The value to read</param>
+        /// <param name="offset">The time that a duration is counted from</param>
+        /// <param name="negate">Whether a duration counts back in time</param>
+        /// <returns>The time</returns>
+        private static DateTime ParseTime(string name, string value, DateTime offset, bool negate)
+            => ParseValue(() => Library.Utility.Timeparser.ParseTimeInterval(value, offset, negate), () => Strings.Options.InvalidTimeError(value, name));
+
+        /// <summary>
+        /// Runs a parser, and replaces its error with one that is meant for the user
+        /// </summary>
+        /// <param name="parse">The parser</param>
+        /// <param name="message">The message if the parser fails</param>
+        /// <returns>The parsed value</returns>
+        private static T ParseValue<T>(Func<T> parse, Func<string> message)
+        {
+            try
+            {
+                return parse();
+            }
+            catch (Exception ex)
+            {
+                throw new UserInformationException(message(), "InvalidOptionValue", ex);
+            }
+        }
 
         public string? RemoteSyncJsonConfig => GetString("remote-sync-json-config", null);
 
@@ -2511,7 +2639,7 @@ namespace Duplicati.Library.Main
             {
                 var max_cache = GetSize("restore-cache-max", "mb", DEFAULT_RESTORE_CACHE_MAX);
                 if (max_cache > 0 && max_cache < Blocksize)
-                    throw new ArgumentOutOfRangeException(nameof(max_cache), string.Format("The maximum cache size cannot be less than the blocksize if not explicitly 0: {0} < {1}", max_cache, Blocksize));
+                    throw new UserInformationException(Strings.Options.RestoreCacheMaxTooSmallError(max_cache, Blocksize), "InvalidOptionValue");
 
                 return max_cache / Blocksize;
             }
@@ -2535,12 +2663,12 @@ namespace Duplicati.Library.Main
                 }
                 catch (Exception ex)
                 {
-                    throw new ArgumentException("The value provided for the restore-cache-evict option must lie between 0 and 100", ex);
+                    throw new UserInformationException(Strings.Options.InvalidPercentageError(s, "restore-cache-evict"), "InvalidOptionValue", ex);
                 }
 
                 if ((percentage < MIN_RESTORE_CACHE_EVICT) || (percentage > MAX_RESTORE_CACHE_EVICT))
                 {
-                    throw new ArgumentOutOfRangeException(nameof(percentage), "The value provided for the restore-cache-evict option must lie between 0 and 100");
+                    throw new UserInformationException(Strings.Options.InvalidPercentageError(s, "restore-cache-evict"), "InvalidOptionValue");
                 }
 
                 return percentage / 100f;
@@ -2605,7 +2733,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the window in which every file should be verified in rolling mode
         /// </summary>
-        public TimeSpan RestoreTestRollingWindow => Library.Utility.Utility.ParseTimespanOption(m_options, "restore-test-rolling-window", DEFAULT_RESTORE_TEST_ROLLING_WINDOW);
+        public TimeSpan RestoreTestRollingWindow => GetDuration("restore-test-rolling-window", DEFAULT_RESTORE_TEST_ROLLING_WINDOW);
 
         /// <summary>
         /// Gets the backup version to test, where 0 is the newest, or null if the option is not set
@@ -2634,6 +2762,11 @@ namespace Duplicati.Library.Main
         public bool RestoreTestCompareSource => GetBool("restore-test-compare-source");
 
         /// <summary>
+        /// Gets how the restore test checks the disk images in the tested version
+        /// </summary>
+        public RestoreTestDiskImageMode RestoreTestDiskImage => GetEnum("restore-test-diskimage", RestoreTestDiskImageMode.Structure);
+
+        /// <summary>
         /// Gets whether the restore test verifies restored metadata
         /// </summary>
         public bool RestoreTestVerifyMetadata => GetBool("restore-test-verify-metadata");
@@ -2646,7 +2779,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Gets the maximum runtime of the restore test, or <see cref="TimeSpan.Zero"/> for unlimited
         /// </summary>
-        public TimeSpan RestoreTestMaxRuntime => Library.Utility.Utility.ParseTimespanOption(m_options, "restore-test-max-runtime", "0");
+        public TimeSpan RestoreTestMaxRuntime => GetDuration("restore-test-max-runtime", "0");
 
         /// <summary>
         /// Gets the folder used for scratch files by the restore test, or null to use the temporary folder
@@ -2725,7 +2858,7 @@ namespace Duplicati.Library.Main
         {
             get
             {
-                var value = Library.Utility.Utility.ParseTimespanOption(m_options, "unfreeze-check-interval", DEFAULT_UNFREEZE_CHECK_INTERVAL);
+                var value = GetDuration("unfreeze-check-interval", DEFAULT_UNFREEZE_CHECK_INTERVAL);
                 return value < MIN_UNFREEZE_CHECK_INTERVAL ? MIN_UNFREEZE_CHECK_INTERVAL : value;
             }
         }
@@ -2938,7 +3071,7 @@ namespace Duplicati.Library.Main
             /// <returns></returns>
             public static RetentionPolicyValue CreateFromString(string rententionPolicyValueString)
             {
-                var periodInterval = rententionPolicyValueString.Split(':');
+                var periodInterval = rententionPolicyValueString.Split(':', StringSplitOptions.TrimEntries);
 
                 // Each retention policy entry must be a timeframe and an interval separated by
                 // a single colon (e.g. "7D:1D"). Guard against malformed values so a user typo
@@ -2958,7 +3091,7 @@ namespace Duplicati.Library.Main
                 }
                 else
                 {
-                    timeframe = Library.Utility.Timeparser.ParseTimeSpan(periodInterval[0]);
+                    timeframe = ParseDuration("retention-policy", periodInterval[0]);
                 }
 
                 TimeSpan interval;
@@ -2970,7 +3103,7 @@ namespace Duplicati.Library.Main
                 }
                 else
                 {
-                    interval = Library.Utility.Timeparser.ParseTimeSpan(periodInterval[1]);
+                    interval = ParseDuration("retention-policy", periodInterval[1]);
                 }
 
                 return new RetentionPolicyValue(timeframe, interval);

@@ -1511,6 +1511,84 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Counts the files of the last full fileset before the current one, and those of them that have
+        /// other content in the current fileset or are not in it. A partial fileset is passed over, as it can
+        /// already have the changes. Unlike <see cref="BackupResults.ModifiedFiles"/>, files where only
+        /// the metadata has changed are not counted.
+        /// </summary>
+        /// <param name="token">The cancellation token to cancel the operation.</param>
+        /// <returns>The number of files in the last full fileset, and how many of them have new content and are gone.</returns>
+        internal async Task<(long Previous, long Changed, long Deleted)> CountChangedContentAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            var previousFilesetId = await cmd
+                .SetCommandAndParameters(@"
+                    SELECT ""ID""
+                    FROM ""Fileset""
+                    WHERE
+                        ""Timestamp"" < @Timestamp
+                        AND ""ID"" != @FilesetId
+                        AND ""IsFullBackup"" = @IsFullBackup
+                    ORDER BY ""Timestamp"" DESC
+                    LIMIT 1
+                ")
+                .SetParameterValue("@Timestamp", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(OperationTimestamp))
+                .SetParameterValue("@FilesetId", m_filesetId)
+                .SetParameterValue("@IsFullBackup", BackupType.FULL_BACKUP)
+                .ExecuteScalarInt64Async(-1, token)
+                .ConfigureAwait(false);
+            if (previousFilesetId < 0)
+                return (0, 0, 0);
+
+            // An entry that is in both filesets is the same file with the same content,
+            // so only the others are looked up by their path
+            cmd.SetCommandAndParameters($@"
+                SELECT
+                    COUNT(*),
+                    COALESCE(SUM(""State"" = 1), 0),
+                    COALESCE(SUM(""State"" = 2), 0)
+                FROM (
+                    SELECT
+                        CASE
+                            WHEN EXISTS (
+                                SELECT 1
+                                FROM ""FilesetEntry"" ""Same""
+                                WHERE
+                                    ""Same"".""FilesetID"" = @CurrentFilesetId
+                                    AND ""Same"".""FileID"" = ""Old"".""ID""
+                            ) THEN 0
+                            ELSE COALESCE((
+                                SELECT MIN(""New"".""BlocksetID"" IS NOT ""Old"".""BlocksetID"")
+                                FROM ""FileLookup"" ""New""
+                                JOIN ""FilesetEntry"" ""NewEntry""
+                                    ON ""NewEntry"".""FileID"" = ""New"".""ID""
+                                WHERE
+                                    ""NewEntry"".""FilesetID"" = @CurrentFilesetId
+                                    AND ""New"".""PrefixID"" = ""Old"".""PrefixID""
+                                    AND ""New"".""Path"" = ""Old"".""Path""
+                            ), 2)
+                        END AS ""State""
+                    FROM ""FilesetEntry"" ""OldEntry""
+                    JOIN ""FileLookup"" ""Old""
+                        ON ""Old"".""ID"" = ""OldEntry"".""FileID""
+                    WHERE
+                        ""OldEntry"".""FilesetID"" = @PreviousFilesetId
+                        AND ""Old"".""BlocksetID"" != {FOLDER_BLOCKSET_ID}
+                        AND ""Old"".""BlocksetID"" != {SYMLINK_BLOCKSET_ID}
+                )
+            ")
+                .SetParameterValue("@CurrentFilesetId", m_filesetId)
+                .SetParameterValue("@PreviousFilesetId", previousFilesetId);
+
+            await using var reader = await cmd.ExecuteReaderAsync(true, token)
+                .ConfigureAwait(false);
+            if (!await reader.ReadAsync(token).ConfigureAwait(false))
+                return (0, 0, 0);
+
+            return (reader.ConvertValueToInt64(0), reader.ConvertValueToInt64(1), reader.ConvertValueToInt64(2));
+        }
+
+        /// <summary>
         /// Populates FilesetEntry table with files from previous fileset, which aren't
         /// yet part of the new fileset, and which aren't on the (optional) list of <c>deleted</c> paths.
         /// </summary>
@@ -1524,13 +1602,13 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Counts how many of the given paths are in a fileset.
+        /// Finds which of the given paths are in a fileset.
         /// </summary>
         /// <param name="filesetId">The fileset to look in.</param>
         /// <param name="paths">The paths to look for, each listed once.</param>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>The number of the paths that are in the fileset.</returns>
-        public async Task<long> CountPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken token)
+        /// <returns>The paths that are in the fileset.</returns>
+        public async Task<HashSet<string>> GetPathsInFilesetAsync(long filesetId, IEnumerable<string> paths, CancellationToken token)
         {
             var table = $"PathsInFileset-{Library.Utility.Utility.GetHexGuid()}";
             await using var cmd = m_connection.CreateCommand();
@@ -1540,6 +1618,7 @@ namespace Duplicati.Library.Main.Database.Local
                 await cmd
                     .ExecuteNonQueryAsync($@"
                         CREATE TEMPORARY TABLE ""{table}"" (
+                            ""FullPath"" TEXT NOT NULL,
                             ""Prefix"" TEXT NOT NULL,
                             ""Path"" TEXT NOT NULL
                         )
@@ -1547,21 +1626,22 @@ namespace Duplicati.Library.Main.Database.Local
                     .ConfigureAwait(false);
 
                 cmd.SetCommandAndParameters($@"
-                    INSERT INTO ""{table}"" (""Prefix"", ""Path"")
-                    VALUES (@Prefix, @Path)
+                    INSERT INTO ""{table}"" (""FullPath"", ""Prefix"", ""Path"")
+                    VALUES (@FullPath, @Prefix, @Path)
                 ");
                 foreach (var path in paths)
                 {
                     var split = SplitIntoPrefixAndName(path);
                     await cmd
+                        .SetParameterValue("@FullPath", path)
                         .SetParameterValue("@Prefix", split.Key)
                         .SetParameterValue("@Path", split.Value)
                         .ExecuteNonQueryAsync(false, token)
                         .ConfigureAwait(false);
                 }
 
-                return await cmd.SetCommandAndParameters($@"
-                        SELECT COUNT(*)
+                cmd.SetCommandAndParameters($@"
+                        SELECT ""t"".""FullPath""
                         FROM ""{table}"" ""t""
                         WHERE EXISTS (
                             SELECT 1
@@ -1573,9 +1653,13 @@ namespace Duplicati.Library.Main.Database.Local
                                 AND ""fe"".""FilesetID"" = @FilesetId
                         )
                     ")
-                    .SetParameterValue("@FilesetId", filesetId)
-                    .ExecuteScalarInt64Async(0, token)
-                    .ConfigureAwait(false);
+                    .SetParameterValue("@FilesetId", filesetId);
+
+                var found = new HashSet<string>(StringComparer.Ordinal);
+                await using (var rd = await cmd.ExecuteReaderAsync(writeLog: true, token).ConfigureAwait(false))
+                    while (await rd.ReadAsync(token).ConfigureAwait(false))
+                        found.Add(rd.ConvertValueToString(0) ?? "");
+                return found;
             }
             finally
             {
@@ -2368,10 +2452,11 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 yield return new Interface.USNJournalDataEntry
                 {
-                    Volume = rd.ConvertValueToString(0),
+                    // Both columns are NOT NULL
+                    Volume = rd.ConvertValueToString(0) ?? "",
                     JournalId = rd.ConvertValueToInt64(1),
                     NextUsn = rd.ConvertValueToInt64(2),
-                    ConfigHash = rd.ConvertValueToString(3)
+                    ConfigHash = rd.ConvertValueToString(3) ?? ""
                 };
             }
         }

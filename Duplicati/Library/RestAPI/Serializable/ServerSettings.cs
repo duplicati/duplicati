@@ -138,7 +138,7 @@ namespace Duplicati.Server.Serializable
             public Library.Interface.ICommandLineArgument[] Options { get; private set; }
             /// <summary>
             /// <inheritdoc/>
-            public IDictionary<string, IDictionary<string, string>> Lookups { get; private set; }
+            public IDictionary<string, IDictionary<string, string?>>? Lookups { get; private set; }
             /// <inheritdoc/>
             public bool IsDeprecated { get; private set; }
             /// <inheritdoc/>
@@ -152,7 +152,7 @@ namespace Duplicati.Server.Serializable
         {
             get
             {
-                return new Duplicati.Library.Main.Options(new System.Collections.Generic.Dictionary<string, string>()).SupportedCommands.ToArray();
+                return new Duplicati.Library.Main.Options(new System.Collections.Generic.Dictionary<string, string?>()).SupportedCommands.ToArray();
             }
         }
 
@@ -268,6 +268,10 @@ namespace Duplicati.Server.Serializable
                 return
                     (from n in Library.DynamicLoader.RestoreDestinationProviderLoader.Modules
                      select new DynamicModule(n))
+                    .Concat(from n in Library.DynamicLoader.BackendLoader.Backends
+                            // The same check as the loader uses
+                            where Library.Utility.Utility.Await(Library.Interface.BackendCapabilityExtensions.SupportsAsync<Library.Interface.IFolderEnabledBackend>(n, System.Threading.CancellationToken.None))
+                            select new DynamicModule(n))
                     .ToArray();
             }
         }

@@ -39,7 +39,6 @@ using Duplicati.WebserverCore.Abstractions;
 using System.Text.Json;
 using Duplicati.Library.Common.IO;
 
-#nullable enable
 
 namespace Duplicati.Server.Database
 {
@@ -95,9 +94,9 @@ namespace Duplicati.Server.Database
 
         public static IReadOnlySet<string> PasswordFieldNames => _encryptedFields;
 
-        private Action m_startOrStopUsageReporter;
+        private Action? m_startOrStopUsageReporter;
 
-        public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action startOrStopUsageReporter)
+        public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action? startOrStopUsageReporter)
         {
             m_dataFolder = dataFolder;
             m_encryptSensitiveFields = !disableFieldEncryption;
@@ -164,7 +163,8 @@ namespace Duplicati.Server.Database
             // The token is automatically decrypted when the settings are loaded
             // In case the password has changed, this will fail and return the encrypted
             // hex-string, but will crash before reaching this point
-            if (this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields)
+            var changed = this.ApplicationSettings.EncryptedFields != m_encryptSensitiveFields;
+            if (changed)
             {
                 var backups = this.Backups;
                 foreach (var b in backups)
@@ -175,7 +175,13 @@ namespace Duplicati.Server.Database
 
                 this.SetSettings(this.GetSettings(ANY_BACKUP_ID), ANY_BACKUP_ID);
                 this.ApplicationSettings.EncryptedFields = m_encryptSensitiveFields;
+            }
 
+            // Earlier versions changed the setting without the connection strings, so they are checked on each start
+            changed |= ReWriteConnectionStringUrls();
+
+            if (changed)
+            {
                 // Also vacuum the database to reclaim space and flush any unencrypted data.
                 // SQLite refuses to VACUUM while any other statement is running on the
                 // connection, so this must hold the lock like every other access.
@@ -185,7 +191,46 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void SetPreloadSettingsIfChanged(Dictionary<string, string> newsettings)
+        /// <summary>
+        /// Stores the URLs of the connection strings again that are encrypted when they should not be, or the reverse
+        /// </summary>
+        /// <returns><c>true</c> if any were changed; <c>false</c> otherwise</returns>
+        private bool ReWriteConnectionStringUrls()
+        {
+            lock (m_lock)
+            {
+                var changed = false;
+                var stored = ReadFromDb(
+                    rd => (ID: ConvertToInt64(rd, 0), BaseUrl: ConvertToString(rd, 1) ?? ""),
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""BaseUrl"" FROM ""ConnectionString"""))
+                    .Where(x => EncryptedFieldHelper.IsEncryptedString(x.BaseUrl) != m_encryptSensitiveFields);
+
+                using var cmd = m_connection.CreateCommand(@"UPDATE ""ConnectionString"" SET ""BaseUrl"" = @BaseUrl WHERE ""ID"" = @ID");
+                foreach (var (id, storedUrl) in stored)
+                {
+                    string url;
+                    try
+                    {
+                        url = m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(storedUrl, m_key) : EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+                    }
+                    catch (Exception ex)
+                    {
+                        // It can be encrypted with a key that is no longer used, which must not keep the server from starting
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringNotReadable", ex, "The connection string with ID {0} could not be decrypted and is left as it is", id);
+                        continue;
+                    }
+
+                    cmd.SetParameterValue("@BaseUrl", url)
+                        .SetParameterValue("@ID", id)
+                        .ExecuteNonQuery();
+                    changed = true;
+                }
+
+                return changed;
+            }
+        }
+
+        public void SetPreloadSettingsIfChanged(Dictionary<string, string?> newsettings)
         {
             if (newsettings == null || newsettings.Count == 0)
                 return;
@@ -274,7 +319,7 @@ namespace Duplicati.Server.Database
         public void UnregisterTemporaryBackup(IBackup backup)
         {
             lock (m_lock)
-                m_temporaryBackups.Remove(backup.ID);
+                m_temporaryBackups.Remove(backup.ID!); // A registered temporary backup has an ID
             OnBackupChanged(backup.ID);
         }
 
@@ -306,13 +351,14 @@ namespace Duplicati.Server.Database
 
         public ServerSettings ApplicationSettings { get; private set; }
 
-        internal IDictionary<string, string?> GetMetadata(long id)
+        internal IDictionary<string, string> GetMetadata(long id)
         {
             lock (m_lock)
                 return ReadFromDb(
-                    (rd) => new KeyValuePair<string, string?>(
+                    (rd) => new KeyValuePair<string, string>(
                         ConvertToString(rd, 0) ?? "",
-                        ConvertToString(rd, 1)
+                        // NOT NULL in the database
+                        ConvertToString(rd, 1) ?? ""
                     ),
                     cmd => cmd.SetCommandAndParameters(@"SELECT ""Name"", ""Value"" FROM ""Metadata"" WHERE ""BackupID"" = @Id")
                         .SetParameterValue("@Id", id)
@@ -513,13 +559,14 @@ namespace Duplicati.Server.Database
         }
 
 
-        internal string?[] GetSources(long id)
+        internal string[] GetSources(long id)
         {
             lock (m_lock)
                 return ReadFromDb(
                     (rd) =>
                     {
-                        var s = ConvertToString(rd, 0);
+                        // NOT NULL in the database
+                        var s = ConvertToString(rd, 0) ?? "";
                         return EncryptedFieldHelper.IsEncryptedString(s)
                             ? EncryptedFieldHelper.Decrypt(s, m_key)
                             : s;
@@ -571,7 +618,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="tags">The tags of the schedule; a single <c>ID=&lt;n&gt;</c> tag names one backup</param>
         /// <returns>The backup IDs</returns>
-        public long[] GetBackupIDsForTags(string[] tags)
+        public long[] GetBackupIDsForTags(string[]? tags)
         {
             if (tags == null || tags.Length == 0)
                 return new long[0];
@@ -616,10 +663,10 @@ namespace Duplicati.Server.Database
                     (rd) => new Backup
                     {
                         ID = ConvertToInt64(rd, 0).ToString(),
-                        Name = ConvertToString(rd, 1),
+                        Name = ConvertToString(rd, 1) ?? "", // NOT NULL in the database
                         Description = ConvertToString(rd, 2),
                         Tags = (ConvertToString(rd, 3) ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
-                        TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 4), m_key),
+                        TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 4) ?? "", m_key), // NOT NULL in the database
                         DBPath = ResolveDbPath(ConvertToString(rd, 5)),
                         OperationType = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 6), Serialization.OperationType.Backup),
                         Enabled = ConvertToBoolean(rd, 7),
@@ -1132,7 +1179,7 @@ namespace Duplicati.Server.Database
                         {
                             if (UrlContainsPasswordPlaceholder(n.TargetURL))
                                 throw new Exception("Attempted to save a backup with the password placeholder");
-                            if (update && long.Parse(n.ID) <= 0)
+                            if (update && long.Parse(n.ID!) <= 0) // Only a backup with an ID is updated
                                 throw new Exception("Invalid update, cannot update application settings through update method");
 
                             cmd.SetParameterValue("@Name", n.Name)
@@ -1164,7 +1211,7 @@ namespace Duplicati.Server.Database
                     if (id <= 0)
                         throw new Exception("Invalid addition, cannot update application settings through update method");
 
-                    SetSources(item.Sources, id, tr);
+                    SetSources(item.Sources ?? throw new ArgumentException("The backup has no sources"), id, tr);
                     SetSettings(item.Settings, id, tr);
                     SetFilters(item.Filters, id, tr);
                     // Don't update the metadata if no new content is given
@@ -1231,6 +1278,30 @@ namespace Duplicati.Server.Database
                     m_eventPollNotifyer?.SignalNewEvent();
                     m_eventPollNotifyer?.SignalBackupListUpdate();
                 }
+        }
+
+        /// <summary>
+        /// Stores the times of a finished run on its schedule. The schedule can be edited or removed
+        /// while the run is queued or active, so it is read again and the changes are kept.
+        /// </summary>
+        /// <param name="queued">The schedule as it was when the run was queued</param>
+        /// <param name="nextTime">The time of the next run</param>
+        /// <param name="lastRun">The time the run started</param>
+        internal void UpdateScheduleAfterRun(ISchedule queued, DateTime nextTime, DateTime lastRun)
+        {
+            lock (m_lock)
+            {
+                // The ID of a removed schedule is used again, so the schedule can now belong to another backup
+                var current = GetSchedule(queued.ID);
+                if (current == null || !(current.Tags ?? []).Intersect(queued.Tags ?? []).Any())
+                    return;
+
+                // The next run was calculated from the old schedule, so it does not apply to an edited one
+                if (current.Time == queued.Time && current.Repeat == queued.Repeat && current.Rule == queued.Rule)
+                    current.Time = nextTime;
+                current.LastRun = lastRun;
+                AddOrUpdateSchedule(current);
+            }
         }
 
         private void AddOrUpdateSchedule(ISchedule item, IDbTransaction tr)
@@ -1313,7 +1384,7 @@ namespace Duplicati.Server.Database
             if (backup.IsTemporary)
                 UnregisterTemporaryBackup(backup);
             else
-                DeleteBackup(long.Parse(backup.ID));
+                DeleteBackup(long.Parse(backup.ID!)); // A stored backup has an ID
         }
 
         public void DeleteSchedule(long ID)
@@ -1343,11 +1414,11 @@ namespace Duplicati.Server.Database
                         (rd) => (IBackup)new Backup()
                         {
                             ID = ConvertToInt64(rd, 0).ToString(),
-                            Name = ConvertToString(rd, 1),
+                            Name = ConvertToString(rd, 1) ?? "", // NOT NULL in the database
                             ExternalID = ConvertToString(rd, 2),
                             Description = ConvertToString(rd, 3),
                             Tags = (ConvertToString(rd, 4) ?? "").Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries),
-                            TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 5), m_key),
+                            TargetURL = EncryptedFieldHelper.Decrypt(ConvertToString(rd, 5) ?? "", m_key), // NOT NULL in the database
                             DBPath = ResolveDbPath(ConvertToString(rd, 6)),
                             OperationType = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 7), Serialization.OperationType.Backup),
                             Enabled = ConvertToBoolean(rd, 8),
@@ -1359,7 +1430,7 @@ namespace Duplicati.Server.Database
                         .ToArray();
 
                     foreach (var n in lst)
-                        n.Metadata = GetMetadata(long.Parse(n.ID));
+                        n.Metadata = GetMetadata(long.Parse(n.ID!)); // A stored backup has an ID
 
 
                     return lst;
@@ -1587,7 +1658,7 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// On Linux and macOS, brings the source paths and filters to the form of <see cref="RawFileName"/> once,
+        /// Brings the source paths and filters to the form of <see cref="RawFileName"/> once,
         /// as the local database does with its paths. A character in U+EF80 to U+EFFF that an older version
         /// stored is a real character of the name, which that form writes as its three UTF-8 bytes. A regular
         /// expression is left as it is, as a character in it cannot be replaced by three without changing
@@ -1595,9 +1666,6 @@ namespace Duplicati.Server.Database
         /// </summary>
         public void RewriteRawFileNames()
         {
-            if (!RawFileName.IsInUse)
-                return;
-
             lock (m_lock)
                 using (var tr = m_connection.BeginTransaction())
                 using (var cmd = m_connection.CreateCommand(tr))
@@ -2055,7 +2123,7 @@ namespace Duplicati.Server.Database
         /// <param name="fieldValue">The field value</param>
         /// <param name="key">The encryption key</param>
         /// <returns>The encrypted string or the original value</returns>
-        private static string? EncryptSensitiveFields(string fieldName, string fieldValue, EncryptedFieldHelper.KeyInstance? key)
+        private static string? EncryptSensitiveFields(string fieldName, string? fieldValue, EncryptedFieldHelper.KeyInstance? key)
         {
             if (fieldValue != null)
                 return _encryptedFields.Contains(fieldName)
@@ -2081,6 +2149,26 @@ namespace Duplicati.Server.Database
             return null;
         }
 
+        /// <summary>
+        /// Decrypts the URL of a connection string. One that cannot be decrypted with the current key gets
+        /// an empty URL, so the user can enter it again, and it does not affect anything but itself.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <param name="storedUrl">The URL as it is stored</param>
+        /// <returns>The URL, or an empty string if it cannot be read</returns>
+        private string DecryptConnectionStringUrl(long id, string storedUrl)
+        {
+            try
+            {
+                return EncryptedFieldHelper.Decrypt(storedUrl, m_key);
+            }
+            catch (Exception ex) when (ex is Library.Interface.SettingsEncryptionKeyMismatchException or Library.Interface.SettingsEncryptionKeyMissingException)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "ConnectionStringUrlNotReadable", ex, "The URL of the connection string with ID {0} cannot be decrypted with the current settings encryption key, use the key it was saved with or enter the URL again", id);
+                return "";
+            }
+        }
+
         public ConnectionString[] GetConnectionStrings()
         {
             lock (m_lock)
@@ -2091,7 +2179,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;
@@ -2109,7 +2197,7 @@ namespace Duplicati.Server.Database
                     cs.ID = cmd.GetInt64(0);
                     cs.Name = cmd.GetString(1);
                     cs.Description = cmd.GetString(2);
-                    cs.BaseUrl = DecryptSensitiveFields(cmd.GetString(3), m_key) ?? "";
+                    cs.BaseUrl = DecryptConnectionStringUrl(cs.ID, cmd.GetString(3));
                     cs.CreatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(4));
                     cs.UpdatedAt = Library.Utility.Utility.EPOCH.AddSeconds(cmd.GetInt64(5));
                     return cs;

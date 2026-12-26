@@ -123,7 +123,7 @@ public class TrayStatusOrderTests
         });
 
         var passwords = await PasswordStorageHelper.CreateAsync(prefix, true, "password", Program.PasswordSource.SuppliedPassword, new Dictionary<string, string?>());
-        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string>(), passwords);
+        var connection = new HttpServerConnection(null, Program.PasswordSource.SuppliedPassword, false, "", false, new Dictionary<string, string?>(), passwords);
         try
         {
             // As at start: a plain request next to the long poll the connection started
