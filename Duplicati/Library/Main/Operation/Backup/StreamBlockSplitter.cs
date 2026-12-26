@@ -160,7 +160,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                                     }
 
                                     if (lastread == 0)
+                                    {
+                                        ArrayPool<byte>.Shared.Return(buf);
                                         break;
+                                    }
 
                                     // Run file hashing concurrently to squeeze a little extra concurrency out of it
                                     var pftask = Task.Run(() => filehasher.TransformBlock(buf, 0, lastread, buf, 0));
@@ -197,7 +200,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                                     buf = ArrayPool<byte>.Shared.Rent(blocksize);
 
                                     if (streamFailure != null)
+                                    {
+                                        ArrayPool<byte>.Shared.Return(buf);
                                         break;
+                                    }
                                 }
 
                                 // If we have more than a single block of data, output the (trailing) blocklist
@@ -206,6 +212,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                                     var blkey = Convert.ToBase64String(blockhasher.ComputeHash(blocklistbuffer, 0, (int)blocklistoffset));
                                     blocklisthashes.Add(blkey);
                                     await DataBlock.AddBlockToOutputAsync(self.BlockOutput, blkey, blocklistbuffer, 0, blocklistoffset, CompressionHint.Noncompressible, true);
+                                }
+                                else
+                                {
+                                    ArrayPool<byte>.Shared.Return(blocklistbuffer);
                                 }
 
                                 filehasher.TransformFinalBlock(empty_block, 0, 0);

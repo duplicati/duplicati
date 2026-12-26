@@ -462,6 +462,9 @@ partial class BackendManager
             int retries = 0;
             Exception? lastException = null;
 
+            // The size and hash of the content of an earlier download that failed verification
+            string? previousFailedVerification = null;
+
             do
             {
                 try
@@ -491,6 +494,25 @@ partial class BackendManager
                     {
                         context.Statwriter.SendEvent(op.Operation, BackendEventType.Failed, op.RemoteFilename, op.Size);
                         break;
+                    }
+
+                    // A download that fails verification can be a transfer error, so it is tried again.
+                    // A transfer error does not give the same wrong content twice, so when it does,
+                    // the remote file itself is damaged and more attempts cannot help.
+                    var failedVerification = op is GetOperation getOp && Library.Utility.ExceptionExtensions.FlattenException(ex).Any(x => x is SharpAESCrypt.HashMismatchException)
+                        ? getOp.FailedVerificationSignature
+                        : null;
+                    if (failedVerification != null)
+                    {
+                        if (failedVerification == previousFailedVerification)
+                        {
+                            lastException = new SharpAESCrypt.HashMismatchException(Strings.Controller.RemoteFileDamagedError(op.RemoteFilename, ex.Message));
+                            Logging.Log.WriteWarningMessage(LOGTAG, "RemoteFileDamaged", null, "Not retrying the download of {0}: two downloads gave the same wrong content", op.RemoteFilename);
+                            context.Statwriter.SendEvent(op.Operation, BackendEventType.Failed, op.RemoteFilename, op.Size);
+                            break;
+                        }
+
+                        previousFailedVerification = failedVerification;
                     }
 
                     // Refresh DNS name if we fail to connect in order to prevent issues with incorrect DNS entries
@@ -530,7 +552,8 @@ partial class BackendManager
 
                     // We did not recover, so wait or give up
                     // A server that rate limits the requests may say how long to wait, and retrying sooner only extends the limit
-                    var delay = recovered || retries > maxRetries
+                    // Waiting gives a server time to recover, which does nothing for content that failed verification
+                    var delay = recovered || retries > maxRetries || failedVerification != null
                         ? TimeSpan.Zero
                         : Library.Utility.Utility.GetRetryDelay(retryDelay, retries, retryWithExponentialBackoff, ex, DateTimeOffset.UtcNow);
                     if (delay > TimeSpan.Zero)

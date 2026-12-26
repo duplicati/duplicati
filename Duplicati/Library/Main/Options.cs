@@ -667,6 +667,7 @@ namespace Duplicati.Library.Main
             new CommandLineArgument("disable-filetime-check", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisablefiletimecheckShort, Strings.Options.DisablefiletimecheckLong, "false"),
             new CommandLineArgument("disable-filetime-check-for", CommandLineArgument.ArgumentType.String, Strings.Options.DisablefiletimecheckforShort, Strings.Options.DisablefiletimecheckforLong),
             new CommandLineArgument("check-filetime-only", CommandLineArgument.ArgumentType.Boolean, Strings.Options.CheckfiletimeonlyShort, Strings.Options.CheckfiletimeonlyLong, "false"),
+            new CommandLineArgument("always-check-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.AlwayscheckmetadataShort, Strings.Options.AlwayscheckmetadataLong, "false"),
             new CommandLineArgument("disable-time-tolerance", CommandLineArgument.ArgumentType.Boolean, Strings.Options.DisabletimetoleranceShort, Strings.Options.DisabletimetoleranceLong, "false"),
 
             new CommandLineArgument("tempdir", CommandLineArgument.ArgumentType.Path, Strings.Options.TempdirShort, Strings.Options.TempdirLong, System.IO.Path.GetTempPath()),
@@ -1224,6 +1225,11 @@ namespace Duplicati.Library.Main
         /// A value indicating if only the file timestamp is checked (ignoring metadata and file size) when deciding to scan a file
         /// </summary>
         public bool CheckFiletimeOnly => GetBool("check-filetime-only");
+
+        /// <summary>
+        /// A value indicating if the metadata is read and compared for files whose timestamp and size are unchanged
+        /// </summary>
+        public bool AlwaysCheckMetadata => GetBool("always-check-metadata");
 
         /// <summary>
         /// A value indicating if USN numbers are used to get list of changed files
