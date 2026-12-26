@@ -109,6 +109,12 @@ namespace Duplicati.Library.Main
         private bool m_abortBeforeStart = false;
 
         /// <summary>
+        /// A pause asked for before the first operation has started, or null if there is none.
+        /// The value is whether the transfers are paused too
+        /// </summary>
+        private bool? m_pauseBeforeStart = null;
+
+        /// <summary>
         /// The current backend manager
         /// </summary>
         private IBackendManager m_currentBackendManager = null;
@@ -919,6 +925,7 @@ namespace Duplicati.Library.Main
                 try
                 {
                     bool stopBeforeStart, abortBeforeStart;
+                    bool? pauseBeforeStart;
                     lock (m_taskControlLock)
                     {
                         m_currentTaskControl = result.TaskControl;
@@ -927,6 +934,12 @@ namespace Duplicati.Library.Main
                         stopBeforeStart = m_stopBeforeStart;
                         abortBeforeStart = m_abortBeforeStart;
                         m_stopBeforeStart = m_abortBeforeStart = false;
+                        pauseBeforeStart = m_pauseBeforeStart;
+                        m_pauseBeforeStart = null;
+
+                        // Done inside the lock, so a resume cannot come in between
+                        if (pauseBeforeStart != null)
+                            m_currentTaskControl.Pause(pauseBeforeStart.Value);
                     }
 
                     // A request that came while the operation was being set up
@@ -2436,18 +2449,28 @@ namespace Duplicati.Library.Main
         /// <inheritdoc />
         public Task PauseAsync(bool alsoTransfers)
         {
-            var ct = m_currentTaskControl;
-            if (ct != null)
-                ct.Pause(alsoTransfers);
+            ITaskControl ct;
+            lock (m_taskControlLock)
+            {
+                ct = m_currentTaskControl;
+                // Before the first operation has started, keep the request for it
+                if (ct == null && !m_operationStarted)
+                    m_pauseBeforeStart = alsoTransfers || m_pauseBeforeStart == true;
+            }
+            ct?.Pause(alsoTransfers);
             return Task.CompletedTask;
         }
 
         /// <inheritdoc />
         public Task ResumeAsync()
         {
-            var ct = m_currentTaskControl;
-            if (ct != null)
-                ct.Resume();
+            ITaskControl ct;
+            lock (m_taskControlLock)
+            {
+                ct = m_currentTaskControl;
+                m_pauseBeforeStart = null;
+            }
+            ct?.Resume();
             return Task.CompletedTask;
         }
 
