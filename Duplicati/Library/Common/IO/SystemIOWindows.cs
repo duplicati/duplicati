@@ -795,9 +795,11 @@ namespace Duplicati.Library.Common.IO
 
                 FileSystemSecurity rules = isDirTarget ? GetAccessControlDir(targetpath) : GetAccessControlFile(targetpath);
 
-                if (data.ContainsKey("win-ext:accessrulesprotected"))
+                // The key is only stored when the value is True, so without it the rules were inherited.
+                // Metadata without any access rules says nothing about the protection.
+                if (data.ContainsKey("win-ext:accessrulesprotected") || data.ContainsKey("win-ext:accessrules"))
                 {
-                    bool isProtected = bool.Parse(data["win-ext:accessrulesprotected"]);
+                    var isProtected = data.TryGetValue("win-ext:accessrulesprotected", out var value) && bool.Parse(value);
                     if (rules.AreAccessRulesProtected != isProtected)
                         rules.SetAccessRuleProtection(isProtected, false);
                 }
