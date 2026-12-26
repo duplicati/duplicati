@@ -507,6 +507,13 @@ namespace Duplicati.Library.Main.Operation
                                 Logging.Log.WriteErrorMessage(LOGTAG, "UnexpectedUploadingFile", null, "Unexpected file in uploading state: {0}", i.Name);
                                 throw new RemoteListVerificationException($"The missing remote volume {i.Name} is in uploading state and strict mode is on", "UnexpectedUploadingFile");
                             }
+                            else if (verifyMode == VerifyMode.VerifyOnly)
+                            {
+                                // The next cleanup removes an uploading volume and its blocks right away, but leaves one that
+                                // is scheduled for deletion alone until the grace period is over. A backup made in that time
+                                // would use the registered blocks, which are not on the destination
+                                Logging.Log.WriteInformationMessage(LOGTAG, "WouldScheduleMissingFileForDelete", "Would schedule missing file for deletion, currently listed as {0}: {1}, but defering as {2} is requested", i.State, i.Name, verifyMode);
+                            }
                             else
                             {
                                 Logging.Log.WriteInformationMessage(LOGTAG, "SchedulingMissingFileForDelete", "Scheduling missing file for deletion, currently listed as {0}: {1}", i.State, i.Name);
