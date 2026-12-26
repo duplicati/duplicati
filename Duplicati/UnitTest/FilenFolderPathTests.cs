@@ -43,24 +43,32 @@ namespace Duplicati.UnitTest;
 [Category("Backend")]
 public class FilenFolderPathTests
 {
+    private const string BaseUuid = "11111111-1111-1111-1111-111111111111";
     private const string FileUuid = "22222222-2222-2222-2222-222222222222";
+    private const string FolderUuid = "33333333-3333-3333-3333-333333333333";
 
     /// <summary>
-    /// Serves a base folder with the single file "backup"
+    /// Serves a base folder with the file "backup", the folder "backup", or both
     /// </summary>
-    private sealed class StubHandler(DerivedKey key) : HttpMessageHandler
+    private sealed class StubHandler(DerivedKey key, bool withFile, bool withFolder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             JsonNode data;
             if (path.EndsWith("/baseFolder", StringComparison.Ordinal))
-                data = new JsonObject { ["uuid"] = "11111111-1111-1111-1111-111111111111" };
+                data = new JsonObject { ["uuid"] = BaseUuid };
             else if (path.EndsWith("/dir/content", StringComparison.Ordinal))
                 data = new JsonObject
                 {
-                    ["folders"] = new JsonArray(),
-                    ["uploads"] = new JsonArray(new JsonObject
+                    ["folders"] = !withFolder ? new JsonArray() : new JsonArray(new JsonObject
+                    {
+                        ["uuid"] = FolderUuid,
+                        ["name"] = key.EncryptMetadata(new JsonObject { ["name"] = "backup" }.ToJsonString()),
+                        ["parent"] = BaseUuid,
+                        ["timestamp"] = 1700000000000L
+                    }),
+                    ["uploads"] = !withFile ? new JsonArray() : new JsonArray(new JsonObject
                     {
                         ["uuid"] = FileUuid,
                         ["metadata"] = key.EncryptMetadata(new JsonObject
@@ -76,7 +84,7 @@ public class FilenFolderPathTests
                         ["size"] = 4,
                         ["bucket"] = "bucket",
                         ["region"] = "region",
-                        ["parent"] = "11111111-1111-1111-1111-111111111111",
+                        ["parent"] = BaseUuid,
                         ["version"] = 2
                     })
                 };
@@ -88,11 +96,31 @@ public class FilenFolderPathTests
         }
     }
 
+    private static FilenClient CreateClient(bool withFile, bool withFolder)
+    {
+        var key = DerivedKey.Create("0123456789abcdef0123456789abcdef");
+        return FilenClient.CreateForTesting(new HttpClient(new StubHandler(key, withFile, withFolder)), "https://gateway.invalid", key);
+    }
+
     [Test]
     public void AFileIsNotUsedAsAFolder()
     {
-        var key = DerivedKey.Create("0123456789abcdef0123456789abcdef");
-        using var client = FilenClient.CreateForTesting(new HttpClient(new StubHandler(key)), "https://gateway.invalid", key);
+        using var client = CreateClient(withFile: true, withFolder: false);
         Assert.ThrowsAsync<FolderMissingException>(() => client.ResolveFolderPathAsync("backup", TimeSpan.FromSeconds(30), CancellationToken.None));
+    }
+
+    [Test]
+    public async Task AFolderIsNotUsedAsAFile()
+    {
+        using var client = CreateClient(withFile: false, withFolder: true);
+        Assert.That(await client.GetFileEntryAsync(BaseUuid, "backup", TimeSpan.FromSeconds(30), CancellationToken.None), Is.Null);
+    }
+
+    [Test]
+    public async Task AFileAndAFolderWithTheSameNameAreBothFound()
+    {
+        using var client = CreateClient(withFile: true, withFolder: true);
+        Assert.That(await client.ResolveFolderPathAsync("backup", TimeSpan.FromSeconds(30), CancellationToken.None), Is.EqualTo(FolderUuid));
+        Assert.That((await client.GetFileEntryAsync(BaseUuid, "backup", TimeSpan.FromSeconds(30), CancellationToken.None))?.Uuid, Is.EqualTo(FileUuid));
     }
 }

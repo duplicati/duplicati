@@ -387,7 +387,7 @@ public class FilenClient : IDisposable
             return f;
 
         return await ListFolderDecryptedAsync(folderUuid, timeout, cancellationToken)
-            .FirstOrDefaultAsync(e => e.Name == filename, cancellationToken)
+            .FirstOrDefaultAsync(e => !e.IsFolder && e.Name == filename, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -734,6 +734,19 @@ public class FilenClient : IDisposable
     }
 
     /// <summary>
+    /// Finds a folder in a folder. A file with the same name is not used
+    /// </summary>
+    /// <param name="parentUuid">The UUID of the folder to look in</param>
+    /// <param name="name">The name of the folder to find</param>
+    /// <param name="timeout">The timeout for the operation</param>
+    /// <param name="cancellationToken">The cancellation token to use for the operation</param>
+    /// <returns>The entry of the folder, or null if not found</returns>
+    public async Task<FilenFileEntry?> FindFolderAsync(string parentUuid, string name, TimeSpan timeout, CancellationToken cancellationToken)
+        => await ListFolderDecryptedAsync(parentUuid, timeout, cancellationToken)
+            .FirstOrDefaultAsync(f => f.IsFolder && f.Name == name, cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
     /// Resolves a folder path to a UUID
     /// </summary>
     /// <param name="path">The path to resolve</param>
@@ -752,9 +765,7 @@ public class FilenClient : IDisposable
 
         foreach (var segment in segments)
         {
-            var match = await ListFolderDecryptedAsync(currentUuid, timeout, cancellationToken)
-                .FirstOrDefaultAsync(f => f.IsFolder && f.Name == segment)
-                .ConfigureAwait(false);
+            var match = await FindFolderAsync(currentUuid, segment, timeout, cancellationToken).ConfigureAwait(false);
 
             if (match == null)
                 throw new FolderMissingException($"Path segment '{segment}' not found under {prev} {currentUuid}");
