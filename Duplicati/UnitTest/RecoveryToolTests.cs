@@ -494,6 +494,121 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// Files on a network share are kept apart when there are also files on a drive
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        public void APathOnANetworkShareIsRestoredBelowTheTarget()
+        {
+            var paths = new[] { @"C:\data\a.txt", @"\\server\share\b.txt" };
+            var prefix = CommandLine.RecoveryTool.Restore.GetLargestPrefix(paths, out var separator, out _);
+            var mapped = paths.Select(x => CommandLine.RecoveryTool.Restore.MapToRestorePath(x, prefix, this.RESTOREFOLDER, separator));
+
+            Assert.That(mapped, Is.EqualTo(new[] {
+                Path.Combine(this.RESTOREFOLDER, "C", "data", "a.txt"),
+                Path.Combine(this.RESTOREFOLDER, "server", "share", "b.txt")
+            }));
+        }
+
+        /// <summary>
+        /// Without a dlist file, the commands say what is missing
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        [TestCase("list")]
+        [TestCase("restore")]
+        [TestCase("restore", "0")]
+        public void TheCommandsSayThatThereIsNoListFile(string command, string version = null)
+        {
+            File.WriteAllText(Path.Combine(this.TARGETFOLDER, "index.txt"), "");
+            var args = new[] { command, this.TARGETFOLDER, version }.Where(x => x != null).ToArray();
+
+            var output = new StringWriter();
+            var original = Console.Out;
+            Console.SetOut(output);
+            try
+            {
+                Assert.That(CommandLine.RecoveryTool.Program.Main(args), Is.EqualTo(200));
+            }
+            finally
+            {
+                Console.SetOut(original);
+            }
+
+            Assert.That(output.ToString(), Does.StartWith("No dlist files were found"));
+        }
+
+        /// <summary>
+        /// A file that could not be uploaded is uploaded when the command is run again
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        [TestCase("tzstd", false)]
+        [TestCase("tzstd", true)]
+        [TestCase("zip", true)]
+        public async Task RecompressAgainUploadsWhatTheFirstRunCouldNotAsync(string module, bool newPassphrase)
+        {
+            File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file.txt"), [1, 2, 3]);
+            var options = new Dictionary<string, string>(this.TestOptions);
+            var backendURL = "file://" + this.TARGETFOLDER;
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
+            File.Delete(options["dbpath"]);
+
+            // The run ended after the dblock file was made, and before it was uploaded
+            var workFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
+            var dblock = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").Single();
+            var leftOver = Path.Combine(workFolder, Path.GetFileName(dblock).Replace(".zip.", $".{module}."));
+            Directory.CreateDirectory(workFolder);
+            File.WriteAllBytes(leftOver, [1, 2, 3]);
+
+            var args = new List<string> { "recompress", module, backendURL, workFolder, "--reupload", "--reencrypt", $"--passphrase={options["passphrase"]}" };
+            if (newPassphrase)
+            {
+                args.Add("--new-passphrase=changed");
+                options["passphrase"] = "changed";
+            }
+
+            Assert.That(CommandLine.RecoveryTool.Program.Main(args.ToArray()), Is.EqualTo(0));
+            Assert.That(Directory.GetFiles(workFolder), Is.Empty);
+            Assert.That(Directory.GetFiles(this.TARGETFOLDER).Select(Path.GetFileName), Has.All.EndsWith($".{module}.aes"));
+
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.RepairAsync());
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.TestAsync(100));
+        }
+
+        /// <summary>
+        /// A file that the first run uploaded, and did not remove, is not processed again
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        public async Task RecompressAgainKeepsWhatIsAlreadyUploadedAsync()
+        {
+            File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file.txt"), [1, 2, 3]);
+            var options = new Dictionary<string, string>(this.TestOptions);
+            var backendURL = "file://" + this.TARGETFOLDER;
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
+            File.Delete(options["dbpath"]);
+
+            var workFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
+            var dblock = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").Single();
+            var contents = File.ReadAllBytes(dblock);
+            Directory.CreateDirectory(workFolder);
+            File.Copy(dblock, Path.Combine(workFolder, Path.GetFileName(dblock)));
+
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["recompress", "zip", backendURL, workFolder, "--reupload", "--reencrypt", $"--passphrase={options["passphrase"]}"]), Is.EqualTo(0));
+            Assert.That(Directory.GetFiles(workFolder), Is.Empty);
+            // The encryption uses a new salt each time, so another upload would have changed the file
+            Assert.That(File.ReadAllBytes(dblock), Is.EqualTo(contents));
+
+            using (var c = new Controller(backendURL, options, null))
+                TestUtils.AssertResults(await c.RepairAsync());
+        }
+
+        /// <summary>
         /// A filter with only include rules leaves out every file that no rule matches, as it
         /// does for a normal restore. The recovery tool returned those files too, so
         /// "--include=*.txt" listed and restored every file (#5242).
