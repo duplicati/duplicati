@@ -255,9 +255,9 @@ namespace Duplicati.Library.Backend.Mega
         /// <inheritdoc />
         public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
-            var filecache = m_filecache;
-            if (filecache == null)
-                filecache = await ResetFileCacheAsync(null, cancelToken).ConfigureAwait(false);
+            // The backend is kept between calls, and other instances change the folder as well, so
+            // the cache of this one does not tell what is there now
+            var filecache = await ResetFileCacheAsync(null, cancelToken).ConfigureAwait(false);
 
             foreach (var n in filecache.Values)
             {
