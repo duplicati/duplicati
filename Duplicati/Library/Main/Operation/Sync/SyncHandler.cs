@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
@@ -203,7 +204,7 @@ internal class SyncHandler
                 counterCts.Token);
         }
 
-        var run = new RunContext(m_progress, onTargetStarted, perTargetProgress: !reportPhases, countFromListing: maxDepth == 0, keepModificationTime: m_options.SyncKeepModificationTime);
+        var run = new RunContext(m_progress, onTargetStarted, perTargetProgress: !reportPhases, countFromListing: maxDepth == 0, keepModificationTime: m_options.SyncKeepModificationTime, stopOnReadError: !reportPhases);
 
         // Per-backend run state: each destination has its own database (its own inventory
         // and intent journal) and its own per-run state-mode resolution (the UseLocalState
@@ -484,6 +485,8 @@ internal class SyncHandler
 
         // A folder that cannot be read does not stop the run, as in a backup. What it holds
         // is not known, so nothing is deleted from it on the destination.
+        // A run that is a step of another operation has a single folder to read, and must
+        // not report success without it.
         var children = CatchReadErrorsAsync(FileEnumerationProcess.EnumerateFolderAsync(
             folderEntry,
             fileAttributeFilter,
@@ -495,6 +498,9 @@ internal class SyncHandler
             blacklistPaths,
             ct), ex =>
             {
+                if (run.StopOnReadError)
+                    ExceptionDispatchInfo.Throw(ex);
+
                 isDelete = false;
                 run.UnreadableFolders++;
                 LogExceptionHelper.LogCommonWarning(ex, LOGTAG, "PathProcessingErrorEnumerate", folderEntry.Path, "Failed to enumerate path: {0}");
@@ -1913,7 +1919,7 @@ internal class SyncHandler
     /// The state shared by the whole run: the per-destination states, the counters
     /// of the single source enumeration, and the progress reporting.
     /// </summary>
-    private sealed class RunContext(IOperationProgressUpdater progress, Action<int, int>? onTargetStarted, bool perTargetProgress, bool countFromListing, bool keepModificationTime)
+    private sealed class RunContext(IOperationProgressUpdater progress, Action<int, int>? onTargetStarted, bool perTargetProgress, bool countFromListing, bool keepModificationTime, bool stopOnReadError)
     {
         /// <summary>The per-destination states, in the order the destinations were given</summary>
         public List<BackendRunState> States { get; } = [];
@@ -1923,6 +1929,8 @@ internal class SyncHandler
         public bool CountFromListing => countFromListing;
         /// <summary>Whether the modification time of the source file is recorded on the remote file, where the backend supports it</summary>
         public bool KeepModificationTime => keepModificationTime;
+        /// <summary>Whether a source folder that cannot be read stops the run</summary>
+        public bool StopOnReadError => stopOnReadError;
         /// <summary>The number of source files seen</summary>
         public long SourceFiles;
         /// <summary>The number of source folders that could not be read</summary>
