@@ -18,10 +18,11 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Duplicati.WebserverCore;
+namespace Duplicati.Server.Serialization;
 
 public class DayOfWeekStringEnumConverter : JsonConverterFactory
 {
@@ -43,6 +44,7 @@ public class DayOfWeekStringEnumConverter : JsonConverterFactory
                 "thu" or "thursday" => DayOfWeek.Thursday,
                 "fri" or "friday" => DayOfWeek.Friday,
                 "sat" or "saturday" => DayOfWeek.Saturday,
+                _ when int.TryParse(value, out var number) && Enum.IsDefined((DayOfWeek)number) => (DayOfWeek)number,
                 _ => throw new JsonException($"Invalid day of week: {value}"),
             };
         }
