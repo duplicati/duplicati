@@ -259,7 +259,7 @@ namespace Duplicati.Library.Main.Operation
             m_result.SetResults(versionsToDelete.Select(v => new Tuple<long, DateTime>(v.Version, v.Time)), m_options.Dryrun);
         }
 
-        private static bool HasActiveLock(DateTime? lockExpirationTime)
+        internal static bool HasActiveLock(DateTime? lockExpirationTime)
             => lockExpirationTime.HasValue && lockExpirationTime.Value.ToUniversalTime() > DateTime.UtcNow;
     }
 
