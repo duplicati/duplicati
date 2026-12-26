@@ -358,7 +358,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                         // Check if the target file needs to be retargeted
                         if ((missing_blocks.Count > 0 || target_differs) && !options.Overwrite && await restoreDestination.FileExists(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
                         {
-                            var new_name = await GenerateNewNameAsync(file, db, restoreDestination, filehasher, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            var new_name = await GenerateNewNameAsync(file.TargetPath, file.Hash, db, restoreDestination, filehasher, results.TaskControl.ProgressToken).ConfigureAwait(false);
                             if (await restoreDestination.FileExists(new_name, results.TaskControl.ProgressToken).ConfigureAwait(false))
                             {
                                 // The file already exists, which it only does when it matches the target hash. So we can skip the file.
@@ -987,20 +987,21 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// file with the same name and the correct hash, it will retarget the
         /// filename to that file, assuming that the file is the correct one.
         /// </summary>
-        /// <param name="request">The original target file.</param>
+        /// <param name="targetPath">The path of the original target file.</param>
+        /// <param name="hash">The hash of the file to restore.</param>
         /// <param name="database">The restore database.</param>
         /// <param name="restoreDestination">The restore destination provider.</param>
         /// <param name="filehasher">The file hasher used to verify whether any of the </param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The new filename. If the file already exists, its file hash matches the target hash.</returns>
-        private static async Task<string> GenerateNewNameAsync(FileRequest request, LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, System.Security.Cryptography.HashAlgorithm filehasher, CancellationToken cancellationToken)
+        internal static async Task<string> GenerateNewNameAsync(string targetPath, string hash, LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, System.Security.Cryptography.HashAlgorithm filehasher, CancellationToken cancellationToken)
         {
-            var ext = SystemIO.IO_OS.PathGetExtension(request.TargetPath) ?? "";
+            var ext = SystemIO.IO_OS.PathGetExtension(targetPath) ?? "";
             if (!string.IsNullOrEmpty(ext) && !ext.StartsWith(".", StringComparison.Ordinal))
                 ext = "." + ext;
 
             // First we try with a simple date append, assuming that there are not many conflicts there
-            var newname = SystemIO.IO_OS.PathChangeExtension(request.TargetPath, null) + "." + database.RestoreTime.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var newname = SystemIO.IO_OS.PathChangeExtension(targetPath, null) + "." + database.RestoreTime.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var tr = newname + ext;
             var c = 0;
             var max_tries = 100;
@@ -1016,7 +1017,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                     using (var file = await restoreDestination.OpenRead(tr, cancellationToken).ConfigureAwait(false))
                         key = Convert.ToBase64String(filehasher.ComputeHash(file));
 
-                    if (key == request.Hash)
+                    if (key == hash)
                     {
                         //TODO: Also needs metadata check to make correct decision.
                         //      We stick to the policy to restore metadata in place, if data ok. So, metadata block may be restored.
