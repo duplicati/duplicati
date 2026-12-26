@@ -34,6 +34,7 @@ using System.Threading.Tasks;
 using Duplicati.Library;
 using Duplicati.Library.Backend;
 using Duplicati.Library.Backend.Backblaze;
+using Duplicati.Library.Backend.Box;
 using Duplicati.Library.Backend.DrimeCloud;
 using Duplicati.Library.Backend.GoogleDrive;
 using Duplicati.Library.Backend.OpenStack;
@@ -632,6 +633,31 @@ public class StalledUploadTests
             _ => new HttpResponseMessage(HttpStatusCode.NotFound)
         }) { ReadUpload = readUpload };
         using var backend = new B2("b2://mybucket/backup", WithShortTimeout(new() { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key", ["upload-completion-timeout"] = "2s" }), handler);
+        await AssertUploadTimesOutAsync(handler, data => backend.PutAsync("a.txt", data, CancellationToken.None));
+    }
+
+    [Test]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ABoxUploadThatStallsTimesOut(bool readUpload)
+    {
+        var handler = new StallingUploadHandler(request =>
+        {
+            var url = request.RequestUri!.ToString();
+            if (OAuthAnswer(request) is { } token)
+                return token;
+            if (url.StartsWith("https://upload.box.com/", StringComparison.Ordinal))
+                return null;
+            return JsonAnswer(url.Contains("/folders/0/", StringComparison.Ordinal)
+                ? "{\"total_count\":1,\"entries\":[{\"type\":\"folder\",\"id\":\"100\",\"name\":\"target\"}]}"
+                : "{\"total_count\":0,\"entries\":[]}");
+        }) { ReadUpload = readUpload };
+        using var backend = new BoxBackend("box://target", WithShortTimeout(new()
+        {
+            ["upload-completion-timeout"] = "2s",
+            ["authid"] = "test-authid",
+            ["oauth-url"] = OAuthUrl
+        }), new HttpClient(handler));
         await AssertUploadTimesOutAsync(handler, data => backend.PutAsync("a.txt", data, CancellationToken.None));
     }
 }

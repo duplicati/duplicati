@@ -567,10 +567,12 @@ namespace Duplicati.Library.Backend.Box
                     multipartForm.Add(JsonContent.Create(createreq), "attributes");
                 }
 
-                using var timeoutStream = stream.ObserveReadTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-                multipartForm.Add(new StreamContent(timeoutStream), "file", fileName);
-
-                var res = (await _oAuthHelper.PostMultipartAndGetJsonDataAsync<FileList>(url, cancelToken, multipartForm)).Entries?.FirstOrDefault();
+                FileEntity? res = null;
+                await Utility.Utility.WithUploadTimeout(stream, _timeouts.ReadWriteTimeout, _timeouts.UploadCompletionTimeout, cancelToken, async (timeoutStream, ct) =>
+                {
+                    multipartForm.Add(new StreamContent(timeoutStream), "file", fileName);
+                    res = (await _oAuthHelper.PostMultipartAndGetJsonDataAsync<FileList>(url, ct, multipartForm).ConfigureAwait(false)).Entries?.FirstOrDefault();
+                }).ConfigureAwait(false);
                 if (res == null || string.IsNullOrWhiteSpace(res.ID))
                     throw new InvalidDataException("No file ID returned after upload");
                 _fileCache[fileName] = res.ID;
