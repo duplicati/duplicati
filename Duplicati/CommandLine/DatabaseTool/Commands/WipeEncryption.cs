@@ -151,14 +151,15 @@ public static class WipeEncryption
     private static async Task<long> WipeServerDatabaseAsync(string db, bool dryRun)
     {
         // Columns that may hold an enc-v1: encrypted value in the server schema.
-        // The Option.Value column is wiped separately by name (see WipePasswordOptionsAsync)
-        // because only known password option names carry encrypted values.
+        // The server decrypts every option with the prefix, whatever its name is, so the options are
+        // not limited to the password options that this version knows.
         var targets = new[]
         {
             new { Table = "Backup", Column = "TargetURL" },
             new { Table = "Source", Column = "Path" },
             new { Table = "ConnectionString", Column = "BaseUrl" },
             new { Table = "BackupTargetUrl", Column = "TargetURL" },
+            new { Table = "Option", Column = "Value" },
         };
 
         long total = 0;
@@ -168,11 +169,6 @@ public static class WipeEncryption
         // Wipe whole-column encrypted values (TargetURL, Source.Path, etc.)
         foreach (var t in targets)
             total += await WipeColumnAsync(con, tr, t.Table, t.Column);
-
-        // Wipe Option.Value rows whose Name is a known password field and whose Value
-        // carries the encryption prefix. Non-password options (e.g. --dblock-size) are
-        // left intact so the backup configuration stays usable.
-        total += await WipePasswordOptionsAsync(con, tr, Connection.PasswordFieldNames);
 
         if (!dryRun)
         {
@@ -235,49 +231,5 @@ public static class WipeEncryption
         }
 
         return count;
-    }
-
-    /// <summary>
-    /// Counts and (unless <paramref name="transaction"/> is <c>null</c>) clears every
-    /// <c>Option.Value</c> whose <c>Name</c> is a known password field and whose value is
-    /// encrypted. Non-password options are left intact.
-    /// </summary>
-    /// <param name="con">The database connection.</param>
-    /// <param name="transaction">The open transaction, or <c>null</c> for a dry run.</param>
-    /// <param name="passwordFields">The set of option names whose values are sensitive.</param>
-    /// <returns>The number of option rows that were (or would be) wiped.</returns>
-    private static async Task<long> WipePasswordOptionsAsync(SqliteConnection con, SqliteTransaction? transaction, IReadOnlySet<string> passwordFields)
-    {
-        if (passwordFields.Count == 0)
-            return 0;
-
-        var like = EncryptedFieldHelper.HEADER_PREFIX + "%";
-
-        // The password-field set is dynamic (depends on loaded modules) but is small enough
-        // to build a parameterized IN clause. The set is matched case-insensitively in Connection,
-        // and SQLite's LIKE is case-insensitive for ASCII text by default.
-        var paramNames = passwordFields.Select((_, i) => $"@p{i}").ToArray();
-        var inClause = string.Join(",", paramNames);
-
-        var countCmd = con.CreateCommand(transaction!).SetCommandAndParameters($@"SELECT COUNT(*) FROM ""Option"" WHERE ""Name"" IN ({inClause}) AND ""Value"" LIKE @Like")
-            .SetParameterValue("@Like", like);
-        var idx = 0;
-        foreach (var name in passwordFields)
-            countCmd.SetParameterValue(paramNames[idx++], name);
-        using (countCmd)
-        {
-            var count = await countCmd.ExecuteScalarInt64Async(CancellationToken.None);
-            if (transaction == null || count == 0)
-                return count;
-
-            using var wipeCmd = con.CreateCommand(transaction).SetCommandAndParameters($@"UPDATE ""Option"" SET ""Value"" = '' WHERE ""Name"" IN ({inClause}) AND ""Value"" LIKE @Like")
-                .SetParameterValue("@Like", like);
-            idx = 0;
-            foreach (var name in passwordFields)
-                wipeCmd.SetParameterValue(paramNames[idx++], name);
-            await wipeCmd.ExecuteNonQueryAsync(CancellationToken.None);
-
-            return count;
-        }
     }
 }
