@@ -159,6 +159,52 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// A target file that can be read but not written, as when another program keeps it open
+        /// </summary>
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task ATargetFileThatCannotBeWrittenIsSkipped([Values] bool useLocalBlocks)
+        {
+            await BackupAsync();
+            var target = Path.Combine(RESTOREFOLDER, FailingFile);
+            File.WriteAllBytes(target, new byte[BlockSize * 20]);
+
+            var options = RestoreOptions();
+            options["overwrite"] = "true";
+            options["restore-with-local-blocks"] = useLocalBlocks.ToString();
+
+            FileStream? holder = null;
+            if (OperatingSystem.IsWindows())
+                holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            else
+                File.SetUnixFileMode(target, UnixFileMode.UserRead);
+
+            try
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    try
+                    {
+                        using (File.OpenWrite(target)) { }
+                        Assert.Ignore("The file can still be written (running as root?), so opening it would not fail");
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+
+                var (results, countErrors) = await RestoreAsync(options);
+                AssertOnlyTheFailingFileIsMissing(results, countErrors);
+            }
+            finally
+            {
+                holder?.Dispose();
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
+        }
+
+        /// <summary>
         /// Makes the database place the blocks of the failing file in no volume, so the restore
         /// skips the file.
         /// </summary>
