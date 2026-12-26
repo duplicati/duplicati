@@ -795,9 +795,44 @@ namespace Duplicati.Library.Backend
             }
             catch (AmazonS3Exception ex)
             {
-                if (ex.StatusCode == System.Net.HttpStatusCode.NotFound || "NoSuchKey".Equals(ex.ErrorCode, StringComparison.OrdinalIgnoreCase))
-                    return null;
-                throw;
+                if (ex.StatusCode != System.Net.HttpStatusCode.NotFound && !"NoSuchKey".Equals(ex.ErrorCode, StringComparison.OrdinalIgnoreCase))
+                    throw;
+            }
+
+            // A folder is only a prefix of other keys, so it has no metadata of its own
+            return await HasKeysBelowAsync(bucketName, keyName, cancellationToken).ConfigureAwait(false)
+                ? new FileEntry(keyName) { IsFolder = true }
+                : null;
+        }
+
+        /// <summary>
+        /// Checks if any key is below a folder
+        /// </summary>
+        /// <param name="bucketName">The name of the bucket</param>
+        /// <param name="folder">The key of the folder</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns><c>true</c> if there is at least one key below the folder, <c>false</c> otherwise</returns>
+        private async Task<bool> HasKeysBelowAsync(string bucketName, string folder, CancellationToken cancellationToken)
+        {
+            var prefix = Util.AppendDirSeparator(folder, "/");
+            try
+            {
+                if (m_useV2ListApi)
+                {
+                    var request = new ListObjectsV2Request { BucketName = bucketName, Prefix = prefix, MaxKeys = 1 };
+                    var response = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancellationToken, ct => m_client.ListObjectsV2Async(request, ct)).ConfigureAwait(false);
+                    return response.S3Objects?.Count > 0;
+                }
+                else
+                {
+                    var request = new ListObjectsRequest { BucketName = bucketName, Prefix = prefix, MaxKeys = 1 };
+                    var response = await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancellationToken, ct => m_client.ListObjectsAsync(request, ct)).ConfigureAwait(false);
+                    return response.S3Objects?.Count > 0;
+                }
+            }
+            catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return false;
             }
         }
 
