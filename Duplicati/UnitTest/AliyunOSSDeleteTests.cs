@@ -24,6 +24,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -107,6 +108,8 @@ public class AliyunOSSDeleteTests
                     else
                     {
                         context.Response.StatusCode = 404;
+                        context.Response.ContentType = "application/xml";
+                        await context.Response.OutputStream.WriteAsync("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>"u8.ToArray()).ConfigureAwait(false);
                     }
                     context.Response.Close();
                 });
@@ -132,6 +135,14 @@ public class AliyunOSSDeleteTests
             ["oss-access-key-secret"] = "test-secret",
             ["short-timeout"] = shortTimeout,
         });
+
+    [Test]
+    public void ADownloadOfAMissingFileSaysItIsMissing()
+    {
+        using var server = new FakeOss(stall: false);
+        var backend = CreateBackend(server.Port);
+        Assert.ThrowsAsync<Library.Interface.FileMissingException>(() => backend.GetAsync("missing.zip", new MemoryStream(), CancellationToken.None));
+    }
 
     [Test]
     public void ADeleteThatGetsNoAnswerTimesOut()

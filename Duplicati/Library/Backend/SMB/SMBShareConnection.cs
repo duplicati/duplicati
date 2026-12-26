@@ -487,20 +487,24 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                     0,
                     null);
 
-                if (status != NTStatus.STATUS_SUCCESS)
-                {
+                if (status is NTStatus.STATUS_OBJECT_NAME_NOT_FOUND or NTStatus.STATUS_OBJECT_PATH_NOT_FOUND or NTStatus.STATUS_OBJECT_NAME_INVALID or NTStatus.STATUS_NO_SUCH_FILE)
                     return null;
-                }
+
+                // Any other status does not tell that the entry is missing
+                if (status != NTStatus.STATUS_SUCCESS)
+                    throw new UserInformationException($"{LC.L("Failed to get information about")} {path} with status {status}", "GetEntryError");
 
                 try
                 {
                     FileInformation basicInfo;
                     status = _smbFileStore.GetFileInformation(out basicInfo, fileHandle, FileInformationClass.FileBasicInformation);
-                    if (status != NTStatus.STATUS_SUCCESS) return null;
+                    if (status != NTStatus.STATUS_SUCCESS)
+                        throw new UserInformationException($"{LC.L("Failed to get information about")} {path} with status {status}", "GetEntryError");
 
                     FileInformation standardInfo;
                     status = _smbFileStore.GetFileInformation(out standardInfo, fileHandle, FileInformationClass.FileStandardInformation);
-                    if (status != NTStatus.STATUS_SUCCESS) return null;
+                    if (status != NTStatus.STATUS_SUCCESS)
+                        throw new UserInformationException($"{LC.L("Failed to get information about")} {path} with status {status}", "GetEntryError");
 
                     var basic = (FileBasicInformation)basicInfo;
                     var standard = (FileStandardInformation)standardInfo;

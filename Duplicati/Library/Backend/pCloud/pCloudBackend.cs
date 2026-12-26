@@ -399,7 +399,9 @@ public class pCloudBackend : IStreamingBackend, IRenameEnabledBackend
             ?? throw new Exception("Failed to deserialize getfilelink response");
 
         if (pCloudErrorList.ErrorMessages.TryGetValue(getFileIdResponse.result, out var message))
-            throw new FileMissingException(message);
+            throw getFileIdResponse.result == 2009
+                ? new FileMissingException(message)
+                : new Exception(message);
 
         if (getFileIdResponse.result != 0)
             throw new Exception(
