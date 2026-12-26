@@ -48,7 +48,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             if (args.Count == 2)
             {
-                var times = ParseListFiles(folder);
+                var times = GetListFiles(folder);
                 foreach (var v in times.Zip(Enumerable.Range(0, times.Length), (a, b) => new KeyValuePair<int, DateTime>(b, a.Key)))
                     Console.WriteLine("{0}: {1}", v.Key, v.Value.ToLocalTime());
             }
@@ -94,7 +94,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             int index;
             if (int.TryParse(time, out index))
             {
-                var items = ParseListFiles(folder);
+                var items = GetListFiles(folder);
                 if (index < 0 || index >= items.Length)
                     throw new Duplicati.Library.Interface.UserInformationException(string.Format("Valid range for version is 0 to {0}", items.Length - 1), "RecoveryToolInvalidVersion");
 
@@ -103,7 +103,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             var parsedtime = Library.Utility.Timeparser.ParseTimeInterval(time, DateTime.Now, true);
             var el = (
-                from n in ParseListFiles(folder)
+                from n in GetListFiles(folder)
                 let diff = Math.Abs((n.Key - parsedtime).TotalSeconds)
                 orderby diff
                 select n).First();
@@ -112,6 +112,21 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             return el.Value;
 
+        }
+
+        /// <summary>
+        /// Gets the list files in the folder, and fails with a message when there are none
+        /// </summary>
+        /// <param name="folder">The folder with the downloaded files</param>
+        /// <returns>The time and path of the list files, the newest first</returns>
+        /// <exception cref="Duplicati.Library.Interface.UserInformationException">There are no list files</exception>
+        public static KeyValuePair<DateTime, string>[] GetListFiles(string folder)
+        {
+            var items = ParseListFiles(folder);
+            if (items.Length == 0)
+                throw new Duplicati.Library.Interface.UserInformationException($"No dlist files were found in {folder}, so there are no versions. Use the download command to get the files of the backup.", "RecoveryToolNoListFiles");
+
+            return items;
         }
 
         public static KeyValuePair<DateTime, string>[] ParseListFiles(string folder)

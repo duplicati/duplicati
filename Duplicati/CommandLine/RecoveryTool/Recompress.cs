@@ -204,13 +204,16 @@ namespace Duplicati.CommandLine.RecoveryTool
                         }
 
                         var localFileFinal = targetEncryptionModule == null ? localFileTarget : localFileTarget + "." + targetEncryptionExtension;
-                        if (File.Exists(localFileFinal))
+                        // With --reupload the files are removed once they are uploaded, so one that is left
+                        // is from a run that did not finish, and may not be uploaded
+                        var isLeftOver = File.Exists(localFileFinal);
+                        if (isLeftOver && !reupload)
                         {
                             Console.WriteLine(" - target file already exist");
                             continue;
                         }
 
-                        if (File.Exists(localFileSource))
+                        if (File.Exists(localFileSource) && localFileSource != localFileFinal)
                             File.Delete(localFileSource);
 
                         Console.Write(" - downloading ({0})...", Library.Utility.Utility.FormatSizeString(remoteFile.File.Size));
@@ -223,6 +226,21 @@ namespace Duplicati.CommandLine.RecoveryTool
                             backend.GetAsync(remoteFile.File.Name, tf, CancellationToken.None).Await();
                             originLastWriteTime = new FileInfo(tf).LastWriteTime;
                             downloaded++;
+
+                            if (isLeftOver)
+                            {
+                                if (remoteFile.File.Name == Path.GetFileName(localFileFinal) && HaveSameContents(tf, localFileFinal))
+                                {
+                                    Console.WriteLine(" already uploaded");
+                                    if (remoteFile.FileType == RemoteVolumeType.Blocks && indexes.Length > 0)
+                                        retainedReuploadedBlockFiles.Add(localFileFinal);
+                                    else
+                                        File.Delete(localFileFinal);
+                                    continue;
+                                }
+
+                                File.Delete(localFileFinal);
+                            }
 
                             if (remoteFile.EncryptionModule != null)
                             {
@@ -385,6 +403,17 @@ namespace Duplicati.CommandLine.RecoveryTool
 
                 return 0;
             }
+        }
+
+        private static bool HaveSameContents(string file1, string file2)
+        {
+            using var stream1 = File.OpenRead(file1);
+            using var stream2 = File.OpenRead(file2);
+            if (stream1.Length != stream2.Length)
+                return false;
+
+            using var hasher = HashFactory.CreateHasher("SHA256");
+            return hasher.ComputeHash(stream1).AsSpan().SequenceEqual(hasher.ComputeHash(stream2));
         }
 
         private static void RestoreOptionsFromLocalDatabaseIfAvailable(string backendUrl, Options options)
