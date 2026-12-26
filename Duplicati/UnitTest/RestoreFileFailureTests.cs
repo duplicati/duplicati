@@ -159,11 +159,11 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
-        /// A target file that another program keeps open can be read, but not written
+        /// A target file that can be read but not written, as when another program keeps it open
         /// </summary>
         [Test]
         [Category("RestoreHandler")]
-        public async Task ALockedTargetFileIsSkipped([Values] bool useLocalBlocks)
+        public async Task ATargetFileThatCannotBeWrittenIsSkipped([Values] bool useLocalBlocks)
         {
             await BackupAsync();
             var target = Path.Combine(RESTOREFOLDER, FailingFile);
@@ -173,9 +173,35 @@ namespace Duplicati.UnitTest
             options["overwrite"] = "true";
             options["restore-with-local-blocks"] = useLocalBlocks.ToString();
 
-            using var locked = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
-            var (results, countErrors) = await RestoreAsync(options);
-            AssertOnlyTheFailingFileIsMissing(results, countErrors);
+            FileStream? holder = null;
+            if (OperatingSystem.IsWindows())
+                holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            else
+                File.SetUnixFileMode(target, UnixFileMode.UserRead);
+
+            try
+            {
+                if (!OperatingSystem.IsWindows())
+                {
+                    try
+                    {
+                        using (File.OpenWrite(target)) { }
+                        Assert.Ignore("The file can still be written (running as root?), so opening it would not fail");
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
+
+                var (results, countErrors) = await RestoreAsync(options);
+                AssertOnlyTheFailingFileIsMissing(results, countErrors);
+            }
+            finally
+            {
+                holder?.Dispose();
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            }
         }
 
         /// <summary>
