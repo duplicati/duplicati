@@ -41,6 +41,7 @@ Usage:
 %RECOVERY_EXE% download <remoteurl> <localfolder> [options]
 
 Downloads all files matching the Duplicati filenames from <remoteurl> to <localfolder>, and decrypts them in the process.
+If an encrypted volume is damaged, the part that could be decrypted is kept, so the intact data in it can be restored.
 The remote url must be one supported by Duplicati.
 Use `%CLI_EXE% help` to see the supported backends (listed as "Targets"), and `%CLI_EXE% help <backend>` to see the options for a backend.
 

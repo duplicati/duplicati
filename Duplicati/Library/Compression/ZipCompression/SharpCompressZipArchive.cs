@@ -160,7 +160,7 @@ public class SharpCompressZipArchive : IZipArchive
             if (m_archive == null)
             {
                 m_stream.Position = 0;
-                m_archive = ArchiveFactory.OpenArchive(m_stream, new ReaderOptions());
+                m_archive = ArchiveFactory.OpenArchive(m_stream, new ReaderOptions() { LeaveStreamOpen = true });
             }
             return m_archive;
         }
@@ -170,26 +170,41 @@ public class SharpCompressZipArchive : IZipArchive
     {
         if (!m_using_reader)
         {
-            // Close what we have
-            using (m_stream)
-            using (m_archive)
-            { }
+            // The stream stays open, as the reader reads the entries from it
+            m_archive?.Dispose();
+            m_archive = null;
 
             m_using_reader = true;
         }
     }
 
+    /// <summary>
+    /// Opens a reader that finds the entries from their local headers, without the central directory
+    /// </summary>
+    /// <returns>The reader, positioned before the first entry</returns>
+    private IReader OpenReader()
+    {
+        m_stream.Position = 0;
+        return SharpCompress.Readers.Zip.ZipReader.OpenReader(m_stream, new ReaderOptions() { LookForHeader = false, LeaveStreamOpen = true });
+    }
+
     public Stream GetStreamFromReader(IEntry entry)
     {
-
-        using (var rd = SharpCompress.Readers.Zip.ZipReader.OpenReader(m_stream, new ReaderOptions()))
+        var rd = OpenReader();
+        try
+        {
             while (rd.MoveToNextEntry())
                 if (entry.Key == rd.Entry.Key)
-                    return new StreamWrapper(rd.OpenEntryStream(), stream =>
-                    {
-                        rd.Dispose();
-                    });
+                    // The reader is needed until the entry has been read
+                    return new StreamWrapper(rd.OpenEntryStream(), _ => rd.Dispose());
+        }
+        catch
+        {
+            rd.Dispose();
+            throw;
+        }
 
+        rd.Dispose();
         throw new Exception(string.Format("Stream not found: {0}", entry.Key));
     }
 
@@ -306,20 +321,31 @@ public class SharpCompressZipArchive : IZipArchive
 
                 var d = new Dictionary<string, IEntry>(Duplicati.Library.Utility.Utility.ClientFilenameStringComparer);
 
+                var buffer = new byte[64 * 1024];
+
                 try
                 {
-                    using (var rd = SharpCompress.Readers.Zip.ZipReader.OpenReader(m_stream, new ReaderOptions() { LookForHeader = false }))
+                    using (var rd = OpenReader())
                         while (rd.MoveToNextEntry())
                         {
                             if (string.IsNullOrWhiteSpace(rd.Entry.Key))
                                 continue;
 
-                            d[rd.Entry.Key] = rd.Entry;
-
                             // Some streams require this
                             // to correctly find the next entry
-                            using (rd.OpenEntryStream())
-                            { }
+                            var length = 0L;
+                            using (var entryStream = rd.OpenEntryStream())
+                            {
+                                int read;
+                                while ((read = entryStream.Read(buffer, 0, buffer.Length)) > 0)
+                                    length += read;
+                            }
+
+                            // The data of an entry that is cut off ends without an error
+                            if (length < rd.Entry.Size)
+                                throw new InvalidDataException($"The entry {rd.Entry.Key} has {length} of {rd.Entry.Size} bytes");
+
+                            d[rd.Entry.Key] = rd.Entry;
                         }
                 }
                 catch (Exception ex2)

@@ -139,7 +139,18 @@ namespace Duplicati.CommandLine.RecoveryTool
                                 using (var m = ModuleHelper.GetEncryptionModule(p.EncryptionModule, passphrase, options))
                                 using (var tf2 = new Library.Utility.TempFile())
                                 {
-                                    m.Decrypt(tf, tf2);
+                                    try
+                                    {
+                                        m.Decrypt(tf, tf2);
+                                    }
+                                    catch (Exception ex) when (p.FileType == Duplicati.Library.Main.RemoteVolumeType.Blocks && new FileInfo(tf2).Length > 0)
+                                    {
+                                        // The file is damaged, but the blocks before the damage can be intact.
+                                        // Nothing is decrypted with a wrong passphrase, and restore checks the hash of each file.
+                                        Console.Write(" the file is damaged ({0}), keeping the {1} that could be decrypted ...", ex.Message, Library.Utility.Utility.FormatSizeString(new FileInfo(tf2).Length));
+                                        errors++;
+                                    }
+
                                     File.Copy(tf2, local);
                                 }
                             }

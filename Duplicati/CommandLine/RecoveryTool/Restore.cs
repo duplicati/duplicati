@@ -618,6 +618,8 @@ namespace Duplicati.CommandLine.RecoveryTool
             public WrappedZipReader(Stream stream)
             {
                 m_zip = new ZipArchive(stream, ZipArchiveMode.Read, true);
+                // The central directory is otherwise first read with the first block
+                _ = m_zip.Entries.Count;
             }
 
             public void Dispose()
@@ -666,9 +668,20 @@ namespace Duplicati.CommandLine.RecoveryTool
                     var stream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                     var ext = Path.GetExtension(filename).Trim('.');
 
-                    cf = m_useWrappedZip && ext.Equals("zip", StringComparison.OrdinalIgnoreCase)
-                        ? new WrappedZipReader(stream)
-                        : Library.DynamicLoader.CompressionLoader.GetModule(ext, stream, Library.Interface.ArchiveMode.Read, m_options);
+                    cf = null;
+                    if (m_useWrappedZip && ext.Equals("zip", StringComparison.OrdinalIgnoreCase))
+                        try
+                        {
+                            cf = new WrappedZipReader(stream);
+                        }
+                        catch (InvalidDataException)
+                        {
+                            // The compression module, which made the index, can read an archive that is cut off
+                            Console.Write(" {0} is damaged, reading it with the slower ZIP reader ...", filename);
+                            stream.Position = 0;
+                        }
+
+                    cf ??= Library.DynamicLoader.CompressionLoader.GetModule(ext, stream, Library.Interface.ArchiveMode.Read, m_options);
 
                     if (cf == null)
                     {
