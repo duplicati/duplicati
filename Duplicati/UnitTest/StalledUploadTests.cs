@@ -33,6 +33,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library;
 using Duplicati.Library.Backend;
+using Duplicati.Library.Backend.Backblaze;
 using Duplicati.Library.Backend.DrimeCloud;
 using Duplicati.Library.Backend.GoogleDrive;
 using Duplicati.Library.Backend.OpenStack;
@@ -613,6 +614,24 @@ public class StalledUploadTests
             return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
         });
         using var backend = new Filejump("filejump://backup", WithShortTimeout(new() { ["api-token"] = "test-token" }), handler);
+        await AssertUploadTimesOutAsync(handler, data => backend.PutAsync("a.txt", data, CancellationToken.None));
+    }
+
+    [Test]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AB2UploadThatStallsTimesOut(bool readUpload)
+    {
+        var handler = new StallingUploadHandler(request => request.RequestUri!.AbsolutePath.Split('/')[^1] switch
+        {
+            "b2_authorize_account" => JsonAnswer("{\"accountId\":\"acc\",\"apiUrl\":\"https://api.b2.invalid\",\"authorizationToken\":\"token\",\"downloadUrl\":\"https://f000.b2.invalid\"}"),
+            "b2_list_buckets" => JsonAnswer("{\"buckets\":[{\"accountId\":\"acc\",\"bucketId\":\"b1\",\"bucketName\":\"mybucket\",\"bucketType\":\"allPrivate\"}]}"),
+            "b2_list_file_versions" => JsonAnswer("{\"files\":[],\"nextFileName\":null,\"nextFileId\":null}"),
+            "b2_get_upload_url" => JsonAnswer("{\"bucketId\":\"b1\",\"uploadUrl\":\"https://pod.b2.invalid/upload\",\"authorizationToken\":\"upload-token\"}"),
+            "upload" => null,
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound)
+        }) { ReadUpload = readUpload };
+        using var backend = new B2("b2://mybucket/backup", WithShortTimeout(new() { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key", ["upload-completion-timeout"] = "2s" }), handler);
         await AssertUploadTimesOutAsync(handler, data => backend.PutAsync("a.txt", data, CancellationToken.None));
     }
 }
