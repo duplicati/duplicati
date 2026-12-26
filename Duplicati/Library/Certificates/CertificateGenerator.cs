@@ -109,7 +109,7 @@ public static class CertificateGenerator
         var certWithKey = X509CertificateLoader.LoadPkcs12(
             export,
             tempPassword,
-            X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet);
+            Utility.Utility.CertificateStorageFlags);
         CryptographicOperations.ZeroMemory(export);
 
         // Create a new ECDsa instance with the same key parameters for the return value
@@ -230,7 +230,7 @@ public static class CertificateGenerator
             var finalCert = X509CertificateLoader.LoadPkcs12(
                 export,
                 tempPassword,
-                X509KeyStorageFlags.Exportable | X509KeyStorageFlags.PersistKeySet);
+                Utility.Utility.CertificateStorageFlags);
             CryptographicOperations.ZeroMemory(export);
 
             // Create a new ECDsa instance with the same key parameters
