@@ -214,11 +214,12 @@ public class S3ServerSideEncryptionTests
     [Test]
     [Category("Backend")]
     [TestCase("aws")]
-    public async Task TheStorageClassIsSentWithUploadsAsync(string client)
+    public async Task TheStorageClassIsSentWithUploadsAndCopiesAsync(string client)
     {
-        var (upload, _, all) = await UploadAndRenameAsync(client, new() { ["s3-storage-class"] = "ONEZONE_IA" }).ConfigureAwait(false);
+        var (upload, copy, all) = await UploadAndRenameAsync(client, new() { ["s3-storage-class"] = "ONEZONE_IA" }).ConfigureAwait(false);
 
         Assert.That(upload.Headers.GetValueOrDefault(StorageClassHeader), Is.EqualTo("ONEZONE_IA"), all);
+        Assert.That(copy.Headers.GetValueOrDefault(StorageClassHeader), Is.EqualTo("ONEZONE_IA"), all);
     }
 
     [Test]
@@ -226,9 +227,10 @@ public class S3ServerSideEncryptionTests
     [TestCase("aws")]
     public async Task WithoutAStorageClassNoneIsSentAsync(string client)
     {
-        var (upload, _, all) = await UploadAndRenameAsync(client, new()).ConfigureAwait(false);
+        var (upload, copy, all) = await UploadAndRenameAsync(client, new()).ConfigureAwait(false);
 
         Assert.That(upload.Headers.ContainsKey(StorageClassHeader), Is.False, all);
+        Assert.That(copy.Headers.ContainsKey(StorageClassHeader), Is.False, all);
     }
 
     [Test]
