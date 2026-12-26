@@ -28,7 +28,7 @@ namespace Duplicati.WebserverCore.Dto.V2;
 public record DiskImageSnapshotRequestDto(string BackupId, DateTimeOffset SnapshotTime);
 
 /// <summary>
-/// Requests one page from a folder of an NTFS or FAT32 partition. A null record selects the root.
+/// Requests one page from a folder of an NTFS, FAT32, ext2, ext3 or ext4 partition. A null record selects the root.
 /// The partition identifier is issued by the server; it is not an archive path.
 /// </summary>
 public sealed record DiskImageFolderRequestDto(string BackupId, DateTimeOffset SnapshotTime, string PartitionId,
@@ -50,3 +50,15 @@ public sealed record DiskImagePartitionDto(string Id, string Label);
 /// A directory entry in the requested snapshot.
 /// </summary>
 public sealed record DiskImageEntryDto(long Record, long ParentRecord, string Name, bool IsDirectory, long Size, DateTime LastModified);
+
+/// <summary>
+/// One page of the entries of a folder.
+/// </summary>
+public sealed record DiskImageFolderResponseDto : PagedResponseEnvelope<DiskImageEntryDto>
+{
+    /// <summary>
+    /// True if the file system was in use during the backup. The latest changes to its files and folders
+    /// can then be missing, and a file that was changed can have the wrong content.
+    /// </summary>
+    public required bool WasInUse { get; init; }
+}

@@ -79,13 +79,19 @@ public sealed class FatImageBrowser : IImageBrowser
     /// </summary>
     /// <param name="source">Reads blocks of the partition from the backup.</param>
     /// <param name="blockSize">The block size the partition was backed up with.</param>
-    public FatImageBrowser(IImageBlockSource source, int blockSize = 1024 * 1024)
+    public FatImageBrowser(IImageBlockSource source, int blockSize)
     {
         m_reader = new PartitionBlockReader(source, blockSize);
     }
 
     /// <inheritdoc />
     public long RootRecord => RootDirectoryRecord;
+
+    /// <inheritdoc />
+    public bool ReadsFoldersOnDemand => false;
+
+    /// <inheritdoc />
+    public bool WasInUse => false;
 
     /// <summary>
     /// The number of files and folders found.
@@ -243,7 +249,15 @@ public sealed class FatImageBrowser : IImageBrowser
     }
 
     /// <inheritdoc />
-    public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord = RootDirectoryRecord)
+    public Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(long folderRecord, CancellationToken cancellationToken)
+        => Task.FromResult(ListFolder(folderRecord));
+
+    /// <summary>
+    /// Lists the content of a folder, folders first.
+    /// </summary>
+    /// <param name="folderRecord">The number of the folder.</param>
+    /// <returns>The entries in the folder.</returns>
+    public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord)
     {
         EnsureLoaded();
         return m_children.TryGetValue(folderRecord, out var entries)

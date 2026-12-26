@@ -154,13 +154,13 @@ public class LogicalPartitionReaderTests
         var partitions = await ReadAsync(data);
 
         var ntfs = await LoadAsync(data, partitions[0]);
-        var docs = ntfs.ListFolder(ntfs.RootRecord).Single(x => x.Name == "Docs");
-        var big = await ReadFileAsync(ntfs, ntfs.ListFolder(docs.RecordNumber).Single(x => x.Name == "big.bin"));
+        var docs = (await ntfs.ListFolderAsync(ntfs.RootRecord, CancellationToken.None)).Single(x => x.Name == "Docs");
+        var big = await ReadFileAsync(ntfs, (await ntfs.ListFolderAsync(docs.RecordNumber, CancellationToken.None)).Single(x => x.Name == "big.bin"));
         var volume = NtfsImageBrowserTests.BuildVolume();
         Assert.That(big, Is.EqualTo(volume.AsSpan(20 * 4096, 8192).ToArray().Concat(volume.AsSpan(40 * 4096, 10000 - 8192).ToArray())));
 
         var fat = await LoadAsync(data, partitions[2]);
-        var readme = await ReadFileAsync(fat, fat.ListFolder(fat.RootRecord).Single(x => x.Name == "readme.txt"));
+        var readme = await ReadFileAsync(fat, (await fat.ListFolderAsync(fat.RootRecord, CancellationToken.None)).Single(x => x.Name == "readme.txt"));
         Assert.That(Encoding.ASCII.GetString(readme), Is.EqualTo("hello"));
     }
 

@@ -133,7 +133,7 @@ public class NtfsImageBrowserTests
         CollectionAssert.AreEqual(new long[] { 0 }, m_source.FetchCalls[0]);
         Assert.AreEqual(1, m_source.ReleaseCalls);
 
-        var root = browser.ListFolder();
+        var root = browser.ListFolder(browser.RootRecord);
         CollectionAssert.AreEqual(new[] { "Docs", "Short file name.txt", "sparse.bin", "zipped.bin" }, root.Select(x => x.Name).ToArray(),
             "Folders come first, metadata files and deleted files are hidden, the DOS alias is not listed");
         Assert.IsTrue(root[0].IsDirectory);
@@ -226,7 +226,7 @@ public class NtfsImageBrowserTests
     public void Test_NtfsImageBrowser_RequiresLoad()
     {
         var browser = new NtfsImageBrowser(m_source, BlockSize);
-        NUnit.Framework.Assert.Throws<InvalidOperationException>(() => browser.ListFolder());
+        NUnit.Framework.Assert.Throws<InvalidOperationException>(() => browser.ListFolder(browser.RootRecord));
     }
 
     [Test]
