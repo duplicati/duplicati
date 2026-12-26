@@ -146,6 +146,12 @@ namespace Duplicati.Server
             private bool m_abortBeforeController;
 
             /// <summary>
+            /// A pause asked for after the task started, but before it had a controller, or null if
+            /// there is none. The value is whether the transfers are paused too
+            /// </summary>
+            private bool? m_pauseBeforeController;
+
+            /// <summary>
             /// Whether the controller limits its transfers with the server's shared limits, so it
             /// does not need its own share of them
             /// </summary>
@@ -156,12 +162,14 @@ namespace Duplicati.Server
                 m_sharesServerThrottle = controller?.ShareThrottle(ServerUploadThrottle, ServerDownloadThrottle) == true;
 
                 bool stop, abort;
+                bool? pause;
                 lock (m_controllerLock)
                 {
                     Controller = controller;
                     stop = m_stopBeforeController;
                     abort = m_abortBeforeController;
                     m_stopBeforeController = m_abortBeforeController = false;
+                    pause = m_pauseBeforeController;
                 }
 
                 // Pass on a request that came while the task was being set up
@@ -171,6 +179,21 @@ namespace Duplicati.Server
                     controller.AbortAsync().Await();
                 else if (stop)
                     controller.StopAsync().Await();
+
+                if (pause != null)
+                {
+                    controller.PauseAsync(pause.Value).Await();
+
+                    // A resume that came in between was too early for the controller
+                    bool resumed;
+                    lock (m_controllerLock)
+                    {
+                        resumed = m_pauseBeforeController == null;
+                        m_pauseBeforeController = null;
+                    }
+                    if (resumed)
+                        controller.ResumeAsync().Await();
+                }
             }
 
             public async Task StopAsync()
@@ -203,14 +226,28 @@ namespace Duplicati.Server
 
             public async Task PauseAsync(bool alsoTransfers)
             {
-                if (Controller != null)
-                    await Controller.PauseAsync(alsoTransfers).ConfigureAwait(false);
+                Library.Main.IController? controller;
+                lock (m_controllerLock)
+                {
+                    controller = Controller;
+                    // A queued task is held back by the queue; a started one keeps the request for its controller
+                    if (controller == null && TaskStarted != null)
+                        m_pauseBeforeController = alsoTransfers || m_pauseBeforeController == true;
+                }
+                if (controller != null)
+                    await controller.PauseAsync(alsoTransfers).ConfigureAwait(false);
             }
 
             public async Task ResumeAsync()
             {
-                if (Controller != null)
-                    await Controller.ResumeAsync().ConfigureAwait(false);
+                Library.Main.IController? controller;
+                lock (m_controllerLock)
+                {
+                    controller = Controller;
+                    m_pauseBeforeController = null;
+                }
+                if (controller != null)
+                    await controller.ResumeAsync().ConfigureAwait(false);
             }
 
             public long OriginalUploadSpeed { get; set; }
