@@ -116,7 +116,7 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install --with-deps
       - name: Publish Duplicati server
-        run: dotnet publish -c Debug -o published Duplicati.slnx
+        run: dotnet publish -c Debug -o published Executables/Duplicati.Server/Duplicati.Server.csproj
       - name: Start server
         run: |
           ./published/Duplicati.Server --disable-db-encryption --webservice-password=easy1234 --webservice-suppress-welcome-page > server.log 2>&1 &

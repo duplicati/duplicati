@@ -116,10 +116,11 @@ public sealed class SshTests : BaseSftpgoTest
     /// <summary>
     /// Creates the SSH backend for the container started by <see cref="StartSftpgoAsync"/>
     /// </summary>
-    private static Library.Interface.IBackend CreateBackend(Dictionary<string, string>? options = null)
+    private static Library.Interface.IBackend CreateBackend(Dictionary<string, string?>? options = null)
         => Library.DynamicLoader.BackendLoader.GetBackend(
             $"ssh://{TEST_USER_NAME}:{TEST_USER_PASSWORD}@127.0.0.1:3000",
-            new Dictionary<string, string>(options ?? []) { ["ssh-accept-any-fingerprints"] = "true" });
+            new Dictionary<string, string?>(options ?? []) { ["ssh-accept-any-fingerprints"] = "true" })
+            ?? throw new InvalidOperationException("The SSH backend is not loaded");
 
     /// <summary>
     /// Tests that a listing gives up after the list timeout when the server stops answering
@@ -134,7 +135,7 @@ public sealed class SshTests : BaseSftpgoTest
         var paused = false;
         try
         {
-            using var backend = CreateBackend(new Dictionary<string, string> { ["list-timeout"] = "5s" });
+            using var backend = CreateBackend(new Dictionary<string, string?> { ["list-timeout"] = "5s" });
 
             // Connect while the server answers, so only the listing is left to wait on
             await backend.ListAsync(CancellationToken.None).ToListAsync();

@@ -69,7 +69,7 @@ public class RcloneArgumentInjectionTests
     private string CreateFakeRclone()
     {
         if (OperatingSystem.IsWindows())
-            Assert.Ignore("The fake rclone is a shell script");
+            throw new IgnoreException("The fake rclone is a shell script");
 
         var path = Path.Combine(m_folder, "fake-rclone.sh");
         File.WriteAllText(path,
