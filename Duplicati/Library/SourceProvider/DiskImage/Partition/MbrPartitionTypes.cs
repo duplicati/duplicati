@@ -45,6 +45,7 @@ internal static class MbrPartitionTypes
     public const byte HiddenFat32Lba = 0x1C;
     public const byte HiddenFat16Lba = 0x1E;
     public const byte ExtendedChs = 0x05;
+    public const byte LinuxSwap = 0x82;
     public const byte Linux = 0x83;
     public const byte LinuxExtended = 0x85;
     public const byte LinuxLvm = 0x8E;

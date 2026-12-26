@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
@@ -168,15 +169,15 @@ public class ExtFilesystemTests
     /// <summary>
     /// Lists the blocks of the filesystem, and the messages that were logged.
     /// </summary>
-    private static async Task<(ExtFilesystem Filesystem, List<ExtFile> Blocks, List<LogEntry> Messages)> ListBlocksAsync(IPartition partition)
+    private static async Task<(ExtFilesystem Filesystem, List<RawBlockFile> Blocks, List<LogEntry> Messages)> ListBlocksAsync(IPartition partition)
     {
         var messages = new List<LogEntry>();
         using (Log.StartScope(e => { lock (messages) messages.Add(e); }))
         {
             var filesystem = await ExtFilesystem.CreateAsync(partition, CancellationToken.None);
-            var blocks = new List<ExtFile>();
+            var blocks = new List<RawBlockFile>();
             await foreach (var file in filesystem.ListFilesAsync(CancellationToken.None))
-                blocks.Add((ExtFile)file);
+                blocks.Add((RawBlockFile)file);
             return (filesystem, blocks, messages);
         }
     }
