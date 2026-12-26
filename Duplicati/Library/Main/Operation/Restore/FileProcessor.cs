@@ -359,6 +359,18 @@ namespace Duplicati.Library.Main.Operation.Restore
                         if ((missing_blocks.Count > 0 || target_differs) && !options.Overwrite && await restoreDestination.FileExists(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
                         {
                             var new_name = await GenerateNewNameAsync(file, db, restoreDestination, filehasher, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            var new_file = new FileRequest(
+                                ID: file.ID,
+                                OriginalPath: file.OriginalPath,
+                                TargetPath: new_name,
+                                Hash: file.Hash,
+                                Length: file.Length,
+                                BlocksetID: file.BlocksetID,
+                                HasRestoredEntriesBelow: file.HasRestoredEntriesBelow,
+                                IsPriorityFile: file.IsPriorityFile,
+                                IsAlternateDataStream: file.IsAlternateDataStream,
+                                Version: file.Version,
+                                BackupTimestamp: file.BackupTimestamp);
                             if (await restoreDestination.FileExists(new_name, results.TaskControl.ProgressToken).ConfigureAwait(false))
                             {
                                 // The file already exists, which it only does when it matches the target hash. So we can skip the file.
@@ -367,22 +379,14 @@ namespace Duplicati.Library.Main.Operation.Restore
                                 // below along with the ones found in the target file.
                                 verified_blocks.AddRange(missing_blocks);
                                 missing_blocks.Clear();
+                                // The rest is done on the copy, as the file that is there is not to be changed
+                                file = new_file;
+                                opened_paths.Add(file.TargetPath);
+                                target_exists = true;
                             }
                             else
                             {
                                 Logging.Log.WriteVerboseMessage(LOGTAG, "RetargetingFile", "Retargeting file {0} to {1}", file.TargetPath, new_name);
-                                var new_file = new FileRequest(
-                                    ID: file.ID,
-                                    OriginalPath: file.OriginalPath,
-                                    TargetPath: new_name,
-                                    Hash: file.Hash,
-                                    Length: file.Length,
-                                    BlocksetID: file.BlocksetID,
-                                    HasRestoredEntriesBelow: file.HasRestoredEntriesBelow,
-                                    IsPriorityFile: file.IsPriorityFile,
-                                    IsAlternateDataStream: file.IsAlternateDataStream,
-                                    Version: file.Version,
-                                    BackupTimestamp: file.BackupTimestamp);
                                 if (options.UseLocalBlocks)
                                 {
                                     if (options.Dryrun)
@@ -497,11 +501,15 @@ namespace Duplicati.Library.Main.Operation.Restore
                                     Logging.Log.WriteErrorMessage(LOGTAG, "CreateMissingFolder", ex, @$"Error when trying to create missing folder ""{foldername}"" for file ""{file.TargetPath}""");
                                 }
 
-                                // Create an empty file, or truncate to 0
+                                // Create an empty file, or truncate to 0. Without --overwrite, a file that
+                                // is still the target here was found to be empty already.
                                 try
                                 {
-                                    using var fs = await restoreDestination.OpenWrite(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
-                                    fs.SetLength(0);
+                                    if (options.Overwrite || target_exists != true)
+                                    {
+                                        using var fs = await restoreDestination.OpenWrite(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                        fs.SetLength(0);
+                                    }
                                 }
                                 // A stop or an abort is let through, as the file did not fail to
                                 // restore in any sense the user needs told.
