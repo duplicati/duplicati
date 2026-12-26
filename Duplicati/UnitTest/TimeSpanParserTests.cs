@@ -346,4 +346,24 @@ public class TimeparserTests : BasicSetupHelper
         // Whitespace is allowed between the parts, the parts themselves still are not free text
         Assert.Throws<Exception>(() => Timeparser.ParseTimeInterval(input, new DateTime(2023, 1, 1), true));
     }
+
+    /// <summary>
+    /// A month was added to the UTC date, which can be in another month than the local date
+    /// </summary>
+    [Category("Utility")]
+    [TestCase("1M", "Asia/Ho_Chi_Minh", "2026-03-01T02:00", "2026-04-01T02:00")]
+    [TestCase("1M", "Asia/Ho_Chi_Minh", "2026-04-01T02:00", "2026-05-01T02:00")]
+    [TestCase("1M", "America/New_York", "2026-04-30T22:00", "2026-05-30T22:00")]
+    [TestCase("1M", "Europe/Berlin", "2026-03-01T00:30", "2026-04-01T00:30")]
+    [TestCase("1M", "Europe/Berlin", "2026-10-15T12:00", "2026-11-15T12:00")]
+    [TestCase("1Y", "Asia/Ho_Chi_Minh", "2027-03-01T02:00", "2028-03-01T02:00")]
+    [TestCase("1M", "Asia/Ho_Chi_Minh", "2026-01-31T12:00", "2026-02-28T12:00")]
+    [TestCase("1M", "UTC", "2026-03-01T02:00", "2026-04-01T02:00")]
+    public void DSTAware_MonthsFollowTheLocalCalendar(string interval, string timezone, string localStart, string localExpected)
+    {
+        var tz = TimeZoneInfo.FindSystemTimeZoneById(timezone);
+        DateTime ToUtc(string local) => TimeZoneInfo.ConvertTimeToUtc(DateTime.Parse(local, CultureInfo.InvariantCulture), tz);
+
+        Assert.AreEqual(ToUtc(localExpected), Timeparser.DSTAwareParseTimeInterval(interval, ToUtc(localStart), tz));
+    }
 }

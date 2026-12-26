@@ -192,7 +192,9 @@ namespace Duplicati.Library.Utility
 
             datestring = datestring.Trim();
 
-            var result = new DateTimeOffset(rawoffset.Kind == DateTimeKind.Local ? rawoffset.ToUniversalTime() : rawoffset, TimeSpan.Zero);
+            // Months and years are counted on the calendar of the timezone, as the date there can
+            // be in another month than the UTC date
+            var result = TimeZoneInfo.ConvertTime(new DateTimeOffset(rawoffset.Kind == DateTimeKind.Local ? rawoffset.ToUniversalTime() : rawoffset, TimeSpan.Zero), timeZoneInfo);
 
             int multiplier = negate ? -1 : 1;
 
