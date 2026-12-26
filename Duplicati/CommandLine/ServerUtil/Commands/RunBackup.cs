@@ -90,7 +90,7 @@ public static class RunBackup
                 if (!quiet)
                     output.AppendConsoleMessage("Waiting for backup to finish...");
 
-                await WaitForBackupWithRetriesAsync(connection, settings, matchingBackup.ID, pollinterval, output, msg =>
+                connection = await WaitForBackupWithRetriesAsync(connection, settings, matchingBackup.ID, pollinterval, output, msg =>
                 {
                     if (!quiet)
                         output.AppendConsoleMessage($"[{DateTime.Now}]: {msg}");
@@ -133,21 +133,19 @@ public static class RunBackup
     /// <param name="pollInterval">The interval in seconds to poll for backup status</param>
     /// <param name="output">The output interceptor to use</param>
     /// <param name="onPoll">The action to perform on each poll</param>
-    /// <returns>A task that represents the asynchronous operation</returns>
-    private static async Task WaitForBackupWithRetriesAsync(Connection connection, Settings settings, string backupId, int pollInterval, OutputInterceptor output, Action<string> onPoll)
+    /// <returns>The connection to use after the wait, which is a new one if the server had to be connected again</returns>
+    private static async Task<Connection> WaitForBackupWithRetriesAsync(Connection connection, Settings settings, string backupId, int pollInterval, OutputInterceptor output, Action<string> onPoll)
     {
-        var retry = true;
-
-        while (retry)
+        while (true)
         {
             try
             {
                 await connection.WaitForBackupAsync(backupId, TimeSpan.FromSeconds(pollInterval), onPoll);
-                return;
+                return connection;
             }
             catch (Exception)
             {
-                retry = false;
+                var retry = false;
                 try
                 {
                     // See if we can get a new connection (re-connect)
@@ -163,7 +161,6 @@ public static class RunBackup
                 if (!retry)
                     throw;
             }
-
-        } while (retry);
+        }
     }
 }

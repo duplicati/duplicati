@@ -82,11 +82,13 @@ public static class Import
             output.AppendConsoleMessage($"Importing backup configuration from {file.FullName}");
             if (IsEncrypted(file))
             {
-                if (output.JsonOutputMode)
-                    throw new UserReportedException("No password provided with json mode.");
-
                 if (string.IsNullOrWhiteSpace(passphrase))
+                {
+                    if (output.JsonOutputMode)
+                        throw new UserReportedException("No password provided with json mode.");
+
                     passphrase = Library.Utility.Utility.ReadSecretFromConsole("The file is encrypted. Please provide the encryption password: ");
+                }
 
                 if (string.IsNullOrWhiteSpace(passphrase))
                     throw new UserReportedException("No password provided");
