@@ -75,7 +75,7 @@ public class ExtImageBrowserTests
     /// <summary>
     /// Makes a filesystem from a folder. The unused space is filled with junk, so it cannot pass for zeros.
     /// </summary>
-    internal static void CreateFilesystem(string imagePath, string sourcePath, string options, long size = FilesystemSize)
+    internal static void CreateFilesystem(string imagePath, string sourcePath, string options, long size)
     {
         using (var image = File.Create(imagePath))
         {
@@ -116,7 +116,7 @@ public class ExtImageBrowserTests
         public void Release() => m_available.Clear();
     }
 
-    private async Task<(ExtImageBrowser Browser, FileBlockSource Source)> OpenAsync(int blockSize = MiB)
+    private async Task<(ExtImageBrowser Browser, FileBlockSource Source)> OpenAsync(int blockSize)
     {
         var source = new FileBlockSource(ImagePath, blockSize);
         var browser = new ExtImageBrowser(source, blockSize);
@@ -131,8 +131,28 @@ public class ExtImageBrowserTests
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// Finds an entry by its path, such as "etc/fstab".
+    /// </summary>
+    /// <returns>The entry, or null if it is not found.</returns>
+    private static async Task<ImageBrowseEntry?> TryFindAsync(ExtImageBrowser browser, string path)
+    {
+        var current = new ImageBrowseEntry(browser.RootRecord, browser.RootRecord, "", true, 0, DateTime.UnixEpoch);
+        foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var entry = current.IsDirectory
+                ? (await browser.ListFolderAsync(current.RecordNumber, CancellationToken.None)).FirstOrDefault(x => x.Name == part)
+                : null;
+            if (entry == null)
+                return null;
+            current = entry;
+        }
+
+        return current;
+    }
+
     private static async Task<ImageBrowseEntry> FindAsync(ExtImageBrowser browser, string path)
-        => await browser.FindAsync(path, CancellationToken.None) ?? throw new FileNotFoundException(path);
+        => await TryFindAsync(browser, path) ?? throw new FileNotFoundException(path);
 
     /// <summary>
     /// Compares all files and folders with the folder the filesystem was made from.
@@ -176,7 +196,7 @@ public class ExtImageBrowserTests
     /// Makes files that are stored in different ways.
     /// </summary>
     /// <param name="endWithHole">True to make a file that ends with a hole.</param>
-    private void CreateSource(bool endWithHole = true)
+    private void CreateSource(bool endWithHole)
     {
         var random = new Random(4711);
         byte[] Data(int size)
@@ -238,27 +258,28 @@ public class ExtImageBrowserTests
     {
         // With inline_data, mke2fs stores a size without the hole at the end
         CreateSource(!options.Contains("inline_data"));
-        CreateFilesystem(ImagePath, SourcePath, options + " -N 2048");
+        CreateFilesystem(ImagePath, SourcePath, options + " -N 2048", FilesystemSize);
 
         var (browser, _) = await OpenAsync(blockSize);
         // The large folder and its files, 34 others
         Assert.Greater(await CompareAsync(browser, browser.RootRecord, SourcePath), LargeFolderFiles + 30);
-        Assert.IsNull(await browser.FindAsync("link", CancellationToken.None), "Symbolic links are not listed");
+        Assert.IsNull(await TryFindAsync(browser, "link"), "Symbolic links are not listed");
         Assert.AreEqual(new DateTime(2001, 2, 3, 4, 5, 6, DateTimeKind.Utc), (await FindAsync(browser, "one")).LastModified);
     }
 
     [Test]
     public async Task ListingReadsOnlyTheFolderAsync()
     {
-        CreateSource();
-        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -N 2048");
+        CreateSource(true);
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -N 2048", FilesystemSize);
 
-        var (browser, source) = await OpenAsync();
+        var (browser, source) = await OpenAsync(MiB);
         Assert.AreEqual(1, source.FetchCount, "The superblock and the group descriptors are in the first block of the backup");
 
         source.FetchCount = 0;
         var root = await browser.ListFolderAsync(browser.RootRecord, CancellationToken.None);
-        Assert.That(source.FetchCount, Is.InRange(1, 3));
+        // Blocks of the backup that were read before are kept, so there can be nothing to fetch
+        Assert.That(source.FetchCount, Is.InRange(0, 3));
 
         source.FetchCount = 0;
         Assert.AreSame(root, await browser.ListFolderAsync(browser.RootRecord, CancellationToken.None));
@@ -270,11 +291,11 @@ public class ExtImageBrowserTests
     public async Task AllocatedBlocksThatWereNotWrittenAreZerosAsync()
     {
         Write("file", [1, 2, 3]);
-        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -b 4096");
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -b 4096", FilesystemSize);
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "fallocate /file 1 9", ImagePath);
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "set_inode_field /file size 40000", ImagePath);
 
-        var (browser, _) = await OpenAsync();
+        var (browser, _) = await OpenAsync(MiB);
         var expected = new byte[40000];
         new byte[] { 1, 2, 3 }.CopyTo(expected, 0);
         CollectionAssert.AreEqual(expected, await ReadAsync(browser, (await FindAsync(browser, "file")).RecordNumber));
@@ -285,13 +306,13 @@ public class ExtImageBrowserTests
     {
         Write("kept", [1]);
         Write("deleted", [2]);
-        CreateFilesystem(ImagePath, SourcePath, "-t ext4");
-        var (before, _) = await OpenAsync();
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4", FilesystemSize);
+        var (before, _) = await OpenAsync(MiB);
         var deleted = (await FindAsync(before, "deleted")).RecordNumber;
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "rm /deleted", ImagePath);
 
-        var (browser, _) = await OpenAsync();
-        Assert.IsNull(await browser.FindAsync("deleted", CancellationToken.None));
+        var (browser, _) = await OpenAsync(MiB);
+        Assert.IsNull(await TryFindAsync(browser, "deleted"));
         foreach (var number in new[] { deleted, 0, -1, long.MaxValue })
         {
             NUnit.Framework.Assert.ThrowsAsync<FileNotFoundException>(() => ReadAsync(browser, number));
@@ -306,12 +327,12 @@ public class ExtImageBrowserTests
     {
         Write("sub/file", [1]);
         Write("file", [2]);
-        CreateFilesystem(ImagePath, SourcePath, "-t ext4");
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4", FilesystemSize);
         // The flags of extents and encryption
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "set_inode_field /sub flags 0x80800", ImagePath);
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "set_inode_field /file flags 0x80800", ImagePath);
 
-        var (browser, _) = await OpenAsync();
+        var (browser, _) = await OpenAsync(MiB);
         var folder = await FindAsync(browser, "sub");
         var file = await FindAsync(browser, "file");
         NUnit.Framework.Assert.ThrowsAsync<NotSupportedException>(() => browser.ListFolderAsync(folder.RecordNumber, CancellationToken.None));
@@ -324,10 +345,10 @@ public class ExtImageBrowserTests
         // The numbers in the inode are the header of the extents (0 to 2), and the first extent
         // Zeros would be stored as a hole
         Write("file", Enumerable.Repeat((byte)1, 5000).ToArray());
-        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -b 1024");
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4 -b 1024", FilesystemSize);
         ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "set_inode_field /file " + change, ImagePath);
 
-        var (browser, _) = await OpenAsync();
+        var (browser, _) = await OpenAsync(MiB);
         var file = await FindAsync(browser, "file");
         if (change.StartsWith("block[2]", StringComparison.Ordinal))
             // The generation of the tree has no meaning for reading
@@ -337,10 +358,22 @@ public class ExtImageBrowserTests
     }
 
     [Test]
+    public async Task FilesystemInUseIsReportedAsync()
+    {
+        Write("file", [1]);
+        CreateFilesystem(ImagePath, SourcePath, "-t ext4", FilesystemSize);
+        Assert.IsFalse((await OpenAsync(MiB)).Browser.WasInUse);
+
+        // The flag that the journal needs recovery
+        ExtFilesystemTests.RunChecked("debugfs", "-w", "-R", "feature needs_recovery", ImagePath);
+        Assert.IsTrue((await OpenAsync(MiB)).Browser.WasInUse);
+    }
+
+    [Test]
     public void OtherDataIsRefused()
     {
         File.WriteAllBytes(ImagePath, new byte[4 * MiB]);
-        NUnit.Framework.Assert.ThrowsAsync<InvalidDataException>(() => OpenAsync());
-        NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => new ExtImageBrowser(new FileBlockSource(ImagePath, MiB)).ListFolderAsync(2, CancellationToken.None));
+        NUnit.Framework.Assert.ThrowsAsync<InvalidDataException>(() => OpenAsync(MiB));
+        NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => new ExtImageBrowser(new FileBlockSource(ImagePath, MiB), MiB).ListFolderAsync(2, CancellationToken.None));
     }
 }

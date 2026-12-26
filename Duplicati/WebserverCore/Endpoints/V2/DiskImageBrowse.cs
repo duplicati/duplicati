@@ -71,10 +71,23 @@ public sealed class DiskImageBrowse : IEndpointV2
         {
             if (input.Page < 0 || input.PageSize is < 1 or > MaxPageSize || input.Page > int.MaxValue / input.PageSize || input.FolderRecord < 0)
                 throw new BadRequestException("Invalid folder or page.");
-            var entries = await ListFolderAsync(db, queue, input, ct).ConfigureAwait(false);
-            return ResponseEnvelope.PageResult(entries.Skip(input.Page * input.PageSize).Take(input.PageSize)
-                .Select(e => new DiskImageEntryDto(e.RecordNumber, e.ParentRecord, e.Name, e.IsDirectory, e.Size, e.LastModified)).ToArray(),
-                entries.Count, input.PageSize, input.Page, (entries.Count + input.PageSize - 1) / input.PageSize);
+            var (entries, wasInUse) = await ListFolderAsync(db, queue, input, ct).ConfigureAwait(false);
+            return new DiskImageFolderResponseDto
+            {
+                Success = true,
+                Error = null,
+                StatusCode = "OK",
+                Data = entries.Skip(input.Page * input.PageSize).Take(input.PageSize)
+                    .Select(e => new DiskImageEntryDto(e.RecordNumber, e.ParentRecord, e.Name, e.IsDirectory, e.Size, e.LastModified)).ToArray(),
+                PageInfo = new PageInfo
+                {
+                    Total = entries.Count,
+                    Page = input.Page,
+                    Pages = (entries.Count + input.PageSize - 1) / input.PageSize,
+                    PageSize = input.PageSize
+                },
+                WasInUse = wasInUse
+            };
         }).RequireAuthorization();
 
         group.MapPost("/backup/disk-image/files/download", async ([FromServices] Connection db, [FromServices] IQueueRunnerService queue,
@@ -89,7 +102,16 @@ public sealed class DiskImageBrowse : IEndpointV2
             try
             {
                 var browser = opened.Browser;
-                var entry = (await browser.ListFolderAsync(input.ParentRecord, ct).ConfigureAwait(false)).FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
+                IReadOnlyList<ImageBrowseEntry> entries;
+                try
+                {
+                    entries = await browser.ListFolderAsync(input.ParentRecord, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is NotSupportedException or InvalidDataException)
+                {
+                    throw new UserInformationException($"The folder of this file cannot be read from the disk image: {ex.Message}", "DiskImageBrowseUnreadableFolder");
+                }
+                var entry = entries.FirstOrDefault(e => !e.IsDirectory && e.RecordNumber == input.FileRecord && e.Name == input.Name)
                     ?? throw new NotFoundException("File not found in the selected directory.");
                 if (entry.Size < 0 || entry.Size > MaxDownloadSize)
                     throw new UserInformationException($"The file is larger than {MaxDownloadSize / (1024 * 1024)} MiB; restore the disk to get it.", "DiskImageBrowseFileTooLarge");
@@ -119,6 +141,11 @@ public sealed class DiskImageBrowse : IEndpointV2
                     await stream.DisposeAsync().ConfigureAwait(false);
                     throw new UserInformationException($"This file cannot be downloaded from the disk image: {ex.Message}", "DiskImageBrowseUnsupportedFile");
                 }
+                catch (InvalidDataException ex)
+                {
+                    await stream.DisposeAsync().ConfigureAwait(false);
+                    throw new UserInformationException($"This file cannot be read from the disk image: {ex.Message}", "DiskImageBrowseDamagedFile");
+                }
                 catch
                 {
                     await stream.DisposeAsync().ConfigureAwait(false);
@@ -135,21 +162,26 @@ public sealed class DiskImageBrowse : IEndpointV2
     /// <summary>
     /// Lists a folder, or the root folder if none is given.
     /// </summary>
-    private static async Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(Connection db, IQueueRunnerService queue, DiskImageFolderRequestDto input, CancellationToken ct)
+    /// <returns>The entries, and true if the file system was in use during the backup.</returns>
+    private static async Task<(IReadOnlyList<ImageBrowseEntry> Entries, bool WasInUse)> ListFolderAsync(Connection db, IQueueRunnerService queue, DiskImageFolderRequestDto input, CancellationToken ct)
     {
         var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
         // A folder tree that is read when the partition is loaded does not change, so listing needs no lock
         if (!opened.Browser.ReadsFoldersOnDemand)
-            return await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false);
+            return (await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false), opened.Browser.WasInUse);
 
         opened = await LockPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
         try
         {
-            return await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false);
+            return (await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false), opened.Browser.WasInUse);
         }
         catch (NotSupportedException ex)
         {
             throw new UserInformationException($"This folder cannot be listed: {ex.Message}", "DiskImageBrowseUnsupportedFolder");
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new UserInformationException($"This folder cannot be read from the disk image: {ex.Message}", "DiskImageBrowseDamagedFolder");
         }
         finally
         {
@@ -567,7 +599,8 @@ public sealed class DiskImageBrowse : IEndpointV2
             {
                 "NTFS" => new NtfsImageBrowser(blocks, fs.BlockSize),
                 "FAT32" => new FatImageBrowser(blocks, fs.BlockSize),
-                _ => new ExtImageBrowser(blocks, fs.BlockSize)
+                "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(blocks, fs.BlockSize),
+                _ => throw new BadRequestException("The file system of the partition cannot be browsed.")
             };
             await browser.LoadAsync(ct).ConfigureAwait(false);
             return (browser, source);

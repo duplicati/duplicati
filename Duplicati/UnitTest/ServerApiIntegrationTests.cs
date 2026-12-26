@@ -1412,7 +1412,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         Directory.CreateDirectory(blocks);
         var volume = File.ReadAllBytes(image);
         for (var offset = 0; offset < volume.Length; offset += blockSize)
-            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016")), volume.AsSpan(offset, blockSize).ToArray());
+            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016", System.Globalization.CultureInfo.InvariantCulture)), volume.AsSpan(offset, blockSize).ToArray());
         File.WriteAllText(Path.Combine(partition, "partitioninfo.json"), """{"Version":1,"Filesystem":{"Type":"Ext4","BlockSize":1048576}}""");
 
         await WithAuthenticatedServerAsync(async client =>
@@ -1435,6 +1435,8 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             var root = await ListAsync(null).ConfigureAwait(false);
             Assert.That(root.Select(x => x.Name), Is.EqualTo(new[] { "etc", "lost+found" }));
+            using var listed = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, item.Id, null), JsonOptions).ConfigureAwait(false);
+            Assert.That((await listed.Content.ReadFromJsonAsync<DiskImageFolderResponseDto>(JsonOptions).ConfigureAwait(false))!.WasInUse, Is.False);
             var systemd = (await ListAsync(root[0].Record).ConfigureAwait(false)).Single();
             var file = (await ListAsync(systemd.Record).ConfigureAwait(false)).Single();
             Assert.That(file.Name, Is.EqualTo(name));

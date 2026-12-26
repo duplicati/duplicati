@@ -91,7 +91,7 @@ public sealed class NtfsImageBrowser : IImageBrowser
     /// </summary>
     /// <param name="source">Reads blocks of the partition from the backup.</param>
     /// <param name="blockSize">The block size the partition was backed up with.</param>
-    public NtfsImageBrowser(IImageBlockSource source, int blockSize = 1024 * 1024)
+    public NtfsImageBrowser(IImageBlockSource source, int blockSize)
     {
         m_reader = new PartitionBlockReader(source, blockSize);
     }
@@ -101,6 +101,9 @@ public sealed class NtfsImageBrowser : IImageBrowser
 
     /// <inheritdoc />
     public bool ReadsFoldersOnDemand => false;
+
+    /// <inheritdoc />
+    public bool WasInUse => false;
 
     /// <summary>
     /// The number of files and folders found in the MFT.
@@ -185,7 +188,7 @@ public sealed class NtfsImageBrowser : IImageBrowser
     /// </summary>
     /// <param name="folderRecord">The number of the folder.</param>
     /// <returns>The entries in the folder.</returns>
-    public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord = RootDirectoryRecord)
+    public IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord)
     {
         EnsureLoaded();
         return m_children.TryGetValue(folderRecord, out var entries)

@@ -76,6 +76,12 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// <summary>The number of backup blocks that are written to the target in one step.</summary>
     private const int ChunkBlocks = 4;
 
+    /// <summary>The number of bytes of the backup blocks with inodes and folders that are kept in memory.</summary>
+    private const long MetadataCacheSize = 64L * 1024 * 1024;
+
+    /// <summary>The number of entries of listed folders that are kept in memory.</summary>
+    private const int MaxListedEntries = 200_000;
+
     /// <summary>
     /// A range of blocks of a file.
     /// </summary>
@@ -84,9 +90,12 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// <param name="Count">The number of blocks.</param>
     private readonly record struct Extent(long FileBlock, long Block, long Count);
 
+    private readonly CachedBlockSource m_cache;
     private readonly PartitionBlockReader m_reader;
     /// <summary>The folders that were listed.</summary>
     private readonly Dictionary<long, IReadOnlyList<ImageBrowseEntry>> m_folders = new();
+    /// <summary>The number of entries in the folders that were listed.</summary>
+    private int m_listedEntries;
     private ExtSuperblock? m_superblock;
     /// <summary>The first block of the inode table of each group.</summary>
     private long[] m_inodeTables = [];
@@ -96,9 +105,11 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// </summary>
     /// <param name="source">Reads blocks of the partition from the backup.</param>
     /// <param name="blockSize">The block size the partition was backed up with.</param>
-    public ExtImageBrowser(IImageBlockSource source, int blockSize = 1024 * 1024)
+    public ExtImageBrowser(IImageBlockSource source, int blockSize)
     {
-        m_reader = new PartitionBlockReader(source, blockSize);
+        // Each folder that is opened needs inodes, which are often in the same blocks of the backup
+        m_cache = new CachedBlockSource(source, MetadataCacheSize);
+        m_reader = new PartitionBlockReader(m_cache, blockSize);
     }
 
     /// <inheritdoc />
@@ -106,6 +117,9 @@ public sealed class ExtImageBrowser : IImageBrowser
 
     /// <inheritdoc />
     public bool ReadsFoldersOnDemand => true;
+
+    /// <inheritdoc />
+    public bool WasInUse => m_superblock?.WasInUse ?? false;
 
     private ExtSuperblock Superblock => m_superblock ?? throw new InvalidOperationException("The partition is not loaded; call LoadAsync first.");
 
@@ -120,8 +134,8 @@ public sealed class ExtImageBrowser : IImageBrowser
                 throw new InvalidDataException("The inode layout in the superblock is not valid.");
             if (superblock.HasUnknownLayout)
                 throw new NotSupportedException("The filesystem uses features that are not supported.");
-            if (superblock.IsRecoveryNeeded)
-                Duplicati.Library.Logging.Log.WriteWarningMessage(LOGTAG, "ExtBrowseMounted", null, "The {0} filesystem was mounted during the backup, so the latest changes to its files can be missing or incomplete", superblock.Type);
+            if (superblock.WasInUse)
+                Duplicati.Library.Logging.Log.WriteWarningMessage(LOGTAG, "ExtBrowseMounted", null, "The {0} filesystem was in use during the backup, so the latest changes to its files can be missing, and a file that was changed can have the wrong content", superblock.Type);
 
             // Fetch all the group descriptors in one read of the backup
             var addresses = new SortedSet<long>();
@@ -140,6 +154,7 @@ public sealed class ExtImageBrowser : IImageBrowser
 
             m_inodeTables = tables;
             m_folders.Clear();
+            m_listedEntries = 0;
             m_superblock = superblock;
         }
         finally
@@ -176,35 +191,21 @@ public sealed class ExtImageBrowser : IImageBrowser
                 .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(x => x.Name, StringComparer.Ordinal)
                 .ToArray();
+
+            // Start again when the folders that were listed take too much memory
+            if (m_listedEntries + result.Length > MaxListedEntries)
+            {
+                m_folders.Clear();
+                m_listedEntries = 0;
+            }
             m_folders[folderRecord] = result;
+            m_listedEntries += result.Length;
             return result;
         }
         finally
         {
             m_reader.Release();
         }
-    }
-
-    /// <summary>
-    /// Finds an entry by its path, such as "etc/fstab".
-    /// </summary>
-    /// <param name="path">The path, separated with "/".</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>The entry, or null if it is not found.</returns>
-    public async Task<ImageBrowseEntry?> FindAsync(string path, CancellationToken cancellationToken)
-    {
-        var current = new ImageBrowseEntry(RootInode, RootInode, "", true, 0, DateTime.UnixEpoch);
-        foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var entry = current.IsDirectory
-                ? (await ListFolderAsync(current.RecordNumber, cancellationToken).ConfigureAwait(false)).FirstOrDefault(x => x.Name == part)
-                : null;
-            if (entry == null)
-                return null;
-            current = entry;
-        }
-
-        return current;
     }
 
     /// <inheritdoc />
@@ -235,7 +236,8 @@ public sealed class ExtImageBrowser : IImageBrowser
 
             var extents = await ReadExtentsAsync(inode, cancellationToken).ConfigureAwait(false);
 
-            // Fetch all the blocks of the file in one read of the backup
+            // Fetch all the blocks of the file in one read of the backup. They are read once, so they are not kept.
+            m_cache.KeepBlocks = false;
             var addresses = new SortedSet<long>();
             foreach (var extent in extents)
                 m_reader.AddBlocks(addresses, extent.Block * superblock.BlockSize, extent.Count * superblock.BlockSize);
@@ -261,6 +263,7 @@ public sealed class ExtImageBrowser : IImageBrowser
         }
         finally
         {
+            m_cache.KeepBlocks = true;
             m_reader.Release();
         }
     }

@@ -147,8 +147,11 @@ internal sealed class ExtSuperblock
     /// <summary>Gets a value indicating whether files can be stored in a way that is not known.</summary>
     public bool HasUnknownLayout => (m_incompat & ~KnownIncompat) != 0;
 
-    /// <summary>Gets a value indicating whether the journal holds changes that are not in their place on the disk.</summary>
-    public bool IsRecoveryNeeded => (m_incompat & IncompatRecover) != 0;
+    /// <summary>
+    /// Gets a value indicating whether the filesystem is mounted or was not unmounted cleanly. The journal can
+    /// then hold changes that are not in their place on the disk. Without a journal, only the state tells it.
+    /// </summary>
+    public bool WasInUse => (m_incompat & IncompatRecover) != 0 || (m_state & StateValid) == 0;
 
     /// <summary>
     /// Gets the type of the filesystem.
