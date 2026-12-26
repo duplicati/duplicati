@@ -150,11 +150,15 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// </remarks>
         /// <param name="options">The restore options.</param>
         /// <param name="file">The decrypted volume.</param>
-        /// <param name="volume_name">The remote name of the volume, for log messages.</param>
+        /// <param name="volume_name">The remote name of the volume, which tells how it is compressed.</param>
         /// <returns>The reader for the volume.</returns>
         internal static BlockVolumeReader OpenBlockVolume(Options options, string file, string volume_name)
         {
-            if (string.Equals(options.CompressionModule, "zip", StringComparison.OrdinalIgnoreCase)
+            // The module can be changed on an existing backup, so the volumes of one restore can
+            // use different modules, and only the name of a volume tells which one it uses
+            var compressionModule = RestoreHandler.GetCompressionModule(volume_name);
+
+            if (string.Equals(compressionModule, "zip", StringComparison.OrdinalIgnoreCase)
                 && !string.Equals(options.RawOptions.GetValueOrDefault("zip-compression-library"), "SharpCompress", StringComparison.OrdinalIgnoreCase))
             {
                 var compact = CentralDirectoryZipReader.TryOpen(file, options.RawOptions);
@@ -172,7 +176,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                 }
             }
 
-            return new BlockVolumeReader(options.CompressionModule, file, options, volume_name);
+            return new BlockVolumeReader(compressionModule, file, options, volume_name);
         }
     }
 
