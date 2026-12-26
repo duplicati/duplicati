@@ -94,7 +94,8 @@ internal static class CountFilesHandler
             while (queue.Count > 0 && !token.IsCancellationRequested)
             {
                 var (folder, depth) = queue.Dequeue();
-                await foreach (var entry in FileEnumerationProcess.EnumerateFolderAsync(
+                // The sync itself reports a folder that cannot be read
+                await foreach (var entry in SyncHandler.CatchReadErrorsAsync(FileEnumerationProcess.EnumerateFolderAsync(
                     folder,
                     fileAttributeFilter,
                     filter,
@@ -103,7 +104,7 @@ internal static class CountFilesHandler
                     disableBackupExclusionXattr,
                     ignoreNames,
                     blacklistPaths,
-                    token).ConfigureAwait(false))
+                    token), _ => { }).ConfigureAwait(false))
                 {
                     if (token.IsCancellationRequested)
                         break;
