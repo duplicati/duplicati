@@ -115,7 +115,7 @@ partial class BackendManager
                         using (var tempFile = new Library.Utility.TempFile())
                         {
                             await backend.GetAsync(effectiveName, tempFile, cancelToken).ConfigureAwait(false);
-                            await backend.PutAsync(newName, tempFile, cancelToken).ConfigureAwait(false);
+                            await backend.PutAsync(newNameWithSuffix, tempFile, cancelToken).ConfigureAwait(false);
                         }
 
                         await backend.DeleteAsync(effectiveName, cancelToken).ConfigureAwait(false);
@@ -124,7 +124,7 @@ partial class BackendManager
                 }
                 catch (Exception ex)
                 {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "RemoteFileRenameFailed", ex, $"Failed to rename file {RemoteFilename} to {newName}, attempt {attempt + 1}/{maxAttempts}");
+                    Logging.Log.WriteWarningMessage(LOGTAG, "RemoteFileRenameFailed", ex, $"Failed to rename file {RemoteFilename} to {newNameWithSuffix}, attempt {attempt + 1}/{maxAttempts}");
 
                     if (attempt == maxAttempts - 1)
                         throw;

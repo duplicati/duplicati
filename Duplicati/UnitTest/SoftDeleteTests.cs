@@ -33,6 +33,48 @@ namespace Duplicati.UnitTest
     public class SoftDeleteTests : BasicSetupHelper
     {
         /// <summary>
+        /// Tests that a backend without rename support also gets a new name for the next attempt, as the
+        /// first name can be taken by a file that cannot be replaced
+        /// </summary>
+        [Test]
+        [Category("SoftDelete")]
+        public async Task TestSoftDeleteWithoutRenameUsesANewNameForTheNextAttemptAsync()
+        {
+            var testFile = Path.Combine(this.DATAFOLDER, "testfile.txt");
+            Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+            var target = new DeterministicErrorBackend().ProtocolKey + "://" + this.TARGETFOLDER;
+            var options = TestOptions.Expand(new { soft_delete_prefix = "deleted-", keep_versions = 1, number_of_retries = 0 });
+
+            var refused = new HashSet<string>();
+            DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+            {
+                if (action != DeterministicErrorBackend.BackendAction.PutBefore || !name.StartsWith("deleted-"))
+                    return false;
+                lock (refused)
+                    return refused.Count == 0 ? refused.Add(name) : refused.Contains(name);
+            };
+
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    File.WriteAllText(testFile, $"test content version {i}");
+                    using var c = new Controller(target, options, null);
+                    var result = await c.BackupAsync(new[] { this.DATAFOLDER });
+                    Assert.That(result.Errors, Is.Empty);
+                    Thread.Sleep(1100); // Ensure timestamp difference
+                }
+            }
+            finally
+            {
+                DeterministicErrorBackend.ErrorGenerator = null;
+            }
+
+            Assert.That(refused, Has.Count.EqualTo(1));
+            Assert.That(Directory.GetFiles(this.TARGETFOLDER).Select(Path.GetFileName).Where(x => x!.StartsWith("deleted-")), Is.Not.Empty);
+        }
+
+        /// <summary>
         /// Tests that soft-delete works with a simple prefix (like "deleted-") using a backend that supports rename.
         /// </summary>
         [Test]
