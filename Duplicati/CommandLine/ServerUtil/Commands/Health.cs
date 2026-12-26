@@ -61,11 +61,12 @@ public static class Health
                 output.AppendConsoleMessage("Server is healthy");
                 return 0;
             }
-            catch (HttpRequestException)
+            catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
                 output.AppendConsoleMessage("Server is unhealthy");
                 output.AppendCustomObject("healthy", false);
                 output.SetResult(false);
+                output.ExitCode = 1;
                 return 1;
             }
         });
