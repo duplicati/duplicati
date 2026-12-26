@@ -367,17 +367,22 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, uploadUrlData.UploadUrl);
-            using var timeoutStream = stream.ObserveReadTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
 
             request.Headers.TryAddWithoutValidation("Authorization", uploadUrlData.AuthorizationToken);
             request.Headers.Add("X-Bz-Content-Sha1", sha1);
             request.Headers.Add("X-Bz-File-Name", _urlencodedPrefix + Utility.UrlEncoding.UrlPathEncode(remotename));
-            request.Content = new StreamContent(timeoutStream);
 
-            request.Content.Headers.Add("Content-Type", "application/octet-stream");
-            request.Content.Headers.Add("Content-Length", timeoutStream.Length.ToString());
+            HttpResponseMessage? result = null;
+            await Utility.Utility.WithUploadTimeout(stream, _timeouts.ReadWriteTimeout, _timeouts.UploadCompletionTimeout, cancelToken, async (timeoutStream, ct) =>
+            {
+                request.Content = new StreamContent(timeoutStream);
+                request.Content.Headers.Add("Content-Type", "application/octet-stream");
+                request.Content.Headers.Add("Content-Length", timeoutStream.Length.ToString());
 
-            var response = await _httpClient.UploadStream(request, cancelToken).ConfigureAwait(false);
+                result = await _httpClient.UploadStream(request, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+            using var response = result!;
             B2AuthHelper.ThrowIfTooManyRequests(response);
             response.EnsureSuccessStatusCode();
 
