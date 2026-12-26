@@ -55,7 +55,7 @@ namespace Duplicati.Library.Main.Database.Local
         public static async Task<LocalDirectRestoreDatabase> CreateAsync(LocalDatabase parentdb, Options options, CancellationToken token)
         {
             var dbnew = (LocalDirectRestoreDatabase)
-                await CreateAsync(parentdb, options, new LocalDirectRestoreDatabase(), token)
+                await CreateAsync(parentdb, options, new LocalDirectRestoreDatabase(), false, token)
                     .ConfigureAwait(false);
 
             dbnew.m_insertBlockWithIdCommand = await dbnew.m_connection.CreateCommandAsync(@"

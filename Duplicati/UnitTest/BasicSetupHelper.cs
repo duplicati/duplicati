@@ -231,6 +231,8 @@ namespace Duplicati.UnitTest
             {
                 systemIO.FileDelete(new PathString($"{this.DBFILE}-journal"));
             }
+            // Left by a test that interrupts a recreate
+            Library.Main.Database.Local.LocalRecreateProgress.Delete(this.DBFILE);
             if (systemIO.FileExists(new PathString(this.LOGFILE)))
             {
                 CleanupLogFile(

@@ -49,6 +49,11 @@ namespace Duplicati.Library.Main.Operation
         private readonly Options m_options;
         private readonly RecreateDatabaseResults m_result;
 
+        /// <summary>
+        /// True once every remote file that is needed has been read, so that only the result is left to check
+        /// </summary>
+        private bool m_allFilesProcessed;
+
         public delegate IEnumerable<KeyValuePair<long, IParsedVolume>> NumberedFilterFilelistDelegate(IEnumerable<IParsedVolume> filelist);
         public delegate void BlockVolumePostProcessor(string volumename, BlockVolumeReader reader);
 
@@ -67,11 +72,170 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="filelistfilter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
         /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
         /// <param name="previousDatabase">A database that was set aside for this one, whose job log is kept, or null</param>
-        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase = null)
+        /// <param name="keepProgress">If a recreate that is interrupted is kept, so that the next one can continue. Only for a recreate of everything.</param>
+        public async Task RunAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase, bool keepProgress)
         {
             if (File.Exists(path))
                 throw new UserInformationException(string.Format("Cannot recreate database because file already exists: {0}", path), "RecreateTargetDatabaseExists");
 
+            if (keepProgress)
+                await RunWithProgressAsync(path, backendManager, filter, filelistfilter, blockprocessor, previousDatabase).ConfigureAwait(false);
+            else
+                await RunWithoutProgressAsync(path, backendManager, filter, filelistfilter, blockprocessor, previousDatabase).ConfigureAwait(false);
+
+            // The log is in the new database now. It is kept if the recreate fails, for the next one.
+            try
+            {
+                LocalJobLog.DeleteSetAside(path);
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "JobLogNotRemoved", ex, "Failed to remove the job log kept at {0}: {1}", LocalJobLog.GetSetAsidePath(path), ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Recreates the database in a file next to it, which is moved into place once every file has been read.
+        /// If the recreate is interrupted, the file is kept and the next recreate continues with it.
+        /// </summary>
+        /// <param name="path">Path to the database that will be created.</param>
+        /// <param name="backendManager">The backend manager to use for downloading files.</param>
+        /// <param name="filter">Filters the files in a filelist to prevent downloading unwanted data.</param>
+        /// <param name="filelistfilter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
+        /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
+        /// <param name="previousDatabase">A database that was set aside for this one, whose job log is kept, or null</param>
+        private async Task RunWithProgressAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase)
+        {
+            m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Recreate_Running);
+            var token = m_result.TaskControl.ProgressToken;
+
+            IParsedVolume[] remotefiles;
+            try
+            {
+                remotefiles = await ListRemoteVolumesAsync(backendManager, m_options, token).ConfigureAwait(false);
+            }
+            catch (UserInformationException uex) when (uex.HelpID == "EmptyRemoteLocation" || uex.HelpID == "EmptyRemoteLocationWithPrefix")
+            {
+                // The files an interrupted recreate has read are gone, so it cannot continue.
+                // Left in place, what it kept would stop a backup to the empty destination from starting.
+                RemoveKeptProgress(path);
+                throw;
+            }
+
+            // Some destinations can hold two files with the same name
+            var remoteSizes = remotefiles
+                .GroupBy(x => x.File.Name, StringComparer.Ordinal)
+                .ToDictionary(x => x.Key, x => x.First().File.Size, StringComparer.Ordinal);
+
+            var continuing = await LocalRecreateProgress.CanContinueAsync(path, remoteSizes, token).ConfigureAwait(false);
+            if (!continuing)
+                LocalRecreateProgress.Delete(path);
+
+            LocalRecreateProgress progress = null;
+            var movable = false;
+            Exception failure = null;
+            try
+            {
+                await using var db =
+                    await LocalDatabase.CreateLocalDatabaseAsync(LocalRecreateProgress.GetPath(path), "Recreate", true, null, token)
+                        .ConfigureAwait(false);
+
+                // Before anything else is logged, so the old log comes first
+                await ImportJobLogAsync(db, continuing ? null : LocalJobLog.GetSetAsidePath(path), previousDatabase).ConfigureAwait(false);
+
+                progress = await LocalRecreateProgress.OpenAsync(db, remoteSizes, continuing, token).ConfigureAwait(false);
+                if (progress.ProcessedCount > 0)
+                {
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RecreateContinues", "Continuing the interrupted recreate, {0} of {1} files are already processed", progress.ProcessedCount, remotefiles.Length);
+
+                    // The filelist these were read from is not read again
+                    await Utility.UpdateOptionsFromDbAsync(db, m_options, token).ConfigureAwait(false);
+                    await Utility.VerifyOptionsAndUpdateDatabaseAsync(db, m_options, token).ConfigureAwait(false);
+                }
+
+                try
+                {
+                    if (!await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor, remotefiles, progress).ConfigureAwait(false))
+                        throw new UserInformationException(
+                            progress.ProcessedCount > 0
+                                ? "The recreate was stopped before it completed. Run the repair again to continue where it stopped, or delete the database to start over."
+                                : "The recreate was stopped before it completed, so the incomplete database has been removed. Run the repair again to recreate the database.",
+                            "RecreateStopped");
+
+                    // Ensure database is consistent after the recreate
+                    await db
+                        .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, token)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when ((m_allFilesProcessed || ex is LocalRecreateDatabase.BlocksetInsertFailedException) && !token.IsCancellationRequested)
+                {
+                    // Continuing would give the same result. The database is kept, so that the user
+                    // can run list-broken-files and purge-broken-files against it, or create a bug report from it.
+                    failure = ex;
+                    await progress.RemoveAsync(token).ConfigureAwait(false);
+                    movable = true;
+                    throw;
+                }
+
+                await progress.RemoveAsync(token).ConfigureAwait(false);
+                movable = true;
+            }
+            catch (Exception ex) when (!movable)
+            {
+                // Nothing is lost by starting over, and the reason can be something that is stored, such as the passphrase
+                if (progress is { ProcessedCount: 0 })
+                    RemoveKeptProgress(path);
+                else if (progress != null)
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RecreateProgressKept", "The recreate did not complete ({0}). The files that were processed are kept in {1}, and the next repair continues from there.", ex.Message, LocalRecreateProgress.GetPath(path));
+                throw;
+            }
+            finally
+            {
+                // The database is closed here
+                if (movable)
+                    try
+                    {
+                        await LocalRecreateProgress.MoveIntoPlaceAsync(path).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (failure != null)
+                    {
+                        // The reason the recreate failed is the error to report
+                        Logging.Log.WriteErrorMessage(LOGTAG, "RecreatedDatabaseNotMoved", ex, "Failed to move the recreated database from {0} to {1}: {2}", LocalRecreateProgress.GetPath(path), path, ex.Message);
+                    }
+            }
+        }
+
+        /// <summary>
+        /// Removes what an interrupted recreate has kept. This is best-effort and must never mask the error.
+        /// </summary>
+        /// <param name="path">The path to the local database.</param>
+        private static void RemoveKeptProgress(string path)
+        {
+            try
+            {
+                if (File.Exists(LocalRecreateProgress.GetPath(path)))
+                {
+                    LocalRecreateProgress.Delete(path);
+                    Logging.Log.WriteInformationMessage(LOGTAG, "RemovedIncompleteRecreateDatabase", "Removed incomplete recreate database at {0}", LocalRecreateProgress.GetPath(path));
+                }
+            }
+            catch (Exception ex)
+            {
+                Logging.Log.WriteWarningMessage(LOGTAG, "RecreateCleanupFailed", ex, "Failed to remove incomplete recreate database at {0}: {1}", LocalRecreateProgress.GetPath(path), ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Recreates the database in place. If the recreate is stopped, the database is removed.
+        /// </summary>
+        /// <param name="path">Path to the database that will be created.</param>
+        /// <param name="backendManager">The backend manager to use for downloading files.</param>
+        /// <param name="filter">Filters the files in a filelist to prevent downloading unwanted data.</param>
+        /// <param name="filelistfilter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
+        /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
+        /// <param name="previousDatabase">A database that was set aside for this one, whose job log is kept, or null</param>
+        private async Task RunWithoutProgressAsync(string path, IBackendManager backendManager, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, string previousDatabase)
+        {
             try
             {
                 bool completed;
@@ -80,9 +244,9 @@ namespace Duplicati.Library.Main.Operation
                         .ConfigureAwait(false))
                 {
                     // Before anything else is logged, so the old log comes first
-                    await ImportJobLogAsync(db, path, previousDatabase).ConfigureAwait(false);
+                    await ImportJobLogAsync(db, LocalJobLog.GetSetAsidePath(path), previousDatabase).ConfigureAwait(false);
 
-                    completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
+                    completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor, null, null).ConfigureAwait(false);
 
                     // Ensure database is consistent after the recreate
                     if (completed)
@@ -99,16 +263,6 @@ namespace Duplicati.Library.Main.Operation
                 {
                     RemoveIncompleteDatabase(path);
                     throw new UserInformationException("The recreate was stopped before it completed, so the incomplete database has been removed. Run the repair again to recreate the database.", "RecreateStopped");
-                }
-
-                // The log is in the new database now. It is kept if the recreate fails, for the next one.
-                try
-                {
-                    LocalJobLog.DeleteSetAside(path);
-                }
-                catch (Exception ex)
-                {
-                    Logging.Log.WriteWarningMessage(LOGTAG, "JobLogNotRemoved", ex, "Failed to remove the job log kept at {0}: {1}", LocalJobLog.GetSetAsidePath(path), ex.Message);
                 }
             }
             catch (UserInformationException uex) when (uex.HelpID == "EmptyRemoteLocation" || uex.HelpID == "EmptyRemoteLocationWithPrefix")
@@ -135,11 +289,11 @@ namespace Duplicati.Library.Main.Operation
         /// then the log of a database that was set aside for this one. A log that cannot be read is left out.
         /// </summary>
         /// <param name="db">The new database</param>
-        /// <param name="path">The path to the new database</param>
+        /// <param name="setAsideLog">The job log kept when the database was deleted, or null</param>
         /// <param name="previousDatabase">A database that was set aside for this one, or null</param>
-        private async Task ImportJobLogAsync(LocalDatabase db, string path, string previousDatabase)
+        private async Task ImportJobLogAsync(LocalDatabase db, string setAsideLog, string previousDatabase)
         {
-            foreach (var source in new[] { LocalJobLog.GetSetAsidePath(path), previousDatabase })
+            foreach (var source in new[] { setAsideLog, previousDatabase })
             {
                 if (string.IsNullOrWhiteSpace(source) || !File.Exists(source))
                     continue;
@@ -216,7 +370,7 @@ namespace Duplicati.Library.Main.Operation
                 await Utility.VerifyOptionsAndUpdateDatabaseAsync(db, m_options, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
 
-            await DoRunAsync(backendManager, db, true, filter, filelistfilter, blockprocessor).ConfigureAwait(false);
+            await DoRunAsync(backendManager, db, true, filter, filelistfilter, blockprocessor, null, null).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -228,14 +382,16 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="filter">A filter that can be used to disregard certain remote files, intended to be used to select a certain filelist.</param>
         /// <param name="filelistfilter">Filters the files in a filelist to prevent downloading unwanted data.</param>
         /// <param name="blockprocessor">A callback hook that can be used to work with downloaded block volumes, intended to be use to recover data blocks while processing blocklists.</param>
+        /// <param name="remotefiles">The remote volumes, or null to list them.</param>
+        /// <param name="keptProgress">Keeps track of the files that are done, or null if the recreate cannot be continued.</param>
         /// <returns><c>true</c> if the recreate completed, <c>false</c> if it was stopped before it completed.</returns>
-        internal async Task<bool> DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter = null, NumberedFilterFilelistDelegate filelistfilter = null, BlockVolumePostProcessor blockprocessor = null)
+        internal async Task<bool> DoRunAsync(IBackendManager backendManager, LocalDatabase dbparent, bool updating, IFilter filter, NumberedFilterFilelistDelegate filelistfilter, BlockVolumePostProcessor blockprocessor, IParsedVolume[] remotefiles, LocalRecreateProgress keptProgress)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Recreate_Running);
 
             //We build a local database in steps.
             await using var restoredb =
-                await LocalRecreateDatabase.CreateAsync(dbparent, m_options, null, m_result.TaskControl.ProgressToken)
+                await LocalRecreateDatabase.CreateAsync(dbparent, m_options, null, keptProgress != null, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
             await restoredb.RepairInProgressAsync(m_result.TaskControl.ProgressToken, true).ConfigureAwait(false);
 
@@ -246,7 +402,10 @@ namespace Duplicati.Library.Main.Operation
 
             var volumeIds = new Dictionary<string, long>();
 
-            var remotefiles = await ListRemoteVolumesAsync(backendManager, m_options, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+            // A file that is done is not read again when an interrupted recreate continues
+            bool IsProcessed(string name) => keptProgress != null && keptProgress.IsProcessed(name);
+
+            remotefiles ??= await ListRemoteVolumesAsync(backendManager, m_options, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
             //Then we select the filelist we should work with,
             // and create the filelist table to fit
@@ -281,18 +440,47 @@ namespace Duplicati.Library.Main.Operation
                     throw new UserInformationException("No filelists", "NoMatchingRemoteFilelists");
             }
 
-            // If we are updating, all files should be accounted for
+            // If we are updating, all files should be accounted for.
+            // An interrupted recreate can have kept the files without any of them being done.
+            var continuing = keptProgress != null && keptProgress.Continues;
             foreach (var fl in remotefiles)
-                volumeIds[fl.File.Name] = updating
+            {
+                var volumeId = updating || continuing
                     ? await restoredb.GetRemoteVolumeIDAsync(fl.File.Name, m_result.TaskControl.ProgressToken)
                         .ConfigureAwait(false)
-                    : await restoredb.RegisterRemoteVolumeAsync(fl.File.Name, fl.FileType, fl.File.Size, RemoteVolumeState.Uploaded, m_result.TaskControl.ProgressToken)
+                    : -1;
+
+                // A filelist that could not be read was removed, and is tried again when the recreate continues
+                if (!updating && volumeId < 0 && !IsProcessed(fl.File.Name))
+                    volumeId = await restoredb.RegisterRemoteVolumeAsync(fl.File.Name, fl.FileType, fl.File.Size, RemoteVolumeState.Uploaded, m_result.TaskControl.ProgressToken)
                         .ConfigureAwait(false);
 
+                volumeIds[fl.File.Name] = volumeId;
+            }
+
             var hasUpdatedOptions = false;
+            var hasStoredOptions = false;
+
+            // Stores what has been read so far, so that the recreate can continue from here
+            async Task KeepProgressAsync(bool force)
+            {
+                if (keptProgress == null || (!force && !keptProgress.IsCommitDue))
+                    return;
+
+                // The options come from the first filelist, which is not read again
+                if (hasUpdatedOptions && !hasStoredOptions)
+                {
+                    await Utility.VerifyOptionsAndUpdateDatabaseAsync(restoredb, m_options, m_result.TaskControl.ProgressToken)
+                        .ConfigureAwait(false);
+                    hasStoredOptions = true;
+                }
+
+                await keptProgress.CommitAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+            }
 
             // Record all blocksets and files needed
-            var filelistWork = (from n in filelists orderby n.Time select new RemoteVolume(n.File) as IRemoteVolume).ToList();
+            var filelistTotal = filelists.Count();
+            var filelistWork = (from n in filelists where !IsProcessed(n.File.Name) orderby n.Time select new RemoteVolume(n.File) as IRemoteVolume).ToList();
             Logging.Log.WriteInformationMessage(LOGTAG, "RebuildStarted", "Rebuild database started, downloading {0} filelists", filelistWork.Count);
 
             // The newest filelist is the authority for version labels, even if it does not
@@ -300,8 +488,10 @@ namespace Duplicati.Library.Main.Operation
             // at all, and then there is no name to match and no labels to apply either.
             var newestFilelistName = filelists.FirstOrDefault()?.File.Name;
             IReadOnlyDictionary<DateTime, string> remoteLabels = null;
+            if (keptProgress != null)
+                remoteLabels = await keptProgress.GetLabelsAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
-            var progress = 0;
+            var progress = filelistTotal - filelistWork.Count;
 
             // Register the files we are working with, if not already updated
             if (updating)
@@ -313,7 +503,7 @@ namespace Duplicati.Library.Main.Operation
                             .ConfigureAwait(false);
             }
 
-            var isFirstFilelist = true;
+            var isFirstFilelist = progress == 0;
             var decryptFailures = 0;
             Exception firstDecryptFailure = null;
             // At this point, we do not know the hashing used to verify the files, so we need to use direct download, and manually decrypt the files
@@ -326,6 +516,7 @@ namespace Duplicati.Library.Main.Operation
                     {
                         await backendManager.WaitForEmptyAsync(restoredb, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                         m_result.EndTime = DateTime.UtcNow;
+                        await KeepProgressAsync(true).ConfigureAwait(false);
                         // Implicit rollback
                         await restoredb.Transaction
                             .RollBackAsync(m_result.TaskControl.ProgressToken)
@@ -340,8 +531,8 @@ namespace Duplicati.Library.Main.Operation
                     }
                     else
                     {
-                        m_result.OperationProgressUpdater.UpdateProgress(((float)progress / filelistWork.Count()) * (m_options.RepairOnlyPaths ? 1f : 0.2f));
-                        Logging.Log.WriteVerboseMessage(LOGTAG, "ProcessingFilelistVolumes", "Processing filelist volume {0} of {1}", progress, filelistWork.Count);
+                        m_result.OperationProgressUpdater.UpdateProgress(((float)progress / filelistTotal) * (m_options.RepairOnlyPaths ? 1f : 0.2f));
+                        Logging.Log.WriteVerboseMessage(LOGTAG, "ProcessingFilelistVolumes", "Processing filelist volume {0} of {1}", progress, filelistTotal);
                     }
 
                     using (var tmpfile = backendManager.DecryptFile(tmpencfile, name, m_options, dispose: false))
@@ -383,7 +574,14 @@ namespace Duplicati.Library.Main.Operation
                         // Grab the labels from the newest filelist volume;
                         // they are applied as the final step of the recreate
                         if (string.Equals(name, newestFilelistName, StringComparison.Ordinal))
+                        {
                             remoteLabels = VolumeReaderBase.GetLabelsData(compressor);
+                            if (keptProgress != null)
+                                await keptProgress.SetLabelsAsync(remoteLabels, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                        }
+
+                        if (keptProgress != null)
+                            await keptProgress.MarkProcessedAsync(name, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                     }
                 }
                 catch (Exception ex)
@@ -436,6 +634,8 @@ namespace Duplicati.Library.Main.Operation
                     volumeIds.Remove(name);
                     Logging.Log.WriteWarningMessage(LOGTAG, "UnreadableFilelistIgnored", null, "The filelist {0} could not be read and is ignored, the version it describes cannot be restored. The file is left at the destination, where it will be reported as an unknown file. Move it out of the destination, or run repair with --repair-ignore-outdated-database to have it deleted.", name);
                 }
+
+                await KeepProgressAsync(false).ConfigureAwait(false);
             }
 
             //Make sure we write the config if it has been read from a manifest
@@ -461,12 +661,13 @@ namespace Duplicati.Library.Main.Operation
 
                     var indexfiles = (
                                      from n in remotefiles
-                                     where n.FileType == RemoteVolumeType.Index
+                                     where n.FileType == RemoteVolumeType.Index && !IsProcessed(n.File.Name)
                                      select new RemoteVolume(n.File) as IRemoteVolume).ToList();
 
                     Logging.Log.WriteInformationMessage(LOGTAG, "FilelistsRestored", "Filelists restored, downloading {0} index files", indexfiles.Count);
 
-                    progress = 0;
+                    var indexTotal = remotefiles.Count(x => x.FileType == RemoteVolumeType.Index);
+                    progress = indexTotal - indexfiles.Count;
 
                     await foreach (var (download, name) in DownloadOverlappedAsync(backendManager, indexfiles, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                     {
@@ -477,6 +678,7 @@ namespace Duplicati.Library.Main.Operation
                             {
                                 await backendManager.WaitForEmptyAsync(restoredb, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                                 m_result.EndTime = DateTime.UtcNow;
+                                await KeepProgressAsync(true).ConfigureAwait(false);
                                 // Implicit rollback
                                 await restoredb.Transaction
                                     .RollBackAsync(m_result.TaskControl.ProgressToken)
@@ -485,8 +687,8 @@ namespace Duplicati.Library.Main.Operation
                             }
 
                             progress++;
-                            m_result.OperationProgressUpdater.UpdateProgress((((float)progress / indexfiles.Count) * 0.5f) + 0.2f);
-                            Logging.Log.WriteVerboseMessage(LOGTAG, "ProcessingIndexlistVolumes", "Processing indexlist volume {0} of {1}", progress, indexfiles.Count);
+                            m_result.OperationProgressUpdater.UpdateProgress((((float)progress / indexTotal) * 0.5f) + 0.2f);
+                            Logging.Log.WriteVerboseMessage(LOGTAG, "ProcessingIndexlistVolumes", "Processing indexlist volume {0} of {1}", progress, indexTotal);
 
                             using (tmpfile)
                             {
@@ -569,6 +771,9 @@ namespace Duplicati.Library.Main.Operation
                                         Logging.Log.WriteWarningMessage(LOGTAG, "WrongBlocklistHashes", null, "{0} had invalid blocklists which could not be used. Consider deleting this index file and run repair to recreate it.", name);
                                     }
                                 }
+
+                                if (keptProgress != null)
+                                    await keptProgress.MarkProcessedAsync(name, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                             }
                         }
                         catch (Exception ex)
@@ -594,6 +799,8 @@ namespace Duplicati.Library.Main.Operation
                                 throw;
                             }
                         }
+
+                        await KeepProgressAsync(false).ConfigureAwait(false);
                     }
 
                     using (new Logging.Timer(LOGTAG, "CommitRecreateDb", "CommitRecreatedDb"))
@@ -622,6 +829,8 @@ namespace Duplicati.Library.Main.Operation
                         .GetMissingBlockListVolumesAsync(i, m_options.Blocksize, hashsize, m_options.RepairForceBlockUse, m_result.TaskControl.ProgressToken)
                         .ToListAsync()
                         .ConfigureAwait(false);
+
+                    lst.RemoveAll(x => IsProcessed(x.Name));
 
                     if (lst.Count == 0)
                         continue;
@@ -656,6 +865,7 @@ namespace Duplicati.Library.Main.Operation
                                 {
                                     await backendManager.WaitForEmptyAsync(restoredb, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                                     m_result.EndTime = DateTime.UtcNow;
+                                    await KeepProgressAsync(true).ConfigureAwait(false);
                                     // Implicit rollback
                                     await restoredb.Transaction
                                         .RollBackAsync(m_result.TaskControl.ProgressToken)
@@ -708,6 +918,9 @@ namespace Duplicati.Library.Main.Operation
                                         .FindMissingBlocklistHashesAsync(hashsize, m_options.Blocksize, m_result.TaskControl.ProgressToken)
                                         .ConfigureAwait(false);
                                 }
+
+                                if (keptProgress != null)
+                                    await keptProgress.MarkProcessedAsync(name, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
                                 using (new Logging.Timer(LOGTAG, "CommitRestoredBlocklist", "CommitRestoredBlocklist"))
                                     await restoredb.Transaction
@@ -762,6 +975,8 @@ namespace Duplicati.Library.Main.Operation
                     .CommitAsync(m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
             }
+
+            m_allFilesProcessed = true;
 
             if (m_options.RepairOnlyPaths)
             {

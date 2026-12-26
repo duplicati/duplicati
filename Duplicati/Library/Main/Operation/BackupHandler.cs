@@ -594,6 +594,10 @@ namespace Duplicati.Library.Main.Operation
             if (autoRecreate && !databaseExisted)
                 await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
 
+            // The backup would start with an empty database, and not know the files at the destination
+            if (!options.NoLocalDb && !System.IO.File.Exists(options.Dbpath) && System.IO.File.Exists(LocalRecreateProgress.GetPath(options.Dbpath)))
+                throw new UserInformationException($"The database was attempted repaired, but the repair did not complete, so the backup process cannot continue. Run the repair again to continue where it stopped. To discard what was repaired, delete the local database, or the file {LocalRecreateProgress.GetPath(options.Dbpath)}.", "DatabaseRepairInProgress");
+
             using (new Logging.Timer(LOGTAG, "PreBackupVerify", "PreBackupVerify"))
             {
                 try

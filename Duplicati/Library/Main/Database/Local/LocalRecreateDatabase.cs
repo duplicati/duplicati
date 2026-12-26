@@ -141,6 +141,16 @@ namespace Duplicati.Library.Main.Database.Local
         /// <see cref="FindMissingBlocklistHashesAsync"/> has not yet turned into blocks and blockset entries.
         /// </summary>
         private string m_temppendingblocklist = null!;
+        /// <summary>
+        /// True if the tables above are kept in the database, so that an interrupted recreate can continue with them
+        /// </summary>
+        private bool m_keepTables;
+
+        /// <summary>
+        /// The blockset entries could not be inserted, and copies of the tables above are left in the database for a bug report
+        /// </summary>
+        /// <param name="message">The message</param>
+        internal sealed class BlocksetInsertFailedException(string message) : Exception(message);
 
         /// <summary>
         /// A lookup table that prevents multiple downloads of the same volume.
@@ -214,9 +224,10 @@ namespace Duplicati.Library.Main.Database.Local
         /// <param name="parentdb">The parent database from which to restore.</param>
         /// <param name="options">The options to use for the database creation.</param>
         /// <param name="dbnew">An optional existing instance of <see cref="LocalRecreateDatabase"/> to use; if null, a new instance will be created.</param>
+        /// <param name="keepTables">If the tables with what was read so far are kept in the database, and used if they are already there, so that an interrupted recreate can continue. Otherwise they are temporary.</param>
         /// <param name="token">A cancellation token to observe while waiting for the task to complete.</param>
         /// <returns>A task that represents the asynchronous operation, containing the newly created <see cref="LocalRecreateDatabase"/> instance.</returns>
-        public static async Task<LocalRecreateDatabase> CreateAsync(LocalDatabase parentdb, Options options, LocalRecreateDatabase? dbnew, CancellationToken token)
+        public static async Task<LocalRecreateDatabase> CreateAsync(LocalDatabase parentdb, Options options, LocalRecreateDatabase? dbnew, bool keepTables, CancellationToken token)
         {
             dbnew ??= new LocalRecreateDatabase();
 
@@ -224,16 +235,22 @@ namespace Duplicati.Library.Main.Database.Local
                 await LocalRestoreDatabase.CreateAsync(parentdb, dbnew, token)
                     .ConfigureAwait(false);
 
-            dbnew.m_tempblocklist = $"TempBlocklist_{Library.Utility.Utility.GetHexGuid()}";
-            dbnew.m_tempsmalllist = $"TempSmalllist_{Library.Utility.Utility.GetHexGuid()}";
-            dbnew.m_temppendingblocklist = $"TempPendingBlocklist_{Library.Utility.Utility.GetHexGuid()}";
+            string TableName(string name) => keepTables
+                ? LocalRecreateProgress.TABLE_PREFIX + name
+                : $"Temp{name}_{Library.Utility.Utility.GetHexGuid()}";
+
+            dbnew.m_keepTables = keepTables;
+            dbnew.m_tempblocklist = TableName("Blocklist");
+            dbnew.m_tempsmalllist = TableName("Smalllist");
+            dbnew.m_temppendingblocklist = TableName("PendingBlocklist");
+            var createTable = keepTables ? "CREATE TABLE IF NOT EXISTS" : "CREATE TEMPORARY TABLE";
 
             if (dbnew.m_connection == null)
                 throw new Exception("Connection is null");
             await using var cmd = dbnew.m_connection.CreateCommand();
 
             await cmd.ExecuteNonQueryAsync($@"
-                CREATE TEMPORARY TABLE ""{dbnew.m_tempblocklist}"" (
+                {createTable} ""{dbnew.m_tempblocklist}"" (
                     ""BlockListHash"" TEXT NOT NULL,
                     ""BlockHash"" TEXT NOT NULL,
                     ""Index"" INTEGER NOT NULL
@@ -242,26 +259,27 @@ namespace Duplicati.Library.Main.Database.Local
                 .ConfigureAwait(false);
 
             await cmd.ExecuteNonQueryAsync($@"
-                CREATE INDEX ""Index_{dbnew.m_tempblocklist}""
+                CREATE INDEX IF NOT EXISTS ""Index_{dbnew.m_tempblocklist}""
                 ON ""{dbnew.m_tempblocklist}"" (""BlockListHash"");
             ", token)
                 .ConfigureAwait(false);
 
             await cmd.ExecuteNonQueryAsync($@"
-                CREATE TEMPORARY TABLE ""{dbnew.m_temppendingblocklist}"" (
+                {createTable} ""{dbnew.m_temppendingblocklist}"" (
                     ""BlockListHash"" TEXT NOT NULL PRIMARY KEY
                 )
             ", token)
                 .ConfigureAwait(false);
 
             // The small files and metadata, which have a single block. The temporary tables are kept in memory,
+            // unless they are kept in the database for an interrupted recreate to continue with,
             // and this has two rows for every small file (#7538), so it is kept small:
             // - The key is the only index. The content decides both hashes, so a file hash and size
             //   has a single block hash, and the queries only scan this table.
             // - "BlockHash" is NULL when it equals "FileHash", which it does when the block and the
             //   file are hashed with the same algorithm. Read it with COALESCE("BlockHash", "FileHash").
             await cmd.ExecuteNonQueryAsync($@"
-                CREATE TEMPORARY TABLE ""{dbnew.m_tempsmalllist}"" (
+                {createTable} ""{dbnew.m_tempsmalllist}"" (
                     ""FileHash"" TEXT NOT NULL,
                     ""BlockHash"" TEXT NULL,
                     ""BlockSize"" INTEGER NOT NULL,
@@ -636,7 +654,7 @@ namespace Duplicati.Library.Main.Database.Local
                         .ConfigureAwait(false);
                 }
 
-                throw new Exception("The recreate failed, please create a bug-report from this database and send it to the developers for further analysis");
+                throw new BlocksetInsertFailedException("The recreate failed, please create a bug-report from this database and send it to the developers for further analysis");
             }
 
             // A blocklist is done once every blockset that uses it has the blocklist block, with its size, in the Block table:
@@ -1644,8 +1662,9 @@ namespace Duplicati.Library.Main.Database.Local
 
         public async override ValueTask DisposeAsync()
         {
-            await using (var cmd = m_connection.CreateCommand(m_rtr))
+            if (!m_keepTables)
             {
+                await using var cmd = m_connection.CreateCommand(m_rtr);
                 if (m_tempblocklist != null)
                     try
                     {

@@ -27,6 +27,7 @@ using System.Threading.Tasks;
 using Duplicati.Library.DynamicLoader;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
+using Duplicati.Library.Main.Database.Local;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -82,7 +83,10 @@ public class Issue3364 : BasicSetupHelper
             DeterministicErrorBackend.ErrorGenerator = null;
         }
 
-        Assert.That(File.Exists(DBFILE), Is.True, "The stopped recreate should leave its database");
+        // The unfinished database is kept next to the local database, so that the next repair can continue.
+        // Older versions left it in place, and that is what the message is for
+        Assert.That(File.Exists(DBFILE), Is.False, "The unfinished database should not become the local database");
+        File.Move(LocalRecreateProgress.GetPath(DBFILE), DBFILE);
 
         using (var c = new Controller("file://" + TARGETFOLDER, opts, null))
         {

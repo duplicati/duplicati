@@ -196,8 +196,11 @@ namespace Duplicati.Library.Main.Operation
 
                 var filelistfilter = RestoreHandler.GetNumberedFilelistFilterDelegate(m_options.Time, m_options.Version);
 
+                // Only a recreate of everything can continue where it was interrupted
+                var keepProgress = !m_options.Dryrun && filelistfilter == null && !m_options.RepairOnlyPaths && (filter == null || filter.Empty);
+
                 await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase)
+                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase, keepProgress)
                     .ConfigureAwait(false);
 
                 // A full recreate describes the whole destination, so report it as a backup does, for the
@@ -576,7 +579,7 @@ namespace Duplicati.Library.Main.Operation
                         var parsed = VolumeBase.ParseFilename(remoteVolume.Name);
                         using var stream = new FileStream(tmpfile, FileMode.Open, FileAccess.Read, FileShare.Read);
                         using var compressor = DynamicLoader.CompressionLoader.GetReader(parsed.CompressionModule, stream, m_options.RawOptions, remoteVolume.Name);
-                        await using var recreatedb = await LocalRecreateDatabase.CreateAsync(db, m_options, null, cancellationToken).ConfigureAwait(false);
+                        await using var recreatedb = await LocalRecreateDatabase.CreateAsync(db, m_options, null, false, cancellationToken).ConfigureAwait(false);
                         if (compressor == null)
                             throw new UserInformationException(Strings.Common.CompressionModuleNotLoaded(parsed.CompressionModule, remoteVolume.Name), "FailedToLoadCompressionModule");
 
@@ -1637,7 +1640,7 @@ namespace Duplicati.Library.Main.Operation
                 await db
                     .DeleteFilesetEntriesAsync(entry.Key, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
-                await using (var rdb = await LocalRecreateDatabase.CreateAsync(db, m_options, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                await using (var rdb = await LocalRecreateDatabase.CreateAsync(db, m_options, null, false, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                 {
                     await RecreateDatabaseHandler.RecreateFilesetFromRemoteListAsync(rdb, compressor, entry.Key, m_options, new FilterExpression(), m_result.TaskControl.ProgressToken)
                         .ConfigureAwait(false);
