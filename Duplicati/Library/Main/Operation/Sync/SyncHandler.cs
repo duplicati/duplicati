@@ -168,7 +168,8 @@ internal class SyncHandler
             isDelete = false;
         }
 
-        CheckSourceFolderNames(m_sources, nameComparer, isDelete);
+        // Nothing is deleted from a destination that is not listed
+        CheckSourceFolderNames(m_sources, nameComparer, isDelete && targets.Any(x => x.StateMode != SyncRemoteState.BlindlyUpload));
 
         if (snapshotMode && m_options.SyncSnapshotDisableHardlinks)
             Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotHardLinksDisabled", $"--{Options.SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION} is set: unchanged files are copied into each snapshot instead of being hard linked.");
@@ -1793,9 +1794,9 @@ internal class SyncHandler
     /// <param name="isDelete">Whether the run deletes what a source does not have</param>
     internal static void CheckSourceFolderNames(string[] sources, StringComparer nameComparer, bool isDelete)
     {
-        // The same source given twice has the same files
+        // The same source given twice has the same files, also with and without a trailing separator
         var groups = sources
-            .Distinct(Library.Utility.Utility.ClientFilenameStringComparer)
+            .DistinctBy(x => x.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Library.Utility.Utility.ClientFilenameStringComparer)
             .GroupBy(x => GetSourceRelativeRoot(x, sources), nameComparer)
             .ToList();
 

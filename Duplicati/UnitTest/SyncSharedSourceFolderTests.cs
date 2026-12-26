@@ -60,7 +60,7 @@ public class SyncSharedSourceFolderTests : BasicSetupHelper
         return dir;
     }
 
-    private async Task<ISyncResults> SyncAsync(string[] sources, bool delete, bool snapshots = false)
+    private async Task<ISyncResults> SyncAsync(string[] sources, bool delete, bool snapshots = false, string stateMode = "UseRemoteState")
     {
         using var c = new Controller("file://" + target.Replace('\\', '/'), new Dictionary<string, string>
         {
@@ -68,6 +68,7 @@ public class SyncSharedSourceFolderTests : BasicSetupHelper
             ["snapshot-policy"] = "off",
             ["sync-then-delete"] = delete ? "true" : "false",
             [Options.SYNC_SNAPSHOT_FOLDERS_OPTION] = snapshots ? "true" : "false",
+            ["sync-remote-state"] = stateMode,
         }, null);
         return await c.SyncAsync(sources, null);
     }
@@ -85,12 +86,14 @@ public class SyncSharedSourceFolderTests : BasicSetupHelper
     }
 
     [Test]
-    [TestCase(false, false)]
+    [TestCase(false, false, "UseRemoteState")]
     // A snapshot folder starts empty, so nothing is deleted from it
-    [TestCase(true, true)]
-    public async Task ASharedFolderIsWarnedAboutWithoutADeleteAsync(bool delete, bool snapshots)
+    [TestCase(true, true, "UseRemoteState")]
+    // The destination is not listed, so nothing is deleted from it
+    [TestCase(true, false, "BlindlyUpload")]
+    public async Task ASharedFolderIsWarnedAboutWithoutADeleteAsync(bool delete, bool snapshots, string stateMode)
     {
-        var res = await SyncAsync([CreateSource("alice", "a.txt"), CreateSource("bob", "b.txt")], delete, snapshots);
+        var res = await SyncAsync([CreateSource("alice", "a.txt"), CreateSource("bob", "b.txt")], delete, snapshots, stateMode);
 
         Assert.That(res.Errors, Is.Empty);
         Assert.That(res.Warnings.Count(x => x.Contains("SyncSourcesShareFolder")), Is.EqualTo(1));
@@ -101,6 +104,8 @@ public class SyncSharedSourceFolderTests : BasicSetupHelper
     [TestCase(new[] { "/a/docs/" }, false, false)]
     [TestCase(new[] { "/a/docs/", "/b/photos/" }, false, false)]
     [TestCase(new[] { "/a/docs/", "/a/docs/" }, false, false)]
+    [TestCase(new[] { "/a/docs/", "/a/docs" }, false, false)]
+    [TestCase(new[] { "/a/docs/", "/a/docs", "/b/docs" }, false, true)]
     [TestCase(new[] { "/a/docs/", "/b/docs/" }, false, true)]
     [TestCase(new[] { "/a/docs/", "/b/Docs/" }, false, false)]
     [TestCase(new[] { "/a/docs/", "/b/Docs/" }, true, true)]
