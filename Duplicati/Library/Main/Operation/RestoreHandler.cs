@@ -441,6 +441,8 @@ namespace Duplicati.Library.Main.Operation
             if (originalTimeValue != null)
                 m_options.RawOptions.Remove("time");
 
+            var hasRestoredVersion = false;
+
             try
             {
                 for (var i = 0; i < selectedFilesets.Count; i++)
@@ -465,9 +467,22 @@ namespace Duplicati.Library.Main.Operation
                     // Forward the already-known version index so the engine methods and restore
                     // callback modules receive it without any lookup. The backup timestamp is
                     // resolved from the fileset list inside RunSingleVersionRestoreAsync.
-                    await RunSingleVersionRestoreAsync(backendManager, filter, versionDestination, m_options.Time, [fileset.VersionIndex], cancellationToken)
-                        .ConfigureAwait(false);
+                    try
+                    {
+                        await RunSingleVersionRestoreAsync(backendManager, filter, versionDestination, m_options.Time, [fileset.VersionIndex], cancellationToken)
+                            .ConfigureAwait(false);
+                        hasRestoredVersion = true;
+                    }
+                    catch (UserInformationException ex) when (ex.HelpID == "EmptyRestoreOperation")
+                    {
+                        // The files can be in the other versions, such as a file that was added later.
+                        // In "unique" mode, the files can all be the same as in an earlier version.
+                        Logging.Log.WriteInformationMessage(LOGTAG, "RestoreAllFilesEmptyVersion", "Nothing to restore from version {0} ({1})", fileset.VersionIndex, fileset.Timestamp);
+                    }
                 }
+
+                if (!hasRestoredVersion)
+                    throw new UserInformationException("Restore selection matched zero files in all of the selected versions, nothing to restore", "EmptyRestoreOperation");
             }
             finally
             {
