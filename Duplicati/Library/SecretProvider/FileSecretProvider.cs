@@ -126,25 +126,22 @@ public class FileSecretProvider : ISecretProvider
         if (!overwrite && _secrets.ContainsKey(key))
             throw new UserInformationException($"The key '{key}' already exists", "KeyAlreadyExists");
 
-        _secrets[key] = value;
+        // Only keep the value when it is also in the file
+        var secrets = new Dictionary<string, string>(_secrets, _secrets.Comparer) { [key] = value };
 
         var directory = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        if (string.IsNullOrEmpty(_passphrase))
-        {
-            await using var fs = File.Create(_filePath);
-            await JsonSerializer.SerializeAsync(fs, _secrets, SerializerOptions, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await using var jsonStream = new MemoryStream();
-            await JsonSerializer.SerializeAsync(jsonStream, _secrets, SerializerOptions, cancellationToken).ConfigureAwait(false);
-            jsonStream.Position = 0;
+        // Prepare the full content first, as opening the file removes the secrets that are already in it
+        using var jsonStream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(secrets, SerializerOptions));
+        using var encryptedStream = new MemoryStream();
+        await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, jsonStream, encryptedStream, SharpAESCrypt.EncryptionOptions.Default with { LeaveOpen = true }, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
 
-            await using var fs = File.Create(_filePath);
-            await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, jsonStream, fs, SharpAESCrypt.EncryptionOptions.Default with { LeaveOpen = true }, cancellationToken).ConfigureAwait(false);
-        }
+        await using (var fs = File.Create(_filePath))
+            await fs.WriteAsync(encryptedStream.ToArray(), CancellationToken.None).ConfigureAwait(false);
+
+        _secrets = secrets;
     }
 }
