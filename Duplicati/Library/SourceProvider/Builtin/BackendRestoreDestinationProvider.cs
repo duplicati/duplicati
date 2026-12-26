@@ -739,8 +739,13 @@ public sealed class BackendRestoreDestinationProvider : IRestoreDestinationProvi
         if (relative != "")
         {
             var parent = await GetFolderLocked(GetParent(relative), cancel).ConfigureAwait(false);
-            if (parent == null || await FindEntry(parent, GetName(relative), cancel).ConfigureAwait(false) is not { IsFolder: true } entry)
+            if (parent == null || await FindEntry(parent, GetName(relative), cancel).ConfigureAwait(false) is not { } entry)
                 return null;
+
+            // A link to a folder is not always reported as a folder, such as by the SFTP backend.
+            // What it holds must be known, or the files in it are taken to be missing and replaced.
+            if (!entry.IsFolder && !await FolderExists(Combine(parent.Path, entry.Name), cancel).ConfigureAwait(false))
+                return m_folders[relative] = null;
 
             // The same folder in another casing is only listed once
             var path = Combine(parent.Path, entry.Name);
