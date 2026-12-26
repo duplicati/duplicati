@@ -1713,6 +1713,10 @@ namespace Duplicati.Library.Main.Database.Local
         public interface IFileToRestore
         {
             /// <summary>
+            /// Gets the ID of the file in the table of files to restore.
+            /// </summary>
+            long ID { get; }
+            /// <summary>
             /// Gets the target path of the file.
             /// </summary>
             string Path { get; }
@@ -2460,6 +2464,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// </summary>
         private class FileToRestore : IFileToRestore
         {
+            public long ID { get; private set; }
             public string Path { get; private set; }
             public string Hash { get; private set; }
             public long Length { get; private set; }
@@ -2473,6 +2478,7 @@ namespace Duplicati.Library.Main.Database.Local
             /// <param name="length">The length of the file to restore in bytes.</param>
             public FileToRestore(long id, string path, string hash, long length)
             {
+                ID = id;
                 Path = path;
                 Hash = hash;
                 Length = length;
