@@ -3587,6 +3587,29 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Copies the label of a fileset to another, for a fileset that replaces another.
+        /// </summary>
+        /// <param name="fromFilesetId">The fileset to copy from.</param>
+        /// <param name="toFilesetId">The fileset to copy to.</param>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the label is copied.</returns>
+        public async Task CopyFilesetLabelAsync(long fromFilesetId, long toFilesetId, CancellationToken token)
+        {
+            await using var cmd = await m_connection.CreateCommandAsync(@"
+                UPDATE ""Fileset""
+                SET ""Label"" = (SELECT ""Label"" FROM ""Fileset"" WHERE ""ID"" = @FromFilesetId)
+                WHERE ""ID"" = @ToFilesetId
+            ", token)
+                .ConfigureAwait(false);
+
+            await cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FromFilesetId", fromFilesetId)
+                .SetParameterValue("@ToFilesetId", toFilesetId)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
         /// Records the source paths a backup had problems with for a fileset.
         /// </summary>
         /// <param name="filesetId">The fileset to update.</param>

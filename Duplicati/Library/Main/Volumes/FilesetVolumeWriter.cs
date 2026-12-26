@@ -279,6 +279,24 @@ namespace Duplicati.Library.Main.Volumes
         }
 
         /// <summary>
+        /// Adds the labels in the database to the volume, if there are any. A database recreate reads
+        /// the labels from the newest filelist only, so a filelist that is written again must have them.
+        /// </summary>
+        /// <param name="database">The database to read the labels from</param>
+        /// <param name="replaced">The time of a fileset that this volume replaces under another time, or null</param>
+        /// <param name="cancellationToken">The cancellation token to use for the operation</param>
+        /// <returns>A task that completes when the labels are added</returns>
+        internal async Task AddLabelsFileAsync(LocalDatabase database, DateTime? replaced, CancellationToken cancellationToken)
+        {
+            var labels = await database.GetFilesetLabelsAsync(cancellationToken)
+                .Where(x => x.Key.ToUniversalTime() != replaced?.ToUniversalTime())
+                .ToArrayAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (labels.Length > 0)
+                AddLabelsFile(labels);
+        }
+
+        /// <summary>
         /// Checks remote names against the volumes registered in the database
         /// </summary>
         /// <param name="database">The database to check for clashes</param>
