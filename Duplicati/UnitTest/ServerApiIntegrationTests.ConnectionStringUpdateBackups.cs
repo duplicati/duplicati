@@ -101,6 +101,45 @@ public partial class ServerApiIntegrationTests
 
     [Test]
     [Category("Integration")]
+    public async Task AConnectionStringOfAnAdditionalDestinationIsNotDeleted_Async()
+    {
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var targetUrl = BuildFileBackendUrl(Path.Combine(BASEFOLDER, "cs-additional-target"));
+            var csId = await CreateConnectionStringAsync(httpClient, "Additional CS", targetUrl).ConfigureAwait(false);
+
+            var response = await httpClient.PostAsync("/api/v1/backups", Json(new JsonObject
+            {
+                ["Backup"] = new JsonObject
+                {
+                    ["Name"] = "Backup with two destinations",
+                    ["TargetURL"] = BuildFileBackendUrl(Path.Combine(BASEFOLDER, "cs-first-target")),
+                    ["AdditionalTargetURLs"] = new JsonArray(new JsonObject { ["TargetUrl"] = targetUrl, ["ConnectionStringID"] = csId }),
+                    ["Sources"] = new JsonArray(this.DATAFOLDER),
+                    ["Settings"] = new JsonArray(new JsonObject { ["Name"] = "--no-encryption", ["Value"] = "true", ["Filter"] = "" })
+                }
+            })).ConfigureAwait(false);
+            Assert.That(response.IsSuccessStatusCode, Is.True, await response.Content.ReadAsStringAsync().ConfigureAwait(false));
+
+            var delete = await httpClient.DeleteAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(delete).ConfigureAwait(false), Is.EqualTo("HTTP-409"));
+
+            // The destinations of a deleted backup do not count
+            var created = await response.Content.ReadFromJsonAsync<CreateBackupDto>(JsonOptions).ConfigureAwait(false);
+            var deleteBackup = await httpClient.DeleteAsync($"/api/v1/backup/{created!.ID}").ConfigureAwait(false);
+            Assert.That(deleteBackup.IsSuccessStatusCode, Is.True, await deleteBackup.Content.ReadAsStringAsync().ConfigureAwait(false));
+            for (var i = 0; i < 50 && (await httpClient.GetAsync($"/api/v1/backup/{created.ID}").ConfigureAwait(false)).IsSuccessStatusCode; i++)
+                await Task.Delay(200).ConfigureAwait(false);
+
+            delete = await httpClient.DeleteAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(delete).ConfigureAwait(false), Is.Not.EqualTo("HTTP-409"));
+            var get = await httpClient.GetAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(get).ConfigureAwait(false), Is.EqualTo("HTTP-404"));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task BackupConnectionStringIDIsPersistedAndTracked_Async()
     {
         await WithAuthenticatedServerAsync(async httpClient =>

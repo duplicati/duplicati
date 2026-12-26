@@ -151,8 +151,7 @@ namespace Duplicati.WebserverCore.Endpoints.V2
 
         private static ResponseEnvelope<object> DeleteConnectionString([FromServices] Connection connection, long id)
         {
-            var backups = connection.GetBackupsUsingConnectionString(id);
-            if (backups.Length > 0)
+            if (connection.IsConnectionStringInUse(id))
                 throw new ConflictException("Cannot delete connection string because it is used by backups");
 
             connection.DeleteConnectionString(id);

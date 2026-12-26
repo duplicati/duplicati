@@ -2280,6 +2280,22 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
+        /// Checks if a connection string is used by a backup, for its destination or for an additional one
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <returns><c>true</c> if the connection string is in use, <c>false</c> otherwise</returns>
+        public bool IsConnectionStringInUse(long id)
+        {
+            lock (m_lock)
+            {
+                using var cmd = m_connection.CreateCommand();
+                return cmd.SetCommandAndParameters(@"SELECT EXISTS (SELECT 1 FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID) OR EXISTS (SELECT 1 FROM ""BackupTargetUrl"" WHERE ""ConnectionStringID"" = @ID)")
+                    .SetParameterValue("@ID", id)
+                    .ExecuteScalarInt64(0) != 0;
+            }
+        }
+
+        /// <summary>
         /// Gets the additional target URLs for a backup
         /// </summary>
         /// <param name="backupId">The backup ID</param>
