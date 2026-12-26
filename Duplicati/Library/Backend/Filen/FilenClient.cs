@@ -753,7 +753,7 @@ public class FilenClient : IDisposable
         foreach (var segment in segments)
         {
             var match = await ListFolderDecryptedAsync(currentUuid, timeout, cancellationToken)
-                .FirstOrDefaultAsync(f => f.Name == segment)
+                .FirstOrDefaultAsync(f => f.IsFolder && f.Name == segment)
                 .ConfigureAwait(false);
 
             if (match == null)
