@@ -98,6 +98,7 @@ partial class BackendManager
             var softDeletePrefix = Context.Options.SoftDeletePrefix!;
             var newName = softDeletePrefix + effectiveName;
             var newNameWithSuffix = newName;
+            var uploaded = false;
             const int maxAttempts = 3;
 
             // Try to rename the file
@@ -112,10 +113,13 @@ partial class BackendManager
                     else
                     {
                         // Soft-delete fallback: download, upload with new name, and delete old file
-                        using (var tempFile = new Library.Utility.TempFile())
+                        // If only the delete failed, the copy is already there
+                        if (!uploaded)
                         {
+                            using var tempFile = new Library.Utility.TempFile();
                             await backend.GetAsync(effectiveName, tempFile, cancelToken).ConfigureAwait(false);
                             await backend.PutAsync(newNameWithSuffix, tempFile, cancelToken).ConfigureAwait(false);
+                            uploaded = true;
                         }
 
                         await backend.DeleteAsync(effectiveName, cancelToken).ConfigureAwait(false);
@@ -130,7 +134,8 @@ partial class BackendManager
                         throw;
 
                     // Try with a unique suffix in case the target file already exists
-                    newNameWithSuffix = GenerateUniqueFilename(newName);
+                    if (!uploaded)
+                        newNameWithSuffix = GenerateUniqueFilename(newName);
                 }
             }
 

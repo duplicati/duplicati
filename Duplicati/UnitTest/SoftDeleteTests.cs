@@ -75,6 +75,49 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// Tests that a backend without rename support does not get another copy when only the delete
+        /// of the original fails
+        /// </summary>
+        [Test]
+        [Category("SoftDelete")]
+        public async Task TestSoftDeleteWithoutRenameKeepsOneCopyWhenTheDeleteFailsAsync()
+        {
+            var testFile = Path.Combine(this.DATAFOLDER, "testfile.txt");
+            Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+            var target = new DeterministicErrorBackend().ProtocolKey + "://" + this.TARGETFOLDER;
+            var options = TestOptions.Expand(new { soft_delete_prefix = "deleted-", keep_versions = 1, number_of_retries = 0 });
+
+            // The first two deletes of each file fail
+            var failures = new Dictionary<string, int>();
+            DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+            {
+                if (action != DeterministicErrorBackend.BackendAction.DeleteBefore)
+                    return false;
+                lock (failures)
+                    return (failures[name] = failures.GetValueOrDefault(name) + 1) <= 2;
+            };
+
+            try
+            {
+                for (var i = 0; i < 2; i++)
+                {
+                    File.WriteAllText(testFile, $"test content version {i}");
+                    using var c = new Controller(target, options, null);
+                    var result = await c.BackupAsync(new[] { this.DATAFOLDER });
+                    Assert.That(result.Errors, Is.Empty);
+                    Thread.Sleep(1100); // Ensure timestamp difference
+                }
+            }
+            finally
+            {
+                DeterministicErrorBackend.ErrorGenerator = null;
+            }
+
+            Assert.That(failures, Is.Not.Empty);
+            Assert.That(Directory.GetFiles(this.TARGETFOLDER, "deleted-*").Select(Path.GetFileName), Is.EquivalentTo(failures.Keys.Select(x => "deleted-" + x)));
+        }
+
+        /// <summary>
         /// Tests that soft-delete works with a simple prefix (like "deleted-") using a backend that supports rename.
         /// </summary>
         [Test]
