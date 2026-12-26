@@ -123,6 +123,18 @@ public partial class ServerApiIntegrationTests
 
             var delete = await httpClient.DeleteAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
             Assert.That(await ReadV2StatusCodeAsync(delete).ConfigureAwait(false), Is.EqualTo("HTTP-409"));
+
+            // The destinations of a deleted backup do not count
+            var created = await response.Content.ReadFromJsonAsync<CreateBackupDto>(JsonOptions).ConfigureAwait(false);
+            var deleteBackup = await httpClient.DeleteAsync($"/api/v1/backup/{created!.ID}").ConfigureAwait(false);
+            Assert.That(deleteBackup.IsSuccessStatusCode, Is.True, await deleteBackup.Content.ReadAsStringAsync().ConfigureAwait(false));
+            for (var i = 0; i < 50 && (await httpClient.GetAsync($"/api/v1/backup/{created.ID}").ConfigureAwait(false)).IsSuccessStatusCode; i++)
+                await Task.Delay(200).ConfigureAwait(false);
+
+            delete = await httpClient.DeleteAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(delete).ConfigureAwait(false), Is.Not.EqualTo("HTTP-409"));
+            var get = await httpClient.GetAsync($"/api/v2/connection-string/{csId}").ConfigureAwait(false);
+            Assert.That(await ReadV2StatusCodeAsync(get).ConfigureAwait(false), Is.EqualTo("HTTP-404"));
         }).ConfigureAwait(false);
     }
 
