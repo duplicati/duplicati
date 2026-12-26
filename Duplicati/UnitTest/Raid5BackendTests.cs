@@ -32,6 +32,7 @@ using Raid5Backend = Duplicati.Library.Backend.Raid5Backend;
 using Raid5PartName = Duplicati.Library.Backend.Raid5PartName;
 using Duplicati.Library.DynamicLoader;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Main;
 using Duplicati.Server.Database;
 using NUnit.Framework;
 
@@ -557,6 +558,107 @@ public class Raid5BackendTests : BasicSetupHelper
 
         Assert.That(Raid5PartName.Parse(Path.GetFileName(Directory.GetFiles(Folder(0)).Single()))!.Value.Name, Is.EqualTo("x.bin"));
         Assert.That(await ListAsync(backend), Is.EquivalentTo(new Dictionary<string, long> { ["x"] = 1 }));
+    }
+
+    /// <summary>Records how far the transfers of the data volumes are, as the user sees it</summary>
+    private sealed class ProgressSink : IMessageSink
+    {
+        private readonly CancellationTokenSource m_stop = new();
+        private Task m_poll = Task.CompletedTask;
+        public List<(long Size, long Progress)> Seen { get; } = [];
+
+        public void SetBackendProgress(IBackendProgress progress)
+            => m_poll = Task.Run(async () =>
+            {
+                while (!m_stop.IsCancellationRequested)
+                {
+                    Seen.AddRange(progress.GetActiveTransfers().Where(x => x.Path.Contains(".dblock.")).Select(x => (x.Size, x.Progress)));
+                    await Task.Delay(50);
+                }
+            });
+
+        public async Task StopAsync()
+        {
+            m_stop.Cancel();
+            await m_poll;
+        }
+
+        public void SetOperationProgress(IOperationProgress progress) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void WriteMessage(Library.Logging.LogEntry entry) { }
+    }
+
+    [Test]
+    [TestCase(null)]
+    [TestCase(".bin")]
+    public async Task TheSpeedLimitsAndTheProgressApplyToThePartsAsync(string? suffix)
+    {
+        var data = RandomData(500 * 1024);
+        File.WriteAllBytes(Path.Combine(DATAFOLDER, "data.bin"), data);
+        var options = RaidOptions(TestOptions);
+        if (suffix != null)
+            options["remote-filename-suffix"] = suffix;
+
+        // 500 KB is stored as 750 KB with the parity, which takes more than three seconds at
+        // 200 KB per second. Without the parity it would be 2.5, and with a limit for each part 1.25.
+        var sink = new ProgressSink();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        using (var c = new Library.Main.Controller("raid5://", options.Expand(new { throttle_upload = "200KB" }), sink))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        TestContext.Progress.WriteLine($"The backup took {watch.Elapsed}");
+        Assert.That(watch.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(3)));
+        await sink.StopAsync();
+        Assert.That(sink.Seen.Select(x => x.Progress).Distinct().Count(), Is.GreaterThan(5), "The progress moves");
+        Assert.That(sink.Seen.All(x => x.Progress <= x.Size), Is.True, "The progress never passes the size");
+
+        // The parity is not downloaded, so this is 500 KB
+        watch.Restart();
+        using (var c = new Library.Main.Controller("raid5://", options.Expand(new { throttle_download = "200KB", restore_path = RESTOREFOLDER }), null))
+            TestUtils.AssertResults(await c.RestoreAsync(["*"]));
+        TestContext.Progress.WriteLine($"The restore took {watch.Elapsed}");
+        Assert.That(watch.Elapsed, Is.GreaterThan(TimeSpan.FromSeconds(2)));
+        Assert.That(File.ReadAllBytes(Path.Combine(RESTOREFOLDER, "data.bin")), Is.EqualTo(data));
+    }
+
+    [Test]
+    public async Task ADestinationWithoutStreamsIsReportedWithALimitAsync()
+    {
+        File.WriteAllBytes(Path.Combine(DATAFOLDER, "a"), RandomData(1000));
+
+        // The file backend does not stream when it moves the files
+        var options = RaidOptions(TestOptions.Expand(new { throttle_upload = "10MB" }));
+        options[Raid5Backend.DESTINATION_OPTION_PREFIX + 3] += "?use-move-for-put=true";
+        using var c = new Library.Main.Controller("raid5://", options, null);
+        var results = await c.BackupAsync([DATAFOLDER]);
+        Assert.That(results.Warnings.Single(), Does.Contain("ThrottleNotSupported"));
+        Assert.That(results.Errors, Is.Empty);
+    }
+
+    [Test]
+    public async Task TheStreamsOfThePartsAreClosedAsync()
+    {
+        var destinations = Enumerable.Range(0, 3).Select(x => new Library.Backend.File("file://" + Folder(x), new Dictionary<string, string?>())).ToList();
+        using var backend = new Raid5Backend(destinations);
+        await backend.CreateFolderAsync(CancellationToken.None);
+        Assert.That(backend.SupportsStreamWrapping, Is.True);
+
+        var streams = new System.Collections.Concurrent.ConcurrentBag<Stream>();
+        Stream Wrap(Stream stream)
+        {
+            streams.Add(stream);
+            return stream;
+        }
+
+        var data = RandomData(100_000);
+        await backend.PutAsync("a", WriteSource(data), Wrap, CancellationToken.None);
+        Assert.That(streams, Has.Count.EqualTo(3));
+
+        // Keep the output in a folder cleaned by BasicSetupHelper to avoid colliding with SyncHandlerTests.
+        var target = Path.Combine(RESTOREFOLDER, "target");
+        await backend.GetAsync("a", target, Wrap, CancellationToken.None);
+        Assert.That(streams, Has.Count.EqualTo(5), "The parity is not downloaded");
+        Assert.That(File.ReadAllBytes(target), Is.EqualTo(data));
+        Assert.That(streams.Any(x => x.CanRead || x.CanWrite), Is.False);
     }
 
     [Test]
