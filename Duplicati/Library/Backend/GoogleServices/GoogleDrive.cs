@@ -212,15 +212,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
         public async IAsyncEnumerable<IFileEntry> ListAsync(string? path, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             var fullPath = GetAbsolutePath(path);
-            string folderId;
-            try
-            {
-                folderId = await GetFolderIdAsync(fullPath, false, cancellationToken).ConfigureAwait(false);
-            }
-            catch (FolderMissingException)
-            {
-                yield break;
-            }
+            var folderId = await GetFolderIdAsync(fullPath, false, cancellationToken).ConfigureAwait(false);
 
             await foreach (var n in ListFolder(folderId, null, null, cancellationToken).ConfigureAwait(false))
             {
