@@ -197,6 +197,78 @@ public class PartitionTableMbrBootRecordTests
     }
 
     /// <summary>
+    /// Creates data for the area after the MBR, which ends with a byte that is not zero.
+    /// </summary>
+    private static byte[] CreateBootArea(int size)
+        => Enumerable.Range(0, size).Select(i => (byte)(i % 251 + 1)).ToArray();
+
+    [TestCase(2048 * 512, 2047 * 512, 2047 * 512, TestName = "BootArea_FillsTheSpaceBeforeThePartition")]
+    [TestCase(2048 * 512, 50001, 50001, TestName = "BootArea_WithoutTheZerosAtTheEnd")]
+    [TestCase(63 * 512, 62 * 512, 62 * 512, TestName = "BootArea_PartitionAtSector63")]
+    [TestCase(8192 * 512, 8191 * 512, 2047 * 512, TestName = "BootArea_StopsAtTheLimit")]
+    [TestCase(2048 * 512, 0, 0, TestName = "BootArea_Empty")]
+    [TestCase(512, 0, 0, TestName = "BootArea_NoSpace")]
+    public async Task Test_DiskSourceEntry_MBR_RecordsAndRestoresBootArea_Async(int partitionOffset, int size, int expectedSize)
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Partitions![0].StartOffset = partitionOffset;
+
+        // The partition starts with data that must not end up in the area
+        var start = new byte[partitionOffset + 4096];
+        PartitionTableSynthesizer.SynthesizeMBR(metadata).CopyTo(start, 0);
+        var bootArea = CreateBootArea(size);
+        bootArea.CopyTo(start, 512);
+        start.AsSpan(partitionOffset).Fill(0xEE);
+
+        var backedUp = await BackUpGeometryAsync(metadata, start);
+
+        if (expectedSize == 0)
+            Assert.IsNull(backedUp.PartitionTable!.BootArea);
+        else
+            CollectionAssert.AreEqual(bootArea[..expectedSize], backedUp.PartitionTable!.BootArea!);
+
+        var restored = PartitionTableSynthesizer.SynthesizeMBR(backedUp);
+        Assert.AreEqual(0, restored.Length % 512, "Only full sectors can be written to a disk.");
+        Assert.LessOrEqual(restored.Length, partitionOffset, "The partition must not be overwritten.");
+        CollectionAssert.AreEqual(start[..Math.Min(restored.Length, 512 + expectedSize)], restored[..Math.Min(restored.Length, 512 + expectedSize)]);
+        Assert.IsTrue(restored.AsSpan(512 + expectedSize).IndexOfAnyExcept((byte)0) < 0);
+    }
+
+    [Test]
+    public void Test_PartitionTableSynthesizer_MBR_BootArea_LargeSectors()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Disk!.SectorSize = 4096;
+        var bootArea = CreateBootArea(5000);
+        metadata.PartitionTable!.BootArea = bootArea;
+
+        var restored = PartitionTableSynthesizer.SynthesizeMBR(metadata);
+
+        Assert.AreEqual(8192, restored.Length, "Only full sectors can be written to a disk.");
+        CollectionAssert.AreEqual(bootArea, restored[512..5512]);
+    }
+
+    [Test]
+    public void Test_PartitionTableSynthesizer_MBR_BootAreaOverPartition_IsNotWritten()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.Partitions![0].StartOffset = 63 * 512;
+        metadata.PartitionTable!.BootArea = CreateBootArea(63 * 512);
+
+        Assert.AreEqual(512, PartitionTableSynthesizer.SynthesizeMBR(metadata).Length);
+    }
+
+    [Test]
+    public async Task Test_DiskSourceEntry_GPT_RecordsNoBootArea_Async()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.GPT);
+
+        var backedUp = await BackUpGeometryAsync(metadata, PartitionTableSynthesizer.SynthesizeGPT(metadata));
+
+        Assert.IsNull(backedUp.PartitionTable!.BootArea);
+    }
+
+    /// <summary>
     /// Offset of the type byte of the given MBR primary partition entry.
     /// </summary>
     private static int MbrTypeByteOffset(int entry) => PartitionTableSynthesizer.MbrBootCodeSize + entry * 16 + 4;

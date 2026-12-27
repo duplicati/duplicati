@@ -313,6 +313,19 @@ public class RestoredDiskVerifierTests
     }
 
     [Test]
+    public async Task Test_RestoredDiskVerifier_MbrBootArea_IsChecked_Async()
+    {
+        var metadata = CreateMetadata(PartitionTableType.MBR);
+        metadata.PartitionTable!.BootArea = Enumerable.Repeat((byte)0x5A, 3000).ToArray();
+        using var image = await CreateImageAsync(metadata);
+        Assert.AreEqual(string.Empty, Describe(await VerifyAsync(image, metadata, partial: true)));
+
+        await image.WriteBytesAsync(512 + 2999, new byte[1], CancellationToken.None);
+
+        AssertProblem(await VerifyAsync(image, metadata, partial: true), "partition table", "data before the first partition");
+    }
+
+    [Test]
     public async Task Test_RestoredDiskVerifier_MissingBootSectors_AreReported_Async()
     {
         var metadata = CreateMetadata(PartitionTableType.GPT);

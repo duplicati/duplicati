@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -195,6 +196,18 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                             geometryMetadata.Filesystems.Add(fsGeometry);
                         }
                     }
+                }
+            }
+
+            if (table.TableType == PartitionTableType.MBR)
+            {
+                try
+                {
+                    geometryMetadata.PartitionTable.BootArea = await PartitionTableSynthesizer.ReadMbrBootAreaAsync(disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaReadFailed", ex, "Failed to read the area before the first partition of {0}. A boot loader in this area is not in the backup, so the restored disk may not boot", disk.DevicePath);
                 }
             }
 

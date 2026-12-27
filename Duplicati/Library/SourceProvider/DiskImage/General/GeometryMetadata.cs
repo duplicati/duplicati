@@ -173,6 +173,14 @@ public class PartitionTableGeometry
     /// Null for backups made before it was recorded.
     /// </summary>
     public byte[]? BootCode { get; set; }
+
+    /// <summary>
+    /// For MBR: the data after the master boot record (offset 512) and before the first
+    /// partition, without the zeros at the end. Boot loaders such as GRUB put their second
+    /// stage there, and the boot code cannot start the system without it. Null if the area
+    /// is empty, for GPT, and for backups made before it was recorded.
+    /// </summary>
+    public byte[]? BootArea { get; set; }
 }
 
 /// <summary>
