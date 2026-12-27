@@ -23,6 +23,7 @@ using System;
 using System.Linq;
 using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Duplicati.Library.Logging;
@@ -35,9 +36,9 @@ namespace Duplicati.Library.Localization
     public static class LocalizationService
     {
         /// <summary>
-        /// The cache of services
+        /// The cache of services, which is used by several threads at the same time
         /// </summary>
-        private static readonly Dictionary<CultureInfo, ILocalizationService> Services = new Dictionary<CultureInfo, ILocalizationService>();
+        private static readonly ConcurrentDictionary<CultureInfo, ILocalizationService> Services = new ConcurrentDictionary<CultureInfo, ILocalizationService>();
 
         /// <summary>
         /// Regular expression to match a locale
@@ -156,10 +157,7 @@ namespace Duplicati.Library.Localization
             if (ci.Equals(CultureInfo.InvariantCulture))
                 return InvariantService;
 
-            if (!Services.TryGetValue(ci, out var service))
-                service = Services[ci] = new MoLocalizationService(ci);
-
-            return service;
+            return Services.GetOrAdd(ci, static c => new MoLocalizationService(c));
         }
 
         /// <summary>
