@@ -231,9 +231,23 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="streamblockchannel">The channel to write stream blocks to.</param>
         /// <param name="cancellationToken">The cancellation token to use for the operation.</param>
         /// <returns><c>True</c> if the path should be submitted to more analysis, <c>false</c> if there is nothing else to do</returns>
-        private static async Task<bool> ProcessMetadataAsync(ISourceProviderEntry entry, FileAttributes attributes, DateTime lastwrite, Options options, IMetahash emptymetadata, BackupDatabase database, IWriteChannel<StreamBlock> streamblockchannel, CancellationToken cancellationToken)
+        internal static async Task<bool> ProcessMetadataAsync(ISourceProviderEntry entry, FileAttributes attributes, DateTime lastwrite, Options options, IMetahash emptymetadata, BackupDatabase database, IWriteChannel<StreamBlock> streamblockchannel, CancellationToken cancellationToken)
         {
-            if (entry.IsSymlink)
+            // A path that went away after its folder was listed is still passed on, as the checks
+            // during the listing only warn. Looking at it again fails in the same way, and nothing
+            // of it can be stored, so it is left out and the backup goes on
+            bool isSymlink;
+            try
+            {
+                isSymlink = entry.IsSymlink;
+            }
+            catch (Exception ex)
+            {
+                LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "SymlinkCheckFailed", entry.Path, "Failed to examine \"{0}\"");
+                return false;
+            }
+
+            if (isSymlink)
             {
                 // Not all reparse points are symlinks.
                 // For example, on Windows 10 Fall Creator's Update, the OneDrive folder (and all subfolders)
