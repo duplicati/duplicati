@@ -24,7 +24,6 @@ using Duplicati.Library.RemoteControl;
 using Duplicati.Server;
 using Duplicati.Server.Database;
 using Duplicati.WebserverCore.Abstractions;
-using Newtonsoft.Json;
 
 namespace Duplicati.WebserverCore.Services;
 
@@ -157,7 +156,7 @@ public class RemoteControllerService(Connection connection, IRemoteControllerHan
     /// <param name="forceConnect">If the connection should be force enabled, ignoring re-connect delays</param>
     private void CreateConnection(bool forceConnect)
     {
-        var config = JsonConvert.DeserializeObject<RemoteControlConfig>(connection.ApplicationSettings.RemoteControlConfig ?? string.Empty)
+        var config = RemoteControlConfig.Read(connection.ApplicationSettings.RemoteControlConfig)
             ?? throw new InvalidOperationException("Invalid remote control configuration");
 
         var remoteConnection = KeepRemoteConnection.CreateRemoteListener(

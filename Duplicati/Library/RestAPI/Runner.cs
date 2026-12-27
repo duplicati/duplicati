@@ -468,15 +468,15 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="databaseConnection">The database connection</param>
         /// <param name="task">The task that is about to run</param>
+        /// <exception cref="UserInformationException">The backup was deleted while the task waited.</exception>
         public static void ReloadBackup(Connection databaseConnection, IQueuedTask task)
         {
             // The task of a command from the Commandline page has a backup without an ID, which is not stored
             if (task is not RunnerData { Backup: { IsTemporary: false, ID: { Length: > 0 } id } } data || data.Operation == DuplicatiOperation.Delete)
                 return;
 
-            var current = databaseConnection.GetBackup(id);
-            if (current == null)
-                return;
+            var current = databaseConnection.GetBackup(id)
+                ?? throw new UserInformationException($"The backup {data.Backup.Name} was deleted before the task started", "BackupDeletedBeforeTaskStarted");
 
             // The versions and files of these tasks were chosen from the old destination and database
             if (data.Operation is DuplicatiOperation.DeleteVersions or DuplicatiOperation.PurgeFiles or DuplicatiOperation.SetVersionLabel or DuplicatiOperation.Restore or DuplicatiOperation.RestoreControlFiles

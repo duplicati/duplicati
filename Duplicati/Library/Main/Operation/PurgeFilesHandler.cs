@@ -250,6 +250,17 @@ namespace Duplicati.Library.Main.Operation
                             .ConfigureAwait(false);
                         continue;
                     }
+                    else if (filtercommand == null && (await db.GetRemoteVolumeFromFilesetIDAsync(versionid, m_result.TaskControl.ProgressToken).ConfigureAwait(false)).LockExpirationTime is { } lockExpiration && DeleteHandler.HasActiveLock(lockExpiration))
+                    {
+                        // The filelist cannot be deleted, so replacing it would leave both on the destination.
+                        // A purge of broken files goes on, as the version cannot be used as it is.
+                        Logging.Log.WriteWarningMessage(LOGTAG, "SkipPurgeLockedFileset", null, "Not purging {0} file(s) from the version at {1} because its filelist {2} has an active lock until {3:u}", tempset.RemovedFileCount, tsOriginal.ToLocalTime(), prevfilename, lockExpiration.ToUniversalTime());
+                        currentprogress += versionprogress;
+                        await db.Transaction
+                            .RollBackAsync()
+                            .ConfigureAwait(false);
+                        continue;
+                    }
                     else
                     {
                         using (var tf = new TempFile())
@@ -270,10 +281,14 @@ namespace Duplicati.Library.Main.Operation
                                 .ConfigureAwait(false);
                             await db.CopyFilesetFailedPathsAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false);
+                            await db.CopyFilesetLabelAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
+                                .ConfigureAwait(false);
                             vol.CreateFilesetFile(isOriginalFilesetFullBackup, pathCounts: pathCounts);
                             vol.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ToListAsync(m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false));
+                            // The original fileset is still in the database, but is removed after the upload
+                            await vol.AddLabelsFileAsync(db, tsOriginal, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
                             Logging.Log.WriteInformationMessage(LOGTAG, "ReplacingFileset", "Replacing fileset {0} with {1} which has with {2} fewer file(s) ({3} reduction)", prevfilename, vol.RemoteFilename, tempset.RemovedFileCount, Library.Utility.Utility.FormatSizeString(tempset.RemovedFileSize));
 

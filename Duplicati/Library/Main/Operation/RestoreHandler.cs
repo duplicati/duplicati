@@ -1366,6 +1366,10 @@ namespace Duplicati.Library.Main.Operation
             using (new Logging.Timer(LOGTAG, "ScanForExistingTargetBlocks", "ScanForExistingTargetBlocks"))
                 await ScanForExistingTargetBlocksAsync(database, m_blockbuffer, blockhasher, filehasher, m_options, restoreDestination, m_result).ConfigureAwait(false);
 
+            // An empty file has no blocks, so the scan above does not see it
+            if (!m_options.Overwrite)
+                await RetargetEmptyFilesAsync(database, restoreDestination, cancellationToken).ConfigureAwait(false);
+
             //Look for existing blocks in the original source files only
             if (m_options.UseLocalBlocks && !string.IsNullOrEmpty(restoreDestination.TargetDestination))
             {
@@ -1444,6 +1448,12 @@ namespace Duplicati.Library.Main.Operation
             // Restore empty files. They might not have any blocks so don't appear in any volume.
             await foreach (var file in database.GetFilesToRestoreAsync(true, cancellationToken).Where(item => item.Length == 0).ConfigureAwait(false))
             {
+                if (m_options.Dryrun)
+                {
+                    Logging.Log.WriteDryrunMessage(LOGTAG, "WouldRestoreEmptyFile", "Would restore empty file \"{0}\"", file.Path);
+                    continue;
+                }
+
                 Logging.Log.WriteVerboseMessage(LOGTAG, "RestoreEmptyFile", "Restoring empty file \"{0}\"", file.Path);
 
                 try
@@ -1453,6 +1463,16 @@ namespace Duplicati.Library.Main.Operation
                     {
                         await restoreDestination.CreateFolderIfNotExists(folderpath, cancellationToken).ConfigureAwait(false);
                     }
+
+                    if (await restoreDestination.FileExists(file.Path, cancellationToken).ConfigureAwait(false))
+                    {
+                        // Without overwrite this is an empty file already, or one that could not get a new name
+                        if (!m_options.Overwrite)
+                            continue;
+
+                        await ResetReadOnlyAttributeIfNeededAsync(file.Path, m_options, restoreDestination, cancellationToken).ConfigureAwait(false);
+                    }
+
                     // Just create the file and close it right away, empty statement is intentional.
                     using (var stream = await restoreDestination.OpenWrite(file.Path, cancellationToken).ConfigureAwait(false))
                     {
@@ -1556,6 +1576,41 @@ namespace Duplicati.Library.Main.Operation
             // Drop the temp tables
             await database.DropRestoreTableAsync(cancellationToken).ConfigureAwait(false);
             await backendManager.WaitForEmptyAsync(database, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gives a new name to each empty file that would replace a file with content. This has to be
+        /// done before the metadata is read, as that is stored with the target path.
+        /// </summary>
+        /// <param name="database">The database containing information about the restore.</param>
+        /// <param name="restoreDestination">The destination to restore to.</param>
+        /// <param name="cancellationToken">The cancellation token to monitor for cancellation requests.</param>
+        private async Task RetargetEmptyFilesAsync(LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, CancellationToken cancellationToken)
+        {
+            // The list is read to the end first, as the names in it are changed below
+            var emptyFiles = await database.GetFilesToRestoreAsync(true, cancellationToken)
+                .Where(x => x.Length == 0)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+
+            using var filehasher = HashFactory.CreateHasher(m_options.FileHashAlgorithm);
+            foreach (var file in emptyFiles)
+            {
+                try
+                {
+                    if (!await restoreDestination.FileExists(file.Path, cancellationToken).ConfigureAwait(false)
+                        || await restoreDestination.GetFileLength(file.Path, cancellationToken).ConfigureAwait(false) == 0)
+                        continue;
+
+                    var newname = await Restore.FileProcessor.GenerateNewNameAsync(file.Path, file.Hash, database, restoreDestination, filehasher, cancellationToken).ConfigureAwait(false);
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "TargetFileRetargeted", "Target file exists and will be restored to: {0}", newname);
+                    await database.UpdateTargetPathAsync(file.ID, newname, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!ex.IsAbortException())
+                {
+                    Logging.Log.WriteErrorMessage(LOGTAG, "RetargetEmptyFileFailed", ex, "Failed to find a new name for the empty file: \"{0}\", message: {1}", file.Path, ex.Message);
+                }
+            }
         }
 
         /// <summary>

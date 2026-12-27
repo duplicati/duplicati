@@ -23,6 +23,7 @@ using System.Text.Json;
 using Duplicati.Library.RemoteControl;
 using Duplicati.Server;
 using Duplicati.Server.Database;
+using Duplicati.Server.Serialization;
 using Duplicati.WebserverCore.Abstractions;
 
 namespace Duplicati.WebserverCore.Services;
@@ -53,6 +54,14 @@ public sealed record RemoteControlConfig
     /// The time when the settings should be refreshed.
     /// </summary>
     public DateTimeOffset? RefreshSettingsBy { get; init; }
+
+    /// <summary>
+    /// Reads the configuration from the application settings
+    /// </summary>
+    /// <param name="config">The stored configuration</param>
+    /// <returns>The configuration, or null if there is none</returns>
+    internal static RemoteControlConfig? Read(string? config)
+        => Serializer.Deserialize<RemoteControlConfig>(new StringReader(config ?? string.Empty));
 }
 
 /// <summary>

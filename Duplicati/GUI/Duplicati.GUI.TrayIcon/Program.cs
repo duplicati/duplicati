@@ -248,7 +248,10 @@ namespace Duplicati.GUI.TrayIcon
                     {
                         disableTrayIconLogin = databaseConnection.ApplicationSettings.DisableTrayIconLogin;
                         if (databaseConnection.ApplicationSettings.UseHTTPS && string.IsNullOrWhiteSpace(acceptedHostCertificate))
+                        {
                             acceptedHostCertificate = databaseConnection.ApplicationSettings.ServerSSLCertificate?.FirstOrDefault(x => x.HasPrivateKey)?.GetCertHashString();
+                            databaseConnection.ApplicationSettings.ReleaseCertificates();
+                        }
 
                         var scheme = databaseConnection.ApplicationSettings.UseHTTPS ? "https" : "http";
                         serverURL = new UriBuilder(serverURL)
