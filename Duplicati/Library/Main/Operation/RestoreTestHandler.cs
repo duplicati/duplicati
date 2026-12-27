@@ -773,7 +773,7 @@ namespace Duplicati.Library.Main.Operation
             var scratchRoot = Path.Combine(Path.GetFullPath(basePath), SCRATCH_FOLDER_PREFIX + Library.Utility.Utility.GetHexGuid());
             try
             {
-                Directory.CreateDirectory(scratchRoot);
+                using (new TempFolder(scratchRoot) { Protected = true }) { }
                 var probe = Path.Combine(scratchRoot, WRITE_PROBE_NAME);
                 File.WriteAllBytes(probe, new byte[] { 0 });
                 File.Delete(probe);
@@ -920,7 +920,8 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="prefix">The largest common prefix removed by the restore</param>
         /// <param name="path">The backup path</param>
         /// <returns>The restored path</returns>
-        private static string MapTargetPath(string restoreFolder, string prefix, string path)
+        /// <exception cref="UserInformationException">The path leads out of the restore folder</exception>
+        internal static string MapTargetPath(string restoreFolder, string prefix, string path)
         {
             string target;
             if (string.IsNullOrEmpty(prefix))
@@ -941,7 +942,15 @@ namespace Duplicati.Library.Main.Operation
             else if (OperatingSystem.IsWindows() && dirsep == "/")
                 target = target.Replace('\\', '_').Replace('/', '\\');
 
-            return Util.AppendDirSeparator(restoreFolder) + target;
+            var mapped = Util.AppendDirSeparator(restoreFolder) + target;
+
+            // The path is from the backup, and the restore refuses to write outside its target. The folders
+            // created for the sample and the files read back for verification are held to the same rule,
+            // so a parent segment or a link in the path does not lead out of the restore folder.
+            if (!Util.IsPathInsideTarget(mapped, restoreFolder))
+                throw new UserInformationException($"Path traversal detected: {mapped} resolves outside {restoreFolder}", "RestorePathTraversal");
+
+            return mapped;
         }
 
         /// <summary>
