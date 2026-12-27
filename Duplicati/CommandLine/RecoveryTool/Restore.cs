@@ -129,12 +129,36 @@ namespace Duplicati.CommandLine.RecoveryTool
                     if (!string.IsNullOrWhiteSpace(targetpath))
                         Console.WriteLine("Computing restore path");
 
-                    string largestprefix = GetLargestPrefix(from f in List.EnumerateFilesInDList(filelist, filter, options) select f.Path, out sourceDirsep, out filecount);
+                    // The folders count for the prefix as they do in a normal restore, so an empty folder has a place below the target
+                    var folders = List.EnumerateFoldersInDList(filelist, filter, options).Select(x => x.Path).ToList();
+                    string largestprefix = GetLargestPrefix((from f in List.EnumerateFilesInDList(filelist, filter, options) select f.Path).Concat(folders), out sourceDirsep, out filecount);
+                    filecount -= folders.Count;
 
                     Console.WriteLine("Restoring {0} files to {1}", filecount, string.IsNullOrWhiteSpace(targetpath) ? "original position" : targetpath);
 
                     if (!string.IsNullOrEmpty(largestprefix))
                         Console.WriteLine("Removing common prefix {0} from files", largestprefix);
+
+                    // The folders of the files are made with the files, but an empty folder has none
+                    foreach (var folderpath in folders)
+                    {
+                        try
+                        {
+                            var targetfolder = MapToRestorePath(folderpath, largestprefix, targetpath, sourceDirsep);
+                            if (!allowPathTraversal && !string.IsNullOrWhiteSpace(targetpath) && !Util.IsPathInsideTarget(targetfolder, targetpath))
+                            {
+                                Console.WriteLine($"WARNING: Path traversal detected: {targetfolder} resolves outside {targetpath}, skipping entry. Use --allow-restore-outside-target-directory if you are sure this is safe.");
+                                errorCount++;
+                            }
+                            else if (!systemIO.DirectoryExists(new PathString(targetfolder)))
+                                systemIO.DirectoryCreate(new PathString(targetfolder));
+                        }
+                        catch (Exception ex)
+                        {
+                            errorCount++;
+                            Console.WriteLine("Failed to create folder {0}: {1}", folderpath, ex);
+                        }
+                    }
 
                     var i = 0L;
 
@@ -244,6 +268,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                                         else
                                             systemIO.FileMove(tf, new PathString(targetfile));
 
+                                        RestoreModificationTime(targetfile, f.Time);
                                         restoredCount++;
                                         Console.WriteLine(" done! (not verified)");
                                     }
@@ -260,6 +285,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                                             else
                                                 systemIO.FileMove(tf, new PathString(targetfile));
 
+                                            RestoreModificationTime(targetfile, f.Time);
                                             restoredCount++;
                                             Console.WriteLine(" done!");
                                         }
@@ -312,6 +338,28 @@ namespace Duplicati.CommandLine.RecoveryTool
             return errorCount != 0 || restoredCount != startedCount || fileErrors > 0
                 ? 1
                 : 0;
+        }
+
+        /// <summary>
+        /// Sets the modification time of a restored file. The contents are restored at this point,
+        /// so a time that cannot be set is reported and is not an error.
+        /// </summary>
+        /// <param name="path">The restored file.</param>
+        /// <param name="time">The time from the file list.</param>
+        private static void RestoreModificationTime(string path, DateTime time)
+        {
+            // A backup that could not read the time of a file stores the lowest value
+            if (time.Year <= 1601)
+                return;
+
+            try
+            {
+                systemIO.FileSetLastWriteTimeUtc(new PathString(path), time.ToUniversalTime());
+            }
+            catch (Exception ex)
+            {
+                Console.Write(" - failed to set the modification time: {0}", ex.Message);
+            }
         }
 
         private static bool TrySaveDamagedWithoutOverwrite(string sourceTempFile, string targetFile)

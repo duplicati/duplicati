@@ -69,6 +69,19 @@ namespace Duplicati.CommandLine.RecoveryTool
         }
 
         public static IEnumerable<Duplicati.Library.Main.Volumes.IFileEntry> EnumerateFilesInDList(string file, Duplicati.Library.Utility.IFilter filter, Dictionary<string, string?> options)
+            => EnumerateEntriesInDList(file, Duplicati.Library.Main.FilelistEntryType.File, filter, options);
+
+        /// <summary>
+        /// Lists the folders in a dlist file that the filter does not exclude.
+        /// </summary>
+        /// <param name="file">The dlist file.</param>
+        /// <param name="filter">The filter to apply.</param>
+        /// <param name="options">The options.</param>
+        /// <returns>The folders.</returns>
+        public static IEnumerable<Duplicati.Library.Main.Volumes.IFileEntry> EnumerateFoldersInDList(string file, Duplicati.Library.Utility.IFilter filter, Dictionary<string, string?> options)
+            => EnumerateEntriesInDList(file, Duplicati.Library.Main.FilelistEntryType.Folder, filter, options);
+
+        private static IEnumerable<Duplicati.Library.Main.Volumes.IFileEntry> EnumerateEntriesInDList(string file, Duplicati.Library.Main.FilelistEntryType type, Duplicati.Library.Utility.IFilter filter, Dictionary<string, string?> options)
         {
             var p = Library.Main.Volumes.VolumeBase.ParseFilename(Path.GetFileName(file))
                 ?? throw new Duplicati.Library.Interface.UserInformationException($"Not a Duplicati file: {file}", "RecoveryToolNotADuplicatiFile");
@@ -77,10 +90,10 @@ namespace Duplicati.CommandLine.RecoveryTool
             using (var filesetreader = new Library.Main.Volumes.FilesetVolumeReader(cm, new Duplicati.Library.Main.Options(options)))
                 foreach (var f in filesetreader.Files)
                 {
-                    if (f.Type != Duplicati.Library.Main.FilelistEntryType.File)
+                    if (f.Type != type)
                         continue;
 
-                    // The static Matches excludes the files that no rule matches when there are only include rules
+                    // The static Matches excludes the entries that no rule matches when there are only include rules
                     if (Library.Utility.FilterExpression.Matches(filter, f.Path, out _))
                         yield return f;
                 }

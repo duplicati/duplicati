@@ -63,6 +63,7 @@ Restore
 
 Restores all files to their respective destinations. Use --targetpath to choose another folder where the files are restored into.
 Use the filters, --include and --exclude, to perform a partial restore.
+Files get the modification time they had, and empty folders are restored. Permissions, other attributes and symbolic links are not restored.
 Version can be either a number, a filename or a date. If omitted the most recent backup is used.
 
 The restore process requires a fast lookup, which is optimal if all the hashes can be kept in memory.

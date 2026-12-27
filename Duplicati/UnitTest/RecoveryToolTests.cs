@@ -265,6 +265,56 @@ namespace Duplicati.UnitTest
             TestUtils.AssertDirectoryTreesAreEquivalent(this.DATAFOLDER, restoreFolder, false, "Verifying restore using RecoveryTool.");
         }
 
+        /// <summary>
+        /// Files keep their modification time, and empty folders are restored to the same place as in a normal restore
+        /// </summary>
+        [Test]
+        [Category("RecoveryTool")]
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task ModificationTimesAndEmptyFoldersAreRestoredAsync(bool disableVerify)
+        {
+            var source = Path.Combine(this.DATAFOLDER, "source");
+            var emptyFolder = Path.Combine("empty", "below");
+            var file = Path.Combine("files", "a.txt");
+            var emptyFile = Path.Combine("files", "nothing.txt");
+            Directory.CreateDirectory(Path.Combine(source, emptyFolder));
+            Directory.CreateDirectory(Path.Combine(source, "files"));
+            File.WriteAllText(Path.Combine(source, file), "text");
+            File.WriteAllText(Path.Combine(source, emptyFile), "");
+            // Before and after a change to summer time, as the list has the times in UTC
+            var times = new Dictionary<string, DateTime>
+            {
+                [file] = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+                [emptyFile] = new DateTime(2021, 7, 8, 9, 10, 11, DateTimeKind.Utc)
+            };
+            foreach (var (path, time) in times)
+                File.SetLastWriteTimeUtc(Path.Combine(source, path), time);
+
+            var options = new Dictionary<string, string>(this.TestOptions) { ["no-encryption"] = "true" };
+            options.Remove("passphrase");
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([source]));
+
+            var normalFolder = Path.Combine(this.RESTOREFOLDER, "normal");
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(options) { ["restore-path"] = normalFolder }, null))
+                TestUtils.AssertResults(await c.RestoreAsync(null));
+
+            var downloadFolder = Path.Combine(this.RESTOREFOLDER, "downloaded");
+            var restoreFolder = Path.Combine(this.RESTOREFOLDER, "restored");
+            Directory.CreateDirectory(downloadFolder);
+            Directory.CreateDirectory(restoreFolder);
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["download", "file://" + this.TARGETFOLDER, downloadFolder]), Is.EqualTo(0));
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["index", downloadFolder]), Is.EqualTo(0));
+            Assert.That(CommandLine.RecoveryTool.Program.Main(["restore", downloadFolder, $"--targetpath={restoreFolder}", $"--disable-file-verify={disableVerify}"]), Is.EqualTo(0));
+
+            string[] Entries(string folder) => [.. Directory.GetFileSystemEntries(folder, "*", SearchOption.AllDirectories).Select(x => Path.GetRelativePath(folder, x))];
+            Assert.That(Entries(restoreFolder), Is.EquivalentTo(Entries(normalFolder)));
+            Assert.That(Entries(restoreFolder), Does.Contain(emptyFolder));
+            foreach (var (path, time) in times)
+                Assert.That(File.GetLastWriteTimeUtc(Path.Combine(restoreFolder, path)), Is.EqualTo(time), path);
+        }
+
         [Test]
         [Category("RecoveryTool")]
         [TestCase(false)]
