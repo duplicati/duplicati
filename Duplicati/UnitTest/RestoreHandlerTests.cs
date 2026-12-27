@@ -179,6 +179,38 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(File.Exists(restoredFilePath));
         }
 
+        /// <summary>
+        /// The backup only stores that inheritance is off, not that it is on. A file that inherited its
+        /// rules must inherit them again, or a restore over a protected file leaves it without any rules.
+        /// </summary>
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task RestoreTurnsInheritanceOnAgainAsync()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            var filePath = Path.Combine(this.DATAFOLDER, "file");
+            File.WriteAllBytes(filePath, [0]);
+
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+                TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
+
+            File.WriteAllBytes(filePath, [1, 2]);
+            var fileSecurity = new FileInfo(filePath).GetAccessControl();
+            fileSecurity.SetAccessRuleProtection(true, true);
+            new FileInfo(filePath).SetAccessControl(fileSecurity);
+
+            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["overwrite"] = "true", ["restore-permissions"] = "true" };
+            using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
+                TestUtils.AssertResults(await c.RestoreAsync([filePath]));
+
+            var restored = new FileInfo(filePath).GetAccessControl();
+            Assert.Greater(restored.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Count, 0, "The file should have access rules");
+            Assert.IsFalse(restored.AreAccessRulesProtected, "The file should inherit its rules");
+            Assert.AreEqual(new byte[] { 0 }, File.ReadAllBytes(filePath));
+        }
+
         [Test]
         [Category("RestoreHandler")]
         public async Task RestoreInheritanceBreaksAsync()
