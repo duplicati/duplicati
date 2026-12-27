@@ -34,6 +34,8 @@ namespace Duplicati.WebserverCore.Endpoints.V1.Backup;
 
 public class BackupPost : IEndpointV1
 {
+    private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType<BackupPost>();
+
     public static void Map(RouteGroupBuilder group)
     {
         group.MapPost("/backup/{id}/deletedb", async ([FromServices] Connection connection, [FromRoute] string id)
@@ -162,7 +164,29 @@ public class BackupPost : IEndpointV1
             throw new ConflictException("A file already exists at the new location");
 
         if (move)
-            File.Move(backup.DBPath!, targetpath); // A stored backup has a database path
+        {
+            // The sync databases of the additional destinations are named after the database, and a
+            // backup only finds them next to it under its name, so they are moved and renamed with it
+            var targetFolder = Path.GetDirectoryName(Path.GetFullPath(targetpath)) ?? "";
+            var syncDatabases = Library.Main.Operation.RemoteSyncConfig.FindSyncDatabasesOfJob(backup.DBPath!) // A stored backup has a database path
+                .Select(x => (Source: x.Path, Target: Path.Combine(targetFolder, Path.GetFileNameWithoutExtension(targetpath) + x.Suffix)))
+                .ToList();
+            if (syncDatabases.Any(x => File.Exists(x.Target) || Directory.Exists(x.Target)))
+                throw new ConflictException("A file already exists at the new location");
+
+            File.Move(backup.DBPath!, targetpath);
+
+            foreach (var (source, target) in syncDatabases)
+                try
+                {
+                    File.Move(source, target);
+                }
+                catch (Exception ex)
+                {
+                    // The database of the job is already moved. Without its sync database, a destination is listed again
+                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "SyncDatabaseMoveFailed", ex, "Failed to move the sync database {0} to {1}: {2}", source, target, ex.Message);
+                }
+        }
 
         connection.UpdateBackupDBPath(backup, targetpath);
     }
