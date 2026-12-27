@@ -220,7 +220,10 @@ public class S3BackendPointInTimeTests
 
         var found = await backend.GetEntryAsync("a.zip", CancellationToken.None);
         var missing = await backend.GetEntryAsync("b.zip", CancellationToken.None);
+        client.Current["backup/sub/c.zip"] = ("v1", 10);
+        var folder = await backend.GetEntryAsync("sub", CancellationToken.None);
 
+        Assert.IsTrue(folder?.IsFolder);
         Assert.IsNotNull(found);
         Assert.AreEqual(10, found!.Size);
         Assert.IsFalse(found.IsFolder);
