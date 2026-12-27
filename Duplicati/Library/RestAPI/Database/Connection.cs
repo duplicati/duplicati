@@ -94,6 +94,19 @@ namespace Duplicati.Server.Database
 
         public static IReadOnlySet<string> PasswordFieldNames => _encryptedFields;
 
+        private static readonly HashSet<string> _backendPasswordFields =
+            BackendLoader.Backends.SelectMany(x => x.SupportedCommands ?? [])
+                .Where(x => x.Type == Library.Interface.CommandLineArgument.ArgumentType.Password)
+                .SelectMany(x => new string[] { x.Name }.Concat(x.Aliases ?? []))
+                .SelectMany(x => new string[] { x, $"--{x}" })
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The names of the options that hold a secret which a backend sends to its server,
+        /// with and without the leading dashes. They are a part of <see cref="PasswordFieldNames"/>.
+        /// </summary>
+        public static IReadOnlySet<string> BackendPasswordFieldNames => _backendPasswordFields;
+
         private Action? m_startOrStopUsageReporter;
 
         public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action? startOrStopUsageReporter)
