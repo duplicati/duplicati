@@ -205,6 +205,45 @@ public class GlobalPasswordOptionMaskingTests : BasicSetupHelper
     }
 
     [Test]
+    public async Task ACommandLineExportedWithoutPasswordsHasNoStorageCredentialsForAdditionalTargets()
+    {
+        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+
+        var backup = CreateBackup();
+        backup.TargetURL = $"file://{Path.Combine(serverDatafolder, "primary")}";
+        backup.AdditionalTargetURLs =
+        [
+            new TargetUrlEntry { TargetUrl = $"{DuplicatiBackend.PROTOCOL}://", Mode = "inline" }
+        ];
+
+        // When the backup runs, the storage credentials are merged into the additional target,
+        // so the export would carry them if it mapped the additional targets the same way
+        var runOptions = new Dictionary<string, string?>();
+        Runner.ApplyAdditionalTargetUrls(connection, backup, runOptions);
+        Assert.That(runOptions["remote-sync-json-config"], Does.Contain(API_KEY));
+
+        // The export endpoints remove the secrets of the backup before building the command line
+        backup.RemoveSensitiveInformation();
+        var task = Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup);
+
+        string[] exports =
+        [
+            Runner.GetCommandLine(connection, task, false),
+            string.Join("\n", Runner.GetCommandLineParts(connection, task, false))
+        ];
+
+        foreach (var export in exports)
+        {
+            Assert.That(export, Does.Not.Contain(API_KEY));
+            Assert.That(export, Does.Not.Contain(DuplicatiBackend.AUTH_API_KEY_OPTION));
+            Assert.That(export, Does.Not.Contain("remote-sync-json-config"));
+
+            // The options without a secret are still exported
+            Assert.That(export, Does.Contain("--dblock-size="));
+        }
+    }
+
+    [Test]
     public async Task ACommandLineExportedWithPasswordsHasTheGlobalSecrets()
     {
         using var connection = await CreateConnectionAsync().ConfigureAwait(false);
