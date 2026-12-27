@@ -82,11 +82,12 @@ namespace Duplicati.Library.Backend
 
         /// <summary>
         /// The options for reading a file in the output of the list command. It can come from a
-        /// simple script, so numbers in quotes are accepted.
+        /// simple script, so numbers in quotes and a comma after the last value are accepted.
         /// </summary>
         private static readonly JsonSerializerOptions ListOptions = new()
         {
-            NumberHandling = JsonNumberHandling.AllowReadingFromString
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            AllowTrailingCommas = true
         };
 
         /// <summary>

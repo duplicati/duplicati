@@ -423,15 +423,16 @@ public class CommandLineBackendTests : BasicSetupHelper
     [Test]
     public void AListFromAScriptIsRead()
     {
-        // A simple script may quote the numbers, or leave a comma after the last file
+        // A simple script may quote the numbers, or leave a comma after the last file or the last value of a file
         var entries = CommandLineBackend.ParseListOutput("""
             [
             {"Name":"a","Size":"12","ModTime":null,"IsDir":null},
             {"Name":"b","Size":null},
+            {"Name":"c","Size":3,},
             ]
             """);
 
-        Assert.That(entries.Select(x => (x.Name, x.Size, x.IsFolder)), Is.EqualTo(new[] { ("a", 12L, false), ("b", -1L, false) }));
+        Assert.That(entries.Select(x => (x.Name, x.Size, x.IsFolder)), Is.EqualTo(new[] { ("a", 12L, false), ("b", -1L, false), ("c", 3L, false) }));
     }
 
     [TestCase("[{\"Size\":1}]")]
