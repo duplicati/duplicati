@@ -34,6 +34,11 @@ namespace Duplicati.Library.SecretProvider;
 internal sealed class HCVaultClient
 {
     /// <summary>
+    /// The most characters of an error reply to put in the message of an exception
+    /// </summary>
+    private const int MaxErrorReplyLength = 500;
+
+    /// <summary>
     /// The HTTP client, with the headers of all requests
     /// </summary>
     private readonly HttpClient _client;
@@ -56,7 +61,7 @@ internal sealed class HCVaultClient
     /// <param name="useVaultTokenHeader">True to send the token in the X-Vault-Token header, false for the Authorization header</param>
     public HCVaultClient(System.Uri server, string mountPoint, string? vaultNamespace, TimeSpan? timeout, bool useVaultTokenHeader)
     {
-        _mountPoint = mountPoint.Trim('/');
+        _mountPoint = EscapePath(mountPoint);
         _useVaultTokenHeader = useVaultTokenHeader;
 
         _client = HttpClientHelper.CreateClient(new HttpClientHandler());
@@ -104,7 +109,7 @@ internal sealed class HCVaultClient
     /// <returns>The values of the secret, or null if the reply has none</returns>
     public async Task<Dictionary<string, JsonElement>?> ReadSecretAsync(string path, CancellationToken cancellationToken)
     {
-        var response = await SendAsync(HttpMethod.Get, $"{_mountPoint}/data/{path.Trim('/')}", null, cancellationToken).ConfigureAwait(false);
+        var response = await SendAsync(HttpMethod.Get, $"{_mountPoint}/data/{EscapePath(path)}", null, cancellationToken).ConfigureAwait(false);
         return GetObject(GetObject(response, "data"), "data")?.Deserialize<Dictionary<string, JsonElement>>();
     }
 
@@ -114,7 +119,7 @@ internal sealed class HCVaultClient
     /// <param name="path">The path of the secret</param>
     /// <param name="cancellationToken">The cancellation token</param>
     public Task ReadSecretMetadataAsync(string path, CancellationToken cancellationToken)
-        => SendAsync(HttpMethod.Get, $"{_mountPoint}/metadata/{path.Trim('/')}", null, cancellationToken);
+        => SendAsync(HttpMethod.Get, $"{_mountPoint}/metadata/{EscapePath(path)}", null, cancellationToken);
 
     /// <summary>
     /// Writes a new version of a secret
@@ -123,7 +128,7 @@ internal sealed class HCVaultClient
     /// <param name="values">The values of the secret</param>
     /// <param name="cancellationToken">The cancellation token</param>
     public Task WriteSecretAsync(string path, Dictionary<string, string> values, CancellationToken cancellationToken)
-        => SendAsync(HttpMethod.Post, $"{_mountPoint}/data/{path.Trim('/')}", new { data = values }, cancellationToken);
+        => SendAsync(HttpMethod.Post, $"{_mountPoint}/data/{EscapePath(path)}", new { data = values }, cancellationToken);
 
     /// <summary>
     /// Sends a request
@@ -143,10 +148,18 @@ internal sealed class HCVaultClient
         using var response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var content = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (!response.IsSuccessStatusCode)
-            throw new HttpRequestException($"The Vault server returned {(int)response.StatusCode} ({response.StatusCode}): {content}", null, response.StatusCode);
+            throw new HttpRequestException($"The Vault server returned {(int)response.StatusCode} ({response.StatusCode}): {(content.Length > MaxErrorReplyLength ? content.Substring(0, MaxErrorReplyLength) + "..." : content)}", null, response.StatusCode);
 
         return string.IsNullOrWhiteSpace(content) ? null : JsonSerializer.Deserialize<JsonElement>(content);
     }
+
+    /// <summary>
+    /// Escapes a path for use in the address of a request, so a character such as # or ? stays part of the path
+    /// </summary>
+    /// <param name="path">The path, with / between the parts</param>
+    /// <returns>The escaped path, without a leading or trailing /</returns>
+    private static string EscapePath(string path)
+        => string.Join("/", path.Trim('/').Split('/').Select(Uri.EscapeDataString));
 
     /// <summary>
     /// Gets an object inside another

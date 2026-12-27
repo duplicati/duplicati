@@ -193,6 +193,8 @@ public class HCVaultSecretProvider : ISecretProvider
             throw new UserInformationException($"Either {ArgName(nameof(HCVaultSettings.Token))} or {ArgName(nameof(HCVaultSettings.ClientId))} is required", "MissingTokenOrClient");
         if (string.IsNullOrWhiteSpace(cfg.Secrets))
             throw new UserInformationException($"{ArgName(nameof(HCVaultSettings.Secrets))} is required", "MissingSecrets");
+        if (string.IsNullOrWhiteSpace(cfg.MountPoint))
+            throw new UserInformationException($"{ArgName(nameof(HCVaultSettings.MountPoint))} cannot be empty", "MissingMountPoint");
 
         var secrets = cfg.Secrets?.Split(new char[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? Array.Empty<string>();
 
@@ -202,7 +204,7 @@ public class HCVaultSecretProvider : ISecretProvider
             Query = null
         };
 
-        var client = new HCVaultClient(builder.Uri, cfg.MountPoint ?? "", cfg.Namespace, cfg.Timeout, cfg.UseVaultTokenHeader);
+        var client = new HCVaultClient(builder.Uri, cfg.MountPoint, cfg.Namespace, cfg.Timeout, cfg.UseVaultTokenHeader);
         if (string.IsNullOrWhiteSpace(cfg.Token))
             await client.LoginAsync(cfg.ClientId!, cfg.ClientSecret!, cancellationToken).ConfigureAwait(false);
         else
