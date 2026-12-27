@@ -159,6 +159,7 @@ public static class WipeEncryption
             new { Table = "Source", Column = "Path" },
             new { Table = "ConnectionString", Column = "BaseUrl" },
             new { Table = "BackupTargetUrl", Column = "TargetURL" },
+            new { Table = "BackupTargetUrl", Column = "Options" },
             new { Table = "Option", Column = "Value" },
         };
 

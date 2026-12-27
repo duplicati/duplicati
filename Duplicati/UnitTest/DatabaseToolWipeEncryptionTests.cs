@@ -71,4 +71,40 @@ public class DatabaseToolWipeEncryptionTests
             Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo("50mb"));
         }
     }
+
+    /// <summary>
+    /// The options of an additional destination are encrypted as a whole, and reading the
+    /// destinations of a backup fails without the key as long as they are left encrypted
+    /// </summary>
+    [Test]
+    [Category("DatabaseTool")]
+    public async Task WipeEncryptionClearsTheEncryptedOptionsOfADestinationAsync()
+    {
+        using var folder = new Library.Utility.TempFolder();
+        var database = Path.Combine(folder, "Duplicati-server.sqlite");
+        var encrypted = EncryptedFieldHelper.Encrypt(@"{""auth-password"":""secret""}", EncryptedFieldHelper.KeyInstance.CreateKey("a good and long password"));
+
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(database))
+        {
+            DatabaseUpgrader.UpgradeDatabase(con, database, typeof(Library.RestAPI.Database.DatabaseSchemaMarker));
+            await using var cmd = con.CreateCommand();
+            cmd.CommandText = $@"
+                INSERT INTO ""Backup"" (""ID"", ""Name"", ""Tags"", ""TargetURL"", ""DBPath"") VALUES (1, 'Test', '', 'file:///primary', 'test.sqlite');
+                INSERT INTO ""BackupTargetUrl"" (""BackupID"", ""TargetUrlKey"", ""TargetURL"", ""Options"") VALUES (1, 'encrypted', 'file:///second', '{encrypted}');
+                INSERT INTO ""BackupTargetUrl"" (""BackupID"", ""TargetUrlKey"", ""TargetURL"", ""Options"") VALUES (1, 'text', 'file:///third', '{{""count"":""3""}}');
+            ";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        Assert.That(await Program.MainAsync(["wipe-encryption", database, "--no-backups"]), Is.EqualTo(0));
+
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(database))
+        await using (var cmd = con.CreateCommand())
+        {
+            cmd.CommandText = @"SELECT ""Options"" FROM ""BackupTargetUrl"" WHERE ""TargetUrlKey"" = 'encrypted'";
+            Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(""));
+            cmd.CommandText = @"SELECT ""Options"" FROM ""BackupTargetUrl"" WHERE ""TargetUrlKey"" = 'text'";
+            Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(@"{""count"":""3""}"));
+        }
+    }
 }

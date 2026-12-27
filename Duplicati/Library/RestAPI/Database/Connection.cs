@@ -179,6 +179,8 @@ namespace Duplicati.Server.Database
 
             // Earlier versions changed the setting without the connection strings, so they are checked on each start
             changed |= ReWriteConnectionStringUrls();
+            // Earlier versions stored the options of the additional destinations as text, also with encryption
+            changed |= ReWriteBackupTargetUrlOptions();
 
             if (changed)
             {
@@ -221,6 +223,45 @@ namespace Duplicati.Server.Database
                     }
 
                     cmd.SetParameterValue("@BaseUrl", url)
+                        .SetParameterValue("@ID", id)
+                        .ExecuteNonQuery();
+                    changed = true;
+                }
+
+                return changed;
+            }
+        }
+
+        /// <summary>
+        /// Stores the options of the additional destinations again that are encrypted when they should not be, or the reverse
+        /// </summary>
+        /// <returns><c>true</c> if any were changed; <c>false</c> otherwise</returns>
+        private bool ReWriteBackupTargetUrlOptions()
+        {
+            lock (m_lock)
+            {
+                var changed = false;
+                var stored = ReadFromDb(
+                    rd => (ID: ConvertToInt64(rd, 0), Options: ConvertToString(rd, 1) ?? ""),
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Options"" FROM ""BackupTargetUrl"" WHERE ""Options"" IS NOT NULL AND ""Options"" != ''"))
+                    .Where(x => EncryptedFieldHelper.IsEncryptedString(x.Options) != m_encryptSensitiveFields);
+
+                using var cmd = m_connection.CreateCommand(@"UPDATE ""BackupTargetUrl"" SET ""Options"" = @Options WHERE ""ID"" = @ID");
+                foreach (var (id, storedOptions) in stored)
+                {
+                    string? options;
+                    try
+                    {
+                        options = m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(storedOptions, m_key) : EncryptedFieldHelper.Decrypt(storedOptions, m_key);
+                    }
+                    catch (Exception ex)
+                    {
+                        // They can be encrypted with a key that is no longer used, which must not keep the server from starting
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "TargetOptionsNotReadable", ex, "The options of the additional destination with ID {0} could not be decrypted and are left as they are", id);
+                        continue;
+                    }
+
+                    cmd.SetParameterValue("@Options", options)
                         .SetParameterValue("@ID", id)
                         .ExecuteNonQuery();
                     changed = true;
@@ -2298,7 +2339,7 @@ namespace Duplicati.Server.Database
                         Mode = ConvertToString(rd, 4) ?? "inline",
                         Interval = ConvertToString(rd, 5),
                         ConnectionStringID = ConvertToInt64(rd, 6),
-                        Options = ParseOptionsJson(ConvertToString(rd, 7)),
+                        Options = ParseOptionsJson(DecryptSensitiveFields(ConvertToString(rd, 7), m_key)),
                         CreatedAt = ConvertToDateTime(rd, 8),
                         UpdatedAt = ConvertToDateTime(rd, 9)
                     },
@@ -2357,9 +2398,12 @@ namespace Duplicati.Server.Database
                             ? EncryptedFieldHelper.Encrypt(target.TargetUrl, m_key)
                             : target.TargetUrl;
 
+                        // The options can hold passwords, so they are encrypted as a whole
                         var optionsJson = target.Options != null
                             ? JsonSerializer.Serialize(target.Options)
                             : null;
+                        if (optionsJson != null && m_encryptSensitiveFields)
+                            optionsJson = EncryptedFieldHelper.Encrypt(optionsJson, m_key);
 
                         using (var cmd = m_connection.CreateCommand(tr))
                         {
