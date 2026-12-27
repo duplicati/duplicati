@@ -53,7 +53,7 @@ public class HCVaultSecretProviderResolveTests
     /// <param name="Token">The Authorization header, or the X-Vault-Token header if there is none</param>
     /// <param name="Namespace">The X-Vault-Namespace header</param>
     /// <param name="Body">The body; empty if there is none</param>
-    private sealed record VaultRequest(string Method, string Path, string? Token, string? Namespace, string Body);
+    private sealed record VaultRequest(string Method, string Path, string Token, string Namespace, string Body);
 
     /// <summary>
     /// Serves the given KV v2 secrets (path to key/value pairs) until disposed
@@ -233,7 +233,7 @@ public class HCVaultSecretProviderResolveTests
     [TestCase("", "Bearer test-token", null)]
     [TestCase("&Namespace=team", "Bearer test-token", "team")]
     [TestCase("&UseVaultTokenHeaderInsteadOfAuthorizationHeader=true", "test-token", null)]
-    public async Task SendsTheTokenAndTheNamespace_Async(string query, string expectedToken, string? expectedNamespace)
+    public async Task SendsTheTokenAndTheNamespace_Async(string query, string expectedToken, string expectedNamespace)
     {
         using var vault = CreateVault();
         await CreateAsync(vault, "token=test-token&secrets=probe" + query);
