@@ -2179,6 +2179,8 @@ namespace Duplicati.Library.Main.Database.Local
 
         /// <summary>
         /// Retrieves the names of remote volumes that are missing index files.
+        /// A volume without a hash was only seen in a listing when the database was recreated.
+        /// Its blocks are not known, so an index file cannot be made for it.
         /// </summary>
         /// <param name="token">The cancellation token to cancel the operation.</param>
         /// <returns>An asynchronous enumerable of volume names that are missing index files.</returns>
@@ -2195,6 +2197,8 @@ namespace Duplicati.Library.Main.Database.Local
                             FROM ""IndexBlockLink""
                         )
                         AND ""State"" IN (@States)
+                        AND ""Hash"" IS NOT NULL
+                        AND ""Hash"" != ''
                 ")
                 .SetParameterValue("@Type", RemoteVolumeType.Blocks.ToString())
                 .ExpandInClauseParameterMssqlite("@States", [
