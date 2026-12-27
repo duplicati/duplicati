@@ -168,6 +168,9 @@ internal class SyncHandler
             isDelete = false;
         }
 
+        // Nothing is deleted from a destination that is not listed
+        CheckSourceFolderNames(m_sources, nameComparer, isDelete && targets.Any(x => x.StateMode != SyncRemoteState.BlindlyUpload));
+
         if (snapshotMode && m_options.SyncSnapshotDisableHardlinks)
             Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotHardLinksDisabled", $"--{Options.SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION} is set: unchanged files are copied into each snapshot instead of being hard linked.");
 
@@ -1779,6 +1782,37 @@ internal class SyncHandler
         var normalized = sourcePath.Replace('\\', '/').TrimEnd('/');
         var sourceName = Path.GetFileName(normalized);
         return sourceName ?? "";
+    }
+
+    /// <summary>
+    /// Checks that each source has a folder of its own on the destination. Sources that
+    /// share a folder replace each other's files, and with a delete each of them also
+    /// removes the files of the other, as it does not have them.
+    /// </summary>
+    /// <param name="sources">The sources of the run</param>
+    /// <param name="nameComparer">The comparer for the names on the destination</param>
+    /// <param name="isDelete">Whether the run deletes what a source does not have</param>
+    internal static void CheckSourceFolderNames(string[] sources, StringComparer nameComparer, bool isDelete)
+    {
+        // The same source given twice has the same files, also with and without a trailing separator
+        var groups = sources
+            .DistinctBy(x => x.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Library.Utility.Utility.ClientFilenameStringComparer)
+            .GroupBy(x => GetSourceRelativeRoot(x, sources), nameComparer)
+            .ToList();
+
+        // A source without a name, such as a drive, uses the destination root, which holds
+        // the folders of all the other sources
+        var usesRoot = groups.Count > 1 && groups.Any(x => x.Key == "");
+        var shared = groups.Where(x => usesRoot || x.Count() > 1).SelectMany(x => x).ToList();
+        if (sources.Length < 2 || shared.Count == 0)
+            return;
+
+        var message = $"The sources {string.Join(", ", shared.Select(GetSourceWithoutCredentials))} share a folder on the destination, because "
+            + (usesRoot ? "a source without a folder name, such as a drive, is synchronized to the destination root." : "a source is named after its last folder.");
+        if (isDelete)
+            throw new UserInformationException($"{message} With --{Options.SYNC_THEN_DELETE_OPTION} they would delete each other's files. Use a separate sync for each of them.", "SyncSourcesShareFolder");
+
+        Logging.Log.WriteWarningMessage(LOGTAG, "SyncSourcesShareFolder", null, "{0} Files with the same path replace each other.", message);
     }
 
     /// <summary>
