@@ -132,13 +132,11 @@ public class BuiltinZipArchive : IZipArchive
 
     public long FlushBufferSize => m_flushBufferSize;
 
-    public long Size => m_archive.Mode == ZipArchiveMode.Read
-        ? m_stream.Length
-        : m_stream.Length + m_flushBufferSize;
+    public long Size => m_stream.Length;
 
     public Stream CreateFile(string file, CompressionHint hint, DateTime lastWrite)
     {
-        m_flushBufferSize = Constants.CENTRAL_HEADER_ENTRY_SIZE;
+        m_flushBufferSize += Constants.CENTRAL_HEADER_ENTRY_SIZE + System.Text.Encoding.UTF8.GetByteCount(file);
         if (m_useZip64)
             m_flushBufferSize += Constants.CENTRAL_HEADER_ENTRY_SIZE_ZIP64_EXTRA;
         return m_archive.CreateEntry(file, hint == CompressionHint.Noncompressible ? CompressionLevel.NoCompression : m_compressionLevel).Open();
