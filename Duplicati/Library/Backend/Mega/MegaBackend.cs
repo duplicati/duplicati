@@ -71,7 +71,7 @@ namespace Duplicati.Library.Backend.Mega
                         await cl.LoginAsync(m_username, m_password).ConfigureAwait(false);
                     else
                     {
-                        var totp = TwoFactorCode.Compute(m_twoFactorKey, DateTimeOffset.UtcNow);
+                        var totp = Totp.Compute(m_twoFactorKey, DateTimeOffset.UtcNow);
                         await cl.LoginAsync(m_username, m_password, totp).ConfigureAwait(false);
                     }
                     return cl;
@@ -134,6 +134,19 @@ namespace Duplicati.Library.Backend.Mega
                 throw new UserInformationException(Strings.MegaBackend.NoUsernameError, "MegaNoUsername");
             if (string.IsNullOrWhiteSpace(auth.Password))
                 throw new UserInformationException(Strings.MegaBackend.NoPasswordError, "MegaNoPassword");
+
+            // Report a key that cannot give a code now, and not as a failed login later
+            if (m_twoFactorKey != null)
+            {
+                try
+                {
+                    Totp.DecodeSecret(m_twoFactorKey);
+                }
+                catch (FormatException ex)
+                {
+                    throw new UserInformationException(Strings.MegaBackend.InvalidTwoFactorKeyError, "MegaInvalidTwoFactorKey", ex);
+                }
+            }
 
             (m_username, m_password) = auth.GetCredentials();
             m_prefix = uri.HostAndPath ?? "";

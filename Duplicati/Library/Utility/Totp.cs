@@ -19,60 +19,75 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
+using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Security.Cryptography;
 
-namespace Duplicati.Library.Backend.Mega;
+namespace Duplicati.Library.Utility;
 
 /// <summary>
-/// Computes the time-based one-time passwords (RFC 6238) that MEGA uses for two-factor
-/// authentication: 6 digits that change every 30 seconds, computed with HMAC-SHA1
+/// Computes time-based one-time passwords (RFC 6238) with the profile that
+/// authenticator apps use: HMAC-SHA1, 30 second steps and 6 digits.
+/// This lets a scheduled backup log in to an account with two-factor
+/// authentication from the secret the account was enrolled with.
 /// </summary>
-internal static class TwoFactorCode
+public static class Totp
 {
+    /// <summary>
+    /// The number of seconds a code is valid
+    /// </summary>
+    public const int StepSeconds = 30;
+
+    /// <summary>
+    /// The number of digits in a code
+    /// </summary>
+    public const int Digits = 6;
+
     /// <summary>
     /// The characters of the base32 encoding (RFC 4648)
     /// </summary>
     private const string Base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
     /// <summary>
-    /// The number of seconds a code is valid
-    /// </summary>
-    private const int PeriodSeconds = 30;
-
-    /// <summary>
     /// Computes the code for a point in time
     /// </summary>
-    /// <param name="base32Key">The shared key, as shown by MEGA when two-factor authentication is set up</param>
-    /// <param name="time">The time to get the code for</param>
-    /// <returns>The 6 digit code</returns>
-    public static string Compute(string base32Key, DateTimeOffset time)
+    /// <param name="secret">The base32 secret, as shown when two-factor authentication is set up</param>
+    /// <param name="time">The time to compute the code for</param>
+    /// <returns>The code, zero padded to 6 digits</returns>
+    /// <exception cref="FormatException">Thrown when the secret is empty or is not base32</exception>
+    public static string Compute(string secret, DateTimeOffset time)
     {
         Span<byte> counter = stackalloc byte[sizeof(long)];
-        BinaryPrimitives.WriteInt64BigEndian(counter, time.ToUnixTimeSeconds() / PeriodSeconds);
+        BinaryPrimitives.WriteInt64BigEndian(counter, time.ToUnixTimeSeconds() / StepSeconds);
 
         // The last 4 bits of the hash select the 31 bits that make up the code (RFC 4226, section 5.3)
-        var hash = HMACSHA1.HashData(DecodeBase32(base32Key), counter);
+        var hash = HMACSHA1.HashData(DecodeSecret(secret), counter);
         var number = BinaryPrimitives.ReadInt32BigEndian(hash.AsSpan(hash[^1] & 0xf)) & int.MaxValue;
-        return (number % 1_000_000).ToString("D6", CultureInfo.InvariantCulture);
+        return (number % 1_000_000).ToString("D" + Digits, CultureInfo.InvariantCulture);
     }
 
     /// <summary>
-    /// Decodes a base32 value, in upper or lower case and with or without padding
+    /// Decodes a base32 secret as authenticator apps present it:
+    /// in upper or lower case, with spaces, dashes and padding ignored
     /// </summary>
-    /// <param name="value">The value to decode</param>
-    /// <returns>The decoded bytes</returns>
-    private static byte[] DecodeBase32(string value)
+    /// <param name="secret">The secret to decode</param>
+    /// <returns>The raw key</returns>
+    /// <exception cref="FormatException">Thrown when the secret is empty or is not base32</exception>
+    public static byte[] DecodeSecret(string secret)
     {
-        var result = new List<byte>();
+        var result = new List<byte>(secret.Length * 5 / 8);
         var buffer = 0;
         var bits = 0;
-        foreach (var c in value.TrimEnd('='))
+        foreach (var c in secret)
         {
+            if (c == ' ' || c == '-' || c == '=')
+                continue;
+
             var index = Base32Alphabet.IndexOf(char.ToUpperInvariant(c));
             if (index < 0)
-                throw new ArgumentException("The value is not a valid base32 string", nameof(value));
+                throw new FormatException($"The two-factor secret contains an invalid character '{c}'");
 
             buffer = (buffer << 5) | index;
             bits += 5;
@@ -84,8 +99,9 @@ internal static class TwoFactorCode
             }
         }
 
-        return result.Count > 0
-            ? result.ToArray()
-            : throw new ArgumentException("The value is empty", nameof(value));
+        if (result.Count == 0)
+            throw new FormatException("The two-factor secret is empty");
+
+        return result.ToArray();
     }
 }
