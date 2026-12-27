@@ -104,7 +104,8 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <param name="maxRetries">The maximum number of retries for Azure operations.</param>
         /// <param name="uploadBlockSize">The size of each block sent when uploading a file.</param>
         /// <param name="handler">The handler that sends the requests, or null to use the default.</param>
-        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler)
+        /// <param name="endpoint">The address of the blob service, or null to use the address of the account in the public Azure cloud.</param>
+        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler, Uri? endpoint = null)
         {
             BlobServiceClient blobServiceClient;
             var maxTicks = timeouts.ReadWriteTimeout.Ticks - TimeSpan.FromSeconds(1).Ticks;
@@ -135,12 +136,16 @@ namespace Duplicati.Library.Backend.AzureBlob
 
             if (sasToken != null)
             {
-                var sasUri = new Uri($"https://{accountName}.blob.core.windows.net/?{sasToken}");
+                var sasUri = endpoint == null
+                    ? new Uri($"https://{accountName}.blob.core.windows.net/?{sasToken}")
+                    : new UriBuilder(endpoint) { Query = sasToken }.Uri;
                 blobServiceClient = new BlobServiceClient(sasUri, blobServiceOptions);
             }
             else
             {
-                var connectionString = $"DefaultEndpointsProtocol=https;AccountName={accountName};AccountKey={accessKey};EndpointSuffix=core.windows.net";
+                var connectionString = endpoint == null
+                    ? $"DefaultEndpointsProtocol=https;AccountName={accountName};AccountKey={accessKey};EndpointSuffix=core.windows.net"
+                    : $"AccountName={accountName};AccountKey={accessKey};BlobEndpoint={endpoint.AbsoluteUri}";
                 blobServiceClient = new BlobServiceClient(connectionString, blobServiceOptions);
             }
 

@@ -51,5 +51,8 @@ internal static class AzureBlobBackend
     public static string ImmutabilityPolicyModeDescriptionLong => LC.L(@"Use this option to specify the immutability policy mode. The default is 'Unlocked'.");
     public static string UploadBlockSizeDescriptionShort => LC.L(@"The size of each uploaded block");
     public static string UploadBlockSizeDescriptionLong => LC.L(@"Files are uploaded in blocks of this size, and each block must be sent within the read-write timeout. Use a smaller value on slow connections, or a larger value to reduce the number of requests on fast connections.");
+    public static string EndpointDescriptionShort => LC.L(@"The address of the blob service");
+    public static string EndpointDescriptionLong => LC.L(@"The address of the blob service, such as https://account.blob.core.chinacloudapi.cn for an account in another Azure cloud, or http://127.0.0.1:10000/devstoreaccount1 for the Azurite emulator. If the option is not set, the address of the account in the public Azure cloud is used.");
+    public static string InvalidEndpoint(string optionName) => LC.L(@"The option --{0} must be an http or https address without a query string.", optionName);
     public static string InvalidUploadBlockSize(string optionName) => LC.L(@"The option --{0} must be larger than zero and no more than 4000MB.", optionName);
 }
