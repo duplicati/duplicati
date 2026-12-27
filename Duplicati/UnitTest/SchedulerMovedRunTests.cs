@@ -87,7 +87,17 @@ public class SchedulerMovedRunTests
         var dbConnection = await SQLiteLoader.LoadConnectionAsync(databasePath);
         DatabaseUpgrader.UpgradeDatabase(dbConnection, databasePath, typeof(DatabaseSchemaMarker));
         _connection = new Connection(dbConnection, true, null, _tempDataFolder, () => { });
-        _connection.ApplicationSettings.Timezone = NewYork;
+        UseTimeZone(NewYork);
+    }
+
+    /// <summary>
+    /// Sets the time zone of the server. Saving a setting signals services
+    /// that these tests do not have, so the services are set after it.
+    /// </summary>
+    private void UseTimeZone(TimeZoneInfo tz)
+    {
+        _connection.SetServiceProvider(null!);
+        _connection.ApplicationSettings.Timezone = tz;
         _connection.SetServiceProvider(new ServiceCollection()
             .AddSingleton<INotificationUpdateService>(new NotificationUpdateService())
             .AddSingleton(new EventPollNotify())
@@ -118,7 +128,7 @@ public class SchedulerMovedRunTests
     /// <summary>
     /// Saves a backup with a schedule and returns its ID
     /// </summary>
-    private string Save(string localTime, string repeat)
+    private string Save(string localTime, string repeat, TimeZoneInfo tz)
     {
         var backup = new Backup
         {
@@ -134,7 +144,7 @@ public class SchedulerMovedRunTests
         _connection.AddOrUpdateBackupAndSchedule(backup, new Schedule
         {
             Tags = Array.Empty<string>(),
-            Time = Utc(localTime, NewYork),
+            Time = Utc(localTime, tz),
             Repeat = repeat,
             LastRun = new DateTime(0, DateTimeKind.Utc),
             Rule = string.Empty,
@@ -146,12 +156,12 @@ public class SchedulerMovedRunTests
     /// <summary>
     /// Moves the schedule to its next time with a new scheduler, as after a restart
     /// </summary>
-    private string SkipAfterRestart(string backupId)
+    private string SkipAfterRestart(string backupId, TimeZoneInfo tz)
     {
         var scheduler = new Scheduler(_connection, new IdleQueueRunnerService());
         try
         {
-            return Local(scheduler.SkipNextRun(backupId)!.Value, NewYork);
+            return Local(scheduler.SkipNextRun(backupId)!.Value, tz);
         }
         finally
         {
@@ -180,35 +190,48 @@ public class SchedulerMovedRunTests
     [Test]
     public void TheTimeIsKeptWhenTheMovedRunIsStored()
     {
-        var id = Save("2031-03-08T02:30:00", "1D");
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-03-09T03:30:00"));
+        var id = Save("2031-03-08T02:30:00", "1D", NewYork);
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-09T03:30:00"));
         Assert.That(Stored(id).AllowedDays, Has.Length.EqualTo(7), "The days are kept");
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-03-10T02:30:00"));
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-03-11T02:30:00"));
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-10T02:30:00"));
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-11T02:30:00"));
         Assert.That(Stored(id).Rule, Does.StartWith("AllowedWeekDays=").And.Not.Contain(";"), "Nothing is left of the moved run");
+    }
+
+    [TestCase("1D", "2030-03-29T23:30:00", "2030-03-31T00:30:00", "2030-03-31T23:30:00", "2030-04-01T23:30:00")]
+    [TestCase("1M", "2030-01-30T23:30:00", "2030-02-28T23:30:00", "2030-03-31T00:30:00", "2030-04-30T23:30:00", "2030-05-30T23:30:00")]
+    public void TheTimeIsKeptWhenTheSkippedHourEndsAtMidnight(string repeat, string start, params string[] expected)
+    {
+        // The clock goes from 23:00 to 00:00 on March 30, so the moved run is on the next day
+        var nuuk = TimeZoneInfo.FindSystemTimeZoneById("America/Nuuk");
+        UseTimeZone(nuuk);
+
+        var id = Save(start, repeat, nuuk);
+        foreach (var time in expected)
+            Assert.That(SkipAfterRestart(id, nuuk), Is.EqualTo(time));
     }
 
     [Test]
     public void TheTimeIsKeptWhenTheRunBeforeTheMovedOneFinishes()
     {
-        var id = Save("2031-03-08T02:30:00", "1D");
+        var id = Save("2031-03-08T02:30:00", "1D", NewYork);
         var queued = Stored(id);
         _connection.UpdateScheduleAfterRun(queued, Utc("2031-03-09T03:30:00", NewYork), queued.Time);
 
         Assert.That(Local(Stored(id).Time, NewYork), Is.EqualTo("2031-03-09T03:30:00"));
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-03-10T02:30:00"));
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-10T02:30:00"));
     }
 
     [Test]
     public void ATimeThatIsEditedOnTheDayIsUsed()
     {
-        var id = Save("2031-03-08T02:30:00", "1D");
-        SkipAfterRestart(id);
+        var id = Save("2031-03-08T02:30:00", "1D", NewYork);
+        SkipAfterRestart(id, NewYork);
 
         var edited = Stored(id);
         edited.Time = Utc("2031-03-09T05:00:00", NewYork);
         _connection.AddOrUpdateSchedule(edited);
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-03-10T05:00:00"));
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-10T05:00:00"));
     }
 
     [TestCase("1M", "2031-01-31T22:00:00", "2031-02-28T22:00:00", "2031-03-31T22:00:00", "2031-04-30T22:00:00", "2031-05-31T22:00:00")]
@@ -224,22 +247,22 @@ public class SchedulerMovedRunTests
             Assert.That(Local(Scheduler.GetNextValidTime(from, Utc(time, NewYork).AddHours(-1), repeat, null, NewYork), NewYork), Is.EqualTo(time));
 
         // And stored after each run
-        var id = Save(start, repeat);
+        var id = Save(start, repeat, NewYork);
         foreach (var time in expected)
-            Assert.That(SkipAfterRestart(id), Is.EqualTo(time));
+            Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo(time));
     }
 
     [Test]
     public void ADateThatIsEditedIsUsed()
     {
-        var id = Save("2031-01-31T01:00:00", "1M");
-        SkipAfterRestart(id);
+        var id = Save("2031-01-31T01:00:00", "1M", NewYork);
+        SkipAfterRestart(id, NewYork);
 
         // Also the last day of a month
         var edited = Stored(id);
         edited.Time = Utc("2031-04-30T01:00:00", NewYork);
         _connection.AddOrUpdateSchedule(edited);
-        Assert.That(SkipAfterRestart(id), Is.EqualTo("2031-05-30T01:00:00"));
+        Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-05-30T01:00:00"));
     }
 
     [Test]

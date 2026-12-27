@@ -124,7 +124,7 @@ public class BackupPutDelete : IEndpointV1
                     Time = input.Schedule.Time ?? existingSchedule?.Time ?? new DateTime(0),
                     Repeat = input.Schedule.Repeat ?? existingSchedule?.Repeat,
                     LastRun = input.Schedule.LastRun ?? new DateTime(0),
-                    Rule = input.Schedule.Rule ?? existingSchedule?.Rule
+                    Rule = input.Schedule.Rule
                 };
                 // The days are stored in Rule, and setting AllowedDays to null removes them from it
                 var allowedDays = input.Schedule.AllowedDays ?? existingSchedule?.AllowedDays;

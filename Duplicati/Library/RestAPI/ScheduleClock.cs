@@ -119,9 +119,16 @@ internal static class ScheduleClock
         if (slot is not { } s)
             return (clockTime, clockTime.Day);
 
-        var planned = clockTime.Date + s.TimeOfDay;
-        if (timeZoneInfo.IsInvalidTime(planned) && ToUtc(planned, timeZoneInfo) == time)
-            clockTime = planned;
+        // The skipped hour can end at midnight, so the moved run is on the day after the planned one
+        foreach (var date in new[] { clockTime.Date, clockTime.Date.AddDays(-1) })
+        {
+            var planned = date + s.TimeOfDay;
+            if (timeZoneInfo.IsInvalidTime(planned) && ToUtc(planned, timeZoneInfo) == time)
+            {
+                clockTime = planned;
+                break;
+            }
+        }
 
         var isLastDay = clockTime.Day == DateTime.DaysInMonth(clockTime.Year, clockTime.Month);
         return (clockTime, isLastDay ? Math.Max(s.Day, clockTime.Day) : clockTime.Day);
