@@ -328,6 +328,22 @@ namespace Duplicati.Library.Common.IO
             return dict;
         }
 
+        /// <summary>
+        /// The Linux extended attribute namespaces that the kernel uses for permissions:
+        /// file capabilities and security labels, ACLs, and attributes only root can set
+        /// </summary>
+        private static readonly string[] PermissionExtendedAttributeNamespaces = ["security.", "system.", "trusted."];
+
+        /// <summary>
+        /// Tells whether a Linux extended attribute grants or changes permissions, such as
+        /// <c>security.capability</c> or <c>system.posix_acl_access</c>, as opposed to the
+        /// attributes in the <c>user.</c> namespace that only hold data
+        /// </summary>
+        /// <param name="name">The name of the extended attribute, without the metadata prefix</param>
+        /// <returns><c>true</c> if the attribute is a permission, <c>false</c> otherwise</returns>
+        public static bool IsPermissionExtendedAttribute(string name)
+            => PermissionExtendedAttributeNamespaces.Any(x => name.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+
         public void SetMetadata(PathString file, Dictionary<string, string> data, bool restorePermissions)
         {
             if (data == null)
@@ -336,7 +352,16 @@ namespace Duplicati.Library.Common.IO
             var f = NormalizePath(file.Path);
 
             foreach (var x in data.Where(x => x.Key.StartsWith("unix-ext:", StringComparison.Ordinal)).Select(x => new KeyValuePair<string, byte[]>(x.Key.Substring("unix-ext:".Length), Convert.FromBase64String(x.Value))))
+            {
+                // File capabilities, ACLs and security labels are permissions, and are only restored when asked for
+                if (!restorePermissions && OperatingSystem.IsLinux() && IsPermissionExtendedAttribute(x.Key))
+                {
+                    Log.WriteVerboseMessage(LOGTAG, "SkipPermissionExtendedAttribute", "Not restoring extended attribute \"{0}\" on \"{1}\" because permissions are not restored", x.Key, f);
+                    continue;
+                }
+
                 PosixFile.SetExtendedAttribute(new PathString(f), x.Key, x.Value);
+            }
 
             if (restorePermissions && data.ContainsKey("unix:uid-gid-perm"))
             {
