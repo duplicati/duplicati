@@ -272,6 +272,8 @@ public class DuplicatiBackend : IBackend, IStreamingBackend, IQuotaEnabledBacken
         _client = new HttpClient(messageHandler ?? new HttpClientHandler())
         {
             BaseAddress = new System.Uri(uri.ToString()),
+            // Each request has its own timeout, and an upload can take longer than the default of 100 seconds
+            Timeout = Timeout.InfiniteTimeSpan,
             DefaultRequestHeaders =
             {
                 Accept = { new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json") },
@@ -1321,7 +1323,9 @@ public class DuplicatiBackend : IBackend, IStreamingBackend, IQuotaEnabledBacken
             var renameRequest = new RenameRequest(oldname, newname);
             request.Content = JsonContent.Create(renameRequest);
 
-            using var response = await _client.SendAsync(request, cancelToken).ConfigureAwait(false);
+            using var response = await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancelToken,
+                ct => _client.SendAsync(request, ct))
+                .ConfigureAwait(false);
             await EnsureSuccessAsync(response, cancelToken).ConfigureAwait(false);
         }
     }
