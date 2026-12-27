@@ -181,4 +181,97 @@ public partial class ServerApiIntegrationTests
             Assert.That(versions.Count, Is.EqualTo(1), "The database has the version the original made");
         }).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// A backup with the "--dbpath" option uses the database of the option and not the stored one,
+    /// so the option names the database that has to exist and be free.
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    public async Task ImportThatKeepsTheDatabaseChecksTheDatabaseOfTheOption_Async()
+    {
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            async Task<HttpResponseMessage> PostImportAsync(byte[] config)
+                => await httpClient.PostAsJsonAsync("/api/v1/backups/import", new ImportBackupInputDto(
+                    Convert.ToBase64String(config), cmdline: false, import_metadata: false, direct: true, passphrase: null, temporary: false,
+                    replace_settings: null, keep_database_path: true), JsonOptions).ConfigureAwait(false);
+
+            async Task AssertRefusedAsync(byte[] config, string reason)
+            {
+                var response = await PostImportAsync(config).ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(response.IsSuccessStatusCode, Is.False, body);
+                Assert.That(body, Does.Contain(reason));
+            }
+
+            async Task ForgetAsync(string id)
+            {
+                var response = await httpClient.DeleteAsync($"/api/v1/backup/{id}?delete-local-db=false").ConfigureAwait(false);
+                var body = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                Assert.That(response.IsSuccessStatusCode, Is.True, body);
+                await WaitForTaskCompletionAsync(httpClient, JsonNode.Parse(body)!["ID"]!.GetValue<long>()).ConfigureAwait(false);
+            }
+
+            var database = Path.Combine(BASEFOLDER, "keep-database-option", "option.sqlite");
+            Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+            await File.WriteAllTextAsync(database, "database").ConfigureAwait(false);
+
+            // The backup has not run, so there is no database at its stored path
+            var original = await CreateBackupAsync(httpClient, "integration-passphrase", backupName: "Keep database of option",
+                extraSettings: [new BackupAndScheduleInputDto.SettingInputDto { Name = "--dbpath", Value = database }]).ConfigureAwait(false);
+            var config = await ExportConfigurationAsync(httpClient, original).ConfigureAwait(false);
+
+            // The original still uses the database of the option
+            await AssertRefusedAsync(config, "already used by the backup").ConfigureAwait(false);
+            await ForgetAsync(original).ConfigureAwait(false);
+
+            // The database of the option is free, and a missing one at the stored path does not matter
+            var imported = await PostImportAsync(config).ConfigureAwait(false);
+            var importedBody = await imported.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(imported.IsSuccessStatusCode, Is.True, importedBody);
+            await ForgetAsync(JsonNode.Parse(importedBody)!["Id"]!.ToString()).ConfigureAwait(false);
+
+            File.Delete(database);
+            await AssertRefusedAsync(config, "does not exist").ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A server without the choice ignores it and imports with a new database, so the tool must
+    /// not send the import to it.
+    /// </summary>
+    [Test]
+    public void ServerUtilDoesNotImportToAServerThatCannotKeepTheDatabase()
+    {
+        var handler = new RecordingSystemInfoHandler();
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/api/v1/") };
+
+        var ex = Assert.ThrowsAsync<CommandLine.ServerUtil.UserReportedException>(() => new CommandLine.ServerUtil.Connection(client)
+            .ImportBackupAsync(Path.Combine(BASEFOLDER, "not-read.json"), null, false, new Dictionary<string, string>(), keepDatabasePath: true));
+
+        Assert.That(ex!.Message, Does.Contain("existing local database"));
+        Assert.That(handler.Requests, Is.EqualTo(new[] { "GET /api/v1/systeminfo" }));
+    }
+
+    /// <summary>
+    /// Answers as a server that reports no API extensions, and records the requests
+    /// </summary>
+    private sealed class RecordingSystemInfoHandler : HttpMessageHandler
+    {
+        /// <summary>
+        /// The requests that were made, as the method and the path
+        /// </summary>
+        public List<string> Requests { get; } = [];
+
+        /// <inheritdoc/>
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, System.Threading.CancellationToken cancellationToken)
+        {
+            Requests.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"APIExtensions\":[]}", System.Text.Encoding.UTF8, "application/json")
+            });
+        }
+    }
 }

@@ -741,6 +741,25 @@ public class Connection
     }
 
     /// <summary>
+    /// Gets the API extensions the server reports
+    /// </summary>
+    /// <returns>The names of the extensions; empty for a server that reports none</returns>
+    private async Task<HashSet<string>> GetApiExtensionsAsync()
+    {
+        var response = await client.GetAsync("systeminfo");
+        await EnsureSuccessStatusCodeWithParsingAsync(response);
+        var systemInfo = await response.Content.ReadFromJsonAsync<JsonElement>();
+        if (systemInfo.ValueKind != JsonValueKind.Object)
+            return [];
+        if (!systemInfo.TryGetProperty("APIExtensions", out var extensions) && !systemInfo.TryGetProperty("apiExtensions", out extensions))
+            return [];
+        if (extensions.ValueKind != JsonValueKind.Array)
+            return [];
+
+        return extensions.EnumerateArray().Select(x => x.GetString() ?? "").ToHashSet();
+    }
+
+    /// <summary>
     /// Imports a backup
     /// </summary>
     /// <param name="file">The file to import</param>
@@ -752,6 +771,10 @@ public class Connection
     /// <returns>The backup</returns>
     public async Task<BackupEntry> ImportBackupAsync(string file, string? password, bool importMetadata, Dictionary<string, string> extraSettings, bool expandEnvironmentVariables = false, bool keepDatabasePath = false)
     {
+        // A server without the extension ignores the choice, and would import with a new database
+        if (keepDatabasePath && !(await GetApiExtensionsAsync()).Contains(SystemInfoProvider.ImportKeepDatabasePathExtension))
+            throw new UserReportedException("The server cannot import a backup that keeps using an existing local database. Update the server, or import without the database options.");
+
         var payload = JsonContent.Create(new
         {
             config = Convert.ToBase64String(await File.ReadAllBytesAsync(file)),
