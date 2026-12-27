@@ -1,16 +1,16 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model
 {
     public class CopyFileRequest
     {
-        [JsonProperty("sourceFileId")]
+        [JsonPropertyName("sourceFileId")]
         public string SourceFileId { get; set; }
 
-        [JsonProperty("fileName")]
+        [JsonPropertyName("fileName")]
         public string FileName { get; set; }
 
-        [JsonProperty("metadataDirective")]
+        [JsonPropertyName("metadataDirective")]
         public string MetadataDirective { get; set; } = "COPY";
 
         public CopyFileRequest(string sourceFileId, string fileName)

@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -33,20 +33,20 @@ internal class ListFilesResponse
     /// Gets or sets the name of the next file to use for pagination.
     /// This value should be used in the next request to continue listing files.
     /// </summary>
-    [JsonProperty("nextFileName")]
+    [JsonPropertyName("nextFileName")]
     public string? NextFileName { get; set; }
 
     /// <summary>
     /// Gets or sets the ID of the next file to use for pagination.
     /// This value should be used in conjunction with NextFileName for subsequent requests.
     /// </summary>
-    [JsonProperty("nextFileId")]
+    [JsonPropertyName("nextFileId")]
     public string? NextFileID { get; set; }
 
     /// <summary>
     /// Gets or sets the array of file entities returned by this request.
     /// Each element contains information about a single file in the bucket.
     /// </summary>
-    [JsonProperty("files")]
+    [JsonPropertyName("files")]
     public FileEntity[]? Files { get; set; }
 }
