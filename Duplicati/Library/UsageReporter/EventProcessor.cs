@@ -22,7 +22,8 @@
 using System;
 using System.Linq;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.IO;
 using CoCoL;
 using System.Text.RegularExpressions;
@@ -71,6 +72,14 @@ namespace Duplicati.Library.UsageReporter
         /// The regular expression that matches a filename
         /// </summary>
         private static readonly Regex FILNAME_MATCHER = new Regex(string.Format(FILENAME_TEMPLATE, "(?<id>[0-9]+)", "(?<time>[0-9]+)"));
+
+        /// <summary>
+        /// The options used to serialize a report set
+        /// </summary>
+        private static readonly JsonSerializerOptions JSON_OPTIONS = new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
 
         /// <summary>
         /// Runs the report processor
@@ -125,7 +134,7 @@ namespace Duplicati.Library.UsageReporter
                             
                                 forceSend = item.Type == ReportType.Crash;
                                 rs.Items.Add(item);
-                                File.WriteAllText(tf, JsonConvert.SerializeObject(rs));
+                                File.WriteAllText(tf, SerializeReport(rs));
                             }
                         }
                         catch (TimeoutException)
@@ -150,6 +159,14 @@ namespace Duplicati.Library.UsageReporter
             return new Tuple<Task, IWriteChannel<ReportItem>>(task, channel);
         }
 
+
+        /// <summary>
+        /// Serializes a report set to the format the server expects
+        /// </summary>
+        /// <param name="reportSet">The report set to serialize.</param>
+        /// <returns>The JSON text.</returns>
+        internal static string SerializeReport(ReportSet reportSet)
+            => JsonSerializer.Serialize(reportSet, JSON_OPTIONS);
 
         /// <summary>
         /// Transmits abandoned files to the server, and enforces discard rules
