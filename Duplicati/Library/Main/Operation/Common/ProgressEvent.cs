@@ -31,7 +31,8 @@ namespace Duplicati.Library.Main.Operation.Common
         FileStarted,
         FileProgressUpdate,
         FileClosed,
-        FileSkipped
+        FileSkipped,
+        FilesSkipped
     }
 
     /// <summary>
@@ -42,6 +43,7 @@ namespace Duplicati.Library.Main.Operation.Common
         public EventType Type { get; set; }
         public string Filepath { get; set; }
         public long Length { get; set; }
+        public long Count { get; set; }
     }
 }
 

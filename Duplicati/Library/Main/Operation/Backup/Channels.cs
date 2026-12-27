@@ -46,13 +46,15 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// </summary>
         public readonly IChannel<StreamBlock> StreamBlock = ChannelManager.CreateChannel<StreamBlock>();
         /// <summary>
-        /// After metadata has been processed and collected, the <see cref="MetadataPreProcess"/> sends the file data to the <see cref="FilePreFilterProcess"/>
+        /// After metadata has been processed and collected, the <see cref="MetadataPreProcess"/> sends the file data to the <see cref="FilePreFilterProcess"/>.
+        /// The files are sent a number at a time, in the order they were discovered, as passing each file on its own costs more than looking at it.
         /// </summary>
-        public readonly IChannel<MetadataPreProcess.FileEntry> ProcessedFiles = ChannelManager.CreateChannel<MetadataPreProcess.FileEntry>();
+        public readonly IChannel<MetadataPreProcess.FileEntry[]> ProcessedFiles = ChannelManager.CreateChannel<MetadataPreProcess.FileEntry[]>();
         /// <summary>
-        /// When enumerating the source folders, all discovered paths are sent by the <see cref="FileEnumerationProcess"/> to the <see cref="MetadataPreProcess"/>
+        /// When enumerating the source folders, all discovered paths are sent by the <see cref="FileEnumerationProcess"/> to the <see cref="MetadataPreProcess"/>.
+        /// The paths are sent a number at a time, in the order they were discovered, as passing each path on its own costs more than looking at it.
         /// </summary>
-        public readonly IChannel<ISourceProviderEntry> SourcePaths = ChannelManager.CreateChannel<ISourceProviderEntry>();
+        public readonly IChannel<ISourceProviderEntry[]> SourcePaths = ChannelManager.CreateChannel<ISourceProviderEntry[]>();
         /// <summary>
         /// All progress events are communicated over this channel, to ensure that parallel progress is reported as a if it was sequential
         /// </summary>

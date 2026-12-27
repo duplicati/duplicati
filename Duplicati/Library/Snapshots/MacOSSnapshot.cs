@@ -126,9 +126,9 @@ namespace Duplicati.Library.Snapshots
             foreach (var sourceEntry in SourceEntries)
             {
                 if (DirectoryExists(sourceEntry) || sourceEntry.EndsWith(System.IO.Path.DirectorySeparatorChar.ToString()))
-                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(sourceEntry), true, true, false);
+                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(sourceEntry), true, true, false, null);
                 else
-                    yield return new SnapshotSourceFileEntry(this, sourceEntry, false, true, false);
+                    yield return new SnapshotSourceFileEntry(this, sourceEntry, false, true, false, null);
             }
         }
 
@@ -397,12 +397,12 @@ namespace Duplicati.Library.Snapshots
                     if (isFolder)
                     {
                         if (System.IO.Directory.Exists(snapPath))
-                            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false);
+                            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false, null);
                     }
                     else
                     {
                         if (System.IO.File.Exists(snapPath))
-                            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false);
+                            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false, null);
                     }
                 }
                 catch
@@ -480,6 +480,10 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The symlink target</returns>
         public override string? GetSymlinkTarget(string localPath)
             => SystemIO.IO_OS.GetSymlinkTarget(new PathString(ConvertToSnapshotPath(localPath)));
+
+        /// <inheritdoc />
+        public override IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink)
+            => SystemIOLinux.GetExtendedAttributeKeys(new PathString(ConvertToSnapshotPath(localPath)), isSymlink, FollowSymlinks);
 
         /// <summary>
         /// Gets the metadata for the given file or folder
