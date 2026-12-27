@@ -2395,6 +2395,9 @@ namespace Duplicati.Server.Database
         #region IDisposable implementation
         public void Dispose()
         {
+            try { ApplicationSettings?.ReleaseCertificates(); }
+            catch { }
+
             try { m_errorcmd?.Dispose(); }
             catch { }
 

@@ -559,17 +559,44 @@ partial class BackendManager
                     if (delay > TimeSpan.Zero)
                     {
                         using var ct = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, context.TaskReader.ProgressToken, context.TaskReader.TransferToken, context.TaskReader.StopToken);
-                        await Task.Delay(delay, ct.Token).ConfigureAwait(false);
+                        try
+                        {
+                            await Task.Delay(delay, ct.Token).ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            // The wait ended because of a stop or an abort, which is handled below
+                        }
                     }
                 }
 
-                if (!await context.TaskReader.ProgressRendevouzAsync())
+                // The operation has failed for good, also if there is a stop
+                if (retries > maxRetries)
+                    break;
+
+                // An abort cancels the wait instead of returning false
+                bool proceed;
+                try
+                {
+                    proceed = await context.TaskReader.ProgressRendevouzAsync().ConfigureAwait(false) && !cancellationToken.IsCancellationRequested;
+                }
+                catch (OperationCanceledException)
                 {
                     op.SetCancelled();
                     return;
                 }
 
-            } while (retries <= maxRetries);
+                if (!proceed)
+                {
+                    // An upload that is not waited for is already reported as done, so the failure has to be raised here
+                    if (op is PutOperation && !op.WaitForComplete)
+                        break;
+
+                    op.SetCancelled();
+                    return;
+                }
+
+            } while (true);
 
             // If we have a last exception, we failed
             if (lastException != null)

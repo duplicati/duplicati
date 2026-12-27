@@ -387,7 +387,7 @@ public class FilenClient : IDisposable
             return f;
 
         return await ListFolderDecryptedAsync(folderUuid, timeout, cancellationToken)
-            .FirstOrDefaultAsync(e => e.Name == filename, cancellationToken)
+            .FirstOrDefaultAsync(e => !e.IsFolder && e.Name == filename, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -466,8 +466,8 @@ public class FilenClient : IDisposable
                     Name = fileInfo.Name,
                     IsFolder = false,
                     Size = file.Size,
-                    LastModified = DateTimeOffset.FromUnixTimeMilliseconds(fileInfo.LastModified).UtcDateTime,
-                    CreatedTimestamp = DateTimeOffset.FromUnixTimeMilliseconds(fileInfo.Create).UtcDateTime,
+                    LastModified = MapEpochToDateTime(fileInfo.LastModified),
+                    CreatedTimestamp = MapEpochToDateTime(fileInfo.Create),
                     Region = file.Region,
                     Bucket = file.Bucket,
                     Chunks = file.Chunks,
@@ -612,7 +612,7 @@ public class FilenClient : IDisposable
     {
         var encryptedName = _authResult.EncryptMetadata(JsonSerializer.Serialize(new NameEntry() { Name = remoteName }));
         var nameHashed = FilenCrypto.HashFn(remoteName);
-        var now = (long)(DateTime.UtcNow - DateTime.UnixEpoch).TotalSeconds;
+        var now = MapDateTimeToEpochMs(DateTime.UtcNow);
 
         var encryptedMime = fileKey.EncryptMetadata("application/octet-stream");
         var encryptedFilesize = fileKey.EncryptMetadata(JsonSerializer.Serialize(size));
@@ -734,6 +734,19 @@ public class FilenClient : IDisposable
     }
 
     /// <summary>
+    /// Finds a folder in a folder. A file with the same name is not used
+    /// </summary>
+    /// <param name="parentUuid">The UUID of the folder to look in</param>
+    /// <param name="name">The name of the folder to find</param>
+    /// <param name="timeout">The timeout for the operation</param>
+    /// <param name="cancellationToken">The cancellation token to use for the operation</param>
+    /// <returns>The entry of the folder, or null if not found</returns>
+    public async Task<FilenFileEntry?> FindFolderAsync(string parentUuid, string name, TimeSpan timeout, CancellationToken cancellationToken)
+        => await ListFolderDecryptedAsync(parentUuid, timeout, cancellationToken)
+            .FirstOrDefaultAsync(f => f.IsFolder && f.Name == name, cancellationToken)
+            .ConfigureAwait(false);
+
+    /// <summary>
     /// Resolves a folder path to a UUID
     /// </summary>
     /// <param name="path">The path to resolve</param>
@@ -752,9 +765,7 @@ public class FilenClient : IDisposable
 
         foreach (var segment in segments)
         {
-            var match = await ListFolderDecryptedAsync(currentUuid, timeout, cancellationToken)
-                .FirstOrDefaultAsync(f => f.Name == segment)
-                .ConfigureAwait(false);
+            var match = await FindFolderAsync(currentUuid, segment, timeout, cancellationToken).ConfigureAwait(false);
 
             if (match == null)
                 throw new FolderMissingException($"Path segment '{segment}' not found under {prev} {currentUuid}");
@@ -782,6 +793,17 @@ public class FilenClient : IDisposable
             return 0;
         return (long)(dateTime - DateTime.UnixEpoch).TotalMilliseconds;
     }
+
+    /// <summary>
+    /// Helper for mapping a stored timestamp to a DateTime
+    /// </summary>
+    /// <param name="value">The timestamp, in milliseconds, or in seconds for files from earlier versions</param>
+    /// <returns>The time in UTC</returns>
+    private static DateTime MapEpochToDateTime(long value)
+        // As milliseconds, the limit is in March 1973, and as seconds it is in the year 5138
+        => (Math.Abs(value) < 100_000_000_000
+            ? DateTimeOffset.FromUnixTimeSeconds(value)
+            : DateTimeOffset.FromUnixTimeMilliseconds(value)).UtcDateTime;
 
     /// <summary>
     /// Renames a file in the Filen API

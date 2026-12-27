@@ -69,6 +69,11 @@ public class RestoreToBackendTests : BasicSetupHelper
         public static bool IsObjectStore { get; set; }
 
         /// <summary>
+        /// The name of a folder that is listed as a file, as the SFTP backend does with a link to a folder
+        /// </summary>
+        public static string? FolderListedAsFile { get; set; }
+
+        /// <summary>
         /// The errors to fail the next listings with
         /// </summary>
         public static ConcurrentQueue<Exception> ListFailures { get; } = new();
@@ -116,7 +121,10 @@ public class RestoreToBackendTests : BasicSetupHelper
                 Calls.Enqueue("failed list");
                 throw failure;
             }
-            return m_inner.ListAsync(path, cancellationToken);
+            return m_inner.ListAsync(path, cancellationToken)
+                .Select(x => x.IsFolder && x.Name.Trim('/', '\\') == FolderListedAsFile
+                    ? new Library.Common.IO.FileEntry(FolderListedAsFile, 0, x.LastAccess, x.LastModification)
+                    : x);
         }
 
         // The same as the SFTP backend, which cannot answer this
@@ -170,6 +178,7 @@ public class RestoreToBackendTests : BasicSetupHelper
         RecordingBackend.UploadFailures.Clear();
         RecordingBackend.ListFailures.Clear();
         RecordingBackend.IsObjectStore = false;
+        RecordingBackend.FolderListedAsFile = null;
     }
 
     [TearDown]
@@ -293,6 +302,56 @@ public class RestoreToBackendTests : BasicSetupHelper
         // The other name is found again, so a second restore does not make one more
         TestUtils.AssertResults(await RestoreAsync(RecorderUrl()));
         Assert.That(FilesBelow(RESTOREFOLDER), Has.Length.EqualTo(overwrite ? 2 : 4));
+    }
+
+    [Test]
+    [TestCase("*", false)]
+    [TestCase("*", true)]
+    // Without the folder itself, so that it is not created before the files
+    [TestCase("*a.txt|*c.txt", false)]
+    public async Task FilesInALinkedFolderAreNotReplacedAsync(string filter, bool overwrite)
+    {
+        WriteSource("docs/a.txt", 100, 1);
+        WriteSource("docs/sub/b.txt", 100, 2);
+        WriteSource("c.txt", 100, 3);
+        await BackUpAsync();
+
+        var existing = Path.Combine(RESTOREFOLDER, "docs", "a.txt");
+        Directory.CreateDirectory(Path.Combine(RESTOREFOLDER, "docs", "sub"));
+        File.WriteAllText(existing, "mine");
+        RecordingBackend.FolderListedAsFile = "docs";
+
+        using (var c = new Controller("file://" + TARGETFOLDER, Options(RecorderUrl(), ("overwrite", overwrite.ToString())), null))
+            TestUtils.AssertResults(await c.RestoreAsync(filter.Split('|')));
+
+        if (overwrite)
+            Assert.That(File.ReadAllBytes(existing), Is.EqualTo(File.ReadAllBytes(Path.Combine(DATAFOLDER, "docs", "a.txt"))));
+        else
+            Assert.That(File.ReadAllText(existing), Is.EqualTo("mine"));
+        Assert.That(File.Exists(Path.Combine(RESTOREFOLDER, "docs", "sub", "b.txt")), Is.EqualTo(filter == "*"));
+        Assert.That(RecordingBackend.Calls, Does.Not.Contain("mkdir"));
+    }
+
+    [Test]
+    public async Task AFileInThePlaceOfAFolderIsKeptAsync()
+    {
+        WriteSource("docs/a.txt", 100, 1);
+        WriteSource("c.txt", 100, 2);
+        await BackUpAsync();
+        var existing = Path.Combine(RESTOREFOLDER, "docs");
+        File.WriteAllText(existing, "mine");
+
+        try
+        {
+            var results = await RestoreAsync(RecorderUrl());
+            Assert.That(results.Errors.Concat(results.Warnings), Is.Not.Empty);
+        }
+        catch (Exception ex) when (ex is not AssertionException)
+        {
+            // The folder cannot be created, which the restore reports
+        }
+
+        Assert.That(File.ReadAllText(existing), Is.EqualTo("mine"));
     }
 
     [Test]

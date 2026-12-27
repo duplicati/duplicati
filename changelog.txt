@@ -1,3 +1,185 @@
+2026-12-26 - 2.4.2.102_canary_2026-12-26
+==========
+This release is a canary release intended to be used for testing.
+
+# Disk image backups
+
+Files can be taken out of a disk image backup without restoring the disk, and a disk can be used while it is restored, thanks @dmitech-zc and @nphungthinh2601.
+
+- The files in the NTFS and FAT32 partitions of a disk image backup can be browsed and downloaded one by one, also in the logical partitions of an MBR disk. Only the blocks that hold the file are restored. The new UI has a "Browse files in the disk image" button on the file selection step of a restore. A file compressed by Windows with `compact /exe` is refused, as its content cannot be read this way.
+- The new `serve-disk-image` command serves a disk of a backup version over NBD right away, so a virtual machine in qemu or Proxmox can boot from it while the disk is restored into an image file in the background. It needs the local database, is read-only unless `--nbd-allow-write` is set, has no TLS, and listens on 127.0.0.1 by default.
+- A disk can be restored to a VMDK file with `--diskimage-restore-image-format=vmdk` or a `.vmdk` file name. The file opens in VMware Workstation, VirtualBox and QEMU, and ESXi imports it with `vmkfstools -i`.
+- The new `duplicati-disk-recovery.sh` script restores a disk image backup from a Linux live system, such as the Ubuntu and Debian live media or SystemRescue. It refuses a target that is mounted or that holds the backup, and with `--shrink` it restores to a smaller disk by making the largest NTFS partition smaller.
+- A second script tests if a disk image backup boots: it starts a virtual machine without network from the disk in the backup and reports if the system came far enough to write to its disk.
+- The restore test restores each disk image of the tested version and checks the partition table and the boot sectors of the file systems. `--restore-test-diskimage` chooses `Structure`, which is the default and restores only the first block of each partition, `Full` or `None`.
+- With `--diskimage-filesystem-parsed`, the free space of ext2, ext3 and ext4 is not read, as for NTFS and FAT32. All blocks are read when the filesystem is mounted, was not unmounted cleanly or has errors.
+- A backup warns when it contains a partition encrypted with BitLocker, as it can only be opened after a restore with its recovery key. A removable drive with BitLocker looked like FAT32 and lost the data that its FAT showed as free. It is now read completely.
+- `--diskimage-restore-disk-guid` sets the GPT disk GUID on a restore. A backup made before the GUID was recorded got a random one, and Windows then failed to boot with 0xc000000e.
+- A restore to a larger disk wrote the secondary GPT header in the middle of the disk. The headers and the protective MBR now follow the size of the target disk.
+- The NTFS backup boot sector was restored as zeros when the end of the volume was free, so `chkdsk` reported it as bad.
+- An incremental backup of an NTFS partition could miss a change next to a file with a newer time. The times of the clusters also took about 10 GiB of memory for each TiB of data.
+- A partition with a size that is not a whole number of blocks could not be restored into a larger partition.
+- A loop in the folders of a FAT32 partition is read once, and the cluster bitmap of a large NTFS volume is read with 64-bit numbers.
+
+# New sources and destinations
+
+- An IMAP mailbox can be a source, with a URL such as `imap://mail.example.com/`. Each mail folder becomes a folder and each message a file named `<uid>.eml`. The folders are opened read-only, so no message is marked as read, thanks @JamBalaya56562.
+- A WebDAV folder can be a source, which includes a CalDAV calendar and a CardDAV address book, thanks @JamBalaya56562.
+- MySQL and MariaDB databases can be a source and a restore destination. The UI has no form for it yet, thanks @JamBalaya56562.
+- RAID 5: a `raid5://` destination spreads each remote file over three to ten other destinations with parity, so everything can be read when one of them is lost. The space of one destination goes to the parity. Writing and deleting need all destinations, and `--raid5-rebuild` uploads the missing parts after a lost destination was replaced. The UI has no editor for it yet, thanks @JamBalaya56562.
+- A `cmdline://` destination lists, uploads, downloads and deletes the remote files by running a command given in an option for each operation, for a storage that has a command line tool but no backend of its own. The list command writes JSON in the format of `rclone lsjson`, thanks @JamBalaya56562.
+- `--restore-path=@url` restores directly to a storage destination that supports folders, such as WebDAV, SFTP, SMB, S3 and Google Drive. Symbolic links, permissions and alternate data streams cannot be stored there, which is reported once, thanks @JamBalaya56562.
+- The Docker images have the PostgreSQL client programs for versions 14 to 19, which the PostgreSQL source needs. The 32 bit ARM image has version 17 only, thanks @JamBalaya56562.
+
+# File names that are not valid text
+
+- On Linux, a file with a name that is not valid UTF-8 is now backed up and restored with the same bytes. In the previous canary it was left out with a warning, and before that it was left out without a trace, thanks @JamBalaya56562.
+- On Windows, a name with an unpaired surrogate was stored with a replacement character, so a restore wrote another name, and of two names that differ only there, one was lost, thanks @JamBalaya56562.
+- The names are stored in one form on all systems. On Linux and macOS, a local database from before this release has the few paths that need it rewritten once when it is opened.
+
+# Versions that lack files
+
+A backup that cannot read a file gives a warning and leaves the file out of the new version. The warning was only in the log, so the version looked like any other. Thanks @JamBalaya56562.
+
+- Each version records the source paths the backup failed on, with the reason, such as a locked file or a missing permission. They are stored in the dlist file, so they are kept when the local database is recreated.
+- The new `list-failed-paths` command lists them, so a restore can take the files a version lacks from an earlier one.
+- `list` and `list-filesets` mark a version from an interrupted backup and a version that lacks files. Both UIs show the number of such files in the version list of a restore.
+
+# Schedules for a group of backups
+
+A schedule can run all backups with a tag, one after another in the order they were created, thanks @JamBalaya56562.
+
+- The server has an API to list, create, change and delete such schedules.
+- Both UIs have a field for the tags of a backup, can show the home page grouped by tag, and can run a group now and edit its schedule.
+- The schedule moves on when all its backups are done, also when several tasks run at the same time.
+
+# Console control levels
+
+The server setting `console-control-level` replaces the on/off switch for what a connected console may do:
+
+- `Full`: everything.
+- `NoProxy`: API requests forwarded through the connection are rejected.
+- `NoBackups`: also no backup management, update install or restore test on demand. Settings sent from the console are still accepted.
+- `ReportingOnly`: only the report and activity URLs, the storage credentials, the license and the reporting settings are accepted.
+
+An installation with `disable-console-control` set reads as `NoBackups`, which is what it did before. The new UI has the levels on the settings page.
+
+# Security hardening
+
+- When the hash in `--accept-specified-ssl-hash` is the one of an issuing certificate, such as a private certificate authority, the server certificate is accepted only if the missing trust in the root is the only problem with it. Any certificate that named the trusted one as its issuer was accepted before. See "Changes to be aware of".
+- The passwords in the options of additional destinations are masked and left out of an export without passwords, as for the main destination.
+- The Telegram API key and the Jabber password are declared as passwords, so they are masked too.
+- The connection test of Tencent COS wrote the secret id and the secret key to the log in clear text, thanks @JamBalaya56562.
+- Turning the encryption of the server database on or off left out the stored connection strings, so they stayed in plain text or could not be read after a key change. They are now checked on each start, thanks @nphungthinh2601.
+- With `--backupread-policy`, a file with an alternate data stream, such as a downloaded file on Windows, got the data of that stream added at its end, and a sparse file was cut off, both without an error. See "Backup", thanks @JamBalaya56562.
+
+# Changes to be aware of
+
+- A backup no longer reads and hashes the metadata of a file when its size and timestamps are unchanged, which is faster with many small files. A change that only touches the permissions or attributes, and leaves the timestamps as they were, is not picked up. `--always-check-metadata` brings back the previous behavior.
+- With the hash of an issuing certificate in `--accept-specified-ssl-hash`, a server certificate is refused if it is not for the requested host, is expired, has a signature that does not match, or if the trusted certificate is not a certificate authority. The log has a warning with the reason. The hash of the server certificate itself is accepted as before.
+- Files backed up with `--backupread-policy` on Windows before this release can have extra data at the end, or be cut off if they are sparse. They are stored correctly from the next backup that reads them, which is when they change.
+- A backup does not start while a recreate of the local database is interrupted. Run the repair again to continue it, or delete the local database to start over.
+- A backup started by hand from the UI recreates the local database when it is missing or empty, as with `--auto-recreate-missing-db`, unless the option is set on the backup or in the server settings. Scheduled backups and the command line are unchanged.
+- A task that waits in the queue runs with the settings the backup has when the task starts, not the ones from when it was queued, thanks @nphungthinh2601.
+- `list-filesets`, the API and the MCP server count only files in a version, where they also counted folders and symbolic links, so the numbers are lower than before.
+- A list in an option can have a space after the separator, so `--disable-module="runscript, sendmail"` now disables both modules.
+- An option value that cannot be read, such as a size, a duration or a `--version` range, stops the operation with a message that names the option, where some were ignored or read as something else.
+- The speed limits are not applied to a destination that does not transfer streams, such as Rclone, the command line destination and a local folder with `--use-move-for-put`. This is not new, but now gives a warning.
+
+# Backup
+
+- With built-in AES encryption, a block volume is encrypted while it is written. It was written to the temporary folder without encryption and then written again with it, so a backup wrote twice the size of its data to the disk, thanks @JamBalaya56562.
+- `--changed-files-warning-threshold` gives a warning when more than the given percentage of the files in the previous version have new content or are gone, which can be a sign of ransomware. It is off by default, thanks @dmitech-zc.
+- The server option `--notify-when-no-backup-for` gives a warning in the UI and sends a report when a backup has not completed for the given time, for example when the server stays paused or a run hangs, thanks @JamBalaya56562.
+- With `--backupread-policy`, the file is opened with the backup privilege and then read as any other file. Reading an alternate data stream itself failed before, thanks @JamBalaya56562.
+- `--max-upload-per-run` wrote about 16 MB of JSON to the job log for each backup, and sent the same with JSON reports, thanks @JamBalaya56562.
+- The blocks of a file that is already compressed, such as a `.zip`, were compressed anyway when a volume was merged at the end of a backup or compacted, thanks @JamBalaya56562.
+- With zstd compression, data that compresses very well gave small volumes that were compacted again and again.
+- `--one-file-system` did not leave out a disk below a source that is reached through a link, such as `/Volumes/Macintosh HD` on macOS, thanks @Marukome0743.
+- A source that is a single file was not backed up with LVM and APFS snapshots, and gave a warning on each backup with the default `--ignore-filenames`, thanks @nphungthinh2601.
+- For a remote source, a `CACHEDIR.TAG` or `.duplicati-ignore` file in a subfolder had no effect, and one in the root left out every subfolder, thanks @nphungthinh2601.
+- A backup of an SFTP folder could end the whole process when a transfer was stopped, and made a new connection for each file, thanks @JamBalaya56562.
+- A defective volume is downloaded once more and then given up on, when the fault is a wrong hash and not a transfer error. It was downloaded until the retries were spent.
+- A failed `--run-script-before-required` script has its error output in the message, thanks @JamBalaya56562.
+- The message for a snapshot that is not allowed names the program and the user that runs the backup, thanks @JamBalaya56562.
+- When none of the files of a backup are found at the destination, the backup and the repair ask to check the destination URL and folder, where they pointed to `purge-broken-files`, which removes data, thanks @JamBalaya56562.
+- The upload progress showed 100% before the upload started and 200% at the end for S3 hosts other than AWS, thanks @JamBalaya56562.
+- The check of the remote files can keep its temporary tables on disk, thanks @JamBalaya56562.
+
+# Restore
+
+- `compare-source` shows which files were added, changed or deleted on the disk since a backup version, so it is clear what a restore would bring back. Nothing is downloaded, thanks @dmitech-zc.
+- `--restore-exact-time` restores only from the backup made at exactly `--time`, and fails when there is none, where `--time` alone picks the newest backup before it, thanks @dmitech-zc.
+- When the compression module was changed on an existing backup, the files in the volumes with the other module were not restored, thanks @nphungthinh2601.
+- A restore over a file that had grown since the backup failed with a file hash mismatch, thanks @nphungthinh2601.
+- A restore that was aborted right at the start never ended, and so did one with `--restore-file-processors=0`, thanks @JamBalaya56562.
+- The sizes in a comparison of two versions were too small by one byte for each folder, and could be negative, thanks @JamBalaya56562.
+- A failed restore left an unobserved exception from the progress updater, thanks @dmitech-zc.
+
+# Local database, repair and purge
+
+- A recreate of the local database that was stopped, or that failed because the destination could not be reached, continues with the next repair, where it had to start from the beginning. It starts over if the files at the destination have changed, thanks @JamBalaya56562.
+- The job log is kept when the local database is deleted and recreated, thanks @JamBalaya56562.
+- A purge removed the version before the new file list was uploaded, so the version was lost if the upload failed or the purge was stopped, thanks @nphungthinh2601.
+- `purge-broken-files` stops without changing anything when no data file is left at the destination, as that is most likely a problem with the destination. It replaced every version with an empty one before, thanks @JamBalaya56562.
+- A purge after a backup that was stopped before its first upload failed with an internal error, thanks @JamBalaya56562.
+- A repair did not rebuild the last blocklist of a file when it was exactly full, thanks @nphungthinh2601.
+- A lock of a version left out the volumes that only have blocklists, which a restore needs, thanks @nphungthinh2601.
+- Finding the unused space before a compact is faster, thanks @JamBalaya56562.
+
+# Storage providers
+
+- WebDAV: a login with characters outside ASCII always failed. A URL with an extra slash, such as `webdav://host//users/me/Backup`, reported all remote files as missing since 2.4.0.100. A folder on a server that does not mark it as a collection, such as the 1&1 cloud storage, was listed as a file, thanks @nphungthinh2601 and @JamBalaya56562.
+- SFTP: with `--ssh-relative-path`, the folders were created from the root of the server and not from the initial directory, thanks @nphungthinh2601.
+- FTP: `--ftp-tls-implementation=BouncyCastle` failed for a server that does not resume TLS sessions, thanks @JamBalaya56562.
+- Dropbox: a file of 2 GiB or more could not be uploaded, thanks @nphungthinh2601.
+- B2: a rename moved a file in the folder `my backup` to the folder `my%20backup`, thanks @nphungthinh2601.
+- pCloud: a new folder with `&`, `#`, `+` or `%` in the name got another name, thanks @nphungthinh2601.
+- OneDrive: `--fragment-size` with a unit, such as `20MB`, was ignored, thanks @JamBalaya56562.
+- OpenStack: the connection test reported success for a folder that does not exist, thanks @tadatrolai.
+- Aliyun OSS: the listing included files from a folder with a name that starts the same, and from subfolders, thanks @pcbeingused33.
+- Box and Google Drive: a source folder that was renamed or deleted gave a backup with no files and no warning, thanks @nphungthinh2601.
+- Google Cloud secrets: the version option was read, but the latest version was always used, thanks @nphungthinh2601.
+- RAID 0: the speed limits and the progress are applied when all destinations support it, and a path in the URL is a folder inside each destination, thanks @JamBalaya56562.
+- The email report is sent to a recipient without a domain, such as `root`, also with the update of MailKit to 5.1.1, thanks @JamBalaya56562.
+
+# Server and tools
+
+- The running tasks share one pool for the server speed limits, so a task that does not transfer leaves its part to the others, thanks @JamBalaya56562.
+- A change to a schedule made while its backup ran was lost when the run ended, and a removed schedule came back. A monthly schedule east of UTC on the 1st moved to the 29th after February, thanks @nphungthinh2601.
+- The next run shown in the UI is updated after a schedule is saved, thanks @JamBalaya56562.
+- One connection string that could not be decrypted made saving any backup fail. It is now returned without a URL, so it can be entered again, thanks @nphungthinh2601.
+- The hostnames given for the HTTPS certificate of the server were lost when it was renewed, thanks @JamBalaya56562.
+- On Windows, opening the UI from the tray icon shows the tab that is already open, and opens a new one only when there is none. This works with Chromium based browsers and Firefox, thanks @JamBalaya56562.
+- A new API call sends a test message to Telegram, and fails with the reason Telegram gives, thanks @JamBalaya56562.
+- The Windows service signals the server and the agent to stop and waits for them, and the agent keeps the settings from its registration until the local server has started, thanks @nphungthinh2601.
+- ServerUtil: `login` saved nothing and `logout` left the login valid. `run --wait` never ended when the backup had already finished. `export` failed for a backup name with characters that a file name cannot have, `import` refused a passphrase with `--json`, and `health` did not report a server that does not answer, thanks @JamBalaya56562.
+- RecoveryTool: the intact blocks of a volume that is cut off are restored, a `recompress --reupload` that was interrupted is finished when it is run again, and `restore` and `list` say when no dlist file is found, thanks @JamBalaya56562 and @nphungthinh2601.
+- The DatabaseTool and the ConfigureTool crashed on an error, `wipe-encryption` did not clear all encrypted options, and the SourceTool left the end of a longer existing file in place, thanks @JamBalaya56562.
+- FluentFTP, MailKit, Artalk.Xmpp, System.CommandLine, the Google Secret Manager client and other NuGet packages are updated, and SharpAESCrypt is updated to 3.0.1, thanks @JamBalaya56562.
+
+# User interface
+
+The new UI:
+
+- The remote sources have forms for an IMAP mailbox and for Nextcloud / ownCloud, thanks @JamBalaya56562.
+- The destinations have a form for RAID 0 and a preset for Yandex Disk, thanks @JamBalaya56562.
+- The settings page has the pause on metered connections and the console control level, thanks @JamBalaya56562.
+- Telegram reports can be set up from the advanced options, with a test message, thanks @JamBalaya56562.
+- The tags of a backup are shown as chips and take up less space.
+- The source tree stopped responding next to a folder with thousands of entries. A folder now shows 500 entries at a time, thanks @JamBalaya56562.
+- The home folders of other users are shown by name in the selected sources, thanks @JamBalaya56562.
+- The first page is shown in the language of the browser, where it was in English until a reload, thanks @JamBalaya56562.
+- "Analyze sizes" found no folders for a source such as `%MY_DOCUMENTS%`, and showed "[object Object]" for an error.
+
+The old UI:
+
+- The source step lists the remote sources, and can add and edit IMAP, WebDAV, Nextcloud and PostgreSQL sources, thanks @JamBalaya56562.
+- The destinations have a form for RAID 0 and a choice for Yandex Disk, thanks @JamBalaya56562.
+- With several tasks running, the status bar has a list with the progress and a stop button for each of them, and the home page marks every running backup, thanks @JamBalaya56562.
+- The settings page has the number of tasks that run at the same time and the pause on metered connections, thanks @JamBalaya56562.
+- The styles use plain CSS in more places, and clipboard.js is replaced by a small directive, thanks @JamBalaya56562.
+
 2026-12-18 - 2.4.2.101_canary_2026-12-18
 ==========
 This release is a canary release intended to be used for testing.

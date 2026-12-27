@@ -216,9 +216,13 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
         {
             m_oauth = await JottacloudAuthHelper.CreateAsync(m_authIdOptions.AuthId!, m_authIdOptions.OAuthUrl, m_httpClient, cancelToken).ConfigureAwait(false);
 
-            var url_device = JFS_ROOT + "/" + m_oauth.Username + "/" + m_device;
-            var url = url_device + "/" + m_mountPoint + "/" + m_path;
-            var url_upload = JFS_ROOT_UPLOAD + "/" + m_oauth.Username + "/" + m_device + "/" + m_mountPoint + "/" + m_path; // Different hostname, else identical to m_url.
+            // The names can hold characters that end the path of a URL, such as # and ?
+            var device = EscapePath(m_device);
+            var folder = device + "/" + EscapePath(m_mountPoint) + "/" + EscapePath(m_path);
+
+            var url_device = JFS_ROOT + "/" + m_oauth.Username + "/" + device;
+            var url = JFS_ROOT + "/" + m_oauth.Username + "/" + folder;
+            var url_upload = JFS_ROOT_UPLOAD + "/" + m_oauth.Username + "/" + folder; // Different hostname, else identical to m_url.
 
             var allocatePath = "/jfs/" + m_device + "/" + m_mountPoint + "/" + m_path; // The allocate API takes the path without the username
 
@@ -227,6 +231,14 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
 
         return (m_oauth, m_urls);
     }
+
+    /// <summary>
+    /// Escapes each part of a path for use in a URL
+    /// </summary>
+    /// <param name="path">The path, with / between the parts</param>
+    /// <returns>The escaped path</returns>
+    private static string EscapePath(string path)
+        => string.Join("/", path.Split('/').Select(System.Uri.EscapeDataString));
 
     /// <inheritdoc />
     public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancelToken)

@@ -266,6 +266,10 @@ namespace Duplicati.Library.Backend.AliyunOSS
                 using (var timeoutStream = requestStream.ObserveReadTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Call))
                     await Utility.Utility.CopyStreamAsync(timeoutStream, stream, cancelToken).ConfigureAwait(false);
             }
+            catch (OssException ex) when (string.Equals(ex.ErrorCode, "NoSuchKey", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new FileMissingException(ex);
+            }
             catch (Exception ex)
             {
                 Logging.Log.WriteErrorMessage(LOGTAG, "Get", ex, "Get failed: {0}", ex.Message);

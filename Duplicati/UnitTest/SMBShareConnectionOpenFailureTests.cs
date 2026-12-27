@@ -25,6 +25,7 @@
 using System;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using Duplicati.Library.Backend.SMB;
 using Duplicati.Library.Backend.SMB.Model;
 using Duplicati.Library.Interface;
@@ -104,6 +105,27 @@ public class SMBShareConnectionOpenFailureTests : BasicSetupHelper
         var ex = Assert.ThrowsAsync<UserInformationException>(() => connection.RenameAsync("file", "other", CancellationToken.None));
         Assert.That(ex!.Message, Does.Contain(nameof(NTStatus.STATUS_ACCESS_DENIED)));
         Assert.That(store.Closed, Is.EqualTo(0), "No handle was opened, so none should be closed");
+    }
+
+    /// <summary>
+    /// A lookup says that the entry does not exist only when the server says so
+    /// </summary>
+    [Test]
+    [Category("Utility")]
+    public void ALookupFailsWhenTheEntryCannotBeOpened()
+    {
+        var (connection, _) = Create(NTStatus.STATUS_ACCESS_DENIED);
+        var ex = Assert.ThrowsAsync<UserInformationException>(() => connection.GetEntryAsync("file", CancellationToken.None));
+        Assert.That(ex!.Message, Does.Contain(nameof(NTStatus.STATUS_ACCESS_DENIED)));
+    }
+
+    [TestCase(NTStatus.STATUS_OBJECT_NAME_NOT_FOUND)]
+    [TestCase(NTStatus.STATUS_OBJECT_PATH_NOT_FOUND)]
+    [Category("Utility")]
+    public async Task ALookupOfAMissingEntryFindsNothingAsync(NTStatus status)
+    {
+        var (connection, _) = Create(status);
+        Assert.That(await connection.GetEntryAsync("file", CancellationToken.None), Is.Null);
     }
 
     [Test]

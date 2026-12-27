@@ -79,6 +79,17 @@ public interface IImageBrowser
     long RootRecord { get; }
 
     /// <summary>
+    /// True if listing a folder reads from the backup, so it cannot run at the same time as another read.
+    /// </summary>
+    bool ReadsFoldersOnDemand { get; }
+
+    /// <summary>
+    /// True if the file system was in use during the backup, so the latest changes to its files and
+    /// folders can be missing, and a file that was changed can have the wrong content. Set by loading.
+    /// </summary>
+    bool WasInUse { get; }
+
+    /// <summary>
     /// Reads the file system structures that are needed to list the folders.
     /// </summary>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -88,8 +99,9 @@ public interface IImageBrowser
     /// Lists the content of a folder, folders first.
     /// </summary>
     /// <param name="folderRecord">The number of the folder.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The entries in the folder.</returns>
-    IReadOnlyList<ImageBrowseEntry> ListFolder(long folderRecord);
+    Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(long folderRecord, CancellationToken cancellationToken);
 
     /// <summary>
     /// Writes the content of a file to a stream.
@@ -98,6 +110,81 @@ public interface IImageBrowser
     /// <param name="target">The stream to write to.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     Task CopyFileAsync(long recordNumber, Stream target, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Keeps blocks in memory after they are released, so that blocks that are read again and again,
+/// such as those with the inodes of a file system, are read from the backup once.
+/// </summary>
+internal sealed class CachedBlockSource : IImageBlockSource
+{
+    private readonly IImageBlockSource m_source;
+    private readonly long m_maxSize;
+    private readonly Dictionary<long, LinkedListNode<(long Address, byte[]? Data)>> m_blocks = new();
+    /// <summary>The blocks, with the one that was used last at the start.</summary>
+    private readonly LinkedList<(long Address, byte[]? Data)> m_order = new();
+    private long m_size;
+
+    /// <summary>
+    /// Creates a cache for the blocks of one partition.
+    /// </summary>
+    /// <param name="source">Reads blocks of the partition from the backup.</param>
+    /// <param name="maxSize">The number of bytes that can be kept.</param>
+    public CachedBlockSource(IImageBlockSource source, long maxSize)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        m_source = source;
+        m_maxSize = maxSize;
+    }
+
+    /// <summary>
+    /// True to keep the blocks that are read. Blocks with the content of a file are not worth keeping.
+    /// </summary>
+    public bool KeepBlocks { get; set; } = true;
+
+    /// <inheritdoc />
+    public async Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken)
+    {
+        var missing = blockAddresses.Where(x => !m_blocks.ContainsKey(x)).ToArray();
+        if (missing.Length > 0)
+            await m_source.FetchAsync(missing, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task<byte[]?> ReadBlockAsync(long blockAddress, CancellationToken cancellationToken)
+    {
+        if (m_blocks.TryGetValue(blockAddress, out var node))
+        {
+            m_order.Remove(node);
+            m_order.AddFirst(node);
+            return node.Value.Data;
+        }
+
+        var data = await m_source.ReadBlockAsync(blockAddress, cancellationToken).ConfigureAwait(false);
+        // A kept block was left out of a fetch, so blocks are only removed when the fetched blocks are
+        // released. Until then, a block is not kept if there is no room for it.
+        if (KeepBlocks && m_size + (data?.Length ?? 0) <= m_maxSize)
+        {
+            m_blocks[blockAddress] = m_order.AddFirst((blockAddress, data));
+            m_size += data?.Length ?? 0;
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// Frees the blocks that were fetched. The blocks in memory are kept, but when they
+    /// fill more than half of the room, the ones that were not used for the longest time are removed.
+    /// </summary>
+    public void Release()
+    {
+        while (m_size > m_maxSize / 2 && m_order.Last is { } last)
+        {
+            m_order.RemoveLast();
+            m_blocks.Remove(last.Value.Address);
+            m_size -= last.Value.Data?.Length ?? 0;
+        }
+        m_source.Release();
+    }
 }
 
 /// <summary>

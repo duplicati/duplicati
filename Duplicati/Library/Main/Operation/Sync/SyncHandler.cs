@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
@@ -168,6 +169,9 @@ internal class SyncHandler
             isDelete = false;
         }
 
+        // Nothing is deleted from a destination that is not listed
+        CheckSourceFolderNames(m_sources, nameComparer, isDelete && targets.Any(x => x.StateMode != SyncRemoteState.BlindlyUpload));
+
         if (snapshotMode && m_options.SyncSnapshotDisableHardlinks)
             Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotHardLinksDisabled", $"--{Options.SYNC_SNAPSHOT_DISABLE_HARDLINKS_OPTION} is set: unchanged files are copied into each snapshot instead of being hard linked.");
 
@@ -203,7 +207,7 @@ internal class SyncHandler
                 counterCts.Token);
         }
 
-        var run = new RunContext(m_progress, onTargetStarted, perTargetProgress: !reportPhases, countFromListing: maxDepth == 0, keepModificationTime: m_options.SyncKeepModificationTime);
+        var run = new RunContext(m_progress, onTargetStarted, perTargetProgress: !reportPhases, countFromListing: maxDepth == 0, keepModificationTime: m_options.SyncKeepModificationTime, stopOnReadError: !reportPhases);
 
         // Per-backend run state: each destination has its own database (its own inventory
         // and intent journal) and its own per-run state-mode resolution (the UseLocalState
@@ -392,7 +396,7 @@ internal class SyncHandler
             // folder; an interrupted run leaves its folder behind for the next run to remove.
             if (snapshotMode && !ct.IsCancellationRequested)
                 foreach (var bs in backendStates.Where(x => !x.Summary.Failed))
-                    await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, ct).ConfigureAwait(false);
+                    await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, run.UnreadableFolders, ct).ConfigureAwait(false);
         }
         finally
         {
@@ -482,7 +486,11 @@ internal class SyncHandler
         var localSubfolderNames = new HashSet<string>(nameComparer);
         var localFiles = new Dictionary<string, (ISourceProviderEntry Entry, long Size, DateTime ModifiedUtc)>(nameComparer);
 
-        await foreach (var child in FileEnumerationProcess.EnumerateFolderAsync(
+        // A folder that cannot be read does not stop the run, as in a backup. What it holds
+        // is not known, so nothing is deleted from it on the destination.
+        // A run that is a step of another operation has a single folder to read, and must
+        // not report success without it.
+        var children = CatchReadErrorsAsync(FileEnumerationProcess.EnumerateFolderAsync(
             folderEntry,
             fileAttributeFilter,
             filter,
@@ -491,7 +499,17 @@ internal class SyncHandler
             disableBackupExclusionXattr,
             ignoreNames,
             blacklistPaths,
-            ct).ConfigureAwait(false))
+            ct), ex =>
+            {
+                if (run.StopOnReadError)
+                    ExceptionDispatchInfo.Throw(ex);
+
+                isDelete = false;
+                run.UnreadableFolders++;
+                LogExceptionHelper.LogCommonWarning(ex, LOGTAG, "PathProcessingErrorEnumerate", folderEntry.Path, "Failed to enumerate path: {0}");
+            });
+
+        await foreach (var child in children.ConfigureAwait(false))
         {
             // Build the relative path on the remote destination. For the backend root
             // (folderRelPath == "") the child's name is the relative path; for a nested
@@ -572,10 +590,12 @@ internal class SyncHandler
         {
             if (excludeEmptyFolders)
             {
+                // A folder that cannot be read is not known to be empty. It is kept, and the
+                // error is reported when the folder itself is processed.
                 bool hasAny = false;
-                await foreach (var _ in FileEnumerationProcess.EnumerateFolderAsync(
+                await foreach (var _ in CatchReadErrorsAsync(FileEnumerationProcess.EnumerateFolderAsync(
                     subEntry, fileAttributeFilter, filter, symlinkPolicy, hardlinkPolicy,
-                    disableBackupExclusionXattr, ignoreNames, blacklistPaths, ct).ConfigureAwait(false))
+                    disableBackupExclusionXattr, ignoreNames, blacklistPaths, ct), _ => hasAny = true).ConfigureAwait(false))
                 {
                     hasAny = true;
                     break;
@@ -663,6 +683,33 @@ internal class SyncHandler
                 bs.Summary.FailureMessage = ex.Message;
                 Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
             }
+        }
+    }
+
+    /// <summary>
+    /// Ends the enumeration of a source folder at an error in reading it, instead of passing
+    /// the error on. An error that the source reports to the user on purpose is passed on.
+    /// </summary>
+    /// <param name="entries">The entries of the folder</param>
+    /// <param name="onError">Called with the error</param>
+    /// <returns>The entries that could be read</returns>
+    internal static async IAsyncEnumerable<ISourceProviderEntry> CatchReadErrorsAsync(IAsyncEnumerable<ISourceProviderEntry> entries, Action<Exception> onError)
+    {
+        await using var enumerator = entries.GetAsyncEnumerator();
+        while (true)
+        {
+            try
+            {
+                if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
+                    yield break;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException and not UserInformationException)
+            {
+                onError(ex);
+                yield break;
+            }
+
+            yield return enumerator.Current;
         }
     }
 
@@ -1526,13 +1573,14 @@ internal class SyncHandler
     /// Completes a snapshot-style run on one destination: marks this run's snapshot as the
     /// latest, drops the inventory rows of every other snapshot, and removes the folders
     /// of interrupted runs and the snapshots beyond <paramref name="keepSnapshots"/>.
-    /// Nothing is removed when a file of this run failed, so a damaged snapshot never
-    /// pushes a good one out.
+    /// Nothing is removed when a file of this run failed or a source folder could not be
+    /// read, so a damaged snapshot never pushes a good one out.
     /// </summary>
     /// <param name="bs">The destination state</param>
     /// <param name="keepSnapshots">The number of snapshots to keep; zero keeps all</param>
+    /// <param name="unreadableFolders">The number of source folders that could not be read</param>
     /// <param name="ct">The cancellation token</param>
-    private static async Task FinishSnapshotAsync(BackendRunState bs, int keepSnapshots, CancellationToken ct)
+    private static async Task FinishSnapshotAsync(BackendRunState bs, int keepSnapshots, long unreadableFolders, CancellationToken ct)
     {
         var isDryRun = bs.DryRun;
         var planSummary = bs.Summary;
@@ -1568,6 +1616,12 @@ internal class SyncHandler
         if (planSummary.UploadFailures > 0)
         {
             Logging.Log.WriteWarningMessage(LOGTAG, "SnapshotRetentionSkipped", null, "{0} files could not be written to snapshot {1}, so no older snapshot is removed in this run.", planSummary.UploadFailures, snapshot.Name);
+            return;
+        }
+
+        if (unreadableFolders > 0)
+        {
+            Logging.Log.WriteWarningMessage(LOGTAG, "SnapshotRetentionSkipped", null, "{0} source folders could not be read, so they are not in snapshot {1} and no older snapshot is removed in this run.", unreadableFolders, snapshot.Name);
             return;
         }
 
@@ -1782,6 +1836,37 @@ internal class SyncHandler
     }
 
     /// <summary>
+    /// Checks that each source has a folder of its own on the destination. Sources that
+    /// share a folder replace each other's files, and with a delete each of them also
+    /// removes the files of the other, as it does not have them.
+    /// </summary>
+    /// <param name="sources">The sources of the run</param>
+    /// <param name="nameComparer">The comparer for the names on the destination</param>
+    /// <param name="isDelete">Whether the run deletes what a source does not have</param>
+    internal static void CheckSourceFolderNames(string[] sources, StringComparer nameComparer, bool isDelete)
+    {
+        // The same source given twice has the same files, also with and without a trailing separator
+        var groups = sources
+            .DistinctBy(x => x.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), Library.Utility.Utility.ClientFilenameStringComparer)
+            .GroupBy(x => GetSourceRelativeRoot(x, sources), nameComparer)
+            .ToList();
+
+        // A source without a name, such as a drive, uses the destination root, which holds
+        // the folders of all the other sources
+        var usesRoot = groups.Count > 1 && groups.Any(x => x.Key == "");
+        var shared = groups.Where(x => usesRoot || x.Count() > 1).SelectMany(x => x).ToList();
+        if (sources.Length < 2 || shared.Count == 0)
+            return;
+
+        var message = $"The sources {string.Join(", ", shared.Select(GetSourceWithoutCredentials))} share a folder on the destination, because "
+            + (usesRoot ? "a source without a folder name, such as a drive, is synchronized to the destination root." : "a source is named after its last folder.");
+        if (isDelete)
+            throw new UserInformationException($"{message} With --{Options.SYNC_THEN_DELETE_OPTION} they would delete each other's files. Use a separate sync for each of them.", "SyncSourcesShareFolder");
+
+        Logging.Log.WriteWarningMessage(LOGTAG, "SyncSourcesShareFolder", null, "{0} Files with the same path replace each other.", message);
+    }
+
+    /// <summary>
     /// Extracts the entry name (the last path component) from a source-provider entry
     /// path, normalizing backslashes to forward slashes and stripping any trailing
     /// separators first (folder entries from the snapshot service carry a trailing
@@ -1868,7 +1953,7 @@ internal class SyncHandler
     /// The state shared by the whole run: the per-destination states, the counters
     /// of the single source enumeration, and the progress reporting.
     /// </summary>
-    private sealed class RunContext(IOperationProgressUpdater progress, Action<int, int>? onTargetStarted, bool perTargetProgress, bool countFromListing, bool keepModificationTime)
+    private sealed class RunContext(IOperationProgressUpdater progress, Action<int, int>? onTargetStarted, bool perTargetProgress, bool countFromListing, bool keepModificationTime, bool stopOnReadError)
     {
         /// <summary>The per-destination states, in the order the destinations were given</summary>
         public List<BackendRunState> States { get; } = [];
@@ -1878,8 +1963,12 @@ internal class SyncHandler
         public bool CountFromListing => countFromListing;
         /// <summary>Whether the modification time of the source file is recorded on the remote file, where the backend supports it</summary>
         public bool KeepModificationTime => keepModificationTime;
+        /// <summary>Whether a source folder that cannot be read stops the run</summary>
+        public bool StopOnReadError => stopOnReadError;
         /// <summary>The number of source files seen</summary>
         public long SourceFiles;
+        /// <summary>The number of source folders that could not be read</summary>
+        public long UnreadableFolders;
         /// <summary>The size of the source files seen</summary>
         public long SizeOfSourceFiles;
 

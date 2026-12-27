@@ -302,10 +302,9 @@ public class InternxtBackend : IStreamingBackend, IRenameEnabledBackend, IQuotaE
         string? fileId = null;
         if (size > 0)
         {
-            using var timeoutStream = stream.ObserveReadTimeout(_timeout.ReadWriteTimeout, false, TimeoutMode.Gap);
             fileId = size >= _multipartThreshold
-                ? await UploadMultipartAsync(client, timeoutStream, size, cancelToken).ConfigureAwait(false)
-                : await UploadSinglePartAsync(client, timeoutStream, size, cancelToken).ConfigureAwait(false);
+                ? await UploadMultipartAsync(client, stream, size, cancelToken).ConfigureAwait(false)
+                : await UploadSinglePartAsync(client, stream, size, cancelToken).ConfigureAwait(false);
         }
 
         try
@@ -410,11 +409,16 @@ public class InternxtBackend : IStreamingBackend, IRenameEnabledBackend, IQuotaE
 
         var target = await Utility.Utility.WithTimeout(_timeout.ShortTimeout, cancellationToken, ct => client.StartUploadAsync(size, 1, ct)).ConfigureAwait(false);
 
-        using var encrypted = new AesCtrStream(source, key, iv, true);
-        using var hashing = new Sha256ReadStream(encrypted, true);
-        await client.UploadToUrlAsync(target.Url!, hashing, size, cancellationToken).ConfigureAwait(false);
+        byte[]? hash = null;
+        await Utility.Utility.WithUploadTimeout(source, _timeout.ReadWriteTimeout, _timeout.UploadCompletionTimeout, cancellationToken, async (timeoutStream, ct) =>
+        {
+            using var encrypted = new AesCtrStream(timeoutStream, key, iv, true);
+            using var hashing = new Sha256ReadStream(encrypted, true);
+            await client.UploadToUrlAsync(target.Url!, hashing, size, ct).ConfigureAwait(false);
+            hash = hashing.GetHash();
+        }).ConfigureAwait(false);
 
-        var shard = new FinishShard { Hash = InternxtCrypto.ShardHash(hashing.GetHash()), Uuid = target.Uuid };
+        var shard = new FinishShard { Hash = InternxtCrypto.ShardHash(hash!), Uuid = target.Uuid };
         return await Utility.Utility.WithTimeout(_timeout.ShortTimeout, cancellationToken, ct =>
             client.FinishUploadAsync(Convert.ToHexString(index).ToLowerInvariant(), shard, ct)).ConfigureAwait(false);
     }
@@ -450,8 +454,9 @@ public class InternxtBackend : IStreamingBackend, IRenameEnabledBackend, IQuotaE
             }
 
             using var partStream = new MemoryStream(buffer, 0, partLength, false);
-            using var timeoutStream = partStream.ObserveReadTimeout(_timeout.ReadWriteTimeout, false, TimeoutMode.Gap);
-            var etag = await client.UploadToUrlAsync(target.Urls![partNumber - 1], timeoutStream, partLength, cancellationToken).ConfigureAwait(false);
+            string? etag = null;
+            await Utility.Utility.WithUploadTimeout(partStream, _timeout.ReadWriteTimeout, _timeout.UploadCompletionTimeout, cancellationToken, async (timeoutStream, ct) =>
+                etag = await client.UploadToUrlAsync(target.Urls![partNumber - 1], timeoutStream, partLength, ct).ConfigureAwait(false)).ConfigureAwait(false);
             if (string.IsNullOrEmpty(etag))
                 throw new InternxtApiException(HttpStatusCode.OK, $"No ETag returned for part {partNumber}");
 

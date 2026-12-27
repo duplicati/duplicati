@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System.Text.Json;
 using Duplicati.Library.RestAPI;
 using Duplicati.Server;
 using Duplicati.Server.Database;
@@ -158,6 +159,10 @@ public class BackupPost : IEndpointV1
         if (!Path.IsPathRooted(targetpath))
             throw new BadRequestException("Target path is relative, please supply a fully qualified path");
 
+        // The stored path is not used then, so moving it does nothing for the backup, and the file can be missing
+        if (Runner.GetEffectiveDBPath(backup) != backup.DBPath)
+            throw new BadRequestException("The database path is set with the advanced option \"dbpath\", change it there");
+
         if (move && (File.Exists(targetpath) || Directory.Exists(targetpath)))
             throw new ConflictException("A file already exists at the new location");
 
@@ -262,7 +267,7 @@ public class BackupPost : IEndpointV1
         // The destination is checked before the copy is made
         var target = CopyToTempDestination.Resolve(backup, destination);
         // The backup serialized here is never null, so neither is the copy read back
-        var ipx = Serializer.Deserialize<Server.Database.Backup>(new StringReader(Newtonsoft.Json.JsonConvert.SerializeObject(backup)))!;
+        var ipx = Serializer.Deserialize<Server.Database.Backup>(new StringReader(JsonSerializer.Serialize(backup, Serializer.JsonOptions)))!;
         if (target != null)
             CopyToTempDestination.Apply(ipx, target);
 
