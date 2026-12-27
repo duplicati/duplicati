@@ -143,7 +143,7 @@ public class RemoteControlWebSocketConnectionTests
         try
         {
             var connect = WebSocketConnection.ConnectAsync(new Uri($"ws://{listener.LocalEndpoint}/"), CancellationToken.None);
-            await Task.WhenAny(connect, Task.Delay(Timeout));
+            await Task.WhenAny(connect, Task.Delay(WebSocketConnection.ConnectTimeout + Timeout));
             Assert.That(async () => await connect.WaitAsync(TimeSpan.Zero), Throws.InstanceOf<TimeoutException>().With.Message.Contains("did not reply"));
         }
         finally

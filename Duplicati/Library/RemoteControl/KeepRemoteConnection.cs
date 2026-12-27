@@ -149,6 +149,10 @@ public class KeepRemoteConnection : IDisposable
     /// </summary>
     private volatile WebSocketConnection? _connection;
     /// <summary>
+    /// The lock that guards ending the current connection against a failed message handler reporting an error on it
+    /// </summary>
+    private readonly object _connectionLock = new();
+    /// <summary>
     /// The cancellation token source
     /// </summary>
     private readonly CancellationTokenSource _cancellationTokenSource;
@@ -350,11 +354,13 @@ public class KeepRemoteConnection : IDisposable
                     delay = ReconnectDelay.NextAfterDisconnect();
                 }
 
-                forceConnect = false;
                 await Task.Delay(delay, cancellationToken);
 
                 delay = ReconnectDelay.NextAfterFailedConnect();
                 using var connection = await WebSocketConnection.ConnectAsync(_serverUri, cancellationToken);
+
+                // A forced connect is tried until it succeeds, also while automatic reconnect is disabled
+                forceConnect = false;
 
                 delay = ReconnectDelay.NextAfterDisconnect();
                 await RunConnectionAsync(connection, certificateRefreshHelper, cancellationToken);
@@ -397,7 +403,10 @@ public class KeepRemoteConnection : IDisposable
         }
         finally
         {
-            _connection = null;
+            // A message handler that fails checks the connection under the same lock,
+            // so it cannot report an error after this connection has ended
+            lock (_connectionLock)
+                _connection = null;
         }
 
         if (cancellationToken.IsCancellationRequested)
@@ -575,12 +584,24 @@ public class KeepRemoteConnection : IDisposable
 
             SafeLog.Write(LogMessageType.Error, LogTag, "WebsocketMessage", ex, "Failed to process message");
 
-            // The connection can have ended while the message was processed; the error says nothing about the next one
-            if (!ReferenceEquals(connection, _connection))
-                return;
+            try
+            {
+                lock (_connectionLock)
+                {
+                    // The connection can have ended while the message was processed; the error says nothing about the next one
+                    if (!ReferenceEquals(connection, _connection))
+                        return;
+
+                    SetState(ConnectionState.Error);
+                }
+            }
+            catch (Exception stateEx)
+            {
+                // A handler of the state event failed; the connection is still closed
+                SafeLog.Write(LogMessageType.Warning, LogTag, "WebsocketStateHandlerError", stateEx, "Failed to report the error state");
+            }
 
             connection.Close("Error");
-            SetState(ConnectionState.Error);
         }
     }
 

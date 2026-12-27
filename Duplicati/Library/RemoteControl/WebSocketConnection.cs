@@ -32,9 +32,10 @@ namespace Duplicati.Library.RemoteControl;
 internal sealed class WebSocketConnection : IDisposable
 {
     /// <summary>
-    /// The time to wait for the server when connecting
+    /// The time to wait for the server when connecting. This covers the name lookup,
+    /// any proxy, TLS and the websocket upgrade, so it allows for a slow link.
     /// </summary>
-    private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
 
     /// <summary>
     /// The time to wait for the queued messages to be sent and the server to confirm that the connection is closed
