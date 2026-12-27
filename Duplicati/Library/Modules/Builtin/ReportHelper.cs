@@ -424,7 +424,22 @@ namespace Duplicati.Library.Modules.Builtin
             {
                 if (extraData.Trim().StartsWith("{") && extraData.Trim().EndsWith("}"))
                 {
-                    m_extraValues = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string?>>(extraData);
+                    try
+                    {
+                        // The values can also be written as numbers or booleans
+                        m_extraValues = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(extraData)?
+                            .ToDictionary(x => x.Key, x => x.Value.ValueKind switch
+                            {
+                                System.Text.Json.JsonValueKind.Null => null,
+                                System.Text.Json.JsonValueKind.String => x.Value.GetString(),
+                                _ => x.Value.GetRawText()
+                            });
+                    }
+                    catch (System.Text.Json.JsonException ex)
+                    {
+                        // The report is still sent, and the operation is not stopped by it
+                        Logging.Log.WriteWarningMessage(LOGTAG, "InvalidExtraParameters", ex, "The extra parameters in the option --{0} are not used, because they are not a valid JSON object: {1}", ExtraDataOptionName, ex.Message);
+                    }
                 }
                 else
                 {
