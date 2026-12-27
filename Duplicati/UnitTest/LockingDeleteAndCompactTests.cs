@@ -157,6 +157,64 @@ namespace Duplicati.UnitTest
             }
         }
 
+        /// <summary>
+        /// The filelist of a locked version cannot be deleted, so a purge must not replace it
+        /// </summary>
+        [Test]
+        [Category("Purge")]
+        [TestCase(1, true)]
+        [TestCase(-1, false)]
+        public async Task PurgeSkipsLockedVersionAsync(int lockHours, bool isKept)
+        {
+            var target = "file://" + TARGETFOLDER;
+            var token = CancellationToken.None;
+            File.WriteAllText(Path.Combine(DATAFOLDER, "keep.txt"), "keep");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "secret.txt"), "secret");
+
+            using (var c = new Controller(target, TestOptions, null))
+            {
+                var first = await c.BackupAsync(new[] { DATAFOLDER });
+                TestUtils.AssertResults(first);
+                SleepUntilNextSecond(first.BeginTime);
+                File.WriteAllText(Path.Combine(DATAFOLDER, "new.txt"), "new");
+                TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
+            }
+
+            string lockedName;
+            var lockExpiration = DateTime.UtcNow.AddHours(lockHours);
+            await using (var db = await LocalDatabase.CreateLocalDatabaseAsync(DBFILE, null, true, null, token).ConfigureAwait(false))
+            {
+                var oldest = await db.FilesetTimesAsync(token).LastAsync(token).ConfigureAwait(false);
+                lockedName = (await db.GetRemoteVolumeFromFilesetIDAsync(oldest.Key, token).ConfigureAwait(false)).Name;
+            }
+            await using (var lockDb = await LocalLockDatabase.CreateAsync(DBFILE, null, token).ConfigureAwait(false))
+            {
+                await lockDb.UpdateRemoteVolumeLockExpirationAsync(lockedName, lockExpiration, token).ConfigureAwait(false);
+                await lockDb.Transaction.CommitAsync(token: token).ConfigureAwait(false);
+            }
+
+            using (var c = new Controller(target, TestOptions, null))
+            {
+                var results = await c.PurgeFilesAsync(null, new FilterExpression("*secret.txt"));
+                Assert.That(results.Errors, Is.Empty);
+                Assert.That(results.Warnings.Count(x => x.Contains("SkipPurgeLockedFileset", StringComparison.Ordinal) && x.Contains($"until {lockExpiration:u}", StringComparison.Ordinal)), Is.EqualTo(isKept ? 1 : 0));
+                Assert.That(results.RewrittenFileLists, Is.EqualTo(isKept ? 1 : 2));
+            }
+
+            Assert.That(File.Exists(Path.Combine(TARGETFOLDER, lockedName)), Is.EqualTo(isKept));
+            foreach (var (version, hasSecret) in new[] { ("1", isKept), ("0", false) })
+                using (var c = new Controller(target, new System.Collections.Generic.Dictionary<string, string>(TestOptions) { ["version"] = version }, null))
+                {
+                    var files = (await c.ListAsync("*")).Files.Select(x => Path.GetFileName(x.Path)).ToArray();
+                    Assert.That(files, Does.Contain("keep.txt"));
+                    Assert.That(files.Contains("secret.txt"), Is.EqualTo(hasSecret), $"version {version}");
+                }
+
+            // The database must match the destination
+            using (var c = new Controller(target, TestOptions, null))
+                TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
+        }
+
         [Test]
         [Category("DeleteHandler")]
         public async Task DeleteHonorsFilesetLocksFromBackupUntilExpirationAsync()
