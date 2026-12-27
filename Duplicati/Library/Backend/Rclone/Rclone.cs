@@ -55,6 +55,12 @@ namespace Duplicati.Library.Backend
         private static readonly TimeSpan ProcessExitWait = TimeSpan.FromSeconds(10);
         private const string RCLONE_ERROR_DIRECTORY_NOT_FOUND = "directory not found";
         private const string RCLONE_ERROR_CONFIG_NOT_FOUND = "didn't find section in config file";
+        private const int RCLONE_EXIT_DIRECTORY_NOT_FOUND = 3;
+        private const int RCLONE_EXIT_FILE_NOT_FOUND = 4;
+        /// <summary>
+        /// A success where nothing had to be copied, only used with --error-on-no-transfer
+        /// </summary>
+        private const int RCLONE_EXIT_NOTHING_TRANSFERRED = 9;
 
         /// <summary>
         /// How long to wait for the rest of the output after rclone has ended
@@ -345,6 +351,10 @@ namespace Duplicati.Library.Backend
             if (errorBuilder.ToString().Contains(RCLONE_ERROR_CONFIG_NOT_FOUND))
                 throw new Exception($"Missing config file? {errorBuilder}");
 
+            // The text is not there when rclone writes its log to a file or is told to be quiet
+            if (!killed && process.ExitCode is (RCLONE_EXIT_DIRECTORY_NOT_FOUND or RCLONE_EXIT_FILE_NOT_FOUND))
+                throw new FolderMissingException(errorBuilder.Length > 0 ? errorBuilder.ToString() : $"rclone ended with exit code {process.ExitCode}");
+
             if (errorBuilder.Length > 0)
                 throw new Exception(errorBuilder.ToString());
 
@@ -355,6 +365,9 @@ namespace Duplicati.Library.Backend
 
                 throw new TaskCanceledException();
             }
+
+            if (process.ExitCode is not (0 or RCLONE_EXIT_NOTHING_TRANSFERRED))
+                throw new Exception($"rclone ended with exit code {process.ExitCode}");
 
             return outputBuilder.ToString();
         }
