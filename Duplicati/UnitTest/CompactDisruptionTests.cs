@@ -90,9 +90,9 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
@@ -205,9 +205,9 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
@@ -337,9 +337,9 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             string target = "file://" + TARGETFOLDER;
             string file1 = Path.Combine(DATAFOLDER, "f1");
@@ -478,9 +478,9 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
