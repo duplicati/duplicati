@@ -102,20 +102,20 @@ internal class ExtFilesystem : UsedBlocksFilesystem
     public static async Task<ExtFilesystem> CreateAsync(IPartition partition, CancellationToken cancellationToken, int blockSize = 1024 * 1024)
     {
         var disk = partition.PartitionTable.RawDisk ?? throw new ArgumentException("The partition has no disk.", nameof(partition));
-        var superblock = await ReadSuperblockAsync(disk, partition.StartOffset, partition.Size, cancellationToken).ConfigureAwait(false);
-
+        var read = CreateReader(disk, partition.StartOffset);
+        var superblock = await ReadSuperblockAsync(read, partition.Size, cancellationToken).ConfigureAwait(false);
         var reason = superblock == null
             ? "its superblock is not valid"
-            : superblock.TotalSize > partition.Size
-                ? "it is larger than the partition"
-                : superblock.GetUnusableReason();
+            : GetUnusableReason(superblock, partition.Size);
 
         bool[]? used = null;
         if (reason == null)
         {
             try
             {
-                used = await FindUsedBlocksAsync(disk, partition, superblock!, blockSize, cancellationToken).ConfigureAwait(false);
+                var blocks = new bool[(partition.Size + blockSize - 1) / blockSize];
+                await FindUsedSpaceAsync(read, partition.Size, superblock!, partition.PartitionNumber, CreateMarker(blocks, blockSize), cancellationToken).ConfigureAwait(false);
+                used = blocks;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -140,7 +140,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
     {
         try
         {
-            return (await ReadSuperblockAsync(disk, offset, size, cancellationToken).ConfigureAwait(false))?.Type ?? FileSystemType.Unknown;
+            return (await ReadSuperblockAsync(CreateReader(disk, offset), size, cancellationToken).ConfigureAwait(false))?.Type ?? FileSystemType.Unknown;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -170,46 +170,52 @@ internal class ExtFilesystem : UsedBlocksFilesystem
     }
 
     /// <summary>
-    /// Reads the superblock of a partition.
+    /// Reads the superblock of a filesystem.
     /// </summary>
-    private static async Task<ExtSuperblock?> ReadSuperblockAsync(IRawDisk disk, long offset, long size, CancellationToken cancellationToken)
+    /// <param name="read">Reads the partition or volume.</param>
+    /// <param name="size">The size of the partition or volume.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The superblock, or null if there is no valid one.</returns>
+    internal static async Task<ExtSuperblock?> ReadSuperblockAsync(VolumeReader read, long size, CancellationToken cancellationToken)
     {
         if (size < ExtSuperblock.Offset + ExtSuperblock.Size)
             return null;
 
-        return ExtSuperblock.TryParse(await ReadAsync(disk, offset + ExtSuperblock.Offset, ExtSuperblock.Size, cancellationToken).ConfigureAwait(false));
+        return ExtSuperblock.TryParse(await read(ExtSuperblock.Offset, ExtSuperblock.Size, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
-    /// Finds the blocks of the partition that hold data that is in use.
+    /// Gets the reason that the free space of a filesystem cannot be used.
     /// </summary>
-    /// <param name="disk">The disk to read from.</param>
-    /// <param name="partition">The partition with the filesystem.</param>
     /// <param name="superblock">The superblock.</param>
-    /// <param name="blockSize">The size of the blocks that the partition is backed up in.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A value for each block that tells if it is in use.</returns>
-    private static async Task<bool[]> FindUsedBlocksAsync(IRawDisk disk, IPartition partition, ExtSuperblock superblock, int blockSize, CancellationToken cancellationToken)
-    {
-        var used = new bool[(partition.Size + blockSize - 1) / blockSize];
+    /// <param name="size">The size of the partition or volume.</param>
+    /// <returns>The reason, or null if the free space can be used.</returns>
+    internal static string? GetUnusableReason(ExtSuperblock superblock, long size)
+        => superblock.TotalSize > size ? "it is larger than the space for it" : superblock.GetUnusableReason();
 
+    /// <summary>
+    /// Finds the space of a partition or volume that holds data that is in use.
+    /// </summary>
+    /// <param name="read">Reads the partition or volume.</param>
+    /// <param name="size">The size of the partition or volume.</param>
+    /// <param name="superblock">The superblock.</param>
+    /// <param name="partitionNumber">The number of the partition, for messages.</param>
+    /// <param name="markRange">Marks the ranges that are in use.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    internal static async Task FindUsedSpaceAsync(VolumeReader read, long size, ExtSuperblock superblock, int partitionNumber, UsedRangeMarker markRange, CancellationToken cancellationToken)
+    {
         // Marks a range of filesystem blocks
         void MarkUsed(long firstBlock, long count)
         {
-            if (count <= 0)
-                return;
-            var end = Math.Min((firstBlock + count) * superblock.BlockSize, partition.Size);
-            for (var i = firstBlock * superblock.BlockSize / blockSize; i * blockSize < end; i++)
-                used[i] = true;
+            if (count > 0)
+                markRange(firstBlock * superblock.BlockSize, Math.Min((firstBlock + count) * superblock.BlockSize, size));
         }
 
         // The boot code and the superblock with the group descriptors
         MarkUsed(0, superblock.SuperblockBlock + 1 + superblock.LeadingDescriptorBlocks);
 
         // The filesystem tells nothing about the space after it, so it is always read
-        if (partition.Size > superblock.TotalSize)
-            for (var i = superblock.TotalSize / blockSize; i < used.Length; i++)
-                used[i] = true;
+        markRange(superblock.TotalSize, size);
 
         byte[] descriptors = [];
         for (var group = 0L; group < superblock.GroupCount; group++)
@@ -221,7 +227,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             {
                 var descriptorBlock = superblock.GetDescriptorBlock(group / superblock.DescriptorsPerBlock);
                 MarkUsed(descriptorBlock, 1);
-                descriptors = await ReadBlockAsync(disk, partition, superblock, descriptorBlock, cancellationToken).ConfigureAwait(false);
+                descriptors = await ReadBlockAsync(read, superblock, descriptorBlock, cancellationToken).ConfigureAwait(false);
             }
 
             var descriptor = new GroupDescriptor(descriptors.AsSpan(descriptorIndex * superblock.DescriptorSize, superblock.DescriptorSize));
@@ -233,7 +239,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             if (superblock.HasUninitializedGroups && (descriptor.Flags & GroupBlockUninitialized) != 0)
                 bitmap = CreateInitialBitmap(superblock, descriptor, group, clusters);
             else if (descriptor.BlockBitmap > 0 && descriptor.BlockBitmap < superblock.BlockCount)
-                bitmap = await ReadBlockAsync(disk, partition, superblock, descriptor.BlockBitmap, cancellationToken).ConfigureAwait(false);
+                bitmap = await ReadBlockAsync(read, superblock, descriptor.BlockBitmap, cancellationToken).ConfigureAwait(false);
             else
                 bitmap = [];
 
@@ -241,7 +247,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             // agree, one of them is damaged, and data could be lost by trusting the bitmap.
             if (bitmap.Length == 0 || clusters - CountUsed(bitmap, clusters) != descriptor.FreeClusters)
             {
-                Log.WriteVerboseMessage(LOGTAG, "ExtGroupNotTrusted", "The block bitmap of group {0} on partition {1} does not match its number of free blocks, so all of the group is read", group, partition.PartitionNumber);
+                Log.WriteVerboseMessage(LOGTAG, "ExtGroupNotTrusted", "The block bitmap of group {0} on partition {1} does not match its number of free blocks, so all of the group is read", group, partitionNumber);
                 MarkUsed(start, blocks);
                 continue;
             }
@@ -259,8 +265,6 @@ internal class ExtFilesystem : UsedBlocksFilesystem
                     MarkUsed(start + (long)cluster * superblock.BlocksPerCluster, superblock.BlocksPerCluster);
             }
         }
-
-        return used;
     }
 
     /// <summary>
@@ -302,16 +306,8 @@ internal class ExtFilesystem : UsedBlocksFilesystem
         return count;
     }
 
-    private static Task<byte[]> ReadBlockAsync(IRawDisk disk, IPartition partition, ExtSuperblock superblock, long block, CancellationToken cancellationToken)
-        => ReadAsync(disk, partition.StartOffset + block * superblock.BlockSize, superblock.BlockSize, cancellationToken);
-
-    private static async Task<byte[]> ReadAsync(IRawDisk disk, long offset, int length, CancellationToken cancellationToken)
-    {
-        var data = new byte[length];
-        using var stream = await disk.ReadBytesAsync(offset, length, cancellationToken).ConfigureAwait(false);
-        await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-        return data;
-    }
+    private static Task<byte[]> ReadBlockAsync(VolumeReader read, ExtSuperblock superblock, long block, CancellationToken cancellationToken)
+        => read(block * superblock.BlockSize, superblock.BlockSize, cancellationToken);
 
     /// <summary>
     /// The parts of a group descriptor that are needed to find the free space.

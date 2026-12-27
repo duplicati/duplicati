@@ -58,7 +58,7 @@ public class SwapFilesystemTests
     /// <summary>
     /// Makes a swap area that is filled with junk, with the same header as mkswap.
     /// </summary>
-    private static byte[] CreateSwap(int pageSize = 4096, int space = SwapSize)
+    internal static byte[] CreateSwap(int pageSize = 4096, int space = SwapSize)
     {
         var data = new byte[space];
         Array.Fill(data, Junk);
@@ -278,7 +278,7 @@ public class SwapFilesystemTests
     /// <summary>
     /// A disk in memory that records what was read.
     /// </summary>
-    private sealed class MemoryRawDisk(byte[] content) : IRawDisk
+    internal sealed class MemoryRawDisk(byte[] content) : IRawDisk
     {
         public List<(long Offset, int Length)> ReadRanges { get; } = [];
 

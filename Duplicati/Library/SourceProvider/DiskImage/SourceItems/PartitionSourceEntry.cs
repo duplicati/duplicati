@@ -31,6 +31,7 @@ using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.Utility;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Lvm;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 
@@ -71,7 +72,9 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
             ? new UnknownFilesystem(partition)
             : partition.FilesystemType switch
             {
-                FileSystemType.Unknown => (IFilesystem?)await SwapFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false) ?? new UnknownFilesystem(partition),
+                FileSystemType.Unknown => (IFilesystem?)await SwapFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false)
+                    ?? (IFilesystem?)await LvmFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false)
+                    ?? new UnknownFilesystem(partition),
                 FileSystemType.FAT32 => new Fat32Filesystem(partition),
                 FileSystemType.NTFS => new NtfsFilesystem(partition, skipSystemFiles: skipNtfsSystemFiles),
                 FileSystemType.Ext2 or FileSystemType.Ext3 or FileSystemType.Ext4 => await ExtFilesystem.CreateAsync(partition, cancellationToken).ConfigureAwait(false),
