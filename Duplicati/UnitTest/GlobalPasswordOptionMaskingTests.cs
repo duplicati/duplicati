@@ -204,26 +204,128 @@ public class GlobalPasswordOptionMaskingTests : BasicSetupHelper
         }
     }
 
-    [Test]
-    public async Task ACommandLineExportedWithoutPasswordsHasNoStorageCredentialsForAdditionalTargets()
-    {
-        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+    private const string URL_PASSWORD = "url-user-password-value";
+    private const string URL_QUERY_PASSWORD = "url-query-password-value";
+    private const string TARGET_OPTION_PASSWORD = "target-option-password-value";
+    private const string TARGET_LIST_PASSWORD = "target-list-password-value";
 
+    /// <summary>
+    /// A backup with additional destinations that hold a secret in each place one can be:
+    /// the storage credentials the server adds, the url, an option and a list of further options
+    /// </summary>
+    private Backup CreateBackupWithAdditionalTargets()
+    {
         var backup = CreateBackup();
         backup.TargetURL = $"file://{Path.Combine(serverDatafolder, "primary")}";
         backup.AdditionalTargetURLs =
         [
-            new TargetUrlEntry { TargetUrl = $"{DuplicatiBackend.PROTOCOL}://", Mode = "inline" }
+            new TargetUrlEntry { TargetUrl = $"{DuplicatiBackend.PROTOCOL}://", Mode = "inline" },
+            new TargetUrlEntry
+            {
+                TargetUrl = $"ftp://ftpuser:{URL_PASSWORD}@ftp.example.com/folder?auth-password={URL_QUERY_PASSWORD}&ftp-passive=true",
+                Mode = "inline",
+                Options = new Dictionary<string, object>
+                {
+                    ["auth-password"] = TARGET_OPTION_PASSWORD,
+                    ["dst-options"] = new List<object> { $"--passphrase={TARGET_LIST_PASSWORD}", "--number-of-retries=3" },
+                    ["retry"] = "5"
+                }
+            }
+        ];
+        return backup;
+    }
+
+    /// <summary>
+    /// Reads the configuration of the additional destinations from exported arguments
+    /// </summary>
+    private static System.Text.Json.JsonElement ExportedRemoteSyncConfig(string[] parts)
+    {
+        var prefix = $"--{Runner.REMOTE_SYNC_JSON_CONFIG_OPTION}=";
+        var part = parts.Single(x => x.StartsWith(prefix, StringComparison.Ordinal));
+        return System.Text.Json.JsonDocument.Parse(part[prefix.Length..]).RootElement.Clone();
+    }
+
+    private static readonly string[] AdditionalTargetSecrets = [API_KEY, URL_PASSWORD, URL_QUERY_PASSWORD, TARGET_OPTION_PASSWORD, TARGET_LIST_PASSWORD];
+
+    [Test]
+    public async Task ACommandLineExportedWithoutPasswordsHasTheAdditionalTargetsWithoutSecrets([Values] bool callerRemovesSecrets)
+    {
+        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+
+        var backup = CreateBackupWithAdditionalTargets();
+
+        // The export endpoints remove the secrets of the backup before building the command line,
+        // but the export does not rely on it
+        if (callerRemovesSecrets)
+            backup.RemoveSensitiveInformation();
+        var task = Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup);
+
+        var parts = Runner.GetCommandLineParts(connection, task, false);
+        string[] exports =
+        [
+            Runner.GetCommandLine(connection, task, false),
+            string.Join("\n", parts)
         ];
 
-        // When the backup runs, the storage credentials are merged into the additional target,
-        // so the export would carry them if it mapped the additional targets the same way
+        foreach (var export in exports)
+        {
+            foreach (var secret in AdditionalTargetSecrets)
+                Assert.That(export, Does.Not.Contain(secret));
+            Assert.That(export, Does.Not.Contain(DuplicatiBackend.AUTH_API_KEY_OPTION));
+            Assert.That(export, Does.Not.Contain("auth-password"));
+            Assert.That(export, Does.Not.Contain("passphrase"));
+
+            // The additional destinations and what is not a secret are exported
+            Assert.That(export, Does.Contain($"--{Runner.REMOTE_SYNC_JSON_CONFIG_OPTION}="));
+            Assert.That(export, Does.Contain("ftp.example.com"));
+            Assert.That(export, Does.Contain("--number-of-retries=3"));
+            Assert.That(export, Does.Contain("--dblock-size="));
+        }
+
+        var destinations = ExportedRemoteSyncConfig(parts).GetProperty("destinations").EnumerateArray().ToList();
+        Assert.That(destinations, Has.Count.EqualTo(2));
+        Assert.That(destinations[0].GetProperty("url").GetString(), Does.StartWith($"{DuplicatiBackend.PROTOCOL}://"));
+        Assert.That(destinations[1].GetProperty("url").GetString(), Is.EqualTo("ftp://ftpuser@ftp.example.com/folder?ftp-passive=true"));
+        Assert.That(destinations[1].GetProperty("retry").GetString(), Is.EqualTo("5"));
+        Assert.That(destinations[1].GetProperty("dst-options").EnumerateArray().Select(x => x.GetString()), Is.EqualTo(new[] { "--number-of-retries=3" }));
+    }
+
+    [Test]
+    public async Task ACommandLineExportedWithPasswordsHasTheAdditionalTargetsAsTheBackupRunsThem()
+    {
+        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+        var backup = CreateBackupWithAdditionalTargets();
+        var task = Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup);
+
         var runOptions = new Dictionary<string, string?>();
         Runner.ApplyAdditionalTargetUrls(connection, backup, runOptions);
-        Assert.That(runOptions["remote-sync-json-config"], Does.Contain(API_KEY));
 
-        // The export endpoints remove the secrets of the backup before building the command line
-        backup.RemoveSensitiveInformation();
+        var parts = Runner.GetCommandLineParts(connection, task, true);
+        Assert.That(parts, Does.Contain($"--{Runner.REMOTE_SYNC_JSON_CONFIG_OPTION}={runOptions[Runner.REMOTE_SYNC_JSON_CONFIG_OPTION]}"));
+
+        string[] exports =
+        [
+            Runner.GetCommandLine(connection, task, true),
+            string.Join("\n", parts)
+        ];
+
+        foreach (var export in exports)
+            foreach (var secret in AdditionalTargetSecrets)
+                Assert.That(export, Does.Contain(secret));
+    }
+
+    [Test]
+    public async Task ACommandLineExportedWithoutPasswordsLeavesOutAnAdditionalTargetConfigurationThatCannotBeRead()
+    {
+        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+
+        // Without additional destinations, a configuration that the user wrote as an option is used as it is
+        var backup = CreateBackup();
+        backup.Settings =
+        [
+            new Setting { Name = "dblock-size", Value = "1mb" },
+            new Setting { Name = Runner.REMOTE_SYNC_JSON_CONFIG_OPTION, Value = $"{{\"destinations\": [{{\"url\": \"ftp://ftpuser:{URL_PASSWORD}@ftp.example.com/\"" }
+        ];
         var task = Runner.CreateTask(DuplicatiOperation.BackupOrSync, backup);
 
         string[] exports =
@@ -234,13 +336,42 @@ public class GlobalPasswordOptionMaskingTests : BasicSetupHelper
 
         foreach (var export in exports)
         {
-            Assert.That(export, Does.Not.Contain(API_KEY));
-            Assert.That(export, Does.Not.Contain(DuplicatiBackend.AUTH_API_KEY_OPTION));
-            Assert.That(export, Does.Not.Contain("remote-sync-json-config"));
-
-            // The options without a secret are still exported
+            Assert.That(export, Does.Not.Contain(URL_PASSWORD));
+            Assert.That(export, Does.Not.Contain(Runner.REMOTE_SYNC_JSON_CONFIG_OPTION));
             Assert.That(export, Does.Contain("--dblock-size="));
         }
+
+        // With passwords the option is exported as the user wrote it
+        Assert.That(Runner.GetCommandLine(connection, task, true), Does.Contain(URL_PASSWORD));
+    }
+
+    [Test]
+    public void SecretsAreRemovedFromAnAdditionalTargetConfigurationWhereverTheyAre()
+    {
+        var config = $$"""
+            {
+              // A configuration the user wrote
+              "auth-password": "{{TARGET_OPTION_PASSWORD}}",
+              "destinations": [
+                { "url": "ftp://ftpuser:{{URL_PASSWORD}}@ftp.example.com/?auth-password={{URL_QUERY_PASSWORD}}", "retry": 5, "nested": { "passphrase": "{{TARGET_LIST_PASSWORD}}", "keep": true } },
+                [ "--auth-password={{TARGET_OPTION_PASSWORD}}", "--backup-url=ftp://ftpuser:{{URL_PASSWORD}}@ftp.example.com/", "--keep" ],
+              ]
+            }
+            """;
+
+        var cleaned = Runner.RemoveSecretsFromRemoteSyncConfig(config, Connection.PasswordFieldNames);
+        Assert.That(cleaned, Is.Not.Null);
+        foreach (var secret in AdditionalTargetSecrets)
+            Assert.That(cleaned, Does.Not.Contain(secret));
+
+        using var doc = System.Text.Json.JsonDocument.Parse(cleaned!);
+        var destinations = doc.RootElement.GetProperty("destinations");
+        Assert.That(destinations[0].GetProperty("url").GetString(), Is.EqualTo("ftp://ftpuser@ftp.example.com/"));
+        Assert.That(destinations[0].GetProperty("retry").GetInt32(), Is.EqualTo(5));
+        Assert.That(destinations[0].GetProperty("nested").GetProperty("keep").GetBoolean(), Is.True);
+        Assert.That(destinations[1].EnumerateArray().Select(x => x.GetString()), Is.EqualTo(new[] { "--backup-url=ftp://ftpuser@ftp.example.com/", "--keep" }));
+
+        Assert.That(Runner.RemoveSecretsFromRemoteSyncConfig("not json", Connection.PasswordFieldNames), Is.Null);
     }
 
     [Test]

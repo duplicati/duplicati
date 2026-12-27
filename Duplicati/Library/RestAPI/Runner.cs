@@ -1023,8 +1023,95 @@ namespace Duplicati.Server
             foreach (var key in options.Keys.Where(Connection.PasswordFieldNames.Contains).ToList())
                 options.Remove(key);
 
+            // The additional destinations are an option with JSON as its value, which holds urls and options of its own
+            if (options.TryGetValue(REMOTE_SYNC_JSON_CONFIG_OPTION, out var remoteSyncConfig) && !string.IsNullOrWhiteSpace(remoteSyncConfig))
+            {
+                var cleaned = RemoveSecretsFromRemoteSyncConfig(remoteSyncConfig, Connection.PasswordFieldNames);
+                if (cleaned == null)
+                    options.Remove(REMOTE_SYNC_JSON_CONFIG_OPTION);
+                else
+                    options[REMOTE_SYNC_JSON_CONFIG_OPTION] = cleaned;
+            }
+
             return QuerystringMasking.Remove(url, Connection.PasswordFieldNames);
         }
+
+        /// <summary>
+        /// Removes the secrets from the configuration of the additional destinations. The configuration
+        /// is searched as a whole and not by the names it is known to use, so a secret is also removed
+        /// from a configuration that the user wrote, and from a part that is added later.
+        /// </summary>
+        /// <param name="config">The JSON configuration of the additional destinations</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The configuration without secrets, or <c>null</c> if it cannot be read and so cannot be exported</returns>
+        internal static string? RemoveSecretsFromRemoteSyncConfig(string config, IReadOnlySet<string> protectedNames)
+        {
+            try
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(config, null, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                return RemoveSecretsFromJson(node, protectedNames)?.ToJsonString();
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Copies a JSON value without the secrets in it
+        /// </summary>
+        /// <param name="node">The value to copy</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The copy without secrets</returns>
+        private static System.Text.Json.Nodes.JsonNode? RemoveSecretsFromJson(System.Text.Json.Nodes.JsonNode? node, IReadOnlySet<string> protectedNames)
+        {
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonObject obj:
+                    {
+                        // An option of a destination is a property, named as the option
+                        var result = new System.Text.Json.Nodes.JsonObject();
+                        foreach (var property in obj)
+                            if (!protectedNames.Contains(property.Key.Trim()))
+                                result[property.Key] = RemoveSecretsFromJson(property.Value, protectedNames);
+                        return result;
+                    }
+                case System.Text.Json.Nodes.JsonArray array:
+                    {
+                        // A list of further options has entries written as --name=value
+                        var result = new System.Text.Json.Nodes.JsonArray();
+                        foreach (var item in array)
+                        {
+                            if (item is System.Text.Json.Nodes.JsonValue itemValue && itemValue.TryGetValue<string>(out var entry))
+                            {
+                                var ix = entry.IndexOf('=');
+                                if (protectedNames.Contains((ix < 0 ? entry : entry[..ix]).Trim()))
+                                    continue;
+
+                                result.Add(ix < 0
+                                    ? RemoveSecretsFromText(entry, protectedNames)
+                                    : entry[..(ix + 1)] + RemoveSecretsFromText(entry[(ix + 1)..], protectedNames));
+                            }
+                            else
+                                result.Add(RemoveSecretsFromJson(item, protectedNames));
+                        }
+                        return result;
+                    }
+                case System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out var text):
+                    return System.Text.Json.Nodes.JsonValue.Create(RemoveSecretsFromText(text, protectedNames));
+                default:
+                    return node?.DeepClone();
+            }
+        }
+
+        /// <summary>
+        /// Removes the secrets from a text of the configuration of the additional destinations, if the text is a url
+        /// </summary>
+        /// <param name="text">The text</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The text without secrets</returns>
+        private static string RemoveSecretsFromText(string text, IReadOnlySet<string> protectedNames)
+            => text.Contains("://", StringComparison.Ordinal) ? QuerystringMasking.Remove(text, protectedNames) : text;
 
         /// <summary>
         /// Builds the command line that runs the backup with the command line client
@@ -1048,6 +1135,10 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            // The additional destinations are part of the backup, as they are when the server runs it
+            if (data.Operation == DuplicatiOperation.BackupOrSync)
+                ApplyAdditionalTargetUrls(databaseConnection, backup, options);
 
             if (!exportPasswords)
                 url = RemoveSecretsForExport(options, url);
@@ -1115,6 +1206,10 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            // The additional destinations are part of the backup, as they are when the server runs it
+            if (data.Operation == DuplicatiOperation.BackupOrSync)
+                ApplyAdditionalTargetUrls(databaseConnection, backup, options);
 
             if (!exportPasswords)
                 url = RemoveSecretsForExport(options, url);
@@ -1661,6 +1756,11 @@ namespace Duplicati.Server
         public const string FILE_WATCHER_OPTION = "use-file-watcher";
 
         /// <summary>
+        /// The option that holds the additional destinations of a backup, as JSON
+        /// </summary>
+        public const string REMOTE_SYNC_JSON_CONFIG_OPTION = "remote-sync-json-config";
+
+        /// <summary>
         /// Prepares the change tracking handoff for a backup run, when the watcher applies to it
         /// </summary>
         /// <param name="changeTracking">The change tracking service, if any</param>
@@ -1851,7 +1951,7 @@ namespace Duplicati.Server
                         // The secondary destination holds a copy of the files of the main one,
                         // so the database of the job tells which of its files belong to the job
                         var targetOptions = new Dictionary<string, string?>(options);
-                        targetOptions.Remove("remote-sync-json-config");
+                        targetOptions.Remove(REMOTE_SYNC_JSON_CONFIG_OPTION);
                         foreach (var opt in target.Options ?? [])
                             if (opt.Value != null && !opt.Key.Equals("url", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("mode", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("interval", StringComparison.OrdinalIgnoreCase))
                                 targetOptions[opt.Key] = opt.Value is JsonElement { ValueKind: JsonValueKind.String } element ? element.GetString() : opt.Value.ToString();
@@ -2376,7 +2476,7 @@ namespace Duplicati.Server
             {
                 PropertyNamingPolicy = JsonNamingPolicy.KebabCaseLower
             };
-            options["remote-sync-json-config"] = JsonSerializer.Serialize(config, jsonOptions);
+            options[REMOTE_SYNC_JSON_CONFIG_OPTION] = JsonSerializer.Serialize(config, jsonOptions);
         }
 
         /// <summary>
