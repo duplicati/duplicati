@@ -265,8 +265,8 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             }
             catch (HttpRequestException wex)
             {
-                if (wex.StatusCode == HttpStatusCode.Forbidden && !GoogleCommon.IsRateLimited(wex))
-                    throw new FolderMissingException();
+                if (wex.StatusCode == HttpStatusCode.NotFound || (wex.StatusCode == HttpStatusCode.Forbidden && !GoogleCommon.IsRateLimited(wex)))
+                    throw new FolderMissingException(wex);
                 throw;
             }
         }
