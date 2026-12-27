@@ -1228,12 +1228,17 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Writes the results of an operation to the job log, and remembers the entry so
         /// <see cref="UpdateResultLogAsync"/> can add what is logged after it was written.
+        /// Browsing the versions and files of a backup is not an event for the job log, and every
+        /// folder opened in the UI is an operation, so a listing is only written if it has something to report.
         /// </summary>
         /// <param name="db">The database to write the results to</param>
         /// <param name="result">The results to write</param>
         /// <returns>A task that completes when the results have been written</returns>
         private async Task WriteResultsAsync(LocalDatabase db, IBasicResults result)
         {
+            if (IsListing(result) && CountIssues(result) == 0)
+                return;
+
             m_resultLogId = await db.WriteResultsAndCommitAsync(result, CancellationToken.None).ConfigureAwait(false);
             m_resultLogIssueCount = CountIssues(result);
         }
@@ -1271,6 +1276,14 @@ namespace Duplicati.Library.Main
         /// <returns>The number of warnings and errors</returns>
         private static int CountIssues(IBasicResults result)
             => (result.Warnings?.Count() ?? 0) + (result.Errors?.Count() ?? 0);
+
+        /// <summary>
+        /// Checks if an operation only lists the versions or files of a backup
+        /// </summary>
+        /// <param name="result">The results of the operation</param>
+        /// <returns><c>true</c> if the operation is a listing; <c>false</c> otherwise</returns>
+        private static bool IsListing(IBasicResults result)
+            => result is IListResults or IListFilesetResults or IListFolderResults or IListFileVersionsResults or ISearchFilesResults;
 
         /// <summary>
         /// Temporarily pushes the filter into the raw options so modules can read it.
