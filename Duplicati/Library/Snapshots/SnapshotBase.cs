@@ -100,6 +100,8 @@ namespace Duplicati.Library.Snapshots
                         yield return entry;
                     else if (IsUndecodableName(f))
                         yield return new UndecodableNameEntry(f, false);
+                    else if (GetExamineFailure(f) is { } failure)
+                        yield return new InaccessibleEntry(f, false, failure);
                 }
 
                 foreach (var d in ListFolders(source.Path))
@@ -109,7 +111,33 @@ namespace Duplicati.Library.Snapshots
                         yield return entry;
                     else if (IsUndecodableName(d))
                         yield return new UndecodableNameEntry(Util.AppendDirSeparator(d), true);
+                    else if (GetExamineFailure(d) is { } failure)
+                        yield return new InaccessibleEntry(Util.AppendDirSeparator(d), true, failure);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Finds out why a listed entry was not found. An entry that is gone is not an error, as files
+        /// come and go while a backup runs. An entry that cannot be examined looks the same, as the
+        /// check for its existence does not tell them apart, but it is still there and is not backed up.
+        /// </summary>
+        /// <param name="localPath">The listed path</param>
+        /// <returns>The failure from examining the path, or null if the path is gone or can be examined</returns>
+        private Exception? GetExamineFailure(string localPath)
+        {
+            try
+            {
+                GetAttributes(localPath);
+                return null;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
             }
         }
 

@@ -1273,6 +1273,20 @@ namespace Duplicati.Library.Main.Operation.Backup
                 return false;
             }
 
+            // An entry that cannot be examined cannot be read, so it is never backed up.
+            // Warn about it only if the filters would have included it
+            if (entry is Snapshots.InaccessibleEntry inaccessible)
+            {
+                if ((fileAttributeFilter & entry.Attributes) == 0
+                    && (exclusionFiles == null || !exclusionFiles.IsExcluded(entry))
+                    && Library.Utility.FilterExpression.Matches(enumeratefilter, entry.Path, out _))
+                    LogExceptionHelper.LogCommonWarning(inaccessible.Failure, FILTER_LOGTAG, "PathNotExamined", entry.Path, "Cannot back up {0}, it cannot be examined");
+                else
+                    Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingInaccessiblePath", "Excluding path that cannot be examined: {0}", entry.Path);
+
+                return false;
+            }
+
             // Never exclude the root entries
             if (entry.IsRootEntry)
             {
