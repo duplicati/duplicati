@@ -61,5 +61,11 @@ public class UpdateCertificate : IEndpointV1
             Log.WriteErrorMessage(LOGTAG, "FailedToUpdateCertificate", ex, $"Failed to update certificate: {ex.Message}");
             throw new BadRequestException($"Failed to update certificate: {ex.Message}");
         }
+        finally
+        {
+            // The settings hold a copy, and the private key is left on the machine if it is not released
+            foreach (var item in certificate)
+                item.Dispose();
+        }
     }
 }

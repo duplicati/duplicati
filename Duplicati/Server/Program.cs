@@ -286,6 +286,7 @@ namespace Duplicati.Server
             ISchedulerService? scheduler = null;
             IChangeTrackingService? changeTracking = null;
             Action<Exception>? updaterErrorHandler = null;
+            Action? releaseCertificates = null;
             try
             {
                 // Every HTTP connection of the server, and of the controller processes it starts, uses this proxy
@@ -303,6 +304,7 @@ namespace Duplicati.Server
                 CreateApplicationInstance(applicationSettings.DataFolder, writeToConsoleOnException);
 
                 var connection = GetDatabaseConnection(applicationSettings, commandlineOptions, silentConsole, true);
+                releaseCertificates = connection.ApplicationSettings.ReleaseCertificates;
 
                 if (!connection.ApplicationSettings.FixedInvalidBackupId)
                     connection.FixInvalidBackupId();
@@ -481,6 +483,7 @@ namespace Duplicati.Server
                     () => ApplicationInstance?.Dispose(),
                     () => PurgeTempFilesTimer?.Dispose(),
                     () => CertificateRenewalTimer?.Dispose(),
+                    () => releaseCertificates?.Invoke(),
                     () => Library.UsageReporter.Reporter.ShutDown(),
                     () =>
                     {

@@ -169,6 +169,10 @@ namespace Duplicati.Server.Database
         /// </summary>
         private volatile CertificateCacheEntry? _cachedCertificate;
         private readonly object _certCacheLock = new();
+        /// <summary>
+        /// All certificates loaded here. A replaced certificate can still be in use by a connection, so they are kept until the end.
+        /// </summary>
+        private readonly List<X509Certificate2Collection> _loadedCertificates = [];
         private readonly Connection databaseConnection;
         private UpdateInfo? latestUpdate;
 
@@ -794,6 +798,20 @@ namespace Duplicati.Server.Database
         }
 
 
+        /// <summary>
+        /// Releases the loaded certificates. On Windows, the private key of a certificate that is not released is left in a file when the process exits.
+        /// </summary>
+        public void ReleaseCertificates()
+        {
+            lock (_certCacheLock)
+            {
+                _cachedCertificate = null;
+                foreach (var certificate in _loadedCertificates.SelectMany(x => x))
+                    certificate.Dispose();
+                _loadedCertificates.Clear();
+            }
+        }
+
         public X509Certificate2Collection? ServerSSLCertificate
         {
             get
@@ -823,6 +841,7 @@ namespace Duplicati.Server.Database
                         allowUnsafeCertificateLoad: true
                     );
 
+                    _loadedCertificates.Add(loaded);
                     _cachedCertificate = new CertificateCacheEntry(certificate, loaded);
                     return loaded;
                 }
