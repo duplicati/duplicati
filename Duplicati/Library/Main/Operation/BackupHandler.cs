@@ -522,6 +522,15 @@ namespace Duplicati.Library.Main.Operation
                 paths.Add(folder);
             }
 
+            // On Linux, the kernel shows its state as files in folders such as /proc and /sys. There is
+            // nothing to restore in them, and some files report a size that cannot be read (#3536).
+            // A folder that is a source itself is kept, as that is a choice of the user
+            foreach (var folder in Backup.VirtualFileSystems.Outermost(Backup.OtherFileSystems.GetMountPointsBelowSources(sources, Backup.VirtualFileSystems.List())))
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingVirtualFileSystem", "Excluding the folder with files of the kernel: {0}", folder);
+                paths.Add(folder);
+            }
+
             return paths;
         }
 
