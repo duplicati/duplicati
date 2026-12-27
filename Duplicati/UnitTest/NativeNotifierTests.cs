@@ -96,6 +96,35 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// The IDs must be the ones that Microsoft.Toolkit.Uwp.Notifications 7.1.3 registered, so
+        /// that the notification settings of the user stay in effect. The expected values are
+        /// what the toolkit made for a program in a plain folder, in Program Files and in a
+        /// path that is too long to be used as the ID.
+        /// </summary>
+        [Test]
+        [TestCase(@"C:\toastprobe\out\probe.exe", "C:/toastprobe/out/probe.exe", "24D25A07-84BF-24AE-0FF1-C29A68451157")]
+        [TestCase(@"{6D809377-6AF0-444B-8957-A3773F02200E}\ToastProbe\probe.exe", "{6D809377-6AF0-444B-8957-A3773F02200E}/ToastProbe/probe.exe", "3273567B-ECA4-2B25-235E-E38AE0826F2B")]
+        [TestCase(@"C:\toastprobe\<152 x a>\probe.exe", "516BBD8732D412E88064ED232ED57443435E9BB3", "966616A1-ED37-1461-185E-272564E5022A")]
+        [TestCase("plugins", "plugins", "706C7567-696E-7300-0000-000000000000")]
+        public void ToastIdsMatchTheNotificationsToolkit(string applicationId, string expectedAppUserModelId, string expectedClassId)
+        {
+            if (!OperatingSystem.IsWindows())
+            {
+                Assert.Ignore("Toast notifications are only supported on Windows");
+                return;
+            }
+
+            applicationId = applicationId.Replace("<152 x a>", new string('a', 152));
+
+            var type = WindowsShimLoader.NewNativeNotifier().GetType();
+            var appUserModelId = (string)type.GetMethod("CreateAppUserModelId", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [applicationId])!;
+            var classId = (Guid)type.GetMethod("CreateActivatorClassId", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [appUserModelId])!;
+
+            Assert.AreEqual(expectedAppUserModelId, appUserModelId);
+            Assert.AreEqual(Guid.Parse(expectedClassId), classId);
+        }
+
+        /// <summary>
         /// A message can have any text, such as markup characters or a file name with characters
         /// that XML does not allow; Windows does not show a toast with invalid XML
         /// </summary>

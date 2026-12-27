@@ -25,6 +25,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading.Tasks;
 using System.Xml;
@@ -61,31 +62,47 @@ public sealed class WindowsToastNotifier : INativeNotifier
         ?? throw new PlatformNotSupportedException("The path of the running program is not known");
 
     /// <summary>
-    /// The longest AppUserModelID that Windows accepts
+    /// The longest application ID that is used as the AppUserModelID without hashing it
     /// </summary>
-    private const int MaxAppUserModelIdLength = 128;
+    private const int MaxAppUserModelIdLength = 129;
 
     /// <summary>
-    /// The path of the program with the separators that an AppUserModelID can have
+    /// The class of Windows that gives the ID of an application
     /// </summary>
-    private static readonly string ProgramId = ProgramPath.Replace('\\', '/');
+    private const string ApplicationResolverClassId = "660B90C8-73A9-4B58-8CAE-355B7F55341B";
 
     /// <summary>
-    /// The COM class that Windows calls when a toast is clicked. It is derived from the path of
-    /// the program, so that two installations do not receive the clicks of each other.
+    /// The AppUserModelID the toasts are shown with. It is derived from the ID that Windows
+    /// gives the program, which has the path of the program, so that two installations do
+    /// not share the toasts.
     /// </summary>
     /// <remarks>
-    /// This and <see cref="AppUserModelId"/> are the values that Microsoft.Toolkit.Uwp.Notifications
+    /// This and <see cref="ActivatorClassId"/> are the values that Microsoft.Toolkit.Uwp.Notifications
     /// used, so the notification settings that a user has made for Duplicati in Windows stay in effect.
     /// </remarks>
-    public static Guid ActivatorClassId { get; }
-        = new Guid(SHA1.HashData(Encoding.UTF8.GetBytes(ProgramId)).AsSpan(0, 16), bigEndian: true);
+    public static string AppUserModelId { get; } = CreateAppUserModelId(GetShellApplicationId());
 
     /// <summary>
-    /// The AppUserModelID the toasts are shown with
+    /// The COM class that Windows calls when a toast is clicked. It is derived from the
+    /// AppUserModelID, so that two installations do not receive the clicks of each other.
     /// </summary>
-    public static string AppUserModelId { get; }
-        = ProgramId.Length <= MaxAppUserModelIdLength ? ProgramId : ActivatorClassId.ToString("D");
+    public static Guid ActivatorClassId { get; } = CreateActivatorClassId(AppUserModelId);
+
+    /// <summary>
+    /// The lock that guards the registration
+    /// </summary>
+    private static readonly object RegistrationLock = new object();
+
+    /// <summary>
+    /// The handle of the registered COM class, or zero if it is not registered.
+    /// The class stays registered for as long as the program runs.
+    /// </summary>
+    private static uint _registrationCookie;
+
+    /// <summary>
+    /// The notifier that the clicks are reported to, which is the one created last
+    /// </summary>
+    private static volatile WindowsToastNotifier? _current;
 
     /// <inheritdoc/>
     public Action? NotificationClicked { get; set; }
@@ -95,11 +112,70 @@ public sealed class WindowsToastNotifier : INativeNotifier
     /// </summary>
     public WindowsToastNotifier()
     {
-        // The COM class must be registered before the first toast is shown
-        RegisterApplication();
+        // The COM class must be registered before the first toast is shown.
+        // A process can register the class once, so the notifiers share it.
+        lock (RegistrationLock)
+        {
+            if (_registrationCookie == 0)
+            {
+                RegisterApplication();
 
-        var classId = ActivatorClassId;
-        CoRegisterClassObject(ref classId, new ActivatorFactory(this), CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, out _);
+                var classId = ActivatorClassId;
+                CoRegisterClassObject(ref classId, new ActivatorFactory(), CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, out _registrationCookie);
+            }
+
+            _current = this;
+        }
+    }
+
+    /// <summary>
+    /// Gets the ID that Windows gives the running program. For a program without a shortcut
+    /// it is the path of the program, where a folder such as Program Files is given by its ID.
+    /// </summary>
+    /// <returns>The application ID</returns>
+    private static string GetShellApplicationId()
+    {
+        try
+        {
+            var resolver = (IApplicationResolver)System.Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid(ApplicationResolverClassId), throwOnError: true)!)!;
+            resolver.GetAppIDForProcess((uint)Environment.ProcessId, out var applicationId, out _, out _, out _);
+            if (!string.IsNullOrWhiteSpace(applicationId))
+                return applicationId;
+        }
+        catch
+        {
+            // The interface is not documented, so the path is used if it is not there
+        }
+
+        return ProgramPath;
+    }
+
+    /// <summary>
+    /// Creates the AppUserModelID for an application ID
+    /// </summary>
+    /// <param name="applicationId">The ID that Windows gives the program</param>
+    /// <returns>The AppUserModelID</returns>
+    public static string CreateAppUserModelId(string applicationId)
+        => applicationId.Length > MaxAppUserModelIdLength
+            ? Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(applicationId)))
+            // The ID is the name of a registry key, which cannot have a backslash
+            : applicationId.Replace('\\', '/');
+
+    /// <summary>
+    /// Creates the ID of the COM class for an AppUserModelID
+    /// </summary>
+    /// <param name="appUserModelId">The AppUserModelID</param>
+    /// <returns>The class ID</returns>
+    public static Guid CreateActivatorClassId(string appUserModelId)
+    {
+        var name = Encoding.UTF8.GetBytes(appUserModelId);
+        var id = new byte[16];
+        if (name.Length < id.Length)
+            name.CopyTo(id, 0);
+        else
+            SHA1.HashData(name).AsSpan(0, id.Length).CopyTo(id);
+
+        return new Guid(id, bigEndian: true);
     }
 
     /// <inheritdoc/>
@@ -151,8 +227,26 @@ public sealed class WindowsToastNotifier : INativeNotifier
     /// </summary>
     private static void RegisterApplication()
     {
-        using (var key = Registry.CurrentUser.CreateSubKey($@"{ClassesKey}\CLSID\{ActivatorClassId:B}\LocalServer32"))
-            key.SetValue(null, $"\"{ProgramPath}\" -ToastActivated");
+        var classKey = $@"{ClassesKey}\CLSID\{ActivatorClassId:B}";
+        var command = $"\"{ProgramPath}\" -ToastActivated";
+
+        using (var key = Registry.CurrentUser.CreateSubKey($@"{classKey}\LocalServer32"))
+            key.SetValue(null, command);
+
+        // Windows does not look for the class of an elevated program among the classes of the
+        // user, so it is registered for the machine as well, to run as the user who is logged on
+        if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+        {
+            using (var key = Registry.LocalMachine.CreateSubKey(classKey))
+            {
+                using (var server = key.CreateSubKey("LocalServer32"))
+                    server.SetValue(null, command);
+                key.SetValue("AppId", ActivatorClassId.ToString("B"));
+            }
+
+            using (var key = Registry.LocalMachine.CreateSubKey($@"{ClassesKey}\AppID\{ActivatorClassId:B}"))
+                key.SetValue("RunAs", "Interactive User");
+        }
 
         using (var key = Registry.CurrentUser.CreateSubKey($@"{ClassesKey}\AppUserModelId\{AppUserModelId}"))
         {
@@ -215,9 +309,8 @@ public sealed class WindowsToastNotifier : INativeNotifier
     /// <summary>
     /// Creates the object that Windows calls when a toast is clicked
     /// </summary>
-    /// <param name="owner">The notifier to report the click to</param>
     [ComVisible(true)]
-    private sealed class ActivatorFactory(WindowsToastNotifier owner) : IClassFactory
+    private sealed class ActivatorFactory : IClassFactory
     {
         /// <summary>The result code for a class that cannot be part of an aggregate</summary>
         private const int CLASS_E_NOAGGREGATION = unchecked((int)0x80040110);
@@ -229,7 +322,7 @@ public sealed class WindowsToastNotifier : INativeNotifier
             if (outer != IntPtr.Zero)
                 return CLASS_E_NOAGGREGATION;
 
-            var unknown = Marshal.GetIUnknownForObject(new Activator(owner));
+            var unknown = Marshal.GetIUnknownForObject(new Activator());
             try
             {
                 return Marshal.QueryInterface(unknown, in interfaceId, out result);
@@ -247,14 +340,13 @@ public sealed class WindowsToastNotifier : INativeNotifier
     /// <summary>
     /// Receives the click on a toast
     /// </summary>
-    /// <param name="owner">The notifier to report the click to</param>
     [ComVisible(true)]
-    private sealed class Activator(WindowsToastNotifier owner) : INotificationActivationCallback
+    private sealed class Activator : INotificationActivationCallback
     {
         /// <inheritdoc/>
         public void Activate(string appUserModelId, string invokedArgs, IntPtr data, uint count)
             // Return to Windows at once, and keep the handler off the UI thread
-            => Task.Run(() => owner.NotificationClicked?.Invoke());
+            => Task.Run(() => _current?.NotificationClicked?.Invoke());
     }
 
     private const uint CLSCTX_LOCAL_SERVER = 4;
@@ -286,6 +378,15 @@ public sealed class WindowsToastNotifier : INativeNotifier
         int CreateInstance(IntPtr outer, ref Guid interfaceId, out IntPtr result);
         [PreserveSig]
         int LockServer([MarshalAs(UnmanagedType.Bool)] bool doLock);
+    }
+
+    [ComImport, Guid("DE25675A-72DE-44B4-9373-05170450C140"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationResolver
+    {
+        void GetAppIDForShortcut();
+        void GetAppIDForShortcutObject();
+        void GetAppIDForWindow();
+        void GetAppIDForProcess(uint processId, [MarshalAs(UnmanagedType.LPWStr)] out string applicationId, [MarshalAs(UnmanagedType.Bool)] out bool pinningPrevented, [MarshalAs(UnmanagedType.Bool)] out bool explicitApplicationId, [MarshalAs(UnmanagedType.Bool)] out bool embeddedShortcutValid);
     }
 
     [ComImport, Guid("53E31837-6600-4A81-9395-75CFFE746F94"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
