@@ -2255,16 +2255,34 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void DeleteConnectionString(long id)
+        /// <summary>
+        /// Deletes a connection string, unless a backup uses it for its destination or for an additional one.
+        /// The check and the delete are done together, so a backup saved at the same time cannot be left
+        /// with a connection string that is gone.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <returns>The names of the backups that use the connection string, which is deleted if there are none</returns>
+        public string[] DeleteConnectionStringIfUnused(long id)
         {
             lock (m_lock)
             {
+                // The additional destinations are found through their backup, so a row without one does not count
+                var usedBy = ReadFromDb(
+                    rd => ConvertToString(rd, 0) ?? "",
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""Name"" FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID OR ""ID"" IN (SELECT ""BackupID"" FROM ""BackupTargetUrl"" WHERE ""ConnectionStringID"" = @ID) ORDER BY ""Name""").SetParameterValue("@ID", id)
+                ).ToArray();
+
+                if (usedBy.Length > 0)
+                    return usedBy;
+
                 using (var cmd = m_connection.CreateCommand())
                 {
                     cmd.SetCommandAndParameters(@"DELETE FROM ""ConnectionString"" WHERE ""ID"" = @ID");
                     cmd.SetParameterValue("@ID", id);
                     cmd.ExecuteNonQuery();
                 }
+
+                return usedBy;
             }
         }
 
@@ -2276,22 +2294,6 @@ namespace Duplicati.Server.Database
                     cmd => (cmd.GetInt64(0).ToString(), cmd.GetString(1)),
                     cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"" FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID").SetParameterValue("@ID", id)
                 ).ToArray();
-            }
-        }
-
-        /// <summary>
-        /// Checks if a connection string is used by a backup, for its destination or for an additional one
-        /// </summary>
-        /// <param name="id">The ID of the connection string</param>
-        /// <returns><c>true</c> if the connection string is in use, <c>false</c> otherwise</returns>
-        public bool IsConnectionStringInUse(long id)
-        {
-            lock (m_lock)
-            {
-                using var cmd = m_connection.CreateCommand();
-                return cmd.SetCommandAndParameters(@"SELECT EXISTS (SELECT 1 FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID) OR EXISTS (SELECT 1 FROM ""BackupTargetUrl"" WHERE ""ConnectionStringID"" = @ID)")
-                    .SetParameterValue("@ID", id)
-                    .ExecuteScalarInt64(0) != 0;
             }
         }
 

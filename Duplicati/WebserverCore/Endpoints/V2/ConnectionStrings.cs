@@ -151,11 +151,30 @@ namespace Duplicati.WebserverCore.Endpoints.V2
 
         private static ResponseEnvelope<object> DeleteConnectionString([FromServices] Connection connection, long id)
         {
-            if (connection.IsConnectionStringInUse(id))
-                throw new ConflictException("Cannot delete connection string because it is used by backups");
+            var usedBy = connection.DeleteConnectionStringIfUnused(id);
+            if (usedBy.Length > 0)
+                throw new ConflictException($"Cannot delete connection string because it is used by backups: {FormatBackupNames(usedBy)}");
 
-            connection.DeleteConnectionString(id);
             return ResponseEnvelope.Result<object>(null);
+        }
+
+        /// <summary>
+        /// The most backup names that an error message lists
+        /// </summary>
+        private const int MaxBackupNamesInMessage = 5;
+
+        /// <summary>
+        /// Formats the names of backups for an error message, which is the only place the user
+        /// sees what keeps a connection string from being deleted
+        /// </summary>
+        /// <param name="names">The names of the backups</param>
+        /// <returns>The names, with the count of the ones left out of a long list</returns>
+        private static string FormatBackupNames(string[] names)
+        {
+            var listed = string.Join(", ", names.Take(MaxBackupNamesInMessage).Select(x => $"\"{x}\""));
+            return names.Length > MaxBackupNamesInMessage
+                ? $"{listed} and {names.Length - MaxBackupNamesInMessage} more"
+                : listed;
         }
 
         private static ResponseEnvelope<BulkUpdateBackupsResponseDto> UpdateBackups([FromServices] Connection connection, long id, [FromBody] BulkUpdateBackupsRequestDto input)
