@@ -362,12 +362,18 @@ namespace Duplicati.Library.Snapshots.Windows
         /// <returns>The paths of the files that exist</returns>
         private static IEnumerable<string> GetConfigurationFiles(CimInstance settings)
         {
-            var configuration = IO_WIN.PathCombine(GetStringProperty(settings, "ConfigurationDataRoot")!, GetStringProperty(settings, "ConfigurationFile")!);
+            var configurationRoot = GetStringProperty(settings, "ConfigurationDataRoot")!;
+            var configuration = IO_WIN.PathCombine(configurationRoot, GetStringProperty(settings, "ConfigurationFile")!);
             var files = new List<string> { configuration, Path.ChangeExtension(configuration, ".vmrs") };
 
             var guestStateFile = GetStringProperty(settings, "GuestStateFile");
             if (!string.IsNullOrEmpty(guestStateFile))
-                files.Add(IO_WIN.PathCombine(GetStringProperty(settings, "GuestStateDataRoot") ?? string.Empty, guestStateFile));
+            {
+                // Without a root of its own, the guest state is looked for with the configuration,
+                // as a relative path would be read from the working directory of the process
+                var guestStateRoot = GetStringProperty(settings, "GuestStateDataRoot");
+                files.Add(IO_WIN.PathCombine(string.IsNullOrEmpty(guestStateRoot) ? configurationRoot : guestStateRoot, guestStateFile));
+            }
 
             return files.Where(File.Exists);
         }
