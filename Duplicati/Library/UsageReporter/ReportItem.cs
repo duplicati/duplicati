@@ -20,8 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Converters;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.UsageReporter
 {
@@ -30,16 +29,19 @@ namespace Duplicati.Library.UsageReporter
     /// </summary>
     internal class ReportItem
     {
-        [JsonProperty("timestamp")]
+        [JsonPropertyName("timestamp")]
         public long TimeStamp { get; set; }
-        [JsonProperty("type")]
-        [JsonConverter(typeof(StringEnumConverter))]
+        [JsonPropertyName("type")]
+        [JsonConverter(typeof(JsonStringEnumConverter<ReportType>))]
         public ReportType Type { get; set; }
-        [JsonProperty("count", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("count")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public long? Count { get; set; }
-        [JsonProperty("name", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("name")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? EventName { get; set; }
-        [JsonProperty("data", NullValueHandling = NullValueHandling.Ignore)]
+        [JsonPropertyName("data")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public string? Data { get; set; }
 
         public ReportItem()

@@ -1,0 +1,38 @@
+<div class="input text">
+    <label for="mysql-host" translate>Server</label>
+    <input type="text" name="mysql_host" id="mysql-host" ng-model="$parent.mysql_host" placeholder="{{'Server hostname or IP' | translate}}" />
+</div>
+<div class="input text">
+    <label for="mysql-port" translate>Port</label>
+    <input type="text" name="mysql_port" id="mysql-port" ng-model="$parent.mysql_port" placeholder="3306" />
+</div>
+
+<div class="input text">
+    <label for="mysql-database" translate>Database</label>
+    <input type="text" name="mysql_database" id="mysql-database" ng-model="$parent.mysql_database" placeholder="{{'The database to back up' | translate}}" />
+</div>
+
+<div class="input text">
+    <label for="mysql-username" translate>Username</label>
+    <input type="text" name="mysql_username" id="mysql-username" ng-model="$parent.mysql_username" placeholder="{{'A user that can only read is enough' | translate}}" />
+</div>
+<div class="input password">
+    <label for="mysql-password" translate>Password</label>
+    <input autocomplete="new-password" type="password" name="mysql_password" id="mysql-password" ng-model="$parent.mysql_password" placeholder="{{'Authentication password' | translate}}" />
+</div>
+
+<div class="input select">
+    <label for="mysql-sslmode" translate>TLS mode</label>
+    <select name="mysql_sslmode" id="mysql-sslmode" ng-model="$parent.mysql_sslmode">
+        <option value="disabled" translate>Connect without TLS</option>
+        <option value="required" translate>Require TLS</option>
+        <option value="verify-ca" translate>Require TLS and check the certificate</option>
+        <option value="verify-identity" translate>Require TLS and check the certificate and the server name</option>
+    </select>
+</div>
+
+<div class="input textarea" ng-show="$parent.mysql_uses_certificate()">
+    <label for="mysql-sslca-content" translate>Certificate authority</label>
+    <textarea name="mysql_sslca_content" id="mysql-sslca-content" ng-model="$parent.mysql_sslca_content" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+</div>
+<div ng-show="$parent.mysql_uses_certificate()" translate>The certificate the server certificate is checked against, as PEM text. To use a file instead, set mysql-sslca in the advanced options.</div>

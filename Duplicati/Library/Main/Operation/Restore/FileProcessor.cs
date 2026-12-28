@@ -467,6 +467,26 @@ namespace Duplicati.Library.Main.Operation.Restore
                             Version: file.Version,
                             BackupTimestamp: file.BackupTimestamp);
 
+                        // A read-only file cannot be opened for writing. The metadata, restored last, sets the attribute
+                        // again, unless --skip-metadata is used. Without --overwrite the file is not to be changed.
+                        if (options.Overwrite
+                            && target_exists == true
+                            && !options.Dryrun
+                            && file.BlocksetID != LocalDatabase.SYMLINK_BLOCKSET_ID
+                            && (missing_blocks.Count > 0 || file.Length == 0))
+                        {
+                            try
+                            {
+                                if (await restoreDestination.HasReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
+                                    await restoreDestination.ClearReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                // Opening the file fails as well then, and that is reported for the file
+                                Logging.Log.WriteVerboseMessage(LOGTAG, "ClearReadOnlyAttributeFailed", ex, "Failed to clear the read-only attribute of {0}: {1}", file.TargetPath, ex.Message);
+                            }
+                        }
+
                         sw_work_verify_local?.Start();
                         if (missing_blocks.Count > 0 && options.UseLocalBlocks)
                         {
@@ -1542,11 +1562,23 @@ namespace Duplicati.Library.Main.Operation.Restore
                     return (0, blocks);
                 }
                 using var f_original = opened_original;
-                using var f_target = options.Dryrun ?
-                    (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
-                        await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
-                        null) :
-                    await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+
+                Stream? opened_target;
+                try
+                {
+                    opened_target = options.Dryrun ?
+                        (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
+                            await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
+                            null) :
+                        await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                {
+                    // The file is opened again to write the blocks from the backup, and a failure is reported there
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "TargetFileNotWritable", ex, "Cannot open the target file {0}, the blocks of the original file are not used", file.TargetPath);
+                    return (0, blocks);
+                }
+                using var f_target = opened_target;
                 long bytes_read = 0;
                 long bytes_written = 0;
 

@@ -20,7 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 using System.Collections.Generic;
 using Duplicati.Library.Utility;
 
@@ -112,25 +112,25 @@ namespace Duplicati.Library.UsageReporter
         }
 
 
-        [JsonProperty("uid")]
+        [JsonPropertyName("uid")]
         public string? ReporterID { get; set; }
-        [JsonProperty("ostype")]
+        [JsonPropertyName("ostype")]
         public string? OSType { get; set; }
-        [JsonProperty("osversion")]
+        [JsonPropertyName("osversion")]
         public string? OSVersion { get; set; }
-        [JsonProperty("clrversion")]
+        [JsonPropertyName("clrversion")]
         public string? CLRVersion { get; set; }
-        [JsonProperty("pkgid")]
+        [JsonPropertyName("pkgid")]
         public string? PackageTypeId { get; set; }
-        [JsonProperty("appname")]
+        [JsonPropertyName("appname")]
         public string? AppName { get; set; }
-        [JsonProperty("appversion")]
+        [JsonPropertyName("appversion")]
         public string? AppVersion { get; set; }
-        [JsonProperty("setid")]
+        [JsonPropertyName("setid")]
         public string SetID { get; set; }
-        [JsonProperty("assembly")]
+        [JsonPropertyName("assembly")]
         public string? Assembly { get; set; }
-        [JsonProperty("items")]
+        [JsonPropertyName("items")]
         public List<ReportItem> Items { get; set; }
 
         public ReportSet()

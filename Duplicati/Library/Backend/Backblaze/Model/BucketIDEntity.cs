@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -31,6 +31,6 @@ internal abstract class BucketIDEntity
     /// <summary>
     /// Gets or sets the unique identifier of the bucket.
     /// </summary>
-    [JsonProperty("bucketId")]
+    [JsonPropertyName("bucketId")]
     public string? BucketID { get; set; }
 }

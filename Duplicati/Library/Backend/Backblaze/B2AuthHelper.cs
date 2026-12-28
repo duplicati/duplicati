@@ -21,10 +21,10 @@
 
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Duplicati.Library.Backend.Backblaze.Model;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
 using Exception = System.Exception;
 
 namespace Duplicati.Library.Backend.Backblaze;
@@ -35,7 +35,7 @@ namespace Duplicati.Library.Backend.Backblaze;
 /// <param name="userid">Username</param>
 /// <param name="password">Password</param>
 /// <param name="httpClient">HttpClient instance to use and pass along to JsonWebHelperHttpClient</param>
-public class B2AuthHelper(string userid, string password, HttpClient httpClient, TimeoutOptionsHelper.Timeouts timeouts) : JsonWebHelperHttpClient(httpClient)
+public class B2AuthHelper(string userid, string password, HttpClient httpClient, TimeoutOptionsHelper.Timeouts timeouts) : JsonWebHelperHttpClient(httpClient, JsonWebHelperHttpClient.DefaultJsonOptions)
 {
     /// <summary>
     /// The configuration details after authorization
@@ -209,7 +209,8 @@ public class B2AuthHelper(string userid, string password, HttpClient httpClient,
             return reader.ReadToEnd();
         }).ConfigureAwait(false);
 
-        var errorResponse = JsonConvert.DeserializeObject<ErrorResponse>(rawData)
+        // The body is empty for some errors
+        var errorResponse = (string.IsNullOrWhiteSpace(rawData) ? null : JsonSerializer.Deserialize<ErrorResponse>(rawData, DefaultJsonOptions))
             ?? new ErrorResponse { Status = (int)responseContext.StatusCode, Message = responseContext.ReasonPhrase };
         throw new UserInformationException($"Backblaze ErrorResponse: {errorResponse.Status} - {errorResponse.Code}: {errorResponse.Message}", "BackblazeErrorResponse");
     }

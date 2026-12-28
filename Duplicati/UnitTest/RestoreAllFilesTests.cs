@@ -270,6 +270,67 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(oldest.File2Content, File.ReadAllText(Path.Combine(oldest.Folder, "file2.txt")));
         }
 
+        /// <summary>
+        /// A version without any file to restore must not stop the versions after it
+        /// </summary>
+        /// <param name="mode">The value of --restore-all-files</param>
+        /// <param name="filename">The file to restore</param>
+        /// <param name="expected">The content in each version, oldest first, or nothing if it is not restored</param>
+        [Test]
+        [Category("RestoreHandler")]
+        [TestCase("true", "added.txt", ",added,added")]
+        [TestCase("unique", "added.txt", ",added,")]
+        [TestCase("unique", "same.txt", "same,,")]
+        [TestCase("true", "removed.txt", "removed,,")]
+        public async Task RestoreAllFilesContinuesAfterAnEmptyVersionAsync(string mode, string filename, string expected)
+        {
+            async Task BackupAsync()
+            {
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+                await Task.Delay(1100);
+            }
+
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "same.txt"), "same");
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "removed.txt"), "removed");
+            await BackupAsync();
+            File.Delete(Path.Combine(this.DATAFOLDER, "removed.txt"));
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "added.txt"), "added");
+            await BackupAsync();
+            File.WriteAllText(Path.Combine(this.DATAFOLDER, "other.txt"), "other");
+            await BackupAsync();
+
+            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            {
+                ["restore-path"] = this.RESTOREFOLDER,
+                ["restore-all-files"] = mode
+            };
+            using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
+                TestUtils.AssertResults(await c.RestoreAsync(new[] { "*" + filename }));
+
+            var restored = Directory.GetFiles(this.RESTOREFOLDER, filename, SearchOption.AllDirectories)
+                .OrderBy(x => x)
+                .Select(File.ReadAllText)
+                .ToArray();
+            Assert.AreEqual(expected.Split(',').Where(x => x != "").ToArray(), restored);
+        }
+
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task RestoreAllFilesFailsIfNoVersionHasTheFileAsync()
+        {
+            await CreateThreeVersionsAsync();
+
+            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            {
+                ["restore-path"] = this.RESTOREFOLDER,
+                ["restore-all-files"] = "true"
+            };
+            using var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null);
+            var ex = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(() => c.RestoreAsync(new[] { "*missing.txt" }));
+            Assert.AreEqual("EmptyRestoreOperation", ex.HelpID);
+        }
+
         [Test]
         [Category("RestoreHandler")]
         public async Task RestoreAllFilesRequiresRestorePathAsync()
