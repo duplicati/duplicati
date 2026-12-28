@@ -289,4 +289,67 @@ public class ServerUtilCommandTests
         Assert.That(exitCode, Is.EqualTo(3), output);
         Assert.That(left, Is.EqualTo(0), "The log was read while the backup was running");
     }
+
+    /// <summary>
+    /// Runs the backup with the ID 1, which is finished at the first check, and waits for it
+    /// </summary>
+    /// <param name="task">The state of the task of this run, or <c>null</c> if the server does not know the task</param>
+    /// <param name="log">The log of the backup</param>
+    /// <returns>The exit code and the output</returns>
+    private static async Task<(int ExitCode, string Output)> RunFinishedAsync(object? task, string log)
+    {
+        using var server = new StubServer((path, _, _) => path switch
+        {
+            "backups" => (200, BackupList("Documents")),
+            "backup/1/run" => (200, """{"Status":"OK","ID":11}"""),
+            "serverstate" => (200, State()),
+            "task/11" when task != null => (200, JsonSerializer.Serialize(task)),
+            "backup/1/log" => (200, log),
+            _ => (404, "{}")
+        });
+        return await RunAsync(server, "run", "1", "--wait", "--poll-interval", "1");
+    }
+
+    /// <summary>
+    /// The log of a backup with a result
+    /// </summary>
+    private static string LogWith(string result)
+        => JsonSerializer.Serialize(new[] { new { Message = JsonSerializer.Serialize(new { ParsedResult = result }) } });
+
+    [Test]
+    public async Task RunWithWaitReportsARunThatFailedWithoutALogAsync()
+    {
+        // A backup that fails before its local database is made has no place to write a log to
+        var (exitCode, output) = await RunFinishedAsync(
+            new { Status = "Failed", ID = 11, ErrorMessage = "The source folder is missing" },
+            "[]");
+
+        Assert.That(exitCode, Is.EqualTo(4), output);
+        Assert.That(output, Does.Contain("The source folder is missing"));
+    }
+
+    [TestCase("[]")]
+    [TestCase("""[{"Message":"not json"}]""")]
+    public async Task RunWithWaitFailsWhenTheResultIsUnknownAsync(string log)
+    {
+        var (exitCode, output) = await RunFinishedAsync(null, log);
+        Assert.That(exitCode, Is.EqualTo(1), output);
+    }
+
+    [Test]
+    public async Task RunWithWaitSucceedsWhenTheServerSaysSoWithoutALogAsync()
+    {
+        var (exitCode, output) = await RunFinishedAsync(new { Status = "Completed", ID = 11 }, "[]");
+        Assert.That(exitCode, Is.EqualTo(0), output);
+    }
+
+    [TestCase("Success", 0)]
+    [TestCase("Warning", 2)]
+    [TestCase("Error", 3)]
+    [TestCase("Fatal", 4)]
+    public async Task RunWithWaitUsesTheLogOfACompletedRunAsync(string result, int expected)
+    {
+        var (exitCode, output) = await RunFinishedAsync(new { Status = "Completed", ID = 11 }, LogWith(result));
+        Assert.That(exitCode, Is.EqualTo(expected), output);
+    }
 }
