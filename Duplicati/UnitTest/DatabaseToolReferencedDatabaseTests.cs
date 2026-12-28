@@ -106,6 +106,20 @@ public class DatabaseToolReferencedDatabaseTests
         }
     }
 
+    /// <summary>
+    /// Adds an additional destination to the backup in the server database
+    /// </summary>
+    /// <param name="options">The options of the destination, as JSON</param>
+    private async Task AddAdditionalDestinationAsync(string options)
+    {
+        var path = Path.Combine(DataFolder, Library.AutoUpdater.DataFolderManager.SERVER_DATABASE_FILENAME);
+        await using var con = await SQLiteLoader.LoadConnectionAsync(path);
+        await using var cmd = con.CreateCommand();
+        cmd.CommandText = @"INSERT INTO ""BackupTargetUrl"" (""BackupID"", ""TargetUrlKey"", ""TargetURL"", ""Options"") VALUES (1, 'key', 'file://second', @Options)";
+        cmd.Parameters.AddWithValue("@Options", options);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
     private Task WriteDbConfigAsync(string databasePath)
         => File.WriteAllTextAsync(Path.Combine(DataFolder, "dbconfig.json"), System.Text.Json.JsonSerializer.Serialize(new[] {
             new { Type = "file", Server = "", Path = "x", Prefix = "duplicati", Username = (string?)null, Port = -1, Databasepath = databasePath, ParameterFile = (string?)null, IsSyncDb = false }
@@ -171,6 +185,74 @@ public class DatabaseToolReferencedDatabaseTests
 
         Assert.That(await CleanupAsync(), Is.EqualTo(0));
         Assert.That(File.Exists(sync), Is.True);
+    }
+
+    [Test]
+    public async Task KeepsTheSyncDatabaseNamedByAnAdditionalDestinationAsync()
+    {
+        var sync = await CreateAsync("named.sqlite", SyncSchema);
+        var unused = await CreateAsync("other.sqlite", SyncSchema);
+        await CreateServerDatabaseAsync("JOBJOBJOBA.sqlite");
+        await AddAdditionalDestinationAsync(System.Text.Json.JsonSerializer.Serialize(new Dictionary<string, object> { ["sync-database-path"] = sync, ["force"] = true }));
+
+        Assert.That(await CleanupAsync(), Is.EqualTo(0));
+
+        Assert.That(File.Exists(sync), Is.True, "the sync database the destination names");
+        Assert.That(File.Exists(unused), Is.False, "a sync database that nothing refers to");
+    }
+
+    [Test]
+    public async Task KeepsTheDatabaseWithARelativePathInTheDataFolderAsync()
+    {
+        var used = await CreateAsync("my-backup.sqlite");
+        await CreateServerDatabaseAsync("NEVERMADEX.sqlite", ("--dbpath", "my-backup.sqlite"));
+
+        Assert.That(await CleanupAsync(), Is.EqualTo(0));
+        Assert.That(File.Exists(used), Is.True);
+    }
+
+    [Test]
+    public async Task DeletesNothingWhenASyncConfigurationCannotBeReadAsync([Values] bool inAdditionalDestination)
+    {
+        var job = await CreateAsync("JOBJOBJOBA.sqlite");
+        var other = await CreateAsync("OTHEROTHER.sqlite");
+        var used = await CreateAsync("my-backup.sqlite");
+        if (inAdditionalDestination)
+        {
+            await CreateServerDatabaseAsync("JOBJOBJOBA.sqlite", ("--dbpath", used));
+            await AddAdditionalDestinationAsync("{ not json");
+        }
+        else
+        {
+            // The configuration is read before the option that names the database
+            await CreateServerDatabaseAsync("JOBJOBJOBA.sqlite", ("--remote-sync-json-config", Path.Combine(DataFolder, "missing.json")), ("--dbpath", used));
+        }
+
+        Assert.That(await CleanupAsync(), Is.Not.EqualTo(0));
+        Assert.That(File.Exists(other), Is.True, "nothing is deleted");
+
+        // The upgrade still finds the databases that could be read
+        var found = await Helper.FindAllDatabasesAsync([], DataFolder, false);
+        Assert.That(found, Is.SupersetOf(new[] { job, used }));
+    }
+
+    [Test]
+    public async Task ReadsAServerDatabaseWithoutAdditionalDestinationsAsync()
+    {
+        var job = await CreateAsync("JOBJOBJOBA.sqlite");
+        var unused = await CreateAsync("OTHEROTHER.sqlite");
+        await CreateServerDatabaseAsync("JOBJOBJOBA.sqlite");
+        var path = Path.Combine(DataFolder, Library.AutoUpdater.DataFolderManager.SERVER_DATABASE_FILENAME);
+        await using (var con = await SQLiteLoader.LoadConnectionAsync(path))
+        await using (var cmd = con.CreateCommand())
+        {
+            cmd.CommandText = @"DROP TABLE ""BackupTargetUrl""";
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        Assert.That(await CleanupAsync(), Is.EqualTo(0));
+        Assert.That(File.Exists(job), Is.True);
+        Assert.That(File.Exists(unused), Is.False);
     }
 
     [TestCase("dbconfig.json")]

@@ -127,7 +127,7 @@ public static class Verify
             var includeserver = parseResult.GetValue(includeServerOption);
 
             var datafolderPath = datafolder.FullName;
-            var results = await AnalyzeDatabasesAsync(datafolderPath, includeserver);
+            var results = await AnalyzeDatabasesAsync(datafolderPath, includeserver, []);
 
             if (outputjson)
             {
@@ -161,9 +161,9 @@ public static class Verify
     /// </summary>
     /// <param name="datafolder">The folder containing the databases.</param>
     /// <param name="includeServer">Whether to include the server database in the results.</param>
-    /// <param name="unreadable">Receives the files with references that could not be read; databases they refer to are reported as orphaned.</param>
+    /// <param name="unreadable">Receives a description of the references that could not be read; databases they refer to are reported as orphaned.</param>
     /// <returns>A list of database statuses, ordered by status then path.</returns>
-    public static async Task<List<DatabaseStatus>> AnalyzeDatabasesAsync(string datafolder, bool includeServer, List<string>? unreadable = null)
+    public static async Task<List<DatabaseStatus>> AnalyzeDatabasesAsync(string datafolder, bool includeServer, List<string> unreadable)
     {
         var results = new List<DatabaseStatus>();
         var serverDbPath = Path.Combine(datafolder, DataFolderManager.SERVER_DATABASE_FILENAME);
@@ -199,7 +199,7 @@ public static class Verify
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Could not parse {CONFIG_FILE}: {ex.Message}");
-                unreadable?.Add(dbConfigPath);
+                unreadable.Add($"{dbConfigPath} ({ex.Message})");
             }
         }
 
@@ -214,7 +214,7 @@ public static class Verify
             catch (Exception ex)
             {
                 Console.WriteLine($"Warning: Could not read server database: {ex.Message}");
-                unreadable?.Add(serverDbPath);
+                unreadable.Add($"{serverDbPath} ({ex.Message})");
             }
         }
 
@@ -388,7 +388,7 @@ public static class Verify
         var unreadable = new List<string>();
         var all = await AnalyzeDatabasesAsync(datafolder, true, unreadable);
         if (unreadable.Count > 0)
-            throw new UserInformationException($"Cannot tell which databases are orphaned, because these files could not be read: {string.Join(", ", unreadable)}", "DatabaseReferencesUnreadable");
+            throw new UserInformationException($"Cannot tell which databases are orphaned, because these references could not be read: {string.Join("; ", unreadable)}", "DatabaseReferencesUnreadable");
 
         return all.Where(d => d.Status == "Orphaned").ToList();
     }
