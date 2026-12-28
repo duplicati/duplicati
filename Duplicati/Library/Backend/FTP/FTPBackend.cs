@@ -426,7 +426,9 @@ namespace Duplicati.Library.Backend
                 LogToConsole = _logToConsole,
                 ValidateAnyCertificate = _sslOptions.AcceptAllCertificates,
                 ValidateCertificateRevocation = !_sslOptions.AcceptAllCertificates && !_sslOptions.IgnoreRevocationFailure,
-                Noop = true
+                Noop = true,
+                // A % is a part of the name here, but the client refuses a path that looks like it is escaped
+                SanitizeUrlEncoding = false
             };
 
             if (_tlsImplementation == FtpTlsImplementation.BouncyCastle)
