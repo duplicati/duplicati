@@ -31,7 +31,7 @@ then
 	exit $EXIT_CODE
 fi
 
-LVM_ORIGIN=`lvs "$LVMID" --noheadings --options origin | tail -1 | awk '{print $LF}'`
+LVM_ORIGIN=`lvs "$LVMID" --noheadings --options origin | tail -1 | awk '{ print $1 }'`
 EXIT_CODE=$?
 if [ "$EXIT_CODE" -ne 0 ]
 then
