@@ -21,9 +21,12 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
@@ -40,10 +43,58 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
 {
     private string Source => Path.Combine(DATAFOLDER, "source");
 
+    /// <summary>
+    /// A destination like an object store, where creating a folder only makes sure that the bucket is there
+    /// </summary>
+    private sealed class BucketBackend : NonFolderBackend, IBackend, IStreamingBackend
+    {
+        public static bool BucketFails;
+        public static readonly List<string> Changes = [];
+
+        public BucketBackend() { }
+
+        public BucketBackend(string url, Dictionary<string, string> options) : base(url, options) { }
+
+        string IBackend.ProtocolKey => "synctestbucket";
+
+        Task IBackend.CreateFolderAsync(CancellationToken cancelToken)
+            => BucketFails ? Task.FromException(new UnauthorizedAccessException("No access to the bucket")) : Task.CompletedTask;
+
+        async IAsyncEnumerable<IFileEntry> IBackend.ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
+        {
+            List<IFileEntry> entries = [];
+            try { entries = await ListAsync(cancelToken).ToListAsync(cancelToken); }
+            catch (FolderMissingException) { }
+            foreach (var entry in entries)
+                yield return entry;
+        }
+
+        Task IBackend.DeleteAsync(string remotename, CancellationToken cancelToken)
+        {
+            Changes.Add("delete " + remotename);
+            return DeleteAsync(remotename, cancelToken);
+        }
+
+        async Task IStreamingBackend.PutAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            Changes.Add("put " + remotename);
+            try { await CreateFolderAsync(cancelToken); }
+            catch (FolderAreadyExistedException) { }
+            await PutAsync(remotename, stream, cancelToken);
+        }
+    }
+
     private IFilter? m_filter;
+    private string m_scheme = "file";
 
     [SetUp]
-    public void ClearFilter() => m_filter = null;
+    public void ResetDestination()
+    {
+        m_filter = null;
+        m_scheme = "file";
+        BucketBackend.BucketFails = false;
+        BucketBackend.Changes.Clear();
+    }
 
     private async Task<ISyncResults> SyncAsync(params (string Key, string Value)[] extra)
     {
@@ -52,10 +103,11 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
             ["number-of-retries"] = "0",
+            ["dbpath"] = DBFILE,
         };
         foreach (var (key, value) in extra)
             options[key] = value;
-        using var c = new Controller("file://" + TARGETFOLDER, options, null);
+        using var c = new Controller(m_scheme + "://" + TARGETFOLDER, options, null);
         return await c.SyncAsync([Source], m_filter);
     }
 
@@ -102,6 +154,33 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
 
         var last = await SyncAsync(options);
         Assert.That(last.FilesUploaded + last.FilesDeleted, Is.Zero, "The next run has nothing to do");
+    }
+
+    /// <summary>
+    /// A file that does not prevent the folder is deleted after the uploads, and not if the folder fails for another reason
+    /// </summary>
+    [Test]
+    public async Task TheFileIsNotDeletedFirstWhenTheDestinationCanHaveBothAsync([Values] bool bucketFails)
+    {
+        await ReplaceFileAsync();
+        WriteSource("root.txt", "root");
+        Library.DynamicLoader.BackendLoader.AddBackend(new BucketBackend());
+        m_scheme = "synctestbucket";
+        BucketBackend.BucketFails = bucketFails;
+
+        var result = await SyncAsync(("sync-then-delete", "true"));
+        if (bucketFails)
+        {
+            Assert.That(result.Errors.Single(), Does.Contain("SyncTargetFailed").And.Contain("No access to the bucket"));
+            Assert.That(BucketBackend.Changes, Is.Empty);
+            Assert.That(File.ReadAllText(Path.Combine(TARGETFOLDER, "item")), Is.EqualTo("file"));
+            return;
+        }
+
+        Assert.That(result.Warnings, Is.Empty);
+        Assert.That(result.Errors, Is.Empty);
+        Assert.That(BucketBackend.Changes.Take(2), Is.EqualTo(new[] { "put root.txt", "delete item" }));
+        Assert.That(TargetFiles, Is.EquivalentTo(new[] { "root.txt", "item/a.txt", "item/sub/b.txt", "z/new.txt", "z/old.txt" }));
     }
 
     /// <summary>

@@ -966,24 +966,12 @@ internal class SyncHandler
 
             if (!existsRemotely)
             {
-                // The source can have a folder where the destination has a file from an earlier
-                // run. Most destinations cannot hold both, so the file is deleted first.
+                // The source can have a folder where the destination has a file from an earlier run
                 var fileInTheWay = remoteFileState.TryGetValue(subName, out var remoteFile)
                     && TryBuildSafeRelativePath(folderRelPath, remoteFile.Name, out var remoteFilePath)
                     && !localFiles.ContainsKey(remoteFilePath)
                         ? remoteFilePath
                         : null;
-                if (fileInTheWay != null && isDelete && passesFilter(remoteFile!.Name))
-                {
-                    // It is not tried again with the other files, further down
-                    remoteFileState.Remove(subName);
-                    if (await DeleteFileAsync(fileInTheWay, remoteFile.Size).ConfigureAwait(false))
-                    {
-                        if (!isDryRun)
-                            await ForgetDeletedFilesAsync([fileInTheWay]).ConfigureAwait(false);
-                        fileInTheWay = null;
-                    }
-                }
 
                 if (isDryRun)
                     Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would create folder: {0}", subRelPath);
@@ -995,10 +983,29 @@ internal class SyncHandler
                     }
                     catch (Exception ex) when (fileInTheWay != null && ex is not OperationCanceledException && !ct.IsCancellationRequested)
                     {
-                        // Only this folder is affected, so the rest is still synchronized
-                        bs.SkippedFolders.Add(subRelPath);
-                        Logging.Log.WriteWarningMessage(LOGTAG, "FolderBlockedByFile", ex, "The folder {0} is not synchronized to {1}, because the destination has a file with that name: {2}", subRelPath, planSummary.DisplayName, ex.Message);
-                        continue;
+                        // The file is only the cause if the folder that holds it can be ensured. On an object
+                        // store, where a file and a folder can have the same name, this fails in the same way,
+                        // and the file is kept.
+                        await backendManager.EnsureFolderAsync(folderRelPath, ct).ConfigureAwait(false);
+
+                        var deleted = false;
+                        if (isDelete && passesFilter(remoteFile!.Name))
+                        {
+                            // It is not tried again with the other files, further down
+                            remoteFileState.Remove(subName);
+                            deleted = await DeleteFileAsync(fileInTheWay, remoteFile.Size).ConfigureAwait(false);
+                        }
+
+                        if (!deleted)
+                        {
+                            // Only this folder is affected, so the rest is still synchronized
+                            bs.SkippedFolders.Add(subRelPath);
+                            Logging.Log.WriteWarningMessage(LOGTAG, "FolderBlockedByFile", ex, "The folder {0} is not synchronized to {1}, because the destination has a file with that name: {2}", subRelPath, planSummary.DisplayName, ex.Message);
+                            continue;
+                        }
+
+                        await ForgetDeletedFilesAsync([fileInTheWay]).ConfigureAwait(false);
+                        await backendManager.EnsureFolderAsync(subRelPath, ct).ConfigureAwait(false);
                     }
                 }
                 planSummary.FoldersCreated++;
