@@ -74,9 +74,9 @@ public sealed class Raid0Backend : IStreamingBackend
     private readonly IBackend[] m_destinations;
 
     /// <summary>
-    /// The names of the files that show that a destination is there, which each destination has
+    /// The name of the file that shows that a destination is there, for each destination that has one
     /// </summary>
-    private readonly HashSet<string> m_markers = new(Utility.Utility.ClientFilenameStringComparer);
+    private readonly string?[] m_markers;
 
     /// <summary>
     /// Guards <see cref="m_locations"/>
@@ -94,6 +94,7 @@ public sealed class Raid0Backend : IStreamingBackend
     public Raid0Backend()
     {
         m_destinations = [];
+        m_markers = [];
     }
 
     /// <summary>
@@ -106,9 +107,7 @@ public sealed class Raid0Backend : IStreamingBackend
         // The engine points a backend without folders at a sub-folder by adding it to the url
         var folder = new RelaxedUri(url).HostAndPath;
         var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
-        foreach (var destinationUrl in urls)
-            if ((new RelaxedUri(destinationUrl).QueryParameters[DESTINATION_MARKER_OPTION] ?? options.GetValueOrDefault(DESTINATION_MARKER_OPTION)) is string marker)
-                m_markers.Add(marker);
+        m_markers = urls.Select(x => new RelaxedUri(x).QueryParameters[DESTINATION_MARKER_OPTION] ?? options.GetValueOrDefault(DESTINATION_MARKER_OPTION)).ToArray();
         m_destinations = RaidDestinations.Create(urls, options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
     }
 
@@ -119,6 +118,7 @@ public sealed class Raid0Backend : IStreamingBackend
     internal Raid0Backend(IEnumerable<IBackend> destinations)
     {
         m_destinations = destinations.ToArray();
+        m_markers = new string?[m_destinations.Length];
         if (m_destinations.Length < 2)
             throw new UserInformationException(Strings.Raid0Backend.TooFewDestinations(DESTINATION_OPTION_PREFIX + 1), "Raid0TooFewDestinations");
     }
@@ -199,7 +199,8 @@ public sealed class Raid0Backend : IStreamingBackend
             }
         }
 
-        foreach (var (name, found) in locations.Where(x => x.Value.Count > 1 && !m_markers.Contains(x.Key)))
+        // The same marker on several destinations is expected, but not a marker with the name of a file on another one
+        foreach (var (name, found) in locations.Where(x => x.Value.Count > 1 && !x.Value.All(i => Utility.Utility.ClientFilenameStringComparer.Equals(m_markers[i], x.Key))))
             Logging.Log.WriteWarningMessage(LOGTAG, "Raid0FileOnSeveralDestinations", null, Strings.Raid0Backend.FileOnSeveralDestinations(name, string.Join(", ", found.Select(x => x + 1))));
 
         lock (m_lock)
