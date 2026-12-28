@@ -25,6 +25,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Duplicati.Library.Backend.Internxt.Models;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.Backend.Internxt;
 
@@ -184,7 +185,7 @@ public sealed class InternxtClient : IDisposable
 
             try
             {
-                twoFactorCode = InternxtTotp.ComputeNow(twoFactorSecret);
+                twoFactorCode = Totp.Compute(twoFactorSecret, DateTimeOffset.UtcNow);
             }
             catch (FormatException ex)
             {

@@ -186,7 +186,7 @@ public class InternxtBackendTests
                     // Accept the current and the previous step, like a real verifier
                     var accepted = TotpSecret == null
                         ? sent == "123456"
-                        : sent == InternxtTotp.Compute(TotpSecret, now) || sent == InternxtTotp.Compute(TotpSecret, now.AddSeconds(-InternxtTotp.StepSeconds));
+                        : sent == Duplicati.Library.Utility.Totp.Compute(TotpSecret, now) || sent == Duplicati.Library.Utility.Totp.Compute(TotpSecret, now.AddSeconds(-Duplicati.Library.Utility.Totp.StepSeconds));
                     if (!accepted)
                         return new HttpResponseMessage(HttpStatusCode.Unauthorized);
                 }
