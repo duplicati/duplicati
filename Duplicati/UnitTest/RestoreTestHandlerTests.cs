@@ -284,6 +284,43 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("RestoreTest")]
+        public void MappedPathsStayInsideTheRestoreFolder()
+        {
+            var restoreFolder = Path.Combine(DATAFOLDER, "restore");
+            var outside = Path.Combine(DATAFOLDER, "outside");
+            Directory.CreateDirectory(restoreFolder);
+            Directory.CreateDirectory(outside);
+
+            var sep = Path.DirectorySeparatorChar;
+            var prefix = OperatingSystem.IsWindows() ? @"C:\source\" : "/source/";
+
+            // A path from the backup is mapped below the restore folder
+            Assert.AreEqual(
+                Path.Combine(restoreFolder, "sub", "file.txt"),
+                Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}sub{sep}file.txt"));
+
+            // A parent segment in a path from the backup does not lead out of the restore folder
+            var traversal = Assert.Throws<UserInformationException>(() =>
+                Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}..{sep}outside{sep}file.txt"));
+            Assert.AreEqual("RestorePathTraversal", traversal.HelpID);
+
+            // A link below the restore folder does not lead out of it either
+            try
+            {
+                Directory.CreateSymbolicLink(Path.Combine(restoreFolder, "link"), outside);
+            }
+            catch (Exception ex) when (OperatingSystem.IsWindows())
+            {
+                Assert.Ignore($"Symbolic links cannot be created: {ex.Message}");
+            }
+
+            var linked = Assert.Throws<UserInformationException>(() =>
+                Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}link{sep}file.txt"));
+            Assert.AreEqual("RestorePathTraversal", linked.HelpID);
+        }
+
+        [Test]
+        [Category("RestoreTest")]
         public async Task AllModesPassOnHealthyBackupAsync([Values("RandomFiles", "RandomSize", "Full", "Rolling")] string mode, [Values(false, true)] bool dontCompressRestorePaths)
         {
             var files = CreateSourceFiles(12);
