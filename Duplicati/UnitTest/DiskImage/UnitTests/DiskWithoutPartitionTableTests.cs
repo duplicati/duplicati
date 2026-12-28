@@ -226,7 +226,7 @@ public class DiskWithoutPartitionTableTests
 
     private sealed class LogSink : ILogDestination
     {
-        public List<string> Ids { get; } = [];
+        public List<string?> Ids { get; } = [];
 
         public void WriteMessage(LogEntry entry)
             => Ids.Add(entry.Id);
