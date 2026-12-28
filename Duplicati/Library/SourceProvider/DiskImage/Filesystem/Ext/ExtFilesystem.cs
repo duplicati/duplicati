@@ -115,7 +115,12 @@ internal class ExtFilesystem : UsedBlocksFilesystem
         {
             try
             {
-                used = await FindUsedBlocksAsync(disk, partition, superblock!, blockSize, cancellationToken).ConfigureAwait(false);
+                // The superblock can be left from before the partition was used for something else
+                if (partition.Size >= SwapFilesystem.ProbeSize
+                    && SwapFilesystem.HasOtherSignature(await ReadAsync(disk, partition.StartOffset, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false)))
+                    reason = "the partition has the signature of another system, such as Linux RAID";
+                else
+                    used = await FindUsedBlocksAsync(disk, partition, superblock!, blockSize, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -53,7 +53,8 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     /// </summary>
     private static readonly (int Position, byte[] Signature)[] OtherSignatures =
     [
-        (0x1000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID
+        (0x0000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID, metadata 1.1
+        (0x1000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID, metadata 1.2
         (0x1018, [0xC6, 0x85, 0x73, 0xF6]), // bcache and bcachefs
         (0x4000, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), // ZFS
         (0x8000, "JFS1"u8.ToArray()),
@@ -70,7 +71,7 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     /// <summary>
     /// The space that is read to find the header and the data of other systems.
     /// </summary>
-    private const int ProbeSize = 65536 + 4096;
+    internal const int ProbeSize = 65536 + 4096;
 
     private SwapFilesystem(IPartition partition, int blockSize, bool[] used)
         : base(partition, blockSize, FileSystemType.Unknown, used)
@@ -144,6 +145,19 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     }
 
     /// <summary>
+    /// Checks if a partition has the signature of a system that can have been written over an older header.
+    /// </summary>
+    /// <param name="data">The first <see cref="ProbeSize"/> bytes of the partition.</param>
+    /// <returns>True if there is such a signature.</returns>
+    internal static bool HasOtherSignature(ReadOnlySpan<byte> data)
+    {
+        foreach (var (position, signature) in OtherSignatures)
+            if (data[position..].StartsWith(signature))
+                return true;
+        return false;
+    }
+
+    /// <summary>
     /// Finds the size of a swap area from its first bytes.
     /// </summary>
     private static long GetSwapSize(ReadOnlySpan<byte> data, long size)
@@ -152,9 +166,8 @@ internal class SwapFilesystem : UsedBlocksFilesystem
         if (data[..BootAreaSize].ContainsAnyExcept((byte)0))
             return 0;
 
-        foreach (var (position, signature) in OtherSignatures)
-            if (data[position..].StartsWith(signature))
-                return 0;
+        if (HasOtherSignature(data))
+            return 0;
 
         foreach (var pageSize in PageSizes)
         {
