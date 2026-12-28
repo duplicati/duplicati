@@ -210,6 +210,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 : System.IO.Path.DirectorySeparatorChar + subpath.Trim(System.IO.Path.DirectorySeparatorChar);
 
             // Then yield the actual partition and filesystem entries
+            var hasMatch = string.IsNullOrEmpty(subpathmarker);
             foreach (var partition in partitions)
             {
                 // The report is made when the content of the partition is enumerated,
@@ -217,8 +218,15 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 var pse = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles,
                     reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null);
                 if (string.IsNullOrEmpty(subpathmarker) || IsPartitionPathMatch(pse.Path, subpathmarker))
+                {
+                    hasMatch = true;
                     yield return pse;
+                }
             }
+
+            if (!hasMatch)
+                Logging.Log.WriteWarningMessage(LOGTAG, "PartitionNotFound", null,
+                    "The partition {0} is not on the disk {1}, so the backup has no data of it. Select the partition again.", subpath, disk.DevicePath);
         }
         else
         {

@@ -35,6 +35,7 @@ using Duplicati.Library.SourceProvider.DiskImage;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
+using Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
@@ -469,5 +470,40 @@ public class RestoredDiskVerifierTests
     public void Test_RestoredDiskVerifier_PartialSelection(string path, bool expected)
     {
         Assert.AreEqual(expected, RestoredDiskVerifier.IsNeededForPartialVerification(path));
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_HybridMbr_IsRead_Async([Range(0, 3)] int protectiveEntry)
+    {
+        // A hybrid MBR also lists some of the GPT partitions, before or after the protective entry
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = new byte[16];
+            entry[4] = (byte)(i == protectiveEntry ? 0xEE : 0x0C);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry.AsSpan(8), (uint)(1 + i * 8)); // Start sector
+            BinaryPrimitives.WriteUInt32LittleEndian(entry.AsSpan(12), 8); // Number of sectors
+            await image.WriteBytesAsync(446 + i * 16, entry, CancellationToken.None);
+        }
+
+        var problems = await VerifyAsync(image, metadata, partial: true);
+        Assert.AreEqual(0, problems.Count, Describe(problems));
+
+        using var table = await PartitionTableFactory.CreateAsync(image, CancellationToken.None);
+        Assert.AreEqual(PartitionTableType.GPT, table!.TableType);
+        var partitions = 0;
+        await foreach (var _ in table.EnumeratePartitions(CancellationToken.None))
+            partitions++;
+        Assert.AreEqual(2, partitions, "The GPT partitions are listed");
+
+        // A backup of one partition can have the path from when the disk was read as MBR
+        foreach (var (path, warnings) in new[] { ("part_GPT_1", 0), ("part_MBR_1", 1) })
+        {
+            var messages = new List<string?>();
+            using (Library.Logging.Log.StartScope(x => { lock (messages) messages.Add(x.Id); }))
+                await foreach (var _ in new DiskSourceEntry(new SourceProvider("diskimage://test", "", []), image, path).Enumerate(CancellationToken.None)) { }
+            Assert.AreEqual(warnings, messages.Count(x => x == "PartitionNotFound"), path);
+        }
     }
 }
