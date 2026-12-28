@@ -1364,7 +1364,8 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Recreate a fileset from the remote filelist.
+        /// Recreate a fileset from the remote filelist. The caller commits it, together with
+        /// what else must be stored with it.
         /// </summary>
         /// <param name="restoredb">The database to restore to.</param>
         /// <param name="compressor">The compression module to use.</param>
@@ -1525,8 +1526,6 @@ namespace Duplicati.Library.Main.Operation
                     }
                 }
             }
-
-            await restoredb.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
