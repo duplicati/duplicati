@@ -22,11 +22,11 @@
 using System.Net;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
 using Duplicati.StreamUtil;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
@@ -35,6 +35,14 @@ namespace Duplicati.Library.Backend;
 
 public class TahoeBackend : IStreamingBackend, IRenameEnabledBackend
 {
+    /// <summary>
+    /// The options for reading a folder listing
+    /// </summary>
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new TahoeElConverter() }
+    };
+
     /// <summary>
     /// Base URL for the Tahoe-LAFS backend
     /// </summary>
@@ -161,11 +169,7 @@ public class TahoeBackend : IStreamingBackend, IRenameEnabledBackend
             resp.EnsureSuccessStatusCode();
 
             await using var rs = await resp.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
-            using var sr = new StreamReader(rs);
-            await using var jr = new JsonTextReader(sr);
-            var jsr = new JsonSerializer();
-            jsr.Converters.Add(new TahoeElConverter());
-            data = jsr.Deserialize<TahoeEl>(jr)
+            data = await JsonSerializer.DeserializeAsync<TahoeEl>(rs, JsonOptions, cancelToken).ConfigureAwait(false)
                    ?? throw new Exception("Invalid folder listing response");
         }
         catch (HttpRequestException wex)
