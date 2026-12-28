@@ -48,13 +48,18 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     private static readonly int[] PageSizes = [4096, 8192, 16384, 32768, 65536];
 
     /// <summary>
+    /// The signature of the metadata of a Linux RAID.
+    /// </summary>
+    internal static readonly byte[] LinuxRaidSignature = [0xFC, 0x4E, 0x2B, 0xA9];
+
+    /// <summary>
     /// The signatures of other systems that can be written without changing a swap header that was
     /// there before. A swapped page can also have them, and then the partition is read for nothing.
     /// </summary>
     private static readonly (int Position, byte[] Signature)[] OtherSignatures =
     [
-        (0x0000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID, metadata 1.1
-        (0x1000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID, metadata 1.2
+        (0x0000, LinuxRaidSignature), // Linux RAID, metadata 1.1
+        (0x1000, LinuxRaidSignature), // Linux RAID, metadata 1.2
         (0x1018, [0xC6, 0x85, 0x73, 0xF6]), // bcache and bcachefs
         (0x4000, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), // ZFS
         (0x8000, "JFS1"u8.ToArray()),

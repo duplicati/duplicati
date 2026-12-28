@@ -79,16 +79,24 @@ public class ExtReusedPartitionTests
         return data;
     }
 
-    [Test]
-    public async Task TheFreeSpaceIsReadWhenThePartitionIsUsedForARaidAsync([Values(null, 0, BlockSize)] int? raidHeader)
+    [TestCase(null, null, 0)]
+    [TestCase("1.1", 0, 0)]
+    [TestCase("1.2", BlockSize, 0)]
+    [TestCase("1.0", Groups * MiB - 8192, 0)]
+    [TestCase("1.0", Groups * MiB - 8192, 3584)]
+    [TestCase("0.90", Groups * MiB - 65536, 0)]
+    [TestCase("0.90", Groups * MiB - 65536, 3584)]
+    public async Task TheFreeSpaceIsReadWhenThePartitionIsUsedForARaidAsync(string? version, int? raidHeader, int extraSize)
     {
+        // The space after the filesystem is too small for another block of 4 KiB
         var data = CreateExt2();
+        Array.Resize(ref data, data.Length + extraSize);
         if (raidHeader is int offset)
         {
-            // What mdadm writes with metadata version 1.1 or 1.2
+            // The signature and the major version, as mdadm writes them
             data.AsSpan(offset, 512).Clear();
             BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset), 0xA92B4EFC);
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 4), 1);
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 4), version == "0.90" ? 0u : 1u);
         }
 
         var path = Path.Combine(Path.GetTempPath(), $"duplicati-ext-{Guid.NewGuid():N}.img");
@@ -96,7 +104,7 @@ public class ExtReusedPartitionTests
         {
             using var disk = new ImageFile(path, path, createNew: true, sparse: true, format: ImageFormat.Raw);
             Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None));
-            disk.ApplyGeometry((Groups + 1) * MiB, 512);
+            disk.ApplyGeometry(MiB + data.Length, 512);
             await disk.WriteBytesAsync(MiB, data, CancellationToken.None);
 
             Assert.AreEqual(FileSystemType.Ext2, await ExtFilesystem.DetectAsync(disk, MiB, data.Length, CancellationToken.None));
@@ -115,7 +123,7 @@ public class ExtReusedPartitionTests
             await foreach (var file in filesystem.ListFilesAsync(CancellationToken.None))
                 if (((RawBlockFile)file).IsAllocated)
                     read++;
-            Assert.AreEqual(raidHeader == null ? 1 : Groups, read);
+            Assert.AreEqual(raidHeader == null ? 1 : (data.Length + MiB - 1) / MiB, read);
         }
         finally
         {

@@ -117,7 +117,8 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             {
                 // The superblock can be left from before the partition was used for something else
                 if (partition.Size >= SwapFilesystem.ProbeSize
-                    && SwapFilesystem.HasOtherSignature(await ReadAsync(disk, partition.StartOffset, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false)))
+                    && (SwapFilesystem.HasOtherSignature(await ReadAsync(disk, partition.StartOffset, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false))
+                        || await HasRaidMetadataAtEndAsync(disk, partition, cancellationToken).ConfigureAwait(false)))
                     reason = "the partition has the signature of another system, such as Linux RAID";
                 else
                     used = await FindUsedBlocksAsync(disk, partition, superblock!, blockSize, cancellationToken).ConfigureAwait(false);
@@ -183,6 +184,23 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             return null;
 
         return ExtSuperblock.TryParse(await ReadAsync(disk, offset + ExtSuperblock.Offset, ExtSuperblock.Size, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Checks if a partition has the metadata of a Linux RAID near its end, as versions 0.90 and 1.0 do.
+    /// A filesystem on a RAID 1 of these versions starts where the partition starts, so it looks the
+    /// same as one from before the RAID, and all of it is read too.
+    /// </summary>
+    private static async Task<bool> HasRaidMetadataAtEndAsync(IRawDisk disk, IPartition partition, CancellationToken cancellationToken)
+    {
+        // Version 0.90 is in the last full 64 KiB, and version 1.0 is 8 to 12 KiB from the end
+        foreach (var offset in new[] { partition.Size / 65536 * 65536 - 65536, (partition.Size - 8192) / 4096 * 4096 })
+        {
+            var data = await ReadAsync(disk, partition.StartOffset + offset, 4096, cancellationToken).ConfigureAwait(false);
+            if (data.AsSpan().StartsWith(SwapFilesystem.LinuxRaidSignature))
+                return true;
+        }
+        return false;
     }
 
     /// <summary>
