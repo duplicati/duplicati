@@ -85,6 +85,9 @@ namespace Duplicati.Server.Database
         /// <summary>
         /// The path to the local database
         /// </summary>
+        // Without the attributes, the setter is not used when an exported configuration is read
+        [Newtonsoft.Json.JsonProperty]
+        [System.Text.Json.Serialization.JsonInclude]
         public string? DBPath { get; internal set; }
 
         /// <summary>

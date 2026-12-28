@@ -989,7 +989,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="dbPath">The DB path to resolve.</param>
         /// <returns>The absolute DB path.</returns>
-        private string ResolveDbPath(string? dbPath)
+        public string ResolveDbPath(string? dbPath)
             => DataFolderManager.ResolveDataFolderRelativePath(m_dataFolder, dbPath);
 
         /// <summary>
