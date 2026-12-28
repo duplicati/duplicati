@@ -687,11 +687,21 @@ namespace Duplicati.Library.Backend
             => this.TestBackendAsync(alsoWrite, cancelToken);
 
         /// <inheritdoc/>
-        public Task CreateFolderAsync(CancellationToken cancelToken)
+        public async Task CreateFolderAsync(CancellationToken cancelToken)
         {
             EnsureWritable();
-            //S3 does not complain if the bucket already exists
-            return Connection.AddBucketAsync(m_bucket, cancelToken);
+
+            try
+            {
+                await Connection.AddBucketAsync(m_bucket, cancelToken)
+                    .ConfigureAwait(false);
+            }
+            catch (Amazon.S3.AmazonS3Exception ex)
+                when (ex.ErrorCode == "BucketAlreadyOwnedByYou")
+            {
+                // The bucket already exists. S3 folders are represented
+                // by object-key prefixes, so no folder creation is needed.
+            }
         }
 
         #endregion
