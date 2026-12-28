@@ -216,10 +216,16 @@ internal static class Strings
     /// </summary>
     public static string DiskImageFilesystemParsedShort => LC.L("Enable filesystem-aware backup.");
 
+    /// <summary>Short description for enabling LVM parsing.</summary>
+    public static string DiskImageLvmImmutableShort => LC.L("Allow LVM optimization on an immutable source.");
+
+    /// <summary>Long description for enabling LVM parsing.</summary>
+    public static string DiskImageLvmImmutableLong => LC.L("With diskimage-filesystem-parsed, skip unused space of supported LVM volumes. Enable only when every LVM source is an immutable, point-in-time copy for the entire backup. This option does not create a snapshot or freeze the source. Do not enable it on a live disk.");
+
     /// <summary>
     /// Long description for the filesystem parsed option.
     /// </summary>
-    public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup. The free space of NTFS, FAT32, ext2, ext3 and ext4 filesystems is not read and is restored as zeros. For ext2, ext3 and ext4, this requires that the filesystem is not mounted and was unmounted cleanly. The content of Linux swap partitions is not read either, unless it holds a hibernated system. In an LVM volume group on a single partition, this also applies to the logical volumes, and the space outside of them is not read.");
+    public static string DiskImageFilesystemParsedLong => LC.L("If set, the filesystem on partitions will be parsed, rather than treating the disk as a raw block device. This enables filesystem-aware backup instead of raw block-based backup. The free space of NTFS, FAT32, ext2, ext3 and ext4 filesystems is not read and is restored as zeros. For ext2, ext3 and ext4, this requires that the filesystem is not mounted and was unmounted cleanly. The content of Linux swap partitions is not read either, unless it holds a hibernated system.");
 
     /// <summary>
     /// Gets the short description for the NTFS skip-system-files option.

@@ -139,30 +139,57 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
         if (start.AsSpan(0, label).ContainsAnyExcept((byte)0) || start.AsSpan(label + SectorSize).ContainsAnyExcept((byte)0))
             throw new InvalidDataException("there is other data next to its label");
 
-        var (id, areas) = ParseHeader(start.AsSpan(label, SectorSize));
+        var (id, deviceSize, data, areas) = ParseHeader(start.AsSpan(label, SectorSize));
+        if (deviceSize > size || data.Offset < LabelAreaSize || data.Offset >= deviceSize
+            || data.Length < 0 || data.Length > deviceSize - data.Offset)
+            throw Damaged();
+
+        var copies = new Dictionary<long, byte[]>();
         Dictionary<string, object>? newest = null;
-        foreach (var (offset, length) in areas)
+        var newestSeqno = -1L;
+        var previousEnd = (long)LabelAreaSize;
+        foreach (var (offset, length) in areas.OrderBy(x => x.Offset))
         {
-            var metadata = await ReadMetadataAsync(read, offset, length, size, cancellationToken).ConfigureAwait(false);
-            if (metadata != null && (newest == null || GetNumber(GetGroup(metadata).Group, "seqno") > GetNumber(GetGroup(newest).Group, "seqno")))
+            if (offset < previousEnd || length <= MetadataHeaderSize || offset > deviceSize - length)
+                throw Damaged();
+            previousEnd = offset + length;
+            var text = await ReadMetadataAsync(read, offset, length, cancellationToken).ConfigureAwait(false);
+            if (text == null)
+                continue;
+
+            var metadata = LvmConfigParser.Parse(Encoding.UTF8.GetString(text));
+            var seqno = GetNumber(GetGroup(metadata).Group, "seqno");
+            if (seqno < 0 || (copies.TryGetValue(seqno, out var other) && !text.AsSpan().SequenceEqual(other)))
+                throw new InvalidDataException("its metadata copies disagree");
+            copies[seqno] = text;
+            if (seqno > newestSeqno)
+            {
                 newest = metadata;
+                newestSeqno = seqno;
+            }
         }
 
-        return Parse(newest ?? throw new InvalidDataException("it has no metadata of a volume group"), id, size);
+        var volume = Parse(newest ?? throw new InvalidDataException("it has no metadata of a volume group"), id, deviceSize);
+        if (volume.DataStart != data.Offset || (data.Length != 0 && volume.DataEnd > data.Offset + data.Length)
+            || areas.Any(x => x.Offset < volume.DataEnd && volume.DataStart < x.Offset + x.Length))
+            throw Damaged();
+        return volume;
     }
 
     /// <summary>
     /// Reads the identifier of the physical volume and the places of its metadata.
     /// </summary>
-    private static (string Id, List<(long Offset, long Length)> Areas) ParseHeader(ReadOnlySpan<byte> sector)
+    private static (string Id, long Size, (long Offset, long Length) Data, List<(long Offset, long Length)> Areas) ParseHeader(ReadOnlySpan<byte> sector)
     {
         var position = (int)Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(sector[20..]), SectorSize);
-        if (position + 40 > SectorSize)
+        if (position < 32 || position + 40 > SectorSize)
             throw new InvalidDataException("its header is damaged");
         var id = Encoding.ASCII.GetString(sector.Slice(position, 32));
+        var size = BinaryPrimitives.ReadInt64LittleEndian(sector[(position + 32)..]);
         position += 40;
 
         // A list of the data areas, and then one of the metadata areas. Each ends with an empty entry.
+        var data = new List<(long, long)>();
         var areas = new List<(long, long)>();
         for (var list = 0; list < 2; position += 16)
         {
@@ -171,26 +198,30 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
             var offset = BinaryPrimitives.ReadInt64LittleEndian(sector[position..]);
             var length = BinaryPrimitives.ReadInt64LittleEndian(sector[(position + 8)..]);
             if (offset == 0)
+            {
+                if (length != 0)
+                    throw Damaged();
                 list++;
-            else if (list == 1)
-                areas.Add((offset, length));
+            }
+            else
+                (list == 0 ? data : areas).Add((offset, length));
         }
-        return (id, areas);
+        if (data.Count != 1)
+            throw Damaged();
+        return (id, size, data[0], areas);
     }
 
     /// <summary>
     /// Reads a metadata area.
     /// </summary>
     /// <returns>The metadata, or null if the area is not in use.</returns>
-    private static async Task<Dictionary<string, object>?> ReadMetadataAsync(VolumeReader read, long offset, long length, long size, CancellationToken cancellationToken)
+    private static async Task<byte[]?> ReadMetadataAsync(VolumeReader read, long offset, long length, CancellationToken cancellationToken)
     {
-        if (offset < 0 || length <= MetadataHeaderSize || length > size || offset > size - length)
-            throw new InvalidDataException("its header is damaged");
-
         var header = await read(offset, MetadataHeaderSize, cancellationToken).ConfigureAwait(false);
         if (!header.AsSpan(4).StartsWith(" LVM2 x[5A%r0N*>"u8)
             || BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(20)) != 1
             || BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(24)) != offset
+            || BinaryPrimitives.ReadInt64LittleEndian(header.AsSpan(32)) != length
             || BinaryPrimitives.ReadUInt32LittleEndian(header) != Checksum(header.AsSpan(4)))
             throw new InvalidDataException("a header of its metadata is damaged");
 
@@ -211,7 +242,7 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
         if (Checksum(text) != checksum)
             throw new InvalidDataException("the checksum of its metadata does not match");
 
-        return LvmConfigParser.Parse(Encoding.UTF8.GetString(text));
+        return text;
     }
 
     /// <summary>
@@ -244,19 +275,17 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
         {
             throw Damaged();
         }
-        if (extentSize <= 0 || dataStart <= 0 || extents < 0 || dataEnd > size)
+        if (GetNumber(physical, "dev_size") != size / SectorSize
+            || extentSize <= 0 || dataStart <= 0 || extents < 0 || dataEnd > size)
             throw Damaged();
 
-        // Volumes that others are made of can hold data that they show as free, such as the origin of a snapshot
         var volumes = group.ContainsKey("logical_volumes") ? GetSection(group, "logical_volumes") : [];
         var segments = volumes.ToDictionary(x => x.Key, x => GetSegments(x.Value as Dictionary<string, object> ?? throw Damaged()));
-        var referenced = segments.Values.SelectMany(x => x).SelectMany(x => x.Where(y => y.Key != "type").SelectMany(y => GetTexts(y.Value))).ToHashSet();
 
         var result = new List<LvmLogicalVolume>();
         foreach (var (name, volumeSegments) in segments)
         {
-            var isPlain = !referenced.Contains(name)
-                && GetTexts(GetValue((Dictionary<string, object>)volumes[name], "status")).Contains("VISIBLE");
+            var isPlain = GetTexts(GetValue((Dictionary<string, object>)volumes[name], "status")).Contains("VISIBLE");
             var ranges = new List<LvmRange>();
             var position = 0L;
             foreach (var segment in volumeSegments.OrderBy(x => GetNumber(x, "start_extent")))
@@ -267,24 +296,15 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
                 position += count;
 
                 if (GetText(segment, "type") != "striped")
-                {
-                    // Other types, such as a thin pool, are made of volumes that have their own segments
-                    if (segment.Values.SelectMany(GetTexts).Contains(physicalName))
-                        throw new InvalidDataException($"the type of its volume {name} is not supported");
-                    isPlain = false;
-                    continue;
-                }
+                    throw new InvalidDataException($"the type of its volume {name} is not supported");
 
                 var stripes = GetValue(segment, "stripes") as List<object> ?? throw Damaged();
                 if (stripes.Count == 0 || stripes.Count % 2 != 0)
                     throw Damaged();
                 if (stripes.Count != 2)
                     throw new InvalidDataException($"its volume {name} is striped");
-                if (stripes[0] as string != physicalName)
-                {
-                    isPlain = false;
-                    continue;
-                }
+                if (GetNumber(segment, "stripe_count") != 1 || stripes[0] as string != physicalName)
+                    throw Damaged();
 
                 var first = stripes[1] is long value ? value : throw Damaged();
                 if (first < 0 || first > extents - count)

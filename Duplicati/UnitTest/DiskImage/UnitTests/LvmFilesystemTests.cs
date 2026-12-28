@@ -332,7 +332,10 @@ public class LvmFilesystemTests
         var data = CreatePhysicalVolume(Group(SharedVolumes[name]));
         WriteVolume(data, SwapFilesystemTests.CreateSwap(), 8, 9, 10, 11);
         var (content, allocated, _) = await ReadAsync(data);
-        CheckExtents(data, content, allocated, 2, 8, 9, 10, 11);
+        if (name == "Hidden")
+            CheckExtents(data, content, allocated, 2, 8, 9, 10, 11);
+        else
+            Assert.IsNull(content, "Complex volume types require a full read");
     }
 
     [Test]
@@ -366,6 +369,12 @@ public class LvmFilesystemTests
     {
         ["TwoPhysicalVolumes"] = () => CreatePhysicalVolume(Group(Root, otherPhysical: "pv1 {\nid = \"x\"\n}")),
         ["Striped"] = () => CreatePhysicalVolume(Group(Root.Replace("\"pv0\", 2", "\"pv0\", 2,\n\"pv0\", 9"))),
+        ["UnknownStripe"] = () => CreatePhysicalVolume(Group(Root.Replace("\"pv0\", 2", "\"missing\", 2"))),
+        ["MetadataInsideExtents"] = () => CreatePhysicalVolume(Group(Root),
+            x => WriteMetadata(x, DataStart + MiB, MiB, Group(Root)), (DataStart + MiB, MiB)),
+        ["ConflictingMetadataCopies"] = () => CreatePhysicalVolume(Group(Root),
+            x => WriteMetadata(x, Size - MiB, MiB, Group(Volume("root", [Segment(1, 0, 1, 7)]))), (Size - MiB, MiB)),
+        ["DataStartMismatch"] = () => CreatePhysicalVolume(Group(Root).Replace($"pe_start = {DataStart / 512}", $"pe_start = {(DataStart + MiB) / 512}")),
         ["OtherType"] = () => CreatePhysicalVolume(Group(Root.Replace("\"striped\"", "\"mirror\""))),
         ["Overlap"] = () => CreatePhysicalVolume(Group(Root + Volume("other", [Segment(1, 0, 1, 4)]))),
         ["AfterTheEnd"] = () => CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 3, Extents - 2)]))),
@@ -436,12 +445,49 @@ public class LvmFilesystemTests
         using var parsed = await PartitionTableFactory.CreateAsync(disk, CancellationToken.None);
         var partition = (await parsed!.EnumeratePartitions(CancellationToken.None).ToListAsync()).Single();
         foreach (var treatAsUnknown in new[] { false, true })
+        foreach (var allowLvmOptimization in new[] { false, true })
         {
-            var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown).Enumerate(CancellationToken.None).ToListAsync();
+            var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown, allowLvmOptimization: allowLvmOptimization).Enumerate(CancellationToken.None).ToListAsync();
             var filesystem = entries.OfType<FilesystemSourceEntry>().Single();
             Assert.AreEqual("fs_Unknown", Path.GetFileName(Path.TrimEndingDirectorySeparator(filesystem.Path)));
-            Assert.AreEqual(!treatAsUnknown, filesystem.Filesystem is LvmFilesystem);
+            Assert.AreEqual(!treatAsUnknown && allowLvmOptimization, filesystem.Filesystem is LvmFilesystem);
         }
+    }
+
+    [Test]
+    public async Task LiveVolumeGrowthDoesNotSkipNewExtentAsync()
+    {
+        var data = CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 1, 2)])));
+        var diskBytes = new byte[PartitionStart + data.Length];
+        data.CopyTo(diskBytes, PartitionStart);
+        using var disk = new SwapFilesystemTests.MemoryRawDisk(diskBytes);
+        var partition = new BasePartition
+        {
+            PartitionNumber = 3,
+            Type = PartitionType.LinuxLVM,
+            PartitionTable = new UnknownPartitionTable(disk),
+            StartOffset = PartitionStart,
+            Size = data.Length,
+            FilesystemType = FileSystemType.Unknown,
+            RawDisk = disk
+        };
+
+        var entries = await new PartitionSourceEntry("root", partition).Enumerate(CancellationToken.None).ToListAsync();
+        using var filesystem = entries.OfType<FilesystemSourceEntry>().Single().Filesystem;
+        Assert.IsFalse(filesystem is LvmFilesystem);
+
+        // The volume grows after the filesystem reader has been chosen.
+        WriteMetadata(data, 4096, DataStart - 4096, Group(Volume("root", [Segment(1, 0, 1, 2), Segment(2, 1, 1, 7)]), 5));
+        var newExtent = DataStart + 7 * ExtentSize;
+        data[newExtent] = 0x5A;
+        data.CopyTo(diskBytes, PartitionStart);
+        var files = await filesystem.ListFilesAsync(CancellationToken.None).ToListAsync();
+        await using var metadata = await filesystem.OpenReadStreamAsync(files[0], CancellationToken.None);
+        var header = new byte[MiB];
+        await metadata.ReadExactlyAsync(header);
+        Assert.IsTrue(header.AsSpan().SequenceEqual(data.AsSpan(0, MiB)));
+        await using var extent = await filesystem.OpenReadStreamAsync(files[newExtent / MiB], CancellationToken.None);
+        Assert.AreEqual(0x5A, extent.ReadByte());
     }
 
     [TestCase(true)]

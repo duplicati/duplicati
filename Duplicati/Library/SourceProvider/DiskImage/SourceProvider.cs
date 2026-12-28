@@ -116,6 +116,7 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
 
         _treatFilesystemAsUnknown = !Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_FILESYSTEM_PARSED_OPTION);
         _skipNtfsSystemFiles = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION);
+        AllowLvmOptimization = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_LVM_IMMUTABLE_OPTION);
     }
 
     /// <inheritdoc />
@@ -147,6 +148,9 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
     /// Gets a value indicating whether to skip the page, hibernation, swap and shadow copy storage files on NTFS volumes.
     /// </summary>
     internal bool SkipNtfsSystemFiles => _skipNtfsSystemFiles;
+
+    /// <summary>Whether the caller guarantees the LVM source is immutable.</summary>
+    internal bool AllowLvmOptimization { get; }
 
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetSnapshotPathsAsync(CancellationToken cancellationToken)
