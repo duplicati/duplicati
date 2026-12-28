@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
+using System.Runtime.ExceptionServices;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 
@@ -93,8 +94,9 @@ internal static class RaidDestinations
     /// <param name="options">The options of the RAID backend</param>
     /// <param name="ownOptionPrefix">The prefix of the options that are for the RAID backend only</param>
     /// <param name="helpIdPrefix">The start of the help ids of the errors</param>
+    /// <param name="allowUnavailable">Whether a destination that cannot be created is replaced with one that fails each call with the error</param>
     /// <returns>The destinations; the caller disposes them</returns>
-    public static IBackend[] Create(IReadOnlyList<string> urls, Dictionary<string, string?> options, string ownOptionPrefix, string helpIdPrefix)
+    public static IBackend[] Create(IReadOnlyList<string> urls, Dictionary<string, string?> options, string ownOptionPrefix, string helpIdPrefix, bool allowUnavailable = false)
     {
         var shared = new Dictionary<string, string?>(options);
         foreach (var key in shared.Keys.Where(x => x.StartsWith(ownOptionPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -106,8 +108,18 @@ internal static class RaidDestinations
         {
             for (var i = 0; i < urls.Count; i++)
             {
-                var destination = BackendFactory.Create(urls[i], new Dictionary<string, string?>(shared))
-                    ?? throw new UserInformationException(Strings.RaidDestinations.UnsupportedDestination(i + 1), helpIdPrefix + "UnsupportedDestination");
+                IBackend? destination;
+                try
+                {
+                    destination = BackendFactory.Create(urls[i], new Dictionary<string, string?>(shared));
+                }
+                catch (Exception ex) when (allowUnavailable)
+                {
+                    destination = new UnavailableDestination(ex);
+                }
+
+                if (destination == null)
+                    throw new UserInformationException(Strings.RaidDestinations.UnsupportedDestination(i + 1), helpIdPrefix + "UnsupportedDestination");
                 destinations.Add(destination);
                 if (IsRaid(destination) || destination is IWrappingBackend wrapping && IsRaid(wrapping.WrappedBackend))
                     throw new UserInformationException(Strings.RaidDestinations.NestedDestination(i + 1), helpIdPrefix + "NestedDestination");
@@ -175,5 +187,44 @@ internal static class RaidDestinations
                 await destination.CreateFolderAsync(cancellationToken).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Stands in for a destination that could not be created, such as a folder without its
+    /// marker file. Each call fails with the error, as for a destination that is away.
+    /// </summary>
+    /// <param name="error">Why the destination could not be created</param>
+    private sealed class UnavailableDestination(Exception error) : IStreamingBackend
+    {
+        private readonly ExceptionDispatchInfo m_error = ExceptionDispatchInfo.Capture(error);
+
+        private Task Fail()
+        {
+            m_error.Throw();
+            return Task.CompletedTask;
+        }
+
+        public string DisplayName => "";
+        public string ProtocolKey => "";
+        public string Description => "";
+        public IList<ICommandLineArgument> SupportedCommands => [];
+        // The other destinations decide whether streams are used
+        public bool SupportsStreaming => true;
+
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken)
+        {
+            m_error.Throw();
+            return null!;
+        }
+
+        public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken) => Fail();
+        public Task PutAsync(string remotename, Stream stream, CancellationToken cancelToken) => Fail();
+        public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken) => Fail();
+        public Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken) => Fail();
+        public Task DeleteAsync(string remotename, CancellationToken cancellationToken) => Fail();
+        public Task TestAsync(bool alsoWrite, CancellationToken cancellationToken) => Fail();
+        public Task CreateFolderAsync(CancellationToken cancellationToken) => Fail();
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => Task.FromResult<string[]>([]);
+        public void Dispose() { }
     }
 }
