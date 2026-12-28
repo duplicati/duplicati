@@ -96,12 +96,15 @@ public class ExtImageBrowserTests
         public int FetchCount;
         /// <summary>A fetch does not end before this task.</summary>
         public Task Gate = Task.CompletedTask;
+        /// <summary>Completes when the first fetch starts.</summary>
+        public readonly TaskCompletionSource FetchStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken)
         {
             Assert.IsTrue(blockAddresses.All(x => x % blockSize == 0), "The addresses must be aligned");
             FetchCount++;
             m_available.UnionWith(blockAddresses);
+            FetchStarted.TrySetResult();
             return Gate;
         }
 
@@ -304,6 +307,8 @@ public class ExtImageBrowserTests
         var copy = ReadAsync(browser, file.RecordNumber);
         try
         {
+            await content.FetchStarted.Task.WaitAsync(TimeSpan.FromSeconds(30));
+
             // This folder was not listed before, so it is read from the backup
             var many = await FindAsync(browser, "many").WaitAsync(TimeSpan.FromSeconds(30));
             var entries = await browser.ListFolderAsync(many.RecordNumber, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
