@@ -329,4 +329,30 @@ public class Raid0BackendTests : BasicSetupHelper
         for (var i = 1; i <= Raid0Backend.MAX_DESTINATIONS; i++)
             Assert.That(Connection.PasswordFieldNames, Does.Contain(Raid0Backend.DESTINATION_OPTION_PREFIX + i));
     }
+
+    [Test]
+    public async Task TheSameMarkerFileOnEachDestinationIsNoWarningAsync([Values] bool optionInUrl)
+    {
+        foreach (var folder in new[] { First, Second })
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "disk.txt"), "");
+            File.WriteAllText(Path.Combine(folder, "twice"), "a");
+        }
+
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        if (optionInUrl)
+            foreach (var key in options.Keys.ToList())
+                options[key] += "?alternate-destination-marker=disk.txt";
+        else
+            options["alternate-destination-marker"] = "disk.txt";
+
+        var warnings = new List<string>();
+        using (Library.Logging.Log.StartScope(x => { lock (warnings) warnings.Add(x.FormattedMessage); }, x => x.Level == Library.Logging.LogMessageType.Warning))
+        using (var backend = BackendLoader.GetBackend("raid0://", options)!)
+            Assert.That(await Names(backend), Is.EqualTo(new[] { "disk.txt", "twice" }));
+
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("twice"));
+    }
 }

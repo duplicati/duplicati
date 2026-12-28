@@ -59,6 +59,11 @@ public sealed class Raid0Backend : IStreamingBackend
     public const int MAX_DESTINATIONS = RaidDestinations.MAX_DESTINATIONS;
 
     /// <summary>
+    /// The option of the file backend with the name of a file that must be in the destination
+    /// </summary>
+    private const string DESTINATION_MARKER_OPTION = "alternate-destination-marker";
+
+    /// <summary>
     /// The start of the help ids of this backend
     /// </summary>
     private const string HELP_ID_PREFIX = "Raid0";
@@ -67,6 +72,11 @@ public sealed class Raid0Backend : IStreamingBackend
     /// The destinations, in the order of their numbers
     /// </summary>
     private readonly IBackend[] m_destinations;
+
+    /// <summary>
+    /// The names of the files that show that a destination is there, which each destination has
+    /// </summary>
+    private readonly HashSet<string> m_markers = new(Utility.Utility.ClientFilenameStringComparer);
 
     /// <summary>
     /// Guards <see cref="m_locations"/>
@@ -96,6 +106,9 @@ public sealed class Raid0Backend : IStreamingBackend
         // The engine points a backend without folders at a sub-folder by adding it to the url
         var folder = new RelaxedUri(url).HostAndPath;
         var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
+        foreach (var destinationUrl in urls)
+            if ((new RelaxedUri(destinationUrl).QueryParameters[DESTINATION_MARKER_OPTION] ?? options.GetValueOrDefault(DESTINATION_MARKER_OPTION)) is string marker)
+                m_markers.Add(marker);
         m_destinations = RaidDestinations.Create(urls, options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
     }
 
@@ -186,7 +199,7 @@ public sealed class Raid0Backend : IStreamingBackend
             }
         }
 
-        foreach (var (name, found) in locations.Where(x => x.Value.Count > 1))
+        foreach (var (name, found) in locations.Where(x => x.Value.Count > 1 && !m_markers.Contains(x.Key)))
             Logging.Log.WriteWarningMessage(LOGTAG, "Raid0FileOnSeveralDestinations", null, Strings.Raid0Backend.FileOnSeveralDestinations(name, string.Join(", ", found.Select(x => x + 1))));
 
         lock (m_lock)
