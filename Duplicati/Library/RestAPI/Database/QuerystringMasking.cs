@@ -311,12 +311,28 @@ public static class QuerystringMasking
         var sameDestination = stored.Where(x => IsSameDestination(newUrl, x)).ToList();
 
         if (stored.Count > 0 && sameDestination.Count == 0)
-            throw new UserInformationException(
-                "The server of the destination was changed, and the stored credentials are only used with the server they were saved for. Enter the credentials again to use the new server.",
-                "DestinationChangedWithMaskedCredentials");
+            throw DestinationChanged();
 
         return sameDestination;
     }
+
+    /// <summary>
+    /// The error for masked credentials that are not restored, as the destination is not the one they were saved for
+    /// </summary>
+    /// <returns>The exception to throw</returns>
+    public static UserInformationException DestinationChanged()
+        => new UserInformationException(
+            "The server of the destination was changed, and the stored credentials are only used with the server they were saved for. Enter the credentials again to use the new server.",
+            "DestinationChangedWithMaskedCredentials");
+
+    /// <summary>
+    /// Checks if an option selects the server a backend connects to, see <see cref="DestinationOptions"/>.
+    /// Such an option can be in the URL, but also among the settings of a backup or the options of a secondary destination.
+    /// </summary>
+    /// <param name="name">The name of the option, with or without the leading dashes</param>
+    /// <returns><c>true</c> if the option selects the server; <c>false</c> otherwise</returns>
+    public static bool IsDestinationOption(string? name)
+        => !string.IsNullOrEmpty(name) && DestinationOptions.Contains(name.TrimStart('-'));
 
     /// <summary>
     /// Counts the entries for a key in the query parameters.

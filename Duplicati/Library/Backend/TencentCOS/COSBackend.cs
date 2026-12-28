@@ -148,7 +148,7 @@ namespace Duplicati.Library.Backend.TencentCOS
             _timeouts = TimeoutOptionsHelper.Parse(options);
         }
 
-        private CosXml GetCosXml()
+        internal virtual CosXml GetCosXml()
         {
             var config = new CosXmlConfig.Builder()
               .SetConnectionTimeoutMs(CONNECTION_TIMEOUT_MS)
@@ -177,6 +177,7 @@ namespace Duplicati.Library.Backend.TencentCOS
 
                 var request = new GetBucketRequest(bucket);
                 request.SetSign(TimeUtils.GetCurrentTime(TimeUnit.SECONDS), 600);
+                request.SetDelimiter("/");
 
                 if (!string.IsNullOrEmpty(filename))
                     request.SetMarker(filename);
@@ -200,19 +201,32 @@ namespace Duplicati.Library.Backend.TencentCOS
                 isTruncated = result.listBucket.isTruncated;
                 filename = result.listBucket.nextMarker;
 
-                foreach (var item in info.contentsList)
+                if (info.contentsList != null)
                 {
-                    var last = ParseLastModified(item.lastModified);
-                    var fileName = item.key;
-                    if (!string.IsNullOrWhiteSpace(prefix))
+                    foreach (var item in info.contentsList)
                     {
-                        fileName = fileName.Substring(prefix.Length);
+                        var key = item.key;
+                        if (string.IsNullOrEmpty(key))
+                            continue;
 
-                        if (fileName.StartsWith("/", StringComparison.Ordinal))
-                            fileName = fileName.Trim('/');
+                        string fileName;
+                        if (!string.IsNullOrWhiteSpace(prefix))
+                        {
+                            if (!key.StartsWith(prefix, StringComparison.Ordinal))
+                                continue;
+                            fileName = key.Substring(prefix.Length);
+                        }
+                        else
+                        {
+                            fileName = key;
+                        }
+
+                        if (fileName.Length == 0 || fileName.IndexOf('/') >= 0)
+                            continue;
+
+                        var last = ParseLastModified(item.lastModified);
+                        yield return new FileEntry(fileName, item.size, last, last);
                     }
-
-                    yield return new FileEntry(fileName, item.size, last, last);
                 }
             }
         }

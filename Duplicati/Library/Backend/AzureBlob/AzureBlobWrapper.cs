@@ -248,9 +248,15 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <exception cref="FolderMissingException">Thrown when the container is not found</exception>
         public virtual async IAsyncEnumerable<IFileEntry> ListContainerEntriesAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
-            // Only list blobs below the prefix (if any), and strip the prefix from the
+            // Only list blobs directly under the prefix (if any) using a '/' delimiter so
+            // nested blobs in subfolders are excluded, and strip the prefix from the
             // returned names so callers see names relative to the bound URL path.
-            await using var blobEnumerator = _container.GetBlobsAsync(BlobTraits.None, BlobStates.None, string.IsNullOrEmpty(_prefix) ? null : _prefix, cancelToken).GetAsyncEnumerator(cancelToken);
+            await using var blobEnumerator = _container.GetBlobsByHierarchyAsync(
+                BlobTraits.None,
+                BlobStates.None,
+                "/",
+                string.IsNullOrEmpty(_prefix) ? null : _prefix,
+                cancelToken).GetAsyncEnumerator(cancelToken);
 
             while (true)
             {
@@ -271,7 +277,7 @@ namespace Duplicati.Library.Backend.AzureBlob
 
                 cancelToken.ThrowIfCancellationRequested();
 
-                if (blobEnumerator.Current is { } blob)
+                if (blobEnumerator.Current is { IsBlob: true, Blob: { } blob })
                 {
                     // Match and strip the prefix on the raw name, which is the
                     // representation the server-side prefix filter operates on.
@@ -284,6 +290,8 @@ namespace Duplicati.Library.Backend.AzureBlob
                             continue;
                         rawName = rawName.Substring(_prefix.Length);
                     }
+                    if (string.IsNullOrEmpty(rawName) || rawName.IndexOf('/') >= 0)
+                        continue;
                     var blobName = Uri.UnescapeDataString(rawName.Replace("+", "%2B"));
                     var lastModified = blob.Properties.LastModified?.UtcDateTime ?? DateTime.UtcNow;
                     var isArchive = blob.Properties.AccessTier.HasValue && _archiveClasses.Contains(blob.Properties.AccessTier.Value);

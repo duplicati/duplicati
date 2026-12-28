@@ -32,7 +32,8 @@ public interface IBackupListService
     /// Imports a backup configuration
     /// </summary>
     /// <param name="global_options">What to do with the global advanced options in the configuration: "ignore" (or null), "merge" into the backup, or "apply" as global options of this server (only with direct)</param>
-    Dto.ImportBackupOutputDto Import(bool cmdline, bool import_metadata, bool direct, bool temporary, string passphrase, string tempfile, Dictionary<string, string>? replace_settings, bool expand_env_vars = false, string? global_options = null);
+    /// <param name="keep_database_path">Whether the backup keeps using the local database named in the configuration, instead of getting a new one</param>
+    Dto.ImportBackupOutputDto Import(bool cmdline, bool import_metadata, bool direct, bool temporary, string passphrase, string tempfile, Dictionary<string, string>? replace_settings, bool expand_env_vars = false, string? global_options = null, bool keep_database_path = false);
 
     Dto.CreateBackupDto Add(Dto.BackupAndScheduleInputDto data, bool temporary, bool existingDb);
 }

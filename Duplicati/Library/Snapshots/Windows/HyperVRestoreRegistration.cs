@@ -162,17 +162,34 @@ namespace Duplicati.Library.Snapshots.Windows
                 var originalName = settings.CimInstanceProperties["ElementName"]?.Value as string ?? string.Empty;
                 var name = originalName + (nameSuffix ?? string.Empty);
 
+                // The checkpoints have settings of their own, which refer to other disks than the machine does
+                var allSettings = _session.EnumerateAssociatedInstances(WMI_NAMESPACE, planned, null, "Msvm_VirtualSystemSettingData", null, null)
+                    .DistinctBy(x => x.CimInstanceProperties["InstanceID"]?.Value as string, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
                 // Point the disks at the restored files, and disconnect the network
                 // adapters from switches that do not exist on this host
                 var changed = new List<CimInstance>();
-                foreach (var disk in _session.EnumerateAssociatedInstances(WMI_NAMESPACE, settings, null, "Msvm_StorageAllocationSettingData", null, null))
+                var restoredDisks = diskPathMap.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var sharedDisks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var disk in allSettings.SelectMany(x => _session.EnumerateAssociatedInstances(WMI_NAMESPACE, x, null, "Msvm_StorageAllocationSettingData", null, null)))
                 {
                     if (Convert.ToUInt16(disk.CimInstanceProperties["ResourceType"]?.Value) != RESOURCE_TYPE_LOGICAL_DISK)
                         continue;
 
                     var hostResource = disk.CimInstanceProperties["HostResource"]?.Value as string[];
-                    if (hostResource == null || hostResource.Length == 0 || !diskPathMap.TryGetValue(hostResource[0], out var mapped))
+                    if (hostResource == null || hostResource.Length == 0)
                         continue;
+
+                    if (!diskPathMap.TryGetValue(hostResource[0], out var mapped))
+                    {
+                        // A copy that keeps a disk of the original machine shares that file with it,
+                        // and removing the copy from Hyper-V can delete the file
+                        if (generateNewId && !restoredDisks.Contains(hostResource[0]) && sharedDisks.Add(hostResource[0]))
+                            Logging.Log.WriteWarningMessage(LOGTAG, "HyperVDiskNotRestored", null, "The disk {0} of \"{1}\" was not restored, so the registered copy uses the disk of the original machine. Removing the copy from Hyper-V can delete that disk", hostResource[0], name);
+
+                        continue;
+                    }
 
                     disk.CimInstanceProperties["HostResource"].Value = new[] { mapped };
                     changed.Add(disk);
@@ -183,7 +200,8 @@ namespace Duplicati.Library.Snapshots.Windows
                     .Where(x => x != null)
                     .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-                foreach (var port in _session.EnumerateAssociatedInstances(WMI_NAMESPACE, settings, null, "Msvm_EthernetPortAllocationSettingData", null, null))
+                var missingSwitches = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var port in allSettings.SelectMany(x => _session.EnumerateAssociatedInstances(WMI_NAMESPACE, x, null, "Msvm_EthernetPortAllocationSettingData", null, null)))
                 {
                     var hostResource = port.CimInstanceProperties["HostResource"]?.Value as string[];
                     if (hostResource == null || hostResource.Length == 0)
@@ -193,7 +211,10 @@ namespace Duplicati.Library.Snapshots.Windows
                     if (switches.Contains(switchName))
                         continue;
 
-                    Logging.Log.WriteWarningMessage(LOGTAG, "HyperVSwitchMissing", null, "The virtual switch of a network adapter of \"{0}\" does not exist on this host, so the adapter is disconnected", name);
+                    // The checkpoints have the same adapters as the machine, so only warn once for each switch
+                    if (missingSwitches.Add(switchName))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "HyperVSwitchMissing", null, "The virtual switch of a network adapter of \"{0}\" does not exist on this host, so the adapter is disconnected", name);
+
                     port.CimInstanceProperties["HostResource"].Value = Array.Empty<string>();
                     changed.Add(port);
                 }
@@ -217,7 +238,9 @@ namespace Duplicati.Library.Snapshots.Windows
                     CimMethodParameter.Create("PlannedSystem", planned, CimType.Reference, CimFlags.In)
                 ], $"register \"{name}\"");
 
-                var id = (realized.OutParameters["ResultingSystem"]?.Value as CimInstance)?.CimInstanceProperties["Name"]?.Value as string ?? string.Empty;
+                // The resulting system is not returned when the method continues as a job,
+                // but the machine keeps the ID of the planned machine
+                var id = (realized.OutParameters["ResultingSystem"]?.Value as CimInstance ?? planned).CimInstanceProperties["Name"]?.Value as string ?? string.Empty;
                 return (id, name);
             }
             catch

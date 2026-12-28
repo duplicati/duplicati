@@ -120,6 +120,44 @@ public partial class ServerApiIntegrationTests
 
     [Test]
     [Category("Integration")]
+    public async Task SavingAJobWithoutTheScheduleRuleKeepsIt_Async()
+    {
+        // The rule holds the day a monthly run was moved from, in a month without that day
+        var time = new DateTime(2030, 2, 28, 3, 0, 0, DateTimeKind.Utc);
+        var rule = $"MovedFrom=31T03:00:00@{new DateTimeOffset(time).ToUnixTimeSeconds()}";
+        var name = $"Omitted rule job {Guid.NewGuid():N}";
+        Directory.CreateDirectory(this.TARGETFOLDER);
+
+        StringContent Body(string? withRule)
+        {
+            var schedule = new JsonObject { ["Repeat"] = "1M", ["Time"] = time };
+            if (withRule != null)
+                schedule["Rule"] = withRule;
+            var backup = new JsonObject
+            {
+                ["Name"] = name,
+                ["TargetURL"] = BuildFileBackendUrl(this.TARGETFOLDER),
+                ["Sources"] = new JsonArray(this.DATAFOLDER),
+                ["Settings"] = new JsonArray(new JsonObject { ["Name"] = "--no-encryption", ["Value"] = "true", ["Filter"] = "" })
+            };
+            return new StringContent(new JsonObject { ["Backup"] = backup, ["Schedule"] = schedule }.ToJsonString(), Encoding.UTF8, "application/json");
+        }
+
+        await WithAuthenticatedServerAsync(async httpClient =>
+        {
+            var createResponse = await httpClient.PostAsync("/api/v1/backups", Body(rule)).ConfigureAwait(false);
+            createResponse.EnsureSuccessStatusCode();
+            var id = (await createResponse.Content.ReadFromJsonAsync<CreateBackupDto>(JsonOptions).ConfigureAwait(false))?.ID
+                     ?? throw new InvalidOperationException("No backup ID in the response");
+
+            (await httpClient.PutAsync($"/api/v1/backup/{id}", Body(null)).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            var job = JsonNode.Parse(await httpClient.GetStringAsync($"/api/v1/backup/{id}").ConfigureAwait(false));
+            Assert.That(job?["Schedule"]?["Rule"]?.ToString(), Is.EqualTo(rule));
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task SavingAJobWithoutTheScheduleKeepsItAndNullRemovesIt_Async()
     {
         var name = $"Omitted schedule job {Guid.NewGuid():N}";

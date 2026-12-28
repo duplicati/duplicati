@@ -55,6 +55,15 @@ public static class Import
         {
             Description = "Expand %VAR% environment variables in the configuration with the values of the server, so an exported configuration can be used as a template. A variable that is not defined is left as it is."
         };
+        var keepDatabasePathOption = new Option<bool>("--keep-database-path")
+        {
+            Description = "Keep using the local database named in the configuration, instead of starting with a new one. The import fails if the database does not exist or another backup uses it."
+        };
+        var databasePathOption = new Option<string>("--database-path")
+        {
+            Description = "The path on the server to an existing local database the backup should use, instead of starting with a new one. The import fails if the database does not exist or another backup uses it.",
+            DefaultValueFactory = _ => string.Empty
+        };
 
         var cmd = new Command("import", "Import a backup configuration")
         {
@@ -63,7 +72,9 @@ public static class Import
             importMetadataOption,
             backupPassphraseOption,
             backupUrlOption,
-            expandEnvVarsOption
+            expandEnvVarsOption,
+            keepDatabasePathOption,
+            databasePathOption
         };
         cmd.SetAction(async (parseResult, cancellationToken) =>
         {
@@ -75,6 +86,8 @@ public static class Import
             var backupPassphrase = parseResult.GetValue(backupPassphraseOption)!;
             var backupUrl = parseResult.GetValue(backupUrlOption)!;
             var expandEnvVars = parseResult.GetValue(expandEnvVarsOption);
+            var databasePath = parseResult.GetValue(databasePathOption)!;
+            var keepDatabasePath = parseResult.GetValue(keepDatabasePathOption) || !string.IsNullOrWhiteSpace(databasePath);
 
             if (!file.Exists)
                 throw new UserReportedException($"File {file.FullName} does not exist");
@@ -106,9 +119,11 @@ public static class Import
                 extraSettings.Add("settings.passphrase", backupPassphrase);
             if (!string.IsNullOrWhiteSpace(backupUrl))
                 extraSettings.Add("targeturl", backupUrl);
+            if (!string.IsNullOrWhiteSpace(databasePath))
+                extraSettings.Add("dbpath", databasePath);
 
             var connection = await settings.GetConnectionAsync(output);
-            var result = await connection.ImportBackupAsync(file.FullName, passphrase, importMetadata, extraSettings, expandEnvVars);
+            var result = await connection.ImportBackupAsync(file.FullName, passphrase, importMetadata, extraSettings, expandEnvVars, keepDatabasePath);
 
             output.AppendConsoleMessage($"Imported \"{result.Name}\" with ID {result.ID}");
             output.AppendCustomObject("Imported", new { Id = result.ID, Name = result.Name });
