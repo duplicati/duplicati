@@ -159,11 +159,12 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
-        /// A target file held open for reading with writes denied. A Unix read-only file is
-        /// deliberately overwritten with --overwrite (covered by RestoreOverReadOnlyFileTests).
+        /// A target file that another program keeps open can be read, but not written. Outside
+        /// Windows the lock is advisory, and the write is refused because the restore asks for
+        /// the lock as well. A read-only file is no stand-in: it is deliberately overwritten
+        /// with --overwrite (covered by RestoreOverReadOnlyFileTests).
         /// </summary>
         [Test]
-        [Platform("Win")]
         [Category("RestoreHandler")]
         public async Task ATargetFileThatCannotBeWrittenIsSkipped([Values] bool useLocalBlocks)
         {
