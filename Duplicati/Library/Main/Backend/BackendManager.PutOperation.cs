@@ -331,6 +331,10 @@ partial class BackendManager
                     using var pgs = new ProgressReportingStream(sts ?? (System.IO.Stream)ts, pg => Context.ProgressHandler.HandleProgress(pg, RemoteFilename));
                     await streamingBackend.PutAsync(effectiveName, pgs, cancelToken).ConfigureAwait(false);
                 }
+                else if (await backend.GetCapabilityAsync<IStreamWrappingBackend>(cancelToken).ConfigureAwait(false) is { SupportsStreamWrapping: true } wrappingBackend && !Context.Options.DisableStreamingTransfers)
+                {
+                    await wrappingBackend.PutAsync(effectiveName, LocalFilename, Context.CreateStreamWrapper(size, RemoteFilename), cancelToken).ConfigureAwait(false);
+                }
                 else
                 {
                     Context.ReportIgnoredThrottle(backend, isUpload: true);
