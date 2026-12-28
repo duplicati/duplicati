@@ -84,6 +84,11 @@ namespace Duplicati.Library.Main.Operation.Backup
                 var skippedCount = 0L;
                 var skippedSize = 0L;
 
+                // The files since the last one that was passed on to be read. The source entries are
+                // only sent a number at a time over such files, as the ones found before a stop are
+                // all backed up, and reading many files can take a long time.
+                var filesNotReadInARow = 0;
+
                 // Adds the unmodified files to the fileset, and reports the counts.
                 // Doing this for a number of files at a time is much less work than for each file.
                 async Task FlushAsync()
@@ -138,6 +143,9 @@ namespace Duplicati.Library.Main.Operation.Backup
                 {
                     foreach (var e in await self.Input.ReadAsync())
                     {
+                        Volatile.Write(ref channels.SourceBatchSize, Math.Clamp(filesNotReadInARow, 1, Channels.MAX_SOURCE_BATCH_SIZE));
+                        filesNotReadInARow++;
+
                         long filestatsize = -1;
                         try
                         {
@@ -248,6 +256,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                             // The file can wait a long time to be read, so what is known about
                             // the files before it is passed on first
                             await FlushAsync().ConfigureAwait(false);
+
+                            // While this file waits to be read, the entries are found one at a time
+                            filesNotReadInARow = 0;
+                            Volatile.Write(ref channels.SourceBatchSize, 1);
                             await self.Output.WriteAsync(e);
                         }
                         else

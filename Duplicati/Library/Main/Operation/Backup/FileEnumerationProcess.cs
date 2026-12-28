@@ -52,11 +52,6 @@ namespace Duplicati.Library.Main.Operation.Backup
         private static readonly string FILTER_LOGTAG = Logging.Log.LogTagFromType(typeof(FileEnumerationProcess));
 
         /// <summary>
-        /// The largest number of entries that are sent on together
-        /// </summary>
-        private const int SOURCE_BATCH_SIZE = 128;
-
-        /// <summary>
         /// Enumerates the source entries with the same filtering and recursion logic used by the backup process.
         /// This method is shared between backup and sync to ensure consistent file enumeration behavior.
         /// </summary>
@@ -347,10 +342,8 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                     // The entries of a sequential source are opened in the order they are found, and
                     // the next one is only found once the previous one is taken, so they go one by one
-                    var batchSize = GetProviders(sourceProvider).Any(x => x is ISequentialSourceProvider)
-                        ? 1
-                        : SOURCE_BATCH_SIZE;
-                    var batch = new List<ISourceProviderEntry>(batchSize);
+                    var sequential = GetProviders(sourceProvider).Any(x => x is ISequentialSourceProvider);
+                    var batch = new List<ISourceProviderEntry>(sequential ? 1 : Channels.MAX_SOURCE_BATCH_SIZE);
 
                     async Task SendBatchAsync()
                     {
@@ -398,8 +391,9 @@ namespace Duplicati.Library.Main.Operation.Backup
                             return;
                         }
 
+                        // The number to send together changes during a backup, see the channels
                         batch.Add(s);
-                        if (batch.Count >= batchSize)
+                        if (sequential || batch.Count >= Volatile.Read(ref channels.SourceBatchSize))
                             await SendBatchAsync().ConfigureAwait(false);
                     }
 

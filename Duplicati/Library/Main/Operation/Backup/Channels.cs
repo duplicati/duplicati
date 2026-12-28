@@ -30,6 +30,20 @@ namespace Duplicati.Library.Main.Operation.Backup
     internal class Channels
     {
         /// <summary>
+        /// The largest number of source entries that are sent on together
+        /// </summary>
+        public const int MAX_SOURCE_BATCH_SIZE = 128;
+
+        /// <summary>
+        /// The number of source entries the <see cref="FileEnumerationProcess"/> sends on together.
+        /// The entries that are found before a stop are all backed up, so in a backup the
+        /// <see cref="FilePreFilterProcess"/> keeps this at one while files are read, and only
+        /// lets it grow over files that are not read. Otherwise a stop, or a limit on the upload
+        /// or the runtime, would only take effect after every file that was already found.
+        /// </summary>
+        public int SourceBatchSize = MAX_SOURCE_BATCH_SIZE;
+
+        /// <summary>
         /// When the backup completes, all in-progress archives are sent from the <see cref="DataBlockProcessor"/> to the <see cref="SpillCollectorProcess"/>
         /// </summary>
         public readonly IChannel<SpillVolumeRequest> SpillPickup = ChannelManager.CreateChannel<SpillVolumeRequest>();
