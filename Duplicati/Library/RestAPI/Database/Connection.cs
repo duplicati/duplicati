@@ -2255,16 +2255,34 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void DeleteConnectionString(long id)
+        /// <summary>
+        /// Deletes a connection string, unless a backup uses it for its destination or for an additional one.
+        /// The check and the delete are done together, so a backup saved at the same time cannot be left
+        /// with a connection string that is gone.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <returns>The names of the backups that use the connection string, which is deleted if there are none</returns>
+        public string[] DeleteConnectionStringIfUnused(long id)
         {
             lock (m_lock)
             {
+                // The additional destinations are found through their backup, so a row without one does not count
+                var usedBy = ReadFromDb(
+                    rd => ConvertToString(rd, 0) ?? "",
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""Name"" FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID OR ""ID"" IN (SELECT ""BackupID"" FROM ""BackupTargetUrl"" WHERE ""ConnectionStringID"" = @ID) ORDER BY ""Name""").SetParameterValue("@ID", id)
+                ).ToArray();
+
+                if (usedBy.Length > 0)
+                    return usedBy;
+
                 using (var cmd = m_connection.CreateCommand())
                 {
                     cmd.SetCommandAndParameters(@"DELETE FROM ""ConnectionString"" WHERE ""ID"" = @ID");
                     cmd.SetParameterValue("@ID", id);
                     cmd.ExecuteNonQuery();
                 }
+
+                return usedBy;
             }
         }
 
