@@ -41,8 +41,8 @@ jobs:
 
       - name: Run unit tests with coverage
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/TestResults/unit"
-          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" --logger "trx;LogFilePrefix=unit" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/unit" Duplicati.slnx
+          mkdir -p "${{ github.workspace }}/TestResults/unit"
+          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" --logger "trx;LogFilePrefix=unit" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/unit" Duplicati.slnx
 
       - name: List the slowest unit tests
         if: ${{ !cancelled() }}
@@ -97,8 +97,8 @@ jobs:
 
       - name: Run integration tests with coverage
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/TestResults/integration"
-          dotnet test --no-build --verbosity minimal --filter "Category=Integration" --logger "trx;LogFilePrefix=integration" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/integration" Duplicati.slnx
+          mkdir -p "${{ github.workspace }}/TestResults/integration"
+          dotnet test --no-build --verbosity minimal --filter "Category=Integration" --logger "trx;LogFilePrefix=integration" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/integration" Duplicati.slnx
 
       - name: List the slowest integration tests
         if: ${{ !cancelled() }}
