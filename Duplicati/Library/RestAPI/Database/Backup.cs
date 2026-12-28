@@ -379,6 +379,76 @@ namespace Duplicati.Server.Database
                 options.Comparer);
 
         /// <summary>
+        /// Checks if an option of a secondary destination, or an entry of an option list, holds the password
+        /// placeholder for a secret that the backend sends to its server
+        /// </summary>
+        /// <param name="target">The secondary destination</param>
+        /// <returns><c>true</c> if such an option holds the placeholder; otherwise <c>false</c></returns>
+        private static bool HasMaskedTargetCredential(ITargetUrlEntry target)
+            => target.Options != null && target.Options.Any(x =>
+                (Connection.BackendPasswordFieldNames.Contains(x.Key) && Connection.IsPasswordPlaceholder(TargetOptionText(x.Value)))
+                || (TargetOptionList(x.Value)?.OfType<string>().Any(entry => IsMaskedTargetOptionEntry(entry) && Connection.BackendPasswordFieldNames.Contains(SplitTargetOptionEntry(entry).Name)) ?? false));
+
+        /// <summary>
+        /// Gets the options of a secondary destination that select the server, among the options and the entries of the option lists
+        /// </summary>
+        /// <param name="target">The secondary destination</param>
+        /// <returns>The options in an order that does not depend on where they are</returns>
+        private static List<string> TargetDestinationOptions(ITargetUrlEntry target)
+        {
+            var result = new List<string>();
+            foreach (var option in target.Options ?? [])
+            {
+                if (QuerystringMasking.IsDestinationOption(option.Key))
+                    result.Add(option.Key.TrimStart('-').ToLowerInvariant() + "=" + TargetOptionText(option.Value));
+
+                foreach (var entry in TargetOptionList(option.Value)?.OfType<string>() ?? [])
+                {
+                    var (_, ix) = SplitTargetOptionEntry(entry);
+                    if (QuerystringMasking.IsDestinationOption(TargetOptionEntryKey(entry)))
+                        result.Add(option.Key.ToLowerInvariant() + ":" + TargetOptionEntryKey(entry).ToLowerInvariant() + "=" + (ix < 0 ? "" : entry[(ix + 1)..].Trim()));
+                }
+            }
+
+            result.Sort(StringComparer.Ordinal);
+            return result;
+        }
+
+        /// <summary>
+        /// Gets the settings of a backup that select the server of the destination
+        /// </summary>
+        /// <param name="settings">The settings of the backup</param>
+        /// <returns>The settings in an order that does not depend on where they are</returns>
+        private static List<string> DestinationSettings(IEnumerable<ISetting>? settings)
+            => (settings ?? [])
+                .Where(x => x != null && QuerystringMasking.IsDestinationOption(x.Name))
+                .Select(x => x.Name.TrimStart('-').ToLowerInvariant() + "=" + x.Value)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+
+        /// <summary>
+        /// Refuses to restore masked credentials that are not in the URL when the destination is not the one
+        /// they were saved for. The masked values in a URL are checked when the URL is unmasked, but a secret
+        /// can also be a setting of the backup or an option of a secondary destination, and the server can
+        /// be chosen by such a setting or option as well. Without this check a caller who only sees the masked
+        /// values could change the server and have the stored credentials sent to it.
+        /// </summary>
+        /// <param name="url">The new URL of the destination</param>
+        /// <param name="previousUrls">The stored URLs the destination can have had</param>
+        /// <param name="destinationOptionsChanged">Whether a setting or an option that selects the server was changed</param>
+        /// <exception cref="Library.Interface.UserInformationException">The destination was changed</exception>
+        private static void RequireSameDestination(string? url, IEnumerable<string?> previousUrls, bool destinationOptionsChanged)
+        {
+            if (destinationOptionsChanged)
+                throw QuerystringMasking.DestinationChanged();
+
+            // An empty URL is left for the validation to report
+            var stored = previousUrls.OfType<string>().Where(x => x.Length > 0).ToList();
+            if (!string.IsNullOrEmpty(url) && stored.Count > 0 && !stored.Any(x => QuerystringMasking.IsSameDestination(url, x)))
+                throw QuerystringMasking.DestinationChanged();
+        }
+
+        /// <summary>
         /// Puts the stored secrets back in the options of a secondary destination that hold the password placeholder
         /// </summary>
         /// <param name="target">The secondary destination</param>
@@ -438,9 +508,18 @@ namespace Duplicati.Server.Database
             // so the connection string that the user changed to is the first place to look
             var newConstr = constrChanged ? connectionStrings.GetValueOrDefault(ConnectionStringID) : null;
 
+            // The server can also be chosen by a setting, so a masked value is not restored when such a setting was changed
+            string?[] previousUrls = [newConstr, constr, previous.TargetURL];
+            var destinationSettingsChanged = !DestinationSettings(Settings).SequenceEqual(DestinationSettings(previous.Settings), StringComparer.Ordinal);
+
             // An empty target is left for the validation to report, rather than failing here
             if (!string.IsNullOrEmpty(TargetURL))
-                TargetURL = QuerystringMasking.Unmask(TargetURL, [newConstr, constr, previous.TargetURL]);
+            {
+                if (destinationSettingsChanged && Connection.UrlContainsPasswordPlaceholder(TargetURL))
+                    throw QuerystringMasking.DestinationChanged();
+
+                TargetURL = QuerystringMasking.Unmask(TargetURL, previousUrls);
+            }
             Sources = SourceMasking.UnmaskSources(Sources, previous.Sources);
 
             // Unmask additional target URLs
@@ -454,27 +533,39 @@ namespace Duplicati.Server.Database
 
                 foreach (var target in AdditionalTargetURLs)
                 {
-                    if (target != null)
-                        UnmaskTargetOptions(target, prevTargets.GetValueOrDefault(target.TargetUrlKey));
+                    if (target == null)
+                        continue;
 
-                    if (target != null && Connection.UrlContainsPasswordPlaceholder(target.TargetUrl))
+                    // The stored URLs that the masked values of the destination can come from
+                    var prevValue = prevTargets.GetValueOrDefault(target.TargetUrlKey);
+                    string?[] prevTargetUrls;
+                    if (prevValue != null)
                     {
-                        if (prevTargets.TryGetValue(target.TargetUrlKey, out var prevValue))
-                        {
-                            var targetConstrChanged = target.ConnectionStringID > 0 && target.ConnectionStringID != prevValue.ConnectionStringID;
-                            var prevTarget = targetConstrChanged
-                                ? connectionStrings.GetValueOrDefault(prevValue.ConnectionStringID)
-                                : prevValue.TargetUrl;
-                            var newTarget = targetConstrChanged ? connectionStrings.GetValueOrDefault(target.ConnectionStringID) : null;
+                        var targetConstrChanged = target.ConnectionStringID > 0 && target.ConnectionStringID != prevValue.ConnectionStringID;
+                        var prevTarget = targetConstrChanged
+                            ? connectionStrings.GetValueOrDefault(prevValue.ConnectionStringID)
+                            : prevValue.TargetUrl;
+                        var newTarget = targetConstrChanged ? connectionStrings.GetValueOrDefault(target.ConnectionStringID) : null;
+                        prevTargetUrls = [newTarget, prevTarget, prevValue.TargetUrl];
+                    }
+                    else
+                    {
+                        prevTargetUrls = [target.ConnectionStringID > 0 ? connectionStrings.GetValueOrDefault(target.ConnectionStringID) : null];
+                    }
 
-                            target.TargetUrl = QuerystringMasking.Unmask(target.TargetUrl, [newTarget, prevTarget, prevValue.TargetUrl]);
-                        }
-                        else if (target.ConnectionStringID > 0)
-                        {
-                            target.TargetUrl = QuerystringMasking.Unmask(target.TargetUrl, connectionStrings.GetValueOrDefault(target.ConnectionStringID));
-                        }
-                        else
+                    // The credentials in the options are only restored for the server they were saved for, as the ones in the URL
+                    var hasMaskedUrl = Connection.UrlContainsPasswordPlaceholder(target.TargetUrl);
+                    if (prevValue != null && (hasMaskedUrl || HasMaskedTargetCredential(target)))
+                        RequireSameDestination(target.TargetUrl, prevTargetUrls, !TargetDestinationOptions(target).SequenceEqual(TargetDestinationOptions(prevValue), StringComparer.Ordinal));
+
+                    UnmaskTargetOptions(target, prevValue);
+
+                    if (hasMaskedUrl)
+                    {
+                        if (prevValue == null && target.ConnectionStringID <= 0)
                             throw new InvalidOperationException($"Cannot unmask target URL with key '{target.TargetUrlKey}' because it did not exist in the previous configuration.");
+
+                        target.TargetUrl = QuerystringMasking.Unmask(target.TargetUrl, prevTargetUrls);
                     }
                 }
             }
@@ -484,6 +575,10 @@ namespace Duplicati.Server.Database
             {
                 if (Connection.IsPasswordPlaceholder(setting.Value))
                 {
+                    // A credential of the backend is only restored for the server it was saved for
+                    if (Connection.BackendPasswordFieldNames.Contains(setting.Name))
+                        RequireSameDestination(TargetURL, previousUrls, destinationSettingsChanged);
+
                     if (prevSettings.TryGetValue(setting.Name, out var prevValue))
                         setting.Value = prevValue;
                     else

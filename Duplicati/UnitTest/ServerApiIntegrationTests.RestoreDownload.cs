@@ -178,6 +178,51 @@ public partial class ServerApiIntegrationTests
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// A download token is issued to a login, and no longer downloads the file when that login is revoked
+    /// </summary>
+    [Test]
+    [Category("Integration")]
+    [Category("RestoreDownload")]
+    public async Task ADownloadTokenStopsWorkingWhenItsLoginIsRevoked_Async()
+    {
+        await File.WriteAllTextAsync(Path.Combine(DATAFOLDER, "report.txt"), "single file").ConfigureAwait(false);
+
+        await WithAuthenticatedServerAsync(async otherLoginClient =>
+        {
+            var backupId = await CreateBackupAsync(otherLoginClient, RestoreDownloadPassphrase).ConfigureAwait(false);
+            await RunTaskAndWaitAsync(otherLoginClient, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            var (_, restoreTempId) = await RestoreForDownloadAsync(otherLoginClient, backupId).ConfigureAwait(false);
+            await RunTaskAndWaitAsync(otherLoginClient, $"/api/v1/backup/{backupId}/createreport").ConfigureAwait(false);
+            var bugreportId = await FindNotificationIdAsync(otherLoginClient, "bug-report:created:").ConfigureAwait(false);
+
+            // The login that is revoked; the client keeps the refresh token cookie that the logout needs
+            using var httpClient = new HttpClient { BaseAddress = otherLoginClient.BaseAddress! };
+            var login = await httpClient.PostAsJsonAsync("/api/v1/auth/login", new { password = "integration-test-password", rememberMe = true }, JsonOptions).ConfigureAwait(false);
+            login.EnsureSuccessStatusCode();
+            var tokens = (await login.Content.ReadFromJsonAsync<AccessTokenOutputDto>(JsonOptions).ConfigureAwait(false))!;
+            httpClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+
+            var restoreUrl = $"/api/v1/restore-download/{restoreTempId}?token={Uri.EscapeDataString(await IssueTokenAsync(httpClient, RestoreDownload.TokenOperation, restoreTempId).ConfigureAwait(false))}";
+            var bugreportUrl = $"/api/v1/bugreport/{bugreportId}?token={Uri.EscapeDataString(await IssueTokenAsync(httpClient, "bugreport", bugreportId).ConfigureAwait(false))}";
+            var otherRestoreUrl = $"/api/v1/restore-download/{restoreTempId}?token={Uri.EscapeDataString(await IssueTokenAsync(otherLoginClient, RestoreDownload.TokenOperation, restoreTempId).ConfigureAwait(false))}";
+
+            // The download sends no authorization header, only the token
+            using var anonymousClient = new HttpClient { BaseAddress = otherLoginClient.BaseAddress! };
+            Assert.That((await anonymousClient.GetAsync(restoreUrl).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That((await anonymousClient.GetAsync(bugreportUrl).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var logout = await httpClient.PostAsJsonAsync("/api/v1/auth/refresh/logout", new { nonce = tokens.RefreshNonce }, JsonOptions).ConfigureAwait(false);
+            logout.EnsureSuccessStatusCode();
+
+            Assert.That((await anonymousClient.GetAsync(restoreUrl).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That((await anonymousClient.GetAsync(bugreportUrl).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // The token of a login that is not revoked still works
+            Assert.That((await anonymousClient.GetAsync(otherRestoreUrl).ConfigureAwait(false)).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }).ConfigureAwait(false);
+    }
+
     [Test]
     [Category("Integration")]
     [Category("RestoreDownload")]

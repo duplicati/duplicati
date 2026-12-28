@@ -883,6 +883,112 @@ public class BackupConfigMaskingTests
                 .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
     }
 
+    /// <summary>
+    /// A credential of the backend can be a setting of the backup instead of a part of the URL, and it
+    /// is only restored from its placeholder for the server it was saved for. Other secrets, such as the
+    /// passphrase, are not sent to the server and are restored when the server changes.
+    /// </summary>
+    [Test]
+    public void AMaskedCredentialSettingIsNotRestoredForAnotherServer()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+        Backup Create(string target, params (string Name, string Value)[] settings) => new()
+        {
+            ID = "1",
+            Name = "Test",
+            Description = string.Empty,
+            Tags = Array.Empty<string>(),
+            TargetURL = target,
+            Sources = Array.Empty<string>(),
+            Settings = settings.Select(x => (ISetting)new Setting { Name = x.Name, Value = x.Value, Filter = string.Empty }).ToArray(),
+            Filters = Array.Empty<IFilter>(),
+            Metadata = new Dictionary<string, string>()
+        };
+
+        Backup Previous() => Create("webdav://host/p?auth-username=user", ("--auth-password", "stored-secret"), ("passphrase", "stored-passphrase"), ("--oauth-url", "https://oauth.example.com"));
+        var noConnectionStrings = new Dictionary<long, string>();
+        string Setting(Backup backup, string name) => backup.Settings.Single(x => x.Name == name).Value;
+
+        // The same server gets the stored values
+        var same = Create("webdav://host/other?auth-username=user", ("--auth-password", placeholder), ("passphrase", placeholder), ("--oauth-url", "https://oauth.example.com"));
+        same.UnmaskSensitiveInformation(Previous(), noConnectionStrings);
+        Assert.That(Setting(same, "--auth-password"), Is.EqualTo("stored-secret"));
+        Assert.That(Setting(same, "passphrase"), Is.EqualTo("stored-passphrase"));
+
+        // Another server does not, also when the URL itself has no masked value
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://evil/p?auth-username=user", ("--auth-password", placeholder), ("passphrase", placeholder), ("--oauth-url", "https://oauth.example.com"))
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("ftp://host/p?auth-username=user", ("auth-password", placeholder), ("--oauth-url", "https://oauth.example.com"))
+                .UnmaskSensitiveInformation(Create("webdav://host/p", ("auth-password", "stored-secret"), ("--oauth-url", "https://oauth.example.com")), noConnectionStrings));
+
+        // A setting that selects the server counts as the server, for the settings and for the URL
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://host/p?auth-username=user", ("--auth-password", placeholder), ("--oauth-url", "https://evil.example.com"))
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://host/p?auth-username=user", ("--auth-password", placeholder))
+                .UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create($"s3://bucket/p?auth-password={placeholder}", ("--s3-server-name", "evil.example.com"))
+                .UnmaskSensitiveInformation(Create("s3://bucket/p?auth-password=stored-secret"), noConnectionStrings));
+
+        // The passphrase is not sent to the server, and new credentials can be typed for another server
+        var moved = Create("webdav://other/p?auth-username=user", ("--auth-password", "typed"), ("passphrase", placeholder), ("--oauth-url", "https://other.example.com"));
+        moved.UnmaskSensitiveInformation(Previous(), noConnectionStrings);
+        Assert.That(Setting(moved, "--auth-password"), Is.EqualTo("typed"));
+        Assert.That(Setting(moved, "passphrase"), Is.EqualTo("stored-passphrase"));
+    }
+
+    /// <summary>
+    /// The credentials in the options of a secondary destination are only restored from their
+    /// placeholder for the server they were saved for, as the credentials in its URL
+    /// </summary>
+    [Test]
+    public void AMaskedCredentialOptionOfASecondaryDestinationIsNotRestoredForAnotherServer()
+    {
+        var placeholder = Connection.PASSWORD_PLACEHOLDER;
+        Backup Create(string url, string options)
+        {
+            var backup = BackupWithTargetOptions(System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, object>>(options));
+            ((TargetUrlEntry)backup.AdditionalTargetURLs.Single()).TargetUrl = url;
+            return backup;
+        }
+
+        var noConnectionStrings = new Dictionary<long, string>();
+        const string storedOptions = """{"auth-password":"stored-secret","--passphrase":"stored-passphrase","dst-options":["--auth-password=stored-entry","--oauth-url=https://oauth.example.com"]}""";
+        Backup Previous() => Create("webdav://host/p", storedOptions);
+        var maskedOption = $$"""{"auth-password":"{{placeholder}}","--passphrase":"{{placeholder}}","dst-options":["--auth-password=typed","--oauth-url=https://oauth.example.com"]}""";
+        var maskedEntry = $$"""{"auth-password":"typed","dst-options":["--auth-password={{placeholder}}","--oauth-url=https://oauth.example.com"]}""";
+
+        // The same server gets the stored values
+        var same = Create("webdav://host/other", maskedOption);
+        same.UnmaskSensitiveInformation(Previous(), noConnectionStrings);
+        Assert.That(same.AdditionalTargetURLs.Single().Options["auth-password"].ToString(), Is.EqualTo("stored-secret"));
+        Assert.That(same.AdditionalTargetURLs.Single().Options["--passphrase"].ToString(), Is.EqualTo("stored-passphrase"));
+
+        var sameEntry = Create("webdav://host/p", maskedEntry);
+        sameEntry.UnmaskSensitiveInformation(Previous(), noConnectionStrings);
+        Assert.That(TargetOptionEntries(sameEntry.AdditionalTargetURLs.Single().Options["dst-options"]), Does.Contain("--auth-password=stored-entry"));
+
+        // Another server does not, for an option and for an entry of an option list
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() => Create("webdav://evil/p", maskedOption).UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() => Create("webdav://evil/p", maskedEntry).UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+
+        // An option that selects the server counts as the server, for the options and for the URL
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create("webdav://host/p", maskedEntry.Replace("oauth.example.com", "evil.example.com")).UnmaskSensitiveInformation(Previous(), noConnectionStrings));
+        Assert.Throws<Duplicati.Library.Interface.UserInformationException>(() =>
+            Create($"webdav://host/p?auth-password={placeholder}", """{"oauth-url":"https://evil.example.com"}""")
+                .UnmaskSensitiveInformation(Create("webdav://host/p?auth-password=stored-secret", "{}"), noConnectionStrings));
+
+        // The passphrase is not sent to the server, and new credentials can be typed for another server
+        var moved = Create("webdav://other/p", $$"""{"auth-password":"typed","--passphrase":"{{placeholder}}","dst-options":["--auth-password=typed","--oauth-url=https://other.example.com"]}""");
+        moved.UnmaskSensitiveInformation(Previous(), noConnectionStrings);
+        Assert.That(moved.AdditionalTargetURLs.Single().Options["--passphrase"].ToString(), Is.EqualTo("stored-passphrase"));
+    }
+
     [Test]
     public void ChangingTheConnectionStringOfABackupUsesTheSecretsOfTheNewConnectionString()
     {
