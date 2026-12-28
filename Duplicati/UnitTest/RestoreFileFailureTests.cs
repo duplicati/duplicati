@@ -159,9 +159,11 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
-        /// A target file that can be read but not written, as when another program keeps it open
+        /// A target file held open for reading with writes denied. A Unix read-only file is
+        /// deliberately overwritten with --overwrite (covered by RestoreOverReadOnlyFileTests).
         /// </summary>
         [Test]
+        [Platform("Win")]
         [Category("RestoreHandler")]
         public async Task ATargetFileThatCannotBeWrittenIsSkipped([Values] bool useLocalBlocks)
         {
@@ -173,35 +175,9 @@ namespace Duplicati.UnitTest
             options["overwrite"] = "true";
             options["restore-with-local-blocks"] = useLocalBlocks.ToString();
 
-            FileStream? holder = null;
-            if (OperatingSystem.IsWindows())
-                holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
-            else
-                File.SetUnixFileMode(target, UnixFileMode.UserRead);
-
-            try
-            {
-                if (!OperatingSystem.IsWindows())
-                {
-                    try
-                    {
-                        using (File.OpenWrite(target)) { }
-                        Assert.Ignore("The file can still be written (running as root?), so opening it would not fail");
-                    }
-                    catch (UnauthorizedAccessException)
-                    {
-                    }
-                }
-
-                var (results, countErrors) = await RestoreAsync(options);
-                AssertOnlyTheFailingFileIsMissing(results, countErrors);
-            }
-            finally
-            {
-                holder?.Dispose();
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-            }
+            using var holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var (results, countErrors) = await RestoreAsync(options);
+            AssertOnlyTheFailingFileIsMissing(results, countErrors);
         }
 
         /// <summary>
