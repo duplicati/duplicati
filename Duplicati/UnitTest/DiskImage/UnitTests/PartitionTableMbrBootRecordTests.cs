@@ -222,16 +222,17 @@ public class PartitionTableMbrBootRecordTests
 
         var backedUp = await BackUpGeometryAsync(metadata, start);
 
+        // The whole area is recorded, also when it ends with zeros or has only zeros
+        var areaSize = Math.Min(partitionOffset, 2048 * 512) - 512;
+        Assert.AreEqual(areaSize, backedUp.PartitionTable!.BootAreaSize);
         if (expectedSize == 0)
             Assert.IsNull(backedUp.PartitionTable!.BootArea);
         else
             CollectionAssert.AreEqual(bootArea[..expectedSize], backedUp.PartitionTable!.BootArea!);
 
         var restored = PartitionTableSynthesizer.SynthesizeMBR(backedUp);
-        Assert.AreEqual(0, restored.Length % 512, "Only full sectors can be written to a disk.");
-        Assert.LessOrEqual(restored.Length, partitionOffset, "The partition must not be overwritten.");
-        CollectionAssert.AreEqual(start[..Math.Min(restored.Length, 512 + expectedSize)], restored[..Math.Min(restored.Length, 512 + expectedSize)]);
-        Assert.IsTrue(restored.AsSpan(512 + expectedSize).IndexOfAnyExcept((byte)0) < 0);
+        Assert.AreEqual(512 + areaSize, restored.Length, "The zeros at the end must be written too, but not the partition.");
+        CollectionAssert.AreEqual(start[..restored.Length], restored);
     }
 
     [Test]
@@ -241,6 +242,7 @@ public class PartitionTableMbrBootRecordTests
         metadata.Disk!.SectorSize = 4096;
         var bootArea = CreateBootArea(5000);
         metadata.PartitionTable!.BootArea = bootArea;
+        metadata.PartitionTable.BootAreaSize = bootArea.Length;
 
         var restored = PartitionTableSynthesizer.SynthesizeMBR(metadata);
 
@@ -254,6 +256,7 @@ public class PartitionTableMbrBootRecordTests
         var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
         metadata.Partitions![0].StartOffset = 63 * 512;
         metadata.PartitionTable!.BootArea = CreateBootArea(63 * 512);
+        metadata.PartitionTable.BootAreaSize = 63 * 512;
 
         Assert.AreEqual(512, PartitionTableSynthesizer.SynthesizeMBR(metadata).Length);
     }
@@ -266,6 +269,7 @@ public class PartitionTableMbrBootRecordTests
         var backedUp = await BackUpGeometryAsync(metadata, PartitionTableSynthesizer.SynthesizeGPT(metadata));
 
         Assert.IsNull(backedUp.PartitionTable!.BootArea);
+        Assert.IsNull(backedUp.PartitionTable.BootAreaSize);
     }
 
     /// <summary>

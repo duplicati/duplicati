@@ -317,12 +317,37 @@ public class RestoredDiskVerifierTests
     {
         var metadata = CreateMetadata(PartitionTableType.MBR);
         metadata.PartitionTable!.BootArea = Enumerable.Repeat((byte)0x5A, 3000).ToArray();
+        metadata.PartitionTable.BootAreaSize = 3000;
         using var image = await CreateImageAsync(metadata);
         Assert.AreEqual(string.Empty, Describe(await VerifyAsync(image, metadata, partial: true)));
 
         await image.WriteBytesAsync(512 + 2999, new byte[1], CancellationToken.None);
 
         AssertProblem(await VerifyAsync(image, metadata, partial: true), "partition table", "data before the first partition");
+    }
+
+    [TestCase(1, TestName = "MbrBootArea_OneByteOnAReusedDisk")]
+    [TestCase(0, TestName = "MbrBootArea_OnlyZerosOnAReusedDisk")]
+    public async Task Test_RestoredDiskVerifier_MbrBootArea_ReusedDisk_Async(int used)
+    {
+        var metadata = CreateMetadata(PartitionTableType.MBR);
+        var areaSize = (int)Math.Min(metadata.Partitions!.Min(p => p.StartOffset), 1024 * 1024) - 512;
+        metadata.PartitionTable!.BootArea = used == 0 ? null : Enumerable.Repeat((byte)0x5A, used).ToArray();
+        metadata.PartitionTable.BootAreaSize = areaSize;
+        using var image = await CreateImageAsync(metadata);
+
+        // Old data in the area is found, also after the recorded data
+        await image.WriteBytesAsync(512, Enumerable.Repeat((byte)0xEE, areaSize).ToArray(), CancellationToken.None);
+        await image.WriteBytesAsync(512, metadata.PartitionTable.BootArea ?? [], CancellationToken.None);
+        AssertProblem(await VerifyAsync(image, metadata, partial: true), "partition table", "data before the first partition");
+
+        // Writing the partition table again replaces all of it
+        await image.WriteBytesAsync(0, PartitionTableSynthesizer.SynthesizePartitionTable(metadata)!, CancellationToken.None);
+        Assert.AreEqual(string.Empty, Describe(await VerifyAsync(image, metadata, partial: true)));
+        using var stream = await image.ReadBytesAsync(512, areaSize, CancellationToken.None);
+        var restored = new byte[areaSize];
+        await stream.ReadExactlyAsync(restored);
+        Assert.IsTrue(restored.AsSpan(used).IndexOfAnyExcept((byte)0) < 0, "No old data may be left");
     }
 
     [Test]

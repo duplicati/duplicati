@@ -109,25 +109,29 @@ internal static class PartitionTableSynthesizer
     }
 
     /// <summary>
-    /// Reads the area between the master boot record and the first partition of an MBR disk.
+    /// Records the area between the master boot record and the first partition of an MBR disk.
     /// </summary>
+    /// <param name="table">The partition table geometry to record the area in.</param>
     /// <param name="disk">The disk to read from.</param>
     /// <param name="partitionOffsets">The start offsets of the partitions in bytes.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>The data from offset 512, without the zeros at the end, or null if there is none.</returns>
-    internal static async Task<byte[]?> ReadMbrBootAreaAsync(IRawDisk disk, IEnumerable<long> partitionOffsets, CancellationToken cancellationToken)
+    internal static async Task RecordMbrBootAreaAsync(PartitionTableGeometry table, IRawDisk disk, IEnumerable<long> partitionOffsets, CancellationToken cancellationToken)
     {
         // Only full sectors can be read from a physical disk
         var end = partitionOffsets.Append(disk.Size).Append(MbrBootAreaEnd).Min() / disk.SectorSize * disk.SectorSize;
         if (end <= MbrSectorSize)
-            return null;
+        {
+            table.BootAreaSize = 0;
+            return;
+        }
 
         var data = new byte[end];
         using (var stream = await disk.ReadBytesAsync(0, data.Length, cancellationToken).ConfigureAwait(false))
             await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
 
         var used = data.AsSpan(MbrSectorSize).LastIndexOfAnyExcept((byte)0) + 1;
-        return used == 0 ? null : data.AsSpan(MbrSectorSize, used).ToArray();
+        table.BootArea = used == 0 ? null : data.AsSpan(MbrSectorSize, used).ToArray();
+        table.BootAreaSize = data.Length - MbrSectorSize;
     }
 
     /// <summary>
@@ -191,7 +195,7 @@ internal static class PartitionTableSynthesizer
         var mbrData = new byte[Math.Max(1, (MbrSectorSize + bootArea.Length + sectorSize - 1) / sectorSize) * sectorSize];
 
         WriteBootCode(mbrData, metadata);
-        bootArea.CopyTo(mbrData.AsSpan(MbrSectorSize));
+        bootArea.CopyTo(mbrData, MbrSectorSize);
 
         // Partition entries start at offset 446
         int partitionEntryOffset = 446;
@@ -226,15 +230,19 @@ internal static class PartitionTableSynthesizer
     /// Gets the recorded data between the master boot record and the first partition.
     /// </summary>
     /// <param name="metadata">The geometry metadata.</param>
-    /// <returns>The data, or an empty span if there is none or it does not fit before the first partition.</returns>
-    internal static ReadOnlySpan<byte> GetMbrBootArea(GeometryMetadata metadata)
+    /// <returns>The data with the zeros at the end, or an empty array if the area was not recorded or does not fit before the first partition.</returns>
+    internal static byte[] GetMbrBootArea(GeometryMetadata metadata)
     {
-        var bootArea = metadata.PartitionTable?.BootArea;
-        if (metadata.PartitionTable?.Type != PartitionTableType.MBR || bootArea == null)
+        if (metadata.PartitionTable is not { Type: PartitionTableType.MBR, BootAreaSize: > 0 and var size } table)
             return [];
 
         var end = (metadata.Partitions ?? []).Select(p => p.StartOffset).Append(MbrBootAreaEnd).Min();
-        return MbrSectorSize + bootArea.Length <= end ? bootArea : [];
+        if (MbrSectorSize + (long)size > end || table.BootArea?.Length > size)
+            return [];
+
+        var bootArea = new byte[size];
+        table.BootArea?.CopyTo(bootArea, 0);
+        return bootArea;
     }
 
     /// <summary>

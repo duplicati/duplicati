@@ -203,7 +203,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
             {
                 try
                 {
-                    geometryMetadata.PartitionTable.BootArea = await PartitionTableSynthesizer.ReadMbrBootAreaAsync(disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
+                    await PartitionTableSynthesizer.RecordMbrBootAreaAsync(geometryMetadata.PartitionTable, disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
