@@ -1298,7 +1298,7 @@ namespace Duplicati.Server.Database
 
                 // The next run was calculated from the old schedule, so it does not apply to an edited one
                 if (current.Time == queued.Time && current.Repeat == queued.Repeat && current.Rule == queued.Rule)
-                    current.Time = nextTime;
+                    ScheduleClock.SetNextTime(current, nextTime, ApplicationSettings.Timezone);
                 current.LastRun = lastRun;
                 AddOrUpdateSchedule(current);
             }
