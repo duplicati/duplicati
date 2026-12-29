@@ -85,7 +85,7 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <param name="maxRetries">The maximum number of retries for Azure operations.</param>
         /// <param name="uploadBlockSize">The size of each block sent when uploading a file.</param>
         public AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize)
-            : this(accountName, accessKey, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, maxRetries, uploadBlockSize, null)
+            : this(accountName, accessKey, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, maxRetries, uploadBlockSize, null, null)
         {
         }
 
@@ -105,7 +105,7 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <param name="uploadBlockSize">The size of each block sent when uploading a file.</param>
         /// <param name="handler">The handler that sends the requests, or null to use the default.</param>
         /// <param name="endpoint">The address of the blob service, or null to use the address of the account in the public Azure cloud.</param>
-        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler, Uri? endpoint = null)
+        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler, Uri? endpoint)
         {
             BlobServiceClient blobServiceClient;
             var maxTicks = timeouts.ReadWriteTimeout.Ticks - TimeSpan.FromSeconds(1).Ticks;
@@ -152,6 +152,12 @@ namespace Duplicati.Library.Backend.AzureBlob
             _accessTier = accessTier;
             _archiveClasses = archiveClasses;
             _container = blobServiceClient.GetBlobContainerClient(containerName);
+
+            // The client library only keeps a path in the address for an IP address or one of the ports of the emulator.
+            // For any other address it takes the first part of the path for the container, and addresses the blobs outside of the container.
+            if (endpoint != null && !_container.GetBlobClient("probe").Uri.AbsolutePath.StartsWith(_container.Uri.AbsolutePath.TrimEnd('/') + "/", StringComparison.Ordinal))
+                throw new UserInformationException(Strings.AzureBlobBackend.EndpointPathNotSupported(AzureBlobBackend.AZURE_BLOB_ENDPOINT_OPTION), "AzureEndpointPathNotSupported");
+
             _prefix = prefix ?? "";
             _timeouts = timeouts;
             _uploadBlockSize = uploadBlockSize;

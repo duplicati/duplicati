@@ -51,16 +51,22 @@ public class AzureBlobEndpointTests
             lock (Requests)
                 Requests.Add(request.RequestUri!);
 
+            if (request.Method == HttpMethod.Delete)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Accepted));
+
             const string body = "<?xml version=\"1.0\" encoding=\"utf-8\"?><EnumerationResults><Blobs /><NextMarker /></EnumerationResults>";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/xml") });
         }
     }
 
+    private static AzureBlobWrapper CreateWrapper(string? accessKey, string? sasToken, Uri? endpoint, HttpMessageHandler handler)
+        => new AzureBlobWrapper("account", accessKey, sasToken, "container", "", null,
+            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, 4 * 1024 * 1024, handler, endpoint);
+
     private static async Task<Uri> ListAsync(string? accessKey, string? sasToken, Uri? endpoint)
     {
         var handler = new RecordingHandler();
-        var wrapper = new AzureBlobWrapper("account", accessKey, sasToken, "container", "", null,
-            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, 4 * 1024 * 1024, handler, endpoint);
+        var wrapper = CreateWrapper(accessKey, sasToken, endpoint, handler);
 
         await foreach (var _ in wrapper.ListContainerEntriesAsync(CancellationToken.None))
         {
@@ -93,6 +99,35 @@ public class AzureBlobEndpointTests
         Assert.That(request.GetLeftPart(UriPartial.Path), Is.EqualTo(expected));
         if (!useKey)
             Assert.That(request.Query, Does.Contain("sig=test"), "The SAS token is still sent");
+    }
+
+    [TestCase(true, null, "https://account.blob.core.windows.net/container/file.zip")]
+    [TestCase(false, null, "https://account.blob.core.windows.net/container/file.zip")]
+    [TestCase(true, "http://127.0.0.1:10000/account", "http://127.0.0.1:10000/account/container/file.zip")]
+    [TestCase(false, "http://127.0.0.1:32768/account/", "http://127.0.0.1:32768/account/container/file.zip")]
+    [TestCase(true, "http://azurite:10000/account", "http://azurite:10000/account/container/file.zip")]
+    [TestCase(false, "https://account.blob.core.chinacloudapi.cn", "https://account.blob.core.chinacloudapi.cn/container/file.zip")]
+    public async Task TheBlobsAreAddressedInsideTheContainer_Async(bool useKey, string? endpoint, string expected)
+    {
+        var handler = new RecordingHandler();
+        var wrapper = CreateWrapper(useKey ? AccessKey : null, useKey ? null : SasToken, AzureBlobBackend.ParseEndpoint(endpoint), handler);
+
+        await wrapper.DeleteObjectAsync("file.zip", CancellationToken.None);
+
+        Assert.That(handler.Requests, Has.Count.EqualTo(1));
+        Assert.That(handler.Requests[0].GetLeftPart(UriPartial.Path), Is.EqualTo(expected));
+    }
+
+    // The client library would take the first part of the path for the container
+    [TestCase(true, "http://localhost:32768/account")]
+    [TestCase(false, "http://localhost:32768/account")]
+    [TestCase(true, "http://azurite.local:8080/account/")]
+    [TestCase(false, "https://proxy.example.com/base/path")]
+    public void AnEndpointThatLosesTheContainerIsRefused(bool useKey, string endpoint)
+    {
+        var ex = Assert.Throws<UserInformationException>(() =>
+            CreateWrapper(useKey ? AccessKey : null, useKey ? null : SasToken, AzureBlobBackend.ParseEndpoint(endpoint), new RecordingHandler()));
+        Assert.That(ex!.HelpID, Is.EqualTo("AzureEndpointPathNotSupported"));
     }
 
     [TestCase(null)]

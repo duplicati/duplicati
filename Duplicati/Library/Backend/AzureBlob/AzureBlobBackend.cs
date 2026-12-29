@@ -79,7 +79,7 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <summary>
         /// The option to specify the address of the blob service
         /// </summary>
-        private const string AZURE_BLOB_ENDPOINT_OPTION = "azure-blob-endpoint";
+        internal const string AZURE_BLOB_ENDPOINT_OPTION = "azure-blob-endpoint";
 
         /// <summary>
         /// The default number of internal retries

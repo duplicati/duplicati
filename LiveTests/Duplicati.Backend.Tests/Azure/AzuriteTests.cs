@@ -58,8 +58,11 @@ public sealed class AzuriteTests : BaseTest
 
         try
         {
-            // Azurite has the account name in the path, and not in the host name
-            var endpoint = $"http://{container.Hostname}:{container.GetMappedPublicPort(BlobPort)}/{AccountName}";
+            // Azurite has the account name in the path, and not in the host name.
+            // As the mapped port is not the default port of Azurite, the client library only accepts that for an IP address.
+            var address = (await System.Net.Dns.GetHostAddressesAsync(container.Hostname))
+                .First(x => x.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork);
+            var endpoint = $"http://{address}:{container.GetMappedPublicPort(BlobPort)}/{AccountName}";
             var exitCode = CommandLine.BackendTester.Program.Main(
                 new[]
                 {
