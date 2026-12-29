@@ -254,6 +254,10 @@ internal class MBR : IPartitionTable
             if (BitLocker.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
                 return FileSystemType.Unknown;
 
+            // The type can be left from before the partition became a part of a RAID, as an old FAT can
+            if (typeByByte == FileSystemType.FAT32 && LinuxRaid.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
+                return FileSystemType.Unknown;
+
             if (typeByByte == FileSystemType.NTFS)
             {
                 if (NtfsFilesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())

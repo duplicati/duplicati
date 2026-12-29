@@ -292,6 +292,38 @@ public class FilesystemDetectionTests
         Assert.AreEqual(DateTime.UnixEpoch, freeBlock.LastModified);
     }
 
+    // The size is not a multiple of 64 KiB, so each version of the metadata has its own place
+    private const long RaidPartitionSize = 100L * 1024 * 1024 + 20 * 1024;
+
+    [TestCase((byte)0x83, 0L, FileSystemType.FAT32)]
+    [TestCase((byte)0xFD, 0L, FileSystemType.FAT32)]
+    [TestCase((byte)0x0C, 0L, FileSystemType.FAT32)]
+    [TestCase((byte)0x0C, 4096L, FileSystemType.Unknown, Description = "Version 1.2, with the type of the old filesystem")]
+    [TestCase((byte)0xFD, 4096L, FileSystemType.Unknown, Description = "Version 1.2")]
+    [TestCase((byte)0x83, 4096L, FileSystemType.Unknown, Description = "Version 1.2")]
+    [TestCase((byte)0xFD, RaidPartitionSize - 8 * 1024, FileSystemType.Unknown, Description = "Version 1.0")]
+    [TestCase((byte)0xFD, RaidPartitionSize - 20 * 1024 - 64 * 1024, FileSystemType.Unknown, Description = "Version 0.90")]
+    [TestCase((byte)0xFD, 50L * 1024 * 1024, FileSystemType.FAT32, Description = "The data of a file")]
+    public async Task Test_MBR_Fat32_IsNotDetectedOnARaid_Async(byte typeByte, long signaturePosition, FileSystemType expected)
+    {
+        var sectors = new Dictionary<long, byte[]> { [PartitionStart] = Fat32BootSector(RaidPartitionSize) };
+        if (signaturePosition > 0)
+            sectors[PartitionStart + signaturePosition] = [0xFC, 0x4E, 0x2B, 0xA9];
+
+        var table = PartitionTableSynthesizer.SynthesizeMBR(Geometry(PartitionTableType.MBR, RaidPartitionSize));
+        table[446 + 4] = typeByte;
+        using var disk = new SparseRawDisk(PartitionStart + RaidPartitionSize, sectors);
+        using var mbr = new MBR(disk);
+        Assert.IsTrue(await mbr.ParseAsync(table, SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in mbr.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(expected, partitions[0].FilesystemType);
+    }
+
     [TestCase(1L)]
     [TestCase(3L)]
     [TestCase(100L)]

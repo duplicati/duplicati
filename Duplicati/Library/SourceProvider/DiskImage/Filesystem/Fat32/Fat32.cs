@@ -336,7 +336,10 @@ internal class Fat32Filesystem : IFilesystem
             // Try FAT32: the constructor validates the boot sector signature and
             // the "FAT32" filesystem-type string at offset 0x52.
             _ = new Fat32BootSector(bootSectorData);
-            return true;
+
+            // The boot sector can be left from before the partition became a part of a RAID. Its FAT then
+            // does not describe the data, so all of the partition must be read
+            return !await LinuxRaid.DetectAsync(disk, offset, size, cancellationToken);
         }
         catch
         {
