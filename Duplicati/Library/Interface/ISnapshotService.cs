@@ -116,6 +116,24 @@ public interface ISnapshotService : IDisposable
     Dictionary<string, string?> GetMetadata(string localPath, bool isSymlink);
 
     /// <summary>
+    /// Gets the keys that <see cref="GetMetadata"/> gives the extended attributes of the given
+    /// file or folder, without reading their values or any other metadata
+    /// </summary>
+    /// <returns>The keys, or <c>null</c> if they can only be found by reading the metadata</returns>
+    /// <param name="localPath">The file or folder to examine</param>
+    /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
+    IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink);
+
+    /// <summary>
+    /// Reads what a backup looks at for every entry in one go: that the entry is there, its
+    /// attributes, size, time of last write and whether it is a special file
+    /// </summary>
+    /// <returns>The values, or <c>null</c> if the entry is not there or they have to be read one by one</returns>
+    /// <param name="localPath">The file or folder to examine</param>
+    /// <param name="isFolder"><c>true</c> if the path is listed as a folder, <c>false</c> if as a file</param>
+    SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder);
+
+    /// <summary>
     /// Gets a value indicating if the path points to a special file, which a backup leaves out.
     /// On Linux and macOS that is anything that is not a regular file, a folder or a symlink:
     /// block and character devices, FIFOs and sockets.
@@ -159,3 +177,12 @@ public interface ISnapshotService : IDisposable
     /// <returns>True if folder exists, false otherwise</returns>
     bool DirectoryExists(string localFolderPath);
 }
+
+/// <summary>
+/// The values of an entry that a backup looks at for every entry, read together
+/// </summary>
+/// <param name="Attributes">The attributes of the entry</param>
+/// <param name="Size">The size of the file in bytes</param>
+/// <param name="LastWriteTimeUtc">The time the entry was last written</param>
+/// <param name="IsSpecialFile"><c>true</c> if the entry is a special file, which a backup leaves out</param>
+public sealed record SnapshotEntryStat(FileAttributes Attributes, long Size, DateTime LastWriteTimeUtc, bool IsSpecialFile);

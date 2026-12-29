@@ -66,8 +66,8 @@ namespace Duplicati.Library.Main.Operation
                     async self =>
                     {
                         while (await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
+                        foreach (var entry in await self.source.ReadAsync())
                         {
-                            var entry = await self.source.ReadAsync();
                             var fa = entry.IsFolder
                                 ? FileAttributes.Directory
                                 : FileAttributes.Normal;
