@@ -38,8 +38,8 @@ public class SnapshotFailedMessageTests
         var program = Path.GetFileNameWithoutExtension(Environment.ProcessPath);
         Assert.Multiple(() =>
         {
-            Assert.That(Library.Main.Strings.Common.SnapshotFailedError("the reason", false), Does.Contain(program).And.Contain(Environment.UserName).And.EndWith("the reason"));
-            Assert.That(Library.Main.Strings.Common.SnapshotFailedError("the reason", true), Does.Not.Contain(program).And.EndWith("the reason"));
+            Assert.That(Library.Main.Strings.Common.SnapshotFailedError("the reason", false, false), Does.Contain(program).And.Contain(Environment.UserName).And.EndWith("the reason"));
+            Assert.That(Library.Main.Strings.Common.SnapshotFailedError("the reason", true, false), Does.Not.Contain(program).And.EndWith("the reason"));
         });
     }
 

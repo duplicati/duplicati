@@ -131,7 +131,7 @@ public class PurgeAfterAbortedBackupTests : BasicSetupHelper
     {
         using (var c = new Controller(Url, With(("dry-run", dryrun.ToString())), null))
         {
-            var results = await c.PurgeFilesAsync([Path.Combine(DATAFOLDER, "purge.txt")], new FilterExpression());
+            var results = await c.PurgeFilesAsync(new FilterExpression(Path.Combine(DATAFOLDER, "purge.txt")));
             TestUtils.AssertResults(results);
             Assert.That(results.RemovedFileCount, Is.EqualTo(1));
             Assert.That(results.RewrittenFileLists, Is.EqualTo(1));
@@ -153,7 +153,7 @@ public class PurgeAfterAbortedBackupTests : BasicSetupHelper
     public async Task APurgeWithoutMatchingFilesChangesNothing()
     {
         using var c = new Controller(Url, TestOptions, null);
-        var results = await c.PurgeFilesAsync([Path.Combine(DATAFOLDER, "missing.txt")], new FilterExpression());
+        var results = await c.PurgeFilesAsync(new FilterExpression(Path.Combine(DATAFOLDER, "missing.txt")));
         TestUtils.AssertResults(results);
         Assert.That(results.RewrittenFileLists, Is.EqualTo(0));
     }
@@ -163,7 +163,7 @@ public class PurgeAfterAbortedBackupTests : BasicSetupHelper
     public void SelectingOnlyTheVersionThatWasNotFinishedIsExplained()
     {
         using var c = new Controller(Url, With(("version", "0")), null);
-        var ex = Assert.ThrowsAsync<UserInformationException>(async () => await c.PurgeFilesAsync([Path.Combine(DATAFOLDER, "purge.txt")], new FilterExpression()));
+        var ex = Assert.ThrowsAsync<UserInformationException>(async () => await c.PurgeFilesAsync(new FilterExpression(Path.Combine(DATAFOLDER, "purge.txt"))));
         Assert.That(ex!.HelpID, Is.EqualTo("NoFilesetFoundForTimeOrVersion"));
     }
 
@@ -172,7 +172,7 @@ public class PurgeAfterAbortedBackupTests : BasicSetupHelper
     public async Task TheVersionNumbersAreThoseOfTheList()
     {
         using var c = new Controller(Url, With(("version", "1")), null);
-        var results = await c.PurgeFilesAsync([Path.Combine(DATAFOLDER, "purge.txt")], new FilterExpression());
+        var results = await c.PurgeFilesAsync(new FilterExpression(Path.Combine(DATAFOLDER, "purge.txt")));
         TestUtils.AssertResults(results);
         Assert.That(results.RemovedFileCount, Is.EqualTo(1));
     }

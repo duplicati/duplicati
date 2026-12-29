@@ -195,7 +195,7 @@ namespace Duplicati.UnitTest
 
             using (var c = new Controller(target, TestOptions, null))
             {
-                var results = await c.PurgeFilesAsync(null, new FilterExpression("*secret.txt"));
+                var results = await c.PurgeFilesAsync(new FilterExpression("*secret.txt"));
                 Assert.That(results.Errors, Is.Empty);
                 Assert.That(results.Warnings.Count(x => x.Contains("SkipPurgeLockedFileset", StringComparison.Ordinal) && x.Contains($"until {lockExpiration:u}", StringComparison.Ordinal)), Is.EqualTo(isKept ? 1 : 0));
                 Assert.That(results.RewrittenFileLists, Is.EqualTo(isKept ? 1 : 2));
