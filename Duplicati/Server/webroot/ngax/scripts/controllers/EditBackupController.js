@@ -558,8 +558,10 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
 
         if ($routeParams.backupid == null) {
 
-            // The server keeps the database path of a new backup only when asked to
-            var useExistingDb = false;
+            // The server keeps the database path of a new backup only when asked to. An imported
+            // configuration has a path only if the user chose to keep using its database
+            var useImportedDb = (result.Backup.DBPath || '') != '';
+            var useExistingDb = useImportedDb;
 
             function postDb() {
                 AppService.postJson('/backups' + (useExistingDb ? '?existingdb=true' : ''), result).then(function() {
@@ -568,6 +570,11 @@ backupApp.controller('EditBackupController', function ($rootScope, $scope, $rout
             };
 
             function checkForExistingDb(continuation) {
+                if (useImportedDb) {
+                    continuation();
+                    return;
+                }
+
                 AppService.postJson('/remoteoperation/dbpath', { path: $scope.Backup.TargetURL }).then(
                     function(resp) {
                         if (resp.data.Exists) {

@@ -32,6 +32,8 @@ jobs:
 
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Restore NuGet dependencies
         run: dotnet restore Duplicati.slnx
@@ -88,6 +90,8 @@ jobs:
 
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Restore NuGet dependencies
         run: dotnet restore Duplicati.slnx
@@ -142,6 +146,8 @@ jobs:
 
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Restore NuGet dependencies
         run: dotnet restore Duplicati.slnx
@@ -163,6 +169,8 @@ jobs:
         with:
           node-version: 26
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Install NPM dependencies
         run: npm ci
       - name: Install Playwright browsers

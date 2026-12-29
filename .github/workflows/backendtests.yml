@@ -277,6 +277,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -321,6 +323,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -359,6 +363,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -398,6 +404,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -437,6 +445,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -475,6 +485,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -518,6 +530,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -555,6 +569,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -599,6 +615,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -642,6 +660,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -676,6 +696,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -709,6 +731,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -747,6 +771,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -783,6 +809,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -857,6 +885,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -894,6 +924,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -932,6 +964,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore
@@ -973,6 +1007,8 @@ jobs:
           dotnet-version: 10.x
       - name: Checkout source
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Restore NuGet dependencies
         run: >-
           dotnet restore

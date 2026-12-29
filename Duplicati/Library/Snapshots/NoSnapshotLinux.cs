@@ -98,9 +98,9 @@ namespace Duplicati.Library.Snapshots
             foreach (var folder in m_sources)
             {
                 if (DirectoryExists(folder) || folder.EndsWith(Path.DirectorySeparatorChar))
-                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false);
+                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false, null);
                 else
-                    yield return new SnapshotSourceFileEntry(this, folder, false, true, false);
+                    yield return new SnapshotSourceFileEntry(this, folder, false, true, false, null);
             }
         }
 
@@ -163,6 +163,41 @@ namespace Duplicati.Library.Snapshots
         /// </summary>
         /// <returns><c>true</c> if the path is a special file; otherwise, <c>false</c>.</returns>
         /// <param name="localPath">The file or folder to examine</param>
+        /// <inheritdoc />
+        public override IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink)
+            => SystemIOLinux.GetExtendedAttributeKeys(new PathString(localPath), isSymlink, FollowSymlinks);
+
+        /// <inheritdoc />
+        public override SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder)
+        {
+            // A folder that is a symlink gives different answers with and without the trailing
+            // separator, and folders are few, so they are read value by value as before
+            if (isFolder || RawPathIO.IsRaw(localPath))
+                return null;
+
+            try
+            {
+                var path = ConvertToSnapshotPath(localPath);
+
+                // The values are cached from one read of the file
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                    return null;
+
+                var type = PosixFile.TryGetFileType(new PathString(path));
+                if (type == null)
+                    return null;
+
+                var isSpecialFile = type != PosixFile.FileType.File && type != PosixFile.FileType.Directory && type != PosixFile.FileType.Symlink;
+                return new SnapshotEntryStat(info.Attributes, info.Length, info.LastWriteTimeUtc, isSpecialFile);
+            }
+            catch (Exception)
+            {
+                // Reading the values one by one reports the problem where it is handled
+                return null;
+            }
+        }
+
         public override bool IsSpecialFile(string localPath)
         {
             var n = PosixFile.GetFileType(new PathString(SystemIOLinux.NormalizePath(localPath)));

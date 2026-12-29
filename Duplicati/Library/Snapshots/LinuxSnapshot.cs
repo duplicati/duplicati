@@ -131,9 +131,9 @@ namespace Duplicati.Library.Snapshots
             foreach (var sourceEntry in SourceEntries)
             {
                 if (DirectoryExists(sourceEntry) || sourceEntry.EndsWith(System.IO.Path.DirectorySeparatorChar))
-                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(sourceEntry), true, true, false);
+                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(sourceEntry), true, true, false, null);
                 else
-                    yield return new SnapshotSourceFileEntry(this, sourceEntry, false, true, false);
+                    yield return new SnapshotSourceFileEntry(this, sourceEntry, false, true, false, null);
             }
         }
 
@@ -495,6 +495,10 @@ namespace Duplicati.Library.Snapshots
         {
             return SystemIO.IO_OS.GetSymlinkTarget(new PathString(ConvertToSnapshotPath(localPath)));
         }
+
+        /// <inheritdoc />
+        public override IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink)
+            => SystemIOLinux.GetExtendedAttributeKeys(new PathString(ConvertToSnapshotPath(localPath)), isSymlink, FollowSymlinks);
 
         /// <summary>
         /// Gets the metadata for the given file or folder

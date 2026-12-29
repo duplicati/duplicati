@@ -82,6 +82,23 @@ public class RcloneOutputTests : BasicSetupHelper
 
     [Test]
     [Category("Targeted")]
+    public async Task AListingIsReadAsync()
+    {
+        // With the --progress option, rclone writes more to the output after the listing
+        var backend = CreateBackend("""
+            [{"Path":"a.zip","Name":"a.zip","Size":5000000000,"MimeType":"application/zip","ModTime":"2017-05-31T16:15:57.034468261+01:00","IsDir":false,"ID":"1"},{"Path":"sub","Name":"sub","Size":-1,"MimeType":"inode/directory","ModTime":"2026-01-02T03:04:05Z","IsDir":true}]Transferred: 0 B
+            """, toError: false);
+
+        var entries = new List<Library.Interface.IFileEntry>();
+        await foreach (var entry in backend.ListAsync(CancellationToken.None))
+            entries.Add(entry);
+
+        Assert.That(entries.ConvertAll(x => (x.Name, x.Size, x.IsFolder)), Is.EqualTo(new[] { ("a.zip", 5000000000L, false), ("sub", -1L, true) }));
+        Assert.That(entries[0].LastModification, Is.EqualTo(new DateTime(2017, 5, 31, 15, 15, 57, DateTimeKind.Utc).AddTicks(344683)));
+    }
+
+    [Test]
+    [Category("Targeted")]
     public void AnErrorThatArrivesAfterRcloneEndedFailsTheUpload()
     {
         var backend = CreateBackend("Failed to copyto: access denied", toError: true);

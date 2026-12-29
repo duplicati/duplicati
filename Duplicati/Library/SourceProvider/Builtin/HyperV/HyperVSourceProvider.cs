@@ -596,12 +596,14 @@ namespace Duplicati.Library.SourceProvider.Builtin.HyperV
             foreach (var entry in entries.Where(x => !x.IsFolder))
                 restoredFiles.TryAdd(entry.OriginalPath!, entry.TargetPath);
 
-            // A restored differencing disk still refers to the parent it was backed up with,
-            // which must be replaced with the restored parent
+            // A restored differencing disk can still refer to the parent it was backed up with, which must be
+            // replaced with the restored parent. Hyper-V also looks for the parent relative to the disk, so
+            // when they were in the same folder it has already found the restored parent.
+            var restoredTargets = restoredFiles.Values.ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var disk in entries.Where(x => !x.IsFolder && VIRTUAL_DISK_EXTENSIONS.Contains(Path.GetExtension(x.TargetPath), StringComparer.OrdinalIgnoreCase)))
             {
                 var parent = registration.GetParentDisk(disk.TargetPath);
-                if (parent == null)
+                if (parent == null || restoredTargets.Contains(parent))
                     continue;
 
                 if (restoredFiles.TryGetValue(parent, out var restoredParent))

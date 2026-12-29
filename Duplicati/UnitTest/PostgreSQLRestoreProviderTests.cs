@@ -367,6 +367,54 @@ public class PostgreSQLRestoreProviderTests
         Assert.That(afterObjects, Is.EquivalentTo(everything.Except(created)));
     }
 
+    /// <summary>
+    /// The statements of pg_restore are only run when all of them are inside a block that psql
+    /// refuses its own commands in. Text from the backup that only looks like the start of such
+    /// a block, or statements before or after the block, are not accepted.
+    /// </summary>
+    [Test]
+    public void OnlyStatementsInsideARestrictedBlockAreAccepted()
+    {
+        static bool Check(string text) => PostgreSQLRestoreProvider.IsRestricted(Encoding.UTF8.GetBytes(text));
+
+        // What pg_restore writes: comments, the block, and comments again
+        const string body = "\\restrict k3Y\n\nSET statement_timeout = 0;\nCREATE TABLE t (id int);\n\n\\unrestrict k3Y\n";
+        Assert.That(Check("--\n-- PostgreSQL database dump\n--\n\n" + body + "\n"), Is.True);
+        Assert.That(Check(body), Is.True);
+        Assert.That(Check(body.Replace("\n", "\r\n")), Is.True);
+        Assert.That(Check("  -- indented comment\n\t\n" + body + "-- done"), Is.True);
+        Assert.That(Check(body + body), Is.True);
+
+        // Bytes that are not UTF-8 inside the block are passed on
+        Assert.That(PostgreSQLRestoreProvider.IsRestricted([.. "\\restrict a\n"u8, 0xE9, (byte)'\n', .. "\\unrestrict a\n"u8]), Is.True);
+
+        // Nothing restricted at all
+        Assert.That(Check(""), Is.False);
+        Assert.That(Check("-- only a comment\n"), Is.False);
+
+        // A pg_restore that does not restrict, with text from the backup that looks like the command
+        Assert.That(Check("SET statement_timeout = 0;\n-- Name: x\n\\restrict abc\n\\! id\n"), Is.False);
+        Assert.That(Check("SET statement_timeout = 0;\n" + body), Is.False);
+
+        // Commands or statements before or after the block
+        Assert.That(Check("\\! id\n" + body), Is.False);
+        Assert.That(Check(" \\! id\n" + body), Is.False);
+        Assert.That(Check(body + "\\! id\n"), Is.False);
+        Assert.That(Check(body + "DROP TABLE t;\n"), Is.False);
+        Assert.That(Check("-- comment\n\\! id\n" + body), Is.False);
+
+        // A block that is not ended, or ended with another key
+        Assert.That(Check("\\restrict abc\nCREATE TABLE t (id int);\n"), Is.False);
+        Assert.That(Check("\\restrict abc\nCREATE TABLE t (id int);\n\\unrestrict abd\n"), Is.False);
+        Assert.That(Check("\\restrict abc\nCREATE TABLE t (id int);\n\\unrestrict abc \n"), Is.False);
+        Assert.That(Check("\\unrestrict abc\n" + body), Is.False);
+
+        // A key that is not letters and digits
+        Assert.That(Check("\\restrict \nCREATE TABLE t (id int);\n\\unrestrict \n"), Is.False);
+        Assert.That(Check("\\restrict a b\nCREATE TABLE t (id int);\n\\unrestrict a b\n"), Is.False);
+        Assert.That(Check(" \\restrict abc\nCREATE TABLE t (id int);\n\\unrestrict abc\n"), Is.False);
+    }
+
     private static byte[] Run(PostgreSQLRowFilter filter, byte[] stored, int chunk)
     {
         using var result = new MemoryStream();

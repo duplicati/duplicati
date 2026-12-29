@@ -328,7 +328,7 @@ namespace Duplicati.UnitTest
             };
             using var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null);
             var ex = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(() => c.RestoreAsync(new[] { "*missing.txt" }));
-            Assert.AreEqual("EmptyRestoreOperation", ex.HelpID);
+            Assert.AreEqual("EmptyRestoreOperation", ex!.HelpID);
         }
 
         [Test]

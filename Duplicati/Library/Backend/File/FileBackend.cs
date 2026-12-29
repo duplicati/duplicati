@@ -250,7 +250,10 @@ namespace Duplicati.Library.Backend
         }
 
         /// <summary>
-        /// Gets the remote path for the specified file.
+        /// Gets the remote path for the specified file. The name can come from the local
+        /// database or from another storage, so it is resolved under the backend root: a
+        /// rooted name or a name with a ".." segment cannot read, write, delete or rename
+        /// a file outside the configured destination.
         /// </summary>
         /// <param name="remotename">The remote filename</param>
         /// <returns>The remote path for the specified file</returns>
@@ -261,7 +264,10 @@ namespace Duplicati.Library.Backend
             if (!systemIO.DirectoryExists(new PathString(m_path)))
                 throw new FolderMissingException(Strings.FileBackend.FolderMissingError(m_path));
 
-            return systemIO.PathCombine(m_path, SanitizeFilename(remotename));
+            if (string.IsNullOrWhiteSpace(remotename))
+                throw new ArgumentException("The remote filename is empty", nameof(remotename));
+
+            return ResolveContainedPath(SanitizeFilename(remotename));
         }
 
         #region IBackendInterface Members
@@ -345,10 +351,14 @@ namespace Duplicati.Library.Backend
 
             // Final containment guard: canonicalize both sides and verify the result
             // remains under the backend root. This catches any remaining edge cases
-            // (e.g. symlinks resolved by the OS, or future path shapes).
+            // (e.g. future path shapes). Links are not resolved, so a link that is
+            // placed in the destination folder is followed, as it is for the root itself.
+            // The root is compared with a separator at the end, so a folder next to the
+            // root with a name that starts with the name of the root is not inside it.
+            var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             var fullCombined = systemIO.PathGetFullPath(combined);
-            var fullRoot = systemIO.PathGetFullPath(m_path);
-            if (!fullCombined.StartsWith(fullRoot, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+            var fullRoot = systemIO.PathGetFullPath(m_path).TrimEnd(sep, altSep);
+            if (!string.Equals(fullCombined.TrimEnd(sep, altSep), fullRoot, comparison) && !fullCombined.StartsWith(fullRoot + sep, comparison))
                 throw new DirectoryNotFoundException($"Refusing to resolve path outside backend root: {subPath}");
 
             return combined;

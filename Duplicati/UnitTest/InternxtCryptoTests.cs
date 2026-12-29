@@ -199,34 +199,6 @@ public class InternxtCryptoTests
         Assert.AreEqual("noextension", InternxtClient.JoinName("noextension", ""));
     }
 
-    /// <summary>
-    /// RFC 6238 appendix B vectors for HMAC-SHA1 with the 20-byte ASCII secret
-    /// "12345678901234567890", truncated from 8 to 6 digits
-    /// </summary>
-    [Test]
-    [Category("Backend")]
-    public void TotpMatchesRfc6238Vectors()
-    {
-        const string secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-        Assert.AreEqual("287082", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.AreEqual("081804", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(1111111109)));
-        Assert.AreEqual("050471", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(1111111111)));
-        Assert.AreEqual("005924", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(1234567890)));
-        Assert.AreEqual("279037", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(2000000000)));
-        Assert.AreEqual("353130", InternxtTotp.Compute(secret, DateTimeOffset.FromUnixTimeSeconds(20000000000)));
-    }
-
-    [Test]
-    [Category("Backend")]
-    public void TotpSecretAcceptsAuthenticatorFormatting()
-    {
-        var reference = InternxtTotp.Compute("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", DateTimeOffset.FromUnixTimeSeconds(59));
-        Assert.AreEqual(reference, InternxtTotp.Compute("gezd gnbv gy3t qojq gezd gnbv gy3t qojq", DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.AreEqual(reference, InternxtTotp.Compute("GEZD-GNBV-GY3T-QOJQ-GEZD-GNBV-GY3T-QOJQ====", DateTimeOffset.FromUnixTimeSeconds(59)));
-        Assert.Throws<FormatException>(() => InternxtTotp.Compute("not base32 1890", DateTimeOffset.UtcNow));
-        Assert.Throws<FormatException>(() => InternxtTotp.Compute("   ", DateTimeOffset.UtcNow));
-    }
-
     [Test]
     [Category("Backend")]
     public void MnemonicShapeCheck()

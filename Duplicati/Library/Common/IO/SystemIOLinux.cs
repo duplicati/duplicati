@@ -279,6 +279,29 @@ namespace Duplicati.Library.Common.IO
             return RawPathIO.IsRaw(path.Path) ? RawPathIO.Length(path.Path) : new FileInfo(path.Path).Length;
         }
 
+        /// <summary>
+        /// The prefix of the metadata keys that hold extended attributes
+        /// </summary>
+        private const string EXTENDED_ATTRIBUTE_KEY_PREFIX = "unix-ext:";
+
+        /// <summary>
+        /// Gets the keys that <see cref="GetMetadata"/> gives the extended attributes of a file or
+        /// folder, without reading their values. An attribute without a value is listed here, but
+        /// is not in the metadata.
+        /// </summary>
+        /// <param name="file">The file or folder to examine</param>
+        /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
+        /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
+        /// <returns>The keys</returns>
+        public static IReadOnlyCollection<string> GetExtendedAttributeKeys(PathString file, bool isSymlink, bool followSymlink)
+        {
+            var names = PosixFile.GetExtendedAttributeNames(new PathString(NormalizePath(file.Path)), isSymlink, followSymlink);
+            if (names == null || names.Length == 0)
+                return [];
+
+            return names.Select(x => EXTENDED_ATTRIBUTE_KEY_PREFIX + x).ToArray();
+        }
+
         public Dictionary<string, string> GetMetadata(PathString file, bool isSymlink, bool followSymlink)
         {
             var f = NormalizePath(file.Path);
@@ -287,7 +310,7 @@ namespace Duplicati.Library.Common.IO
             var n = PosixFile.GetExtendedAttributes(new PathString(f), isSymlink, followSymlink);
             if (n != null)
                 foreach (var x in n)
-                    dict["unix-ext:" + x.Key] = Convert.ToBase64String(x.Value);
+                    dict[EXTENDED_ATTRIBUTE_KEY_PREFIX + x.Key] = Convert.ToBase64String(x.Value);
 
             var fse = PosixFile.GetUserGroupAndPermissions(new PathString(f), followSymlink);
             dict["unix:uid-gid-perm"] = string.Format("{0}-{1}-{2}", fse.UID, fse.GID, fse.Permissions);
@@ -328,6 +351,22 @@ namespace Duplicati.Library.Common.IO
             return dict;
         }
 
+        /// <summary>
+        /// The Linux extended attribute namespaces that the kernel uses for permissions:
+        /// file capabilities and security labels, ACLs, and attributes only root can set
+        /// </summary>
+        private static readonly string[] PermissionExtendedAttributeNamespaces = ["security.", "system.", "trusted."];
+
+        /// <summary>
+        /// Tells whether a Linux extended attribute grants or changes permissions, such as
+        /// <c>security.capability</c> or <c>system.posix_acl_access</c>, as opposed to the
+        /// attributes in the <c>user.</c> namespace that only hold data
+        /// </summary>
+        /// <param name="name">The name of the extended attribute, without the metadata prefix</param>
+        /// <returns><c>true</c> if the attribute is a permission, <c>false</c> otherwise</returns>
+        public static bool IsPermissionExtendedAttribute(string name)
+            => PermissionExtendedAttributeNamespaces.Any(x => name.StartsWith(x, StringComparison.OrdinalIgnoreCase));
+
         public void SetMetadata(PathString file, Dictionary<string, string> data, bool restorePermissions)
         {
             if (data == null)
@@ -336,7 +375,16 @@ namespace Duplicati.Library.Common.IO
             var f = NormalizePath(file.Path);
 
             foreach (var x in data.Where(x => x.Key.StartsWith("unix-ext:", StringComparison.Ordinal)).Select(x => new KeyValuePair<string, byte[]>(x.Key.Substring("unix-ext:".Length), Convert.FromBase64String(x.Value))))
+            {
+                // File capabilities, ACLs and security labels are permissions, and are only restored when asked for
+                if (!restorePermissions && OperatingSystem.IsLinux() && IsPermissionExtendedAttribute(x.Key))
+                {
+                    Log.WriteVerboseMessage(LOGTAG, "SkipPermissionExtendedAttribute", "Not restoring extended attribute \"{0}\" on \"{1}\" because permissions are not restored", x.Key, f);
+                    continue;
+                }
+
                 PosixFile.SetExtendedAttribute(new PathString(f), x.Key, x.Value);
+            }
 
             if (restorePermissions && data.ContainsKey("unix:uid-gid-perm"))
             {

@@ -63,7 +63,6 @@ public static partial class Command
                 "SQLiteHelper.dll",
                 "Microsoft.Data.Sqlite.dll",
                 "Microsoft.IdentityModel.Abstractions.dll",
-                "System.Reactive.dll",
                 .. extras
             ];
 

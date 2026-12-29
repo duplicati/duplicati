@@ -163,6 +163,35 @@ public class RestoreNoOverwriteAppendedTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// The second restore finds the version that the first one put beside the file. The file
+    /// that is there must be left alone then as well, both its content and its timestamp
+    /// </summary>
+    /// <param name="length">The length of the file at backup time</param>
+    /// <param name="appended">Whether the file was appended to after the backup, or else replaced</param>
+    [TestCase(0, false)]
+    [TestCase(25 * 1024, false)]
+    [TestCase(25 * 1024, true)]
+    [Category("RestoreHandler")]
+    public async Task ASecondRestoreWithoutOverwriteLeavesTheFileAlone(int length, bool appended)
+    {
+        var backedUp = Bytes(length, 1);
+        byte[] atRestore = [.. appended ? backedUp : [], .. "written after the backup"u8];
+        var options = new Dictionary<string, string> { ["overwrite"] = "false" };
+
+        AssertKeptAndRestoredBeside(await BackupChangeAndRestoreAsync(backedUp, atRestore, options), backedUp, atRestore);
+
+        var changed = new DateTime(2020, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(TargetFile, changed);
+
+        using (var c = new Controller("file://" + this.TARGETFOLDER, this.TestOptions.Expand(new { overwrite = false }), null))
+            TestUtils.AssertResults(await c.RestoreAsync(null));
+
+        var files = Directory.EnumerateFiles(this.DATAFOLDER).ToDictionary(x => Path.GetFileName(x), File.ReadAllBytes);
+        AssertKeptAndRestoredBeside(files, backedUp, atRestore);
+        Assert.That(File.GetLastWriteTimeUtc(TargetFile), Is.EqualTo(changed), "the timestamp of the file that was there");
+    }
+
+    /// <summary>
     /// Green before and after: with --overwrite, going back to the backed-up version is what
     /// is asked for, so the file is cut back
     /// </summary>
