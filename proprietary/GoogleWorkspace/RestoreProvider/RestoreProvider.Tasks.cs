@@ -142,6 +142,7 @@ partial class RestoreProvider
             task.SelfLink = null;
             task.Parent = null;
             task.Position = null;
+            task.Hidden = null;
 
             var createdTask = await tasksService.Tasks.Insert(task, taskListId).ExecuteAsync(cancel);
             return createdTask.Id;

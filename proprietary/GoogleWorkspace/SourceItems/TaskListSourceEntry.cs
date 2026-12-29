@@ -15,6 +15,8 @@ internal class TaskListSourceEntry(string parentPath, string userId, TaskList ta
     public override async IAsyncEnumerable<ISourceProviderEntry> Enumerate([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var request = tasksService.Tasks.List(taskList.Id);
+        // Tasks that were completed in the Google apps are hidden
+        request.ShowHidden = true;
 
         string? nextPageToken = null;
         do
