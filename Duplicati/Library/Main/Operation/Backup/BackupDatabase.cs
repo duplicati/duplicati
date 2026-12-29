@@ -463,6 +463,15 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
+        public Task CopyFilesetLabelAsync(long fromFilesetId, long toFilesetId, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .CopyFilesetLabelAsync(fromFilesetId, toFilesetId, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task<KeyValuePair<DateTime, string>[]> GetFilesetLabelsAsync(CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>

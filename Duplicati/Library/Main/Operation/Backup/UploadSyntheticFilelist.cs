@@ -105,6 +105,8 @@ namespace Duplicati.Library.Main.Operation.Backup
                 fsw.CreateFilesetFile(false);
                 var newFilesetID = await database.CreateFilesetAsync(fsw.VolumeID, fileTime, taskreader.ProgressToken).ConfigureAwait(false);
                 await database.LinkFilesetToVolumeAsync(newFilesetID, fsw.VolumeID, taskreader.ProgressToken).ConfigureAwait(false);
+                // The new fileset takes the place of the one of the interrupted backup, so it keeps the version name
+                await database.CopyFilesetLabelAsync(incompleteSet.Key, newFilesetID, taskreader.ProgressToken).ConfigureAwait(false);
                 // The files the interrupted backup got done, then the files of the previous backup it did not get to.
                 // Each file is listed with the version its own backup recorded: the interrupted backup has the
                 // newest version of what it got to, and for the rest the previous backup is the newest there is.
