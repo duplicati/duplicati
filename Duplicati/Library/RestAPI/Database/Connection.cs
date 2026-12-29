@@ -300,6 +300,8 @@ namespace Duplicati.Server.Database
             exportBackup.SetDBPath(GetRelativeDbPath(backup.DBPath));
             // Backup IDs only have a meaning on this server, so the reference is not exported
             exportBackup.RunAfterBackupID = null;
+            // The ID ties the backup to the console that manages it here, and a copy is not managed by it
+            exportBackup.ExternalID = null;
             return new Serializable.ImportExportStructure()
             {
                 CreatedByVersion = UpdaterManager.SelfVersion.Version ?? "Unknown",
@@ -686,8 +688,9 @@ namespace Duplicati.Server.Database
                         RunAfterBackupID = ConvertToString(rd, 8),
                         RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 9), Serialization.RunAfterCondition.Success),
                         ConnectionStringID = ConvertToInt64(rd, 10),
+                        ExternalID = ConvertToString(rd, 11) is { Length: > 0 } externalId ? externalId : null, // Stored as an empty string if there is none
                     },
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" WHERE ID = @Id")
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"", ""ExternalID"" FROM ""Backup"" WHERE ID = @Id")
                         .SetParameterValue("@Id", id))
                     .FirstOrDefault();
 
