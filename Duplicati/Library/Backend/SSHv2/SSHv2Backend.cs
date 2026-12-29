@@ -692,7 +692,13 @@ namespace Duplicati.Library.Backend
             }
         }
 
-        private async Task SetWorkingDirectory(SftpClient connection, CancellationToken cancelToken)
+        /// <summary>
+        /// Changes to the destination folder, if the connection is not there already
+        /// </summary>
+        /// <param name="connection">The connection</param>
+        /// <param name="cancelToken">The cancellation token</param>
+        /// <exception cref="FolderMissingException">The server answered that it cannot open the folder, for another reason than the permissions</exception>
+        internal async Task SetWorkingDirectory(ISftpClient connection, CancellationToken cancelToken)
         {
             if (string.IsNullOrEmpty(m_path))
                 return;
@@ -709,8 +715,15 @@ namespace Duplicati.Library.Backend
             {
                 await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => connection.ChangeDirectoryAsync(targetPath, ct)).ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch (SftpPermissionDeniedException ex)
             {
+                throw new UserInformationException(
+                    Strings.SSHv2Backend.FolderNotFoundManagedError(m_path, ex.Message), "SSHFolderPermissionDenied", ex);
+            }
+            catch (SftpException ex)
+            {
+                // Not every server says that the folder is missing, some only answer with a failure.
+                // An error that is not an answer, such as a lost connection, says nothing about the folder.
                 throw new FolderMissingException(
                     Strings.SSHv2Backend.FolderNotFoundManagedError(m_path, ex.Message), ex);
             }
