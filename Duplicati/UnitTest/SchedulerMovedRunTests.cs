@@ -216,11 +216,7 @@ public class SchedulerMovedRunTests
     {
         var id = Save("2031-03-08T02:30:00", "1D", NewYork);
         var queued = Stored(id);
-        // This branch stores the times of a finished run in the scheduler, without UpdateScheduleAfterRun
-        var lastRun = queued.Time;
-        ScheduleClock.SetNextTime(queued, Utc("2031-03-09T03:30:00", NewYork), NewYork);
-        queued.LastRun = lastRun;
-        _connection.AddOrUpdateSchedule(queued);
+        _connection.UpdateScheduleAfterRun(queued, Utc("2031-03-09T03:30:00", NewYork), queued.Time);
 
         Assert.That(Local(Stored(id).Time, NewYork), Is.EqualTo("2031-03-09T03:30:00"));
         Assert.That(SkipAfterRestart(id, NewYork), Is.EqualTo("2031-03-10T02:30:00"));
