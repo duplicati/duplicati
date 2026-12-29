@@ -661,6 +661,7 @@ namespace Duplicati.Library.Main.Database.Local
 
         /// <summary>
         /// Removes all blocks, blocksets, and index links that are missing from the specified volumes.
+        /// A block that is also stored in another volume is kept, and is read from that volume.
         /// </summary>
         /// <param name="names">The names of the volumes to check for missing blocks.</param>
         /// <param name="token">A cancellation token to cancel the operation.</param>
@@ -705,6 +706,46 @@ namespace Duplicati.Library.Main.Database.Local
                     WHERE
                         ""BlockVolumeID"" IN ({volIdsSubQuery})
                         OR ""IndexVolumeID"" IN ({volIdsSubQuery})
+                ", token)
+                .ConfigureAwait(false);
+
+            // An upload that is not known to have finished may not be there, so it does not count as a copy
+            var copiesSubQuery = $@"
+                    SELECT ""DuplicateBlock"".""BlockID"", MIN(""DuplicateBlock"".""VolumeID"") AS ""VolumeID""
+                    FROM ""DuplicateBlock""
+                    INNER JOIN ""RemoteVolume""
+                        ON ""RemoteVolume"".""ID"" = ""DuplicateBlock"".""VolumeID""
+                    WHERE
+                        ""RemoteVolume"".""Type"" = '{RemoteVolumeType.Blocks}'
+                        AND ""RemoteVolume"".""State"" IN ('{RemoteVolumeState.Uploaded}', '{RemoteVolumeState.Verified}')
+                        AND ""RemoteVolume"".""ID"" NOT IN ({volIdsSubQuery})
+                    GROUP BY ""DuplicateBlock"".""BlockID""
+                ";
+
+            await deletecmd.ExecuteNonQueryAsync($@"
+                    UPDATE ""Block""
+                    SET ""VolumeID"" = ""Copy"".""VolumeID""
+                    FROM ({copiesSubQuery}) ""Copy""
+                    WHERE
+                        ""Block"".""ID"" = ""Copy"".""BlockID""
+                        AND ""Block"".""VolumeID"" IN ({volIdsSubQuery})
+                ", token)
+                .ConfigureAwait(false);
+
+            // Block ids are reused, so a copy left behind would be claimed by the next block to get the id,
+            // and a copy that is now where the block is read from is no longer a duplicate
+            await deletecmd.ExecuteNonQueryAsync($@"
+                    DELETE FROM ""DuplicateBlock""
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM ""Block""
+                        WHERE
+                            ""Block"".""ID"" = ""DuplicateBlock"".""BlockID""
+                            AND (
+                                ""Block"".""VolumeID"" = ""DuplicateBlock"".""VolumeID""
+                                OR ""Block"".""VolumeID"" IN ({volIdsSubQuery})
+                            )
+                    )
                 ", token)
                 .ConfigureAwait(false);
 
