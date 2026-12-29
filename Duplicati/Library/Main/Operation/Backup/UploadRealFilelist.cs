@@ -107,6 +107,15 @@ internal static class UploadRealFilelist
             // tracking state the enumeration ended with describes that fileset too
             await db.MoveSourceProviderStateToPreviousFilesetAsync(filesetid, taskreader.ProgressToken).ConfigureAwait(false);
 
+            // The same goes for the version name, unless the backup was stopped before it compared any files
+            if (!string.IsNullOrWhiteSpace(options.VersionName))
+            {
+                if (!stoppedBeforeProcessing && await db.SetPreviousFilesetLabelAsync(filesetid, options.VersionName, taskreader.ProgressToken).ConfigureAwait(false))
+                    Logging.Log.WriteInformationMessage(LOGTAG, "VersionNameSetOnLatestVersion", "Nothing has changed, so no new version is created and the latest version is named \"{0}\"", options.VersionName);
+                else
+                    Logging.Log.WriteInformationMessage(LOGTAG, "VersionNameNotUsed", "No new version is created, so the version name \"{0}\" is not used", options.VersionName);
+            }
+
             Logging.Log.WriteVerboseMessage(LOGTAG, "RemovingLeftoverTempFile", "removing temp files, as no data needs to be uploaded");
             await db.RemoveRemoteVolumeAsync(filesetvolume.RemoteFilename, taskreader.ProgressToken).ConfigureAwait(false);
         }

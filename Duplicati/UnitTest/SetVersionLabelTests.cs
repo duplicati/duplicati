@@ -65,5 +65,42 @@ namespace Duplicati.UnitTest
                     Assert.That(label, Is.EqualTo("before the upgrade"));
             }
         }
+
+        /// <summary>
+        /// A backup that finds no changes creates no version, so the version it would be a copy of gets the
+        /// name. A name that version already has is kept, and a dry run changes nothing.
+        /// </summary>
+        [Test]
+        [Category("VersionLabel")]
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ABackupWithoutChangesNamesTheLatestVersion_Async(bool dryrun)
+        {
+            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            async Task<string[]> BackupAsync(string name, bool dryrunBackup)
+            {
+                using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options)
+                {
+                    ["version-name"] = name,
+                    ["dry-run"] = dryrunBackup ? "true" : "false"
+                }, null))
+                    TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false));
+
+                using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                    return (await c.ListAsync().ConfigureAwait(false)).Filesets.OrderBy(x => x.Version).Select(x => x.Label ?? "").ToArray();
+            }
+
+            File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "content");
+            Assert.That(await BackupAsync("", false), Is.EqualTo(new[] { "" }));
+            var labels = await BackupAsync("before the upgrade", dryrun);
+            if (dryrun)
+            {
+                Assert.That(labels.Last(), Is.Empty, "A dry run should not store the name");
+                return;
+            }
+
+            Assert.That(labels, Is.EqualTo(new[] { "before the upgrade" }));
+            Assert.That(await BackupAsync("after the upgrade", false), Is.EqualTo(new[] { "before the upgrade" }), "The version keeps the name it has");
+        }
     }
 }
