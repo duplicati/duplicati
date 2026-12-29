@@ -165,14 +165,17 @@ namespace Duplicati.Library.Main.Operation
             if (versions.Length <= 0)
                 throw new UserInformationException("No filesets matched the supplied time or versions", "NoFilesetFoundForTimeOrVersion");
 
-            var orphans = await db.CountOrphanFilesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-            if (orphans != 0)
-                throw new UserInformationException(string.Format("Unable to start the purge process as there are {0} orphan file(s)", orphans), "CannotPurgeWithOrphans");
-
             await Utility.UpdateOptionsFromDbAsync(db, m_options, m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
             await Utility.VerifyOptionsAndUpdateDatabaseAsync(db, m_options, m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
+
+            // Earlier versions left files in the database when the filelist of an interrupted backup was removed
+            var orphans = await db.RemoveOrphanFilesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+            if (orphans != 0 && m_options.Dryrun)
+                Logging.Log.WriteDryrunMessage(LOGTAG, "WouldRemoveOrphanFiles", "Would remove {0} file(s) that no version lists from the database", orphans);
+            else if (orphans != 0)
+                Logging.Log.WriteInformationMessage(LOGTAG, "RemovedOrphanFiles", "Removed {0} file(s) that no version lists from the database", orphans);
 
             if (filtercommand == null)
             {

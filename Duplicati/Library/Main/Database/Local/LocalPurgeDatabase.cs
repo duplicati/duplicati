@@ -120,29 +120,6 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Counts the number of orphan files in the database.
-        /// </summary>
-        /// <param name="token">A cancellation token to cancel the operation.</param>
-        /// <returns>A task that when awaited contains the count of orphan files.</returns>
-        internal async Task<long> CountOrphanFilesAsync(CancellationToken token)
-        {
-            await using var cmd = m_connection.CreateCommand(m_rtr);
-            cmd.SetCommandAndParameters(@"
-                SELECT COUNT(*)
-                FROM ""FileLookup""
-                WHERE ""ID"" NOT IN (
-                    SELECT ""FileID""
-                    FROM ""FilesetEntry""
-                )
-            ");
-            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
-            if (await rd.ReadAsync(token).ConfigureAwait(false))
-                return rd.ConvertValueToInt64(0, 0);
-            else
-                return 0;
-        }
-
-        /// <summary>
         /// Interface for a temporary fileset used for purging files from a fileset.
         /// </summary>
         public interface ITemporaryFileset : IDisposable, IAsyncDisposable
