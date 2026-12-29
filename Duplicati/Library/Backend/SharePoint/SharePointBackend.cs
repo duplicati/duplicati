@@ -618,7 +618,9 @@ namespace Duplicati.Library.Backend
                 if (useNewContext)
                     throw;
 
-                await DoGetAsync(remotename, stream, true, cancelToken);
+                // The retry downloads the file
+                await DoGetAsync(remotename, stream, true, cancelToken).ConfigureAwait(false);
+                return;
             }
 
             using (var fileInfo = SP.File.OpenBinaryDirect(ctx, fileurl))
@@ -658,7 +660,9 @@ namespace Duplicati.Library.Backend
                 if (useNewContext)
                     throw;
 
+                // The retry uploads the file, also in binary direct mode
                 await DoPutAsync(remotename, stream, true, cancelToken).ConfigureAwait(false);
+                return;
             }
 
             if (m_useBinaryDirectMode)

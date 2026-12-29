@@ -30,7 +30,7 @@ public class Bugreport : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/bugreport/{reportid}", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider jWTTokenProvider, [FromRoute] long reportid, [FromQuery] string token, CancellationToken ct) =>
+        group.MapGet("/bugreport/{reportid}", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider jWTTokenProvider, [FromServices] ITokenFamilyStore tokenFamilyStore, [FromRoute] long reportid, [FromQuery] string token, CancellationToken ct) =>
         {
             // Custom authorization check
             var singleOperationToken = jWTTokenProvider.ReadSingleOperationToken(token);
@@ -40,6 +40,9 @@ public class Bugreport : IEndpointV1
             // The token is issued for one file, and does not work for another
             if (singleOperationToken.ResourceId != reportid.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 throw new UnauthorizedException("The token is not for this file");
+
+            // The token is issued to a login, and stops working when that login is revoked
+            await SingleOperationTokenLogin.RequireActiveLoginAsync(tokenFamilyStore, singleOperationToken, ct).ConfigureAwait(false);
 
             // Only a file registered by a bug report task, not other temp files such as a restore download
             var tf = connection.GetTempFiles().FirstOrDefault(x => x.ID == reportid);

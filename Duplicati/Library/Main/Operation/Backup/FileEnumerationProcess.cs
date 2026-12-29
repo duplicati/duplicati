@@ -340,8 +340,33 @@ namespace Duplicati.Library.Main.Operation.Backup
                 {
                     var source = EnumerateAsync(sourceProvider, journalService, fileAttributeFilter, emitfilter, symlinkPolicy, hardlinkPolicy, disableBackupExclusionXattr, excludeemptyfolders, keepEmptyFolder, ignorenames, exclusionFileName, blacklistPaths, changedfilelist, changeList, token);
 
-                    await foreach (var s in source.WithCancellation(token).ConfigureAwait(false))
+                    // The entries of a sequential source are opened in the order they are found, and
+                    // the next one is only found once the previous one is taken, so they go one by one
+                    var sequential = GetProviders(sourceProvider).Any(x => x is ISequentialSourceProvider);
+                    var batch = new List<ISourceProviderEntry>(sequential ? 1 : Channels.MAX_SOURCE_BATCH_SIZE);
+
+                    async Task SendBatchAsync()
                     {
+                        if (batch.Count == 0)
+                            return;
+
+                        var entries = batch.ToArray();
+                        batch.Clear();
+                        await self.Output.WriteAsync(entries);
+                    }
+
+                    await using var enumerator = source.WithCancellation(token).ConfigureAwait(false).GetAsyncEnumerator();
+                    while (true)
+                    {
+                        // The entries found so far are not held back while the source is asked for more
+                        var next = enumerator.MoveNextAsync();
+                        if (!next.GetAwaiter().IsCompleted)
+                            await SendBatchAsync().ConfigureAwait(false);
+
+                        if (!await next)
+                            break;
+
+                        var s = enumerator.Current;
 #if DEBUG
                         // For testing purposes, we need exact control
                         // when requesting a process stop.
@@ -351,15 +376,28 @@ namespace Duplicati.Library.Main.Operation.Backup
                         if (onStopRequested != null)
                             taskreader.TestMethodCallback?.Invoke(s.Path);
 #endif
-                        // Stop if requested
-                        if (token.IsCancellationRequested || !await taskreader.ProgressRendevouzAsync().ConfigureAwait(false))
+                        // The entries are no longer wanted
+                        if (token.IsCancellationRequested)
                         {
                             onStopRequested?.Invoke();
                             return;
                         }
 
-                        await self.Output.WriteAsync(s);
+                        // Stop if requested, after the entries found before the request
+                        if (!await taskreader.ProgressRendevouzAsync().ConfigureAwait(false))
+                        {
+                            await SendBatchAsync().ConfigureAwait(false);
+                            onStopRequested?.Invoke();
+                            return;
+                        }
+
+                        // The number to send together changes during a backup, see the channels
+                        batch.Add(s);
+                        if (sequential || batch.Count >= Volatile.Read(ref channels.SourceBatchSize))
+                            await SendBatchAsync().ConfigureAwait(false);
                     }
+
+                    await SendBatchAsync().ConfigureAwait(false);
                 }).UntilCancelledAsync(taskreader.ProgressToken).ConfigureAwait(false);
             });
         }
@@ -1483,6 +1521,16 @@ namespace Duplicati.Library.Main.Operation.Backup
         {
             try
             {
+                // Listing the keys is much less work than reading the metadata, which has the
+                // values of the attributes, the owner and the permissions, and almost no entry
+                // has one of the keys. An entry that has one is confirmed with the metadata.
+                if (entry is IExtendedAttributeKeysEntry keysEntry)
+                {
+                    var keys = await keysEntry.GetExtendedAttributeKeys(token).ConfigureAwait(false);
+                    if (keys != null && !keys.Any(k => ExcludedBackupAttributes.Contains(k)))
+                        return false;
+                }
+
                 var metadata = await entry.GetMinorMetadata(token).ConfigureAwait(false);
                 if (metadata == null || metadata.Count == 0)
                     return false;

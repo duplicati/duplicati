@@ -867,6 +867,9 @@ namespace Duplicati.Library.Main.Operation
                     ? 1
                     : options.ConcurrencyFileprocessors;
 
+                // The source entries are sent one at a time until files are found that are not read
+                channels.SourceBatchSize = 1;
+
                 Task all = Task.WhenAll(
                     new[]
                         {

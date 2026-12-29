@@ -329,7 +329,7 @@ namespace Duplicati.Library.Modules.Builtin
         /// <param name="send">Sends the message to one recipient</param>
         internal static void SendToRecipients(string recipients, Action<Artalk.Xmpp.Jid> send)
         {
-            foreach (var recipient in recipients.Split(new string[] { "," }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (var recipient in recipients.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 try
                 {

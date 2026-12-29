@@ -32,6 +32,7 @@ using Duplicati.Library.Main.Operation.RemoteSynchronization;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
+using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
 namespace Duplicati.UnitTest;
 
@@ -105,6 +106,32 @@ public class RemoteReplicationTests : BasicSetupHelper
         CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, File.ReadAllBytes(Path.Combine(destination, "duplicati-b1.dblock.zip")));
         CollectionAssert.AreEqual(new byte[] { 4, 5 }, File.ReadAllBytes(Path.Combine(destination, "duplicati-i1.dindex.zip")));
         Assert.IsFalse(File.Exists(Path.Combine(destination, "duplicati-b2.dblock.zip")), "A volume the source does not have was left in the destination.");
+    }
+
+    /// <summary>
+    /// A source that cannot be listed must fail the run, or it is recorded as done without a copy
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public void ASourceThatCannotBeListedFailsTheRun()
+    {
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+        var (source, destination) = CreateFolders();
+        File.WriteAllBytes(Path.Combine(destination, "duplicati-b2.dblock.zip"), [9]);
+
+        DeterministicErrorBackend.ListingFilter = _ => throw new IOException("Test failure of the listing");
+        try
+        {
+            var url = new DeterministicErrorBackend().ProtocolKey + "://" + source.Replace("\\", "/");
+            var ex = Assert.CatchAsync(() => RemoteSynchronizationTool.RunAsync(Config(url, "file://" + destination), CancellationToken.None));
+            StringAssert.Contains("Test failure of the listing", ex!.ToString());
+        }
+        finally
+        {
+            DeterministicErrorBackend.ListingFilter = null;
+        }
+
+        CollectionAssert.AreEqual(new[] { "duplicati-b2.dblock.zip" }, Directory.GetFiles(destination).Select(Path.GetFileName));
     }
 
     [Test]

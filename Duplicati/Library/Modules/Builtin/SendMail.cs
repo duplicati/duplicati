@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
@@ -298,6 +299,14 @@ namespace Duplicati.Library.Modules.Builtin
         #region Implementation of IGenericCallbackModule
 
         /// <summary>
+        /// Splits the recipients at the commas, except the ones inside a quoted name, such as <c>"Sample, Peter" &lt;peter@example.com&gt;</c>
+        /// </summary>
+        /// <param name="recipients">The recipients to split</param>
+        /// <returns>The recipients</returns>
+        private static IEnumerable<string> SplitRecipients(string recipients)
+            => Regex.Matches(recipients, "(\"[^\"]*\"|[^,])+").Select(x => x.Value).Where(x => !string.IsNullOrWhiteSpace(x));
+
+        /// <summary>
         /// Puts a recipient without a domain, such as a user on a local mail server, in angle brackets,
         /// as MimeKit 5 no longer parses it without them
         /// </summary>
@@ -326,8 +335,8 @@ namespace Duplicati.Library.Modules.Builtin
         {
             var message = new MimeMessage();
             MailboxAddress? mailbox;
-            foreach (var s in (m_to ?? "").Split(new[] { "," }, StringSplitOptions.RemoveEmptyEntries))
-                if (MailboxAddress.TryParse(QuoteLocalRecipient(s.Replace("\"", "")), out mailbox))
+            foreach (var s in SplitRecipients(m_to ?? ""))
+                if (MailboxAddress.TryParse(QuoteLocalRecipient(s.Replace("\"", "")), out mailbox) || MailboxAddress.TryParse(s, out mailbox))
                     message.To.Add(mailbox);
                 else
                     Log.WriteWarningMessage(LOGTAG, "SendMailInvalidRecipient", null, Strings.SendMail.InvalidRecipient(s));
@@ -418,7 +427,7 @@ namespace Duplicati.Library.Modules.Builtin
                         }
                         finally
                         {
-                            var log = Encoding.UTF8.GetString(ms.GetBuffer());
+                            var log = Encoding.UTF8.GetString(ms.ToArray());
                             if (!string.IsNullOrWhiteSpace(log))
                                 Logging.Log.WriteProfilingMessage(LOGTAG, "SendMailResult", Strings.SendMail.SendMailLog(log));
                         }

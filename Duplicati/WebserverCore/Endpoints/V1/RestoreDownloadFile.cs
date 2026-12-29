@@ -34,7 +34,7 @@ public class RestoreDownloadFile : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/restore-download/{id}", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider jWTTokenProvider, [FromRoute] long id, [FromQuery] string token, CancellationToken ct) =>
+        group.MapGet("/restore-download/{id}", async ([FromServices] Connection connection, [FromServices] IHttpContextAccessor httpContextAccessor, [FromServices] IJWTTokenProvider jWTTokenProvider, [FromServices] ITokenFamilyStore tokenFamilyStore, [FromRoute] long id, [FromQuery] string token, CancellationToken ct) =>
         {
             // The browser cannot send the authorization header for a download, so it sends a single operation token
             var singleOperationToken = jWTTokenProvider.ReadSingleOperationToken(token);
@@ -44,6 +44,9 @@ public class RestoreDownloadFile : IEndpointV1
             // The token is issued for one file, and does not work for another
             if (singleOperationToken.ResourceId != id.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 throw new UnauthorizedException("The token is not for this file");
+
+            // The token is issued to a login, and stops working when that login is revoked
+            await SingleOperationTokenLogin.RequireActiveLoginAsync(tokenFamilyStore, singleOperationToken, ct).ConfigureAwait(false);
 
             if (connection.ApplicationSettings.DisableRestoreDownload)
                 throw new ForbiddenException("Restore to the browser is disabled on this server");

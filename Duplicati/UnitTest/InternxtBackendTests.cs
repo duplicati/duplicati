@@ -101,6 +101,10 @@ public class InternxtBackendTests
         /// </summary>
         public string? TotpSecret;
         public bool PlanWithoutCliAccess;
+        /// <summary>
+        /// When set, the server no longer accepts any token
+        /// </summary>
+        public bool RejectTokens;
         public int RateLimitNextDriveCalls;
         public long? MaxUploadFileSize;
         public Func<FakeObject, byte[]>? CorruptDownload;
@@ -182,7 +186,7 @@ public class InternxtBackendTests
                     // Accept the current and the previous step, like a real verifier
                     var accepted = TotpSecret == null
                         ? sent == "123456"
-                        : sent == InternxtTotp.Compute(TotpSecret, now) || sent == InternxtTotp.Compute(TotpSecret, now.AddSeconds(-InternxtTotp.StepSeconds));
+                        : sent == Duplicati.Library.Utility.Totp.Compute(TotpSecret, now) || sent == Duplicati.Library.Utility.Totp.Compute(TotpSecret, now.AddSeconds(-Duplicati.Library.Utility.Totp.StepSeconds));
                     if (!accepted)
                         return new HttpResponseMessage(HttpStatusCode.Unauthorized);
                 }
@@ -209,6 +213,14 @@ public class InternxtBackendTests
             // Everything below needs a bearer token
             if (request.Headers.Authorization?.Scheme != "Bearer" || string.IsNullOrEmpty(request.Headers.Authorization.Parameter))
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+
+            if (RejectTokens)
+            {
+                if (path == "/users/cli/refresh")
+                    Refreshes++;
+                await Task.Delay(10, ct);
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            }
 
             if (RateLimitNextDriveCalls > 0)
             {
@@ -420,10 +432,22 @@ public class InternxtBackendTests
 
         private readonly ConcurrentDictionary<string, byte[]> PartStore = new();
 
+        /// <summary>
+        /// Matches the path of the upload that is never read or answered
+        /// </summary>
+        public string? StalledPath;
+        public bool HasStalled;
+
         private async Task<HttpResponseMessage> HandleStorageAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri!.AbsolutePath;
             Assert.IsFalse(request.Headers.Contains("Authorization"), "pre-signed URLs carry no auth header");
+
+            if (StalledPath != null && Regex.IsMatch(path, StalledPath))
+            {
+                HasStalled = true;
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
 
             var m = Regex.Match(path, "^/put/([^/]+)$");
             if (m.Success && request.Method == HttpMethod.Put)
@@ -533,6 +557,20 @@ public class InternxtBackendTests
         CollectionAssert.AreEquivalent(names, listed.Where(e => !e.IsFolder).Select(e => e.Name).ToList());
         Assert.IsTrue(listed.Where(e => !e.IsFolder).All(e => e.Size == 10));
         Assert.IsTrue(server.Log.Count(l => l.Contains("/folders/v2/content/") && l.Contains("/files")) >= 2, "the listing was paged");
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task ATokenThatIsNoLongerAcceptedIsRefreshedOnce()
+    {
+        var (backend, server) = Create(extra: new() { ["list-timeout"] = "3s", ["short-timeout"] = "3s" });
+        using var _ = backend;
+        await backend.CreateFolderAsync(CancellationToken.None);
+
+        server.RejectTokens = true;
+        var ex = Assert.CatchAsync(async () => await backend.ListAsync(CancellationToken.None).ToListAsync());
+        Assert.AreEqual(1, server.Refreshes, "the refused refresh is not repeated");
+        Assert.IsInstanceOf<InternxtApiException>(ex, "the answer of the server is reported");
     }
 
     [Test]
@@ -780,6 +818,27 @@ public class InternxtBackendTests
         var ex = Assert.ThrowsAsync<UserInformationException>(() => backend.PutAsync("big.aes", new MemoryStream(new byte[5_000_001]), CancellationToken.None));
         Assert.AreEqual("InternxtFileTooLarge", ex!.HelpID);
         Assert.IsFalse(server.Log.Any(l => l.Contains("/files/start")), "nothing was uploaded");
+    }
+
+    /// <summary>
+    /// The read-write timeout was only noticed on the next read of the source, which never comes when the upload stalls
+    /// </summary>
+    [Test]
+    [Category("Backend")]
+    [TestCase(1024, "^/put/[^/]+$")]
+    [TestCase(100 * 1024 * 1024, "/part/2$")]
+    public async Task AnUploadThatStallsTimesOut(int size, string stalledPath)
+    {
+        var (backend, server) = Create(extra: new() { ["multipart-part-size"] = "5MiB", ["read-write-timeout"] = "2s" });
+        using var _ = backend;
+        await backend.CreateFolderAsync(CancellationToken.None);
+        server.StalledPath = stalledPath;
+
+        var upload = backend.PutAsync("a.dblock.zip.aes", new MemoryStream(new byte[size]), CancellationToken.None);
+
+        Assert.AreSame(upload, await Task.WhenAny(upload, Task.Delay(TimeSpan.FromSeconds(30))), "the upload ends");
+        Assert.ThrowsAsync<TimeoutException>(() => upload);
+        Assert.IsTrue(server.HasStalled, "the upload reached the server");
     }
 
     [Test]

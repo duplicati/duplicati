@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -33,13 +33,13 @@ internal class UploadUrlResponse : BucketIDEntity
     /// Gets or sets the URL to use for uploading files.
     /// This URL is specific to the bucket and should be used for subsequent upload requests.
     /// </summary>
-    [JsonProperty("uploadUrl")]
+    [JsonPropertyName("uploadUrl")]
     public string? UploadUrl { get; set; }
 
     /// <summary>
     /// Gets or sets the authorization token required for upload requests.
     /// This token must be included in the headers when uploading files using the UploadUrl.
     /// </summary>
-    [JsonProperty("authorizationToken")]
+    [JsonPropertyName("authorizationToken")]
     public string? AuthorizationToken { get; set; }
 }

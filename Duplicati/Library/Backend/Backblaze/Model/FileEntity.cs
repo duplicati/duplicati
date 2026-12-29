@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -33,14 +33,14 @@ internal class FileEntity
     /// Gets or sets the unique identifier assigned to the file by Backblaze B2.
     /// This ID is used to reference the file in various API operations.
     /// </summary>
-    [JsonProperty("fileId")]
+    [JsonPropertyName("fileId")]
     public string? FileID { get; set; }
 
     /// <summary>
     /// Gets or sets the name of the file as stored in Backblaze B2.
     /// This is the full path of the file within the bucket.
     /// </summary>
-    [JsonProperty("fileName")]
+    [JsonPropertyName("fileName")]
     public string? FileName { get; set; }
 
     /// <summary>
@@ -48,20 +48,20 @@ internal class FileEntity
     /// Possible values include "upload" for new files, "hide" for hidden files,
     /// and "delete" for deleted files.
     /// </summary>
-    [JsonProperty("action")]
+    [JsonPropertyName("action")]
     public string? Action { get; set; }
 
     /// <summary>
     /// Gets or sets the size of the file in bytes.
     /// Represents the actual content length of the file.
     /// </summary>
-    [JsonProperty("size")]
+    [JsonPropertyName("size")]
     public long Size { get; set; }
 
     /// <summary>
     /// Gets or sets the timestamp when the file was uploaded.
     /// Value is in milliseconds since epoch (January 1, 1970 00:00:00 UTC).
     /// </summary>
-    [JsonProperty("uploadTimestamp")]
+    [JsonPropertyName("uploadTimestamp")]
     public long UploadTimestamp { get; set; }
 }

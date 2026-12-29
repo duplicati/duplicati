@@ -345,6 +345,30 @@ namespace Duplicati.Library.Common.IO
 
 
         /// <summary>
+        /// Gets the type of the file with a single read of the entry itself, so a symlink is
+        /// reported as a symlink.
+        /// </summary>
+        /// <returns>The file type, or <c>null</c> if the entry cannot be read</returns>
+        /// <param name="path">The full path to look up</param>
+        public static FileType? TryGetFileType(PathString path)
+        {
+            if (Syscall.lstat(RawFileName.ToUnix(path.Path), out var stat) != 0)
+                return null;
+
+            return (stat.st_mode & FilePermissions.S_IFMT) switch
+            {
+                FilePermissions.S_IFREG => FileType.File,
+                FilePermissions.S_IFDIR => FileType.Directory,
+                FilePermissions.S_IFLNK => FileType.Symlink,
+                FilePermissions.S_IFIFO => FileType.Fifo,
+                FilePermissions.S_IFSOCK => FileType.Socket,
+                FilePermissions.S_IFCHR => FileType.CharacterDevice,
+                FilePermissions.S_IFBLK => FileType.BlockDevice,
+                _ => FileType.Unknown
+            };
+        }
+
+        /// <summary>
         /// Gets the extended attributes.
         /// </summary>
         /// <returns>The extended attributes.</returns>
@@ -352,6 +376,34 @@ namespace Duplicati.Library.Common.IO
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
         public static Dictionary<string, byte[]>? GetExtendedAttributes(PathString path, bool isSymlink, bool followSymlink)
+        {
+            var values = GetExtendedAttributeNames(path, isSymlink, followSymlink);
+            if (values == null)
+                return null;
+
+            var use_llistxattr = SUPPORTS_LLISTXATTR && !followSymlink;
+            var unixPath = RawFileName.ToUnix(path.Path);
+
+            var dict = new Dictionary<string, byte[]>();
+            foreach (var s in values)
+            {
+                byte[] v;
+                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(unixPath, s, out v) : Mono.Unix.Native.Syscall.getxattr(unixPath, s, out v);
+                if (n > 0)
+                    dict.Add(s, v);
+            }
+
+            return dict;
+        }
+
+        /// <summary>
+        /// Gets the names of the extended attributes, without reading their values.
+        /// </summary>
+        /// <returns>The names, or <c>null</c> if the attributes cannot be listed</returns>
+        /// <param name="path">The full path to look up</param>
+        /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
+        /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
+        public static string[]? GetExtendedAttributeNames(PathString path, bool isSymlink, bool followSymlink)
         {
             // If we get a symlink that we should not follow, we need llistxattr support
             if (isSymlink && !followSymlink && !SUPPORTS_LLISTXATTR)
@@ -373,16 +425,7 @@ namespace Duplicati.Library.Common.IO
                 throw new FileAccesException(path.Path, use_llistxattr ? "llistxattr" : "listxattr");
             }
 
-            var dict = new Dictionary<string, byte[]>();
-            foreach (var s in values)
-            {
-                byte[] v;
-                var n = use_llistxattr ? Mono.Unix.Native.Syscall.lgetxattr(unixPath, s, out v) : Mono.Unix.Native.Syscall.getxattr(unixPath, s, out v);
-                if (n > 0)
-                    dict.Add(s, v);
-            }
-
-            return dict;
+            return values;
         }
 
         /// <summary>

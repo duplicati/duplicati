@@ -94,6 +94,19 @@ namespace Duplicati.Server.Database
 
         public static IReadOnlySet<string> PasswordFieldNames => _encryptedFields;
 
+        private static readonly HashSet<string> _backendPasswordFields =
+            BackendLoader.Backends.SelectMany(x => x.SupportedCommands ?? [])
+                .Where(x => x.Type == Library.Interface.CommandLineArgument.ArgumentType.Password)
+                .SelectMany(x => new string[] { x.Name }.Concat(x.Aliases ?? []))
+                .SelectMany(x => new string[] { x, $"--{x}" })
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// The names of the options that hold a secret which a backend sends to its server,
+        /// with and without the leading dashes. They are a part of <see cref="PasswordFieldNames"/>.
+        /// </summary>
+        public static IReadOnlySet<string> BackendPasswordFieldNames => _backendPasswordFields;
+
         private Action? m_startOrStopUsageReporter;
 
         public Connection(IDbConnection connection, bool disableFieldEncryption, EncryptedFieldHelper.KeyInstance? key, string dataFolder, Action? startOrStopUsageReporter)
@@ -989,7 +1002,7 @@ namespace Duplicati.Server.Database
         /// </summary>
         /// <param name="dbPath">The DB path to resolve.</param>
         /// <returns>The absolute DB path.</returns>
-        private string ResolveDbPath(string? dbPath)
+        public string ResolveDbPath(string? dbPath)
             => DataFolderManager.ResolveDataFolderRelativePath(m_dataFolder, dbPath);
 
         /// <summary>
@@ -1298,7 +1311,7 @@ namespace Duplicati.Server.Database
 
                 // The next run was calculated from the old schedule, so it does not apply to an edited one
                 if (current.Time == queued.Time && current.Repeat == queued.Repeat && current.Rule == queued.Rule)
-                    current.Time = nextTime;
+                    ScheduleClock.SetNextTime(current, nextTime, ApplicationSettings.Timezone);
                 current.LastRun = lastRun;
                 AddOrUpdateSchedule(current);
             }
@@ -2255,16 +2268,34 @@ namespace Duplicati.Server.Database
             }
         }
 
-        public void DeleteConnectionString(long id)
+        /// <summary>
+        /// Deletes a connection string, unless a backup uses it for its destination or for an additional one.
+        /// The check and the delete are done together, so a backup saved at the same time cannot be left
+        /// with a connection string that is gone.
+        /// </summary>
+        /// <param name="id">The ID of the connection string</param>
+        /// <returns>The names of the backups that use the connection string, which is deleted if there are none</returns>
+        public string[] DeleteConnectionStringIfUnused(long id)
         {
             lock (m_lock)
             {
+                // The additional destinations are found through their backup, so a row without one does not count
+                var usedBy = ReadFromDb(
+                    rd => ConvertToString(rd, 0) ?? "",
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""Name"" FROM ""Backup"" WHERE ""ConnectionStringID"" = @ID OR ""ID"" IN (SELECT ""BackupID"" FROM ""BackupTargetUrl"" WHERE ""ConnectionStringID"" = @ID) ORDER BY ""Name""").SetParameterValue("@ID", id)
+                ).ToArray();
+
+                if (usedBy.Length > 0)
+                    return usedBy;
+
                 using (var cmd = m_connection.CreateCommand())
                 {
                     cmd.SetCommandAndParameters(@"DELETE FROM ""ConnectionString"" WHERE ""ID"" = @ID");
                     cmd.SetParameterValue("@ID", id);
                     cmd.ExecuteNonQuery();
                 }
+
+                return usedBy;
             }
         }
 
@@ -2395,6 +2426,9 @@ namespace Duplicati.Server.Database
         #region IDisposable implementation
         public void Dispose()
         {
+            try { ApplicationSettings?.ReleaseCertificates(); }
+            catch { }
+
             try { m_errorcmd?.Dispose(); }
             catch { }
 

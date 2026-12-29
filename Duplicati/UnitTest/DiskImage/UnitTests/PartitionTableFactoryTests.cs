@@ -40,6 +40,8 @@ public partial class DiskImageUnitTests : BasicSetupHelper
         diskBytes[510] = 0x55;
         diskBytes[511] = 0xAA;
         diskBytes[450] = 0x83;
+        diskBytes[454] = 1; // Start sector
+        diskBytes[458] = 8; // Number of sectors
 
         var partitionTable = await PartitionTableFactory.CreateAsync(diskBytes, sectorSize, CancellationToken.None);
 
@@ -87,6 +89,8 @@ public partial class DiskImageUnitTests : BasicSetupHelper
         diskBytes[510] = 0x55;
         diskBytes[511] = 0xAA;
         diskBytes[450] = 0xEE;
+        diskBytes[454] = 1; // Start sector
+        diskBytes[458] = 8; // Number of sectors
 
         var partitionTable = await PartitionTableFactory.CreateAsync(diskBytes, sectorSize, CancellationToken.None);
 

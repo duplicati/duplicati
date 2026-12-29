@@ -22,6 +22,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Duplicati.Library.Backend.Backblaze.Model;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
@@ -367,27 +368,28 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, uploadUrlData.UploadUrl);
-            using var timeoutStream = stream.ObserveReadTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
 
             request.Headers.TryAddWithoutValidation("Authorization", uploadUrlData.AuthorizationToken);
             request.Headers.Add("X-Bz-Content-Sha1", sha1);
             request.Headers.Add("X-Bz-File-Name", _urlencodedPrefix + Utility.UrlEncoding.UrlPathEncode(remotename));
-            request.Content = new StreamContent(timeoutStream);
 
-            request.Content.Headers.Add("Content-Type", "application/octet-stream");
-            request.Content.Headers.Add("Content-Length", timeoutStream.Length.ToString());
+            HttpResponseMessage? result = null;
+            await Utility.Utility.WithUploadTimeout(stream, _timeouts.ReadWriteTimeout, _timeouts.UploadCompletionTimeout, cancelToken, async (timeoutStream, ct) =>
+            {
+                request.Content = new StreamContent(timeoutStream);
+                request.Content.Headers.Add("Content-Type", "application/octet-stream");
+                request.Content.Headers.Add("Content-Length", timeoutStream.Length.ToString());
 
-            var response = await _httpClient.UploadStream(request, cancelToken).ConfigureAwait(false);
+                result = await _httpClient.UploadStream(request, ct).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+
+            using var response = result!;
             B2AuthHelper.ThrowIfTooManyRequests(response);
             response.EnsureSuccessStatusCode();
 
-            var rdata = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
-
-            UploadFileResponse fileinfo;
-            using (var tr = new StreamReader(rdata))
-            await using (var jr = new Newtonsoft.Json.JsonTextReader(tr))
-                fileinfo = new Newtonsoft.Json.JsonSerializer().Deserialize<UploadFileResponse>(jr)
-                    ?? throw new Exception("Failed to parse response");
+            await using var rdata = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
+            var fileinfo = await JsonSerializer.DeserializeAsync<UploadFileResponse>(rdata, JsonWebHelperHttpClient.DefaultJsonOptions, cancelToken).ConfigureAwait(false)
+                ?? throw new Exception("Failed to parse response");
 
             // Delete old versions
             if (_filecache!.ContainsKey(remotename))

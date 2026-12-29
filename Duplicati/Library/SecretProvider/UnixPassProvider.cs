@@ -35,6 +35,11 @@ namespace Duplicati.Library.SecretProvider;
 public class UnixPassProvider : ISecretProvider
 {
     /// <summary>
+    /// The log tag for this class
+    /// </summary>
+    private static readonly string LOGTAG = Logging.Log.LogTagFromType<UnixPassProvider>();
+
+    /// <summary>
     /// The default pass command
     /// </summary>
     private const string DefaultPassCommand = "pass";
@@ -215,10 +220,11 @@ public class UnixPassProvider : ISecretProvider
         var output = await stdoutTask.ConfigureAwait(false);
         var error = await stderrTask.ConfigureAwait(false);
 
-        if (!string.IsNullOrWhiteSpace(error))
-            throw new UserInformationException($"Error running pass: {error}", "PassError");
+        // The text alone is not an error, as gpg also writes warnings there when it succeeds
         if (process.ExitCode != 0)
-            throw new UserInformationException($"pass failed with exit code {process.ExitCode}", "PassFailed");
+            throw new UserInformationException($"pass failed with exit code {process.ExitCode}: {error}", "PassFailed");
+        if (!string.IsNullOrWhiteSpace(error))
+            Logging.Log.WriteVerboseMessage(LOGTAG, "PassMessage", null, "Message from pass: {0}", error);
         if (string.IsNullOrWhiteSpace(output))
             throw new UserInformationException("pass returned no output", "PassNoOutput");
 

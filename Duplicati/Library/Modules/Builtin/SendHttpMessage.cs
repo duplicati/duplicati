@@ -392,12 +392,10 @@ namespace Duplicati.Library.Modules.Builtin
             }
             else
             {
-                const int chuncksize = 2048;
                 contenttype = new MediaTypeHeaderValue("application/x-www-form-urlencoded");
                 var sb = new StringBuilder();
                 sb.Append(m_messageParameterName).Append("=");
-                for (int i = 0; i < body.Length; i += chuncksize)
-                    sb.Append(System.Uri.EscapeDataString(body.Substring(i, Math.Min(chuncksize, body.Length - i))));
+                sb.Append(System.Uri.EscapeDataString(body));
 
                 if (!string.IsNullOrEmpty(m_extraParameters))
                     sb.Append("&").Append(m_extraParameters);

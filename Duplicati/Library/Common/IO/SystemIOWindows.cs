@@ -795,9 +795,11 @@ namespace Duplicati.Library.Common.IO
 
                 FileSystemSecurity rules = isDirTarget ? GetAccessControlDir(targetpath) : GetAccessControlFile(targetpath);
 
-                if (data.ContainsKey("win-ext:accessrulesprotected"))
+                // The key is only stored when the value is True, so without it the rules were inherited.
+                // Metadata without any access rules says nothing about the protection.
+                if (data.ContainsKey("win-ext:accessrulesprotected") || data.ContainsKey("win-ext:accessrules"))
                 {
-                    bool isProtected = bool.Parse(data["win-ext:accessrulesprotected"]);
+                    var isProtected = data.TryGetValue("win-ext:accessrulesprotected", out var value) && bool.Parse(value);
                     if (rules.AreAccessRulesProtected != isProtected)
                         rules.SetAccessRuleProtection(isProtected, false);
                 }
@@ -909,6 +911,32 @@ namespace Duplicati.Library.Common.IO
         /// <summary>
         /// Returns the length of a file or alternate data stream.
         /// </summary>
+        /// <summary>
+        /// Reads the attributes, size and time of last write of a file with one query of the file
+        /// system, with the values <see cref="GetFileAttributes"/>, <see cref="FileLength"/> and
+        /// <see cref="FileGetLastWriteTimeUtc"/> give.
+        /// </summary>
+        /// <param name="path">The file to examine</param>
+        /// <returns>The values, or <c>null</c> if there is no file at the path, or it is one whose values are read in other ways: an alternate data stream or a reparse point</returns>
+        public static (FileAttributes Attributes, long Length, DateTime LastWriteTimeUtc)? TryGetFileStat(PathString path)
+        {
+            // The size of a stream is read from a handle to it
+            if (new SystemIOWindows().IsAlternateDataStream(path.Path))
+                return null;
+
+            // The values are cached from one read of the file
+            var info = new FileInfo(ToWindowsPath(path));
+            if (!info.Exists)
+                return null;
+
+            // A symlink, a junction or a file that is fetched on demand
+            var attributes = info.Attributes;
+            if ((attributes & FileAttributes.ReparsePoint) != 0)
+                return null;
+
+            return (attributes, info.Length, info.LastWriteTimeUtc);
+        }
+
         public long FileLength(PathString path)
         {
             if (!IsAlternateDataStream(path.Path))

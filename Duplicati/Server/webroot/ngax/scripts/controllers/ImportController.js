@@ -8,6 +8,7 @@ backupApp.controller('ImportController', function($rootScope, $scope, $timeout, 
         cmdline: false,
         import_metadata: false,
         direct: false,
+        keep_database_path: false,
         passphrase: ''
     };
 

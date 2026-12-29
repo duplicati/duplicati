@@ -32,6 +32,7 @@ namespace Duplicati.WebserverCore.Dto;
 /// <param name="replace_settings">Settings to replace in the imported backup configuration</param>
 /// <param name="expand_env_vars">Whether %VAR% environment variables in the configuration are expanded with the values of the server</param>
 /// <param name="global_options">What to do with the global advanced options in the configuration: "ignore" (the default), "merge" into the backup, or "apply" as global options of this server (only with direct)</param>
+/// <param name="keep_database_path">Whether the backup keeps using the local database named in the configuration, instead of getting a new one. The import fails if the database does not exist or another backup uses it.</param>
 public sealed record ImportBackupInputDto
 (
     string config,
@@ -42,5 +43,6 @@ public sealed record ImportBackupInputDto
     bool? temporary,
     Dictionary<string, string>? replace_settings,
     bool? expand_env_vars = null,
-    string? global_options = null
+    string? global_options = null,
+    bool? keep_database_path = null
 );

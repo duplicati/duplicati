@@ -39,6 +39,7 @@ namespace Duplicati.Library.DynamicLoader;
 public sealed class RemoteFilenameSuffixBackend :
     IWrappingBackend,
     IStreamingBackend,
+    IStreamWrappingBackend,
     IResumeEnabledBackend,
     IQuotaEnabledBackend,
     ILockingBackend,
@@ -178,6 +179,20 @@ public sealed class RemoteFilenameSuffixBackend :
     /// <inheritdoc/>
     public async Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
         => await (await InnerAsync<IStreamingBackend>(cancelToken).ConfigureAwait(false)).GetAsync(ToRemote(remotename), stream, cancelToken).ConfigureAwait(false);
+
+    /// <summary>
+    /// Gets a value indicating whether the wrapped backend transfers with wrapped streams
+    /// </summary>
+    public bool SupportsStreamWrapping
+        => m_backend is IStreamWrappingBackend { SupportsStreamWrapping: true };
+
+    /// <inheritdoc/>
+    public async Task PutAsync(string remotename, string filename, Func<Stream, Stream> wrapStream, CancellationToken cancelToken)
+        => await (await InnerAsync<IStreamWrappingBackend>(cancelToken).ConfigureAwait(false)).PutAsync(ToRemote(remotename), filename, wrapStream, cancelToken).ConfigureAwait(false);
+
+    /// <inheritdoc/>
+    public async Task GetAsync(string remotename, string filename, Func<Stream, Stream> wrapStream, CancellationToken cancelToken)
+        => await (await InnerAsync<IStreamWrappingBackend>(cancelToken).ConfigureAwait(false)).GetAsync(ToRemote(remotename), filename, wrapStream, cancelToken).ConfigureAwait(false);
 
     /// <inheritdoc/>
     public async Task<(Stream Stream, string ETag)> GetResumableStreamAsync(string remotename, long offset, string? etag, CancellationToken cancelToken)

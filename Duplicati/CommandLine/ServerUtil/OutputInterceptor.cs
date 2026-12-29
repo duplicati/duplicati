@@ -1,6 +1,6 @@
 using System.CommandLine;
-using System.Dynamic;
-using Newtonsoft.Json;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 
 namespace Duplicati.CommandLine.ServerUtil;
 
@@ -19,6 +19,16 @@ public sealed class OutputInterceptor(bool jsonOutput, ParseResult parseResult)
     private string? _command;
     private bool _success;
     private readonly Dictionary<string, object?> _extendedProperties = [];
+
+    /// <summary>
+    /// The options used to serialize the result
+    /// </summary>
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     public bool JsonOutputMode { get; } = jsonOutput;
     public int ExitCode { get; set; }
 
@@ -102,16 +112,19 @@ public sealed class OutputInterceptor(bool jsonOutput, ParseResult parseResult)
     {
         if (!JsonOutputMode) return null;
 
-        dynamic result = new ExpandoObject();
-        result.Timestamp = _timestamp.ToString("O");
-        result.UnixTimestamp = _timestamp.ToUnixTimeSeconds();
-        result.Command = _command;
-        result.Success = _success;
-        result.ExitCode = ExitCode;
-        result.Messages = _commandMessages.AsReadOnly();
-        result.Exceptions = _exceptionMessages.AsReadOnly();
-        foreach (var kvp in _extendedProperties) ((IDictionary<string, object>)result)[kvp.Key] = kvp.Value ?? string.Empty;
+        var result = new Dictionary<string, object?>
+        {
+            ["Timestamp"] = _timestamp.ToString("O"),
+            ["UnixTimestamp"] = _timestamp.ToUnixTimeSeconds(),
+            ["Command"] = _command,
+            ["Success"] = _success,
+            ["ExitCode"] = ExitCode,
+            ["Messages"] = _commandMessages,
+            ["Exceptions"] = _exceptionMessages
+        };
+        foreach (var kvp in _extendedProperties)
+            result[kvp.Key] = kvp.Value ?? string.Empty;
 
-        return JsonConvert.SerializeObject(result, Formatting.Indented);
+        return JsonSerializer.Serialize(result, JsonOptions);
     }
 }

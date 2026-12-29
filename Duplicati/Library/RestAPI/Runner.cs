@@ -146,6 +146,12 @@ namespace Duplicati.Server
             private bool m_abortBeforeController;
 
             /// <summary>
+            /// A pause asked for after the task started, but before it had a controller, or null if
+            /// there is none. The value is whether the transfers are paused too
+            /// </summary>
+            private bool? m_pauseBeforeController;
+
+            /// <summary>
             /// Whether the controller limits its transfers with the server's shared limits, so it
             /// does not need its own share of them
             /// </summary>
@@ -156,12 +162,14 @@ namespace Duplicati.Server
                 m_sharesServerThrottle = controller?.ShareThrottle(ServerUploadThrottle, ServerDownloadThrottle) == true;
 
                 bool stop, abort;
+                bool? pause;
                 lock (m_controllerLock)
                 {
                     Controller = controller;
                     stop = m_stopBeforeController;
                     abort = m_abortBeforeController;
                     m_stopBeforeController = m_abortBeforeController = false;
+                    pause = m_pauseBeforeController;
                 }
 
                 // Pass on a request that came while the task was being set up
@@ -171,6 +179,21 @@ namespace Duplicati.Server
                     controller.AbortAsync().Await();
                 else if (stop)
                     controller.StopAsync().Await();
+
+                if (pause != null)
+                {
+                    controller.PauseAsync(pause.Value).Await();
+
+                    // A resume that came in between was too early for the controller
+                    bool resumed;
+                    lock (m_controllerLock)
+                    {
+                        resumed = m_pauseBeforeController == null;
+                        m_pauseBeforeController = null;
+                    }
+                    if (resumed)
+                        controller.ResumeAsync().Await();
+                }
             }
 
             public async Task StopAsync()
@@ -203,14 +226,28 @@ namespace Duplicati.Server
 
             public async Task PauseAsync(bool alsoTransfers)
             {
-                if (Controller != null)
-                    await Controller.PauseAsync(alsoTransfers).ConfigureAwait(false);
+                Library.Main.IController? controller;
+                lock (m_controllerLock)
+                {
+                    controller = Controller;
+                    // A queued task is held back by the queue; a started one keeps the request for its controller
+                    if (controller == null && TaskStarted != null)
+                        m_pauseBeforeController = alsoTransfers || m_pauseBeforeController == true;
+                }
+                if (controller != null)
+                    await controller.PauseAsync(alsoTransfers).ConfigureAwait(false);
             }
 
             public async Task ResumeAsync()
             {
-                if (Controller != null)
-                    await Controller.ResumeAsync().ConfigureAwait(false);
+                Library.Main.IController? controller;
+                lock (m_controllerLock)
+                {
+                    controller = Controller;
+                    m_pauseBeforeController = null;
+                }
+                if (controller != null)
+                    await controller.ResumeAsync().ConfigureAwait(false);
             }
 
             public long OriginalUploadSpeed { get; set; }
@@ -468,14 +505,15 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="databaseConnection">The database connection</param>
         /// <param name="task">The task that is about to run</param>
+        /// <exception cref="UserInformationException">The backup was deleted while the task waited.</exception>
         public static void ReloadBackup(Connection databaseConnection, IQueuedTask task)
         {
-            if (task is not RunnerData { Backup.IsTemporary: false } data || data.Operation == DuplicatiOperation.Delete)
+            // The task of a command from the Commandline page has a backup without an ID, which is not stored
+            if (task is not RunnerData { Backup: { IsTemporary: false, ID: { Length: > 0 } id } } data || data.Operation == DuplicatiOperation.Delete)
                 return;
 
-            var current = databaseConnection.GetBackup(data.Backup.ID!); // A stored backup has an ID
-            if (current == null)
-                return;
+            var current = databaseConnection.GetBackup(id)
+                ?? throw new UserInformationException($"The backup {data.Backup.Name} was deleted before the task started", "BackupDeletedBeforeTaskStarted");
 
             // The versions and files of these tasks were chosen from the old destination and database
             if (data.Operation is DuplicatiOperation.DeleteVersions or DuplicatiOperation.PurgeFiles or DuplicatiOperation.SetVersionLabel or DuplicatiOperation.Restore or DuplicatiOperation.RestoreControlFiles
@@ -1023,8 +1061,95 @@ namespace Duplicati.Server
             foreach (var key in options.Keys.Where(Connection.PasswordFieldNames.Contains).ToList())
                 options.Remove(key);
 
+            // The additional destinations are an option with JSON as its value, which holds urls and options of its own
+            if (options.TryGetValue(REMOTE_SYNC_JSON_CONFIG_OPTION, out var remoteSyncConfig) && !string.IsNullOrWhiteSpace(remoteSyncConfig))
+            {
+                var cleaned = RemoveSecretsFromRemoteSyncConfig(remoteSyncConfig, Connection.PasswordFieldNames);
+                if (cleaned == null)
+                    options.Remove(REMOTE_SYNC_JSON_CONFIG_OPTION);
+                else
+                    options[REMOTE_SYNC_JSON_CONFIG_OPTION] = cleaned;
+            }
+
             return QuerystringMasking.Remove(url, Connection.PasswordFieldNames);
         }
+
+        /// <summary>
+        /// Removes the secrets from the configuration of the additional destinations. The configuration
+        /// is searched as a whole and not by the names it is known to use, so a secret is also removed
+        /// from a configuration that the user wrote, and from a part that is added later.
+        /// </summary>
+        /// <param name="config">The JSON configuration of the additional destinations</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The configuration without secrets, or <c>null</c> if it cannot be read and so cannot be exported</returns>
+        internal static string? RemoveSecretsFromRemoteSyncConfig(string config, IReadOnlySet<string> protectedNames)
+        {
+            try
+            {
+                var node = System.Text.Json.Nodes.JsonNode.Parse(config, null, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+                return RemoveSecretsFromJson(node, protectedNames)?.ToJsonString();
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Copies a JSON value without the secrets in it
+        /// </summary>
+        /// <param name="node">The value to copy</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The copy without secrets</returns>
+        private static System.Text.Json.Nodes.JsonNode? RemoveSecretsFromJson(System.Text.Json.Nodes.JsonNode? node, IReadOnlySet<string> protectedNames)
+        {
+            switch (node)
+            {
+                case System.Text.Json.Nodes.JsonObject obj:
+                    {
+                        // An option of a destination is a property, named as the option
+                        var result = new System.Text.Json.Nodes.JsonObject();
+                        foreach (var property in obj)
+                            if (!protectedNames.Contains(property.Key.Trim()))
+                                result[property.Key] = RemoveSecretsFromJson(property.Value, protectedNames);
+                        return result;
+                    }
+                case System.Text.Json.Nodes.JsonArray array:
+                    {
+                        // A list of further options has entries written as --name=value
+                        var result = new System.Text.Json.Nodes.JsonArray();
+                        foreach (var item in array)
+                        {
+                            if (item is System.Text.Json.Nodes.JsonValue itemValue && itemValue.TryGetValue<string>(out var entry))
+                            {
+                                var ix = entry.IndexOf('=');
+                                if (protectedNames.Contains((ix < 0 ? entry : entry[..ix]).Trim()))
+                                    continue;
+
+                                result.Add(ix < 0
+                                    ? RemoveSecretsFromText(entry, protectedNames)
+                                    : entry[..(ix + 1)] + RemoveSecretsFromText(entry[(ix + 1)..], protectedNames));
+                            }
+                            else
+                                result.Add(RemoveSecretsFromJson(item, protectedNames));
+                        }
+                        return result;
+                    }
+                case System.Text.Json.Nodes.JsonValue value when value.TryGetValue<string>(out var text):
+                    return System.Text.Json.Nodes.JsonValue.Create(RemoveSecretsFromText(text, protectedNames));
+                default:
+                    return node?.DeepClone();
+            }
+        }
+
+        /// <summary>
+        /// Removes the secrets from a text of the configuration of the additional destinations, if the text is a url
+        /// </summary>
+        /// <param name="text">The text</param>
+        /// <param name="protectedNames">The names of the options that hold a secret</param>
+        /// <returns>The text without secrets</returns>
+        private static string RemoveSecretsFromText(string text, IReadOnlySet<string> protectedNames)
+            => text.Contains("://", StringComparison.Ordinal) ? QuerystringMasking.Remove(text, protectedNames) : text;
 
         /// <summary>
         /// Builds the command line that runs the backup with the command line client
@@ -1048,6 +1173,10 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            // The additional destinations are part of the backup, as they are when the server runs it
+            if (data.Operation == DuplicatiOperation.BackupOrSync)
+                ApplyAdditionalTargetUrls(databaseConnection, backup, options);
 
             if (!exportPasswords)
                 url = RemoveSecretsForExport(options, url);
@@ -1115,6 +1244,10 @@ namespace Duplicati.Server
             options.Remove(FILE_WATCHER_OPTION);
             options.Remove(STORE_TASK_CONFIG_OPTION);
             Scheduler.RemoveSchedulerOptions(options);
+
+            // The additional destinations are part of the backup, as they are when the server runs it
+            if (data.Operation == DuplicatiOperation.BackupOrSync)
+                ApplyAdditionalTargetUrls(databaseConnection, backup, options);
 
             if (!exportPasswords)
                 url = RemoveSecretsForExport(options, url);
@@ -1546,6 +1679,17 @@ namespace Duplicati.Server
                                         // The job log kept when the database was deleted earlier, and an interrupted recreate
                                         if (!string.IsNullOrWhiteSpace(dbpath))
                                             Library.Main.Database.Local.LocalJobLog.DeleteAllSetAside(dbpath);
+                                        // The sync databases of the additional destinations, which are named after the database
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            foreach (var (syncPath, _) in Library.Main.Operation.RemoteSyncConfig.FindSyncDatabasesOfJob(dbpath))
+                                                try
+                                                {
+                                                    System.IO.File.Delete(syncPath);
+                                                }
+                                                catch (Exception ex)
+                                                {
+                                                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "SyncDatabaseDeleteFailed", ex, "Failed to delete the sync database {0}: {1}", syncPath, ex.Message);
+                                                }
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher
@@ -1659,6 +1803,11 @@ namespace Duplicati.Server
         /// The server-only option that enables the file system watcher for a backup
         /// </summary>
         public const string FILE_WATCHER_OPTION = "use-file-watcher";
+
+        /// <summary>
+        /// The option that holds the additional destinations of a backup, as JSON
+        /// </summary>
+        public const string REMOTE_SYNC_JSON_CONFIG_OPTION = "remote-sync-json-config";
 
         /// <summary>
         /// Prepares the change tracking handoff for a backup run, when the watcher applies to it
@@ -1851,7 +2000,7 @@ namespace Duplicati.Server
                         // The secondary destination holds a copy of the files of the main one,
                         // so the database of the job tells which of its files belong to the job
                         var targetOptions = new Dictionary<string, string?>(options);
-                        targetOptions.Remove("remote-sync-json-config");
+                        targetOptions.Remove(REMOTE_SYNC_JSON_CONFIG_OPTION);
                         foreach (var opt in target.Options ?? [])
                             if (opt.Value != null && !opt.Key.Equals("url", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("mode", StringComparison.OrdinalIgnoreCase) && !opt.Key.Equals("interval", StringComparison.OrdinalIgnoreCase))
                                 targetOptions[opt.Key] = opt.Value is JsonElement { ValueKind: JsonValueKind.String } element ? element.GetString() : opt.Value.ToString();
@@ -2376,7 +2525,7 @@ namespace Duplicati.Server
             {
                 PropertyNamingPolicy = JsonNamingPolicy.KebabCaseLower
             };
-            options["remote-sync-json-config"] = JsonSerializer.Serialize(config, jsonOptions);
+            options[REMOTE_SYNC_JSON_CONFIG_OPTION] = JsonSerializer.Serialize(config, jsonOptions);
         }
 
         /// <summary>

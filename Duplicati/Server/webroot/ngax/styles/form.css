@@ -1,0 +1,130 @@
+/* form.css for duplicati 2.0 | Alex Franzelin 2015 */
+form.styled label {
+    display: block;
+    width: 190px;
+    float: left;
+    line-height: 37px;
+}
+
+form.styled input,
+form.styled textarea,
+form.styled select {
+    color: var(--text-color);
+    font-size: 16px;
+    font-weight: 300;
+    float: left;
+    display: block;
+    border: 1px var(--border-color) solid;
+    border-radius: 2px;
+    width: 420px;
+}
+
+form.styled input:focus,
+form.styled textarea:focus,
+form.styled select:focus {
+    border: 1px var(--border-color-dark-20) solid;
+}
+
+form.styled .input {
+    padding-bottom: 18px;
+    overflow: hidden;
+}
+
+form.styled .input.textarea textarea {
+    height: 130px;
+    padding: 10px 12px;
+}
+
+form.styled .input.select select {
+    --height: 38px;
+
+    width: 446px;
+    padding: 0 12px;
+    appearance: menulist-button;
+    background: white;
+    border-radius: 2px;
+    height: var(--height);
+    line-height: var(--height);
+}
+
+form.styled .buttons {
+    overflow: hidden;
+    float: right;
+}
+
+form.styled .buttons input,
+form.styled .buttons a {
+    display: block;
+    background: var(--link-color);
+    color: white !important;
+    padding: 5px 15px;
+    float: right;
+    margin-left: 10px;
+    cursor: pointer;
+    width: auto;
+    border: none;
+    font-family: 'Clear Sans', sans-serif;
+    font-size: 16px;
+    font-weight: 300;
+    border-radius: 0;
+}
+
+form.styled .buttons input {
+    padding: 4px 15px;
+}
+
+form.styled div.leftflush input {
+    width: auto;
+    margin-top: 10px;
+}
+
+form.styled div.leftflush label {
+    width: auto;
+    min-width: 190px;
+}
+
+form.styled .buttons input:hover,
+form.styled .buttons a:hover {
+    background: var(--link-color-dark-25);
+}
+
+form.styled .input.text input,
+form.styled .input.password input,
+form.styled .input.select > select + input {
+    /* For input area under select element */
+    height: 35px;
+    line-height: 35px;
+    padding: 0 12px;
+}
+
+form.styled .input.text.text-browse input {
+    width: 375px;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right: 0;
+}
+
+form.styled .input.text.text-browse a.browse {
+    width: 45px;
+    display: block;
+    float: left;
+    height: 37px;
+    border-radius: 2px;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+    color: white;
+    background: var(--link-color);
+    line-height: 37px;
+}
+
+form.styled .input.text.text-browse a.browse:hover {
+    background: var(--link-color-dark-20);
+}
+
+@media (width <= 480px) {
+    form.styled input,
+    form.styled textarea,
+    form.styled select {
+        font-size: 15px;
+    }
+}

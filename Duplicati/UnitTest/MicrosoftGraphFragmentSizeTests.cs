@@ -149,6 +149,21 @@ public class MicrosoftGraphFragmentSizeTests
     }
 
     [Test]
+    [TestCase("0")]
+    [TestCase("-1")]
+    [TestCase("1")]
+    public async Task EachFragmentIsSentWhenRetriesAreTurnedOff(string retryCount)
+    {
+        using var graph = new RecordingGraph();
+        using var backend = new SharePointV2("sharepoint://contoso-my.sharepoint.com/personal/someone_contoso_com//Documents/Vhds",
+            new Dictionary<string, string?> { ["authid"] = "test-authid", ["fragment-retry-count"] = retryCount }, graph);
+        using var data = new MemoryStream(new byte[25 * MiB]);
+        await backend.PutAsync("a.txt", data, CancellationToken.None);
+
+        Assert.That(graph.Fragments.Sum(x => x.To - x.From + 1), Is.EqualTo(25 * MiB));
+    }
+
+    [Test]
     public void AnInvalidFragmentSizeIsReported()
     {
         var ex = Assert.Throws<UserInformationException>(() => new SharePointV2(

@@ -25,6 +25,12 @@
             <input type="checkbox" name="direct" id="direct" value="true" ng-model="form.direct" />
         </div>
 
+        <div class="input checkbox" ng-hide="restoremode">
+            <label for="keep_database_path" translate>Use the existing local database</label>
+            <input type="checkbox" name="keep_database_path" id="keep_database_path" value="true" ng-model="form.keep_database_path" />
+            <div class="hint" style="clear: both" translate>Keeps using the local database named in the configuration file, instead of starting with a new one. Do not use this to make a copy of a backup.</div>
+        </div>
+
         <div class="buttons" ng-hide="Connecting">
             <a href ng-click="doSubmit()" translate>Import</a>
         </div>

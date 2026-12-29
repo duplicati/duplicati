@@ -1068,7 +1068,7 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
 
             // Run AnalyzeDatabasesAsync directly so the typed result is inspectable.
             var results = await Duplicati.CommandLine.DatabaseTool.Commands.Verify
-                .AnalyzeDatabasesAsync(tempDir, includeServer: true);
+                .AnalyzeDatabasesAsync(tempDir, includeServer: true, unreadable: []);
 
             var byPath = results.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
 
@@ -1480,7 +1480,7 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
             }
 
             var results = await Duplicati.CommandLine.DatabaseTool.Commands.Verify
-                .AnalyzeDatabasesAsync(tempDir, includeServer: true);
+                .AnalyzeDatabasesAsync(tempDir, includeServer: true, unreadable: []);
 
             var byPath = results.ToDictionary(r => r.Path, StringComparer.OrdinalIgnoreCase);
 

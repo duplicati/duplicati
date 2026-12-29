@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -32,36 +32,36 @@ internal class UploadFileResponse : AccountIDEntity
     /// <summary>
     /// Gets or sets the unique identifier of the bucket containing the file.
     /// </summary>
-    [JsonProperty("bucketId")]
+    [JsonPropertyName("bucketId")]
     public string? BucketID { get; set; }
 
     /// <summary>
     /// Gets or sets the unique identifier assigned to the uploaded file.
     /// </summary>
-    [JsonProperty("fileId")]
+    [JsonPropertyName("fileId")]
     public string? FileID { get; set; }
 
     /// <summary>
     /// Gets or sets the name of the uploaded file.
     /// </summary>
-    [JsonProperty("fileName")]
+    [JsonPropertyName("fileName")]
     public string? FileName { get; set; }
 
     /// <summary>
     /// Gets or sets the size of the uploaded file in bytes.
     /// </summary>
-    [JsonProperty("contentLength")]
+    [JsonPropertyName("contentLength")]
     public long ContentLength { get; set; }
 
     /// <summary>
     /// Gets or sets the SHA1 hash of the file content.
     /// </summary>
-    [JsonProperty("contentSha1")]
+    [JsonPropertyName("contentSha1")]
     public string? ContentSha1 { get; set; }
 
     /// <summary>
     /// Gets or sets the MIME type of the uploaded file.
     /// </summary>
-    [JsonProperty("contentType")]
+    [JsonPropertyName("contentType")]
     public string? ContentType { get; set; }
 }

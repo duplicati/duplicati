@@ -90,17 +90,19 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
-            var file2 = Path.Combine(DATAFOLDER, "f2");
+            var file2 = Path.Combine(DATAFOLDER, "kept", "f2");
             var file3 = Path.Combine(DATAFOLDER, "f3");
-            var file4 = Path.Combine(DATAFOLDER, "f4");
+            var file4 = Path.Combine(DATAFOLDER, "kept", "f4");
             var file5 = Path.Combine(DATAFOLDER, "f5");
-            var file6 = Path.Combine(DATAFOLDER, "f6");
+            var file6 = Path.Combine(DATAFOLDER, "kept", "f6");
+            // The kept files must be read first. The order of files in a folder depends on the file system, but a folder is read before the files next to it
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "kept"));
             // Add files 1,2
             TestUtils.WriteTestFile(file1, filesize);
             TestUtils.WriteTestFile(file2, filesize);
@@ -205,17 +207,19 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
-            var file2 = Path.Combine(DATAFOLDER, "f2");
+            var file2 = Path.Combine(DATAFOLDER, "kept", "f2");
             var file3 = Path.Combine(DATAFOLDER, "f3");
-            var file4 = Path.Combine(DATAFOLDER, "f4");
+            var file4 = Path.Combine(DATAFOLDER, "kept", "f4");
             var file5 = Path.Combine(DATAFOLDER, "f5");
-            var file6 = Path.Combine(DATAFOLDER, "f6");
+            var file6 = Path.Combine(DATAFOLDER, "kept", "f6");
+            // The kept files must be read first. The order of files in a folder depends on the file system, but a folder is read before the files next to it
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "kept"));
             // Add files 1,2
             TestUtils.WriteTestFile(file1, filesize);
             TestUtils.WriteTestFile(file2, filesize);
@@ -337,17 +341,19 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             string target = "file://" + TARGETFOLDER;
             string file1 = Path.Combine(DATAFOLDER, "f1");
-            string file2 = Path.Combine(DATAFOLDER, "f2");
+            string file2 = Path.Combine(DATAFOLDER, "kept", "f2");
             string file3 = Path.Combine(DATAFOLDER, "f3");
-            string file4 = Path.Combine(DATAFOLDER, "f4");
+            string file4 = Path.Combine(DATAFOLDER, "kept", "f4");
             string file5 = Path.Combine(DATAFOLDER, "f5");
-            string file6 = Path.Combine(DATAFOLDER, "f6");
+            string file6 = Path.Combine(DATAFOLDER, "kept", "f6");
+            // The kept files must be read first. The order of files in a folder depends on the file system, but a folder is read before the files next to it
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "kept"));
             // Add files 1,2
             TestUtils.WriteTestFile(file1, filesize);
             TestUtils.WriteTestFile(file2, filesize);
@@ -478,17 +484,19 @@ namespace Duplicati.UnitTest
             testopts["no-auto-compact"] = "true";
             testopts["threshold"] = "5";
 
-            // This size seems to be appropriate to cause significant compacting
+            // This size leaves volumes with blocks from two files, also if the files are processed in order, to cause significant compacting
             // in combination with dblock-size
-            const long filesize = 44971;
+            const long filesize = 42500;
 
             var target = "file://" + TARGETFOLDER;
             var file1 = Path.Combine(DATAFOLDER, "f1");
-            var file2 = Path.Combine(DATAFOLDER, "f2");
+            var file2 = Path.Combine(DATAFOLDER, "kept", "f2");
             var file3 = Path.Combine(DATAFOLDER, "f3");
-            var file4 = Path.Combine(DATAFOLDER, "f4");
+            var file4 = Path.Combine(DATAFOLDER, "kept", "f4");
             var file5 = Path.Combine(DATAFOLDER, "f5");
-            var file6 = Path.Combine(DATAFOLDER, "f6");
+            var file6 = Path.Combine(DATAFOLDER, "kept", "f6");
+            // The kept files must be read first. The order of files in a folder depends on the file system, but a folder is read before the files next to it
+            Directory.CreateDirectory(Path.Combine(DATAFOLDER, "kept"));
             // Add files 1,2
             TestUtils.WriteTestFile(file1, filesize);
             TestUtils.WriteTestFile(file2, filesize);

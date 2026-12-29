@@ -26,6 +26,8 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using HttpMethod = System.Net.Http.HttpMethod;
@@ -36,8 +38,20 @@ namespace Duplicati.Library;
 /// Minimalist version of the JSONWebHelper to be used with HttpClient HttpRequestMessage/HttpResponseMessage types
 /// </summary>
 /// <param name="httpClient">HttpClient reference</param>
-public class JsonWebHelperHttpClient(HttpClient httpClient)
+/// <param name="jsonOptions">The options to read and write the JSON with, or null to use Newtonsoft.Json.
+/// The attributes on the classes that are sent and received must be for the library that is used.</param>
+public class JsonWebHelperHttpClient(HttpClient httpClient, JsonSerializerOptions? jsonOptions = null)
 {
+    /// <summary>
+    /// The options for reading and writing JSON with System.Text.Json. They are as lenient as Newtonsoft.Json
+    /// with the case of the names and numbers in strings, and also write the characters that only need
+    /// to be escaped inside HTML as they are.
+    /// </summary>
+    public static readonly JsonSerializerOptions DefaultJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     /// <summary>
     /// HttpClient reference for inheritors
     /// </summary>
@@ -129,7 +143,9 @@ public class JsonWebHelperHttpClient(HttpClient httpClient)
     /// <typeparam name="T">Destination Type</typeparam>
     public virtual async Task<T> PostAndGetJsonDataAsync<T>(string url, object item, CancellationToken cancellationToken)
     {
-        var data = Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(item));
+        var data = jsonOptions == null
+            ? Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(item))
+            : System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(item, item.GetType(), jsonOptions);
 
         return await GetJsonDataAsync<T>(
             url,
@@ -202,15 +218,19 @@ public class JsonWebHelperHttpClient(HttpClient httpClient)
         await using var ps = new StreamPeekReader(rs);
         try
         {
+            if (jsonOptions != null)
+                return await System.Text.Json.JsonSerializer.DeserializeAsync<T>(ps, jsonOptions, cancellationToken).ConfigureAwait(false)
+                    ?? throw new IOException($"Failed to deserialize JSON response to type {typeof(T).FullName}");
+
             using var tr = new StreamReader(ps);
             await using var jr = new JsonTextReader(tr);
-            return new JsonSerializer().Deserialize<T>(jr)
+            return new Newtonsoft.Json.JsonSerializer().Deserialize<T>(jr)
                 ?? throw new IOException($"Failed to deserialize JSON response to type {typeof(T).FullName}");
         }
         catch (Exception ex)
         {
             // If we get invalid JSON, report the peek value
-            if (ex is JsonReaderException)
+            if (ex is JsonReaderException or System.Text.Json.JsonException)
                 throw new IOException($"Invalid JSON data: \"{ps.PeekData()}\"", ex);
             // Otherwise, we have no additional help to offer
             throw;

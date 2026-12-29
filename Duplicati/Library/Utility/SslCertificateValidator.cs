@@ -310,7 +310,7 @@ public class SslCertificateValidator(bool acceptAll, string[]? validHashes, bool
         !string.IsNullOrWhiteSpace(hash) &&
         validHashes != null &&
         validHashes.Any(validHash => !string.IsNullOrEmpty(validHash) &&
-                                     hash.Equals(validHash, StringComparison.OrdinalIgnoreCase));
+                                     hash.Equals(validHash.Trim(), StringComparison.OrdinalIgnoreCase));
     private bool IsDateValid(X509Certificate2 cert, DateTime now) => now <= cert.NotAfter && now >= cert.NotBefore;
 
 }

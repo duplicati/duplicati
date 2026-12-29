@@ -181,6 +181,45 @@ public class EarlyStopRequestTests : BasicSetupHelper
             "The request made before the controller was there should reach it");
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("Targeted")]
+    public async Task AStartedTaskPassesAnEarlyPauseToItsController(bool resumed)
+    {
+        var task = Runner.CreateCustomTask(_ => { });
+        task.TaskStarted = DateTime.UtcNow;
+
+        await task.PauseAsync(true);
+        if (resumed)
+            await task.ResumeAsync();
+
+        var (controller, recorder) = RecordingController.Create();
+        task.SetController(controller);
+
+        Assert.That(recorder.Calls.Contains(nameof(IController.PauseAsync)), Is.EqualTo(!resumed));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task APauseBeforeTheBackupStartsPausesIt()
+    {
+        WriteSourceFiles();
+        using var c = new Controller("file://" + TARGETFOLDER, TestOptions, null);
+
+        await c.PauseAsync(true);
+        var backup = Task.Run(() => c.BackupAsync(new[] { DATAFOLDER }));
+        try
+        {
+            Assert.That(await Task.WhenAny(backup, Task.Delay(TimeSpan.FromSeconds(10))), Is.Not.SameAs(backup), "The backup should be paused");
+        }
+        finally
+        {
+            await c.ResumeAsync();
+        }
+
+        Assert.That((await backup.WaitAsync(TimeSpan.FromMinutes(1))).ExaminedFiles, Is.EqualTo(20));
+    }
+
     [Test]
     [Category("Targeted")]
     public async Task AQueuedTaskKeepsIgnoringARequest()
