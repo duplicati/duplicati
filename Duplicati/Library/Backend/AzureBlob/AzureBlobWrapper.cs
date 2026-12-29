@@ -133,7 +133,7 @@ namespace Duplicati.Library.Backend.AzureBlob
                 Transport = new HttpClientTransport(httpClient)
             };
 
-            if (sasToken != null)
+            if (!string.IsNullOrWhiteSpace(sasToken))
             {
                 var sasUri = new Uri($"https://{accountName}.blob.core.windows.net/?{sasToken}");
                 blobServiceClient = new BlobServiceClient(sasUri, blobServiceOptions);
