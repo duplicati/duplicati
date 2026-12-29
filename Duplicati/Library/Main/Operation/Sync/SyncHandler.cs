@@ -355,6 +355,7 @@ internal class SyncHandler
                             _ => true,
                             _ => true,
                             null,
+                            () => Task.FromResult(new HashSet<string>()),
                             ct).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
@@ -639,6 +640,11 @@ internal class SyncHandler
         }
         Func<string, bool, bool>? orphanTreeScope = filter == null || filter.Empty ? null : InFilterScope;
 
+        // All sub-folders of the source, also the ones that are not synchronized. They are only
+        // needed for some deletes, so they are read at most once, by the first delete that asks.
+        Task<HashSet<string>>? sourceFolderNames = null;
+        Task<HashSet<string>> GetSourceFolderNamesAsync() => sourceFolderNames ??= ReadFolderNamesAsync(folderEntry, nameComparer, ct);
+
         for (var i = 0; i < run.States.Count; i++)
         {
             var bs = run.States[i];
@@ -675,6 +681,7 @@ internal class SyncHandler
                         PassesFilter,
                         PassesFolderFilter,
                         orphanTreeScope,
+                        GetSourceFolderNamesAsync,
                         ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
@@ -684,6 +691,22 @@ internal class SyncHandler
                 Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
             }
         }
+    }
+
+    /// <summary>
+    /// Reads the names of all sub-folders of a source folder, without a filter
+    /// </summary>
+    /// <param name="folder">The source folder</param>
+    /// <param name="nameComparer">The comparer for the names</param>
+    /// <param name="ct">The cancellation token</param>
+    /// <returns>The names of the sub-folders</returns>
+    private static async Task<HashSet<string>> ReadFolderNamesAsync(ISourceProviderEntry folder, StringComparer nameComparer, CancellationToken ct)
+    {
+        var names = new HashSet<string>(nameComparer);
+        await foreach (var entry in folder.Enumerate(ct).ConfigureAwait(false))
+            if (entry.IsFolder)
+                names.Add(GetEntryName(entry.Path));
+        return names;
     }
 
     /// <summary>
@@ -734,6 +757,7 @@ internal class SyncHandler
         Func<string, bool> passesFilter,
         Func<string, bool> passesFolderFilter,
         Func<string, bool, bool>? orphanTreeScope,
+        Func<Task<HashSet<string>>> getSourceFolderNames,
         CancellationToken ct)
     {
         var backendManager = bs.BackendManager;
@@ -1068,6 +1092,7 @@ internal class SyncHandler
             // commit, those rows remain in the inventory/intent journal and are
             // reconciled against a fresh listing on resume.
             var deletedPaths = new List<string>();
+            HashSet<string>? listedFiles = null;
             foreach (var (name, rc) in remoteFileState)
             {
                 // Map the remote child name back to a relative path. A remote file is
@@ -1104,9 +1129,24 @@ internal class SyncHandler
                 // next run if this one crashes before the commit) at the start of the
                 // next run if leftover.
                 await db.UpsertPendingOperationAsync(relPath, SyncOperation.Delete, null, null, ct).ConfigureAwait(false);
+                var isGone = false;
                 try
                 {
-                    await backendManager.DeleteWithPathAsync(relPath, 0, true, ct).ConfigureAwait(false);
+                    // The inventory can have a file that is gone from the destination, where the source
+                    // now has a folder. Many destinations delete a folder that is deleted by that name, so
+                    // the destination is asked if it has the file. An object store can have both.
+                    // A folder that is not synchronized can still be on the destination from an earlier run.
+                    if (stateMode == SyncRemoteState.UseLocalState && (await getSourceFolderNames().ConfigureAwait(false)).Contains(name))
+                    {
+                        listedFiles ??= (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false))
+                            .Where(x => !x.IsFolder)
+                            .Select(x => x.Name)
+                            .ToHashSet(nameComparer);
+                        isGone = !listedFiles.Contains(name);
+                    }
+
+                    if (!isGone)
+                        await backendManager.DeleteWithPathAsync(relPath, 0, true, ct).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
                 {
@@ -1117,6 +1157,11 @@ internal class SyncHandler
                     continue;
                 }
                 deletedPaths.Add(relPath);
+                if (isGone)
+                {
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "FileAlreadyGone", "The file {0} is no longer on the destination, which has a folder with that name", relPath);
+                    continue;
+                }
                 planSummary.Delete++;
                 planSummary.SizeOfDeletedFiles += Math.Max(rc.Size, 0);
             }

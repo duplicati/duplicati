@@ -3665,6 +3665,81 @@ public class SyncHandlerTargetTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A test backend over the file backend that deletes a folder when it is asked to delete a file
+    /// with that name, as WebDAV and several cloud storage services do
+    /// </summary>
+    public class DeleteAnythingBackend : NonFolderBackend, IBackend
+    {
+        /// <summary>
+        /// The protocol key this backend is registered under
+        /// </summary>
+        public const string Key = "deleteanythingtest";
+
+        private readonly string m_folder;
+
+        public DeleteAnythingBackend() { }
+
+        public DeleteAnythingBackend(string url, Dictionary<string, string> options) : base(url, options)
+        {
+            // Only a file url is read as a Windows path
+            m_folder = new Library.Utility.RelaxedUri(new Library.Utility.RelaxedUri(url).SetScheme("file").ToString()).HostAndPath;
+        }
+
+        string IBackend.ProtocolKey => Key;
+
+        Task IBackend.DeleteAsync(string remotename, CancellationToken cancelToken)
+        {
+            var path = Path.Combine(m_folder, remotename);
+            if (!Directory.Exists(path))
+                return DeleteAsync(remotename, cancelToken);
+            Directory.Delete(path, true);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>
+    /// The local state still has a file that was removed from the destination, and the source now has
+    /// a folder with that name. Mirroring must not delete that folder, and a file that is still there
+    /// next to other files is deleted as before.
+    /// </summary>
+    [TestCase(null, null)]
+    [TestCase("sync-max-depth", "0")]
+    [TestCase("exclude", null)]
+    [Category("Sync")]
+    public async Task TestAnOldFileInTheLocalStateDoesNotDeleteAFolderAsync(string notSynchronizedBy, string value)
+    {
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeleteAnythingBackend());
+        var url = Url(DeleteAnythingBackend.Key, targetDir);
+        var opts = Options(o => o["sync-remote-state"] = "UseLocalState");
+        File.WriteAllText(Path.Combine(dataFolder, "item"), "a file");
+        File.WriteAllText(Path.Combine(dataFolder, "gone.txt"), "deleted later");
+        await SyncAsync(url, opts);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item")));
+
+        File.Delete(Path.Combine(targetDir, "item"));
+        File.Delete(Path.Combine(dataFolder, "item"));
+        Directory.CreateDirectory(Path.Combine(dataFolder, "item"));
+        File.WriteAllText(Path.Combine(dataFolder, "item", "inner.txt"), "inner");
+        var res = await SyncAsync(url, new Dictionary<string, string>(opts) { ["sync-then-delete"] = "false" });
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+
+        // The folder is also kept when this run does not synchronize it
+        if (value != null)
+            opts[notSynchronizedBy] = value;
+        var filter = notSynchronizedBy == "exclude" ? new Library.Utility.FilterExpression(Library.Common.IO.Util.AppendDirSeparator(Path.Combine(dataFolder, "item")), false) : null;
+        File.Delete(Path.Combine(dataFolder, "gone.txt"));
+        res = await SyncAsync(url, opts, filter);
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item", "inner.txt")), "The folder was deleted.");
+        Assert.IsFalse(File.Exists(Path.Combine(targetDir, "gone.txt")), "The file was not deleted.");
+        Assert.AreEqual(1, res.FilesDeleted);
+
+        // The old entry is removed, so the destination is not asked again
+        res = await SyncAsync(url, opts, filter);
+        Assert.AreEqual(0, res.FilesDeleted + res.FilesUploaded);
+    }
+
+    /// <summary>
     /// A folder that cannot be deleted is reported and left, as a file that cannot be
     /// deleted is. The other folders are still deleted, and the rest of the source is
     /// still synchronized to the destination.
