@@ -24,7 +24,9 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.Versioning;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -41,6 +43,7 @@ public class InaccessibleEntryTests : BasicSetupHelper
     [Test]
     [Category("Targeted")]
     [Platform("Linux,MacOsX")]
+    [UnsupportedOSPlatform("windows")]
     public async Task EntriesOfAFolderThatCannotBeEnteredAreWarnedAboutAsync()
     {
         if (Environment.UserName == "root")
@@ -51,6 +54,7 @@ public class InaccessibleEntryTests : BasicSetupHelper
         TestUtils.WriteTestFile(Path.Combine(DATAFOLDER, "file.txt"), 1024);
         TestUtils.WriteTestFile(Path.Combine(locked, "a.txt"), 1024);
         TestUtils.WriteTestFile(Path.Combine(locked, "sub", "b.txt"), 1024);
+        TestUtils.WriteTestFile(Path.Combine(locked, "c.txt"), 1024);
         File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 
         try
@@ -59,8 +63,10 @@ public class InaccessibleEntryTests : BasicSetupHelper
             var result = await controller.BackupAsync([DATAFOLDER]);
 
             var warnings = result.Warnings.Where(w => w.Contains("PermissionDenied")).ToList();
-            Assert.That(warnings.Any(w => w.Contains(Path.Combine(locked, "a.txt"))), Is.True, "The file is warned about: " + string.Join(Environment.NewLine, result.Warnings));
-            Assert.That(warnings.Any(w => w.Contains(Path.Combine(locked, "sub"))), Is.True, "The folder is warned about: " + string.Join(Environment.NewLine, result.Warnings));
+            // The files are listed in any order, so the first one may be either of them
+            Assert.That(warnings.Count, Is.EqualTo(1), "Only the first entry is warned about by its path: " + string.Join(Environment.NewLine, result.Warnings));
+            Assert.That(warnings[0], Does.Contain(Util.AppendDirSeparator(locked)), "The warning names an entry of the folder");
+            Assert.That(result.Warnings.Count(w => w.Contains("FolderEntriesNotExamined") && w.Contains(locked)), Is.EqualTo(1), "The rest of the folder is warned about once: " + string.Join(Environment.NewLine, result.Warnings));
             Assert.That(result.ExaminedFiles, Is.EqualTo(1), "Only the file outside the folder is backed up");
         }
         finally
@@ -75,6 +81,7 @@ public class InaccessibleEntryTests : BasicSetupHelper
     [Test]
     [Category("Targeted")]
     [Platform("Linux,MacOsX")]
+    [UnsupportedOSPlatform("windows")]
     public async Task AnExcludedEntryThatCannotBeExaminedGivesNoWarningAsync()
     {
         if (Environment.UserName == "root")
