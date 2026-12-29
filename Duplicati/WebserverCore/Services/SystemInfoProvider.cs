@@ -136,6 +136,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string ExportGlobalSettingsExtension = "v1:backup:export-global-settings";
 
     /// <summary>
+    /// The API extension that signals the import takes "keep_database_path", to keep using the local
+    /// database named in the configuration file
+    /// </summary>
+    public const string ImportKeepDatabasePathExtension = "v1:backup:import-keep-database-path";
+
+    /// <summary>
     /// The API extension for exporting a backup configuration as a file with a POST request,
     /// where the passphrase is in the request body and not in the address
     /// </summary>
@@ -220,6 +226,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         "v2:backup:disk-image-browse",
         BackupEnableDisableExtension,
         ExportGlobalSettingsExtension,
+        ImportKeepDatabasePathExtension,
         ExportPostExtension,
         FileVersionsExtension,
         CombinedLogExtension,

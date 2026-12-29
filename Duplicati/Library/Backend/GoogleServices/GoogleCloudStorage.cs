@@ -265,8 +265,8 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             }
             catch (HttpRequestException wex)
             {
-                if (wex.StatusCode == HttpStatusCode.Forbidden && !GoogleCommon.IsRateLimited(wex))
-                    throw new FolderMissingException();
+                if (wex.StatusCode == HttpStatusCode.NotFound || (wex.StatusCode == HttpStatusCode.Forbidden && !GoogleCommon.IsRateLimited(wex)))
+                    throw new FolderMissingException(wex);
                 throw;
             }
         }
@@ -292,9 +292,20 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
                 if (resp.items != null)
                     foreach (var f in resp.items)
                     {
-                        var name = f.name ?? "";
-                        if (name.StartsWith(m_prefix, StringComparison.OrdinalIgnoreCase))
+                        var name = f.name;
+                        if (string.IsNullOrEmpty(name))
+                            continue;
+
+                        if (m_prefix.Length > 0)
+                        {
+                            if (!name.StartsWith(m_prefix, StringComparison.OrdinalIgnoreCase))
+                                continue;
                             name = name.Substring(m_prefix.Length);
+                        }
+
+                        if (name.Length == 0 || name.IndexOf('/') >= 0)
+                            continue;
+
                         var entry = f.size == null
                             ? new FileEntry(name)
                             : f.updated == null

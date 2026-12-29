@@ -20,6 +20,8 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -386,19 +388,46 @@ namespace Duplicati.Library.Modules.Builtin
             if (m_allowPathsInLogMessages || string.IsNullOrEmpty(json))
                 return json;
 
-            // Dates and numbers are kept as they were written
-            using var reader = new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(json))
-            {
-                DateParseHandling = Newtonsoft.Json.DateParseHandling.None,
-                FloatParseHandling = Newtonsoft.Json.FloatParseHandling.Decimal
-            };
-            var root = Newtonsoft.Json.Linq.JToken.ReadFrom(reader);
-            var tokens = root is Newtonsoft.Json.Linq.JContainer container ? container.DescendantsAndSelf() : [root];
-            foreach (var value in tokens.OfType<Newtonsoft.Json.Linq.JValue>().ToList())
-                if (value.Type == Newtonsoft.Json.Linq.JTokenType.String)
-                    value.Value = SensitiveDataFilter.RedactPaths((string)value.Value!);
+            using var document = JsonDocument.Parse(json);
+            using var buffer = new System.IO.MemoryStream();
+            using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+                WriteWithRedactedPaths(writer, document.RootElement);
 
-            return root.ToString(Newtonsoft.Json.Formatting.None);
+            return System.Text.Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+        }
+
+        /// <summary>
+        /// Writes a JSON element with the paths in its string values redacted.
+        /// Numbers are written as they were read.
+        /// </summary>
+        /// <param name="writer">The writer to write to.</param>
+        /// <param name="element">The element to write.</param>
+        private static void WriteWithRedactedPaths(Utf8JsonWriter writer, JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    writer.WriteStartObject();
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        writer.WritePropertyName(property.Name);
+                        WriteWithRedactedPaths(writer, property.Value);
+                    }
+                    writer.WriteEndObject();
+                    break;
+                case JsonValueKind.Array:
+                    writer.WriteStartArray();
+                    foreach (var item in element.EnumerateArray())
+                        WriteWithRedactedPaths(writer, item);
+                    writer.WriteEndArray();
+                    break;
+                case JsonValueKind.String:
+                    writer.WriteStringValue(SensitiveDataFilter.RedactPaths(element.GetString()!));
+                    break;
+                default:
+                    element.WriteTo(writer);
+                    break;
+            }
         }
 
         /// <summary>

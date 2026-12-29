@@ -19,59 +19,59 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
 internal class FileRetention
 {
-    [JsonProperty("mode")]
+    [JsonPropertyName("mode")]
     public string? Mode { get; set; }
 
-    [JsonProperty("retainUntilTimestamp")]
+    [JsonPropertyName("retainUntilTimestamp")]
     public long? RetainUntilTimestamp { get; set; }
 }
 
 internal class FileRetentionAccess
 {
-    [JsonProperty("isClientAuthorizedToRead")]
+    [JsonPropertyName("isClientAuthorizedToRead")]
     public bool isClientAuthorizedToRead { get; set; }
 
-    [JsonProperty("value")]
+    [JsonPropertyName("value")]
     public FileRetention? Value { get; set; }
 
 }
 
 internal class GetFileInfoRequest
 {
-    [JsonProperty("fileId")]
+    [JsonPropertyName("fileId")]
     public string? FileId { get; set; }
 }
 
 internal class GetFileInfoResponse
 {
-    [JsonProperty("fileRetention")]
+    [JsonPropertyName("fileRetention")]
     public FileRetentionAccess? FileRetention { get; set; }
 }
 
 internal class UpdateFileRetentionResponse
 {
-    [JsonProperty("fileRetention")]
+    [JsonPropertyName("fileRetention")]
     public FileRetention? FileRetention { get; set; }
 }
 
 
 internal class UpdateFileRetentionRequest
 {
-    [JsonProperty("fileId")]
+    [JsonPropertyName("fileId")]
     public string? FileId { get; set; }
 
-    [JsonProperty("fileName")]
+    [JsonPropertyName("fileName")]
     public string? FileName { get; set; }
 
-    [JsonProperty("fileRetention")]
+    [JsonPropertyName("fileRetention")]
     public FileRetention? FileRetention { get; set; }
 
-    [JsonProperty("bypassGovernance")]
+    [JsonPropertyName("bypassGovernance")]
     public bool BypassGovernance { get; set; }
 }

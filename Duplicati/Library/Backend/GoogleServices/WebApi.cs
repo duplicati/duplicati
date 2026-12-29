@@ -92,7 +92,8 @@ namespace Duplicati.Library.Backend.WebApi
         public static string ListUrl(string bucketId, string prefix, string? token)
         {
             var queryParams = new NameValueCollection {
-                    { QueryParam.Prefix, prefix }
+                    { QueryParam.Prefix, prefix },
+                    { QueryParam.Delimiter, "/" }
                 };
 
             if (token != null)
@@ -151,6 +152,7 @@ namespace Duplicati.Library.Backend.WebApi
         {
             public const string Project = "project";
             public const string Prefix = "prefix";
+            public const string Delimiter = "delimiter";
             public const string PageToken = "pageToken";
             public const string UploadType = "uploadType";
             public const string Alt = "alt";

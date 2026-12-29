@@ -765,7 +765,17 @@ namespace Duplicati.Library.Backend
                 return new FileEntry(string.Empty) { IsFolder = true };
 
             if (m_pointInTime.HasValue)
-                return (await FindVersionAtPointInTimeAsync(GetFullKey(path), cancellationToken).ConfigureAwait(false))?.Entry;
+            {
+                var key = GetFullKey(path);
+                if (await FindVersionAtPointInTimeAsync(key, cancellationToken).ConfigureAwait(false) is { } version)
+                    return version.Entry;
+
+                // A folder is only a prefix of other keys, so it is found by what was below it
+                await foreach (var _ in Connection.ListBucketVersionsAtAsync(m_bucket, Util.AppendDirSeparator(key, "/"), true, m_pointInTime.Value, cancellationToken).ConfigureAwait(false))
+                    return new FileEntry(key) { IsFolder = true };
+
+                return null;
+            }
 
             return await m_s3Client.GetFileEntryAsync(m_bucket, GetFullKey(path), cancellationToken).ConfigureAwait(false);
         }

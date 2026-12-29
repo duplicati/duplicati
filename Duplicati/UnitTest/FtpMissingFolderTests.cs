@@ -31,6 +31,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Backend;
 using Duplicati.Library.Interface;
+using FluentFTP;
 using FluentFTP.Exceptions;
 using NUnit.Framework;
 
@@ -93,6 +94,35 @@ namespace Duplicati.UnitTest
             Assert.That(elapsed.Elapsed, Is.LessThan(TimeSpan.FromSeconds(10)));
         }
 
+        /// <summary>
+        /// The url is escaped, but the file names and the folder the server starts in are not
+        /// </summary>
+        [Test]
+        public void OnlyTheUrlIsUnescaped()
+        {
+            using var backend = new FTP("ftp://127.0.0.1/my%20backup", Options()) { _initialCwd = "/home/100%25" };
+            using var client = new AsyncFtpClient();
+
+            Assert.That(backend.PreparePathForClient("a%20b.txt", false, client), Is.EqualTo("/home/100%25/my backup/a%20b.txt"));
+            Assert.That(backend.PreparePathForClient(null, false, client), Is.EqualTo("/home/100%25/my backup"));
+            Assert.That(backend.PreparePathForClient("a%20b.txt", true, client), Is.EqualTo("a%20b.txt"));
+        }
+
+        /// <summary>
+        /// The FTP client refuses a path that looks like it is escaped, unless it is told not to
+        /// </summary>
+        [Test]
+        public async Task NamesThatLookEscapedAreSentUnchanged()
+        {
+            using var server = new ScriptedFtpServer(existingFolders: ["/", "/100%25"], listRefusal: null);
+            using var backend = new FTP($"ftp://127.0.0.1:{server.Port}/100%2525", Options());
+
+            await backend.TestAsync(false, CancellationToken.None);
+            await backend.DeleteAsync("a%20b.txt", CancellationToken.None);
+
+            Assert.That(server.DeletedPath, Is.EqualTo("/100%25/a%20b.txt"));
+        }
+
         private static Dictionary<string, string?> Options() => new()
         {
             ["auth-username"] = "tester",
@@ -113,6 +143,8 @@ namespace Duplicati.UnitTest
             private readonly CancellationTokenSource _cts = new();
 
             public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+            public string? DeletedPath { get; private set; }
 
             public ScriptedFtpServer(string[] existingFolders, string? listRefusal, bool stallListing = false)
             {
@@ -220,6 +252,10 @@ namespace Duplicati.UnitTest
                                     passive = null;
                                 }
                                 await writer.WriteLineAsync("226 Transfer complete").ConfigureAwait(false);
+                                break;
+                            case "DELE":
+                                DeletedPath = argument;
+                                await writer.WriteLineAsync("250 File deleted").ConfigureAwait(false);
                                 break;
                             case "QUIT":
                                 await writer.WriteLineAsync("221 Bye").ConfigureAwait(false);

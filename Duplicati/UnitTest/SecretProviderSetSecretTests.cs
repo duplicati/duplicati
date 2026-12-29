@@ -24,14 +24,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Amazon.SecretsManager;
 using Amazon.SecretsManager.Model;
 using Duplicati.Library.SecretProvider;
-using VaultSharp;
-using VaultSharp.V1.AuthMethods.Token;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using Azure.Identity;
@@ -325,6 +324,19 @@ public class SecretProviderSetSecretTests
         }
     }
 
+    private static HttpClient CreateVaultClient(string host, string token)
+    {
+        var client = new HttpClient { BaseAddress = new Uri(host) };
+        client.DefaultRequestHeaders.Add("X-Vault-Token", token);
+        return client;
+    }
+
+    private static async Task<string?> ReadVaultSecretAsync(HttpClient client, string mount, string key)
+    {
+        var reply = await client.GetFromJsonAsync<System.Text.Json.JsonElement>($"v1/{mount}/data/{key}").ConfigureAwait(false);
+        return reply.GetProperty("data").GetProperty("data").GetProperty(key).GetString();
+    }
+
     [Test]
     [Category("SecretProviders.Remote")]
     public async Task HcVaultProvider_SetSecret_Works_Async()
@@ -340,7 +352,7 @@ public class SecretProviderSetSecretTests
         var token = queryParams["token"];
         var mount = queryParams.TryGetValue("mount", out var m) ? m : "secret";
 
-        VaultClient? cleanupClient = null;
+        HttpClient? cleanupClient = null;
         string createdSecretId = string.Empty;
 
         try
@@ -348,7 +360,7 @@ public class SecretProviderSetSecretTests
             var provider = new HCVaultSecretProvider();
             await provider.InitializeAsync(uri, CancellationToken.None);
 
-            cleanupClient = new VaultClient(new VaultClientSettings(host, new TokenAuthMethodInfo(token)));
+            cleanupClient = CreateVaultClient(host, token);
 
             var key = $"duplicati-hcv-{Guid.NewGuid():N}";
             createdSecretId = key;
@@ -357,7 +369,7 @@ public class SecretProviderSetSecretTests
             var secrets = await provider.ResolveSecretsAsync(new[] { key }, CancellationToken.None);
             Assert.AreEqual("value1", secrets[key]);
 
-            NUnit.Framework.Assert.ThrowsAsync<InvalidOperationException>(() => provider.SetSecretAsync(key, "value2", overwrite: false, CancellationToken.None));
+            NUnit.Framework.Assert.ThrowsAsync<UserInformationException>(() => provider.SetSecretAsync(key, "value2", overwrite: false, CancellationToken.None));
 
             await provider.SetSecretAsync(key, "value3", overwrite: true, CancellationToken.None);
             var updated = await ResolveSecretWithRetryAsync(provider, key, "value3");
@@ -371,7 +383,7 @@ public class SecretProviderSetSecretTests
                 {
                     try
                     {
-                        await cleanupClient.V1.Secrets.KeyValue.V2.DeleteSecretAsync(createdSecretId, mountPoint: mount).ConfigureAwait(false);
+                        using var response = await cleanupClient.DeleteAsync($"v1/{mount}/data/{createdSecretId}").ConfigureAwait(false);
                     }
                     catch
                     {
@@ -576,7 +588,7 @@ public class SecretProviderSetSecretTests
         const string probeSecret = "probe";
 
         IContainer? container = null;
-        VaultClient? cleanupClient = null;
+        HttpClient? cleanupClient = null;
         string createdSecretId = string.Empty;
 
         try
@@ -602,7 +614,7 @@ public class SecretProviderSetSecretTests
             var hostPort = container.GetMappedPublicPort(8200);
             var host = $"http://localhost:{hostPort}";
 
-            cleanupClient = new VaultClient(new VaultClientSettings(host, new TokenAuthMethodInfo(rootToken)));
+            cleanupClient = CreateVaultClient(host, rootToken);
 
             // Ensure the KV v2 secrets engine is available on the configured mount.
             using (var httpClient = new HttpClient { BaseAddress = new Uri(host) })
@@ -637,11 +649,8 @@ public class SecretProviderSetSecretTests
                 ["dummy"] = "value"
             };
 
-            await cleanupClient.V1.Secrets.KeyValue.V2.WriteSecretAsync(
-                probeSecret,
-                probePayload,
-                null,
-                mount).ConfigureAwait(false);
+            using (var response = await cleanupClient.PostAsJsonAsync($"v1/{mount}/data/{probeSecret}", new { data = probePayload }).ConfigureAwait(false))
+                response.EnsureSuccessStatusCode();
 
             var providerUri = new Uri(
                 $"hcv://localhost:{hostPort}/?token={Uri.EscapeDataString(rootToken)}&connection-type=http&mount={mount}&secrets={probeSecret}");
@@ -657,12 +666,7 @@ public class SecretProviderSetSecretTests
 
             // Verify the secret directly via Vault using the same mount, to avoid relying on ResolveSecretsAsync
             // semantics in this Testcontainers-based test (those are covered by the environment-based test).
-            var secret1 = await cleanupClient.V1.Secrets.KeyValue.V2
-                .ReadSecretAsync(key, mountPoint: mount)
-                .ConfigureAwait(false);
-
-            var data1 = secret1?.Data?.Data;
-            Assert.IsNotNull(data1, "Vault returned no data for the created secret");
+            Assert.AreEqual("value1", await ReadVaultSecretAsync(cleanupClient, mount, key).ConfigureAwait(false), "Vault returned no data for the created secret");
 
             // Verify that attempting to set without overwrite fails.
             NUnit.Framework.Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(() =>
@@ -671,12 +675,7 @@ public class SecretProviderSetSecretTests
             // Overwrite and verify that Vault still returns data for the secret.
             await provider.SetSecretAsync(key, "value3", overwrite: true, CancellationToken.None);
 
-            var secret2 = await cleanupClient.V1.Secrets.KeyValue.V2
-                .ReadSecretAsync(key, mountPoint: mount)
-                .ConfigureAwait(false);
-
-            var data2 = secret2?.Data?.Data;
-            Assert.IsNotNull(data2, "Vault returned no data for the updated secret");
+            Assert.AreEqual("value3", await ReadVaultSecretAsync(cleanupClient, mount, key).ConfigureAwait(false), "Vault returned no data for the updated secret");
 
             // Verify ResolveSecretsAsync behavior for missing keys.
             NUnit.Framework.Assert.ThrowsAsync<KeyNotFoundException>(() =>
@@ -690,8 +689,7 @@ public class SecretProviderSetSecretTests
                 {
                     try
                     {
-                        await cleanupClient.V1.Secrets.KeyValue.V2.DeleteSecretAsync(createdSecretId, mountPoint: mount)
-                            .ConfigureAwait(false);
+                        using var response = await cleanupClient.DeleteAsync($"v1/{mount}/data/{createdSecretId}").ConfigureAwait(false);
                     }
                     catch
                     {

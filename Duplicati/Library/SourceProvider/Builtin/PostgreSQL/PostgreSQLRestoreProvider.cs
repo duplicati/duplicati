@@ -422,16 +422,66 @@ public sealed class PostgreSQLRestoreProvider : IRestoreDestinationProviderModul
     }
 
     /// <summary>
-    /// Tells whether pg_restore switched off the commands of psql for the statements it wrote
+    /// Tells whether pg_restore switched off the commands of psql for all the statements it wrote.
+    /// The statements are restricted when they are inside a block that starts with a line
+    /// holding <see cref="RestrictCommand"/> and a key, and ends with a line holding
+    /// <see cref="UnrestrictCommand"/> and the same key. Outside such a block psql runs its own
+    /// commands, so only empty lines and comment lines are accepted there. Inside a block the
+    /// lines are not looked at, as psql refuses its commands there and only the line with the
+    /// key ends the block.
     /// </summary>
     /// <param name="statements">What pg_restore wrote</param>
     /// <returns>True when the statements are restricted</returns>
     public static bool IsRestricted(ReadOnlySpan<byte> statements)
     {
-        var command = Encoding.UTF8.GetBytes(RestrictCommand);
-        var lineCommand = Encoding.UTF8.GetBytes("\n" + RestrictCommand);
-        return statements.StartsWith(command) || statements.IndexOf(lineCommand) >= 0;
+        var restrict = Encoding.UTF8.GetBytes(RestrictCommand).AsSpan();
+        var unrestrict = Encoding.UTF8.GetBytes(UnrestrictCommand).AsSpan();
+
+        // The key of the block that is open, which is never empty
+        ReadOnlySpan<byte> openKey = default;
+        var blocks = 0;
+
+        while (!statements.IsEmpty)
+        {
+            var end = statements.IndexOf((byte)'\n');
+            var line = end < 0 ? statements : statements.Slice(0, end);
+            statements = end < 0 ? default : statements.Slice(end + 1);
+            if (!line.IsEmpty && line[^1] == (byte)'\r')
+                line = line.Slice(0, line.Length - 1);
+
+            if (!openKey.IsEmpty)
+            {
+                if (line.StartsWith(unrestrict) && line.Slice(unrestrict.Length).SequenceEqual(openKey))
+                {
+                    openKey = default;
+                    blocks++;
+                }
+
+                continue;
+            }
+
+            if (line.StartsWith(restrict))
+            {
+                // pg_restore writes a key of letters and digits; psql reads other text differently than it is compared here
+                var key = line.Slice(restrict.Length);
+                if (key.IsEmpty || key.ContainsAnyExcept(RestrictKeyCharacters))
+                    return false;
+
+                openKey = key;
+                continue;
+            }
+
+            var text = line.TrimStart(" \t"u8);
+            if (!text.IsEmpty && !text.StartsWith("--"u8))
+                return false;
+        }
+
+        return openKey.IsEmpty && blocks > 0;
     }
+
+    /// <summary>The characters of a key that pg_restore writes for <see cref="RestrictCommand"/></summary>
+    private static readonly System.Buffers.SearchValues<byte> RestrictKeyCharacters =
+        System.Buffers.SearchValues.Create("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"u8);
 
     /// <summary>
     /// The statements that drop the objects of a dump, last created first. They are run

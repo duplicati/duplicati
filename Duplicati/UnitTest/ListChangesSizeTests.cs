@@ -23,6 +23,7 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Main;
 using NUnit.Framework;
@@ -70,6 +71,40 @@ public class ListChangesSizeTests : BasicSetupHelper
 
         Assert.That((results.AddedFolders, results.DeletedFolders), Is.EqualTo((2L, 2L)));
         Assert.That((results.PreviousSize, results.CurrentSize, results.AddedSize, results.DeletedSize), Is.EqualTo((120L, 103L, 3L, 20L)));
+    }
+
+    /// <summary>
+    /// Another backup in the same folder has its own prefix, and is not a version of this one
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task VersionsWithAnotherPrefixAreNotCompared([Values] bool useDatabase)
+    {
+        Write("kept", "a.bin", 100);
+        await BackupAsync();
+        Write("added", "b.bin", 20);
+        await BackupAsync();
+
+        Write("other", "c.bin", 3);
+        File.Delete(DBFILE + "-other");
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["prefix"] = "other", ["dbpath"] = DBFILE + "-other" }, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+        var options = new Dictionary<string, string>(TestOptions) { ["no-local-db"] = (!useDatabase).ToString() };
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var results = await c.ListChangesAsync(null!, null!);
+            TestUtils.AssertResults(results);
+            Assert.That((results.PreviousSize, results.CurrentSize), Is.EqualTo((100L, 120L)));
+        }
+
+        // The other lists read the versions from the destination in the same way
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var results = await c.ListFilesetsAsync();
+            TestUtils.AssertResults(results);
+            Assert.That(results.Filesets.Count(), Is.EqualTo(2));
+        }
     }
 
     [Test]

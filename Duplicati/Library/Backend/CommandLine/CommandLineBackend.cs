@@ -23,12 +23,12 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -79,6 +79,21 @@ namespace Duplicati.Library.Backend
         /// How much of the output of the list command an error message shows
         /// </summary>
         private const int MaxOutputInMessage = 500;
+
+        /// <summary>
+        /// The options for reading a file in the output of the list command. It can come from a
+        /// simple script, so numbers in quotes and a comma after the last value are accepted.
+        /// </summary>
+        private static readonly JsonSerializerOptions ListOptions = new()
+        {
+            NumberHandling = JsonNumberHandling.AllowReadingFromString,
+            AllowTrailingCommas = true
+        };
+
+        /// <summary>
+        /// The values of a file in the output of the list command, except for the name
+        /// </summary>
+        private sealed record ListEntry(long? Size, string? ModTime, bool? IsDir);
 
         private readonly string path;
         private readonly CommandTemplate? listCommand;
@@ -374,37 +389,28 @@ namespace Duplicati.Library.Backend
         /// <returns>The files</returns>
         internal static List<IFileEntry> ParseListOutput(string output)
         {
-            JArray array;
+            var result = new List<IFileEntry>();
             try
             {
-                using var reader = new JsonTextReader(new StringReader(output))
+                // Reads the first value only, as a tool can write more text after the list
+                var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(output), new JsonReaderOptions { AllowTrailingCommas = true });
+                foreach (var item in JsonSerializer.Deserialize<JsonElement[]>(ref reader) ?? throw new JsonException("The value is null"))
                 {
-                    // The times are read below, so they are converted to UTC the same way for every entry
-                    DateParseHandling = DateParseHandling.None
-                };
-                array = JArray.Load(reader);
+                    if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("Name", out var name) || name.ValueKind != JsonValueKind.String)
+                        throw new UserInformationException(Strings.CommandLineBackend.ListEntryWithoutName, "CommandLineBackendListEntryWithoutName");
+
+                    var entry = item.Deserialize<ListEntry>(ListOptions)!;
+                    var modTime = ParseModTime(entry.ModTime);
+                    result.Add(new FileEntry(name.GetString(), entry.Size ?? -1, modTime, modTime)
+                    {
+                        IsFolder = entry.IsDir ?? false
+                    });
+                }
             }
             catch (JsonException ex)
             {
                 var shown = output.Length > MaxOutputInMessage ? output[..MaxOutputInMessage] + "..." : output;
                 throw new UserInformationException(Strings.CommandLineBackend.InvalidListOutput(ex.Message, shown), "CommandLineBackendInvalidListOutput", ex);
-            }
-
-            var result = new List<IFileEntry>();
-            foreach (var token in array)
-            {
-                if (token is not JObject item || item.GetValue("Name")?.Type != JTokenType.String)
-                    throw new UserInformationException(Strings.CommandLineBackend.ListEntryWithoutName, "CommandLineBackendListEntryWithoutName");
-
-                var modTime = ParseModTime(item.GetValue("ModTime")?.Value<string>());
-                result.Add(new FileEntry(
-                    item.GetValue("Name")!.Value<string>(),
-                    item.GetValue("Size")?.Value<long?>() ?? -1,
-                    modTime,
-                    modTime)
-                {
-                    IsFolder = item.GetValue("IsDir")?.Value<bool?>() ?? false
-                });
             }
 
             return result;

@@ -25,6 +25,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Duplicati.Library.Backend.Internxt.Models;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Utility;
 
 namespace Duplicati.Library.Backend.Internxt;
 
@@ -184,7 +185,7 @@ public sealed class InternxtClient : IDisposable
 
             try
             {
-                twoFactorCode = InternxtTotp.ComputeNow(twoFactorSecret);
+                twoFactorCode = Totp.Compute(twoFactorSecret, DateTimeOffset.UtcNow);
             }
             catch (FormatException ex)
             {
@@ -271,7 +272,9 @@ public sealed class InternxtClient : IDisposable
     /// <param name="cancellationToken">The cancellation token</param>
     public async Task RefreshTokenAsync(CancellationToken cancellationToken)
     {
-        var response = await SendDriveAsync<LoginAccessResponse>(HttpMethod.Get, "/users/cli/refresh", null, cancellationToken).ConfigureAwait(false);
+        // A 401 here means the token is no longer accepted, and refreshing it again gives the same answer
+        using var httpResponse = await SendAsync(() => DriveRequest(HttpMethod.Get, "/users/cli/refresh", null), HttpCompletionOption.ResponseContentRead, cancellationToken, allowTokenRefresh: false).ConfigureAwait(false);
+        var response = await ReadResponseAsync<LoginAccessResponse>(httpResponse, cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(response.NewToken))
             throw new UserInformationException(Strings.InternxtBackend.LoginRejected, "InternxtRefreshFailed");
         _token = response.NewToken;
@@ -359,11 +362,11 @@ public sealed class InternxtClient : IDisposable
     }
 
     /// <summary>
-    /// Sends a request, waiting out a single 429 and retrying once on 401 after a token refresh
+    /// Sends a request, waiting out a single 429 and retrying once on 401 after a token refresh, if that is allowed
     /// </summary>
-    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> requestFactory, HttpCompletionOption completion, CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendAsync(Func<HttpRequestMessage> requestFactory, HttpCompletionOption completion, CancellationToken cancellationToken, bool allowTokenRefresh = true)
     {
-        var refreshed = false;
+        var refreshed = !allowTokenRefresh;
         var waited = false;
         while (true)
         {
