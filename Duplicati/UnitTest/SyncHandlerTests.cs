@@ -3540,6 +3540,35 @@ public class SyncHandlerTargetTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// A dry run reports the files of the folders it did not create, at any depth, and what a real
+    /// run then does is the same
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestDryRunReportsTheFilesOfNewFoldersAsync()
+    {
+        Directory.CreateDirectory(Path.Combine(dataFolder, "kept"));
+        File.WriteAllText(Path.Combine(dataFolder, "kept", "same.txt"), "same");
+        var url = Url("file", targetDir);
+        var opts = Options();
+        await SyncAsync(url, opts);
+
+        WriteThreeLevels();
+        File.WriteAllText(Path.Combine(targetDir, "kept", "old.txt"), "no longer in the source");
+        var expected = Directory.GetFiles(dataFolder, "*", SearchOption.AllDirectories).Length - 1;
+
+        var planned = await SyncAsync(url, new Dictionary<string, string>(opts) { ["dry-run"] = "true" });
+        Assert.IsEmpty(planned.Errors, string.Join(Environment.NewLine, planned.Errors));
+        Assert.IsEmpty(planned.Warnings, string.Join(Environment.NewLine, planned.Warnings));
+        Assert.IsFalse(Directory.Exists(Path.Combine(targetDir, "a")), "A dry run created a folder.");
+
+        var done = await SyncAsync(url, opts);
+        Assert.IsEmpty(done.Errors, string.Join(Environment.NewLine, done.Errors));
+        Assert.AreEqual(expected, done.FilesUploaded);
+        Assert.AreEqual((done.FilesUploaded, done.FoldersCreated, done.FilesDeleted), (planned.FilesUploaded, planned.FoldersCreated, planned.FilesDeleted));
+    }
+
+    /// <summary>
     /// A destination that holds snapshot folders is refused by a mirror run that deletes,
     /// and the other destination of the run is still synchronized.
     /// </summary>

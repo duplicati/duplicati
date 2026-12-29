@@ -755,7 +755,10 @@ internal class SyncHandler
 
         if (stateMode == SyncRemoteState.UseRemoteState)
         {
-            var remoteEntries = (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false)).ToList();
+            // A folder that the dry run did not create cannot be listed, and has nothing in it
+            var remoteEntries = bs.NotCreatedFolders.Contains(folderRelPath)
+                ? []
+                : (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false)).ToList();
 
             // A listing that reports a name twice cannot be mirrored: one of the two
             // would silently replace the other in the comparison below.
@@ -916,7 +919,10 @@ internal class SyncHandler
             if (!existsRemotely)
             {
                 if (isDryRun)
+                {
                     Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would create folder: {0}", subRelPath);
+                    bs.NotCreatedFolders.Add(subRelPath);
+                }
                 else
                 {
                     await backendManager.EnsureFolderAsync(subRelPath, ct).ConfigureAwait(false);
@@ -2023,7 +2029,13 @@ internal class SyncHandler
         SnapshotRunState? Snapshot,
         bool DryRun,
         SyncTargetSummary Summary
-    );
+    )
+    {
+        /// <summary>
+        /// The relative paths of the folders that a dry run reported as created
+        /// </summary>
+        public HashSet<string> NotCreatedFolders { get; } = new(StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// Per-backend state of a snapshot-style run (<see cref="Options.SyncSnapshotFolders"/>).
