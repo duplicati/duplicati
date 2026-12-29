@@ -563,12 +563,15 @@ public class RestoreResultsDto : BasicResultsDto
             Interrupted = results.Interrupted,
             RestoredFiles = results.RestoredFiles,
             SizeOfRestoredFiles = results.SizeOfRestoredFiles,
+            SizeOfRestoredData = results.SizeOfRestoredData,
             RestoredFolders = results.RestoredFolders,
             RestoredSymlinks = results.RestoredSymlinks,
             PatchedFiles = results.PatchedFiles,
             DeletedFiles = results.DeletedFiles,
             DeletedFolders = results.DeletedFolders,
             DeletedSymlinks = results.DeletedSymlinks,
+            UnmodifiedFiles = results.UnmodifiedFiles,
+            SizeOfUnmodifiedFiles = results.SizeOfUnmodifiedFiles,
             RestorePath = results.RestorePath,
             RecreateDatabaseResults = RecreateDatabaseResultsDto.FromResults(results.RecreateDatabaseResults)
         };
