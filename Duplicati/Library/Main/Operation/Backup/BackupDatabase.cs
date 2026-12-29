@@ -541,11 +541,11 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task UpdateChangeJournalDataAsync(IEnumerable<USNJournalDataEntry> journalData, long lastfilesetid, CancellationToken cancellationToken)
+        public Task MoveChangeJournalDataToPreviousFilesetAsync(long filesetid, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
-                    .UpdateChangeJournalDataAsync(journalData, lastfilesetid, cancellationToken)
+                    .MoveChangeJournalDataToPreviousFilesetAsync(filesetid, cancellationToken)
                     .ConfigureAwait(false)
             );
         }

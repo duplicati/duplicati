@@ -63,16 +63,17 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="fileAttributeFilter"></param>
         /// <param name="skipFilesLargerThan"></param>
         /// <param name="prevJournalData">Journal-data of previous fileset</param>
+        /// <param name="retryPaths">The paths the previous backup could not read, which are examined again</param>
         /// <param name="token"></param>
         /// <param name="extraConfiguration">Further settings that decide which files are backed up. The journal
         /// is only used when they are the same as for the previous fileset. Nothing is added when this is empty,
         /// so the configuration of a backup without them is the same as before.</param>
         public UsnJournalService(ISnapshotService snapshot, IFilter emitFilter, FileAttributes fileAttributeFilter,
-            long skipFilesLargerThan, IEnumerable<USNJournalDataEntry> prevJournalData, CancellationToken token,
+            long skipFilesLargerThan, IEnumerable<USNJournalDataEntry> prevJournalData, IReadOnlyCollection<string> retryPaths, CancellationToken token,
             IEnumerable<string>? extraConfiguration = null)
         {
             m_snapshot = snapshot;
-            m_volumeDataDict = Initialize(emitFilter, fileAttributeFilter, skipFilesLargerThan, prevJournalData, extraConfiguration);
+            m_volumeDataDict = Initialize(emitFilter, fileAttributeFilter, skipFilesLargerThan, prevJournalData, retryPaths, extraConfiguration);
             m_token = token;
         }
 
@@ -88,10 +89,11 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="fileAttributeFilter"></param>
         /// <param name="skipFilesLargerThan"></param>
         /// <param name="prevJournalData"></param>
+        /// <param name="retryPaths"></param>
         /// <param name="extraConfiguration"></param>
         /// <returns></returns>
         private Dictionary<string, VolumeData> Initialize(IFilter emitFilter, FileAttributes fileAttributeFilter, long skipFilesLargerThan,
-            IEnumerable<USNJournalDataEntry> prevJournalData, IEnumerable<string>? extraConfiguration)
+            IEnumerable<USNJournalDataEntry> prevJournalData, IReadOnlyCollection<string> retryPaths, IEnumerable<string>? extraConfiguration)
         {
             if (prevJournalData == null)
                 throw new UsnJournalSoftFailureException(Strings.USNHelper.PreviousBackupNoInfo);
@@ -181,6 +183,19 @@ namespace Duplicati.Library.Snapshots.USN
                                 var folder = Util.AppendDirSeparator(entry.Item1);
                                 changedFolders[folder] = folder;
                             }
+                        }
+
+                        // The journal has no entry for a file that is no longer locked, so the paths
+                        // that could not be read are examined again without one
+                        foreach (var path in retryPaths)
+                        {
+                            if (!path.Equals(source, Utility.Utility.ClientFilenameStringComparison) && !Utility.Utility.IsPathBelowFolder(path, source))
+                                continue;
+
+                            if (path.EndsWith(Util.DirectorySeparatorString, StringComparison.Ordinal))
+                                changedFolders[path] = path;
+                            else
+                                changedFiles[path] = path;
                         }
                     }
 

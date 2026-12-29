@@ -149,8 +149,9 @@ namespace Duplicati.Library.Main.Operation
             // Only added when set, so the configuration of an existing backup is unchanged
             if (m_options.SkipFilesSmallerThan > 0)
                 journalConfiguration = journalConfiguration.Append($"skip-files-smaller-than={m_options.SkipFilesSmallerThan}");
+            var retryPaths = m_database.GetFilesetFailedPathsAsync(lastfilesetid, m_taskReader.ProgressToken).ToBlockingEnumerable().Select(x => x.Path).ToList();
             var service = new UsnJournalService(fileProvider.SnapshotService, filter, m_options.FileAttributeFilter, m_options.SkipFilesLargerThan,
-                journalData, cancellationTokenSource.Token, journalConfiguration);
+                journalData, retryPaths, cancellationTokenSource.Token, journalConfiguration);
 
             foreach (var volumeData in service.VolumeDataList)
             {
@@ -976,14 +977,15 @@ namespace Duplicati.Library.Main.Operation
                         var data = journalService.VolumeDataList.Where(p => p.JournalData != null).Select(p => p.JournalData).ToList();
                         if (data.Any())
                         {
+                            // The paths that failed are recorded with the fileset for the next backup to retry.
+                            // Too many are not recorded, and zero makes the next backup scan all files instead
+                            if (failedPaths.Overflowed)
+                                foreach (var entry in data)
+                                    entry.NextUsn = 0;
+
                             // always record change journal data for current fileset (entry may be dropped later if nothing is uploaded)
                             await database
                                 .CreateChangeJournalDataAsync(data, taskreader.ProgressToken)
-                                .ConfigureAwait(false);
-
-                            // update the previous fileset's change journal entry to resume at this point in case nothing was backed up
-                            await database
-                                .UpdateChangeJournalDataAsync(data, lastfilesetid, taskreader.ProgressToken)
                                 .ConfigureAwait(false);
                         }
                     }
