@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Logging;
+using Duplicati.Library.Utility;
 using Duplicati.Proprietary.GoogleWorkspace.SourceItems;
 using Google.Apis.Drive.v3.Data;
 using Google.Apis.Upload;
@@ -527,10 +528,6 @@ partial class RestoreProvider
                             fileId = await DriveRestore.UploadFile(userId, parentId, displayName, contentStream, mimeType, cancel);
                         }
                     }
-
-                    _metadata.TryRemove(contentPath, out _);
-                    _temporaryFiles.TryRemove(contentPath, out var contentFile);
-                    contentFile?.Dispose();
                 }
                 else
                 {
@@ -551,7 +548,7 @@ partial class RestoreProvider
                     _restoredDriveFileMap[originalPath] = fileId;
 
                     // Now restore any revisions for this file
-                    await RestoreDriveFileRevisions(userId, fileId, originalPath, mimeType, cancel);
+                    await RestoreDriveFileRevisions(userId, fileId, originalPath, mimeType, contentEntry, cancel);
 
                     // Restore metadata (modified time, description, etc.)
                     await RestoreDriveFileMetadata(userId, fileId, originalPath, cancel);
@@ -560,6 +557,9 @@ partial class RestoreProvider
                     await RestoreDriveFileComments(userId, fileId, originalPath, cancel);
                 }
 
+                _metadata.TryRemove(contentPath, out _);
+                _temporaryFiles.TryRemove(contentPath, out var contentFile);
+                contentFile?.Dispose();
                 _metadata.TryRemove(originalPath, out _);
             }
             catch (Exception ex)
@@ -569,7 +569,17 @@ partial class RestoreProvider
         }
     }
 
-    private async Task RestoreDriveFileRevisions(string? userId, string fileId, string originalFilePath, string? mimeType, CancellationToken cancel)
+    /// <summary>
+    /// Restores the revisions of a file that was restored with its current content
+    /// </summary>
+    /// <param name="userId">The user the drive is accessed as, or <c>null</c> for a shared drive</param>
+    /// <param name="fileId">The id of the restored file</param>
+    /// <param name="originalFilePath">The path of the file in the backup</param>
+    /// <param name="mimeType">The MIME type of the file</param>
+    /// <param name="contentEntry">The current content of the file, or <c>null</c> if the backup has none</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>A task that completes when the revisions are restored</returns>
+    private async Task RestoreDriveFileRevisions(string? userId, string fileId, string originalFilePath, string? mimeType, TempFile? contentEntry, CancellationToken cancel)
     {
         // Find all revisions for this file
         // Revisions are stored at originalFilePath + "/Revisions/" + revisionId
@@ -582,9 +592,14 @@ partial class RestoreProvider
         if (revisionEntries.Count == 0)
             return;
 
-        // Sort revisions by path to maintain chronological order
-        var sortedRevisions = revisionEntries.OrderBy(r => r.Key).ToList();
+        // The revision ids are not in chronological order, so sort by the time stored for the revision
+        var sortedRevisions = revisionEntries
+            .OrderBy(r => long.TryParse(_metadata.GetValueOrDefault(r.Key)?.GetValueOrDefault("CoreLastWritetime"), out var ticks) ? ticks : 0)
+            .ThenBy(r => r.Key)
+            .ToList();
 
+        // Every upload replaces the content of the file
+        var hasCurrentContent = true;
         foreach (var revisionEntry in sortedRevisions)
         {
             if (cancel.IsCancellationRequested)
@@ -592,9 +607,17 @@ partial class RestoreProvider
 
             try
             {
+                hasCurrentContent = false;
                 using (var contentStream = SystemIO.IO_OS.FileOpenRead(revisionEntry.Value))
                 {
                     await DriveRestore.UploadFileRevision(userId, fileId, contentStream, mimeType, cancel);
+                }
+
+                if (contentEntry != null)
+                {
+                    using var revisionStream = SystemIO.IO_OS.FileOpenRead(revisionEntry.Value);
+                    using var currentStream = SystemIO.IO_OS.FileOpenRead(contentEntry);
+                    hasCurrentContent = Utility.CompareStreams(revisionStream, currentStream, true);
                 }
 
                 _temporaryFiles.TryRemove(revisionEntry.Key, out var tempFile);
@@ -607,6 +630,13 @@ partial class RestoreProvider
             {
                 Log.WriteWarningMessage(LOGTAG, "RestoreDriveFileRevisionFailed", ex, $"Failed to restore revision {revisionEntry.Key} for file {fileId}");
             }
+        }
+
+        // The newest revision is normally the current content, but it can be missing from the backup or fail to upload
+        if (!hasCurrentContent && contentEntry != null)
+        {
+            using var contentStream = SystemIO.IO_OS.FileOpenRead(contentEntry);
+            await DriveRestore.UploadFileRevision(userId, fileId, contentStream, mimeType, cancel);
         }
 
         // Clean up the Revisions folder metadata entry if it exists
