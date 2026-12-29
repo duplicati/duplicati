@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Buffers.Binary;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -68,7 +69,8 @@ internal class LvmFilesystem : UsedBlocksFilesystem
             var start = await read(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false);
             if (!LvmPhysicalVolume.HasLabel(start))
                 return null;
-            if (SwapFilesystem.HasOtherSignature(start))
+            if (SwapFilesystem.HasOtherSignature(start)
+                || await HasRaidMetadataAtEndAsync(read, partition.Size, cancellationToken).ConfigureAwait(false))
                 throw new InvalidDataException("it also has the signature of another system");
 
             var volume = await LvmPhysicalVolume.ReadAsync(read, partition.Size, cancellationToken).ConfigureAwait(false);
@@ -95,6 +97,24 @@ internal class LvmFilesystem : UsedBlocksFilesystem
     }
 
     /// <summary>
+    /// Checks for MD RAID superblocks at the end of a physical or logical volume.
+    /// A RAID1 member can still have a recognizable LVM or filesystem header at the start.
+    /// </summary>
+    private static async Task<bool> HasRaidMetadataAtEndAsync(VolumeReader read, long size, CancellationToken cancellationToken)
+    {
+        // MD 0.90 uses the last full 64 KiB; MD 1.0 starts 8 KiB from the end, rounded down to 4 KiB.
+        foreach (var offset in new[] { size / 65536 * 65536 - 65536, (size - 8192) / 4096 * 4096 })
+        {
+            if (offset < 0 || offset > size - 4096)
+                continue;
+            var data = await read(offset, 4096, cancellationToken).ConfigureAwait(false);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(data) == 0xA92B4EFCu)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Marks the parts of a logical volume that must be read.
     /// </summary>
     private static async Task MarkVolumeAsync(VolumeReader read, IPartition partition, LvmLogicalVolume volume, UsedRangeMarker markUsed, CancellationToken cancellationToken)
@@ -118,7 +138,8 @@ internal class LvmFilesystem : UsedBlocksFilesystem
         }
 
         if (volume.IsPlain && volume.Size >= SwapFilesystem.ProbeSize
-            && !SwapFilesystem.HasOtherSignature(await ReadVolumeAsync(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false)))
+            && !SwapFilesystem.HasOtherSignature(await ReadVolumeAsync(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false))
+            && !await HasRaidMetadataAtEndAsync(ReadVolumeAsync, volume.Size, cancellationToken).ConfigureAwait(false))
         {
             try
             {

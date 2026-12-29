@@ -299,6 +299,33 @@ public class LvmFilesystemTests
         }
     }
 
+    [TestCase(65536)] // MD 0.90; the PV size in this fixture is aligned to 64 KiB.
+    [TestCase(8192)] // MD 1.0
+    public async Task PhysicalVolumeWithTailRaidSignatureFallsBackToFullReadAsync(int distanceFromEnd)
+    {
+        var data = CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 1, 2)])));
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(data.Length - distanceFromEnd), 0xA92B4EFCu);
+        var (content, _, messages) = await ReadAsync(data);
+        Assert.IsNull(content, "A stale LVM label must not optimize an MD member");
+        Assert.IsTrue(messages.Any(x => x.Id == "LvmFreeSpaceNotSkipped"));
+    }
+
+    [TestCase(65536)] // MD 0.90
+    [TestCase(8192)] // MD 1.0
+    public async Task LogicalVolumeWithTailRaidSignatureIsReadCompletelyAsync(int distanceFromEnd)
+    {
+        // The end of the LV maps to an earlier physical extent, not the end of the PV.
+        var data = CreatePhysicalVolume(Group(Volume("swap", [Segment(1, 0, 3, 8), Segment(2, 3, 1, 1)])));
+        var swap = SwapFilesystemTests.CreateSwap();
+        swap[2 * MiB] = 0x5A;
+        BinaryPrimitives.WriteUInt32LittleEndian(swap.AsSpan(swap.Length - distanceFromEnd), 0xA92B4EFCu);
+        WriteVolume(data, swap, 8, 9, 10, 1);
+
+        var (content, allocated, _) = await ReadAsync(data);
+        CheckExtents(data, content, allocated, 1, 8, 9, 10);
+        Assert.AreEqual(0x5A, content![DataStart + 8 * ExtentSize + 2 * MiB]);
+    }
+
     [Test]
     public async Task HibernatedSwapVolumeIsReadAsync()
     {
