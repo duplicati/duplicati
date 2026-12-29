@@ -23,6 +23,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -47,13 +48,14 @@ public class GoogleCalendarRestoreTests
     private const string CALENDAR = "restored-calendar";
 
     /// <summary>
-    /// A calendar that lists its events in small pages. As Google does, it makes the id of
-    /// a new event from its iCalUID, refuses an id that is in use, and keeps a deleted event
-    /// as cancelled without listing it.
+    /// A calendar that lists its events in small pages, with weekly series only. As Google
+    /// does, it makes the id of a new event from its iCalUID, refuses an id that is in use,
+    /// and keeps a deleted event as cancelled without listing it.
     /// </summary>
     private sealed class FakeCalendar : GoogleRestoreFake
     {
         private const int PAGE_SIZE = 2;
+        private const int INSTANCE_SEQUENCE = 3;
         private const string EVENTS = $"/calendar/v3/calendars/{CALENDAR}/events";
 
         /// <summary>
@@ -63,21 +65,35 @@ public class GoogleCalendarRestoreTests
 
         private const string ICALUID_SUFFIX = "@google.com";
 
+        /// <summary>
+        /// Whether new series are refused
+        /// </summary>
+        public bool RejectSeries;
+
         private int _nextId;
 
         protected override HttpResponseMessage? Answer(GoogleRestoreRequest request)
         {
-            var eventId = request.Path.StartsWith(EVENTS + "/", StringComparison.Ordinal) ? request.Path[(EVENTS.Length + 1)..] : null;
+            var eventPath = request.Path.StartsWith(EVENTS + "/", StringComparison.Ordinal) ? request.Path[(EVENTS.Length + 1)..] : null;
             switch (request.Method, request.Path)
             {
-                case ("PUT", _) when eventId != null:
+                case ("GET", _) when eventPath?.EndsWith("/instances", StringComparison.Ordinal) == true:
+                    var series = Events.Single(x => Text(x, "id") == eventPath[..^"/instances".Length] && x["recurrence"] != null);
+                    return Json(new { items = Instances(series, request.Query["originalStart"]!) });
+
+                case ("PUT", _) when eventPath != null:
                     var changed = JsonNode.Parse(request.Body)!.AsObject();
-                    var current = Events.FirstOrDefault(x => Text(x, "id") == eventId);
-                    if (current == null)
+                    var current = Events.FirstOrDefault(x => Text(x, "id") == eventPath);
+
+                    // An occurrence that was never changed is not stored, but can be updated
+                    var currentSequence = current == null ? INSTANCE_SEQUENCE : current["sequence"]?.GetValue<int>() ?? 0;
+                    if (current == null && !Events.Any(x => x["recurrence"] != null && eventPath.StartsWith(Text(x, "id") + "_", StringComparison.Ordinal)))
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.NotFound, "notFound", "Not Found");
-                    if (Text(changed, "id") != eventId || (changed["sequence"]?.GetValue<int>() ?? 0) < (current["sequence"]?.GetValue<int>() ?? 0))
+                    if (Text(changed, "id") != eventPath || (changed["sequence"]?.GetValue<int>() ?? 0) < currentSequence)
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "invalid", "Invalid sequence value.");
-                    Events[Events.IndexOf(current)] = changed;
+                    if (current != null)
+                        Events.Remove(current);
+                    Events.Add(changed);
                     return Json(changed);
 
                 case ("GET", "/calendar/v3/users/me/calendarList"):
@@ -99,13 +115,41 @@ public class GoogleCalendarRestoreTests
 
                 case ("POST", EVENTS):
                     var created = JsonNode.Parse(request.Body)!.AsObject();
+                    if (created["recurringEventId"] != null)
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.NotFound, "notFound", "Not Found");
+                    if (RejectSeries && created["recurrence"] != null)
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "invalid", "The series is refused");
+
                     var newId = Text(created, "iCalUID") is { } newUid && newUid.EndsWith(ICALUID_SUFFIX, StringComparison.Ordinal)
                         ? newUid[..^ICALUID_SUFFIX.Length]
                         : $"new{++_nextId}";
                     if (Events.Any(x => Text(x, "id") == newId))
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.Conflict, "duplicate", "The requested identifier already exists.");
+
                     created["id"] = newId;
                     created["iCalUID"] ??= newId + ICALUID_SUFFIX;
+
+                    // An id of the form of an occurrence makes the event an occurrence of the
+                    // series it names, also when the calendar does not have the series
+                    var separator = newId.LastIndexOf('_');
+                    if (separator > 0 && created["recurrence"] == null && newId.Length > separator + 8 && newId[(separator + 1)..].Take(8).All(char.IsDigit))
+                    {
+                        var seriesId = newId[..separator];
+                        if (Events.Any(x => Text(x, "id") == seriesId && x["recurrence"] != null))
+                            return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.Conflict, "duplicate", "The requested identifier already exists.");
+                        created["iCalUID"] = seriesId + ICALUID_SUFFIX;
+                        created["recurringEventId"] = seriesId;
+                        created["originalStartTime"] = OriginalStart(newId[(separator + 1)..]);
+                    }
+
+                    // A new series takes over the occurrences that were there without it, and
+                    // puts them back at their original start
+                    if (created["recurrence"] != null)
+                        foreach (var orphan in Events.Where(x => Text(x, "recurringEventId") == newId && x["originalStartTime"] != null))
+                        {
+                            orphan["start"] = orphan["originalStartTime"]!.DeepClone();
+                            orphan["end"] = orphan["originalStartTime"]!.DeepClone();
+                        }
                     Events.Add(created);
                     return Json(created);
 
@@ -113,6 +157,52 @@ public class GoogleCalendarRestoreTests
                     return null;
             }
         }
+
+        /// <summary>
+        /// Gets the occurrence of a weekly series with an original start, if the series has one
+        /// </summary>
+        private IEnumerable<JsonObject> Instances(JsonObject series, string originalStart)
+        {
+            var seriesStart = series["start"]!.AsObject();
+            var isAllDay = seriesStart["date"] != null;
+            var first = ParseTime(Text(seriesStart, isAllDay ? "date" : "dateTime")!);
+            var start = ParseTime(originalStart);
+            if (start < first || (start - first).Ticks % TimeSpan.FromDays(7).Ticks != 0)
+                return [];
+
+            var id = $"{Text(series, "id")}_{start.UtcDateTime.ToString(isAllDay ? "yyyyMMdd" : "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture)}";
+            if (Events.FirstOrDefault(x => Text(x, "id") == id) is { } changed)
+                return Text(changed, "status") == "cancelled" ? [] : [changed];
+
+            var time = isAllDay
+                ? new JsonObject { ["date"] = start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) }
+                : new JsonObject { ["dateTime"] = start.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) };
+
+            return [new JsonObject
+            {
+                ["id"] = id,
+                ["etag"] = "\"instance\"",
+                ["status"] = "confirmed",
+                ["summary"] = Text(series, "summary"),
+                ["iCalUID"] = Text(series, "iCalUID"),
+                ["recurringEventId"] = Text(series, "id"),
+                ["sequence"] = INSTANCE_SEQUENCE,
+                ["originalStartTime"] = time,
+                ["start"] = time.DeepClone(),
+                ["end"] = time.DeepClone()
+            }];
+        }
+
+        /// <summary>
+        /// Gets the original start that the time part of an occurrence id stands for
+        /// </summary>
+        private static JsonObject OriginalStart(string time)
+            => time.Length == 8
+                ? new JsonObject { ["date"] = $"{time[..4]}-{time[4..6]}-{time[6..8]}" }
+                : new JsonObject { ["dateTime"] = DateTimeOffset.ParseExact(time, "yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) };
+
+        private static DateTimeOffset ParseTime(string value)
+            => DateTimeOffset.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal);
     }
 
     /// <summary>
@@ -147,8 +237,22 @@ public class GoogleCalendarRestoreTests
             OriginalStartTime = new EventDateTime { DateTimeRaw = "2026-03-09T09:00:00+01:00", TimeZone = "Europe/Copenhagen" },
             Status = "confirmed",
             Summary = $"{seriesId} (moved)",
+            Sequence = 1,
+            ETag = "\"source\"",
             Start = new EventDateTime { DateTimeRaw = "2026-03-10T14:00:00+01:00", TimeZone = "Europe/Copenhagen" },
             End = new EventDateTime { DateTimeRaw = "2026-03-10T15:00:00+01:00", TimeZone = "Europe/Copenhagen" }
+        };
+
+    /// <summary>
+    /// Creates the cancelled occurrence of a series on 2026-03-16, with only the fields Google promises
+    /// </summary>
+    private static Event CancelledOccurrence(string seriesId)
+        => new()
+        {
+            Id = $"{seriesId}_20260316T080000Z",
+            RecurringEventId = seriesId,
+            OriginalStartTime = new EventDateTime { DateTimeRaw = "2026-03-16T09:00:00+01:00", TimeZone = "Europe/Copenhagen" },
+            Status = "cancelled"
         };
 
     /// <summary>
@@ -156,7 +260,7 @@ public class GoogleCalendarRestoreTests
     /// </summary>
     private static IEnumerable<GoogleRestoreTestSupport.Item> Items(Event evt)
     {
-        yield return new($"Calendar/source/{evt.Id}/", "CalendarEvent", null, new Dictionary<string, string?>());
+        yield return new($"Calendar/source/{evt.Id}/", "CalendarEvent", null, new Dictionary<string, string?> { ["gsuite:Id"] = evt.Id });
         yield return new($"Calendar/source/{evt.Id}/content.json", "CalendarEventContent", JsonSerializer.SerializeToUtf8Bytes(evt), new Dictionary<string, string?>());
     }
 
@@ -211,6 +315,28 @@ public class GoogleCalendarRestoreTests
 
     [Test]
     [Category("GoogleWorkspace")]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task ChangedAndCancelledOccurrencesAreAppliedToTheRestoredSeries(bool ignoreExisting)
+    {
+        var calendar = new FakeCalendar();
+        Event[] events = [CancelledOccurrence("weekly"), MovedOccurrence("weekly"), Series("weekly"), Series("unchanged")];
+        await RestoreAsync(calendar, ignoreExisting, events);
+
+        var series = calendar.Events.Single(x => x["recurrence"] != null && Text(x, "summary") == "weekly");
+        var occurrences = calendar.Events.Where(x => x["recurringEventId"] != null).ToDictionary(x => Text(x, "id")!);
+        Assert.That(calendar.Events, Has.Count.EqualTo(4));
+        Assert.That(occurrences.Keys, Is.EquivalentTo(new[] { $"{series["id"]}_20260309T080000Z", $"{series["id"]}_20260316T080000Z" }));
+
+        var moved = occurrences[$"{series["id"]}_20260309T080000Z"];
+        Assert.That(Text(moved, "summary"), Is.EqualTo("weekly (moved)"));
+        Assert.That(DateTimeOffset.Parse(Text(moved["start"]!.AsObject(), "dateTime")!, CultureInfo.InvariantCulture), Is.EqualTo(new DateTimeOffset(2026, 3, 10, 13, 0, 0, TimeSpan.Zero)));
+        Assert.That(moved["etag"], Is.Null, "The etag of the source would make the update fail");
+        Assert.That(Text(occurrences[$"{series["id"]}_20260316T080000Z"], "status"), Is.EqualTo("cancelled"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
     public async Task EventThatWasDeletedInTheCalendarIsRestored()
     {
         Event Single() => new()
@@ -240,6 +366,116 @@ public class GoogleCalendarRestoreTests
         Assert.That(calendar.Events.Select(x => Text(x, "status")), Is.All.EqualTo("confirmed"));
         Assert.That(calendar.Events.Select(x => Text(x, "summary")), Is.EquivalentTo(new[] { "single", "weekly" }));
         Assert.That(calendar.Events.Count(x => x["recurrence"] != null), Is.EqualTo(1));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceChangedInTheCalendarIsKept()
+    {
+        var calendar = new FakeCalendar();
+        Event[] events = [Series("weekly"), MovedOccurrence("weekly"), CancelledOccurrence("weekly")];
+        await RestoreAsync(calendar, false, events);
+        calendar.Events.Single(x => Text(x, "summary") == "weekly (moved)")["summary"] = "changed after the restore";
+
+        await RestoreAsync(calendar, false, events);
+        Assert.That(calendar.Events, Has.Count.EqualTo(3), "Nothing is restored twice");
+        Assert.That(calendar.Events.Select(x => Text(x, "summary")), Has.One.EqualTo("changed after the restore"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceChangedInTheCalendarIsNotCancelled()
+    {
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, Series("weekly"));
+        calendar.Events.Add(new JsonObject
+        {
+            ["id"] = "changed",
+            ["iCalUID"] = "weekly@google.com",
+            ["recurringEventId"] = calendar.Events[0]["id"]!.GetValue<string>(),
+            ["originalStartTime"] = new JsonObject { ["dateTime"] = "2026-03-16T08:00:00Z" },
+            ["status"] = "confirmed"
+        });
+
+        // The cancelled occurrence has no iCalUID, so the one of its series has to be used
+        await RestoreAsync(calendar, false, CancelledOccurrence("weekly"), Series("weekly"));
+
+        Assert.That(calendar.Events, Has.Count.EqualTo(2));
+        Assert.That(calendar.Events.Select(x => Text(x, "status")), Has.None.EqualTo("cancelled"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrencesOfASeriesThatIsNotRestoredAreSkipped()
+    {
+        var calendar = new FakeCalendar { RejectSeries = true };
+        var messages = await GoogleRestoreTestSupport.RestoreAsync(calendar, false, new[] { MovedOccurrence("weekly"), Series("weekly") }.SelectMany(Items));
+
+        Assert.That(calendar.Events, Is.Empty, "The occurrence does not become a single event");
+        Assert.That(messages.Select(x => x.Id), Has.One.EqualTo("RestoreCalendarEventsFailed").And.One.EqualTo("RestoreOccurrenceSeriesNotRestored"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceIsAppliedToASeriesThatIsAlreadyThere()
+    {
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, Series("weekly"));
+        await RestoreAsync(calendar, false, MovedOccurrence("weekly"));
+
+        Assert.That(calendar.Events, Has.Count.EqualTo(2));
+        Assert.That(calendar.Events.Single(x => x["recurrence"] == null)["recurringEventId"]!.GetValue<string>(), Is.EqualTo(Text(calendar.Events.Single(x => x["recurrence"] != null), "id")));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceOfAnAllDaySeriesIsRestored()
+    {
+        var series = Series("holiday");
+        series.Start = new EventDateTime { Date = "2026-03-02" };
+        series.End = new EventDateTime { Date = "2026-03-03" };
+        var occurrence = MovedOccurrence("holiday");
+        occurrence.OriginalStartTime = new EventDateTime { Date = "2026-03-09" };
+        occurrence.Start = new EventDateTime { Date = "2026-03-11" };
+        occurrence.End = new EventDateTime { Date = "2026-03-12" };
+
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, occurrence, series);
+
+        var restored = calendar.Events.Single(x => x["recurringEventId"] != null);
+        Assert.That(Text(restored, "id"), Does.EndWith("_20260309"));
+        Assert.That(Text(restored["start"]!.AsObject(), "date"), Is.EqualTo("2026-03-11"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrencesWithoutTheirSeriesAreRestoredAsSingleEvents()
+    {
+        // The user was invited to two occurrences of the series, not to the series
+        var second = MovedOccurrence("weekly");
+        second.Id = "weekly_20260323T080000Z";
+        second.OriginalStartTime = new EventDateTime { DateTimeRaw = "2026-03-23T09:00:00+01:00" };
+        Event[] CreateEvents() => [MovedOccurrence("weekly"), second, CancelledOccurrence("weekly")];
+
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, CreateEvents());
+        await RestoreAsync(calendar, false, CreateEvents());
+
+        Assert.That(calendar.Events.Select(x => Text(x, "iCalUID")), Is.EquivalentTo(new[] { "weekly_20260309T080000Z@google.com", "weekly_20260323T080000Z@google.com" }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceTheSeriesDoesNotHaveIsReported()
+    {
+        var occurrence = MovedOccurrence("weekly");
+        occurrence.OriginalStartTime = new EventDateTime { DateTimeRaw = "2026-03-11T09:00:00+01:00" };
+
+        var calendar = new FakeCalendar();
+        var messages = await GoogleRestoreTestSupport.RestoreAsync(calendar, false, new[] { Series("weekly"), occurrence }.SelectMany(Items));
+
+        Assert.That(messages.Where(x => x.Level >= LogMessageType.Warning).Select(x => x.Id), Is.EqualTo(new[] { "RestoreOccurrenceNotFound" }));
+        Assert.That(calendar.Events, Has.Count.EqualTo(1));
     }
 
     [Test]
