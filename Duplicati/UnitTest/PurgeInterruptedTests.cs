@@ -78,7 +78,7 @@ public class PurgeInterruptedTests : BasicSetupHelper
     private async Task PurgeAsync()
     {
         using var c = CreateController();
-        TestUtils.AssertResults(await c.PurgeFilesAsync(new FilterExpression("*secret.txt")));
+        TestUtils.AssertResults(await c.PurgeFilesAsync(null, new FilterExpression("*secret.txt")));
     }
 
     private async Task MakeTwoVersionsAsync()
@@ -109,7 +109,7 @@ public class PurgeInterruptedTests : BasicSetupHelper
             return true;
         };
         using (var c = CreateController())
-            Assert.That(Assert.CatchAsync<Exception>(() => c.PurgeFilesAsync(new FilterExpression("*secret.txt")))!.Message, Is.EqualTo("Backend error"));
+            Assert.That(Assert.CatchAsync<Exception>(() => c.PurgeFilesAsync(null, new FilterExpression("*secret.txt")))!.Message, Is.EqualTo("Backend error"));
         DeterministicErrorBackend.ErrorGenerator = null;
     }
 
