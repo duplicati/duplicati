@@ -136,7 +136,8 @@ partial class RestoreProvider
                 listRequest.SupportsAllDrives = true;
                 listRequest.IncludeItemsFromAllDrives = true;
                 var existingFiles = await listRequest.ExecuteAsync(cancel);
-                var existingFile = existingFiles.Files?.FirstOrDefault(x => x.Size == contentStream.Length);
+                // A folder can have several files with the same name, so a file created by this restore is another file
+                var existingFile = existingFiles.Files?.FirstOrDefault(x => x.Size == contentStream.Length && !Provider._restoredDriveFileMap.Values.Contains(x.Id));
 
                 if (existingFile != null)
                 {
