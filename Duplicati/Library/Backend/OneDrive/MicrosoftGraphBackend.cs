@@ -316,6 +316,9 @@ namespace Duplicati.Library.Backend
                     ).ConfigureAwait(false);
                 }
 
+                if (folderItem.IsFile)
+                    throw new UserInformationException(Strings.MicrosoftGraph.FolderIsAFile(nextPath), "MicrosoftGraphFolderIsAFile");
+
                 parentFolder = folderItem.Id;
                 parentFolderPath = nextPath;
             }
