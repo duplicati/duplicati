@@ -513,15 +513,24 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                         // We only filter new items, as we assume the input is already filtered
                         await foreach (var r in e.Enumerate(cancellationToken).ConfigureAwait(false))
+                        {
+                            // The path is checked before the filter, as the filter does more than
+                            // decide: it puts a symbolic link that is stored in a queue of its own
+                            // and returns false, so a link that is listed twice would be stored twice
+                            if (!known.Add(r.Path))
+                            {
+                                Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "DuplicatePath", null, "Duplicate path found: {0}", r.Path);
+                                continue;
+                            }
+
                             if (await filter(r).ConfigureAwait(false))
                             {
-                                if (!known.Add(r.Path))
-                                    Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "DuplicatePath", null, "Duplicate path found: {0}", r.Path);
-                                else if (ordered != null)
+                                if (ordered != null)
                                     ordered.Add(r);
                                 else
                                     work.Push(r);
                             }
+                        }
 
                         if (ordered != null)
                             for (var i = ordered.Count - 1; i >= 0; i--)
