@@ -24,11 +24,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 using Duplicati.Library.Main.Operation.Backup;
+using Duplicati.Library.Utility;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -107,4 +110,21 @@ public class VanishedPathMetadataTests
     [Category("Targeted")]
     public async Task AFileThatCanBeExaminedIsPassedOn()
         => Assert.That(await ProcessAsync(null), Is.True);
+
+    /// <summary>
+    /// The failure to read a link that went away tells that the path is gone, so it is
+    /// reported as any other path that is not found
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    [Platform("Linux,MacOsX")]
+    [SupportedOSPlatform("linux")]
+    [SupportedOSPlatform("macOS")]
+    public void ALinkThatWentAwayIsReportedAsNotFound()
+    {
+        var gone = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"), "gone");
+        var failure = Assert.Catch(() => PosixFile.GetSymlinkTarget(new PathString(gone)));
+
+        Assert.That(failure.IsPathNotFoundException(), Is.True, failure.ToString());
+    }
 }

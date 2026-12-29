@@ -260,7 +260,10 @@ namespace Duplicati.Library.Common.IO
             if (Mono.Unix.Native.Syscall.readlink(RawFileName.ToUnix(path.Path), sb, (ulong)sb.Capacity) >= 0)
                 return RawFileName.FromUnix(sb.ToString());
 
-            throw new System.IO.FileLoadException(string.Format("Unable to get symlink for \"{0}\", error: {1} ({2})", path, Syscall.GetLastError(), (int)Syscall.GetLastError()));
+            // The error code is kept as the inner exception, so the cause can be told from it,
+            // such as a link that went away
+            var error = Syscall.GetLastError();
+            throw new System.IO.FileLoadException(string.Format("Unable to get symlink for \"{0}\", error: {1} ({2})", path, error, (int)error), new System.ComponentModel.Win32Exception((int)error));
         }
 
         /// <summary>

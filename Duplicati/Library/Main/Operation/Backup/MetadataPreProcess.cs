@@ -26,6 +26,7 @@ using System.IO;
 using System.Collections.Generic;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Operation.Common;
+using Duplicati.Library.Utility;
 using System.Threading;
 
 namespace Duplicati.Library.Main.Operation.Backup
@@ -109,6 +110,11 @@ namespace Duplicati.Library.Main.Operation.Backup
                     catch (Exception ex)
                     {
                         LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "AttributeReadFailed", entry.Path, "Failed to read attributes on \"{0}\"");
+
+                        // Nothing of a path that went away can be stored, and looking at it again
+                        // would only repeat the warning
+                        if (ex.IsPathNotFoundException())
+                            continue;
                     }
 
                     // If we only have metadata, stop here
