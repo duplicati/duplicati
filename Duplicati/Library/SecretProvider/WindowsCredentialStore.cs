@@ -46,6 +46,10 @@ internal static class WindowsCredentialStore
     /// The largest secret that Windows stores, in bytes
     /// </summary>
     private const int CRED_MAX_CREDENTIAL_BLOB_SIZE = 5 * 512;
+    /// <summary>
+    /// The error from Windows when there is no credential with the name
+    /// </summary>
+    private const int ERROR_NOT_FOUND = 1168;
 
     /// <summary>
     /// A credential
@@ -59,11 +63,20 @@ internal static class WindowsCredentialStore
     /// Reads a credential
     /// </summary>
     /// <param name="name">The name of the credential</param>
-    /// <returns>The credential, or null if it could not be read</returns>
+    /// <returns>The credential, or null if there is none with the name</returns>
+    /// <exception cref="Win32Exception">Windows could not read the credential</exception>
     public static StoredCredential? Read(string name)
     {
         if (!CredReadW(name, CRED_TYPE_GENERIC, 0, out var pointer))
-            return null;
+        {
+            // Only a missing credential is reported as null. Any other error, such as a logon session
+            // without a credential store, would otherwise look like a missing key and let a write replace it.
+            var error = Marshal.GetLastWin32Error();
+            if (error == ERROR_NOT_FOUND)
+                return null;
+
+            throw new Win32Exception(error);
+        }
 
         try
         {
@@ -88,7 +101,7 @@ internal static class WindowsCredentialStore
     {
         var secret = Encoding.Unicode.GetBytes(credential.Secret);
         if (secret.Length > CRED_MAX_CREDENTIAL_BLOB_SIZE)
-            throw new ArgumentOutOfRangeException(nameof(credential), $"The secret is longer than the {CRED_MAX_CREDENTIAL_BLOB_SIZE / sizeof(char)} characters that Windows can store");
+            throw new ArgumentOutOfRangeException(null, $"The secret is longer than the {CRED_MAX_CREDENTIAL_BLOB_SIZE / sizeof(char)} characters that Windows can store");
 
         var pin = GCHandle.Alloc(secret, GCHandleType.Pinned);
         try
@@ -139,7 +152,7 @@ internal static class WindowsCredentialStore
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool CredWriteW(in CREDENTIALW credential, uint flags);
 
-    [DllImport("advapi32.dll")]
+    [DllImport("advapi32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern void CredFree(IntPtr buffer);
 }

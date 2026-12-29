@@ -81,6 +81,12 @@ public class WindowsCredentialManagerProviderTests
             Throws.InstanceOf<UserInformationException>().With.Message.Contains(_key));
 
     [Test]
+    public void AnErrorFromWindowsIsNotReportedAsAMissingKey()
+        // Windows refuses an empty name, which is not the same as not finding it
+        => Assert.That(async () => await _provider.ResolveSecretsAsync([""], CancellationToken.None),
+            Throws.InstanceOf<System.ComponentModel.Win32Exception>());
+
+    [Test]
     public async Task AnExistingKeyIsOnlyOverwrittenWhenAsked_Async()
     {
         await _provider.SetSecretAsync(_key, "first", overwrite: false, CancellationToken.None);
