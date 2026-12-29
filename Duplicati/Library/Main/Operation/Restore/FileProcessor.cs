@@ -46,7 +46,7 @@ namespace Duplicati.Library.Main.Operation.Restore
     /// It also verifies the file hash and truncates the file if necessary.
     /// If enabled, it also restores the metadata for the file.
     /// </summary>
-    internal class FileProcessor
+    internal class FileProcessor(int fileProcessorCount)
     {
         /// <summary>
         /// The log tag for this class.
@@ -93,33 +93,42 @@ namespace Duplicati.Library.Main.Operation.Restore
             return folder + keep + tail;
         }
         /// <summary>
-        /// The number of file processors that are still restoring files. It is set by the <see cref="RestoreHandler"/>.
+        /// The number of file processors that are still restoring files. It is local to one restore operation.
         /// </summary>
-        public static int file_processors_restoring_files;
-        public static object file_processor_continue_lock = new object();
-        public static TaskCompletionSource file_processor_continue = new();
+        private int file_processors_restoring_files = fileProcessorCount;
+        private readonly object file_processor_continue_lock = new();
+        private readonly TaskCompletionSource file_processor_continue = new();
 
         /// <summary>
         /// The number of file processors that have not yet reached the symbolic links to folders
-        /// with entries restored below them, which are sent last. It is set by the <see cref="RestoreHandler"/>.
+        /// with entries restored below them, which are sent last. It is local to one restore operation.
         /// </summary>
-        public static int file_processors_before_folder_links;
-        public static object folder_links_continue_lock = new object();
-        public static TaskCompletionSource folder_links_continue = new();
+        private int file_processors_before_folder_links = fileProcessorCount;
+        private readonly object folder_links_continue_lock = new();
+        private readonly TaskCompletionSource folder_links_continue = new();
         /// <summary>
         /// Makes the symbolic links to folders with entries restored below them one at a time.
         /// Such a link may lie below another, and making one while the other is replaced would
         /// find its path missing.
         /// </summary>
-        private static readonly SemaphoreSlim folder_links_one_at_a_time = new(1, 1);
+        private readonly SemaphoreSlim folder_links_one_at_a_time = new(1, 1);
 
         /// <summary>
         /// Synchronization for priority files processing.
         /// FileProcessors wait until all priority files have been processed.
         /// </summary>
-        public static int priority_files_remaining;
-        public static object priority_files_lock = new object();
-        public static TaskCompletionSource priority_files_completed = new();
+        private int priority_files_remaining;
+        private readonly object priority_files_lock = new();
+        private TaskCompletionSource priority_files_completed = new();
+
+        /// <summary>
+        /// Initializes the per-restore priority-file barrier before the file lister emits requests.
+        /// </summary>
+        public void InitializePriorityFiles(int count)
+        {
+            priority_files_remaining = count;
+            priority_files_completed = new();
+        }
 
         /// <summary>
         /// Faults the priority-file barrier if the given file is a priority file.
@@ -132,7 +141,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// </summary>
         /// <param name="file">The file that failed.</param>
         /// <param name="ex">The error that caused the failure.</param>
-        private static void FaultPriorityBarrierIfPriorityFile(FileRequest file, Exception ex)
+        private void FaultPriorityBarrierIfPriorityFile(FileRequest file, Exception ex)
         {
             if (!file.IsPriorityFile)
                 return;
@@ -148,7 +157,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <summary>
         /// The current file processor ID. Used for debugging.
         /// </summary>
-        private static int processor_id = -1;
+        private int processor_id = -1;
 
         /// <summary>
         /// Runs the file processor process that restores the files that need to be restored.
@@ -160,7 +169,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="options">The restore options.</param>
         /// <param name="results">The restore results.</param>
         /// <param name="modules">The loaded generic modules, used to dispatch restore callbacks. May be null.</param>
-        public static Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest> block_request, IChannel<Task<DataBlock>> block_response, IRestoreDestinationProvider restoreDestination, Options options, RestoreResults results, IEnumerable<IGenericModule>? modules)
+        public Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest> block_request, IChannel<Task<DataBlock>> block_response, IRestoreDestinationProvider restoreDestination, Options options, RestoreResults results, IEnumerable<IGenericModule>? modules)
         {
             return AutomationExtensions.RunTask(
             new
@@ -1078,7 +1087,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// Rendezvous with the other FileProcessor's before processing folder metadata.
         /// </summary>
         /// <returns>An awaitable task that completes once all of the FileProcessor's have rendezvoused.</returns>
-        private static async Task RendezvousBeforeProcessingFolderMetadataAsync()
+        private async Task RendezvousBeforeProcessingFolderMetadataAsync()
         {
             var should_wait = false;
             lock (file_processor_continue_lock)
@@ -1100,7 +1109,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// restored below them, or as done.
         /// </summary>
         /// <returns><c>true</c> if other FileProcessor's have not reached them yet.</returns>
-        private static bool ArriveAtFolderLinks()
+        private bool ArriveAtFolderLinks()
         {
             lock (folder_links_continue_lock)
             {
@@ -1118,7 +1127,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// removes its path for a moment, and anything restored below it at that moment would fail.
         /// </summary>
         /// <returns>An awaitable task that completes once all of the FileProcessor's have rendezvoused.</returns>
-        private static async Task RendezvousBeforeFolderLinksAsync()
+        private async Task RendezvousBeforeFolderLinksAsync()
         {
             if (ArriveAtFolderLinks())
                 await folder_links_continue.Task.ConfigureAwait(false);
@@ -1135,7 +1144,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="modules">The loaded generic modules, used to dispatch the bulk-restore-start callback. May be null.</param>
         /// <param name="taskReader">The task reader, used to abandon the wait if a shutdown is requested.</param>
         /// <returns><c>true</c> if the caller should carry on with the file; <c>false</c> if the wait was abandoned because the restore is stopping.</returns>
-        private static async Task SignalIfPriorityFilesAreDone(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
+        private async Task SignalIfPriorityFilesAreDone(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
         {
             if (!file.IsPriorityFile)
                 return;
@@ -1179,7 +1188,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="modules">The loaded generic modules, used to dispatch the bulk-restore-start callback. May be null.</param>
         /// <param name="taskReader">The task reader, used to abandon the wait if a shutdown is requested.</param>
         /// <returns><c>true</c> if the caller should carry on with the file; <c>false</c> if the wait was abandoned because the restore is stopping.</returns>
-        private static async Task<bool> WaitForPriorityFilesIfNeededAsync(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
+        private async Task<bool> WaitForPriorityFilesIfNeededAsync(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
         {
             if (file.IsPriorityFile)
                 return true;
