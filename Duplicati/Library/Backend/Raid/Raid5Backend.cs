@@ -61,7 +61,7 @@ public sealed class Raid5Backend : IStreamWrappingBackend
     public const string DESTINATION_OPTION_PREFIX = OPTION_PREFIX + "destination-";
 
     /// <summary>
-    /// The option that uploads the missing parts
+    /// The option that uploads the missing parts, and replaces the damaged ones that are read
     /// </summary>
     public const string REBUILD_OPTION = OPTION_PREFIX + "rebuild";
 
@@ -136,7 +136,7 @@ public sealed class Raid5Backend : IStreamWrappingBackend
     private readonly IBackend[] m_destinations;
 
     /// <summary>
-    /// Whether a listing uploads the missing parts
+    /// Whether a listing uploads the missing parts, and a read replaces a damaged one
     /// </summary>
     private readonly bool m_rebuild;
 
@@ -622,6 +622,11 @@ public sealed class Raid5Backend : IStreamWrappingBackend
         /// </summary>
         public SortedDictionary<int, TempFile> Files { get; } = [];
 
+        /// <summary>
+        /// A part that was downloaded and is damaged. The file cannot be read with two of them.
+        /// </summary>
+        public Part? Damaged { get; set; }
+
         /// <inheritdoc/>
         public void Dispose()
         {
@@ -692,7 +697,11 @@ public sealed class Raid5Backend : IStreamWrappingBackend
             }
 
             if (!await Raid5Parts.IsGoodAsync(download.Name, file.ContentLength, cancellationToken).ConfigureAwait(false))
+            {
+                lock (target)
+                    target.Damaged = part;
                 throw new UserInformationException(Strings.Raid5Backend.PartDamaged(part.RemoteName, part.Destination + 1), HELP_ID_PREFIX + "PartDamaged");
+            }
 
             lock (target)
                 target.Files.Add(part.Name.Index, download);
@@ -765,6 +774,30 @@ public sealed class Raid5Backend : IStreamWrappingBackend
             await Raid5Parts.RebuildAsync(downloads.Files.Values.Select(x => x.Name).ToList(), file.ContentLength, calculated.Name, cancellationToken).ConfigureAwait(false);
 
         await Raid5Parts.JoinAsync(dataParts.Select(x => (downloads.Files.GetValueOrDefault(x) ?? calculated).Name), file.Name.Size, filename, cancellationToken).ConfigureAwait(false);
+
+        // The parity is only read in place of a data part, so the damaged part is the calculated one
+        if (m_rebuild && downloads.Damaged is { } damaged)
+            await ReplaceDamagedPartAsync(damaged, calculated.Name, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Uploads a part again that is damaged on its destination. A failure is only reported,
+    /// since the file was read.
+    /// </summary>
+    /// <param name="part">The damaged part</param>
+    /// <param name="path">The path of the calculated part</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    private async Task ReplaceDamagedPartAsync(Part part, string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await UploadPartAsync(part.Destination, part.Name, path, null, cancellationToken).ConfigureAwait(false);
+            Logging.Log.WriteInformationMessage(LOGTAG, "Raid5DamagedPartReplaced", Strings.Raid5Backend.DamagedPartReplaced(part.RemoteName, part.Destination + 1));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            Logging.Log.WriteWarningMessage(LOGTAG, "Raid5ReplaceDamagedPartFailed", ex, Strings.Raid5Backend.ReplaceDamagedPartFailed(part.RemoteName, part.Destination + 1, ex.Message));
+        }
     }
 
     /// <summary>
