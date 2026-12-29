@@ -966,6 +966,90 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Creates the task for a scheduled run that was postponed. The time of the next run is saved
+        /// when it has finished, so the postponed run is not due again when the server restarts.
+        /// </summary>
+        /// <param name="entry">The backup to run</param>
+        /// <returns>The task to queue</returns>
+        private Runner.IRunnerData CreatePostponedRun(IBackup entry)
+        {
+            var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
+            job.OnStarting = () => OnStartingWorkAsync(job);
+            job.OnFinished = (_) =>
+            {
+                // The next run can have come due and been passed over while this one was running
+                var nextRun = FindNextRun(entry.ID!); // A stored backup has an ID
+                lock (m_lock)
+                    if (m_updateTasks.TryGetValue(job, out var times) && nextRun.Key > times.Item2)
+                        m_updateTasks[job] = Tuple.Create(times.Item1, nextRun.Key, times.Item3);
+                return OnCompletedAsync(job);
+            };
+
+            var next = FindNextRun(entry.ID!); // A stored backup has an ID
+            if (next.Value != null)
+                lock (m_lock)
+                    m_updateTasks[job] = Tuple.Create(next.Value, next.Key, DateTime.UtcNow);
+
+            return job;
+        }
+
+        /// <summary>
+        /// Finds the next run of a backup, as set by the last pass, in the schedule that is only for that backup
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        /// <returns>The time of the next run and the schedule, or the default value if there is none</returns>
+        private KeyValuePair<DateTime, ISchedule> FindNextRun(string backupId)
+        {
+            var scheduleIds = m_dataConnection.GetScheduleIDsFromTags(["ID=" + backupId]);
+            return Schedule.FirstOrDefault(x => scheduleIds.Contains(x.Value.ID));
+        }
+
+        /// <summary>
+        /// Saves the time of the next run after a run that did not take place. No run will save it,
+        /// and without it the old time is due again when the server restarts.
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="nextTime">The time of the next run</param>
+        private void SaveNextTime(ISchedule schedule, DateTime nextTime)
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                m_dataConnection.UpdateScheduleAfterRun(schedule, nextTime, schedule.LastRun > now ? now : schedule.LastRun);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "SaveNextRunFailed", ex, "Failed to save the time of the next run after a skipped run");
+            }
+        }
+
+        /// <summary>
+        /// Saves the time of the next run of a backup whose postponed run will not be started
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        private void OnPostponedRunDropped(string backupId)
+        {
+            // It can also be postponed for another reason
+            if (IsRunPostponed(backupId))
+                return;
+
+            var next = FindNextRun(backupId);
+            if (next.Value != null && next.Key > DateTime.UtcNow)
+                SaveNextTime(next.Value, next.Key);
+        }
+
+        /// <summary>
+        /// Checks if the scheduled run of a backup is postponed
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        /// <returns><c>true</c> if the run is still to come</returns>
+        private bool IsRunPostponed(string backupId)
+            => m_skippedOnBattery.Contains(backupId)
+                || m_postponedUntilConnected.Contains(backupId)
+                || m_postponedOnMetered.Contains(backupId)
+                || m_postponedWhileOffline.Contains(backupId);
+
+        /// <summary>
         /// Queues the backups whose scheduled run was postponed on a metered connection,
         /// once the connection is no longer metered
         /// </summary>
@@ -1002,18 +1086,27 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // The backup is read again, so the run uses the current settings,
                 // and is dropped if it was disabled, deleted or unscheduled meanwhile
                 var entry = m_dataConnection.GetBackup(id);
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
                 Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, option))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // A backup with both options also waits for the other state of the connection to end,
                 // such as a connection that is metered when the computer comes back online
@@ -1022,9 +1115,7 @@ namespace Duplicati.Server
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG, logId, message, entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
             }
         }
 
@@ -1045,26 +1136,33 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // The backup is read again, so the run uses the current settings,
                 // and is dropped if it was disabled, deleted or unscheduled meanwhile
                 var entry = m_dataConnection.GetBackup(id);
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
                 Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, DISABLE_ON_BATTERY_OPTION) || !Utility.ParseBoolOption(options, RUN_SKIPPED_ON_AC_POWER_OPTION))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "RunningBackupSkippedOnBattery",
                     "Running scheduled backup {0} that was skipped on battery power.", entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
             }
         }
 
@@ -1105,6 +1203,7 @@ namespace Duplicati.Server
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
                 {
                     m_postponedUntilConnected.Remove(id);
+                    OnPostponedRunDropped(id);
                     continue;
                 }
 
@@ -1113,6 +1212,7 @@ namespace Duplicati.Server
                 if (!Utility.ParseBoolOption(options, POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION) || !DestinationAvailability.IsLocalFolder(entry.TargetURL))
                 {
                     m_postponedUntilConnected.Remove(id);
+                    OnPostponedRunDropped(id);
                     continue;
                 }
 
@@ -1127,15 +1227,16 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "RunningBackupPostponedUntilDestinationConnected",
                     "Running scheduled backup {0} that was postponed until its destination was connected.", entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
                 queued.Add(id);
             }
         }
@@ -1196,7 +1297,8 @@ namespace Duplicati.Server
                 queued.Add(entry.ID);
 
                 // This run replaces a scheduled run that was postponed until the destination is connected
-                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
+                if (m_postponedUntilConnected.Remove(entry.ID!)) // A stored backup has an ID
+                    OnPostponedRunDropped(entry.ID!);
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again
@@ -1305,6 +1407,7 @@ namespace Duplicati.Server
                         if (start <= DateTime.UtcNow)
                         {
                             var collectedJobs = new List<(DateTime When, Server.Runner.IRunnerData Job)>();
+                            var skippedIds = new List<string>();
                             //TODO: Cache this to avoid frequent lookups
                             foreach (var id in m_dataConnection.GetBackupIDsForTags(sc.Tags).Distinct()
                                          .Select(x => x.ToString()))
@@ -1334,6 +1437,10 @@ namespace Duplicati.Server
                                     job.OnStarting = () => OnStartingWorkAsync(job);
                                     job.OnFinished = (_) => OnCompletedAsync(job);
                                     collectedJobs.Add((start, job));
+                                }
+                                else
+                                {
+                                    skippedIds.Add(id);
                                 }
                             }
 
@@ -1372,6 +1479,10 @@ namespace Duplicati.Server
                                             m_jobGroups[job] = group;
                                     }
                                 }
+                            }
+                            else if (skippedIds.Count > 0 && !skippedIds.Any(IsRunPostponed) && !skippedIds.Intersect(GetQueuedBackupIDs()).Any())
+                            {
+                                SaveNextTime(sc, start);
                             }
 
                             foreach (var job in jobsToRun)
