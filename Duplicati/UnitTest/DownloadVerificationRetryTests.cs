@@ -24,12 +24,14 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.DynamicLoader;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Localization;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
@@ -126,6 +128,8 @@ public class DownloadVerificationRetryTests : BasicSetupHelper
     /// </summary>
     private static async Task<(ITestResults? Results, Exception? Error)> VerifyAllAsync(Dictionary<string, string> options)
     {
+        // The tests look for words of the English messages, which a machine in another language would translate
+        using var _ = LocalizationService.TemporaryContext(new CultureInfo("en-US"));
         using var c = new Controller("wrongcontent://destination", options, null);
         try
         {
