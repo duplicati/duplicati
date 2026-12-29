@@ -90,6 +90,31 @@ partial class RestoreProvider
             return createdCalendar.Id;
         }
 
+        /// <summary>
+        /// Finds the events with an iCalendar id, which are a single event, or a series and
+        /// its changed and cancelled occurrences
+        /// </summary>
+        /// <param name="userId">The user the calendar is accessed as</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="iCalUID">The iCalendar id</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The events</returns>
+        private async Task<List<Event>> FindEventsByICalUID(string userId, string calendarId, string iCalUID, CancellationToken cancel)
+        {
+            var request = Provider._apiHelper.GetCalendarService(userId).Events.List(calendarId);
+            request.ICalUID = iCalUID;
+
+            var result = new List<Event>();
+            do
+            {
+                var page = await request.ExecuteAsync(cancel);
+                result.AddRange(page.Items ?? []);
+                request.PageToken = page.NextPageToken;
+            } while (!string.IsNullOrEmpty(request.PageToken));
+
+            return result;
+        }
+
         public async Task<string?> CreateEvent(string userId, string calendarId, Event eventItem, CancellationToken cancel)
         {
             var calendarService = Provider._apiHelper.GetCalendarService(userId);
@@ -97,9 +122,11 @@ partial class RestoreProvider
             // Check for duplicates by iCalUID if available
             if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(eventItem.ICalUID))
             {
-                var existingEvents = await calendarService.Events.List(calendarId).ExecuteAsync(cancel);
-                var duplicate = existingEvents.Items?.FirstOrDefault(e =>
-                    e.ICalUID?.Equals(eventItem.ICalUID, StringComparison.Ordinal) == true);
+                // The occurrences of a series have the iCalUID of the series, so a series is
+                // only found if there is an event that recurs
+                var existingEvents = await FindEventsByICalUID(userId, calendarId, eventItem.ICalUID, cancel);
+                var duplicate = existingEvents.FirstOrDefault(e =>
+                    eventItem.Recurrence == null || e.Recurrence != null);
 
                 if (duplicate != null)
                 {
@@ -195,6 +222,7 @@ partial class RestoreProvider
             .GroupBy(k => Util.AppendDirSeparator(Path.GetDirectoryName(k.Key.TrimEnd(Path.DirectorySeparatorChar)) ?? ""))
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        var calendarEvents = new List<(string Path, Event Event)>();
         foreach (var eventItem in events)
         {
             if (cancel.IsCancellationRequested)
@@ -204,7 +232,6 @@ partial class RestoreProvider
             {
                 var originalPath = eventItem.Key;
                 var contentPath = SystemIO.IO_OS.PathCombine(originalPath, "content.json");
-                var icsPath = SystemIO.IO_OS.PathCombine(originalPath, "event.ics");
                 var contentEntry = _temporaryFiles.GetValueOrDefault(contentPath);
 
                 if (contentEntry == null)
@@ -224,6 +251,25 @@ partial class RestoreProvider
                     Log.WriteWarningMessage(LOGTAG, "RestoreCalendarEventsInvalidContent", null, $"Invalid content for event {originalPath}, skipping.");
                     continue;
                 }
+
+                calendarEvents.Add((originalPath, calendarEvent));
+            }
+            catch (Exception ex)
+            {
+                Log.WriteErrorMessage(LOGTAG, "RestoreCalendarEventsFailed", ex, $"Failed to restore event {eventItem.Key}");
+            }
+        }
+
+        // An occurrence is a duplicate of its series, so the series has to be there first
+        foreach (var (originalPath, calendarEvent) in calendarEvents.OrderBy(x => !string.IsNullOrEmpty(x.Event.RecurringEventId)))
+        {
+            if (cancel.IsCancellationRequested)
+                break;
+
+            try
+            {
+                var contentPath = SystemIO.IO_OS.PathCombine(originalPath, "content.json");
+                var icsPath = SystemIO.IO_OS.PathCombine(originalPath, "event.ics");
 
                 var newEventId = await CalendarRestore.CreateEvent(userId, calendarId, calendarEvent, cancel);
 
@@ -268,7 +314,7 @@ partial class RestoreProvider
             }
             catch (Exception ex)
             {
-                Log.WriteErrorMessage(LOGTAG, "RestoreCalendarEventsFailed", ex, $"Failed to restore event {eventItem.Key}");
+                Log.WriteErrorMessage(LOGTAG, "RestoreCalendarEventsFailed", ex, $"Failed to restore event {originalPath}");
             }
         }
     }
