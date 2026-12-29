@@ -25,6 +25,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.SourceProvider.DiskImage;
@@ -270,6 +271,64 @@ public class PartitionTableMbrBootRecordTests
 
         Assert.IsNull(backedUp.PartitionTable!.BootArea);
         Assert.IsNull(backedUp.PartitionTable.BootAreaSize);
+    }
+
+    [TestCase(8192 * 512, 3 * 1024 * 1024, true, TestName = "DataAfterBootArea_IsFound")]
+    [TestCase(8192 * 512, 512, false, TestName = "DataAfterBootArea_OnlyInTheKeptArea")]
+    [TestCase(2048 * 512, 2048 * 512, false, TestName = "DataAfterBootArea_PartitionAtTheLimit")]
+    public async Task Test_PartitionTableSynthesizer_HasDataAfterMbrBootArea_Async(int partitionOffset, int dataOffset, bool expected)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"duplicati-bootarea-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "disk.img");
+            using var disk = new ImageFile(path, path, createNew: true, sparse: true, format: ImageFormat.Raw);
+            Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None), "The image should be created.");
+            disk.ApplyGeometry(100 * MiB, 512);
+            await disk.WriteBytesAsync(dataOffset, CreateBootArea(512), CancellationToken.None);
+
+            Assert.AreEqual(expected, await PartitionTableSynthesizer.HasDataAfterMbrBootAreaAsync(disk, [partitionOffset], CancellationToken.None));
+            Assert.IsFalse(await PartitionTableSynthesizer.HasDataAfterMbrBootAreaAsync(disk, [], CancellationToken.None), "A disk without partitions has no area before the first partition.");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Test]
+    public async Task Test_ImageFileRestore_MBR_WritesBootArea_Async()
+    {
+        var metadata = CreateBootIdentityMetadata(PartitionTableType.MBR);
+        metadata.PartitionTable!.BootArea = CreateBootArea(50001);
+        metadata.PartitionTable.BootAreaSize = 2047 * 512;
+        var expected = PartitionTableSynthesizer.SynthesizeMBR(metadata);
+        Assert.AreEqual(2048 * 512, expected.Length);
+
+        var folder = Path.Combine(Path.GetTempPath(), $"duplicati-bootarea-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var path = Path.Combine(folder, "restored.img");
+            using (var provider = new ImageFileRestoreProvider($"diskimage-file://{path}", new Dictionary<string, string?>()))
+            {
+                await provider.Initialize(CancellationToken.None);
+                await using (var stream = await provider.OpenReadWrite(Path.Combine(provider.TargetDestination, GeometryMetadata.FileName), CancellationToken.None))
+                    await stream.WriteAsync(Encoding.UTF8.GetBytes(metadata.ToJson()));
+                await provider.Finalize(null, true, CancellationToken.None);
+            }
+
+            using var image = new ImageFile(path, path, createNew: false, sparse: true, format: null);
+            Assert.IsNull(await image.InitializeAsync(false, CancellationToken.None), "The image should open.");
+            var restored = new byte[expected.Length];
+            Assert.AreEqual(restored.Length, await image.ReadBytesAsync(0, restored, CancellationToken.None));
+            CollectionAssert.AreEqual(expected, restored, "The restore should write the area before the first partition.");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     /// <summary>

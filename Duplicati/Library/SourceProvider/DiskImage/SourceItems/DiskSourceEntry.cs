@@ -204,6 +204,8 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 try
                 {
                     await PartitionTableSynthesizer.RecordMbrBootAreaAsync(geometryMetadata.PartitionTable, disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
+                    if (await PartitionTableSynthesizer.HasDataAfterMbrBootAreaAsync(disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaDataNotKept", null, "The disk {0} has data before the first partition that is more than {1} bytes from the start of the disk. Only the first {1} bytes are in the backup, so a boot loader in the rest is not restored, and the restored disk may not boot", disk.DevicePath, PartitionTableSynthesizer.MbrBootAreaEnd);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {

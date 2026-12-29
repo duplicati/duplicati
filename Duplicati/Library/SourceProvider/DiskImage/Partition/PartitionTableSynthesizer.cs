@@ -66,6 +66,11 @@ internal static class PartitionTableSynthesizer
     internal const int MbrBootAreaEnd = 1024 * 1024;
 
     /// <summary>
+    /// The end of the area before the first partition that is checked for data that is not kept.
+    /// </summary>
+    internal const int MbrBootAreaScanEnd = 64 * 1024 * 1024;
+
+    /// <summary>
     /// The status byte of an MBR partition entry that marks the partition active (bootable).
     /// </summary>
     private const byte MbrActiveStatus = 0x80;
@@ -132,6 +137,37 @@ internal static class PartitionTableSynthesizer
         var used = data.AsSpan(MbrSectorSize).LastIndexOfAnyExcept((byte)0) + 1;
         table.BootArea = used == 0 ? null : data.AsSpan(MbrSectorSize, used).ToArray();
         table.BootAreaSize = data.Length - MbrSectorSize;
+    }
+
+    /// <summary>
+    /// Checks if an MBR disk has data before the first partition that is after the area that
+    /// <see cref="RecordMbrBootAreaAsync"/> keeps. Some boot loaders, such as those of ARM
+    /// boards, are placed there. The first <see cref="MbrBootAreaScanEnd"/> bytes are checked.
+    /// </summary>
+    /// <param name="disk">The disk to read from.</param>
+    /// <param name="partitionOffsets">The start offsets of the partitions in bytes.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if there is data that is not kept; a disk without partitions has none.</returns>
+    internal static async Task<bool> HasDataAfterMbrBootAreaAsync(IRawDisk disk, IEnumerable<long> partitionOffsets, CancellationToken cancellationToken)
+    {
+        var offsets = partitionOffsets.ToList();
+        if (offsets.Count == 0)
+            return false;
+
+        // Only full sectors can be read from a physical disk
+        var end = offsets.Append(disk.Size).Append(MbrBootAreaScanEnd).Min() / disk.SectorSize * disk.SectorSize;
+        var data = new byte[MbrBootAreaEnd];
+        for (var offset = (long)MbrBootAreaEnd; offset < end; offset += data.Length)
+        {
+            var length = (int)Math.Min(data.Length, end - offset);
+            using (var stream = await disk.ReadBytesAsync(offset, length, cancellationToken).ConfigureAwait(false))
+                await stream.ReadExactlyAsync(data.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+
+            if (data.AsSpan(0, length).IndexOfAnyExcept((byte)0) >= 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
