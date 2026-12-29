@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -33,6 +33,6 @@ internal class ListBucketsResponse
     /// Gets or sets the array of bucket entities returned by the API.
     /// Each element contains information about a single bucket in the account.
     /// </summary>
-    [JsonProperty("buckets")]
+    [JsonPropertyName("buckets")]
     public BucketEntity[]? Buckets { get; set; }
 }

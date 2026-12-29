@@ -24,7 +24,6 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using OtpNet;
 using System.Runtime.CompilerServices;
 using Duplicati.StreamUtil;
 
@@ -72,7 +71,7 @@ namespace Duplicati.Library.Backend.Mega
                         await cl.LoginAsync(m_username, m_password).ConfigureAwait(false);
                     else
                     {
-                        var totp = new Totp(Base32Encoding.ToBytes(m_twoFactorKey)).ComputeTotp();
+                        var totp = Totp.Compute(m_twoFactorKey, DateTimeOffset.UtcNow);
                         await cl.LoginAsync(m_username, m_password, totp).ConfigureAwait(false);
                     }
                     return cl;
@@ -135,6 +134,19 @@ namespace Duplicati.Library.Backend.Mega
                 throw new UserInformationException(Strings.MegaBackend.NoUsernameError, "MegaNoUsername");
             if (string.IsNullOrWhiteSpace(auth.Password))
                 throw new UserInformationException(Strings.MegaBackend.NoPasswordError, "MegaNoPassword");
+
+            // Report a key that cannot give a code now, and not as a failed login later
+            if (m_twoFactorKey != null)
+            {
+                try
+                {
+                    Totp.DecodeSecret(m_twoFactorKey);
+                }
+                catch (FormatException ex)
+                {
+                    throw new UserInformationException(Strings.MegaBackend.InvalidTwoFactorKeyError, "MegaInvalidTwoFactorKey", ex);
+                }
+            }
 
             (m_username, m_password) = auth.GetCredentials();
             m_prefix = uri.HostAndPath ?? "";
@@ -255,9 +267,9 @@ namespace Duplicati.Library.Backend.Mega
         /// <inheritdoc />
         public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
-            var filecache = m_filecache;
-            if (filecache == null)
-                filecache = await ResetFileCacheAsync(null, cancelToken).ConfigureAwait(false);
+            // The backend is kept between calls, and other instances change the folder as well, so
+            // the cache of this one does not tell what is there now
+            var filecache = await ResetFileCacheAsync(null, cancelToken).ConfigureAwait(false);
 
             foreach (var n in filecache.Values)
             {

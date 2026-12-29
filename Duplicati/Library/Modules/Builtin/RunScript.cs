@@ -26,6 +26,7 @@ using Duplicati.Library.Utility;
 using Duplicati.Library.Interface;
 using Duplicati.Library.ResultSerialization;
 using System.Threading.Tasks;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Linq;
 using Duplicati.Library.Logging;
@@ -220,6 +221,12 @@ namespace Duplicati.Library.Modules.Builtin
         public void OnStart(string operationname, ref string remoteurl, ref string[]? localpath)
         {
             string? url = remoteurl;
+
+            // The OnFinish method is also called when a script stops the operation
+            m_operationName = operationname;
+            m_remoteurl = remoteurl;
+            m_localpath = localpath;
+
             if (!string.IsNullOrEmpty(m_requiredScript))
                 Execute(m_requiredScript, "BEFORE", operationname, ref url, ref localpath, m_timeout, true, m_enableArguments, m_options, null, null);
 
@@ -228,7 +235,6 @@ namespace Duplicati.Library.Modules.Builtin
 
             // Save options that might be set by a --run-script-before script so that the OnFinish method
             // references the same values.
-            m_operationName = operationname;
             // A script only replaces the URL with a value it printed
             remoteurl = url ?? remoteurl;
             m_remoteurl = remoteurl;
@@ -547,7 +553,7 @@ namespace Duplicati.Library.Modules.Builtin
                 //We only allow setting parameters on startup
                 if (eventname == "BEFORE" && stdout != null)
                 {
-                    foreach (string rawline in stdout.Split(new string[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries))
+                    foreach (string rawline in stdout.Split(new[] { "\r\n", "\r", "\n" }, StringSplitOptions.RemoveEmptyEntries))
                     {
                         string line = rawline.Trim();
                         if (!line.StartsWith("--", StringComparison.Ordinal))
@@ -618,14 +624,35 @@ namespace Duplicati.Library.Modules.Builtin
             public ConsoleDataHandler(System.Diagnostics.Process p)
             {
                 m_task = Task.WhenAll(
-                    Task.Run(async () => StandardOutput = await p.StandardOutput.ReadToEndAsync()),
-                    Task.Run(async () => StandardError = await p.StandardError.ReadToEndAsync())
+                    Task.Run(() => ReadAsync(p.StandardOutput, m_output)),
+                    Task.Run(() => ReadAsync(p.StandardError, m_error))
                 );
             }
 
+            /// <summary>
+            /// Collects the text as it arrives, because the stream stays open
+            /// for as long as a program that was started by the script is running
+            /// </summary>
+            private static async Task ReadAsync(System.IO.StreamReader reader, StringBuilder target)
+            {
+                var buffer = new char[4096];
+                int read;
+                while ((read = await reader.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+                    lock (target)
+                        target.Append(buffer, 0, read);
+            }
+
+            private static string GetText(StringBuilder source)
+            {
+                lock (source)
+                    return source.ToString();
+            }
+
             private readonly Task m_task;
-            public string StandardOutput { get; private set; } = "";
-            public string StandardError { get; private set; } = "";
+            private readonly StringBuilder m_output = new();
+            private readonly StringBuilder m_error = new();
+            public string StandardOutput => GetText(m_output);
+            public string StandardError => GetText(m_error);
             public void WaitForCompletion()
             {
                 // NOTE: This is ugly, but there is a race where "HasExited" is set,

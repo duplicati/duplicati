@@ -214,7 +214,8 @@ namespace Duplicati.Library.Main.Operation
                     async self =>
                     {
                         while (await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
-                            await CompareEntryAsync(context, await self.Source.ReadAsync().ConfigureAwait(false), token).ConfigureAwait(false);
+                            foreach (var entry in await self.Source.ReadAsync().ConfigureAwait(false))
+                                await CompareEntryAsync(context, entry, token).ConfigureAwait(false);
                     });
 
                 await Task.WhenAll(enumeration, compare).ConfigureAwait(false);

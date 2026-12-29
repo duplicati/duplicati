@@ -188,5 +188,84 @@ namespace Duplicati.UnitTest
         [Category("CreateBugReport")]
         public void ALogMessageThatIsNotJsonIsRedactedAsText()
             => Assert.That(Library.Main.Database.Local.LocalBugReportDatabase.RedactLogMessage("{ not json C:\\a b\\c"), Is.EqualTo("{ not json -redacted-"));
+
+        [Test]
+        [Category("CreateBugReport")]
+        public async Task BugReportHasNoRealPathsInTheOtherTablesAsync()
+        {
+            var secret = Path.Combine(DATAFOLDER, "My Secret Plans");
+            Directory.CreateDirectory(secret);
+            File.WriteAllBytes(Path.Combine(secret, "salary list.txt"), new byte[] { 1 });
+            // A file that cannot be read is stored as a path the backup failed on
+            var hidden = Path.Combine(DATAFOLDER, "Hidden Folder");
+            Directory.CreateDirectory(hidden);
+            var unreadable = Path.Combine(hidden, "payroll.txt");
+            File.WriteAllBytes(unreadable, new byte[] { 2 });
+
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+            {
+                // Locked on Windows, without permissions elsewhere
+                var mode = OperatingSystem.IsWindows() ? default : File.GetUnixFileMode(unreadable);
+                using var locked = OperatingSystem.IsWindows() ? new FileStream(unreadable, FileMode.Open, FileAccess.ReadWrite, FileShare.None) : null;
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(unreadable, UnixFileMode.None);
+                try
+                {
+                    var backup = await c.BackupAsync(new[] { DATAFOLDER });
+                    Assert.That(backup.Warnings, Is.Not.Empty);
+                }
+                finally
+                {
+                    if (!OperatingSystem.IsWindows())
+                        File.SetUnixFileMode(unreadable, mode);
+                }
+            }
+
+            // The restore test stores the paths it verified
+            var testOptions = new Dictionary<string, string>(TestOptions)
+            {
+                ["restore-test-mode"] = "Full",
+                ["restore-test-temp-path"] = RESTOREFOLDER
+            };
+            using (var c = new Controller("file://" + TARGETFOLDER, testOptions, null))
+                TestUtils.AssertResults(await c.RestoreTestAsync());
+
+            var basepath = Path.Combine(BASEFOLDER, Path.GetRandomFileName());
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+                TestUtils.AssertResults(await c.CreateLogDatabaseAsync(basepath));
+
+            var dbcopy = Path.Combine(BASEFOLDER, Path.GetRandomFileName());
+            using (var archive = ZipFile.OpenRead(basepath + ".zip"))
+                archive.GetEntry("log-database.sqlite")!.ExtractToFile(dbcopy);
+
+            var paths = new Dictionary<string, List<string>>();
+            using (var conn = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbcopy};Pooling=false"))
+            {
+                await conn.OpenAsync();
+                foreach (var table in new[] { "FixedFile", "RestoreTestHistory", "FilesetFailedPath" })
+                {
+                    paths[table] = new List<string>();
+                    using var cmd = conn.CreateCommand();
+                    cmd.CommandText = $@"SELECT ""Path"" FROM ""{table}""";
+                    using var rd = await cmd.ExecuteReaderAsync();
+                    while (await rd.ReadAsync())
+                        paths[table].Add(rd.GetString(0));
+                }
+            }
+
+            Assert.That(paths["RestoreTestHistory"], Is.Not.Empty);
+            Assert.That(paths["FilesetFailedPath"], Has.Count.EqualTo(1));
+            foreach (var table in paths.Keys)
+                foreach (var text in new[] { "Secret", "salary", "Hidden", "payroll", DATAFOLDER, BASEFOLDER })
+                    Assert.That(paths[table], Has.None.Contains(text), $"{table}: {text}");
+
+            // A file has the same name in every table, so the tables can still be compared
+            Assert.That(paths["RestoreTestHistory"], Is.SubsetOf(paths["FixedFile"]));
+            // The path the backup failed on is in no version, and is not given the name of another file
+            Assert.That(paths["FixedFile"], Has.None.EqualTo(paths["FilesetFailedPath"].Single()));
+
+            File.Delete(dbcopy);
+            File.Delete(basepath + ".zip");
+        }
     }
 }

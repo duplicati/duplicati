@@ -257,7 +257,7 @@ public class FilenBackend : IStreamingBackend, IRenameEnabledBackend
             if (string.IsNullOrWhiteSpace(s))
                 continue;
 
-            var entry = await client.ListFolderDecryptedAsync(rootFolderId, _timeout.ListTimeout, cancellationToken).FirstOrDefaultAsync(f => f.Name == s).ConfigureAwait(false);
+            var entry = await client.FindFolderAsync(rootFolderId, s, _timeout.ListTimeout, cancellationToken).ConfigureAwait(false);
             if (entry != null)
             {
                 rootFolderId = entry.Uuid;

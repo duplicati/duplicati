@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -28,6 +28,6 @@ namespace Duplicati.Library.Backend.Backblaze.Model;
 /// </summary>
 internal abstract class AccountIDEntity
 {
-    [JsonProperty("accountId")]
+    [JsonPropertyName("accountId")]
     public string? AccountID { get; set; }
 }

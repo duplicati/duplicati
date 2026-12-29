@@ -109,6 +109,12 @@ namespace Duplicati.Library.Main
         private bool m_abortBeforeStart = false;
 
         /// <summary>
+        /// A pause asked for before the first operation has started, or null if there is none.
+        /// The value is whether the transfers are paused too
+        /// </summary>
+        private bool? m_pauseBeforeStart = null;
+
+        /// <summary>
         /// The current backend manager
         /// </summary>
         private IBackendManager m_currentBackendManager = null;
@@ -919,6 +925,7 @@ namespace Duplicati.Library.Main
                 try
                 {
                     bool stopBeforeStart, abortBeforeStart;
+                    bool? pauseBeforeStart;
                     lock (m_taskControlLock)
                     {
                         m_currentTaskControl = result.TaskControl;
@@ -927,6 +934,12 @@ namespace Duplicati.Library.Main
                         stopBeforeStart = m_stopBeforeStart;
                         abortBeforeStart = m_abortBeforeStart;
                         m_stopBeforeStart = m_abortBeforeStart = false;
+                        pauseBeforeStart = m_pauseBeforeStart;
+                        m_pauseBeforeStart = null;
+
+                        // Done inside the lock, so a resume cannot come in between
+                        if (pauseBeforeStart != null)
+                            m_currentTaskControl.Pause(pauseBeforeStart.Value);
                     }
 
                     // A request that came while the operation was being set up
@@ -1228,12 +1241,17 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// Writes the results of an operation to the job log, and remembers the entry so
         /// <see cref="UpdateResultLogAsync"/> can add what is logged after it was written.
+        /// Browsing the versions and files of a backup is not an event for the job log, and every
+        /// folder opened in the UI is an operation, so a listing is only written if it has something to report.
         /// </summary>
         /// <param name="db">The database to write the results to</param>
         /// <param name="result">The results to write</param>
         /// <returns>A task that completes when the results have been written</returns>
         private async Task WriteResultsAsync(LocalDatabase db, IBasicResults result)
         {
+            if (IsListing(result) && CountIssues(result) == 0)
+                return;
+
             m_resultLogId = await db.WriteResultsAndCommitAsync(result, CancellationToken.None).ConfigureAwait(false);
             m_resultLogIssueCount = CountIssues(result);
         }
@@ -1271,6 +1289,14 @@ namespace Duplicati.Library.Main
         /// <returns>The number of warnings and errors</returns>
         private static int CountIssues(IBasicResults result)
             => (result.Warnings?.Count() ?? 0) + (result.Errors?.Count() ?? 0);
+
+        /// <summary>
+        /// Checks if an operation only lists the versions or files of a backup
+        /// </summary>
+        /// <param name="result">The results of the operation</param>
+        /// <returns><c>true</c> if the operation is a listing; <c>false</c> otherwise</returns>
+        private static bool IsListing(IBasicResults result)
+            => result is IListResults or IListFilesetResults or IListFolderResults or IListFileVersionsResults or ISearchFilesResults;
 
         /// <summary>
         /// Temporarily pushes the filter into the raw options so modules can read it.
@@ -2436,18 +2462,28 @@ namespace Duplicati.Library.Main
         /// <inheritdoc />
         public Task PauseAsync(bool alsoTransfers)
         {
-            var ct = m_currentTaskControl;
-            if (ct != null)
-                ct.Pause(alsoTransfers);
+            ITaskControl ct;
+            lock (m_taskControlLock)
+            {
+                ct = m_currentTaskControl;
+                // Before the first operation has started, keep the request for it
+                if (ct == null && !m_operationStarted)
+                    m_pauseBeforeStart = alsoTransfers || m_pauseBeforeStart == true;
+            }
+            ct?.Pause(alsoTransfers);
             return Task.CompletedTask;
         }
 
         /// <inheritdoc />
         public Task ResumeAsync()
         {
-            var ct = m_currentTaskControl;
-            if (ct != null)
-                ct.Resume();
+            ITaskControl ct;
+            lock (m_taskControlLock)
+            {
+                ct = m_currentTaskControl;
+                m_pauseBeforeStart = null;
+            }
+            ct?.Resume();
             return Task.CompletedTask;
         }
 

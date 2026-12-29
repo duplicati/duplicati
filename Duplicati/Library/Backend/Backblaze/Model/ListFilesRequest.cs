@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -33,26 +33,26 @@ internal class ListFilesRequest : BucketIDEntity
     /// Gets or sets the file name to start listing from.
     /// Used for pagination to continue listing from a specific point.
     /// </summary>
-    [JsonProperty("startFileName", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("startFileName"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StartFileName { get; set; }
 
     /// <summary>
     /// Gets or sets the file ID to start listing from.
     /// Used in conjunction with StartFileName for pagination.
     /// </summary>
-    [JsonProperty("startFileId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("startFileId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StartFileID { get; set; }
 
     /// <summary>
     /// Gets or sets the maximum number of files to return in a single request.
     /// </summary>
-    [JsonProperty("maxFileCount")]
+    [JsonPropertyName("maxFileCount")]
     public long MaxFileCount { get; set; }
 
     /// <summary>
     /// Gets or sets the prefix to filter files by.
     /// Only files whose names begin with this prefix will be returned.
     /// </summary>
-    [JsonProperty("prefix")]
+    [JsonPropertyName("prefix")]
     public required string Prefix { get; set; }
 }

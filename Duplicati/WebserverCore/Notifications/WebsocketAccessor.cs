@@ -21,11 +21,11 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using Duplicati.Library.Logging;
 using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
-using Newtonsoft.Json;
 
 namespace Duplicati.WebserverCore.Notifications;
 
@@ -38,7 +38,7 @@ public class WebsocketAccessor : IWebsocketAccessor
     /// The token family each connection was authenticated with; connections not tied to a token family are not listed
     /// </summary>
     private readonly ConcurrentDictionary<WebSocket, IJWTTokenProvider.TokenFamilyReference> _tokenFamilies = new();
-    private readonly JsonSerializerSettings _jsonSettings;
+    private readonly JsonSerializerOptions _jsonOptions;
     private readonly IStatusService _statusService;
     private readonly ITaskQueueService _taskQueueService;
     private readonly ISettingsService _settingsService;
@@ -72,7 +72,7 @@ public class WebsocketAccessor : IWebsocketAccessor
     private sealed record WebsocketEventMessage<T>(string Type, int ApiVersion, T? Data);
 
     public WebsocketAccessor(
-        JsonSerializerSettings jsonSettings,
+        JsonSerializerOptions jsonOptions,
         EventPollNotify eventPollNotify,
         IStatusService statusService,
         ITaskQueueService taskQueueService,
@@ -84,7 +84,7 @@ public class WebsocketAccessor : IWebsocketAccessor
         ISystemStatusService systemStatusService,
         IJWTConfigProvider jwtConfigProvider)
     {
-        _jsonSettings = jsonSettings;
+        _jsonOptions = jsonOptions;
         _statusService = statusService;
         _backupListService = backupListService;
         _taskQueueService = taskQueueService;
@@ -310,9 +310,7 @@ public class WebsocketAccessor : IWebsocketAccessor
 
     private ArraySegment<byte> GetBytes<T>(T Data)
     {
-        var json = JsonConvert.SerializeObject(Data, _jsonSettings);
-        var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-        return new ArraySegment<byte>(bytes);
+        return new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(Data, _jsonOptions));
     }
 
     private Task SendRequestReplyAsync<T>(WebSocket socket, string id, string? service, string message, bool success, T? data = default)
@@ -424,7 +422,7 @@ public class WebsocketAccessor : IWebsocketAccessor
         WebSocketRequest? message;
         try
         {
-            message = JsonConvert.DeserializeObject<WebSocketRequest>(messagestr, _jsonSettings);
+            message = JsonSerializer.Deserialize<WebSocketRequest>(messagestr, _jsonOptions);
         }
         catch (Exception ex)
         {
@@ -470,7 +468,7 @@ public class WebsocketAccessor : IWebsocketAccessor
                             var config = "";
                             try
                             {
-                                var msg = JsonConvert.DeserializeObject<WebSocketRequest<string>>(messagestr, _jsonSettings);
+                                var msg = JsonSerializer.Deserialize<WebSocketRequest<string>>(messagestr, _jsonOptions);
                                 config = msg?.Data ?? "";
                             }
                             catch

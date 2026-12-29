@@ -271,8 +271,16 @@ partial class BackendManager
                 }
                 else
                 {
-                    Context.ReportIgnoredThrottle(backend, isUpload: false);
-                    await backend.GetAsync(effectiveName, dlTarget, cancelToken).ConfigureAwait(false);
+                    if (await backend.GetCapabilityAsync<IStreamWrappingBackend>(cancelToken).ConfigureAwait(false) is { SupportsStreamWrapping: true } wrappingBackend && !Context.Options.DisableStreamingTransfers)
+                    {
+                        await wrappingBackend.GetAsync(effectiveName, dlTarget, Context.CreateStreamWrapper(Size, RemoteFilename), cancelToken).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        Context.ReportIgnoredThrottle(backend, isUpload: false);
+                        await backend.GetAsync(effectiveName, dlTarget, cancelToken).ConfigureAwait(false);
+                    }
+
                     retDownloadSize = new System.IO.FileInfo(dlTarget).Length;
                     retHashcode = CalculateFileHash(dlTarget, Context.Options);
                 }

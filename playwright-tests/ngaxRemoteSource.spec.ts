@@ -256,3 +256,76 @@ test("ngax keeps the options of a PostgreSQL source that have no field", async (
 
   expect(await save(page, saved)).toEqual([source.replace("database=shop", "database=blog")]);
 });
+
+// The source is given by options only. The system info is changed so the test does not
+// depend on which client programs or sources the server has
+async function offerMysql(page: Page) {
+  await page.route("**/api/v1/systeminfo", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.SourceProviderModules = [
+      ...data.SourceProviderModules.filter((x: any) => x.Key !== "mysql"),
+      { Key: "mysql", DisplayName: "MySQL or MariaDB", Description: "", Options: [] },
+    ];
+    await route.fulfill({ response, json: data });
+  });
+}
+
+test("ngax adds a MySQL database as a remote source", async ({ page }) => {
+  await offerMysql(page);
+  const saved = await editSources(page, []);
+
+  await page.click("#remote-source-add");
+  // The SSL choice of the IMAP form must not end up in the MySQL source
+  await page.selectOption("#source-type", { label: "IMAP mailbox" });
+  await expect(page.locator("#imap-ssl")).toBeChecked();
+  await page.selectOption("#source-type", { label: "MySQL or MariaDB" });
+  await expect(page.locator("#mysql-sslmode")).toHaveValue("required");
+  await expect(page.locator("#mysql-sslca-content")).toBeHidden();
+  await page.fill("#mysql-host", "db.example.com");
+  await page.fill("#mysql-username", "backup");
+  await page.fill("#mysql-password", "p&ss=1");
+
+  await page.click("#remote-source-save");
+  await expect(page.getByText("You must fill in Database")).toBeVisible();
+  await page.getByText("OK", { exact: true }).click();
+
+  const certificate = "-----BEGIN CERTIFICATE-----\nMIIB+/=\n-----END CERTIFICATE-----";
+  await page.fill("#mysql-database", "shop");
+  await page.selectOption("#mysql-sslmode", "verify-ca");
+  await page.fill("#mysql-sslca-content", certificate);
+  await page.click("#remote-source-save");
+  await expect(page.locator(".remote-source-name")).toHaveText([
+    "MySQL or MariaDB: db.example.com/shop",
+  ]);
+
+  const sources = await save(page, saved);
+  expect(sources).toHaveLength(1);
+  expect(sources[0]).toMatch(/^@(\/|X:\\)dupl-mysql-[a-z0-9]+\|mysql:\/\/\?/);
+  const options = new URLSearchParams(sources[0].split("?").pop());
+  expect(Object.fromEntries(options)).toEqual({
+    "mysql-host": "db.example.com",
+    "mysql-database": "shop",
+    "mysql-username": "backup",
+    "mysql-password": "p&ss=1",
+    "mysql-sslmode": "verify-ca",
+    "mysql-sslca-content": certificate,
+  });
+});
+
+test("ngax keeps the options of a MySQL source that have no field", async ({ page }) => {
+  await offerMysql(page);
+  const url =
+    "mysql://?mysql-host=db.example.com&mysql-port=3307&mysql-database=shop&mysql-username=backup" +
+    "&mysql-password=***************&mysql-sslmode=disabled";
+  const source = `@/dupl-mysql-abc123|${url}&mysql-client-path=%2Fopt%2Fmysql%2Fbin`;
+  const saved = await editSources(page, [source]);
+
+  await page.click(".remote-source-edit");
+  await expect(page.locator("#mysql-port")).toHaveValue("3307");
+  await expect(page.locator("#mysql-sslmode")).toHaveValue("disabled");
+  await page.fill("#mysql-database", "blog");
+  await page.click("#remote-source-save");
+
+  expect(await save(page, saved)).toEqual([source.replace("database=shop", "database=blog")]);
+});

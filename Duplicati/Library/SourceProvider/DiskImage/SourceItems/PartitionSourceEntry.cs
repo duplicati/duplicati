@@ -67,10 +67,11 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
 
         // Create a filesystem parser based on the detected filesystem type
         // If the filesystem is unknown, fall back to raw block-level access
-        IFilesystem fs = TreatFilesystemAsUnknown || partition.FilesystemType == FileSystemType.Unknown
+        IFilesystem fs = TreatFilesystemAsUnknown
             ? new UnknownFilesystem(partition)
             : partition.FilesystemType switch
             {
+                FileSystemType.Unknown => (IFilesystem?)await SwapFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false) ?? new UnknownFilesystem(partition),
                 FileSystemType.FAT32 => new Fat32Filesystem(partition),
                 FileSystemType.NTFS => new NtfsFilesystem(partition, skipSystemFiles: skipNtfsSystemFiles),
                 FileSystemType.Ext2 or FileSystemType.Ext3 or FileSystemType.Ext4 => await ExtFilesystem.CreateAsync(partition, cancellationToken).ConfigureAwait(false),

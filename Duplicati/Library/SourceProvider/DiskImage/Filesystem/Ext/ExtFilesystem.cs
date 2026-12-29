@@ -28,7 +28,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
-using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 
@@ -61,27 +60,10 @@ public sealed record ExtFilesystemMetadata
 }
 
 /// <summary>
-/// Represents a block of an ext2, ext3 or ext4 filesystem.
-/// </summary>
-public class ExtFile : UnknownFilesystemFile
-{
-    /// <summary>
-    /// Gets a value indicating whether the block contains any data that is in use.
-    /// </summary>
-    public bool IsAllocated { get; init; }
-
-    /// <summary>
-    /// Gets the last modification timestamp of the block. Blocks in use are always read, as
-    /// only the free space is known and not when the data was changed.
-    /// </summary>
-    public override DateTime? LastModified => IsAllocated ? DateTime.UtcNow : DateTime.UnixEpoch;
-}
-
-/// <summary>
 /// Represents an ext2, ext3 or ext4 filesystem.
 /// Gives the same access to the raw blocks as <see cref="UnknownFilesystem"/>, but the free space is not read.
 /// </summary>
-internal class ExtFilesystem : UnknownFilesystem
+internal class ExtFilesystem : UsedBlocksFilesystem
 {
     /// <summary>
     /// The log tag for this class.
@@ -94,19 +76,9 @@ internal class ExtFilesystem : UnknownFilesystem
     private const ushort GroupBlockUninitialized = 0x2;
 
     /// <summary>
-    /// The size of the blocks that the partition is backed up in.
-    /// </summary>
-    private readonly int m_blockSize;
-
-    /// <summary>
     /// The superblock, or null if it could not be read.
     /// </summary>
     private readonly ExtSuperblock? m_superblock;
-
-    /// <summary>
-    /// Tells which blocks hold data that is in use, or null if all blocks must be read.
-    /// </summary>
-    private readonly bool[]? m_used;
 
     /// <summary>
     /// The reason that all blocks must be read.
@@ -114,11 +86,9 @@ internal class ExtFilesystem : UnknownFilesystem
     private readonly string? m_unusableReason;
 
     private ExtFilesystem(IPartition partition, int blockSize, FileSystemType type, ExtSuperblock? superblock, bool[]? used, string? unusableReason)
-        : base(partition, blockSize, type)
+        : base(partition, blockSize, type, used)
     {
-        m_blockSize = blockSize;
         m_superblock = superblock;
-        m_used = used;
         m_unusableReason = unusableReason;
     }
 
@@ -196,19 +166,8 @@ internal class ExtFilesystem : UnknownFilesystem
             Log.WriteInformationMessage(LOGTAG, "ExtFreeSpaceNotSkipped", "The free space of the {0} filesystem on partition {1} is also read, because {2}", Type, Partition.PartitionNumber, m_unusableReason);
 
         await foreach (var file in base.ListFilesAsync(cancellationToken).ConfigureAwait(false))
-            yield return new ExtFile
-            {
-                Address = file.Address,
-                Size = file.Size,
-                IsAllocated = m_used == null || m_used[file.Address!.Value / m_blockSize]
-            };
+            yield return file;
     }
-
-    /// <inheritdoc />
-    public override Task<Stream> OpenReadStreamAsync(IFile file, CancellationToken cancellationToken)
-        => file is ExtFile { IsAllocated: false }
-            ? Task.FromResult<Stream>(new NtfsFilesystem.NtfsZeroStream((int)file.Size))
-            : base.OpenReadStreamAsync(file, cancellationToken);
 
     /// <summary>
     /// Reads the superblock of a partition.
@@ -357,7 +316,7 @@ internal class ExtFilesystem : UnknownFilesystem
     /// <summary>
     /// The parts of a group descriptor that are needed to find the free space.
     /// </summary>
-    private readonly struct GroupDescriptor
+    internal readonly struct GroupDescriptor
     {
         public readonly long BlockBitmap;
         public readonly long InodeBitmap;

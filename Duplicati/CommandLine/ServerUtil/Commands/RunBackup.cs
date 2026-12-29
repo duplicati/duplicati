@@ -83,7 +83,7 @@ public static class RunBackup
             if (!quiet)
                 output.AppendConsoleMessage($"Running backup {matchingBackup.Name} (ID: {matchingBackup.ID})");
 
-            await connection.RunBackupAsync(matchingBackup.ID, skipqueue);
+            var taskId = await connection.RunBackupAsync(matchingBackup.ID, skipqueue);
 
             if (wait)
             {
@@ -95,6 +95,20 @@ public static class RunBackup
                     if (!quiet)
                         output.AppendConsoleMessage($"[{DateTime.Now}]: {msg}");
                 });
+
+                // The log is in the local database, so a backup that fails before it has one
+                // writes no log. The task of this run is asked first, as it has the error.
+                var task = taskId == null ? null : await connection.GetTaskStateAsync(taskId.Value);
+                if (task?.Status == "Failed")
+                {
+                    if (!quiet)
+                        output.AppendConsoleMessage($"Backup failed: {task.ErrorMessage}");
+
+                    output.ExitCode = 4;
+                    output.SetResult(false);
+                    return;
+                }
+
                 var response = await connection.GetBackupStatusAsync(matchingBackup.ID);
                 if (!quiet)
                     output.AppendConsoleMessage("Backup status: " + response);
@@ -102,6 +116,7 @@ public static class RunBackup
                 // Map the parsed backup result to a process exit code so that callers
                 // (scripts, CI) can detect a backup that finished with warnings/errors.
                 // Codes mirror the main Duplicati CLI: warnings = 2, errors = 3, fatal = 4.
+                // Without a result in the log, only the server can tell that the backup went well.
                 var parsedResult = Enum.TryParse<ParsedResultType>(response, ignoreCase: true, out var pr)
                     ? pr
                     : ParsedResultType.Unknown;
@@ -111,7 +126,8 @@ public static class RunBackup
                     ParsedResultType.Warning => 2,
                     ParsedResultType.Error => 3,
                     ParsedResultType.Fatal => 4,
-                    _ => 0
+                    ParsedResultType.Success => 0,
+                    _ => task is { Status: "Completed", ErrorMessage: null } ? 0 : 1
                 };
                 output.SetResult(output.ExitCode == 0);
             }

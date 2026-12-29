@@ -21,10 +21,10 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using System.Globalization;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Duplicati.Library.Logging;
-using Newtonsoft.Json.Linq;
 
 namespace Duplicati.Library.ResultSerialization
 {
@@ -151,31 +151,15 @@ namespace Duplicati.Library.ResultSerialization
                 return new ReducedReportException(exception);
 
             // Serialize the way the JSON report does, so the same properties are considered,
-            // then strip on the token tree rather than on the typed object
-            var json = Newtonsoft.Json.JsonConvert.SerializeObject(result, new Newtonsoft.Json.JsonSerializerSettings
-            {
-                ReferenceLoopHandling = Newtonsoft.Json.ReferenceLoopHandling.Ignore,
-                ContractResolver = new ResultContractResolver(),
-                Converters = new List<Newtonsoft.Json.JsonConverter> { new Newtonsoft.Json.Converters.StringEnumConverter() }
-            });
-            var token = JToken.Parse(json);
-            return Reduce(token);
+            // then strip on the element tree rather than on the typed object
+            return Reduce(JsonSerializer.SerializeToElement(result, result.GetType(), Options));
         }
 
         /// <summary>
-        /// Leaves out the task control members and task-typed properties of the result classes,
-        /// as the JSON report serializer does
+        /// The options that leave out the task control members and task-typed properties of the
+        /// result classes, as the JSON report serializer does
         /// </summary>
-        private sealed class ResultContractResolver : Newtonsoft.Json.Serialization.DefaultContractResolver
-        {
-            private static readonly HashSet<string> Excluded = new HashSet<string>(StringComparer.Ordinal) { "TaskReader", "TaskControl" };
-
-            protected override IList<Newtonsoft.Json.Serialization.JsonProperty> CreateProperties(Type type, Newtonsoft.Json.MemberSerialization memberSerialization)
-                => base.CreateProperties(type, memberSerialization)
-                    .Where(x => !Excluded.Contains(x.PropertyName ?? string.Empty))
-                    .Where(x => !typeof(System.Threading.Tasks.Task).IsAssignableFrom(x.PropertyType))
-                    .ToList();
-        }
+        private static readonly JsonSerializerOptions Options = ResultJsonOptions.Create([], excludeUnsetStatistics: false);
 
         /// <summary>
         /// Returns whether a string value is a date-time or duration
@@ -198,29 +182,25 @@ namespace Duplicati.Library.ResultSerialization
                 && (!EnumValuedProperties.Contains(name) || EnumNamePattern.IsMatch(value));
 
         /// <summary>
-        /// Reduces a token tree to a dictionary/list tree of allowed values
+        /// Reduces an element tree to a dictionary/list tree of allowed values
         /// </summary>
-        /// <param name="token">The token to reduce</param>
+        /// <param name="element">The element to reduce</param>
         /// <returns>The reduced value, or null when nothing survives</returns>
-        private static object? Reduce(JToken token)
+        private static object? Reduce(JsonElement element)
         {
-            switch (token)
+            switch (element.ValueKind)
             {
-                case JObject obj:
+                case JsonValueKind.Object:
                     var dict = new Dictionary<string, object?>();
-                    foreach (var prop in obj.Properties())
+                    foreach (var prop in element.EnumerateObject())
                     {
-                        if (prop.Value is JValue value)
+                        if (prop.Value.ValueKind == JsonValueKind.String)
                         {
-                            if (value.Type == JTokenType.String)
-                            {
-                                var text = value.Value<string>();
-                                if (IsAllowedStringProperty(prop.Name, text) || IsDateOrDurationValue(text))
-                                    dict[prop.Name] = text;
-                                continue;
-                            }
-
-                            dict[prop.Name] = ScalarValue(value);
+                            var text = prop.Value.GetString();
+                            if (IsDateOrDurationValue(text))
+                                dict[prop.Name] = NormalizeDate(text!);
+                            else if (IsAllowedStringProperty(prop.Name, text))
+                                dict[prop.Name] = text;
                             continue;
                         }
 
@@ -228,33 +208,30 @@ namespace Duplicati.Library.ResultSerialization
                     }
                     return dict;
 
-                case JArray array:
+                case JsonValueKind.Array:
                     var list = new List<object?>();
-                    foreach (var item in array)
+                    foreach (var item in element.EnumerateArray())
                     {
-                        if (item is JValue value)
-                        {
-                            if (value.Type == JTokenType.String)
-                            {
-                                // Strings in arrays are messages, warnings, errors or paths; only dates survive
-                                var text = value.Value<string>();
-                                if (IsDateOrDurationValue(text))
-                                    list.Add(text);
-                                continue;
-                            }
-
-                            list.Add(ScalarValue(value));
+                        // Strings in arrays are messages, warnings, errors or paths; only dates survive
+                        if (item.ValueKind == JsonValueKind.String && !IsDateOrDurationValue(item.GetString()))
                             continue;
-                        }
 
                         list.Add(Reduce(item));
                     }
                     return list;
 
-                case JValue rootValue:
-                    return rootValue.Type == JTokenType.String
-                        ? (IsDateOrDurationValue(rootValue.Value<string>()) ? rootValue.Value<string>() : null)
-                        : ScalarValue(rootValue);
+                case JsonValueKind.String:
+                    var value = element.GetString();
+                    return IsDateOrDurationValue(value) ? NormalizeDate(value!) : null;
+
+                case JsonValueKind.Number:
+                    return element.TryGetInt64(out var number) ? number : element.GetDouble();
+
+                case JsonValueKind.True:
+                    return true;
+
+                case JsonValueKind.False:
+                    return false;
 
                 default:
                     return null;
@@ -262,17 +239,13 @@ namespace Duplicati.Library.ResultSerialization
         }
 
         /// <summary>
-        /// Returns the CLR value of a non-string scalar token, with dates rendered the way the JSON report renders them
+        /// Returns a date-time with all its fractional digits, and any other value as it is
         /// </summary>
-        /// <param name="value">The token</param>
+        /// <param name="value">The date-time or duration</param>
         /// <returns>The value</returns>
-        private static object? ScalarValue(JValue value)
-        {
-            if (value.Type == JTokenType.Date && value.Value is DateTime dateTime)
-                return dateTime.ToString("o");
-            if (value.Type == JTokenType.TimeSpan && value.Value is TimeSpan timeSpan)
-                return timeSpan.ToString();
-            return value.Value;
-        }
+        private static string NormalizeDate(string value)
+            => DateTimePattern.IsMatch(value) && DateTime.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var date)
+                ? date.ToString("o")
+                : value;
     }
 }

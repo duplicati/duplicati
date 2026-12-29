@@ -159,6 +159,29 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// A target file that another program keeps open can be read, but not written. Outside
+        /// Windows the lock is advisory, and the write is refused because the restore asks for
+        /// the lock as well. A read-only file is no stand-in: it is deliberately overwritten
+        /// with --overwrite (covered by RestoreOverReadOnlyFileTests).
+        /// </summary>
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task ATargetFileThatCannotBeWrittenIsSkipped([Values] bool useLocalBlocks)
+        {
+            await BackupAsync();
+            var target = Path.Combine(RESTOREFOLDER, FailingFile);
+            File.WriteAllBytes(target, new byte[BlockSize * 20]);
+
+            var options = RestoreOptions();
+            options["overwrite"] = "true";
+            options["restore-with-local-blocks"] = useLocalBlocks.ToString();
+
+            using var holder = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var (results, countErrors) = await RestoreAsync(options);
+            AssertOnlyTheFailingFileIsMissing(results, countErrors);
+        }
+
+        /// <summary>
         /// Makes the database place the blocks of the failing file in no volume, so the restore
         /// skips the file.
         /// </summary>

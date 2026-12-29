@@ -19,8 +19,11 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 using Duplicati.Library.Common.IO;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Duplicati.Library.RestAPI;
 using Duplicati.Server.Database;
+using Duplicati.Server.Serialization;
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
 
@@ -42,34 +45,25 @@ public class BackupDefaults : IEndpointV1
 
     private static string Execute(Connection connection)
     {
-        // TODO: Rewrite to not use Newtonsoft.Json when possible
-        // https://github.com/dotnet/runtime/issues/31433
-
         // Start with a scratch object. The global options are listed so the client can show
         // what a new backup inherits, which does not need the values of the secrets
-        var o = new Newtonsoft.Json.Linq.JObject
+        var o = new JsonObject
         {
-            {
-                "ApplicationOptions",
-                new Newtonsoft.Json.Linq.JArray(
-                    connection.Settings.Select(n =>
-                    {
-                        var setting = Newtonsoft.Json.Linq.JObject.FromObject(n);
-                        setting[nameof(n.Value)] = Connection.MaskPasswordOption(n.Name, n.Value);
-                        return setting;
-                    })
-                )
-            }
+            ["ApplicationOptions"] = new JsonArray(
+                connection.Settings.Select(n =>
+                {
+                    var setting = JsonSerializer.SerializeToNode(n, Serializer.JsonOptions)!;
+                    setting[nameof(n.Value)] = Connection.MaskPasswordOption(n.Name, n.Value);
+                    return setting;
+                }).ToArray()
+            )
         };
 
         try
         {
             // Add built-in defaults
-            Newtonsoft.Json.Linq.JObject? n;
             using (var s = new StreamReader(typeof(BackupDefaultsResourceMarker).Assembly.GetManifestResourceStream(typeof(BackupDefaultsResourceMarker), "newbackup.json")!))
-                n = (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.JsonConvert.DeserializeObject(s.ReadToEnd())!;
-
-            o.Merge(n);
+                Merge(o, Parse(s.ReadToEnd()));
         }
         catch (Exception e)
         {
@@ -81,19 +75,48 @@ public class BackupDefaults : IEndpointV1
             // Add install defaults/overrides, if present
             var path = SystemIO.IO_OS.PathCombine(Library.AutoUpdater.UpdaterManager.INSTALLATIONDIR, "newbackup.json");
             if (File.Exists(path))
-            {
-                Newtonsoft.Json.Linq.JObject n;
-                n = (Newtonsoft.Json.Linq.JObject)Newtonsoft.Json.JsonConvert.DeserializeObject(File.ReadAllText(path))!;
-
-                o.Merge(n);
-            }
+                Merge(o, Parse(File.ReadAllText(path)));
         }
         catch (Exception e)
         {
             Library.Logging.Log.WriteErrorMessage(LOGTAG, "BackupDefaultsError", e, "Failed to process newbackup.json");
         }
 
-        return o.ToString();
+        return o.ToJsonString(Serializer.JsonOptions);
+    }
 
+    /// <summary>
+    /// Parses a file with defaults, which can be written by hand
+    /// </summary>
+    internal static JsonObject Parse(string text)
+        => JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip })!.AsObject();
+
+    /// <summary>
+    /// Merges values into an object: nested objects are merged, lists are appended and other values replaced.
+    /// Null values are ignored.
+    /// </summary>
+    /// <param name="target">The object to change</param>
+    /// <param name="source">The values to add</param>
+    internal static void Merge(JsonObject target, JsonObject source)
+    {
+        foreach (var (name, value) in source)
+        {
+            if (value == null && target.ContainsKey(name))
+                continue;
+
+            switch (target[name], value)
+            {
+                case (JsonObject targetObject, JsonObject sourceObject):
+                    Merge(targetObject, sourceObject);
+                    break;
+                case (JsonArray targetArray, JsonArray sourceArray):
+                    foreach (var item in sourceArray)
+                        targetArray.Add(item?.DeepClone());
+                    break;
+                default:
+                    target[name] = value?.DeepClone();
+                    break;
+            }
+        }
     }
 }
