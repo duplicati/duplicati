@@ -100,6 +100,7 @@ internal static class Strings
     public static string CalendarSyncTokenMissing(string calendarId, string userId) => LC.L($"The listing of calendar {calendarId} of user {userId} did not end with a sync token, so the calendar is listed in full next time");
     public static string ContactsSyncTokenExpired(string userId) => LC.L($"The stored sync token of the contacts of user {userId} is no longer accepted, listing the contacts in full");
     public static string ContactsSyncTokenMissing(string userId) => LC.L($"The listing of the contacts of user {userId} did not end with a sync token, so the contacts are listed in full next time");
+    public static string ExistingContactsNotRead(string userId, string error) => LC.L($"The existing contacts of user {userId} could not be read, so contacts that are already there are restored again: {error}");
     public static string ContentNotDownloadable(string description, string error) => LC.L($"Google does not hand out {description} to the account used for the backup, skipping it: {error}");
     public static string CannotDownloadFileReason(string reason) => LC.L($"{reason}, the account used for the backup is only a viewer or commenter, and downloading is turned off for those on the file or its shared drive; give the account editor access, or allow viewers and commenters to download");
     public static string CannotDownloadAbusiveFileReason(string reason) => LC.L($"{reason}, Google flagged the file as malware or spam, and only its owner can download it");
