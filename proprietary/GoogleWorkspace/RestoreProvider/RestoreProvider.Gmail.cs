@@ -4,6 +4,7 @@ using System.Text.Json;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Logging;
 using Duplicati.Proprietary.GoogleWorkspace.SourceItems;
+using Google.Apis.Gmail.v1;
 using Google.Apis.Gmail.v1.Data;
 
 namespace Duplicati.Proprietary.GoogleWorkspace;
@@ -18,6 +19,16 @@ partial class RestoreProvider
         private string? _targetUserId = null;
         private string? _targetLabelId = null;
         private bool _hasLoadedTargetInfo = false;
+
+        /// <summary>
+        /// The labels that hide a message from its other labels
+        /// </summary>
+        private static readonly string[] HIDING_LABELS = ["TRASH", "SPAM"];
+
+        /// <summary>
+        /// The labels that Gmail only accepts when a message is created
+        /// </summary>
+        private static readonly string[] FIXED_LABELS = ["SENT", "DRAFT"];
 
         public async Task<(string? UserId, string? LabelId)> GetUserIdAndLabelTarget(CancellationToken cancel)
         {
@@ -150,31 +161,58 @@ partial class RestoreProvider
             }
         }
 
-        public async Task RestoreMessage(string userId, string labelId, Stream messageStream, string? messageId, CancellationToken cancel)
+        /// <summary>
+        /// Finds a message by its Message-Id
+        /// </summary>
+        /// <param name="userId">The user the mailbox belongs to</param>
+        /// <param name="messageId">The value of the Message-Id header</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The message without its content, or <c>null</c> if it is not in the mailbox</returns>
+        private async Task<Message?> FindMessage(string userId, string messageId, CancellationToken cancel)
+        {
+            var gmailService = Provider._apiHelper.GetGmailService(userId);
+            var searchRequest = gmailService.Users.Messages.List(userId);
+            searchRequest.Q = $"rfc822msgid:{messageId}";
+            var searchResponse = await searchRequest.ExecuteAsync(cancel);
+
+            foreach (var candidate in searchResponse.Messages ?? [])
+            {
+                var getRequest = gmailService.Users.Messages.Get(userId, candidate.Id);
+                getRequest.Format = UsersResource.MessagesResource.GetRequest.FormatEnum.Metadata;
+                var message = await getRequest.ExecuteAsync(cancel);
+                if (message.Payload?.Headers?.Any(h => string.Equals(h.Name, "Message-Id", StringComparison.OrdinalIgnoreCase) && h.Value == messageId) == true)
+                    return message;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Restores a message with its labels. If the message is already in the mailbox, only the missing labels are added to it.
+        /// </summary>
+        /// <param name="userId">The user the mailbox belongs to</param>
+        /// <param name="labelIds">The ids of the labels</param>
+        /// <param name="messageStream">The content of the message</param>
+        /// <param name="messageId">The value of the Message-Id header</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>A task that completes when the message is restored</returns>
+        public async Task RestoreMessage(string userId, IReadOnlyCollection<string> labelIds, Stream messageStream, string? messageId, CancellationToken cancel)
         {
             var gmailService = Provider._apiHelper.GetGmailService(userId);
 
-            // Check for duplicates by Message-Id if available
-            if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(messageId))
+            if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(messageId)
+                && await FindMessage(userId, messageId, cancel) is { } existing)
             {
-                // Search for existing message
-                var searchResponse = await gmailService.Users.Messages.List(userId).ExecuteAsync(cancel);
-                if (searchResponse.Messages?.Any() == true)
-                {
-                    foreach (var existingMsg in searchResponse.Messages)
-                    {
-                        var fullMsg = await gmailService.Users.Messages.Get(userId, existingMsg.Id).ExecuteAsync(cancel);
-                        var headers = fullMsg.Payload?.Headers;
-                        var existingMessageId = headers?.FirstOrDefault(h => h.Name == "Message-Id")?.Value;
+                Log.WriteInformationMessage(LOGTAG, "RestoreMessageSkipDuplicate", $"Message with Message-Id {messageId} already exists, skipping.");
+                var missingLabelIds = labelIds.Except(existing.LabelIds ?? []).Except(HIDING_LABELS).Except(FIXED_LABELS).ToList();
+                if (missingLabelIds.Count > 0)
+                    await gmailService.Users.Messages.Modify(new ModifyMessageRequest { AddLabelIds = missingLabelIds }, userId, existing.Id).ExecuteAsync(cancel);
 
-                        if (existingMessageId == messageId)
-                        {
-                            Log.WriteInformationMessage(LOGTAG, "RestoreMessageSkipDuplicate", $"Message with Message-Id {messageId} already exists, skipping.");
-                            return;
-                        }
-                    }
-                }
+                return;
             }
+
+            // With one of the hiding labels the only copy would be missing from the other labels
+            var visibleLabelIds = labelIds.Except(HIDING_LABELS).ToList();
 
             // Read the EML content and base64url encode it
             using var memoryStream = new MemoryStream();
@@ -186,7 +224,7 @@ partial class RestoreProvider
             var importRequest = new Message
             {
                 Raw = base64UrlRaw,
-                LabelIds = new List<string> { labelId }
+                LabelIds = visibleLabelIds.Count > 0 ? visibleLabelIds : labelIds.ToList()
             };
 
             await gmailService.Users.Messages.Import(importRequest, userId).ExecuteAsync(cancel);
@@ -296,47 +334,50 @@ partial class RestoreProvider
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(defaultLabelId))
             return;
 
-        foreach (var message in messages)
+        // A backup has a message once for each of its labels, with the same id
+        foreach (var copies in messages.GroupBy(x => (x.Value.GetValueOrDefault("gsuite:Id") ?? x.Key, x.Value.GetValueOrDefault("gsuite:Message-Id"))))
         {
             if (cancel.IsCancellationRequested)
                 break;
 
             try
             {
-                var originalPath = message.Key;
-                var metadata = message.Value;
-
-                // Find the .eml file in the message folder
-                _temporaryFiles.TryGetValue(originalPath, out var emlTempFile);
-                if (emlTempFile == null)
+                var labelIds = new HashSet<string>();
+                var restoredPaths = new List<string>();
+                foreach (var originalPath in copies.Select(x => x.Key))
                 {
-                    Log.WriteWarningMessage(LOGTAG, "RestoreGmailMessagesMissingContent", null, $"Missing .eml file for message {originalPath}, skipping.");
+                    // Find the .eml file in the message folder
+                    if (!_temporaryFiles.ContainsKey(originalPath))
+                    {
+                        Log.WriteWarningMessage(LOGTAG, "RestoreGmailMessagesMissingContent", null, $"Missing .eml file for message {originalPath}, skipping.");
+                        continue;
+                    }
+
+                    // Determine target label
+                    var parentPath = Util.AppendDirSeparator(Path.GetDirectoryName(originalPath.TrimEnd(Path.DirectorySeparatorChar)) ?? "");
+                    labelIds.Add(_restoredLabelMap.GetValueOrDefault(parentPath, defaultLabelId));
+                    restoredPaths.Add(originalPath);
+                }
+
+                if (restoredPaths.Count == 0)
                     continue;
-                }
 
-                // Get Message-Id from metadata for duplicate detection
-                var messageId = metadata.GetValueOrDefault("gsuite:Message-Id");
-
-                // Determine target label
-                var targetLabelId = defaultLabelId;
-                var parentPath = Util.AppendDirSeparator(Path.GetDirectoryName(originalPath.TrimEnd(Path.DirectorySeparatorChar)) ?? "");
-                if (parentPath != null && _restoredLabelMap.TryGetValue(parentPath, out var mappedLabelId))
+                // The Message-Id is used for duplicate detection
+                using (var contentStream = SystemIO.IO_OS.FileOpenRead(_temporaryFiles[restoredPaths[0]]))
                 {
-                    targetLabelId = mappedLabelId;
+                    await GmailRestore.RestoreMessage(userId, labelIds, contentStream, copies.Key.Item2, cancel);
                 }
 
-                using (var contentStream = SystemIO.IO_OS.FileOpenRead(emlTempFile))
+                foreach (var originalPath in restoredPaths)
                 {
-                    await GmailRestore.RestoreMessage(userId, targetLabelId, contentStream, messageId, cancel);
+                    _metadata.TryRemove(originalPath, out _);
+                    _temporaryFiles.TryRemove(originalPath, out var emlFile);
+                    emlFile?.Dispose();
                 }
-
-                _metadata.TryRemove(originalPath, out _);
-                _temporaryFiles.TryRemove(originalPath, out var emlFile);
-                emlFile?.Dispose();
             }
             catch (Exception ex)
             {
-                Log.WriteErrorMessage(LOGTAG, "RestoreGmailMessagesFailed", ex, $"Failed to restore message {message.Key}");
+                Log.WriteErrorMessage(LOGTAG, "RestoreGmailMessagesFailed", ex, $"Failed to restore message {copies.First().Key}");
             }
         }
     }
