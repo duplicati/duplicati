@@ -1170,6 +1170,14 @@ namespace Duplicati.Library.Main.Operation.Backup
                 return false;
             }
 
+            // Exclude what is in a folder that is blacklisted without its contents. The folder
+            // itself is kept, and so is a source inside it, as that is a choice of the user
+            if (!entry.IsRootEntry && IsInFolderWithBlacklistedContents(entry.Path, blacklistPaths))
+            {
+                Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingBlacklistedFolderContents", "Excluding path in a folder with blacklisted contents: {0}", entry.Path);
+                return false;
+            }
+
             // Exclude the "System Volume Information" folder,
             // which contains system internal data that should not be backed up,
             // even if the process holds the backup privilege that allows reading it
@@ -1211,6 +1219,31 @@ namespace Duplicati.Library.Main.Operation.Backup
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Checks if a path is directly inside a folder that is blacklisted without a trailing
+        /// directory separator, which keeps the folder and leaves out what is in it
+        /// </summary>
+        /// <param name="path">The path of the entry</param>
+        /// <param name="blacklistPaths">The blacklist paths</param>
+        /// <returns>True if the folder that holds the path has blacklisted contents</returns>
+        private static bool IsInFolderWithBlacklistedContents(string path, HashSet<string> blacklistPaths)
+        {
+            var parent = path.AsSpan();
+            if (parent.Length > 1 && parent[^1] == System.IO.Path.DirectorySeparatorChar)
+                parent = parent[..^1];
+
+            var index = parent.LastIndexOf(System.IO.Path.DirectorySeparatorChar);
+            if (index <= 0)
+                return false;
+
+            parent = parent[..index];
+
+            // This runs for every entry, so the folder is looked up without making a string for it
+            return blacklistPaths.TryGetAlternateLookup<ReadOnlySpan<char>>(out var lookup)
+                ? lookup.Contains(parent)
+                : blacklistPaths.Contains(parent.ToString());
         }
 
         /// <summary>
