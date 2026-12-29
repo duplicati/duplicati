@@ -220,20 +220,44 @@ partial class RestoreProvider
             return createdFile.Id;
         }
 
-        public async Task<string?> ImportGoogleWorkspaceFile(string? userId, string parentFolderId, string name, Stream contentStream, string? targetMimeType, CancellationToken cancel)
+        /// <summary>
+        /// Restores a Google Workspace file from the format it was exported to
+        /// </summary>
+        /// <param name="userId">The user the drive is accessed as, or <c>null</c> for a shared drive</param>
+        /// <param name="parentFolderId">The folder to create the file in</param>
+        /// <param name="name">The name of the file</param>
+        /// <param name="contentStream">The exported content</param>
+        /// <param name="exportMimeType">The MIME type of the exported content</param>
+        /// <param name="googleMimeType">The MIME type of the Google Workspace file</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The id of the created file</returns>
+        public async Task<string?> ImportGoogleWorkspaceFile(string? userId, string parentFolderId, string name, Stream contentStream, string exportMimeType, string googleMimeType, CancellationToken cancel)
         {
             var driveService = Provider._apiHelper.GetDriveService(userId);
 
             var fileMetadata = new Google.Apis.Drive.v3.Data.File
             {
                 Name = name,
+                // Drive converts the content if the file gets a Google type. The other types are
+                // exported to formats that cannot be converted back, so they stay as exported
+                MimeType = googleMimeType is GoogleMimeTypes.Document or GoogleMimeTypes.Spreadsheet or GoogleMimeTypes.Presentation ? googleMimeType : null,
                 Parents = new List<string> { parentFolderId }
             };
 
-            // Upload with convert=true to import the file as a Google Workspace file
-            var uploadRequest = driveService.Files.Create(fileMetadata, contentStream, targetMimeType ?? "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+            var uploadRequest = driveService.Files.Create(fileMetadata, contentStream, exportMimeType);
             uploadRequest.SupportsAllDrives = true;
             var uploadResult = await uploadRequest.UploadAsync(cancel);
+
+            if (uploadResult.Status == UploadStatus.Failed && uploadResult.Exception is Google.GoogleApiException && fileMetadata.MimeType != null)
+            {
+                // Drive does not convert every file, for example not the ones above its size limits
+                Log.WriteWarningMessage(LOGTAG, "ImportGoogleWorkspaceFileNotConverted", uploadResult.Exception, Strings.DriveFileNotConverted(name, uploadResult.Exception.Message));
+                fileMetadata.MimeType = null;
+                contentStream.Position = 0;
+                uploadRequest = driveService.Files.Create(fileMetadata, contentStream, exportMimeType);
+                uploadRequest.SupportsAllDrives = true;
+                uploadResult = await uploadRequest.UploadAsync(cancel);
+            }
 
             if (uploadResult.Status == UploadStatus.Failed)
             {
@@ -509,14 +533,14 @@ partial class RestoreProvider
                 if (contentEntry != null)
                 {
                     // For Google Workspace files, the content is an exported format that needs to be imported
-                    if (GoogleMimeTypes.IsGoogleDoc(mimeType))
+                    if (mimeType != null && GoogleMimeTypes.IsGoogleDoc(mimeType))
                     {
                         // Get the export MIME type for the Google Workspace file
-                        var exportMimeType = GoogleMimeTypes.GetExportMimeType(mimeType!);
+                        var exportMimeType = GoogleMimeTypes.GetExportMimeType(mimeType);
 
                         using (var contentStream = SystemIO.IO_OS.FileOpenRead(contentEntry))
                         {
-                            fileId = await DriveRestore.ImportGoogleWorkspaceFile(userId, parentId, displayName, contentStream, exportMimeType, cancel);
+                            fileId = await DriveRestore.ImportGoogleWorkspaceFile(userId, parentId, displayName, contentStream, exportMimeType, mimeType, cancel);
                         }
                     }
                     else
