@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -545,11 +546,40 @@ public class Connection
     /// </summary>
     /// <param name="backupId">The ID of the backup</param>
     /// <param name="skipQueue">Whether to skip the queue</param>
-    /// <returns>The task</returns>
-    public async Task RunBackupAsync(string backupId, bool skipQueue)
+    /// <returns>The ID of the task that runs the backup, or <c>null</c> if the server does not report it</returns>
+    public async Task<long?> RunBackupAsync(string backupId, bool skipQueue)
     {
         var response = await client.PostAsync($"backup/{Uri.EscapeDataString(backupId)}/run?skipqueue={skipQueue}", null);
         await EnsureSuccessStatusCodeWithParsingAsync(response);
+        return (await response.Content.ReadFromJsonAsync<StartedTask>())?.ID;
+    }
+
+    /// <summary>
+    /// The task that the server started for a request
+    /// </summary>
+    /// <param name="ID">The ID of the task</param>
+    private sealed record StartedTask(long? ID);
+
+    /// <summary>
+    /// The state of a task
+    /// </summary>
+    /// <param name="Status">Waiting, Running, Completed or Failed</param>
+    /// <param name="ErrorMessage">The error of the task, if it had one</param>
+    public sealed record TaskState(string? Status, string? ErrorMessage);
+
+    /// <summary>
+    /// Gets the state of a task
+    /// </summary>
+    /// <param name="taskId">The ID of the task</param>
+    /// <returns>The state, or <c>null</c> if the server does not know the task, as when it was restarted</returns>
+    public async Task<TaskState?> GetTaskStateAsync(long taskId)
+    {
+        var response = await client.GetAsync($"task/{taskId}");
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+
+        await EnsureSuccessStatusCodeWithParsingAsync(response);
+        return await response.Content.ReadFromJsonAsync<TaskState>();
     }
 
     /// <summary>
