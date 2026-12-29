@@ -113,6 +113,34 @@ public class FilesystemDetectionTests
         ]
     };
 
+    [TestCase(512)]
+    [TestCase(4096)]
+    public async Task Test_MBR_IsReadWithAnySectorSize_Async(int sectorSize)
+    {
+        const uint startLba = 256;
+        const uint sectors = 1024;
+        var mbr = new byte[512];
+        mbr[446 + 4] = 0x07; // NTFS
+        BinaryPrimitives.WriteUInt32LittleEndian(mbr.AsSpan(446 + 8, 4), startLba);
+        BinaryPrimitives.WriteUInt32LittleEndian(mbr.AsSpan(446 + 12, 4), sectors);
+        BinaryPrimitives.WriteUInt16LittleEndian(mbr.AsSpan(510, 2), 0xAA55);
+
+        using var disk = new SparseRawDisk(GiB, new() { [0] = mbr }, sectorSize);
+        using var table = await PartitionTableFactory.CreateAsync(disk, CancellationToken.None);
+        Assert.AreEqual(PartitionTableType.MBR, table!.TableType);
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in table.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual((long)startLba * sectorSize, partitions[0].StartOffset);
+        Assert.AreEqual((long)sectors * sectorSize, partitions[0].Size);
+
+        using var data = await table.GetPartitionTableDataAsync(CancellationToken.None);
+        Assert.AreEqual(512, data.Length);
+    }
+
     [TestCase(1L)]
     [TestCase(3L)]
     [TestCase(100L)]
@@ -201,6 +229,69 @@ public class FilesystemDetectionTests
         Assert.AreEqual(FileSystemType.Unknown, (await ParseSinglePartitionAsync(PartitionType.Recovery, size, Fat32BootSector(size))).FilesystemType, "Recovery with FAT32");
     }
 
+    [TestCase(PartitionType.Primary, false)]
+    [TestCase(PartitionType.EFI, true)]
+    public async Task Test_Fat32_EfiPartition_RereadsAllocatedBlocks_Async(PartitionType partitionType, bool expectReread)
+    {
+        // A 100 MiB FAT32 volume (32 KiB clusters, 32 reserved sectors, two FATs of 26 sectors)
+        // with one file, written in 2020, in the root directory. Its cluster lies in the third 1 MiB block.
+        const long size = 100L * 1024 * 1024;
+        const int clusterSize = 32 * 1024;
+        const long fatOffset = 32 * SectorSize;
+        const long dataOffset = (32 + 2 * 26) * SectorSize;
+        const uint fileCluster = 65;
+        const int blockSize = 1024 * 1024;
+        var writeTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var fat = new byte[SectorSize];
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(0, 4), 0x0FFFFFF8);
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(4, 4), 0x0FFFFFFF);
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan(2 * 4, 4), 0x0FFFFFFF); // root directory
+        BinaryPrimitives.WriteUInt32LittleEndian(fat.AsSpan((int)fileCluster * 4, 4), 0x0FFFFFFF);
+
+        var root = new byte[SectorSize];
+        Encoding.ASCII.GetBytes("BOOTX64 EFI").CopyTo(root, 0);
+        root[0x0B] = 0x20; // archive
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x16, 2), 0); // write time 00:00:00
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x18, 2), (ushort)((2020 - 1980) << 9 | 1 << 5 | 1)); // write date 2020-01-01
+        BinaryPrimitives.WriteUInt16LittleEndian(root.AsSpan(0x1A, 2), (ushort)fileCluster);
+        BinaryPrimitives.WriteUInt32LittleEndian(root.AsSpan(0x1C, 4), 4096);
+
+        var geometry = Geometry(PartitionTableType.GPT, size, partitionType);
+        using var disk = new SparseRawDisk(geometry.Disk!.Size, new()
+        {
+            [PartitionStart] = Fat32BootSector(size),
+            [PartitionStart + fatOffset] = fat,
+            [PartitionStart + dataOffset] = root,
+        });
+        using var gpt = new GPT(disk);
+        Assert.IsTrue(await gpt.ParseAsync(PartitionTableSynthesizer.SynthesizeGPT(geometry), SectorSize, CancellationToken.None));
+
+        IPartition? partition = null;
+        await foreach (var p in gpt.EnumeratePartitions(CancellationToken.None))
+            partition = p;
+        Assert.IsNotNull(partition);
+        Assert.AreEqual(FileSystemType.FAT32, partition!.FilesystemType);
+
+        var start = DateTime.UtcNow;
+        using var filesystem = new Fat32Filesystem(partition, blockSize);
+        var blocks = new List<IFile>();
+        await foreach (var block in filesystem.ListFilesAsync(CancellationToken.None))
+            blocks.Add(block);
+
+        var fileBlock = (Fat32File)blocks[(int)((dataOffset + (fileCluster - 2) * clusterSize) / blockSize)];
+        Assert.AreEqual(2L * blockSize, fileBlock.Address, "The file cluster should be in the third block");
+        Assert.IsTrue(fileBlock.IsAllocated);
+        if (expectReread)
+            Assert.GreaterOrEqual(fileBlock.LastModified!.Value, start, "Allocated EFI blocks must be read on every backup");
+        else
+            Assert.AreEqual(0, (int)((fileBlock.LastModified!.Value - writeTime).TotalSeconds / 2), "Other FAT32 partitions keep the write time of the files, to the two seconds that FAT32 stores");
+
+        var freeBlock = (Fat32File)blocks[5];
+        Assert.IsFalse(freeBlock.IsAllocated, "Free blocks are still skipped");
+        Assert.AreEqual(DateTime.UnixEpoch, freeBlock.LastModified);
+    }
+
     [TestCase(1L)]
     [TestCase(3L)]
     [TestCase(100L)]
@@ -226,14 +317,14 @@ public class FilesystemDetectionTests
     /// Like the platform disks, a read allocates a buffer of the requested length;
     /// reads larger than 1 MiB are rejected, as detection must not read the whole partition.
     /// </summary>
-    private sealed class SparseRawDisk(long size, Dictionary<long, byte[]> sectors) : IRawDisk
+    private sealed class SparseRawDisk(long size, Dictionary<long, byte[]> sectors, int sectorSize = FilesystemDetectionTests.SectorSize) : IRawDisk
     {
         private const int MaxReadLength = 1024 * 1024;
 
         public static string Prefix => "sparse";
         public string DevicePath => "sparse";
         public long Size => size;
-        public int SectorSize => FilesystemDetectionTests.SectorSize;
+        public int SectorSize => sectorSize;
         public long Sectors => size / SectorSize;
         public bool IsWriteable => false;
 

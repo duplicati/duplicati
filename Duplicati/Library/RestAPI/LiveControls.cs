@@ -218,7 +218,7 @@ namespace Duplicati.Server
         /// </summary>
         /// <param name="connection">The connection to use</param>
         /// <param name="isMeteredConnection">Tells whether the connection is metered; defaults to <see cref="MeteredConnection.IsMetered"/></param>
-        internal LiveControls(Connection connection, Func<bool?> isMeteredConnection)
+        internal LiveControls(Connection connection, Func<bool?>? isMeteredConnection)
         {
             m_connection = connection;
             m_isMeteredConnection = isMeteredConnection ?? MeteredConnection.IsMetered;
