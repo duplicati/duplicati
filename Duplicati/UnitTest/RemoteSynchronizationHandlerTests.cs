@@ -66,6 +66,52 @@ namespace Duplicati.UnitTest
             cmd.ExecuteNonQuery();
         }
 
+        /// <summary>
+        /// Gets the description of the rows that record a synchronization to a destination
+        /// </summary>
+        private static string GetDescription(RemoteSynchronizationHandler handler, int index)
+            => (string)handler.GetType().GetMethod("GetOperationDescription", BINDING_FLAGS).Invoke(handler, [index]);
+
+        /// <summary>
+        /// The time of the last synchronization belongs to the destination, also when the list of destinations changes
+        /// </summary>
+        [Test]
+        [Category("RemoteSync")]
+        public void TestShouldTriggerSync_FollowsTheDestinationWhenTheListChanges()
+        {
+            using var db = SQLiteLoader.LoadConnection(DBFILE);
+            using var cmd = db.CreateCommand();
+            EnsureOperationTableCreated(cmd);
+
+            RemoteSynchronizationHandler CreateHandler(params string[] urls)
+                => new($"file://{source}", new Options(new Dictionary<string, string>
+                {
+                    ["remote-sync-json-config"] = System.Text.Json.JsonSerializer.Serialize(new { destinations = urls.Select(url => new { url, mode = "interval", interval = "1h" }) }),
+                    ["dbpath"] = DBFILE
+                }), new BackupResults(), null, null);
+
+            bool[] GetTriggered(RemoteSynchronizationHandler handler)
+            {
+                var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+                return destinations.Select((x, i) => (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [i, x])).ToArray();
+            }
+
+            const string synced = "ftp://example.com/synced";
+            const string added = "ftp://example.com/added";
+            var handler = CreateHandler(synced);
+            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]);
+
+            CollectionAssert.AreEqual(new[] { false }, GetTriggered(CreateHandler(synced)));
+            CollectionAssert.AreEqual(new[] { true, false }, GetTriggered(CreateHandler(added, synced)));
+            CollectionAssert.AreEqual(new[] { true }, GetTriggered(CreateHandler(added)));
+            // Another port is another server
+            CollectionAssert.AreEqual(new[] { true, false }, GetTriggered(CreateHandler("ftp://example.com:2121/synced", synced)));
+            // An entry without a url is not used, and does not change the others
+            CollectionAssert.AreEqual(new[] { false }, GetTriggered(CreateHandler("", synced)).Skip(1));
+            // The same folder on the same server with another user is another destination
+            CollectionAssert.AreEqual(new[] { false, true }, GetTriggered(CreateHandler(synced, synced + "?auth-username=other")));
+        }
+
         [Test]
         [Category("RemoteSync")]
         public void TestConfigure_SingleDestination()
@@ -404,7 +450,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)cmd.ExecuteScalar();
             Assert.AreEqual(1, count);
@@ -514,7 +560,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -648,7 +694,7 @@ namespace Duplicati.UnitTest
                     ""Description"",
                     ""Timestamp""
                 ) VALUES (
-                    'Rsync 0',
+                    '" + GetDescription(handler, 0) + @"',
                     @ts
                 )";
             cmd.AddNamedParameter("@ts", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow));
@@ -683,7 +729,7 @@ namespace Duplicati.UnitTest
                     ""Description"",
                     ""Timestamp""
                 ) VALUES (
-                    'Rsync 0',
+                    '" + GetDescription(handler, 0) + @"',
                     @ts
                 )";
             cmd.AddNamedParameter("@ts", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow - TimeSpan.FromHours(2)));
@@ -745,7 +791,7 @@ namespace Duplicati.UnitTest
                     ""Description"",
                     ""Timestamp""
                 ) VALUES (
-                    'Rsync 0',
+                    '" + GetDescription(handler, 0) + @"',
                     @ts
                 )";
             cmd_rsync.AddNamedParameter("@ts");
@@ -801,7 +847,7 @@ namespace Duplicati.UnitTest
                     ""Description"",
                     ""Timestamp""
                 ) VALUES (
-                    'Rsync 0',
+                    '" + GetDescription(handler, 0) + @"',
                     @ts
                 )";
             cmd_rsync.AddNamedParameter("@ts");
@@ -881,7 +927,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -912,7 +958,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -1076,7 +1122,7 @@ namespace Duplicati.UnitTest
                     ""Description"",
                     ""Timestamp""
                 ) VALUES (
-                    'Rsync 1',
+                    '" + GetDescription(handler, 1) + @"',
                     @ts
                 )";
             cmd.AddNamedParameter("@ts", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow));
@@ -1130,7 +1176,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -1163,7 +1209,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -1243,7 +1289,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 2'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)cmd.ExecuteScalar();
             Assert.AreEqual(0, count);
@@ -1345,7 +1391,7 @@ namespace Duplicati.UnitTest
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
-                WHERE ""Description"" = 'Rsync 0'
+                WHERE ""Description"" LIKE 'Rsync %'
             ";
             var count = (long)await cmd.ExecuteScalarAsync();
 
@@ -1858,7 +1904,8 @@ namespace Duplicati.UnitTest
                     while (await rd.ReadAsync())
                         rows.Add(rd.GetString(0));
 
-                CollectionAssert.AreEqual(new[] { "Rsync 0", "Rsync 2" }, rows);
+                var handler = new RemoteSynchronizationHandler($"file://{TARGETFOLDER}", new Options(new Dictionary<string, string> { ["remote-sync-json-config"] = json }), new BackupResults(), null, null);
+                CollectionAssert.AreEquivalent(new[] { GetDescription(handler, 0), GetDescription(handler, 2) }, rows);
                 Assert.AreEqual(3, result.RemoteSynchronizationResults.Length);
             }
             finally
