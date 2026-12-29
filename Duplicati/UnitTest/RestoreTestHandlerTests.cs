@@ -317,6 +317,8 @@ namespace Duplicati.UnitTest
             var linked = Assert.Throws<UserInformationException>(() =>
                 Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}link{sep}file.txt"));
             Assert.AreEqual("RestorePathTraversal", linked.HelpID);
+        }
+
         [Test]
         [Category("RestoreTest")]
         public async Task RegularFilesNamedLikeADiskImageAreNotCheckedAsDisksAsync()

@@ -468,7 +468,7 @@ public sealed class DiskImageBrowse : IEndpointV2
         // A plain path is looked up directly, which is much faster than a regular expression per block;
         // a path with wildcard characters (such as \\?\ on Windows) is matched exactly with one
         var exactPaths = paths.Select(path => path.IndexOfAny(['*', '?', '[', '{']) < 0 ? path : $@"[\A{Regex.Escape(path)}\z]").ToArray();
-        var task = Runner.CreateRestoreTask(backup, exactPaths, null, time, dir, false, false, true, null,
+        var task = Runner.CreateRestoreTask(backup, exactPaths, time, dir, false, false, true, null,
             new Dictionary<string, string?>
             {
                 [Library.Main.Options.RESTORE_EXACT_TIME_OPTION] = "true",

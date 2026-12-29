@@ -358,7 +358,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
         await BackupWithASkippedFileAsync();
 
         using (var c = new Library.Main.Controller(Target, Options, null))
-            TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(Path.Combine(DATAFOLDER, "a.txt"))));
+            TestUtils.AssertResults(await c.PurgeFilesAsync(new Library.Utility.FilterExpression(Path.Combine(DATAFOLDER, "a.txt"))));
 
         var expected = new (long, long?, long?)[] { (0, 1, 0), (1, 0, 0) };
         var skipped = new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) };
