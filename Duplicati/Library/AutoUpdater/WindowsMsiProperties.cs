@@ -23,6 +23,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace Duplicati.Library.AutoUpdater;
@@ -45,6 +47,42 @@ public static class WindowsMsiProperties
     private const string UserStartupKey = @"Software\DuplicatiTeam\Duplicati\UserStartupShortcut";
 
     /// <summary>
+    /// The upgrade code of the installer, which finds the installed product whatever its version
+    /// </summary>
+    private const string UpgradeCode = "{1C94BC5A-2BF2-4273-9D8F-2CB30E780D16}";
+
+    /// <summary>
+    /// The installer feature with the startup entry of the installing user only
+    /// </summary>
+    internal const string UserStartupFeature = "DuplicatiUserStartupShortCutFeature";
+
+    /// <summary>
+    /// The installer features that only create a shortcut or a startup entry
+    /// </summary>
+    internal static readonly IReadOnlyList<string> ShortcutFeatures =
+    [
+        "DuplicatiDesktopShortCutFeature",
+        "DuplicatiProgramMenuShortCutFeature",
+        "DuplicatiStartupShortCutFeature",
+        UserStartupFeature
+    ];
+
+    /// <summary>
+    /// What is known about the current installation
+    /// </summary>
+    /// <param name="ServiceMarker">True if the installer recorded that it installed the service</param>
+    /// <param name="TlsServiceCerts">True if the installer recorded certificates for the service</param>
+    /// <param name="TlsUserCerts">True if the installer recorded certificates for the user</param>
+    /// <param name="UserStartupMarker">True if the current user has the marker for a startup entry of their own</param>
+    /// <param name="InstalledShortcutFeatures">The shortcut features that are installed, or <c>null</c> if that could not be read</param>
+    internal sealed record InstallState(
+        bool ServiceMarker,
+        bool TlsServiceCerts,
+        bool TlsUserCerts,
+        bool UserStartupMarker,
+        IReadOnlyCollection<string>? InstalledShortcutFeatures);
+
+    /// <summary>
     /// Derives the properties for the running installation
     /// </summary>
     /// <param name="host">The host environment</param>
@@ -52,33 +90,71 @@ public static class WindowsMsiProperties
     /// <returns>The properties to pass to msiexec</returns>
     public static Dictionary<string, string> Derive(HostEnvironment host, string installDir)
     {
-        var props = new Dictionary<string, string>();
         if (!OperatingSystem.IsWindows())
-            return props;
+            return new Dictionary<string, string>();
+
+        return Derive(host, installDir, new InstallState(
+            ReadMarker("ServiceInstalled"),
+            ReadMarker("TlsCertsServiceInstalled"),
+            ReadMarker("TlsCertsUserInstalled"),
+            ReadUserStartupMarker(),
+            ReadInstalledShortcutFeatures()));
+    }
+
+    /// <summary>
+    /// Derives the properties for an installation in the given state
+    /// </summary>
+    /// <param name="host">The host environment</param>
+    /// <param name="installDir">The install folder</param>
+    /// <param name="state">What is known about the installation</param>
+    /// <returns>The properties to pass to msiexec</returns>
+    internal static Dictionary<string, string> Derive(HostEnvironment host, string installDir, InstallState state)
+    {
+        var props = new Dictionary<string, string>();
 
         // A trailing backslash before the closing quote would be swallowed by the command line parser
         props["INSTALLLOCATION"] = installDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-        var serviceInstalled = host.Supervisor == SupervisorKind.WindowsService || ReadMarker("ServiceInstalled");
-        var tlsServiceCerts = ReadMarker("TlsCertsServiceInstalled");
-        var tlsUserCerts = ReadMarker("TlsCertsUserInstalled");
+        var serviceInstalled = host.Supervisor == SupervisorKind.WindowsService || state.ServiceMarker;
+        var tlsServiceCerts = state.TlsServiceCerts;
+        var tlsUserCerts = state.TlsUserCerts;
 
         if (serviceInstalled)
         {
-            var features = new List<string> { "DuplicatiCore", "DuplicatiProgramMenuShortCutFeature", "DuplicatiServiceFeature" };
+            var features = new List<string> { "DuplicatiCore" };
+            if (state.InstalledShortcutFeatures == null)
+            {
+                // Without the feature states there is no telling which shortcuts exist,
+                // so this stays the install without shortcuts that FORSERVICE gives
+                features.Add("DuplicatiProgramMenuShortCutFeature");
+                props["FORSERVICE"] = "true";
+            }
+            else
+            {
+                // FORSERVICE is left out here: it disables every shortcut feature, also the ones listed in ADDLOCAL,
+                // and the installer dialog creates the shortcuts for a service install as well.
+                // The features not listed in ADDLOCAL stay out without it.
+                foreach (var feature in ShortcutFeatures)
+                    if (state.InstalledShortcutFeatures.Contains(feature))
+                        features.Add(feature);
+
+                // As a service this process does not run as the user who owns the marker,
+                // so the feature state tells that the startup entry is for one user only
+                if (state.InstalledShortcutFeatures.Contains(UserStartupFeature))
+                    props["STARTUP_FOR_CURRENT_USER"] = "1";
+            }
+
+            features.Add("DuplicatiServiceFeature");
             if (tlsServiceCerts || tlsUserCerts)
                 features.Add("DuplicatiTlsCertsFeature");
 
             props["ADDLOCAL"] = string.Join(",", features);
             props["DUPLICATI_SERVICE_SELECTED"] = "1";
             props["INSTALLASSERVICE"] = "true";
-            props["FORSERVICE"] = "true";
         }
         else
         {
-            // The service install has no startup entry (FORSERVICE), and as a service this process
-            // does not run as the user who owns the marker, so this is only read here
-            var userStartup = ReadUserStartupMarker();
+            var userStartup = state.UserStartupMarker;
             if (userStartup)
                 props["STARTUP_FOR_CURRENT_USER"] = "1";
 
@@ -113,6 +189,45 @@ public static class WindowsMsiProperties
             return false;
         }
     }
+
+    /// <summary>
+    /// Asks Windows Installer which of the shortcut features of the installed product are installed
+    /// </summary>
+    /// <returns>The installed shortcut features, or <c>null</c> if no installed product was found or it could not be asked</returns>
+    [SupportedOSPlatform("windows")]
+    internal static IReadOnlyCollection<string>? ReadInstalledShortcutFeatures()
+    {
+        try
+        {
+            // A product code is a GUID in braces, 38 characters and the terminator
+            var productCode = new char[39];
+            if (MsiEnumRelatedProducts(UpgradeCode, 0, 0, productCode) != 0)
+                return null;
+
+            var product = new string(productCode, 0, 38);
+            var installed = new List<string>();
+            foreach (var feature in ShortcutFeatures)
+                if (MsiQueryFeatureState(product, feature) == InstallStateLocal)
+                    installed.Add(feature);
+
+            return installed;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The feature state of a feature that is installed on the local disk
+    /// </summary>
+    private const int InstallStateLocal = 3;
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true, EntryPoint = "MsiEnumRelatedProductsW")]
+    private static extern uint MsiEnumRelatedProducts(string upgradeCode, uint reserved, uint productIndex, [Out] char[] productCode);
+
+    [DllImport("msi.dll", CharSet = CharSet.Unicode, ExactSpelling = true, EntryPoint = "MsiQueryFeatureStateW")]
+    private static extern int MsiQueryFeatureState(string product, string feature);
 
     [SupportedOSPlatform("windows")]
     private static bool ReadMarker(string name)

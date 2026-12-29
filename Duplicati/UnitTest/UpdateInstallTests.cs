@@ -356,6 +356,103 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEqual(new[] { "/tmp/x.old" }, serverResult.CleanupPaths);
         }
 
+        private static WindowsMsiProperties.InstallState MakeInstallState(bool tlsServiceCerts, string[]? shortcutFeatures)
+            => new WindowsMsiProperties.InstallState(
+                ServiceMarker: false,
+                TlsServiceCerts: tlsServiceCerts,
+                TlsUserCerts: false,
+                UserStartupMarker: false,
+                InstalledShortcutFeatures: shortcutFeatures);
+
+        [Test]
+        public void MsiUpgradeOfAServiceKeepsTheShortcutsThatAreInstalled()
+        {
+            var props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.WindowsService, false, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(false, ["DuplicatiDesktopShortCutFeature", "DuplicatiProgramMenuShortCutFeature", "DuplicatiStartupShortCutFeature"]));
+
+            Assert.AreEqual(
+                "DuplicatiCore,DuplicatiDesktopShortCutFeature,DuplicatiProgramMenuShortCutFeature,DuplicatiStartupShortCutFeature,DuplicatiServiceFeature",
+                props["ADDLOCAL"]);
+            // FORSERVICE disables the shortcut features in the installer, also the ones in ADDLOCAL
+            Assert.IsFalse(props.ContainsKey("FORSERVICE"));
+            Assert.IsFalse(props.ContainsKey("STARTUP_FOR_CURRENT_USER"));
+            Assert.AreEqual("1", props["DUPLICATI_SERVICE_SELECTED"]);
+            Assert.AreEqual("true", props["INSTALLASSERVICE"]);
+        }
+
+        [Test]
+        public void MsiUpgradeOfAServiceAddsNoShortcutThatIsNotInstalled()
+        {
+            var props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.WindowsService, false, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(true, ["DuplicatiProgramMenuShortCutFeature"]));
+
+            Assert.AreEqual("DuplicatiCore,DuplicatiProgramMenuShortCutFeature,DuplicatiServiceFeature,DuplicatiTlsCertsFeature", props["ADDLOCAL"]);
+            Assert.IsFalse(props.ContainsKey("FORSERVICE"));
+            Assert.AreEqual("1", props["INSTALL_TLS_CERTS"]);
+
+            props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.WindowsService, false, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(false, []));
+
+            Assert.AreEqual("DuplicatiCore,DuplicatiServiceFeature", props["ADDLOCAL"]);
+            Assert.IsFalse(props.ContainsKey("FORSERVICE"));
+        }
+
+        [Test]
+        public void MsiUpgradeOfAServiceKeepsTheStartupEntryOfOneUser()
+        {
+            var props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.WindowsService, false, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(false, [WindowsMsiProperties.UserStartupFeature]));
+
+            Assert.AreEqual("DuplicatiCore,DuplicatiUserStartupShortCutFeature,DuplicatiServiceFeature", props["ADDLOCAL"]);
+            Assert.AreEqual("1", props["STARTUP_FOR_CURRENT_USER"]);
+            Assert.IsFalse(props.ContainsKey("FORSERVICE"));
+        }
+
+        [Test]
+        public void MsiUpgradeOfAServiceWithUnknownShortcutsInstallsWithoutThem()
+        {
+            var props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.WindowsService, false, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(false, null));
+
+            Assert.AreEqual("DuplicatiCore,DuplicatiProgramMenuShortCutFeature,DuplicatiServiceFeature", props["ADDLOCAL"]);
+            Assert.AreEqual("true", props["FORSERVICE"]);
+            Assert.AreEqual(@"C:\Program Files\Duplicati 2", props["INSTALLLOCATION"]);
+        }
+
+        [Test]
+        public void MsiUpgradeWithoutAServiceIgnoresTheShortcutFeatures()
+        {
+            var props = WindowsMsiProperties.Derive(
+                MakeHost(SupervisorKind.None, true, null, null),
+                @"C:\Program Files\Duplicati 2",
+                MakeInstallState(false, ["DuplicatiDesktopShortCutFeature"]));
+
+            CollectionAssert.AreEquivalent(new[] { "INSTALLLOCATION" }, props.Keys);
+        }
+
+        [Test]
+        [Platform("Win")]
+        public void TheInstalledShortcutFeaturesCanBeAskedFor()
+        {
+            if (!OperatingSystem.IsWindows())
+                return;
+
+            // The answer depends on the machine: null without an installed Duplicati, otherwise a subset of the features
+            var installed = WindowsMsiProperties.ReadInstalledShortcutFeatures();
+            if (installed != null)
+                CollectionAssert.IsSubsetOf(installed, WindowsMsiProperties.ShortcutFeatures);
+        }
+
         [Test]
         public void MsiPropertyValuesAreQuotedTheWayMsiexecExpects()
         {
