@@ -69,7 +69,7 @@ public class TargetOptionEncryptionTests
     /// </summary>
     /// <param name="key">The key, or null to start without one</param>
     /// <param name="disableEncryption">Whether the server is started with --disable-db-encryption</param>
-    private async Task<Connection> StartAsync(EncryptedFieldHelper.KeyInstance? key, bool disableEncryption = false)
+    private async Task<Connection> StartAsync(EncryptedFieldHelper.KeyInstance? key, bool disableEncryption)
     {
         var path = Path.Combine(_dataFolder, DataFolderManager.SERVER_DATABASE_FILENAME);
         var db = await SQLiteLoader.LoadConnectionAsync(path);
@@ -139,6 +139,21 @@ public class TargetOptionEncryptionTests
             x => x.TargetUrlKey,
             x => x.Options?.ToDictionary(o => o.Key, o => o.Value is JsonElement element ? element.GetString() : o.Value?.ToString()));
 
+    /// <summary>
+    /// Reads the stored options as an earlier version does, which parses them as JSON without decrypting
+    /// </summary>
+    private static Dictionary<string, string> StoredValues(Connection connection, string key)
+        => JsonSerializer.Deserialize<Dictionary<string, string>>(StoredOptions(connection, key)!)!;
+
+    private static void AssertValuesAreEncrypted(Connection connection, EncryptedFieldHelper.KeyInstance key)
+    {
+        Assert.That(StoredOptions(connection, "second"), Does.Not.Contain(Secret));
+        var values = StoredValues(connection, "second");
+        Assert.That(values.Keys, Is.EquivalentTo(new[] { "auth-password", "count" }), "an earlier version must still find the options");
+        Assert.That(values.Values.All(EncryptedFieldHelper.IsEncryptedString), Is.True);
+        Assert.That(EncryptedFieldHelper.Decrypt(values["auth-password"], key), Is.EqualTo(Secret));
+    }
+
     private static void AssertOptionsAreRead(Connection connection, long id)
     {
         var options = ReadOptions(connection, id);
@@ -150,12 +165,10 @@ public class TargetOptionEncryptionTests
     [Category("Targeted")]
     public async Task TargetOptionsAreStoredEncryptedAsync()
     {
-        using var connection = await StartAsync(Key1);
+        using var connection = await StartAsync(Key1, false);
         var id = Add(connection);
 
-        var stored = StoredOptions(connection, "second");
-        Assert.That(stored, Does.Not.Contain(Secret));
-        Assert.That(EncryptedFieldHelper.IsEncryptedString(stored), Is.True);
+        AssertValuesAreEncrypted(connection, Key1);
         Assert.That(StoredOptions(connection, "third"), Is.Null, "a destination without options has nothing to encrypt");
         AssertOptionsAreRead(connection, id);
     }
@@ -164,7 +177,7 @@ public class TargetOptionEncryptionTests
     [Category("Targeted")]
     public async Task TargetOptionsAreStoredAsTextWithoutEncryptionAsync()
     {
-        using var connection = await StartAsync(null);
+        using var connection = await StartAsync(null, false);
         var id = Add(connection);
 
         Assert.That(JsonSerializer.Deserialize<Dictionary<string, string>>(StoredOptions(connection, "second")!)!["auth-password"], Is.EqualTo(Secret));
@@ -177,21 +190,19 @@ public class TargetOptionEncryptionTests
     {
         long id;
         string text;
-        using (var connection = await StartAsync(null))
+        using (var connection = await StartAsync(null, false))
         {
             id = Add(connection);
             text = StoredOptions(connection, "second")!;
         }
 
-        using (var connection = await StartAsync(Key1))
+        using (var connection = await StartAsync(Key1, false))
             // An earlier version encrypted the other fields and left the options as text
             StoreOptionsAsText(connection, "second", text);
 
-        using (var connection = await StartAsync(Key1))
+        using (var connection = await StartAsync(Key1, false))
         {
-            var stored = StoredOptions(connection, "second");
-            Assert.That(stored, Does.Not.Contain(Secret));
-            Assert.That(EncryptedFieldHelper.IsEncryptedString(stored), Is.True);
+            AssertValuesAreEncrypted(connection, Key1);
             Assert.That(StoredOptions(connection, "third"), Is.Null);
             AssertOptionsAreRead(connection, id);
         }
@@ -202,19 +213,43 @@ public class TargetOptionEncryptionTests
     public async Task TargetOptionsCanBeReadAfterTheKeyIsChangedAsync()
     {
         long id;
-        using (var connection = await StartAsync(Key1))
+        using (var connection = await StartAsync(Key1, false))
             id = Add(connection);
 
         // The documented way to change the key: start once without encryption, then with the new key
-        using (var connection = await StartAsync(Key1, disableEncryption: true))
+        using (var connection = await StartAsync(Key1, true))
         {
-            Assert.That(EncryptedFieldHelper.IsEncryptedString(StoredOptions(connection, "second")), Is.False);
+            Assert.That(StoredValues(connection, "second")["auth-password"], Is.EqualTo(Secret));
             AssertOptionsAreRead(connection, id);
         }
 
-        using (var connection = await StartAsync(Key2))
+        using (var connection = await StartAsync(Key2, false))
         {
-            Assert.That(EncryptedFieldHelper.Decrypt(StoredOptions(connection, "second"), Key2), Does.Contain(Secret));
+            AssertValuesAreEncrypted(connection, Key2);
+            AssertOptionsAreRead(connection, id);
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task TargetOptionsSavedByAnEarlierVersionKeepTheirValuesAsync()
+    {
+        long id;
+        using (var connection = await StartAsync(Key1, false))
+        {
+            id = Add(connection);
+
+            // An earlier version reads the options as JSON and stores them again as they are,
+            // with a value that the user changed stored as text next to the encrypted one
+            var values = StoredValues(connection, "second");
+            values["count"] = "3";
+            StoreOptionsAsText(connection, "second", JsonSerializer.Serialize(values));
+            AssertOptionsAreRead(connection, id);
+        }
+
+        using (var connection = await StartAsync(Key1, false))
+        {
+            AssertValuesAreEncrypted(connection, Key1);
             AssertOptionsAreRead(connection, id);
         }
     }

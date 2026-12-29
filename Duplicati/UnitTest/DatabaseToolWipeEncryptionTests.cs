@@ -73,8 +73,8 @@ public class DatabaseToolWipeEncryptionTests
     }
 
     /// <summary>
-    /// The options of an additional destination are encrypted as a whole, and reading the
-    /// destinations of a backup fails without the key as long as they are left encrypted
+    /// The values in the options of an additional destination are encrypted one by one, and reading
+    /// the destinations of a backup fails without the key as long as one of them is left encrypted
     /// </summary>
     [Test]
     [Category("DatabaseTool")]
@@ -82,7 +82,7 @@ public class DatabaseToolWipeEncryptionTests
     {
         using var folder = new Library.Utility.TempFolder();
         var database = Path.Combine(folder, "Duplicati-server.sqlite");
-        var encrypted = EncryptedFieldHelper.Encrypt(@"{""auth-password"":""secret""}", EncryptedFieldHelper.KeyInstance.CreateKey("a good and long password"));
+        var encrypted = $@"{{""auth-password"":""{EncryptedFieldHelper.Encrypt("secret", EncryptedFieldHelper.KeyInstance.CreateKey("a good and long password"))}"",""count"":""3""}}";
 
         await using (var con = await SQLiteLoader.LoadConnectionAsync(database))
         {
@@ -102,7 +102,7 @@ public class DatabaseToolWipeEncryptionTests
         await using (var cmd = con.CreateCommand())
         {
             cmd.CommandText = @"SELECT ""Options"" FROM ""BackupTargetUrl"" WHERE ""TargetUrlKey"" = 'encrypted'";
-            Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(""));
+            Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(@"{""auth-password"":"""",""count"":""3""}"));
             cmd.CommandText = @"SELECT ""Options"" FROM ""BackupTargetUrl"" WHERE ""TargetUrlKey"" = 'text'";
             Assert.That(await cmd.ExecuteScalarAsync(), Is.EqualTo(@"{""count"":""3""}"));
         }

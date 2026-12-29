@@ -159,7 +159,6 @@ public static class WipeEncryption
             new { Table = "Source", Column = "Path" },
             new { Table = "ConnectionString", Column = "BaseUrl" },
             new { Table = "BackupTargetUrl", Column = "TargetURL" },
-            new { Table = "BackupTargetUrl", Column = "Options" },
             new { Table = "Option", Column = "Value" },
         };
 
@@ -170,6 +169,9 @@ public static class WipeEncryption
         // Wipe whole-column encrypted values (TargetURL, Source.Path, etc.)
         foreach (var t in targets)
             total += await WipeColumnAsync(con, tr, t.Table, t.Column);
+
+        // The options of an additional destination are JSON with the values encrypted one by one
+        total += await WipeTargetOptionsAsync(con, tr);
 
         if (!dryRun)
         {
@@ -190,6 +192,61 @@ public static class WipeEncryption
             // Reclaim space freed by the wiped values.
             using var vacuumCmd = con.CreateCommand().SetCommandAndParameters("VACUUM");
             await vacuumCmd.ExecuteNonQueryAsync(CancellationToken.None);
+        }
+
+        return total;
+    }
+
+    /// <summary>
+    /// Counts and (unless <paramref name="transaction"/> is <c>null</c>) clears every encrypted value
+    /// in the options of the additional destinations. The names of the options and the values
+    /// that are not encrypted are kept.
+    /// </summary>
+    /// <param name="con">The database connection.</param>
+    /// <param name="transaction">The open transaction, or <c>null</c> for a dry run.</param>
+    /// <returns>The number of values that were (or would be) wiped.</returns>
+    private static async Task<long> WipeTargetOptionsAsync(SqliteConnection con, SqliteTransaction? transaction)
+    {
+        using (var existsCmd = con.CreateCommand(transaction!).SetCommandAndParameters(
+            @"SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='BackupTargetUrl'"))
+        {
+            if (await existsCmd.ExecuteScalarInt64Async(CancellationToken.None) == 0)
+                return 0;
+        }
+
+        var rows = new List<(long ID, string Options)>();
+        using (var readCmd = con.CreateCommand(transaction!).SetCommandAndParameters(
+            @"SELECT ""ID"", ""Options"" FROM ""BackupTargetUrl"" WHERE ""Options"" LIKE @Like")
+            .SetParameterValue("@Like", "%" + EncryptedFieldHelper.HEADER_PREFIX + "%"))
+        await using (var rd = await readCmd.ExecuteReaderAsync(CancellationToken.None))
+            while (await rd.ReadAsync(CancellationToken.None))
+                rows.Add((rd.GetInt64(0), rd.GetString(1)));
+
+        long total = 0;
+        foreach (var (id, options) in rows)
+        {
+            long count = 0;
+            var wiped = Connection.MapTargetOptionValues(options, value =>
+            {
+                if (!EncryptedFieldHelper.IsEncryptedString(value))
+                    return value;
+
+                count++;
+                return "";
+            });
+
+            if (count == 0)
+                continue;
+
+            total += count;
+            if (transaction == null)
+                continue;
+
+            using var wipeCmd = con.CreateCommand(transaction).SetCommandAndParameters(
+                @"UPDATE ""BackupTargetUrl"" SET ""Options"" = @Options WHERE ""ID"" = @ID")
+                .SetParameterValue("@Options", wiped)
+                .SetParameterValue("@ID", id);
+            await wipeCmd.ExecuteNonQueryAsync(CancellationToken.None);
         }
 
         return total;

@@ -37,6 +37,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
 using Duplicati.WebserverCore.Abstractions;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Duplicati.Library.Common.IO;
 
 
@@ -243,23 +244,34 @@ namespace Duplicati.Server.Database
                 var changed = false;
                 var stored = ReadFromDb(
                     rd => (ID: ConvertToInt64(rd, 0), Options: ConvertToString(rd, 1) ?? ""),
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Options"" FROM ""BackupTargetUrl"" WHERE ""Options"" IS NOT NULL AND ""Options"" != ''"))
-                    .Where(x => EncryptedFieldHelper.IsEncryptedString(x.Options) != m_encryptSensitiveFields);
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Options"" FROM ""BackupTargetUrl"" WHERE ""Options"" IS NOT NULL AND ""Options"" != ''"));
 
                 using var cmd = m_connection.CreateCommand(@"UPDATE ""BackupTargetUrl"" SET ""Options"" = @Options WHERE ""ID"" = @ID");
                 foreach (var (id, storedOptions) in stored)
                 {
-                    string? options;
+                    var rewritten = false;
+                    string options;
                     try
                     {
-                        options = m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(storedOptions, m_key) : EncryptedFieldHelper.Decrypt(storedOptions, m_key);
+                        // An earlier version can have saved values as text next to encrypted ones, so each value is checked
+                        options = MapTargetOptionValues(storedOptions, value =>
+                        {
+                            if (EncryptedFieldHelper.IsEncryptedString(value) == m_encryptSensitiveFields)
+                                return value;
+
+                            rewritten = true;
+                            return m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(value, m_key) : EncryptedFieldHelper.Decrypt(value, m_key);
+                        });
                     }
                     catch (Exception ex)
                     {
                         // They can be encrypted with a key that is no longer used, which must not keep the server from starting
-                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "TargetOptionsNotReadable", ex, "The options of the additional destination with ID {0} could not be decrypted and are left as they are", id);
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "TargetOptionsNotReadable", ex, "The options of the additional destination with ID {0} could not be stored again and are left as they are", id);
                         continue;
                     }
+
+                    if (!rewritten)
+                        continue;
 
                     cmd.SetParameterValue("@Options", options)
                         .SetParameterValue("@ID", id)
@@ -2339,7 +2351,7 @@ namespace Duplicati.Server.Database
                         Mode = ConvertToString(rd, 4) ?? "inline",
                         Interval = ConvertToString(rd, 5),
                         ConnectionStringID = ConvertToInt64(rd, 6),
-                        Options = ParseOptionsJson(DecryptSensitiveFields(ConvertToString(rd, 7), m_key)),
+                        Options = ParseOptionsJson(MapTargetOptionValues(ConvertToString(rd, 7) ?? "", value => EncryptedFieldHelper.Decrypt(value, m_key))),
                         CreatedAt = ConvertToDateTime(rd, 8),
                         UpdatedAt = ConvertToDateTime(rd, 9)
                     },
@@ -2347,6 +2359,38 @@ namespace Duplicati.Server.Database
                         .SetParameterValue("@Id", backupId))
                     .ToList();
             }
+        }
+
+        /// <summary>
+        /// Replaces each text value in the stored options of an additional destination.
+        /// Values that are not text, and options that are not a JSON object, are returned as they are.
+        /// </summary>
+        /// <param name="json">The options as they are stored</param>
+        /// <param name="map">The method that gives the new value for a text value</param>
+        /// <returns>The options with the new values</returns>
+        public static string MapTargetOptionValues(string json, Func<string, string> map)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return json;
+
+            JsonObject? options;
+            try
+            {
+                options = JsonNode.Parse(json) as JsonObject;
+            }
+            catch (JsonException)
+            {
+                return json;
+            }
+
+            if (options == null)
+                return json;
+
+            foreach (var name in options.Select(x => x.Key).ToList())
+                if (options[name] is JsonValue item && item.TryGetValue<string>(out var value))
+                    options[name] = map(value);
+
+            return options.ToJsonString();
         }
 
         /// <summary>
@@ -2398,12 +2442,13 @@ namespace Duplicati.Server.Database
                             ? EncryptedFieldHelper.Encrypt(target.TargetUrl, m_key)
                             : target.TargetUrl;
 
-                        // The options can hold passwords, so they are encrypted as a whole
+                        // The options can hold passwords, so their values are encrypted. Each value is encrypted
+                        // by itself, as an earlier version reads the options as JSON and drops what it cannot parse.
                         var optionsJson = target.Options != null
                             ? JsonSerializer.Serialize(target.Options)
                             : null;
                         if (optionsJson != null && m_encryptSensitiveFields)
-                            optionsJson = EncryptedFieldHelper.Encrypt(optionsJson, m_key);
+                            optionsJson = MapTargetOptionValues(optionsJson, value => EncryptedFieldHelper.Encrypt(value, m_key));
 
                         using (var cmd = m_connection.CreateCommand(tr))
                         {
