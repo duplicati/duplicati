@@ -82,12 +82,19 @@ namespace Duplicati.Library.Main.Operation
                     throw new UserInformationException("No remote volumes were found, refusing purge", "CannotPurgeWithNoRemoteVolumes");
 
                 missing = remotestate.MissingVolumes.ToList();
+
+                // Everything in a filelist is also in the database. Dropping it would remove a version that can
+                // still be restored, so leave it for the repair to upload again.
+                var missingFilelists = missing.RemoveAll(x => x.Type == RemoteVolumeType.Files);
+                if (missingFilelists > 0)
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MissingFilelistsNotPurged", null, "{0} filelist(s) are missing from the remote storage. The versions are kept, run repair to upload the filelist(s) again", missingFilelists);
+
                 if (options.PurgeDamagedVolumes)
                     missing.AddRange(await FindDamagedBlockVolumesAsync(backendManager, db, options, missing, result.TaskControl.ProgressToken).ConfigureAwait(false));
 
                 if (missing.Count == 0)
                 {
-                    Logging.Log.WriteInformationMessage(LOGTAG, "NoMissingFilesFound", "Skipping operation because no files were found to be missing, and no filesets were recorded as broken.");
+                    Logging.Log.WriteInformationMessage(LOGTAG, "NoMissingFilesFound", "Skipping operation because no data or index files were found to be missing, and no filesets were recorded as broken.");
                     return (null, missing);
                 }
 
