@@ -18,6 +18,11 @@ partial class RestoreProvider
         private string? _targetUserId = null;
         private bool _hasLoadedTargetInfo = false;
 
+        /// <summary>
+        /// The tasks that were in the target lists before the restore, by the id of the list
+        /// </summary>
+        private readonly Dictionary<string, List<Google.Apis.Tasks.v1.Data.Task>> _existingTasks = new();
+
         public async Task<string?> GetUserIdAndTaskListTarget(CancellationToken cancel)
         {
             if (_hasLoadedTargetInfo)
@@ -83,6 +88,36 @@ partial class RestoreProvider
             return createdList.Id;
         }
 
+        /// <summary>
+        /// Gets the tasks that were in a list before the restore. The list is only read the
+        /// first time, so tasks created by the restore are not included.
+        /// </summary>
+        /// <param name="userId">The user the list belongs to</param>
+        /// <param name="taskListId">The id of the list</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The tasks</returns>
+        private async Task<List<Google.Apis.Tasks.v1.Data.Task>> GetExistingTasks(string userId, string taskListId, CancellationToken cancel)
+        {
+            if (_existingTasks.TryGetValue(taskListId, out var existingTasks))
+                return existingTasks;
+
+            var request = Provider._apiHelper.GetTasksService(userId).Tasks.List(taskListId);
+            request.MaxResults = 100;
+            // Tasks that were completed in the Google apps are hidden
+            request.ShowHidden = true;
+
+            existingTasks = [];
+            do
+            {
+                var page = await request.ExecuteAsync(cancel);
+                existingTasks.AddRange(page.Items ?? []);
+                request.PageToken = page.NextPageToken;
+            } while (!string.IsNullOrEmpty(request.PageToken));
+
+            _existingTasks[taskListId] = existingTasks;
+            return existingTasks;
+        }
+
         public async Task<string?> CreateTask(string userId, string taskListId, Google.Apis.Tasks.v1.Data.Task task, CancellationToken cancel)
         {
             var tasksService = Provider._apiHelper.GetTasksService(userId);
@@ -90,8 +125,8 @@ partial class RestoreProvider
             // Check for duplicates by title if available
             if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(task.Title))
             {
-                var existingTasks = await tasksService.Tasks.List(taskListId).ExecuteAsync(cancel);
-                var duplicate = existingTasks.Items?.FirstOrDefault(t =>
+                var existingTasks = await GetExistingTasks(userId, taskListId, cancel);
+                var duplicate = existingTasks.FirstOrDefault(t =>
                     t.Title?.Equals(task.Title, StringComparison.OrdinalIgnoreCase) == true);
 
                 if (duplicate != null)
