@@ -100,7 +100,8 @@ namespace Duplicati.Library.Snapshots.USN
 
             // get hash identifying current source filter / sources configuration
             var configHash = Utility.Utility.ByteArrayAsHexString(MD5HashHelper.GetHash(new string[] {
-                emitFilter?.ToString() ?? string.Empty,
+                // The serialized form tells an include from an exclude, which ToString does not
+                string.Join("\n", FilterExpression.Serialize(emitFilter ?? new FilterExpression())),
                 string.Join("; ", m_snapshot.SourceEntries),
                 fileAttributeFilter.ToString(),
                 skipFilesLargerThan.ToString()
