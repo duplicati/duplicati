@@ -583,18 +583,20 @@ public sealed class DiskImageBrowse : IEndpointV2
             throw new BadRequestException("The partition metadata does not match its file system.");
 
         BackupBlockSource CreateSource() => new(partition.Blocks, (paths, dir, token) => RestoreFilesAsync(queue, catalog.Backup, catalog.Time, paths, dir, token));
+        // A logical partition is a part of the blocks of its extended partition
+        IImageBlockSource Slice(BackupBlockSource blocks) => partition.Logical is { } logical
+            ? new PartitionSliceBlockSource(blocks, fs.BlockSize, logical.Offset, logical.Size)
+            : blocks;
         var source = CreateSource();
         try
         {
-            IImageBlockSource blocks = partition.Logical is { } logical
-                ? new PartitionSliceBlockSource(source, fs.BlockSize, logical.Offset, logical.Size)
-                : source;
+            var blocks = Slice(source);
             IImageBrowser browser = partition.FileSystem switch
             {
                 "NTFS" => new NtfsImageBrowser(blocks, fs.BlockSize),
                 "FAT32" => new FatImageBrowser(blocks, fs.BlockSize),
                 // The source of the folders holds no blocks between the reads, so only the other one is disposed
-                "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(CreateSource(), blocks, fs.BlockSize),
+                "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(Slice(CreateSource()), blocks, fs.BlockSize),
                 _ => throw new BadRequestException("The file system of the partition cannot be browsed.")
             };
             await browser.LoadAsync(ct).ConfigureAwait(false);
