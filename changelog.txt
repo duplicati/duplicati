@@ -1,3 +1,108 @@
+2026-12-30 - 2.4.2.2_beta_2026-12-30
+==========
+This release is a Beta release intended to be used for testing to identify any issues before releasing the next stable version.
+
+# About this release
+
+This release follows 2.4.2.1 and is planned as the basis for the 2.5 stable release. It brings most of the features and fixes from the canary releases 2.4.2.100 to 2.4.2.102 to the beta channel, together with a number of fixes that have not been in a canary release yet. This changelog only covers the highlights. The changelogs of the canary releases have the full list.
+
+A large part of the changes in this release were contributed by @JamBalaya56562, @nphungthinh2601 and @dmitech-zc. Thanks also to @tadatrolai, @pcbeingused33, @adhammomen and @Marukome0743.
+
+The local database is updated by this release. The server database has the same version as in 2.4.2.1. See "Downgrading" below before going back to 2.4.2.1.
+
+# New sources and restore destinations
+
+- An IMAP mailbox can be used as a backup source.
+- A WebDAV folder, such as a Nextcloud folder, can be used as a backup source.
+- MySQL and MariaDB databases can be used as a backup source and as a restore destination.
+- A restore can write directly to a storage destination with `--restore-path=@url`. This works with the destinations that support folders, such as WebDAV, SFTP, SMB, S3 and Google Drive. Symbolic links, permissions and alternate data streams are not stored there.
+- The Docker images include the PostgreSQL client programs, so PostgreSQL databases can be backed up from a container.
+
+# Disk image backups
+
+- Files in NTFS and FAT32 partitions of a disk image backup can be browsed and downloaded without restoring the disk, also in logical MBR partitions.
+- A disk can be restored to a VMDK file, and `serve-disk-image` serves a disk from a backup over NBD while it is restored.
+- The free space of ext2, ext3 and ext4 partitions is left out of the backup. `--diskimage-ntfs-skip-system-files` leaves out the page file and similar files on NTFS.
+- New scripts restore a disk image backup from a Linux live system, also to a smaller disk, and test whether a backup boots.
+- The restore test also checks disk images, and a backup gives a warning when it contains a BitLocker partition.
+- A full disk restore keeps the disk GUID, the partition types and attributes, and the boot code, so the restored disk boots as the original. `--diskimage-restore-disk-guid` sets another GUID.
+- Several cases where an incremental backup of an NTFS or FAT32 partition missed changed blocks are fixed.
+
+# Knowing what a version contains
+
+- Each version records how many source paths the backup could not read, and which ones. The `list` command and the restore page of the old UI mark such versions, and the information is kept in the destination, so it is still there after the local database is recreated.
+- The new `compare-source` command compares a backup version with the current source.
+- `--changed-files-warning-threshold` gives a warning when more than the given percentage of the files have new content or are gone since the previous version, which can be a sign of ransomware. It is off by default.
+- `--restore-exact-time` only restores from a version made at the given time, and fails if there is none.
+
+# File names that are not valid text
+
+Linux allows file names that are not valid UTF-8, and Windows allows names with half of a surrogate pair. Such files were stored with a replacement character, so two of them could become one file and a restore wrote a different name. They are now backed up and restored with their exact names. See "Changed behavior" for what happens to existing backups.
+
+# Server and user interface
+
+- The server can pause while the network connection is metered, with the setting `pause-on-metered-connection`.
+- Speed limits can be set for a specific network, so a backup is slower on a mobile hotspot than at home.
+- The server can be restarted from the user interface.
+- When the server runs as a service, the home folders of the users are offered as sources.
+- The tray icon brings an open tab of the user interface to the front, where it opened a new one before.
+- A test message can be sent to check the Telegram settings.
+- A connected console can be limited with the setting `console-control-level`, in four steps from full control to reporting only.
+- The old UI has forms for the new sources and settings, and shows the progress of each running task. Its bundled scripts and fonts are updated.
+
+# Performance
+
+- Block volumes are encrypted while they are written, where they were written and then copied before. A backup writes about half as much to the temporary folder. The files in the destination are the same.
+- A backup of many small files is faster, as the metadata of a file is only read in full when its size or timestamp has changed.
+- The check of the local database before a backup is faster, and so is finding the unused space before a compact.
+- An empty local database is recreated from the destination before a backup, where the backup failed before.
+
+# Security hardening
+
+This release continues the hardening from 2.4.2.1.
+
+- An unencrypted volume in the destination of an encrypted backup is refused. Before, a file without the encryption extension was read as it was.
+- The check that a restore stays inside the target folder follows links in every part of the path.
+- The persistent secret cache is stored in the data folder, where it was in the shared temporary folder.
+- More options that hold credentials are masked in logs and exports.
+- The update helper checks its paths before it reads a key file or starts an installer.
+
+# Notable fixes
+
+- Purge: the old file list is kept until the new one is uploaded, so a purge that is interrupted does not lose a version.
+- Scheduler: a schedule keeps its local time across daylight saving changes, counts months in its own timezone, and keeps changes made while its backup runs.
+- A queued task runs with the settings the backup has when it starts, and does not run if its backup was deleted while it waited.
+- Restore: a volume that is cut off still gives its intact blocks, a restore that is aborted at the start ends, and a locked target file no longer stops the other files.
+- `--one-file-system` also leaves out other disks when the source is reached through a link, such as `/Volumes/Macintosh HD` on macOS.
+- Google Drive uses version 3 of the Drive API. The options and the login are the same.
+- Fixes for B2, Dropbox (files of 2 GiB or more), OneDrive and SharePoint, WebDAV, SFTP, S3, pCloud, Jottacloud, Filen, Mega, Internxt, Aliyun OSS, Box and rclone.
+- Fixes for the ServerUtil, the RecoveryTool and the Windows service.
+
+# Changed behavior
+
+- Restore and purge filters are applied inside the selected paths, as in a backup:
+  - `restore "/a/*" --exclude="/a/b/*"` now leaves out `/a/b`. Before, the exclude had no effect.
+  - `restore "/a/*" --include="/b/*"` no longer adds `/b`.
+  - `purge` reads its paths as `restore` does: `file.txt` is found in all folders, and `/a/` includes the contents of the folder.
+  - A filter that is not valid is refused, where it was ignored.
+- An encrypted backup refuses unencrypted volumes in its destination. A destination with both kinds, or one made with `RecoveryTool recompress --reupload` without `--reencrypt`, needs `--allow-unencrypted-volumes`.
+- A change of only the metadata of a file, such as its permissions, is no longer found when the size and timestamps are the same. `--always-check-metadata` gives the previous behavior.
+- On Linux, POSIX ACLs, file capabilities and SELinux labels are only restored with `--restore-permissions`, like the owner and the mode.
+- `--accept-specified-ssl-hash` only accepts a certificate that is not trusted. A certificate with another problem, such as a wrong hostname or an expired date, is refused even if its hash is listed.
+- File names: a file that was stored with a replacement character in its name is seen as a new file in the next backup, and the old name as deleted. On Linux and macOS, the paths in the local database are rewritten once when it is opened.
+- A `--version` value that is not understood is refused, where it was ignored. The same goes for an option with a value that is not valid, and the message now names the option.
+- The extended boolean options, such as `--s3-ext-forcepathstyle`, are read like the other boolean options. Without a value they are now set, where they were ignored.
+- With `--secret-provider-cache=Persistent`, the cache starts empty after the update, as it has moved to the data folder.
+- `--asynchronous-upload-folder` receives encrypted volumes.
+
+# Downgrading
+
+The local database is updated to version 25. To go back to 2.4.2.1, downgrade the databases before installing the older version. The downgrade removes the record of the paths a version could not read.
+
+A local database that was opened by this release has its paths marked as using the new form for file names. An older version does not know this mark, so a database should not be moved back and forth between the two versions.
+
+Backups made with this release can be restored with 2.4.2.1, except for files whose names are not valid text, which are restored with other characters in their names.
+
 2026-12-16 - 2.4.2.1_beta_2026-12-16
 ==========
 This release is a Beta release intended to be used for testing to identify any issues before releasing the next stable version.
