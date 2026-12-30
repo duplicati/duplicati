@@ -107,8 +107,11 @@ public sealed class Raid0Backend : IStreamingBackend
         // The engine points a backend without folders at a sub-folder by adding it to the url
         var folder = new RelaxedUri(url).HostAndPath;
         var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
-        m_markers = urls.Select(x => new RelaxedUri(x).QueryParameters[DESTINATION_MARKER_OPTION] ?? options.GetValueOrDefault(DESTINATION_MARKER_OPTION)).ToArray();
         m_destinations = RaidDestinations.Create(urls, options, DESTINATION_OPTION_PREFIX, HELP_ID_PREFIX);
+        // A destination that does not have the option ignores it, and a file with that name is an ordinary file there
+        m_markers = m_destinations.Select((x, i) => x.SupportedCommands.Any(o => o.Name == DESTINATION_MARKER_OPTION)
+            ? new RelaxedUri(urls[i]).QueryParameters[DESTINATION_MARKER_OPTION] ?? options.GetValueOrDefault(DESTINATION_MARKER_OPTION)
+            : null).ToArray();
     }
 
     /// <summary>

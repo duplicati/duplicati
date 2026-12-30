@@ -381,4 +381,44 @@ public class Raid0BackendTests : BasicSetupHelper
         Assert.That(warnings, Has.Count.EqualTo(1));
         Assert.That(warnings[0], Does.Contain("disk.txt"));
     }
+
+    /// <summary>
+    /// A destination that does not have the marker option, as every one that is not a local folder
+    /// </summary>
+    private sealed class BackendWithoutMarker : NonFolderBackend, IBackend
+    {
+        public BackendWithoutMarker() { }
+
+        public BackendWithoutMarker(string url, Dictionary<string, string> options)
+            : base(url, options.Where(x => x.Key != "alternate-destination-marker").ToDictionary()) { }
+
+        string IBackend.ProtocolKey => "raidtestnomarker";
+
+        IList<ICommandLineArgument> IDynamicModule.SupportedCommands => [];
+    }
+
+    /// <summary>
+    /// The option can be set for all destinations, but only means something to those that have it
+    /// </summary>
+    [Test]
+    public async Task AFileWithTheNameOfTheMarkerIsAWarningWhereTheOptionIsIgnoredAsync()
+    {
+        BackendLoader.AddBackend(new BackendWithoutMarker());
+        var options = new Dictionary<string, string?> { ["alternate-destination-marker"] = "disk.txt" };
+        for (var i = 1; i <= 3; i++)
+        {
+            var folder = Path.Combine(TARGETFOLDER, $"d{i}");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "disk.txt"), $"content {i}");
+            options[Raid0Backend.DESTINATION_OPTION_PREFIX + i] = (i == 3 ? "file://" : "raidtestnomarker://") + folder;
+        }
+
+        var warnings = new List<string>();
+        using (Library.Logging.Log.StartScope(x => { lock (warnings) warnings.Add(x.FormattedMessage); }, x => x.Level == Library.Logging.LogMessageType.Warning))
+        using (var backend = BackendLoader.GetBackend("raid0://", options)!)
+            Assert.That(await Names(backend), Is.EqualTo(new[] { "disk.txt" }));
+
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("disk.txt"));
+    }
 }
