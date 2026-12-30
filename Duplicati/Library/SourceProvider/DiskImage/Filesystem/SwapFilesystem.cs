@@ -53,6 +53,12 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     internal static readonly byte[] LinuxRaidSignature = [0xFC, 0x4E, 0x2B, 0xA9];
 
     /// <summary>
+    /// The signature of metadata version 0.90 from a big-endian system. That version has the byte
+    /// order of the system that wrote it, and the later ones are always little-endian.
+    /// </summary>
+    internal static readonly byte[] LinuxRaidBigEndianSignature = [0xA9, 0x2B, 0x4E, 0xFC];
+
+    /// <summary>
     /// The signatures of other systems that can be written without changing a swap header that was
     /// there before. A swapped page can also have them, and then the partition is read for nothing.
     /// </summary>

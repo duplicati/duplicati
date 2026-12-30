@@ -197,7 +197,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
         foreach (var offset in new[] { partition.Size / 65536 * 65536 - 65536, (partition.Size - 8192) / 4096 * 4096 })
         {
             var data = await ReadAsync(disk, partition.StartOffset + offset, 4096, cancellationToken).ConfigureAwait(false);
-            if (data.AsSpan().StartsWith(SwapFilesystem.LinuxRaidSignature))
+            if (data.AsSpan().StartsWith(SwapFilesystem.LinuxRaidSignature) || data.AsSpan().StartsWith(SwapFilesystem.LinuxRaidBigEndianSignature))
                 return true;
         }
         return false;

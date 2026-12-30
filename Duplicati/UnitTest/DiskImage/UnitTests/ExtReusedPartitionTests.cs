@@ -86,6 +86,8 @@ public class ExtReusedPartitionTests
     [TestCase("1.0", Groups * MiB - 8192, 3584)]
     [TestCase("0.90", Groups * MiB - 65536, 0)]
     [TestCase("0.90", Groups * MiB - 65536, 3584)]
+    [TestCase("0.90 big-endian", Groups * MiB - 65536, 0)]
+    [TestCase("0.90 big-endian", Groups * MiB - 65536, 3584)]
     public async Task TheFreeSpaceIsReadWhenThePartitionIsUsedForARaidAsync(string? version, int? raidHeader, int extraSize)
     {
         // The space after the filesystem is too small for another block of 4 KiB
@@ -95,8 +97,11 @@ public class ExtReusedPartitionTests
         {
             // The signature and the major version, as mdadm writes them
             data.AsSpan(offset, 512).Clear();
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset), 0xA92B4EFC);
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 4), version == "0.90" ? 0u : 1u);
+            if (version == "0.90 big-endian")
+                BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset), 0xA92B4EFC);
+            else
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset), 0xA92B4EFC);
+            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 4), version!.StartsWith("0.90") ? 0u : 1u);
         }
 
         var path = Path.Combine(Path.GetTempPath(), $"duplicati-ext-{Guid.NewGuid():N}.img");
