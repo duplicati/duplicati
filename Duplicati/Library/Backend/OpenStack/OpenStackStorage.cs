@@ -429,6 +429,11 @@ public class OpenStackStorage : IStreamingBackend, IRenameEnabledBackend
                 if (name.StartsWith(m_prefix, StringComparison.Ordinal))
                     name = name.Substring(m_prefix.Length);
 
+                // The marker object that CreateFolderAsync writes is named like the folder,
+                // and Swift lists it with the objects of the folder. It is not a file in it.
+                if (name.Length == 0)
+                    continue;
+
                 if (n.bytes == null)
                     yield return new FileEntry(name);
                 else if (n.last_modified == null)
