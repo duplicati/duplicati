@@ -77,16 +77,18 @@ public class LocalSecretProviderTests
     {
         using var folder = new Library.Utility.TempFolder();
         var file = Path.Combine(folder, "secrets.json.aes");
-        using (var source = new MemoryStream(Encoding.UTF8.GetBytes("""{"old":"1"}""")))
-        using (var target = File.Create(file))
-            await SharpAESCrypt.AESCrypt.EncryptAsync("test1234", source, target);
+        await CreateSecretFile(file);
 
         var config = new Uri(new Uri(file).AbsoluteUri + "?passphrase=test1234");
         var provider = new FileSecretProvider();
         await provider.InitializeAsync(config, CancellationToken.None);
 
-        using (File.Open(file, FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.That(async () => await provider.SetSecretAsync("new", "2", false, CancellationToken.None), Throws.InstanceOf<IOException>());
+        // A folder in place of the file makes the write fail on all systems
+        File.Delete(file);
+        Directory.CreateDirectory(file);
+        Assert.That(async () => await provider.SetSecretAsync("new", "2", false, CancellationToken.None), Throws.InstanceOf<IOException>());
+        Assert.That(Directory.GetFileSystemEntries(folder), Is.EqualTo(new[] { file }));
+        Directory.Delete(file);
 
         Assert.That(async () => await provider.ResolveSecretsAsync(["new"], CancellationToken.None), Throws.TypeOf<UserInformationException>());
         await provider.SetSecretAsync("new", "2", false, CancellationToken.None);
@@ -94,6 +96,90 @@ public class LocalSecretProviderTests
         provider = new FileSecretProvider();
         await provider.InitializeAsync(config, CancellationToken.None);
         var values = await provider.ResolveSecretsAsync(["old", "new"], CancellationToken.None);
+        Assert.That(values["old"], Is.EqualTo("1"));
+        Assert.That(values["new"], Is.EqualTo("2"));
+    }
+
+    /// <summary>
+    /// Creates an encrypted secret file
+    /// </summary>
+    /// <param name="file">The path of the file to create</param>
+    /// <returns>An awaitable task</returns>
+    private static async Task CreateSecretFile(string file)
+    {
+        using var source = new MemoryStream(Encoding.UTF8.GetBytes("""{"old":"1"}"""));
+        using var target = File.Create(file);
+        await SharpAESCrypt.AESCrypt.EncryptAsync("test1234", source, target);
+    }
+
+    /// <summary>
+    /// Reads the secrets from a file with a new provider
+    /// </summary>
+    /// <param name="file">The path of the file to read</param>
+    /// <param name="keys">The keys to read</param>
+    /// <returns>The values of the keys</returns>
+    private static async Task<System.Collections.Generic.Dictionary<string, string>> ReadSecretFile(string file, string[] keys)
+    {
+        var provider = new FileSecretProvider();
+        await provider.InitializeAsync(new Uri(new Uri(file).AbsoluteUri + "?passphrase=test1234"), CancellationToken.None);
+        return await provider.ResolveSecretsAsync(keys, CancellationToken.None);
+    }
+
+    /// <summary>
+    /// Writing a secret replaces the file, which must not change a link to it or who can read it
+    /// </summary>
+    [Test]
+    [Platform(Exclude = "Win")]
+    public async Task FileSecretKeepsLinkAndPermissions()
+    {
+        using var folder = new Library.Utility.TempFolder();
+        var file = Path.Combine(folder, "secrets.json.aes");
+        var link = Path.Combine(folder, "link.aes");
+        await CreateSecretFile(file);
+        var mode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead;
+        File.SetUnixFileMode(file, mode);
+        File.CreateSymbolicLink(link, file);
+
+        var provider = new FileSecretProvider();
+        await provider.InitializeAsync(new Uri(new Uri(link).AbsoluteUri + "?passphrase=test1234"), CancellationToken.None);
+        await provider.SetSecretAsync("new", "2", false, CancellationToken.None);
+
+        Assert.That(new FileInfo(link).LinkTarget, Is.EqualTo(file));
+        Assert.That(new FileInfo(file).LinkTarget, Is.Null);
+        Assert.That(File.GetUnixFileMode(file), Is.EqualTo(mode));
+        Assert.That(Directory.GetFileSystemEntries(folder), Is.EquivalentTo(new[] { file, link }));
+
+        var values = await ReadSecretFile(file, ["old", "new"]);
+        Assert.That(values["old"], Is.EqualTo("1"));
+        Assert.That(values["new"], Is.EqualTo("2"));
+    }
+
+    /// <summary>
+    /// A secret can be written to a file in a folder where new files cannot be created
+    /// </summary>
+    [Test]
+    [Platform(Exclude = "Win")]
+    public async Task FileSecretInFolderWithoutWriteAccess()
+    {
+        using var folder = new Library.Utility.TempFolder();
+        var file = Path.Combine(folder, "secrets.json.aes");
+        await CreateSecretFile(file);
+
+        var provider = new FileSecretProvider();
+        await provider.InitializeAsync(new Uri(new Uri(file).AbsoluteUri + "?passphrase=test1234"), CancellationToken.None);
+
+        var mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            await provider.SetSecretAsync("new", "2", false, CancellationToken.None);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        var values = await ReadSecretFile(file, ["old", "new"]);
         Assert.That(values["old"], Is.EqualTo("1"));
         Assert.That(values["new"], Is.EqualTo("2"));
     }
