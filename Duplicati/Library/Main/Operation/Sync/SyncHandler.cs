@@ -983,24 +983,25 @@ internal class SyncHandler
                     }
                     catch (Exception ex) when (fileInTheWay != null && ex is not OperationCanceledException && !ct.IsCancellationRequested)
                     {
-                        // The file is only the cause if the folder that holds it can be ensured. On an object
-                        // store, where a file and a folder can have the same name, this fails in the same way,
-                        // and the file is kept.
-                        await backendManager.EnsureFolderAsync(folderRelPath, ct).ConfigureAwait(false);
+                        // Only this error says that the file is the cause. With any other one the file is kept,
+                        // and if the folder that holds it fails too, the whole destination has a problem.
+                        var isBlockedByFile = ExceptionExtensions.FlattenException(ex).Any(x => x is FolderIsAFileException);
+                        if (!isBlockedByFile)
+                            await backendManager.EnsureFolderAsync(folderRelPath, ct).ConfigureAwait(false);
 
                         var deleted = false;
                         if (isDelete && passesFilter(remoteFile!.Name))
                         {
-                            // It is not tried again with the other files, further down
+                            // It is not deleted with the other files, further down
                             remoteFileState.Remove(subName);
-                            deleted = await DeleteFileAsync(fileInTheWay, remoteFile.Size).ConfigureAwait(false);
+                            deleted = isBlockedByFile && await DeleteFileAsync(fileInTheWay, remoteFile.Size).ConfigureAwait(false);
                         }
 
                         if (!deleted)
                         {
                             // Only this folder is affected, so the rest is still synchronized
                             bs.SkippedFolders.Add(subRelPath);
-                            Logging.Log.WriteWarningMessage(LOGTAG, "FolderBlockedByFile", ex, "The folder {0} is not synchronized to {1}, because the destination has a file with that name: {2}", subRelPath, planSummary.DisplayName, ex.Message);
+                            Logging.Log.WriteWarningMessage(LOGTAG, "FolderBlockedByFile", ex, "The folder {0} could not be created on {1}, which has a file with that name, so the folder is not synchronized: {2}", subRelPath, planSummary.DisplayName, ex.Message);
                             continue;
                         }
 

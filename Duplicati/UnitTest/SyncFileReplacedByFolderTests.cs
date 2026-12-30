@@ -49,16 +49,18 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
     private sealed class BucketBackend : NonFolderBackend, IBackend, IStreamingBackend
     {
         public static bool BucketFails;
+        public static string? FailingFolder;
         public static readonly List<string> Changes = [];
+        private readonly string m_url = "";
 
         public BucketBackend() { }
 
-        public BucketBackend(string url, Dictionary<string, string> options) : base(url, options) { }
+        public BucketBackend(string url, Dictionary<string, string> options) : base(url, options) => m_url = url;
 
         string IBackend.ProtocolKey => "synctestbucket";
 
         Task IBackend.CreateFolderAsync(CancellationToken cancelToken)
-            => BucketFails ? Task.FromException(new UnauthorizedAccessException("No access to the bucket")) : Task.CompletedTask;
+            => BucketFails || (FailingFolder != null && m_url.TrimEnd('/').EndsWith("/" + FailingFolder, StringComparison.Ordinal)) ? Task.FromException(new UnauthorizedAccessException("No access to the bucket")) : Task.CompletedTask;
 
         async IAsyncEnumerable<IFileEntry> IBackend.ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
@@ -93,6 +95,7 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
         m_filter = null;
         m_scheme = "file";
         BucketBackend.BucketFails = false;
+        BucketBackend.FailingFolder = null;
         BucketBackend.Changes.Clear();
     }
 
@@ -181,6 +184,26 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
         Assert.That(result.Errors, Is.Empty);
         Assert.That(BucketBackend.Changes.Take(2), Is.EqualTo(new[] { "put root.txt", "delete item" }));
         Assert.That(TargetFiles, Is.EquivalentTo(new[] { "root.txt", "item/a.txt", "item/sub/b.txt", "z/new.txt", "z/old.txt" }));
+    }
+
+    /// <summary>
+    /// The folder can fail for a reason that has nothing to do with the file, such as the permissions for its path
+    /// </summary>
+    [Test]
+    public async Task TheFileIsKeptWhenOnlyItsFolderFailsForAnotherReasonAsync()
+    {
+        await ReplaceFileAsync();
+        Library.DynamicLoader.BackendLoader.AddBackend(new BucketBackend());
+        m_scheme = "synctestbucket";
+        BucketBackend.FailingFolder = "item";
+
+        var result = await SyncAsync(("sync-then-delete", "true"));
+        Assert.That(BucketBackend.Changes, Is.EqualTo(new[] { "put new.txt" }));
+        Assert.That(TargetFiles, Is.EquivalentTo(new[] { "item", "z/new.txt", "z/old.txt" }));
+        Assert.That(File.ReadAllText(Path.Combine(TARGETFOLDER, "item")), Is.EqualTo("file"));
+        Assert.That(result.Errors, Is.Empty);
+        Assert.That(result.Warnings.Count(x => x.Contains("FolderBlockedByFile") && x.Contains("No access to the bucket")), Is.EqualTo(1));
+        Assert.That(result.Warnings.Count(x => x.Contains("SyncIncomplete")), Is.EqualTo(1));
     }
 
     /// <summary>
