@@ -87,7 +87,7 @@ namespace Duplicati.Library.Backend
         /// </summary>
         private readonly bool m_moveFile;
         /// <summary>
-        /// Flag that keeps the warning about permissions of moved files to one per backend instance
+        /// Flag that keeps the warning about permissions of uploaded files to one per backend instance
         /// </summary>
         private int m_movePermissionWarningLogged;
         /// <summary>
@@ -535,14 +535,16 @@ namespace Duplicati.Library.Backend
                     var sourceFileLength = sourceFileInfo.Exists ? (long?)sourceFileInfo.Length : null;
 
                     systemIO.FileMove(new PathString(sourceFilePath), new PathString(targetFilePath));
-                    if (OperatingSystem.IsWindows())
-                        InheritPermissionsAfterMove(targetFilePath);
+                    ApplyDestinationPermissions(targetFilePath);
                     if (m_verifyDestinationLength)
                         VerifyMatchingSize(targetFilePath, null, sourceFileLength);
                 }
                 else
                 {
                     systemIO.FileCopy(new PathString(sourceFilePath), new PathString(targetFilePath), true);
+                    // On Windows a copy gets the permissions of the folder, elsewhere it gets the mode of the source
+                    if (!OperatingSystem.IsWindows())
+                        ApplyDestinationPermissions(targetFilePath);
                     if (m_verifyDestinationLength)
                         VerifyMatchingSize(targetFilePath, sourceFilePath);
                 }
@@ -558,24 +560,70 @@ namespace Duplicati.Library.Backend
         }
 
         /// <summary>
-        /// Gives a file that was moved to the destination the permissions of the destination folder.
-        /// Temporary files can only be read by the current user, and a move inside a volume keeps that,
-        /// where a copy gives the file the permissions of the folder.
+        /// Gives a file that was moved or copied to the destination the permissions that a file written there gets.
+        /// Temporary files can only be read by the current user. On Windows a move inside a volume keeps that,
+        /// and on Linux and macOS both a move and a copy keep the mode of the file.
         /// The file is already in place, so a failure is logged and the upload is not failed.
         /// </summary>
-        /// <param name="path">The path of the moved file</param>
-        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-        private void InheritPermissionsAfterMove(string path)
+        /// <param name="path">The path of the file in the destination</param>
+        private void ApplyDestinationPermissions(string path)
         {
             try
             {
-                new SystemIOWindows().FileSetPermissionInherited(new PathString(path));
+                if (OperatingSystem.IsWindows())
+                    new SystemIOWindows().FileSetPermissionInherited(new PathString(path));
+                else
+                    ResetOwnerOnlyMode(path);
             }
             catch (Exception ex)
             {
                 if (System.Threading.Interlocked.Exchange(ref m_movePermissionWarningLogged, 1) == 0)
-                    Logging.Log.WriteWarningMessage(LOGTAG, "MovedFilePermissionsNotInherited", ex, "Failed to give the moved file \"{0}\" the permissions of the destination folder, so it may only be readable by the current user: {1}", path, ex.Message);
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MovedFilePermissionsNotInherited", ex, "Failed to give the file \"{0}\" the permissions of the destination folder, so it may only be readable by the current user: {1}", path, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// The mode of a temporary file, which only the owner can read and write
+        /// </summary>
+        private const UnixFileMode OWNER_ONLY_MODE = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        /// <summary>
+        /// The mode that a new file gets from the umask of the process.
+        /// There is no call that reads the umask without changing it, so a file is created to see the mode.
+        /// </summary>
+        private static readonly Lazy<UnixFileMode> DEFAULT_FILE_MODE = new Lazy<UnixFileMode>(() =>
+        {
+            if (OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException();
+
+            var probe = Path.Combine(TempFolder.SystemTempPath, $"duplicati-mode-{Guid.NewGuid():N}");
+            try
+            {
+                using (new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                { /* Only the mode of the new file is needed */ }
+                return System.IO.File.GetUnixFileMode(probe);
+            }
+            finally
+            {
+                try { System.IO.File.Delete(probe); }
+                catch { }
+            }
+        });
+
+        /// <summary>
+        /// Gives a file with the mode of a temporary file the mode of a new file.
+        /// A file with another mode is left as it is.
+        /// </summary>
+        /// <param name="path">The path of the file in the destination</param>
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        private static void ResetOwnerOnlyMode(string path)
+        {
+            if (System.IO.File.GetUnixFileMode(path) != OWNER_ONLY_MODE)
+                return;
+
+            var mode = DEFAULT_FILE_MODE.Value;
+            if (mode != OWNER_ONLY_MODE)
+                System.IO.File.SetUnixFileMode(path, mode);
         }
 
         /// <inheritdoc />

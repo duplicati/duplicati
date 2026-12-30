@@ -90,4 +90,48 @@ namespace Duplicati.UnitTest
             }
         }
     }
+
+    /// <summary>
+    /// Temporary files have the mode 600. On Linux and macOS a move and a copy keep the mode of the file,
+    /// so the backup files did not get the mode that a file written to the destination gets.
+    /// </summary>
+    [TestFixture]
+    [Platform(Exclude = "Win")]
+    [UnsupportedOSPlatform("windows")]
+    public class FileMoveForPutModeTests : BasicSetupHelper
+    {
+        [Test]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(false, false)]
+        public async Task BackupFilesGetTheModeOfANewFile(bool moveForPut, bool disableStreaming)
+        {
+            var tempFolder = Path.Combine(BASEFOLDER, "move-for-put-temp");
+            Directory.CreateDirectory(tempFolder);
+            try
+            {
+                // The mode that the umask gives a new file
+                var probe = Path.Combine(tempFolder, "probe");
+                File.WriteAllText(probe, "");
+                var expected = File.GetUnixFileMode(probe);
+                File.Delete(probe);
+
+                File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "some data");
+                var opts = TestOptions.Expand(new { use_move_for_put = moveForPut, disable_streaming_transfers = disableStreaming, tempdir = tempFolder });
+                using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, opts, null))
+                    TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+
+                var files = Directory.GetFiles(TARGETFOLDER);
+                Assert.GreaterOrEqual(files.Length, 3, "The backup should have made a dblock, a dindex and a dlist file");
+
+                foreach (var file in files)
+                    Assert.AreEqual(expected, File.GetUnixFileMode(file), $"{Path.GetFileName(file)} does not have the mode of a new file");
+            }
+            finally
+            {
+                if (Directory.Exists(tempFolder))
+                    Directory.Delete(tempFolder, true);
+            }
+        }
+    }
 }
