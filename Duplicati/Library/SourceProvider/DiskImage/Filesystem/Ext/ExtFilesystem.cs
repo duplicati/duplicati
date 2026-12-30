@@ -114,7 +114,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             try
             {
                 var blocks = new bool[(partition.Size + blockSize - 1) / blockSize];
-                await FindUsedSpaceAsync(read, partition.Size, superblock!, partition.PartitionNumber, CreateMarker(blocks, blockSize), cancellationToken).ConfigureAwait(false);
+                await FindUsedSpaceAsync(read, partition.Size, superblock!, $"partition {partition.PartitionNumber}", CreateMarker(blocks, blockSize), cancellationToken).ConfigureAwait(false);
                 used = blocks;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -199,10 +199,10 @@ internal class ExtFilesystem : UsedBlocksFilesystem
     /// <param name="read">Reads the partition or volume.</param>
     /// <param name="size">The size of the partition or volume.</param>
     /// <param name="superblock">The superblock.</param>
-    /// <param name="partitionNumber">The number of the partition, for messages.</param>
+    /// <param name="location">Names the partition or volume in messages.</param>
     /// <param name="markRange">Marks the ranges that are in use.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    internal static async Task FindUsedSpaceAsync(VolumeReader read, long size, ExtSuperblock superblock, int partitionNumber, UsedRangeMarker markRange, CancellationToken cancellationToken)
+    internal static async Task FindUsedSpaceAsync(VolumeReader read, long size, ExtSuperblock superblock, string location, UsedRangeMarker markRange, CancellationToken cancellationToken)
     {
         // Marks a range of filesystem blocks
         void MarkUsed(long firstBlock, long count)
@@ -247,7 +247,7 @@ internal class ExtFilesystem : UsedBlocksFilesystem
             // agree, one of them is damaged, and data could be lost by trusting the bitmap.
             if (bitmap.Length == 0 || clusters - CountUsed(bitmap, clusters) != descriptor.FreeClusters)
             {
-                Log.WriteVerboseMessage(LOGTAG, "ExtGroupNotTrusted", "The block bitmap of group {0} on partition {1} does not match its number of free blocks, so all of the group is read", group, partitionNumber);
+                Log.WriteVerboseMessage(LOGTAG, "ExtGroupNotTrusted", "The block bitmap of group {0} on {1} does not match its number of free blocks, so all of the group is read", group, location);
                 MarkUsed(start, blocks);
                 continue;
             }

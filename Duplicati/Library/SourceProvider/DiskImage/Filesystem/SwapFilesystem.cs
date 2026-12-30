@@ -54,7 +54,7 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     private static readonly (int Position, byte[] Signature)[] OtherSignatures =
     [
         (0, "LUKS"u8.ToArray()),
-        (0x1000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID
+        (0x1000, LinuxRaid.Signature),
         (0x1018, [0xC6, 0x85, 0x73, 0xF6]), // bcache and bcachefs
         (0x4000, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), // ZFS
         (0x8000, "JFS1"u8.ToArray()),

@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
-using System.Buffers.Binary;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -54,10 +53,10 @@ internal class LvmFilesystem : UsedBlocksFilesystem
     /// Creates the filesystem for a partition, if it is a physical volume with a supported layout.
     /// </summary>
     /// <param name="partition">The partition.</param>
+    /// <param name="blockSize">The block size for reading.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <param name="blockSize">The block size for reading (default is 1MB).</param>
     /// <returns>The filesystem, or null if all of the partition must be read.</returns>
-    public static async Task<LvmFilesystem?> TryCreateAsync(IPartition partition, CancellationToken cancellationToken, int blockSize = 1024 * 1024)
+    public static async Task<LvmFilesystem?> TryCreateAsync(IPartition partition, int blockSize, CancellationToken cancellationToken)
     {
         if (partition.PartitionTable.RawDisk is not IRawDisk disk || partition.Size < SwapFilesystem.ProbeSize)
             return null;
@@ -70,7 +69,7 @@ internal class LvmFilesystem : UsedBlocksFilesystem
             if (!LvmPhysicalVolume.HasLabel(start))
                 return null;
             if (SwapFilesystem.HasOtherSignature(start)
-                || await HasRaidMetadataAtEndAsync(read, partition.Size, cancellationToken).ConfigureAwait(false))
+                || await LinuxRaid.HasMetadataAtEndAsync(read, partition.Size, cancellationToken).ConfigureAwait(false))
                 throw new InvalidDataException("it also has the signature of another system");
 
             var volume = await LvmPhysicalVolume.ReadAsync(read, partition.Size, cancellationToken).ConfigureAwait(false);
@@ -94,25 +93,6 @@ internal class LvmFilesystem : UsedBlocksFilesystem
             Log.WriteVerboseMessage(LOGTAG, "LvmReadFailed", ex, "Failed to read the LVM metadata of partition {0}", partition.PartitionNumber);
         }
         return null;
-    }
-
-    /// <summary>
-    /// Checks for MD RAID superblocks at the end of a physical or logical volume.
-    /// A RAID1 member can still have a recognizable LVM or filesystem header at the start.
-    /// </summary>
-    private static async Task<bool> HasRaidMetadataAtEndAsync(VolumeReader read, long size, CancellationToken cancellationToken)
-    {
-        // MD 0.90 uses the last full 64 KiB; MD 1.0 starts 8 KiB from the end, rounded down to 4 KiB.
-        foreach (var offset in new[] { size / 65536 * 65536 - 65536, (size - 8192) / 4096 * 4096 })
-        {
-            if (offset < 0 || offset > size - 4096)
-                continue;
-            var data = await read(offset, 4096, cancellationToken).ConfigureAwait(false);
-            // MD 0.90 is written in the byte order of the system that created the array.
-            if (BinaryPrimitives.ReadUInt32LittleEndian(data) == 0xA92B4EFCu || BinaryPrimitives.ReadUInt32BigEndian(data) == 0xA92B4EFCu)
-                return true;
-        }
-        return false;
     }
 
     /// <summary>
@@ -140,7 +120,7 @@ internal class LvmFilesystem : UsedBlocksFilesystem
 
         if (volume.IsPlain && volume.Size >= SwapFilesystem.ProbeSize
             && !SwapFilesystem.HasOtherSignature(await ReadVolumeAsync(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false))
-            && !await HasRaidMetadataAtEndAsync(ReadVolumeAsync, volume.Size, cancellationToken).ConfigureAwait(false))
+            && !await LinuxRaid.HasMetadataAtEndAsync(ReadVolumeAsync, volume.Size, cancellationToken).ConfigureAwait(false))
         {
             try
             {
@@ -150,7 +130,7 @@ internal class LvmFilesystem : UsedBlocksFilesystem
                     var reason = ExtFilesystem.GetUnusableReason(superblock, volume.Size);
                     if (reason == null)
                     {
-                        await ExtFilesystem.FindUsedSpaceAsync(ReadVolumeAsync, volume.Size, superblock, partition.PartitionNumber, MarkVolumeRange, cancellationToken).ConfigureAwait(false);
+                        await ExtFilesystem.FindUsedSpaceAsync(ReadVolumeAsync, volume.Size, superblock, $"the logical volume {volume.Name} on partition {partition.PartitionNumber}", MarkVolumeRange, cancellationToken).ConfigureAwait(false);
                         return;
                     }
                     Log.WriteInformationMessage(LOGTAG, "LvmExtFreeSpaceNotSkipped", "The free space of the {0} filesystem in the logical volume {1} on partition {2} is also read, because {3}", superblock.Type, volume.Name, partition.PartitionNumber, reason);

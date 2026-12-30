@@ -41,7 +41,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 /// Represents a partition as a source entry for backup operations.
 /// Acts as a container for the filesystem within the partition.
 /// </summary>
-internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown = false, bool skipNtfsSystemFiles = false, Func<CancellationToken, Task>? onEnumerate = null, bool allowLvmOptimization = false)
+internal class PartitionSourceEntry(string parentPath, IPartition partition, bool treatFilesystemAsUnknown, bool skipNtfsSystemFiles, Func<CancellationToken, Task>? onEnumerate, bool allowLvmOptimization)
     : DiskImageEntryBase(System.IO.Path.Combine(parentPath, PartitionSegment.Format(partition.PartitionTable.TableType, partition.PartitionNumber) + System.IO.Path.DirectorySeparatorChar))
 {
     /// <inheritdoc />
@@ -73,7 +73,7 @@ internal class PartitionSourceEntry(string parentPath, IPartition partition, boo
             : partition.FilesystemType switch
             {
                 FileSystemType.Unknown => (IFilesystem?)await SwapFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false)
-                    ?? (allowLvmOptimization ? (IFilesystem?)await LvmFilesystem.TryCreateAsync(partition, cancellationToken).ConfigureAwait(false) : null)
+                    ?? (allowLvmOptimization ? (IFilesystem?)await LvmFilesystem.TryCreateAsync(partition, 1024 * 1024, cancellationToken).ConfigureAwait(false) : null)
                     ?? new UnknownFilesystem(partition),
                 FileSystemType.FAT32 => new Fat32Filesystem(partition),
                 FileSystemType.NTFS => new NtfsFilesystem(partition, skipSystemFiles: skipNtfsSystemFiles),

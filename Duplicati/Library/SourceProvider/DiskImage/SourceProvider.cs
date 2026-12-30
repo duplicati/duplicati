@@ -116,7 +116,7 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
 
         _treatFilesystemAsUnknown = !Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_FILESYSTEM_PARSED_OPTION);
         _skipNtfsSystemFiles = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION);
-        AllowLvmOptimization = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_LVM_IMMUTABLE_OPTION);
+        SourceIsImmutable = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_SOURCE_IMMUTABLE_OPTION);
     }
 
     /// <inheritdoc />
@@ -149,8 +149,10 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
     /// </summary>
     internal bool SkipNtfsSystemFiles => _skipNtfsSystemFiles;
 
-    /// <summary>Whether the caller guarantees the LVM source is immutable.</summary>
-    internal bool AllowLvmOptimization { get; }
+    /// <summary>
+    /// Whether the caller guarantees that the source does not change during the backup.
+    /// </summary>
+    internal bool SourceIsImmutable { get; }
 
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetSnapshotPathsAsync(CancellationToken cancellationToken)

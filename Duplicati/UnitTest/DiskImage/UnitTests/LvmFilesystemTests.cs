@@ -51,11 +51,11 @@ public class LvmFilesystemTests
 {
     private const int MiB = 1024 * 1024;
     private const int PartitionStart = MiB;
-    private const int ExtentSize = 4 * MiB;
+    private const int ExtentSize = MiB;
     private const int DataStart = MiB;
     private const int Extents = 24;
 
-    /// <summary>The data ends before the partition, as the space for one more extent is not there.</summary>
+    /// <summary>The volume group does not use the last part of the partition.</summary>
     private const int Size = DataStart + Extents * ExtentSize + 2 * MiB;
 
     private const string PhysicalId = "Xy3Kd2abcdefghijklmnopqrstuvwxyz";
@@ -67,7 +67,7 @@ public class LvmFilesystemTests
     private static string Segment(int number, int start, int count, int physical) => $$"""
         segment{{number}} {
         start_extent = {{start}}
-        extent_count = {{count}}	# {{count * 4}} Megabytes
+        extent_count = {{count}}	# {{count}} Megabytes
 
         type = "striped"
         stripe_count = 1	# linear
@@ -100,7 +100,7 @@ public class LvmFilesystemTests
         format = "lvm2"			# informational
         status = ["RESIZEABLE", "READ", "WRITE"]
         flags = []
-        extent_size = 8192		# 4 Megabytes
+        extent_size = {{ExtentSize / 512}}		# 1 Megabyte
         max_lv = 0
         max_pv = 0
         metadata_copies = 0
@@ -219,12 +219,13 @@ public class LvmFilesystemTests
         var messages = new List<LogEntry>();
         using (Log.StartScope(messages.Add))
         {
-            using var filesystem = await LvmFilesystem.TryCreateAsync(partition, CancellationToken.None);
+            using var filesystem = await LvmFilesystem.TryCreateAsync(partition, MiB, CancellationToken.None);
             if (filesystem == null)
                 return (null, [], messages);
 
             Assert.AreEqual(FileSystemType.Unknown, filesystem.Type, "The paths in the backup stay the same");
-            using var content = new MemoryStream();
+            var result = new byte[data.Length];
+            using var content = new MemoryStream(result);
             var allocated = new List<bool>();
             await foreach (var file in filesystem.ListFilesAsync(CancellationToken.None))
             {
@@ -232,8 +233,8 @@ public class LvmFilesystemTests
                 await using var stream = await filesystem.OpenReadStreamAsync(file, CancellationToken.None);
                 await stream.CopyToAsync(content);
             }
-            Assert.AreEqual(data.Length, content.Length);
-            return (content.ToArray(), allocated.ToArray(), messages);
+            Assert.AreEqual(data.Length, content.Position);
+            return (result, allocated.ToArray(), messages);
         }
     }
 
@@ -266,6 +267,16 @@ public class LvmFilesystemTests
             content.AsSpan(i * ExtentSize, ExtentSize).CopyTo(data.AsSpan(DataStart + extents[i] * ExtentSize));
     }
 
+    /// <summary>
+    /// Makes a swap area with the size of four extents.
+    /// </summary>
+    private static byte[] CreateSwap()
+    {
+        var data = SwapFilesystemTests.CreateSwap(space: 4 * ExtentSize);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(1028), 4 * ExtentSize / 4096 - 1);
+        return data;
+    }
+
     [Test]
     public async Task ExtentsWithoutAVolumeAreSkippedAsync()
     {
@@ -289,7 +300,7 @@ public class LvmFilesystemTests
     {
         // The second segment is before the first one on the disk
         var data = CreatePhysicalVolume(Group(Volume("swap", [Segment(1, 0, 3, 8), Segment(2, 3, 1, 1)])));
-        WriteVolume(data, SwapFilesystemTests.CreateSwap(), 8, 9, 10, 1);
+        WriteVolume(data, CreateSwap(), 8, 9, 10, 1);
         var (content, allocated, _) = await ReadAsync(data);
         var header = (DataStart + 8 * ExtentSize) / MiB;
         for (var i = 0; i < allocated.Length; i++)
@@ -318,7 +329,7 @@ public class LvmFilesystemTests
     {
         // The end of the LV maps to an earlier physical extent, not the end of the PV.
         var data = CreatePhysicalVolume(Group(Volume("swap", [Segment(1, 0, 3, 8), Segment(2, 3, 1, 1)])));
-        var swap = SwapFilesystemTests.CreateSwap();
+        var swap = CreateSwap();
         swap[2 * MiB] = 0x5A;
         WriteRaidSignature(swap.AsSpan(swap.Length - distanceFromEnd), bigEndian);
         WriteVolume(data, swap, 8, 9, 10, 1);
@@ -340,7 +351,7 @@ public class LvmFilesystemTests
     public async Task HibernatedSwapVolumeIsReadAsync()
     {
         var data = CreatePhysicalVolume(Group(Volume("swap", [Segment(1, 0, 4, 8)])));
-        var swap = SwapFilesystemTests.CreateSwap();
+        var swap = CreateSwap();
         "S1SUSPEND\0"u8.CopyTo(swap.AsSpan(4086));
         WriteVolume(data, swap, 8, 9, 10, 11);
         var (content, allocated, _) = await ReadAsync(data);
@@ -367,7 +378,7 @@ public class LvmFilesystemTests
     public async Task VolumesUsedByOthersAreReadCompletelyAsync(string name)
     {
         var data = CreatePhysicalVolume(Group(SharedVolumes[name]));
-        WriteVolume(data, SwapFilesystemTests.CreateSwap(), 8, 9, 10, 11);
+        WriteVolume(data, CreateSwap(), 8, 9, 10, 11);
         var (content, allocated, _) = await ReadAsync(data);
         if (name == "Hidden")
             CheckExtents(data, content, allocated, 2, 8, 9, 10, 11);
@@ -417,7 +428,7 @@ public class LvmFilesystemTests
         ["AfterTheEnd"] = () => CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 3, Extents - 2)]))),
         ["Gap"] = () => CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 3, 2), Segment(2, 4, 1, 9)]))),
         ["MissingSegment"] = () => CreatePhysicalVolume(Group(Root.Replace("segment_count = 1", "segment_count = 2"))),
-        ["LargerThanThePartition"] = () => CreatePhysicalVolume(Group(Root).Replace($"pe_count = {Extents}", $"pe_count = {Extents + 1}")),
+        ["LargerThanThePartition"] = () => CreatePhysicalVolume(Group(Root).Replace($"pe_count = {Extents}", $"pe_count = {Extents + 3}")),
         ["HugeCount"] = () => CreatePhysicalVolume(Group(Root).Replace($"pe_count = {Extents}", $"pe_count = {long.MaxValue}")),
         ["OtherId"] = () => CreatePhysicalVolume(Group(Root).Replace(FormattedId, FormattedId.Replace('X', 'Z'))),
         ["NotText"] = () => CreatePhysicalVolume(Group(Root).Replace("physical_volumes {", "physical_volumes [")),
@@ -484,7 +495,7 @@ public class LvmFilesystemTests
         foreach (var treatAsUnknown in new[] { false, true })
         foreach (var allowLvmOptimization in new[] { false, true })
         {
-            var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown, allowLvmOptimization: allowLvmOptimization).Enumerate(CancellationToken.None).ToListAsync();
+            var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown, false, null, allowLvmOptimization).Enumerate(CancellationToken.None).ToListAsync();
             var filesystem = entries.OfType<FilesystemSourceEntry>().Single();
             Assert.AreEqual("fs_Unknown", Path.GetFileName(Path.TrimEndingDirectorySeparator(filesystem.Path)));
             Assert.AreEqual(!treatAsUnknown && allowLvmOptimization, filesystem.Filesystem is LvmFilesystem);
@@ -509,7 +520,7 @@ public class LvmFilesystemTests
             RawDisk = disk
         };
 
-        var entries = await new PartitionSourceEntry("root", partition).Enumerate(CancellationToken.None).ToListAsync();
+        var entries = await new PartitionSourceEntry("root", partition, false, false, null, false).Enumerate(CancellationToken.None).ToListAsync();
         using var filesystem = entries.OfType<FilesystemSourceEntry>().Single().Filesystem;
         Assert.IsFalse(filesystem is LvmFilesystem);
 
@@ -557,7 +568,7 @@ public class LvmFilesystemTests
         {
             var random = new Random(4711);
             var files = new Dictionary<string, byte[]>();
-            foreach (var (name, size) in new[] { ("a", 9 * MiB + 17), ("b", 5000), ("c", 4 * MiB) })
+            foreach (var (name, size) in new[] { ("a", 2 * MiB + 17), ("b", 5000), ("c", MiB) })
             {
                 files[name] = new byte[size];
                 random.NextBytes(files[name]);
@@ -583,7 +594,7 @@ public class LvmFilesystemTests
             }
 
             TestContext.Out.WriteLine($"{allocated.Count(x => x)} of {allocated.Length} MiB in use");
-            Assert.Less(allocated.Count(x => x), 40, "Most of the free space is skipped");
+            Assert.Less(allocated.Count(x => x), 14, "Most of the free space is skipped");
             for (var i = 0; i < allocated.Length; i++)
                 CheckBlock(data, content!, i, allocated[i]);
 
@@ -600,6 +611,13 @@ public class LvmFilesystemTests
                 var actual = await File.ReadAllBytesAsync(file);
                 Assert.IsTrue(expected.AsSpan().SequenceEqual(actual), $"The content of {name} is not the same");
             }
+
+            // The first group starts at block 1, and its descriptor is in block 2
+            var bitmap = (int)BinaryPrimitives.ReadUInt32LittleEndian(filesystem.AsSpan(2 * 1024)) * 1024;
+            filesystem.AsSpan(bitmap, 100).Clear();
+            WriteVolume(data, filesystem, extents);
+            (_, _, messages) = await ReadAsync(data);
+            Assert.IsTrue(messages.Single(x => x.Id == "ExtGroupNotTrusted").AsString(false).Contains("on the logical volume root on partition 3 "));
         }
         finally
         {

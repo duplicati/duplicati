@@ -216,11 +216,11 @@ internal static class Strings
     /// </summary>
     public static string DiskImageFilesystemParsedShort => LC.L("Enable filesystem-aware backup.");
 
-    /// <summary>Short description for enabling LVM parsing.</summary>
-    public static string DiskImageLvmImmutableShort => LC.L("Allow LVM optimization on an immutable source.");
+    /// <summary>Short description for the immutable source option.</summary>
+    public static string DiskImageSourceImmutableShort => LC.L("The source does not change during the backup.");
 
-    /// <summary>Long description for enabling LVM parsing.</summary>
-    public static string DiskImageLvmImmutableLong => LC.L("With diskimage-filesystem-parsed, skip unused space of supported LVM volumes. Enable only when every LVM source is an immutable, point-in-time copy for the entire backup. This option does not create a snapshot or freeze the source. Do not enable it on a live disk.");
+    /// <summary>Long description for the immutable source option.</summary>
+    public static string DiskImageSourceImmutableLong => LC.L("Set this only if every source disk is an immutable, point-in-time copy for the entire backup. It allows optimizations that can lose data if the source changes during the backup. Currently, it enables skipping the unused space of supported LVM volumes when diskimage-filesystem-parsed is also set. This option does not create a snapshot or freeze the source. Do not set it for a live disk.");
 
     /// <summary>
     /// Long description for the filesystem parsed option.

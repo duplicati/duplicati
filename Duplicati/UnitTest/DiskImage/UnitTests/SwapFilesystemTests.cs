@@ -230,7 +230,7 @@ public class SwapFilesystemTests
         using var parsed = await PartitionTableFactory.CreateAsync(disk, CancellationToken.None);
         var partition = (await parsed!.EnumeratePartitions(CancellationToken.None).ToListAsync()).Single();
 
-        var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown).Enumerate(CancellationToken.None).ToListAsync();
+        var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown, false, null, false).Enumerate(CancellationToken.None).ToListAsync();
         var filesystem = entries.OfType<FilesystemSourceEntry>().Single();
         Assert.AreEqual("fs_Unknown", Path.GetFileName(Path.TrimEndingDirectorySeparator(filesystem.Path)));
         Assert.AreEqual(!treatAsUnknown, filesystem.Filesystem is SwapFilesystem);
