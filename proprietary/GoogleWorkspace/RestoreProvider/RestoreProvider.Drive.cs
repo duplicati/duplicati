@@ -248,9 +248,9 @@ partial class RestoreProvider
             uploadRequest.SupportsAllDrives = true;
             var uploadResult = await uploadRequest.UploadAsync(cancel);
 
-            if (uploadResult.Status == UploadStatus.Failed && uploadResult.Exception is Google.GoogleApiException && fileMetadata.MimeType != null)
+            if (uploadResult.Status == UploadStatus.Failed && uploadResult.Exception is Google.GoogleApiException { HttpStatusCode: System.Net.HttpStatusCode.BadRequest } && fileMetadata.MimeType != null)
             {
-                // Drive does not convert every file, for example not the ones above its size limits
+                // Drive answers 400 when it cannot convert a file. Other errors, such as a full drive, are not about the conversion
                 Log.WriteWarningMessage(LOGTAG, "ImportGoogleWorkspaceFileNotConverted", uploadResult.Exception, Strings.DriveFileNotConverted(name, uploadResult.Exception.Message));
                 fileMetadata.MimeType = null;
                 contentStream.Position = 0;

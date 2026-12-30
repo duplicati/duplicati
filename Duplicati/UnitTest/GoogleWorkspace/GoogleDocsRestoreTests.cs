@@ -51,9 +51,9 @@ public class GoogleDocsRestoreTests
         public readonly List<string?> CreatedTypes = [];
 
         /// <summary>
-        /// Whether files with a Google type are refused after the upload
+        /// The error files with a Google type are refused with after the upload, <c>null</c> to accept them
         /// </summary>
-        public bool RejectConversion;
+        public (HttpStatusCode Status, string Reason)? ConversionError;
 
         /// <summary>
         /// The uploaded contents
@@ -75,8 +75,8 @@ public class GoogleDocsRestoreTests
                     return response;
 
                 case ("PUT", "/session"):
-                    if (RejectConversion && CreatedTypes[^1] != null)
-                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "badRequest", "The file cannot be converted");
+                    if (ConversionError is { } error && CreatedTypes[^1] != null)
+                        return GoogleWorkspaceTestSupport.GoogleError(error.Status, error.Reason, "The file is refused");
                     Contents.Add(Encoding.UTF8.GetString(request.Body));
                     return Json(new { id = "created" });
 
@@ -122,9 +122,19 @@ public class GoogleDocsRestoreTests
     [Category("GoogleWorkspace")]
     public async Task FileThatCannotBeConvertedIsRestoredAsExported()
     {
-        var drive = new FakeDrive { RejectConversion = true };
+        var drive = new FakeDrive { ConversionError = (HttpStatusCode.BadRequest, "conversionUnsupportedConversionPath") };
         Assert.That(await RestoreAsync(drive, GoogleMimeTypes.Document), Is.EqualTo(new[] { "ImportGoogleWorkspaceFileNotConverted" }));
         Assert.That(drive.CreatedTypes, Is.EqualTo(new[] { GoogleMimeTypes.Document, null }));
         Assert.That(drive.Contents, Is.EqualTo(new[] { "exported" }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task AFullDriveIsNotTakenForAFailedConversion()
+    {
+        var drive = new FakeDrive { ConversionError = (HttpStatusCode.Forbidden, "storageQuotaExceeded") };
+        Assert.That(await RestoreAsync(drive, GoogleMimeTypes.Document), Has.Member("RestoreDriveFilesFailed").And.No.Member("ImportGoogleWorkspaceFileNotConverted"));
+        Assert.That(drive.CreatedTypes, Is.EqualTo(new[] { GoogleMimeTypes.Document }));
+        Assert.That(drive.Contents, Is.Empty);
     }
 }
