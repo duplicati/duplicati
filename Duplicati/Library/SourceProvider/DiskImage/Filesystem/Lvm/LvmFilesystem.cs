@@ -108,7 +108,8 @@ internal class LvmFilesystem : UsedBlocksFilesystem
             if (offset < 0 || offset > size - 4096)
                 continue;
             var data = await read(offset, 4096, cancellationToken).ConfigureAwait(false);
-            if (BinaryPrimitives.ReadUInt32LittleEndian(data) == 0xA92B4EFCu)
+            // MD 0.90 is written in the byte order of the system that created the array.
+            if (BinaryPrimitives.ReadUInt32LittleEndian(data) == 0xA92B4EFCu || BinaryPrimitives.ReadUInt32BigEndian(data) == 0xA92B4EFCu)
                 return true;
         }
         return false;

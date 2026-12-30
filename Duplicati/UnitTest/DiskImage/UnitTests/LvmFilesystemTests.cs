@@ -299,31 +299,41 @@ public class LvmFilesystemTests
         }
     }
 
-    [TestCase(65536)] // MD 0.90; the PV size in this fixture is aligned to 64 KiB.
-    [TestCase(8192)] // MD 1.0
-    public async Task PhysicalVolumeWithTailRaidSignatureFallsBackToFullReadAsync(int distanceFromEnd)
+    [TestCase(65536, false)] // MD 0.90; the PV size in this fixture is aligned to 64 KiB.
+    [TestCase(65536, true)] // MD 0.90 written by a big-endian system
+    [TestCase(8192, false)] // MD 1.0
+    public async Task PhysicalVolumeWithTailRaidSignatureFallsBackToFullReadAsync(int distanceFromEnd, bool bigEndian)
     {
         var data = CreatePhysicalVolume(Group(Volume("root", [Segment(1, 0, 1, 2)])));
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(data.Length - distanceFromEnd), 0xA92B4EFCu);
+        WriteRaidSignature(data.AsSpan(data.Length - distanceFromEnd), bigEndian);
         var (content, _, messages) = await ReadAsync(data);
         Assert.IsNull(content, "A stale LVM label must not optimize an MD member");
         Assert.IsTrue(messages.Any(x => x.Id == "LvmFreeSpaceNotSkipped"));
     }
 
-    [TestCase(65536)] // MD 0.90
-    [TestCase(8192)] // MD 1.0
-    public async Task LogicalVolumeWithTailRaidSignatureIsReadCompletelyAsync(int distanceFromEnd)
+    [TestCase(65536, false)] // MD 0.90
+    [TestCase(65536, true)] // MD 0.90 written by a big-endian system
+    [TestCase(8192, false)] // MD 1.0
+    public async Task LogicalVolumeWithTailRaidSignatureIsReadCompletelyAsync(int distanceFromEnd, bool bigEndian)
     {
         // The end of the LV maps to an earlier physical extent, not the end of the PV.
         var data = CreatePhysicalVolume(Group(Volume("swap", [Segment(1, 0, 3, 8), Segment(2, 3, 1, 1)])));
         var swap = SwapFilesystemTests.CreateSwap();
         swap[2 * MiB] = 0x5A;
-        BinaryPrimitives.WriteUInt32LittleEndian(swap.AsSpan(swap.Length - distanceFromEnd), 0xA92B4EFCu);
+        WriteRaidSignature(swap.AsSpan(swap.Length - distanceFromEnd), bigEndian);
         WriteVolume(data, swap, 8, 9, 10, 1);
 
         var (content, allocated, _) = await ReadAsync(data);
         CheckExtents(data, content, allocated, 1, 8, 9, 10);
         Assert.AreEqual(0x5A, content![DataStart + 8 * ExtentSize + 2 * MiB]);
+    }
+
+    private static void WriteRaidSignature(Span<byte> target, bool bigEndian)
+    {
+        if (bigEndian)
+            BinaryPrimitives.WriteUInt32BigEndian(target, 0xA92B4EFCu);
+        else
+            BinaryPrimitives.WriteUInt32LittleEndian(target, 0xA92B4EFCu);
     }
 
     [Test]
