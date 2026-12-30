@@ -21,6 +21,7 @@
 
 
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -41,14 +42,14 @@ namespace Duplicati.Library;
 public class JsonWebHelperHttpClient(HttpClient httpClient)
 {
     /// <summary>
-    /// The options for reading and writing JSON. They ignore the case of the names, allow numbers in strings
-    /// and strings that are sent as numbers, and write the characters that only need to be escaped
-    /// inside HTML as they are.
+    /// The options for reading and writing JSON. They ignore the case of the names, allow numbers in strings,
+    /// strings that are sent as numbers and dates that are not in the ISO 8601 format, and write the characters
+    /// that only need to be escaped inside HTML as they are.
     /// </summary>
     public static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        Converters = { new LenientStringConverter() }
+        Converters = { new LenientStringConverter(), new LenientDateTimeConverter() }
     };
 
     /// <summary>
@@ -68,6 +69,31 @@ public class JsonWebHelperHttpClient(HttpClient httpClient)
 
         /// <inheritdoc/>
         public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options)
+            => writer.WriteStringValue(value);
+    }
+
+    /// <summary>
+    /// Reads a date that is not in the ISO 8601 format, as some servers that implement the API of another send.
+    /// Without this, a single such date makes the whole reply unreadable.
+    /// </summary>
+    private sealed class LenientDateTimeConverter : JsonConverter<DateTime>
+    {
+        /// <inheritdoc/>
+        public override DateTime Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String)
+            {
+                if (reader.TryGetDateTime(out var value))
+                    return value;
+                if (DateTime.TryParse(reader.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out value))
+                    return value;
+            }
+
+            throw new JsonException($"The JSON value could not be converted to {typeToConvert}.");
+        }
+
+        /// <inheritdoc/>
+        public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options)
             => writer.WriteStringValue(value);
     }
 

@@ -29,6 +29,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -103,7 +104,7 @@ public class BackendJsonTests
 
     private static readonly Dictionary<string, string?> Options = new() { ["authid"] = "test-authid", ["oauth-url"] = OAuthUrl };
 
-    private static BoxBackend CreateBox(Server server, string url = "box://")
+    private static BoxBackend CreateBox(Server server, string url)
         => new(url, Options, new HttpClient(new Handler(server)));
 
     private static SharePointV2 CreateGraph(Server server)
@@ -154,7 +155,7 @@ public class BackendJsonTests
               {"type":"folder","id":"4","name":"d","size":0}
             ],"limit":200,"next_marker":""}
             """));
-        using var backend = CreateBox(server);
+        using var backend = CreateBox(server, "box://");
 
         var files = await ListAsync(backend);
 
@@ -171,7 +172,7 @@ public class BackendJsonTests
         var server = new Server((BoxItems, """{"entries":[]}"""),
             ("POST https://upload.box.com/api/2.0/files/content", $$"""{"total_count":1,"entries":[{"type":"file","id":"55","name":{{Quote(name)}},"size":3,"modified_at":"2026-01-02T03:04:05-08:00"}]}"""),
             ("PUT https://api.box.com/2.0/files/55", """{"type":"file","id":"55","name":"new.zip","size":3,"modified_at":"2026-01-02T03:04:05-08:00"}"""));
-        using var backend = CreateBox(server);
+        using var backend = CreateBox(server, "box://");
 
         await backend.PutAsync(name, new MemoryStream([1, 2, 3]), CancellationToken.None);
         await backend.RenameAsync(name, "new & <n>.zip", CancellationToken.None);
@@ -242,6 +243,17 @@ public class BackendJsonTests
         var info = await backend.GetQuotaInfoAsync(CancellationToken.None);
 
         Assert.That((info?.TotalQuotaSpace, info?.FreeQuotaSpace), Is.EqualTo((total, free)));
+    }
+
+    [Test]
+    public void GraphWritesEnumsInCamelCase()
+    {
+        var item = new DriveItem { Name = "a.zip", ConflictBehavior = ConflictBehavior.Replace, ParentReference = new ItemReference { DriveType = Library.Backend.MicrosoftGraph.DriveType.DocumentLibrary } };
+
+        var json = JsonSerializer.Serialize(item, JsonWebHelperHttpClient.JsonOptions);
+
+        Assert.That(JsonNode.DeepEquals(JsonNode.Parse(json), JsonNode.Parse("""{"name":"a.zip","parentReference":{"driveType":"documentLibrary"},"@microsoft.graph.conflictBehavior":"replace"}""")), json);
+        Assert.That(JsonSerializer.Deserialize<DriveItem>(json, JsonWebHelperHttpClient.JsonOptions)?.ConflictBehavior, Is.EqualTo(ConflictBehavior.Replace));
     }
 
     [Test]
@@ -317,7 +329,7 @@ public class BackendJsonTests
     {
         var server = new Server(
             ("POST https://keystone.invalid", """{"access":{"token":{"id":"t"},"serviceCatalog":[{"type":"object-store","endpoints":[{"publicURL":"https://swift.invalid/v1/x"}]}]}}"""),
-            ("GET https://swift.invalid", """[{"hash":"x","last_modified":"2026-01-02T03:04:05.123456","bytes":5000000000,"name":"a.zip","content_type":"application/zip"},{"name":"b.zip","bytes":null,"last_modified":null}]"""));
+            ("GET https://swift.invalid", """[{"hash":"x","last_modified":"2026-01-02T03:04:05.123456","bytes":5000000000,"name":"a.zip","content_type":"application/zip"},{"name":"b.zip","bytes":null,"last_modified":null},{"name":"c.zip","bytes":1,"last_modified":"2026-01-02 03:04:05"}]"""));
         using var backend = new OpenStackStorage("openstack://container", new Dictionary<string, string?>
         {
             ["auth-username"] = "user",
@@ -328,9 +340,11 @@ public class BackendJsonTests
 
         var files = await ListAsync(backend);
 
-        Assert.That(files.Select(x => x.Name), Is.EqualTo(new[] { "a.zip", "b.zip" }));
+        Assert.That(files.Select(x => x.Name), Is.EqualTo(new[] { "a.zip", "b.zip", "c.zip" }));
         Assert.That(files[0].Size, Is.EqualTo(5000000000));
         Assert.That((files[0].LastModification.Ticks, files[0].LastModification.Kind), Is.EqualTo((new DateTime(2026, 1, 2, 3, 4, 5).AddTicks(1234560).Ticks, DateTimeKind.Unspecified)));
+        // A date that is not in the ISO 8601 format must not make the listing fail
+        Assert.That(files[2].LastModification, Is.EqualTo(new DateTime(2026, 1, 2, 3, 4, 5)));
     }
 
     #endregion

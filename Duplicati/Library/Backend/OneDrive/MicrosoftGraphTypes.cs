@@ -18,6 +18,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING 
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.MicrosoftGraph
@@ -26,6 +27,15 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
     /// https://developer.microsoft.com/en-us/graph/docs/api-reference/v1.0/resources/onedrive
     ///
     /// Note that some classes don't have the full set of properties defined, particularly if they don't seem like they are needed.
+
+    /// <summary>
+    /// Writes an enum in camel case, as Microsoft Graph names the values, and reads it in any case
+    /// </summary>
+    /// <typeparam name="T">The enum type</typeparam>
+    public class GraphEnumConverter<T>() : JsonStringEnumConverter<T>(JsonNamingPolicy.CamelCase)
+        where T : struct, Enum
+    {
+    }
 
     public class Identity
     {
@@ -92,7 +102,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         public string? WebUrl { get; set; }
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<QuotaState>))]
+    [JsonConverter(typeof(GraphEnumConverter<QuotaState>))]
     public enum QuotaState
     {
         /// <summary>
@@ -134,7 +144,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         public QuotaState? State { get; set; }
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<DriveType>))]
+    [JsonConverter(typeof(GraphEnumConverter<DriveType>))]
     public enum DriveType
     {
         /// <summary>
@@ -198,7 +208,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         public string? MimeType { get; set; }
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<SortBy>))]
+    [JsonConverter(typeof(GraphEnumConverter<SortBy>))]
     public enum SortBy
     {
         Default = 0,
@@ -234,14 +244,14 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         Sequence,
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<SortOrder>))]
+    [JsonConverter(typeof(GraphEnumConverter<SortOrder>))]
     public enum SortOrder
     {
         Ascending,
         Descending,
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<ViewType>))]
+    [JsonConverter(typeof(GraphEnumConverter<ViewType>))]
     public enum ViewType
     {
         Default = 0,
@@ -348,7 +358,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
         public string? Path { get; set; }
     }
 
-    [JsonConverter(typeof(JsonStringEnumConverter<ConflictBehavior>))]
+    [JsonConverter(typeof(GraphEnumConverter<ConflictBehavior>))]
     public enum ConflictBehavior
     {
         Fail,
