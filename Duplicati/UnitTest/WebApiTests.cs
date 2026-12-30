@@ -34,7 +34,7 @@ namespace Duplicati.UnitTest
         {
             string bucketId = "my_bucket";
             string putUrl = $"https://www.googleapis.com/upload/storage/v1/b/{bucketId}/o?uploadType=resumable";
-            Assert.AreEqual(putUrl, GoogleCloudStorage.PutUrl(bucketId));
+            Assert.AreEqual(putUrl, GoogleCloudStorage.PutUrl(null, bucketId));
         }
 
         [Test]

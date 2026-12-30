@@ -49,6 +49,10 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         /// </summary>
         internal const string ACCESS_TOKEN_OPTION = "gcs-access-token";
         /// <summary>
+        /// The option that sends the requests to another address than Google Cloud Storage
+        /// </summary>
+        internal const string ENDPOINT_OPTION = "gcs-endpoint";
+        /// <summary>
         /// The option that names the storage classes whose objects are reported as archived
         /// </summary>
         private const string ARCHIVE_CLASSES_OPTION = "gcs-archive-classes";
@@ -75,6 +79,10 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
 
         private readonly string m_bucket;
         private readonly string m_prefix;
+        /// <summary>
+        /// The address of the service, or <c>null</c> for Google Cloud Storage
+        /// </summary>
+        private readonly string? m_endpoint;
         private readonly string? m_project;
         private readonly JsonWebHelperHttpClient m_oauth;
 
@@ -134,6 +142,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             var serviceAccountFile = options.GetValueOrDefault(SERVICE_ACCOUNT_FILE_OPTION);
             var serviceAccountJson = options.GetValueOrDefault(SERVICE_ACCOUNT_JSON_OPTION);
             var accessToken = options.GetValueOrDefault(ACCESS_TOKEN_OPTION);
+            m_endpoint = ParseEndpoint(options.GetValueOrDefault(ENDPOINT_OPTION));
             m_timeouts = TimeoutOptionsHelper.Parse(options);
             m_project = options.GetValueOrDefault(PROJECT_OPTION);
             m_location = options.GetValueOrDefault(LOCATION_OPTION);
@@ -186,6 +195,24 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
                 // This does not work with the current OAuth server as it only grants read/write access.
                 m_create_oauth_fullcontrol = () => null;
             }
+        }
+
+        /// <summary>
+        /// Reads the address of the service from the option value
+        /// </summary>
+        /// <param name="endpoint">The option value, or empty for Google Cloud Storage</param>
+        /// <returns>The address without a trailing slash, or <c>null</c> for Google Cloud Storage</returns>
+        private static string? ParseEndpoint(string? endpoint)
+        {
+            if (string.IsNullOrWhiteSpace(endpoint))
+                return null;
+
+            if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+                throw new UserInformationException(Strings.GoogleCloudStorage.InvalidEndpointError(ENDPOINT_OPTION, endpoint), "GoogleCloudStorageInvalidEndpoint");
+
+            return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
 
         /// <summary>
@@ -275,7 +302,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         /// <inheritdoc />
         public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
-            var url = WebApi.GoogleCloudStorage.ListUrl(m_bucket, m_prefix);
+            var url = WebApi.GoogleCloudStorage.ListUrl(m_endpoint, m_bucket, m_prefix);
             while (true)
             {
                 var resp = await HandleListExceptions(() =>
@@ -318,7 +345,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
                 var token = resp.nextPageToken;
                 if (string.IsNullOrWhiteSpace(token))
                     break;
-                url = WebApi.GoogleCloudStorage.ListUrl(m_bucket, m_prefix, token);
+                url = WebApi.GoogleCloudStorage.ListUrl(m_endpoint, m_bucket, m_prefix, token);
             }
         }
 
@@ -335,7 +362,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         }
         public async Task DeleteAsync(string remotename, CancellationToken cancelToken)
         {
-            using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleCloudStorage.DeleteUrl(m_bucket, m_prefix + remotename), HttpMethod.Delete, cancelToken);
+            using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleCloudStorage.DeleteUrl(m_endpoint, m_bucket, m_prefix + remotename), HttpMethod.Delete, cancelToken);
 
             await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, async ct
                 =>
@@ -353,7 +380,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
 
         public async Task<DateTime?> GetObjectLockUntilAsync(string remotename, CancellationToken cancellationToken)
         {
-            var url = WebApi.GoogleCloudStorage.MetadataUrl(m_bucket, m_prefix + remotename);
+            var url = WebApi.GoogleCloudStorage.MetadataUrl(m_endpoint, m_bucket, m_prefix + remotename);
 
             try
             {
@@ -375,7 +402,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
 
         public async Task SetObjectLockUntilAsync(string remotename, DateTime lockUntilUtc, CancellationToken cancellationToken)
         {
-            var url = WebApi.GoogleCloudStorage.MetadataUrl(m_bucket, m_prefix + remotename);
+            var url = WebApi.GoogleCloudStorage.MetadataUrl(m_endpoint, m_bucket, m_prefix + remotename);
 
             var metadata = new ObjectMetadata
             {
@@ -423,7 +450,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         {
             try
             {
-                var url = WebApi.GoogleCloudStorage.BucketRetentionUrl(m_bucket);
+                var url = WebApi.GoogleCloudStorage.BucketRetentionUrl(m_endpoint, m_bucket);
                 using var req = await m_oauth.CreateRequestAsync(url, HttpMethod.Get, cancellationToken).ConfigureAwait(false);
                 req.Headers.Add("Accept", "application/json");
 
@@ -447,7 +474,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             if (string.IsNullOrEmpty(m_project))
                 throw new UserInformationException(Strings.GoogleCloudStorage.ProjectIDMissingError(PROJECT_OPTION), "GoogleCloudStorageMissingProjectID");
 
-            using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleCloudStorage.CreateFolderUrl(m_project), HttpMethod.Post, cancelToken);
+            using var req = await m_oauth.CreateRequestAsync(WebApi.GoogleCloudStorage.CreateFolderUrl(m_endpoint, m_project), HttpMethod.Post, cancelToken);
             req.Content = JsonContent.Create(new CreateBucketRequest
             {
                 name = m_bucket,
@@ -491,6 +518,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
                     new CommandLineArgument(SERVICE_ACCOUNT_JSON_OPTION, CommandLineArgument.ArgumentType.Password, Strings.GoogleCloudStorage.ServiceAccountJsonDescriptionShort, Strings.GoogleCloudStorage.ServiceAccountJsonDescriptionLong),
                     new CommandLineArgument(SERVICE_ACCOUNT_FILE_OPTION, CommandLineArgument.ArgumentType.String, Strings.GoogleCloudStorage.ServiceAccountFileDescriptionShort, Strings.GoogleCloudStorage.ServiceAccountFileDescriptionLong),
                     new CommandLineArgument(ACCESS_TOKEN_OPTION, CommandLineArgument.ArgumentType.Password, Strings.GoogleCloudStorage.AccessTokenDescriptionShort, Strings.GoogleCloudStorage.AccessTokenDescriptionLong),
+                    new CommandLineArgument(ENDPOINT_OPTION, CommandLineArgument.ArgumentType.String, Strings.GoogleCloudStorage.EndpointDescriptionShort, Strings.GoogleCloudStorage.EndpointDescriptionLong),
                     new CommandLineArgument(RETENTION_POLICY_MODE_OPTION, CommandLineArgument.ArgumentType.Enumeration, Strings.GoogleCloudStorage.RetentionPolicyModeDescriptionShort, Strings.GoogleCloudStorage.RetentionPolicyModeDescriptionLong, DEFAULT_RETENTION_POLICY_MODE.ToString(), null, Enum.GetNames(typeof(RetentionPolicyMode))),
                     new CommandLineArgument(PROJECT_OPTION, CommandLineArgument.ArgumentType.String, Strings.GoogleCloudStorage.ProjectDescriptionShort, Strings.GoogleCloudStorage.ProjectDescriptionLong),
                     .. TimeoutOptionsHelper.GetOptions(),
@@ -502,7 +530,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         public string Description => Strings.GoogleCloudStorage.Description;
 
         /// <inheritdoc/>
-        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => Task.FromResult(WebApi.GoogleCloudStorage.Hosts());
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => Task.FromResult(WebApi.GoogleCloudStorage.Hosts(m_endpoint));
 
         #endregion
 
@@ -521,7 +549,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             var crc32c = Convert.ToBase64String(Utility.Utility.HexStringAsByteArray(hashes[0]));
             var item = new BucketResourceItem { name = m_prefix + remotename, crc32c = crc32c };
 
-            var url = WebApi.GoogleCloudStorage.PutUrl(m_bucket);
+            var url = WebApi.GoogleCloudStorage.PutUrl(m_endpoint, m_bucket);
             var res = await GoogleCommon.ChunkedUploadWithResumeAsync<BucketResourceItem, BucketResourceItem>(m_oauth, item, url, content, m_timeouts.ShortTimeout, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, HttpMethod.Post).ConfigureAwait(false);
 
             if (res == null)
@@ -535,7 +563,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
         {
             try
             {
-                var url = WebApi.GoogleCloudStorage.GetUrl(m_bucket, m_prefix + remotename);
+                var url = WebApi.GoogleCloudStorage.GetUrl(m_endpoint, m_bucket, m_prefix + remotename);
                 using var req = await m_oauth.CreateRequestAsync(url, HttpMethod.Get, cancelToken);
                 using var resp = await Library.Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => m_oauth.GetResponseAsync(req, HttpCompletionOption.ResponseHeadersRead, ct)).ConfigureAwait(false);
                 using var source = await Library.Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => resp.Content.ReadAsStreamAsync(cancelToken)).ConfigureAwait(false);
@@ -553,7 +581,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
 
         public async Task RenameAsync(string oldname, string newname, CancellationToken cancellationToken)
         {
-            var url = WebApi.GoogleCloudStorage.RewriteUrl(m_bucket, m_prefix + oldname, m_bucket, m_prefix + newname);
+            var url = WebApi.GoogleCloudStorage.RewriteUrl(m_endpoint, m_bucket, m_prefix + oldname, m_bucket, m_prefix + newname);
 
             // Perform rewrite (copy)
             await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancellationToken, async ct =>
