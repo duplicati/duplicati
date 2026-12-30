@@ -166,13 +166,15 @@ partial class RestoreProvider
         /// </summary>
         /// <param name="userId">The user the mailbox belongs to</param>
         /// <param name="messageId">The value of the Message-Id header</param>
+        /// <param name="includeHidden">Whether to look in the trash and in spam too</param>
         /// <param name="cancel">The cancellation token</param>
         /// <returns>The message without its content, or <c>null</c> if it is not in the mailbox</returns>
-        private async Task<Message?> FindMessage(string userId, string messageId, CancellationToken cancel)
+        private async Task<Message?> FindMessage(string userId, string messageId, bool includeHidden, CancellationToken cancel)
         {
             var gmailService = Provider._apiHelper.GetGmailService(userId);
             var searchRequest = gmailService.Users.Messages.List(userId);
             searchRequest.Q = $"rfc822msgid:{messageId}";
+            searchRequest.IncludeSpamTrash = includeHidden;
             var searchResponse = await searchRequest.ExecuteAsync(cancel);
 
             foreach (var candidate in searchResponse.Messages ?? [])
@@ -200,8 +202,12 @@ partial class RestoreProvider
         {
             var gmailService = Provider._apiHelper.GetGmailService(userId);
 
+            // With one of the hiding labels the only copy would be missing from the other labels
+            var visibleLabelIds = labelIds.Except(HIDING_LABELS).ToList();
+
+            // A copy in the trash does not stand in for a message that is restored to another label
             if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(messageId)
-                && await FindMessage(userId, messageId, cancel) is { } existing)
+                && await FindMessage(userId, messageId, visibleLabelIds.Count == 0, cancel) is { } existing)
             {
                 Log.WriteInformationMessage(LOGTAG, "RestoreMessageSkipDuplicate", $"Message with Message-Id {messageId} already exists, skipping.");
                 var missingLabelIds = labelIds.Except(existing.LabelIds ?? []).Except(HIDING_LABELS).Except(FIXED_LABELS).ToList();
@@ -210,9 +216,6 @@ partial class RestoreProvider
 
                 return;
             }
-
-            // With one of the hiding labels the only copy would be missing from the other labels
-            var visibleLabelIds = labelIds.Except(HIDING_LABELS).ToList();
 
             // Read the EML content and base64url encode it
             using var memoryStream = new MemoryStream();

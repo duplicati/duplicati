@@ -85,7 +85,9 @@ public class GmailRestoreTests
 
                 case ("GET", $"{MAILBOX}/messages"):
                     var query = request.Query.GetValueOrDefault("q");
-                    var found = Messages.Where(x => query == null || (x.Header != "" && "rfc822msgid:" + HeaderValue(x) == query));
+                    var includeHidden = string.Equals(request.Query.GetValueOrDefault("includeSpamTrash"), "true", System.StringComparison.OrdinalIgnoreCase);
+                    var found = Messages.Where(x => (query == null || (x.Header != "" && "rfc822msgid:" + HeaderValue(x) == query))
+                        && (includeHidden || !x.Labels.Overlaps(["TRASH", "SPAM"])));
                     return Json(new { messages = found.Take(PAGE_SIZE).Select(x => new { id = x.Id }) });
 
                 case ("POST", $"{MAILBOX}/messages/import"):
@@ -201,6 +203,30 @@ public class GmailRestoreTests
 
         Assert.That(mailbox.Messages, Has.Count.EqualTo(1));
         Assert.That(existing.Labels, Is.EquivalentTo(new[] { "Work" }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task HiddenMessageIsRestoredOnce([Values("TRASH", "SPAM")] string label)
+    {
+        var mailbox = new FakeMailbox();
+        for (var i = 0; i < 2; i++)
+            await RestoreAsync(mailbox, false, new SimMessage("one", "Message-ID: <one@example.com>", [label]));
+
+        Assert.That(mailbox.Messages, Has.Count.EqualTo(1));
+        Assert.That(mailbox.Messages[0].Labels, Is.EquivalentTo(new[] { label }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task MessageIsRestoredToItsLabelWhenACopyIsInTheTrash()
+    {
+        var mailbox = new FakeMailbox();
+        mailbox.Messages.Add(new("deleted", "Message-ID: <one@example.com>", ["TRASH"]));
+
+        await RestoreAsync(mailbox, false, new SimMessage("one", "Message-ID: <one@example.com>", ["Work"]));
+
+        Assert.That(mailbox.Messages.Select(x => string.Join(",", x.Labels)), Is.EquivalentTo(new[] { "TRASH", "Work" }));
     }
 
     [Test]
