@@ -21,7 +21,6 @@
 
 using System.Runtime.Versioning;
 using Duplicati.Library.Interface;
-using Meziantou.Framework.Win32;
 
 namespace Duplicati.Library.SecretProvider;
 
@@ -69,8 +68,7 @@ public class WindowsCredentialManagerProvider : ISecretProvider
         var result = new Dictionary<string, string>();
         foreach (var key in keys)
         {
-            var cred = CredentialManager.ReadCredential(key);
-            var value = cred?.Password;
+            var value = WindowsCredentialStore.Read(key)?.Secret;
             if (string.IsNullOrWhiteSpace(value))
                 throw new UserInformationException($"The key '{key}' was not found", "KeyNotFound");
 
@@ -86,19 +84,11 @@ public class WindowsCredentialManagerProvider : ISecretProvider
         if (!OperatingSystem.IsWindowsVersionAtLeast(5, 1, 2600))
             throw new PlatformNotSupportedException("Windows Credential Manager is only supported on Windows");
 
-        var existing = CredentialManager.ReadCredential(key);
+        var existing = WindowsCredentialStore.Read(key);
         if (existing is not null && !overwrite)
             throw new UserInformationException($"The key '{key}' already exists", "KeyAlreadyExists");
 
-        var userName = existing?.UserName ?? string.Empty;
-        var comment = existing?.Comment ?? string.Empty;
-
-        CredentialManager.WriteCredential(
-            applicationName: key,
-            userName: userName,
-            secret: value,
-            comment: comment,
-            persistence: CredentialPersistence.LocalMachine);
+        WindowsCredentialStore.Write(key, new WindowsCredentialStore.StoredCredential(value, existing?.UserName ?? string.Empty, existing?.Comment ?? string.Empty));
 
         return Task.CompletedTask;
     }
