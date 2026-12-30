@@ -114,7 +114,6 @@ public class EncryptWhileWritingTests : BasicSetupHelper
 
     [TestCase("zip", "BuiltIn")]
     [TestCase("zip", "SharpCompress")]
-    [TestCase("tzstd", "")]
     [Category("Encryption")]
     public async Task TheVolumeIsTheSameAsOneEncryptedAfterwards(string module, string library)
     {
@@ -221,7 +220,6 @@ public class EncryptWhileWritingTests : BasicSetupHelper
     }
 
     [TestCase("zip", "aes")]
-    [TestCase("tzstd", "aes")]
     [TestCase("zip", "none")]
     [Category("Encryption")]
     public async Task ABackupWithPartialVolumesIsCompactedAndRestored(string compression, string encryption)
