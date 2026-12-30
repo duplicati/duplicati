@@ -184,6 +184,26 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("UriUtility")]
+        public static void TestPasswordWithoutUsernameRoundTrips()
+        {
+            // The url is written with a password and no username as ":pw@", which
+            // System.Uri reads as user info, so the parser must read it back the same way
+            var written = new Library.Utility.RelaxedUri("s3", "example.com", "a/b", password: "pw").ToString();
+            Assert.AreEqual("s3://:pw@example.com/a/b", written);
+
+            var uri = new Library.Utility.RelaxedUri(written);
+            Assert.AreEqual("example.com", uri.Host);
+            Assert.AreEqual("a/b", uri.Path);
+            Assert.IsNull(uri.Username);
+            Assert.AreEqual("pw", uri.Password);
+
+            var systemUri = new System.Uri(written);
+            Assert.AreEqual(systemUri.Host, uri.Host);
+            Assert.AreEqual(":pw", systemUri.UserInfo);
+        }
+
+        [Test]
+        [Category("UriUtility")]
         public static void TestUriParsePaths()
         {
             if (System.OperatingSystem.IsWindows())
