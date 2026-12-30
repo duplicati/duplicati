@@ -80,8 +80,8 @@ namespace Duplicati.Library.Main.Operation
         /// <summary>
         /// Lists the destination once, without retries, so that a destination folder that is not
         /// there is reported before the restore starts. The remote operations of the restore are
-        /// retried with a delay, which would report it only after every retry. Only a missing
-        /// folder is reported here: other errors, and a folder that goes missing during the
+        /// retried with a delay, which would report it only after every retry. Only a folder that
+        /// is missing or refused is reported here: other errors, and a folder that goes missing during the
         /// restore, are left to those retries.
         /// </summary>
         /// <param name="backendUrl">The destination URL</param>
@@ -100,7 +100,7 @@ namespace Duplicati.Library.Main.Operation
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
-                if (ExceptionExtensions.FlattenException(ex).Any(x => x is FolderMissingException))
+                if (ExceptionExtensions.FlattenException(ex).Any(x => x is FolderMissingException or FolderAccessDeniedException))
                     throw;
 
                 Logging.Log.WriteVerboseMessage(LOGTAG, "DestinationCheckFailed", "Could not list the destination before the restore, continuing: {0}", ex.Message);

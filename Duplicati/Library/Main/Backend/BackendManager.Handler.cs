@@ -489,8 +489,10 @@ partial class BackendManager
                     // Object locking or hard links being unavailable is a permanent condition, so retrying cannot help
                     // A file that is refused for not being encrypted is refused by its name, which stays the same
                     // A link whose source file is gone will not appear by waiting; the caller uploads the file instead
+                    // A folder that was never open to us will not open by waiting either
                     if (Library.Utility.ExceptionExtensions.FlattenException(ex).Any(x => x is ObjectLockNotSupportedException or HardLinkNotSupportedException or GetOperation.UnencryptedRemoteFileException
-                        || (op is CreateHardLinkOperation && x is FileMissingException or System.IO.FileNotFoundException)))
+                        || (op is CreateHardLinkOperation && x is FileMissingException or System.IO.FileNotFoundException)
+                        || (x is FolderAccessDeniedException && !(anyDownloaded || anyUploaded || anyListed))))
                     {
                         context.Statwriter.SendEvent(op.Operation, BackendEventType.Failed, op.RemoteFilename, op.Size);
                         break;

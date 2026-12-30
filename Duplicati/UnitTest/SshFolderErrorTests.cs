@@ -82,7 +82,7 @@ public class SshFolderErrorTests
     {
         var ex = Catch(new SftpPermissionDeniedException("Permission denied"));
 
-        Assert.That(ex, Is.TypeOf<UserInformationException>());
+        Assert.That(ex, Is.TypeOf<FolderAccessDeniedException>());
         Assert.That(ex.Message, Does.Contain("folder").And.Contain("Permission denied"));
     }
 

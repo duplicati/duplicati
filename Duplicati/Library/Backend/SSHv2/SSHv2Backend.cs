@@ -698,6 +698,7 @@ namespace Duplicati.Library.Backend
         /// <param name="connection">The connection</param>
         /// <param name="cancelToken">The cancellation token</param>
         /// <exception cref="FolderMissingException">The server answered that it cannot open the folder, for another reason than the permissions</exception>
+        /// <exception cref="FolderAccessDeniedException">The server refused the access to the folder</exception>
         internal async Task SetWorkingDirectory(ISftpClient connection, CancellationToken cancelToken)
         {
             if (string.IsNullOrEmpty(m_path))
@@ -717,8 +718,8 @@ namespace Duplicati.Library.Backend
             }
             catch (SftpPermissionDeniedException ex)
             {
-                throw new UserInformationException(
-                    Strings.SSHv2Backend.FolderNotFoundManagedError(m_path, ex.Message), "SSHFolderPermissionDenied", ex);
+                throw new FolderAccessDeniedException(
+                    Strings.SSHv2Backend.FolderNotFoundManagedError(m_path, ex.Message), ex);
             }
             catch (SftpException ex)
             {

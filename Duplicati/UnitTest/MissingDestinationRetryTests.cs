@@ -140,5 +140,69 @@ namespace Duplicati.UnitTest
                 Directory.Move(moved, TARGETFOLDER);
             }
         }
+
+        /// <summary>
+        /// Backs up a file, then runs an operation on a destination that refuses the access
+        /// </summary>
+        /// <param name="refuseListing"><c>true</c> to refuse the listing, <c>false</c> to refuse only the uploads</param>
+        /// <param name="operation">The operation to run</param>
+        /// <returns>The number of failed attempts, and the error the operation ended with</returns>
+        private async Task<(int Retries, Exception? Error)> CountRetriesOnARefusedFolderAsync(bool refuseListing, Func<Controller, Task> operation)
+        {
+            Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+            var target = new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER;
+
+            File.WriteAllBytes(Path.Combine(DATAFOLDER, "a"), [1, 2, 3]);
+            using (var c = new Controller(target, TestOptions, null))
+                TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+            File.WriteAllBytes(Path.Combine(DATAFOLDER, "b"), [4, 5, 6]);
+
+            var refused = new FolderAccessDeniedException("The folder is refused", new Exception("Permission denied"));
+            try
+            {
+                if (refuseListing)
+                    DeterministicErrorBackend.ListingFilter = _ => throw refused;
+                else
+                    DeterministicErrorBackend.ErrorGenerator = (action, _) => action.IsPutOperation ? throw refused : false;
+
+                return await CountRetriesAsync(async () =>
+                {
+                    using var c = new Controller(target, RetryOptions(), null);
+                    await operation(c);
+                });
+            }
+            finally
+            {
+                DeterministicErrorBackend.ListingFilter = null;
+                DeterministicErrorBackend.ErrorGenerator = null;
+            }
+        }
+
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task ARestoreFromARefusedFolderFailsAtOnce()
+        {
+            var (retries, error) = await CountRetriesOnARefusedFolderAsync(true, c => c.RestoreAsync(["*"]));
+
+            Assert.IsInstanceOf<FolderAccessDeniedException>(error, $"The restore ended with {error}");
+            Assert.AreEqual(0, retries, "The refused folder was retried");
+        }
+
+        [Test]
+        public async Task ABackupToARefusedFolderIsNotRetried()
+        {
+            var (retries, error) = await CountRetriesOnARefusedFolderAsync(true, c => c.BackupAsync([DATAFOLDER]));
+
+            Assert.IsInstanceOf<FolderAccessDeniedException>(error, $"The backup ended with {error}");
+            Assert.AreEqual(1, retries, "The refused folder was tried more than once");
+        }
+
+        [Test]
+        public async Task ABackupToAFolderThatIsRefusedLaterStillRetries()
+        {
+            var (retries, _) = await CountRetriesOnARefusedFolderAsync(false, c => c.BackupAsync([DATAFOLDER]));
+
+            Assert.Greater(retries, 1, "The backup did not retry a folder that it could open before");
+        }
     }
 }
