@@ -42,6 +42,11 @@ internal static class LinuxRaid
     private static readonly byte[] Signature = [0xFC, 0x4E, 0x2B, 0xA9];
 
     /// <summary>
+    /// The start of the metadata of version 0.90 on big-endian systems. The later versions are always little-endian.
+    /// </summary>
+    private static readonly byte[] BigEndianSignature = [0xA9, 0x2B, 0x4E, 0xFC];
+
+    /// <summary>
     /// Checks if a partition has the metadata of a RAID that leaves the first sector of the partition as it was.
     /// </summary>
     /// <param name="disk">The disk to read from.</param>
@@ -69,7 +74,7 @@ internal static class LinuxRaid
                 var data = new byte[ReadSize];
                 using var stream = await disk.ReadBytesAsync(offset + position, data.Length, cancellationToken).ConfigureAwait(false);
                 await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-                if (data.AsSpan().StartsWith(Signature))
+                if (data.AsSpan().StartsWith(Signature) || data.AsSpan().StartsWith(BigEndianSignature))
                     return true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

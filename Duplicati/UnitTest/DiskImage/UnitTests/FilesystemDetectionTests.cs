@@ -305,10 +305,17 @@ public class FilesystemDetectionTests
     [TestCase((byte)0xFD, RaidPartitionSize - 20 * 1024 - 64 * 1024, FileSystemType.Unknown, Description = "Version 0.90")]
     [TestCase((byte)0xFD, 50L * 1024 * 1024, FileSystemType.FAT32, Description = "The data of a file")]
     public async Task Test_MBR_Fat32_IsNotDetectedOnARaid_Async(byte typeByte, long signaturePosition, FileSystemType expected)
+        => Assert.AreEqual(expected, await DetectMbrFat32Async(typeByte, signaturePosition, [0xFC, 0x4E, 0x2B, 0xA9]));
+
+    [Test]
+    public async Task Test_MBR_Fat32_IsNotDetectedOnARaidFromABigEndianSystem_Async()
+        => Assert.AreEqual(FileSystemType.Unknown, await DetectMbrFat32Async(0xFD, RaidPartitionSize - 20 * 1024 - 64 * 1024, [0xA9, 0x2B, 0x4E, 0xFC]));
+
+    private static async Task<FileSystemType> DetectMbrFat32Async(byte typeByte, long signaturePosition, byte[] signature)
     {
         var sectors = new Dictionary<long, byte[]> { [PartitionStart] = Fat32BootSector(RaidPartitionSize) };
         if (signaturePosition > 0)
-            sectors[PartitionStart + signaturePosition] = [0xFC, 0x4E, 0x2B, 0xA9];
+            sectors[PartitionStart + signaturePosition] = signature;
 
         var table = PartitionTableSynthesizer.SynthesizeMBR(Geometry(PartitionTableType.MBR, RaidPartitionSize));
         table[446 + 4] = typeByte;
@@ -321,7 +328,7 @@ public class FilesystemDetectionTests
             partitions.Add(partition);
 
         Assert.AreEqual(1, partitions.Count);
-        Assert.AreEqual(expected, partitions[0].FilesystemType);
+        return partitions[0].FilesystemType;
     }
 
     [TestCase(1L)]
