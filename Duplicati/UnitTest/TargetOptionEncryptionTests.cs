@@ -45,6 +45,9 @@ namespace Duplicati.UnitTest;
 public class TargetOptionEncryptionTests
 {
     private const string Secret = "destination-secret";
+    private const long NumberSecret = 987654321;
+    private const string NestedSecret = "nested-secret";
+    private const string ListSecret = "list-secret";
     private static readonly EncryptedFieldHelper.KeyInstance Key1 = EncryptedFieldHelper.KeyInstance.CreateKey("the first encryption key");
     private static readonly EncryptedFieldHelper.KeyInstance Key2 = EncryptedFieldHelper.KeyInstance.CreateKey("the second encryption key");
 
@@ -151,8 +154,42 @@ public class TargetOptionEncryptionTests
         var values = StoredValues(connection, "second");
         Assert.That(values.Keys, Is.EquivalentTo(new[] { "auth-password", "count" }), "an earlier version must still find the options");
         Assert.That(values.Values.All(EncryptedFieldHelper.IsEncryptedString), Is.True);
-        Assert.That(EncryptedFieldHelper.Decrypt(values["auth-password"], key), Is.EqualTo(Secret));
+        // The JSON text of a value is encrypted, so a value that is not text keeps its type
+        Assert.That(JsonSerializer.Deserialize<string>(EncryptedFieldHelper.Decrypt(values["auth-password"], key)!), Is.EqualTo(Secret));
     }
+
+    /// <summary>
+    /// Stores options with values that are not text, as a client can send them, and returns them as JSON
+    /// </summary>
+    private static string StoreOptionsThatAreNotText(Connection connection, long id)
+    {
+        var options = JsonSerializer.Deserialize<Dictionary<string, object>>(
+            $@"{{""auth-password"":{NumberSecret},""nested"":{{""inner"":""{NestedSecret}""}},""list"":[""{ListSecret}"",7],""flag"":true,""empty"":null}}")!;
+        var targets = connection.GetBackupTargetUrls(id);
+        targets.Single(x => x.TargetUrlKey == "second").Options = options;
+        connection.SetBackupTargetUrls(id, targets, null);
+        return JsonSerializer.Serialize(options);
+    }
+
+    private static void AssertOptionsThatAreNotTextAreEncrypted(Connection connection)
+    {
+        var stored = StoredOptions(connection, "second")!;
+        Assert.That(stored, Does.Not.Contain(NumberSecret.ToString()));
+        Assert.That(stored, Does.Not.Contain(NestedSecret));
+        Assert.That(stored, Does.Not.Contain(ListSecret));
+
+        // An earlier version must still find the options, and reads each of them as text
+        var values = JsonSerializer.Deserialize<Dictionary<string, string?>>(stored)!;
+        Assert.That(values.Keys, Is.EquivalentTo(new[] { "auth-password", "nested", "list", "flag", "empty" }));
+        Assert.That(values.Where(x => x.Key != "empty").All(x => EncryptedFieldHelper.IsEncryptedString(x.Value)), Is.True);
+        Assert.That(values["empty"], Is.Null);
+    }
+
+    /// <summary>
+    /// Reads the options of a destination as the server uses them, as JSON
+    /// </summary>
+    private static string ReadOptionsAsJson(Connection connection, long id)
+        => JsonSerializer.Serialize(connection.GetBackupTargetUrls(id).Single(x => x.TargetUrlKey == "second").Options);
 
     private static void AssertOptionsAreRead(Connection connection, long id)
     {
@@ -251,6 +288,55 @@ public class TargetOptionEncryptionTests
         {
             AssertValuesAreEncrypted(connection, Key1);
             AssertOptionsAreRead(connection, id);
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task TargetOptionsThatAreNotTextAreStoredEncryptedAsync()
+    {
+        long id;
+        string expected;
+        using (var connection = await StartAsync(Key1, false))
+        {
+            id = Add(connection);
+            expected = StoreOptionsThatAreNotText(connection, id);
+
+            AssertOptionsThatAreNotTextAreEncrypted(connection);
+            Assert.That(ReadOptionsAsJson(connection, id), Is.EqualTo(expected), "the values must keep their type");
+        }
+
+        // Turning the encryption off gives the values as they were sent
+        using (var connection = await StartAsync(Key1, true))
+        {
+            Assert.That(StoredOptions(connection, "second"), Is.EqualTo(expected));
+            Assert.That(ReadOptionsAsJson(connection, id), Is.EqualTo(expected));
+        }
+
+        using (var connection = await StartAsync(Key2, false))
+        {
+            AssertOptionsThatAreNotTextAreEncrypted(connection);
+            Assert.That(ReadOptionsAsJson(connection, id), Is.EqualTo(expected));
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task TargetOptionsThatAreNotTextStoredByAnEarlierVersionAreEncryptedAsync()
+    {
+        long id;
+        string expected;
+        using (var connection = await StartAsync(null, false))
+        {
+            id = Add(connection);
+            expected = StoreOptionsThatAreNotText(connection, id);
+            Assert.That(StoredOptions(connection, "second"), Is.EqualTo(expected));
+        }
+
+        using (var connection = await StartAsync(Key1, false))
+        {
+            AssertOptionsThatAreNotTextAreEncrypted(connection);
+            Assert.That(ReadOptionsAsJson(connection, id), Is.EqualTo(expected));
         }
     }
 }

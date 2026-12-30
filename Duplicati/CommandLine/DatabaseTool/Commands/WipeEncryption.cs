@@ -228,11 +228,11 @@ public static class WipeEncryption
             long count = 0;
             var wiped = Connection.MapTargetOptionValues(options, value =>
             {
-                if (!EncryptedFieldHelper.IsEncryptedString(value))
+                if (!Connection.IsEncryptedTargetOptionValue(value, out _))
                     return value;
 
                 count++;
-                return "";
+                return System.Text.Json.Nodes.JsonValue.Create("");
             });
 
             if (count == 0)

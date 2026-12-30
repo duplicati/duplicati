@@ -256,11 +256,11 @@ namespace Duplicati.Server.Database
                         // An earlier version can have saved values as text next to encrypted ones, so each value is checked
                         options = MapTargetOptionValues(storedOptions, value =>
                         {
-                            if (EncryptedFieldHelper.IsEncryptedString(value) == m_encryptSensitiveFields)
+                            if (IsEncryptedTargetOptionValue(value, out _) == m_encryptSensitiveFields)
                                 return value;
 
                             rewritten = true;
-                            return m_encryptSensitiveFields ? EncryptedFieldHelper.Encrypt(value, m_key) : EncryptedFieldHelper.Decrypt(value, m_key);
+                            return m_encryptSensitiveFields ? EncryptTargetOptionValue(value, m_key) : DecryptTargetOptionValue(value, m_key);
                         });
                     }
                     catch (Exception ex)
@@ -2351,7 +2351,7 @@ namespace Duplicati.Server.Database
                         Mode = ConvertToString(rd, 4) ?? "inline",
                         Interval = ConvertToString(rd, 5),
                         ConnectionStringID = ConvertToInt64(rd, 6),
-                        Options = ParseOptionsJson(MapTargetOptionValues(ConvertToString(rd, 7) ?? "", value => EncryptedFieldHelper.Decrypt(value, m_key))),
+                        Options = ParseOptionsJson(MapTargetOptionValues(ConvertToString(rd, 7) ?? "", value => DecryptTargetOptionValue(value, m_key))),
                         CreatedAt = ConvertToDateTime(rd, 8),
                         UpdatedAt = ConvertToDateTime(rd, 9)
                     },
@@ -2362,13 +2362,13 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// Replaces each text value in the stored options of an additional destination.
-        /// Values that are not text, and options that are not a JSON object, are returned as they are.
+        /// Replaces each value in the stored options of an additional destination.
+        /// Values that are null, and options that are not a JSON object, are returned as they are.
         /// </summary>
         /// <param name="json">The options as they are stored</param>
-        /// <param name="map">The method that gives the new value for a text value</param>
+        /// <param name="map">The method that gives the new value for a value; it can return the value it was given to keep it</param>
         /// <returns>The options with the new values</returns>
-        public static string MapTargetOptionValues(string json, Func<string, string> map)
+        public static string MapTargetOptionValues(string json, Func<JsonNode, JsonNode?> map)
         {
             if (string.IsNullOrWhiteSpace(json))
                 return json;
@@ -2387,10 +2387,64 @@ namespace Duplicati.Server.Database
                 return json;
 
             foreach (var name in options.Select(x => x.Key).ToList())
-                if (options[name] is JsonValue item && item.TryGetValue<string>(out var value))
-                    options[name] = map(value);
+            {
+                var item = options[name];
+                if (item == null)
+                    continue;
+
+                var mapped = map(item);
+                // A node cannot be added to the object it is already in
+                if (!ReferenceEquals(mapped, item))
+                    options[name] = mapped;
+            }
 
             return options.ToJsonString();
+        }
+
+        /// <summary>
+        /// Checks if a value in the stored options of an additional destination is encrypted
+        /// </summary>
+        /// <param name="value">The value as it is stored</param>
+        /// <param name="encrypted">The encrypted text, if the value is encrypted</param>
+        /// <returns><c>true</c> if the value is encrypted; <c>false</c> otherwise</returns>
+        public static bool IsEncryptedTargetOptionValue(JsonNode value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? encrypted)
+        {
+            if (value is JsonValue item && item.TryGetValue<string>(out var text) && EncryptedFieldHelper.IsEncryptedString(text))
+            {
+                encrypted = text;
+                return true;
+            }
+
+            encrypted = null;
+            return false;
+        }
+
+        /// <summary>
+        /// Encrypts a value in the options of an additional destination, unless it already is encrypted.
+        /// The JSON text of the value is encrypted, so a number, or text inside an object or an array,
+        /// is protected as well and gets its type back when it is decrypted.
+        /// </summary>
+        /// <param name="value">The value to encrypt</param>
+        /// <param name="key">The key to encrypt with</param>
+        /// <returns>The encrypted value</returns>
+        private static JsonNode EncryptTargetOptionValue(JsonNode value, EncryptedFieldHelper.KeyInstance? key)
+            => IsEncryptedTargetOptionValue(value, out _)
+                ? value
+                : JsonValue.Create(EncryptedFieldHelper.Encrypt(value.ToJsonString(), key));
+
+        /// <summary>
+        /// Decrypts a value in the stored options of an additional destination, unless it is not encrypted
+        /// </summary>
+        /// <param name="value">The value as it is stored</param>
+        /// <param name="key">The key to decrypt with</param>
+        /// <returns>The value that was encrypted</returns>
+        private static JsonNode? DecryptTargetOptionValue(JsonNode value, EncryptedFieldHelper.KeyInstance? key)
+        {
+            if (!IsEncryptedTargetOptionValue(value, out var encrypted))
+                return value;
+
+            var json = EncryptedFieldHelper.Decrypt(encrypted, key);
+            return json == null ? null : JsonNode.Parse(json);
         }
 
         /// <summary>
@@ -2444,11 +2498,12 @@ namespace Duplicati.Server.Database
 
                         // The options can hold passwords, so their values are encrypted. Each value is encrypted
                         // by itself, as an earlier version reads the options as JSON and drops what it cannot parse.
+                        // A value can be a number or hold other values, so it is the JSON text of the value that is encrypted.
                         var optionsJson = target.Options != null
                             ? JsonSerializer.Serialize(target.Options)
                             : null;
                         if (optionsJson != null && m_encryptSensitiveFields)
-                            optionsJson = MapTargetOptionValues(optionsJson, value => EncryptedFieldHelper.Encrypt(value, m_key));
+                            optionsJson = MapTargetOptionValues(optionsJson, value => EncryptTargetOptionValue(value, m_key));
 
                         using (var cmd = m_connection.CreateCommand(tr))
                         {
