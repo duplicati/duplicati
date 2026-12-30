@@ -53,11 +53,6 @@ namespace Duplicati.Library.DynamicLoader
             }
 
             /// <summary>
-            /// Returns the subfolders searched for SourceProviders
-            /// </summary>
-            protected override string[] Subfolders => ["SourceProviders"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<IRestoreDestinationProviderModule> BuiltInModules => RestoreDestinationProviderModules.BuiltInRestoreDestinationProviderModules;

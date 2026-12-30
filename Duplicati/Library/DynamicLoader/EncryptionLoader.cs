@@ -48,11 +48,6 @@ namespace Duplicati.Library.DynamicLoader
             }
 
             /// <summary>
-            /// Returns the subfolders searched for encryption modules
-            /// </summary>
-            protected override string[] Subfolders => ["encryption"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<IEncryption> BuiltInModules => EncryptionModules.BuiltInEncryptionModules;
