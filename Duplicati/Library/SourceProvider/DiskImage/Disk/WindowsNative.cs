@@ -21,7 +21,6 @@
 
 using System;
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Win32.SafeHandles;
@@ -77,46 +76,56 @@ internal static partial class WindowsNative
     /// Gets the size of a sector
     /// </summary>
     /// <param name="device">The handle of the device</param>
-    /// <returns>The size in bytes, or zero if it is not known</returns>
-    public static unsafe uint GetSectorSize(SafeFileHandle device)
+    /// <param name="sectorSize">The size in bytes</param>
+    /// <returns>True if the device gave its geometry. If not, the last error says why</returns>
+    public static unsafe bool TryGetSectorSize(SafeFileHandle device, out uint sectorSize)
     {
         DiskGeometryEx geometry = default;
-        DeviceIoControl(device, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, null, 0, &geometry, (uint)Unsafe.SizeOf<DiskGeometryEx>(), out _, IntPtr.Zero);
-        return geometry.BytesPerSector;
+        var result = DeviceIoControl(device, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, null, 0, &geometry, (uint)sizeof(DiskGeometryEx), out _, IntPtr.Zero);
+        sectorSize = geometry.BytesPerSector;
+        return result;
     }
 
     /// <summary>
     /// Gets the size of a device
     /// </summary>
     /// <param name="device">The handle of the device</param>
-    /// <returns>The size in bytes, or zero if it is not known</returns>
-    public static unsafe long GetLength(SafeFileHandle device)
+    /// <param name="length">The size in bytes</param>
+    /// <returns>True if the device gave its size. If not, the last error says why</returns>
+    public static unsafe bool TryGetLength(SafeFileHandle device, out long length)
     {
-        long length = 0;
-        DeviceIoControl(device, IOCTL_DISK_GET_LENGTH_INFO, null, 0, &length, sizeof(long), out _, IntPtr.Zero);
-        return length;
+        long value = 0;
+        var result = DeviceIoControl(device, IOCTL_DISK_GET_LENGTH_INFO, null, 0, &value, sizeof(long), out _, IntPtr.Zero);
+        length = value;
+        return result;
     }
 
     [LibraryImport("kernel32.dll", EntryPoint = "CreateFileW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static partial SafeFileHandle CreateFile(string fileName, uint desiredAccess, FileShare shareMode, IntPtr securityAttributes, FileMode creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static unsafe partial bool DeviceIoControl(SafeFileHandle device, uint controlCode, void* input, uint inputSize, void* output, uint outputSize, out uint bytesReturned, IntPtr overlapped);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool SetFilePointerEx(SafeFileHandle file, long distance, out long newPosition, SeekOrigin origin);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ReadFile(SafeFileHandle file, IntPtr buffer, uint bytesToRead, out uint bytesRead, IntPtr overlapped);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool WriteFile(SafeFileHandle file, IntPtr buffer, uint bytesToWrite, out uint bytesWritten, IntPtr overlapped);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool FlushFileBuffers(SafeFileHandle file);
 }

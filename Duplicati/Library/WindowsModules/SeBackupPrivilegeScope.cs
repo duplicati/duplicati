@@ -64,9 +64,10 @@ public sealed class SeBackupPrivilegeScope : IDisposable
     /// </summary>
     private static readonly object _lock = new();
     /// <summary>
-    /// The privileges that scopes have enabled
+    /// The privileges that scopes have enabled. Windows ignores the case of a privilege name,
+    /// so the names are compared the same way and one privilege is not counted as two.
     /// </summary>
-    private static readonly Dictionary<string, EnabledPrivilege> _enabled = [];
+    private static readonly Dictionary<string, EnabledPrivilege> _enabled = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// The privilege this scope uses
@@ -175,14 +176,18 @@ public sealed class SeBackupPrivilegeScope : IDisposable
     }
 
     [DllImport("kernel32.dll")]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern IntPtr GetCurrentProcess();
 
     [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool OpenProcessToken(IntPtr process, uint desiredAccess, out SafeAccessTokenHandle token);
 
     [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool LookupPrivilegeValueW(string? systemName, string name, out long id);
 
     [DllImport("advapi32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern bool AdjustTokenPrivileges(SafeAccessTokenHandle token, bool disableAll, in TokenPrivileges newState, int previousStateSize, out TokenPrivileges previousState, out int returnedSize);
 }

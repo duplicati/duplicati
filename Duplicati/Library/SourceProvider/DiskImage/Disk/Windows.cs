@@ -214,8 +214,25 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Disk
             // Allow extended DASD I/O
             AllowExtendedAccess(m_deviceHandle);
 
-            m_sectorSize = GetSectorSize(m_deviceHandle);
-            m_size = GetLength(m_deviceHandle);
+            // Without these every read and write fails later, with an error that does not say why
+            if (!TryGetSectorSize(m_deviceHandle, out var sectorSize) || !TryGetLength(m_deviceHandle, out var size))
+            {
+                var error = Marshal.GetLastWin32Error();
+                var msg = new System.ComponentModel.Win32Exception(error).Message;
+                m_deviceHandle.Dispose();
+                m_deviceHandle = null;
+                return $"Unable to read the size of the physical device: {msg} (Win32 Error Code: {error})";
+            }
+
+            if (sectorSize == 0)
+            {
+                m_deviceHandle.Dispose();
+                m_deviceHandle = null;
+                return "Unable to read the size of the physical device: it reports a sector size of zero";
+            }
+
+            m_sectorSize = sectorSize;
+            m_size = size;
 
             m_writeable = enableWrite;
             m_initialized = true;
