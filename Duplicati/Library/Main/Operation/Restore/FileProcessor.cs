@@ -358,7 +358,19 @@ namespace Duplicati.Library.Main.Operation.Restore
                         // Check if the target file needs to be retargeted
                         if ((missing_blocks.Count > 0 || target_differs) && !options.Overwrite && await restoreDestination.FileExists(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
                         {
-                            var new_name = await GenerateNewNameAsync(file, db, restoreDestination, filehasher, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            var new_name = await GenerateNewNameAsync(file.TargetPath, file.Hash, db, restoreDestination, filehasher, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            var new_file = new FileRequest(
+                                ID: file.ID,
+                                OriginalPath: file.OriginalPath,
+                                TargetPath: new_name,
+                                Hash: file.Hash,
+                                Length: file.Length,
+                                BlocksetID: file.BlocksetID,
+                                HasRestoredEntriesBelow: file.HasRestoredEntriesBelow,
+                                IsPriorityFile: file.IsPriorityFile,
+                                IsAlternateDataStream: file.IsAlternateDataStream,
+                                Version: file.Version,
+                                BackupTimestamp: file.BackupTimestamp);
                             if (await restoreDestination.FileExists(new_name, results.TaskControl.ProgressToken).ConfigureAwait(false))
                             {
                                 // The file already exists, which it only does when it matches the target hash. So we can skip the file.
@@ -367,22 +379,14 @@ namespace Duplicati.Library.Main.Operation.Restore
                                 // below along with the ones found in the target file.
                                 verified_blocks.AddRange(missing_blocks);
                                 missing_blocks.Clear();
+                                // The rest is done on the copy, as the file that is there is not to be changed
+                                file = new_file;
+                                opened_paths.Add(file.TargetPath);
+                                target_exists = true;
                             }
                             else
                             {
                                 Logging.Log.WriteVerboseMessage(LOGTAG, "RetargetingFile", "Retargeting file {0} to {1}", file.TargetPath, new_name);
-                                var new_file = new FileRequest(
-                                    ID: file.ID,
-                                    OriginalPath: file.OriginalPath,
-                                    TargetPath: new_name,
-                                    Hash: file.Hash,
-                                    Length: file.Length,
-                                    BlocksetID: file.BlocksetID,
-                                    HasRestoredEntriesBelow: file.HasRestoredEntriesBelow,
-                                    IsPriorityFile: file.IsPriorityFile,
-                                    IsAlternateDataStream: file.IsAlternateDataStream,
-                                    Version: file.Version,
-                                    BackupTimestamp: file.BackupTimestamp);
                                 if (options.UseLocalBlocks)
                                 {
                                     if (options.Dryrun)
@@ -467,6 +471,26 @@ namespace Duplicati.Library.Main.Operation.Restore
                             Version: file.Version,
                             BackupTimestamp: file.BackupTimestamp);
 
+                        // A read-only file cannot be opened for writing. The metadata, restored last, sets the attribute
+                        // again, unless --skip-metadata is used. Without --overwrite the file is not to be changed.
+                        if (options.Overwrite
+                            && target_exists == true
+                            && !options.Dryrun
+                            && file.BlocksetID != LocalDatabase.SYMLINK_BLOCKSET_ID
+                            && (missing_blocks.Count > 0 || file.Length == 0))
+                        {
+                            try
+                            {
+                                if (await restoreDestination.HasReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false))
+                                    await restoreDestination.ClearReadOnlyAttribute(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                // Opening the file fails as well then, and that is reported for the file
+                                Logging.Log.WriteVerboseMessage(LOGTAG, "ClearReadOnlyAttributeFailed", ex, "Failed to clear the read-only attribute of {0}: {1}", file.TargetPath, ex.Message);
+                            }
+                        }
+
                         sw_work_verify_local?.Start();
                         if (missing_blocks.Count > 0 && options.UseLocalBlocks)
                         {
@@ -497,11 +521,15 @@ namespace Duplicati.Library.Main.Operation.Restore
                                     Logging.Log.WriteErrorMessage(LOGTAG, "CreateMissingFolder", ex, @$"Error when trying to create missing folder ""{foldername}"" for file ""{file.TargetPath}""");
                                 }
 
-                                // Create an empty file, or truncate to 0
+                                // Create an empty file, or truncate to 0. Without --overwrite, a file that
+                                // is still the target here was found to be empty already.
                                 try
                                 {
-                                    using var fs = await restoreDestination.OpenWrite(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
-                                    fs.SetLength(0);
+                                    if (options.Overwrite || target_exists != true)
+                                    {
+                                        using var fs = await restoreDestination.OpenWrite(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                        fs.SetLength(0);
+                                    }
                                 }
                                 // A stop or an abort is let through, as the file did not fail to
                                 // restore in any sense the user needs told.
@@ -987,20 +1015,21 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// file with the same name and the correct hash, it will retarget the
         /// filename to that file, assuming that the file is the correct one.
         /// </summary>
-        /// <param name="request">The original target file.</param>
+        /// <param name="targetPath">The path of the original target file.</param>
+        /// <param name="hash">The hash of the file to restore.</param>
         /// <param name="database">The restore database.</param>
         /// <param name="restoreDestination">The restore destination provider.</param>
         /// <param name="filehasher">The file hasher used to verify whether any of the </param>
         /// <param name="cancellationToken">The cancellation token.</param>
         /// <returns>The new filename. If the file already exists, its file hash matches the target hash.</returns>
-        private static async Task<string> GenerateNewNameAsync(FileRequest request, LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, System.Security.Cryptography.HashAlgorithm filehasher, CancellationToken cancellationToken)
+        internal static async Task<string> GenerateNewNameAsync(string targetPath, string hash, LocalRestoreDatabase database, IRestoreDestinationProvider restoreDestination, System.Security.Cryptography.HashAlgorithm filehasher, CancellationToken cancellationToken)
         {
-            var ext = SystemIO.IO_OS.PathGetExtension(request.TargetPath) ?? "";
+            var ext = SystemIO.IO_OS.PathGetExtension(targetPath) ?? "";
             if (!string.IsNullOrEmpty(ext) && !ext.StartsWith(".", StringComparison.Ordinal))
                 ext = "." + ext;
 
             // First we try with a simple date append, assuming that there are not many conflicts there
-            var newname = SystemIO.IO_OS.PathChangeExtension(request.TargetPath, null) + "." + database.RestoreTime.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            var newname = SystemIO.IO_OS.PathChangeExtension(targetPath, null) + "." + database.RestoreTime.ToLocalTime().ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             var tr = newname + ext;
             var c = 0;
             var max_tries = 100;
@@ -1016,7 +1045,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                     using (var file = await restoreDestination.OpenRead(tr, cancellationToken).ConfigureAwait(false))
                         key = Convert.ToBase64String(filehasher.ComputeHash(file));
 
-                    if (key == request.Hash)
+                    if (key == hash)
                     {
                         //TODO: Also needs metadata check to make correct decision.
                         //      We stick to the policy to restore metadata in place, if data ok. So, metadata block may be restored.
@@ -1541,11 +1570,23 @@ namespace Duplicati.Library.Main.Operation.Restore
                     return (0, blocks);
                 }
                 using var f_original = opened_original;
-                using var f_target = options.Dryrun ?
-                    (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
-                        await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
-                        null) :
-                    await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+
+                Stream? opened_target;
+                try
+                {
+                    opened_target = options.Dryrun ?
+                        (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
+                            await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
+                            null) :
+                        await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                {
+                    // The file is opened again to write the blocks from the backup, and a failure is reported there
+                    Logging.Log.WriteVerboseMessage(LOGTAG, "TargetFileNotWritable", ex, "Cannot open the target file {0}, the blocks of the original file are not used", file.TargetPath);
+                    return (0, blocks);
+                }
+                using var f_target = opened_target;
                 long bytes_read = 0;
                 long bytes_written = 0;
 

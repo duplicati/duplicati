@@ -52,6 +52,42 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// A stream that fails when it holds the given number of bytes, as a file on a full disk
+        /// </summary>
+        private sealed class FullDiskStream(int capacity) : MemoryStream
+        {
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                if (Length + count > capacity)
+                    throw new IOException("There is not enough space on the disk");
+                base.Write(buffer, offset, count);
+            }
+
+            public override void Write(ReadOnlySpan<byte> buffer)
+                => Write(buffer.ToArray(), 0, buffer.Length);
+        }
+
+        /// <summary>
+        /// The last data is written when the archive is disposed. If that fails the archive is cut off,
+        /// and the backup must not go on and upload it.
+        /// </summary>
+        [Test]
+        public void AnArchiveThatCannotBeCompletedReportsTheError([Values("zstd", "gzip")] string format)
+        {
+            var options = new Dictionary<string, string?>();
+            using var output = new FullDiskStream(100);
+            ICompression archive = format == "zstd" ? new FileArchiveTarZstd(output, ArchiveMode.Write, options) : new FileArchiveTarGzip(output, ArchiveMode.Write, options);
+
+            var data = new byte[1024];
+            new Random(42).NextBytes(data);
+            using (var entry = archive.CreateFile("test.txt", CompressionHint.Compressible, DateTime.Now))
+                entry.Write(data, 0, data.Length);
+
+            Assert.Throws<IOException>(() => archive.Dispose());
+            Assert.DoesNotThrow(() => archive.Dispose());
+        }
+
+        /// <summary>
         /// An archive opened for reading holds its decompressed content in a temporary file. It is made as the
         /// other temporary files are: in the temporary folder of Duplicati (--tempdir), only readable by the
         /// current user, and deleted when the archive is disposed.

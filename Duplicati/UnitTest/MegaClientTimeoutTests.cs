@@ -57,6 +57,8 @@ public class MegaClientTimeoutTests : BasicSetupHelper
                 "get_Id" => Id,
                 "get_ParentId" => ParentId,
                 "get_Name" => Name,
+                "get_Size" => 0L,
+                "get_ModificationDate" => null,
                 _ => throw new NotImplementedException(targetMethod.Name)
             };
 
@@ -77,6 +79,7 @@ public class MegaClientTimeoutTests : BasicSetupHelper
         public bool Hangs;
         public int Listed;
         public readonly ManualResetEventSlim Release = new(false);
+        public readonly List<string> Files = [];
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
         {
@@ -85,7 +88,8 @@ public class MegaClientTimeoutTests : BasicSetupHelper
                 Interlocked.Increment(ref Listed);
                 if (Hangs)
                     Release.Wait();
-                return new[] { Node.Create(NodeType.Root, "root", null, null), Node.Create(NodeType.Directory, "folder", "root", "folder") };
+                return new[] { Node.Create(NodeType.Root, "root", null, null), Node.Create(NodeType.Directory, "folder", "root", "folder") }
+                    .Concat(Files.Select(x => Node.Create(NodeType.File, x, "folder", x)));
             }
             throw new NotImplementedException(targetMethod.Name);
         }
@@ -97,6 +101,34 @@ public class MegaClientTimeoutTests : BasicSetupHelper
             client.Hangs = hangs;
             return client;
         }
+    }
+
+    /// <summary>
+    /// The files of the first listing were returned again by the later ones, also after another
+    /// instance had uploaded or deleted files
+    /// </summary>
+    [Test]
+    [Category("Utility")]
+    public async Task EachListingAsksTheServer()
+    {
+        var client = Client.Create(false, out var proxy);
+        client.Files.AddRange(["a", "b"]);
+        using var backend = new MegaBackend("mega://folder", new Dictionary<string, string?>
+        {
+            ["auth-username"] = "user",
+            ["auth-password"] = "password",
+        })
+        {
+            ClientFactory = _ => Task.FromResult(proxy)
+        };
+
+        Assert.That(await backend.ListAsync(CancellationToken.None).Select(x => x.Name).ToListAsync(), Is.EqualTo(new[] { "a", "b" }));
+        Assert.That(client.Listed, Is.EqualTo(1), "The first listing must not ask twice");
+
+        client.Files.Remove("a");
+        client.Files.Add("c");
+
+        Assert.That(await backend.ListAsync(CancellationToken.None).Select(x => x.Name).ToListAsync(), Is.EqualTo(new[] { "b", "c" }));
     }
 
     [Test]

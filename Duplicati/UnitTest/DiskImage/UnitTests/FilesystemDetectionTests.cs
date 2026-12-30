@@ -113,6 +113,34 @@ public class FilesystemDetectionTests
         ]
     };
 
+    [TestCase(512)]
+    [TestCase(4096)]
+    public async Task Test_MBR_IsReadWithAnySectorSize_Async(int sectorSize)
+    {
+        const uint startLba = 256;
+        const uint sectors = 1024;
+        var mbr = new byte[512];
+        mbr[446 + 4] = 0x07; // NTFS
+        BinaryPrimitives.WriteUInt32LittleEndian(mbr.AsSpan(446 + 8, 4), startLba);
+        BinaryPrimitives.WriteUInt32LittleEndian(mbr.AsSpan(446 + 12, 4), sectors);
+        BinaryPrimitives.WriteUInt16LittleEndian(mbr.AsSpan(510, 2), 0xAA55);
+
+        using var disk = new SparseRawDisk(GiB, new() { [0] = mbr }, sectorSize);
+        using var table = await PartitionTableFactory.CreateAsync(disk, CancellationToken.None);
+        Assert.AreEqual(PartitionTableType.MBR, table!.TableType);
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in table.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual((long)startLba * sectorSize, partitions[0].StartOffset);
+        Assert.AreEqual((long)sectors * sectorSize, partitions[0].Size);
+
+        using var data = await table.GetPartitionTableDataAsync(CancellationToken.None);
+        Assert.AreEqual(512, data.Length);
+    }
+
     [TestCase(1L)]
     [TestCase(3L)]
     [TestCase(100L)]
@@ -289,14 +317,14 @@ public class FilesystemDetectionTests
     /// Like the platform disks, a read allocates a buffer of the requested length;
     /// reads larger than 1 MiB are rejected, as detection must not read the whole partition.
     /// </summary>
-    private sealed class SparseRawDisk(long size, Dictionary<long, byte[]> sectors) : IRawDisk
+    private sealed class SparseRawDisk(long size, Dictionary<long, byte[]> sectors, int sectorSize = FilesystemDetectionTests.SectorSize) : IRawDisk
     {
         private const int MaxReadLength = 1024 * 1024;
 
         public static string Prefix => "sparse";
         public string DevicePath => "sparse";
         public long Size => size;
-        public int SectorSize => FilesystemDetectionTests.SectorSize;
+        public int SectorSize => sectorSize;
         public long Sectors => size / SectorSize;
         public bool IsWriteable => false;
 

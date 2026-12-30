@@ -30,6 +30,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Server;
 using Duplicati.Server.Database;
+using Duplicati.Server.Serialization;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Dto.V2;
 using Duplicati.WebserverCore.Exceptions;

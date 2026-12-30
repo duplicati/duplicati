@@ -24,11 +24,6 @@ using System.Text.Json;
 using System.Web;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
-using VaultSharp;
-using VaultSharp.Core;
-using VaultSharp.V1.AuthMethods;
-using VaultSharp.V1.AuthMethods.AppRole;
-using VaultSharp.V1.AuthMethods.Token;
 
 namespace Duplicati.Library.SecretProvider;
 
@@ -53,9 +48,9 @@ public class HCVaultSecretProvider : ISecretProvider
     public bool IsSetSupported => true;
 
     /// <summary>
-    /// The configuration for the secret provider; null if not initialized
+    /// The client for the Vault server; null if not initialized
     /// </summary>
-    private IVaultClient? _client;
+    private HCVaultClient? _client;
 
     /// <summary>
     /// The list of secrets to fetch
@@ -66,11 +61,6 @@ public class HCVaultSecretProvider : ISecretProvider
     /// Whether the secrets are case sensitive
     /// </summary>
     private bool _caseSensitive;
-
-    /// <summary>
-    /// The mount point to use
-    /// </summary>
-    private string? _mountPoint;
 
     /// <summary>
     /// Constants for environment variables
@@ -135,6 +125,18 @@ public class HCVaultSecretProvider : ISecretProvider
         /// Whether the secrets are case sensitive
         /// </summary>
         public bool CaseSensitive { get; set; }
+        /// <summary>
+        /// The namespace of the secrets
+        /// </summary>
+        public string? Namespace { get; set; }
+        /// <summary>
+        /// How long a request may take
+        /// </summary>
+        public TimeSpan? Timeout { get; set; }
+        /// <summary>
+        /// Whether the token is sent in the X-Vault-Token header instead of the Authorization header
+        /// </summary>
+        public bool UseVaultTokenHeader { get; set; }
 
         /// <summary>
         /// Gets the description for a command line argument
@@ -151,6 +153,9 @@ public class HCVaultSecretProvider : ISecretProvider
                 nameof(ClientSecret) => new CommandLineArgumentDescriptionAttribute() { Name = "client-secret", Type = CommandLineArgument.ArgumentType.Password, ShortDescription = Strings.HCVaultSecretProvider.ClientSecretDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.ClientSecretDescriptionLong(EnvConstants.HCP_CLIENT_SECRET) },
                 nameof(MountPoint) => new CommandLineArgumentDescriptionAttribute() { Name = "mount", Type = CommandLineArgument.ArgumentType.String, ShortDescription = Strings.HCVaultSecretProvider.MountPointDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.MountPointDescriptionLong },
                 nameof(CaseSensitive) => new CommandLineArgumentDescriptionAttribute() { Name = "case-sensitive", Type = CommandLineArgument.ArgumentType.Boolean, ShortDescription = Strings.HCVaultSecretProvider.CaseSensitiveDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.CaseSensitiveDescriptionLong },
+                nameof(Namespace) => new CommandLineArgumentDescriptionAttribute() { Name = "namespace", Type = CommandLineArgument.ArgumentType.String, ShortDescription = Strings.HCVaultSecretProvider.NamespaceDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.NamespaceDescriptionLong },
+                nameof(Timeout) => new CommandLineArgumentDescriptionAttribute() { Name = "vaultservicetimeout", Type = CommandLineArgument.ArgumentType.Timespan, ShortDescription = Strings.HCVaultSecretProvider.TimeoutDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.TimeoutDescriptionLong },
+                nameof(UseVaultTokenHeader) => new CommandLineArgumentDescriptionAttribute() { Name = "usevaulttokenheaderinsteadofauthorizationheader", Type = CommandLineArgument.ArgumentType.Boolean, ShortDescription = Strings.HCVaultSecretProvider.TokenHeaderDescriptionShort, LongDescription = Strings.HCVaultSecretProvider.TokenHeaderDescriptionLong },
                 _ => null
             };
 
@@ -162,7 +167,6 @@ public class HCVaultSecretProvider : ISecretProvider
     /// <inheritdoc />
     public IList<ICommandLineArgument> SupportedCommands
         => CommandLineArgumentMapper.MapArguments(new HCVaultSettings())
-            .Concat(CommandLineArgumentMapper.MapArguments(typeof(VaultClientSettings)))
             .ToList();
 
     /// <summary>
@@ -189,6 +193,8 @@ public class HCVaultSecretProvider : ISecretProvider
             throw new UserInformationException($"Either {ArgName(nameof(HCVaultSettings.Token))} or {ArgName(nameof(HCVaultSettings.ClientId))} is required", "MissingTokenOrClient");
         if (string.IsNullOrWhiteSpace(cfg.Secrets))
             throw new UserInformationException($"{ArgName(nameof(HCVaultSettings.Secrets))} is required", "MissingSecrets");
+        if (string.IsNullOrWhiteSpace(cfg.MountPoint))
+            throw new UserInformationException($"{ArgName(nameof(HCVaultSettings.MountPoint))} cannot be empty", "MissingMountPoint");
 
         var secrets = cfg.Secrets?.Split(new char[] { ';', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? Array.Empty<string>();
 
@@ -198,21 +204,16 @@ public class HCVaultSecretProvider : ISecretProvider
             Query = null
         };
 
-        IAuthMethodInfo authMethod = string.IsNullOrWhiteSpace(cfg.Token)
-            ? new AppRoleAuthMethodInfo(cfg.ClientId, cfg.ClientSecret)
-            : new TokenAuthMethodInfo(cfg.Token);
+        var client = new HCVaultClient(builder.Uri, cfg.MountPoint, cfg.Namespace, cfg.Timeout, cfg.UseVaultTokenHeader);
+        if (string.IsNullOrWhiteSpace(cfg.Token))
+            await client.LoginAsync(cfg.ClientId!, cfg.ClientSecret!, cancellationToken).ConfigureAwait(false);
+        else
+            client.SetToken(cfg.Token);
 
-        var vaultConfig = CommandLineArgumentMapper.ApplyArguments(
-            new VaultClientSettings(builder.Uri.ToString(), authMethod),
-            args
-        );
-
-        var client = new VaultClient(vaultConfig);
         // Check if the connection works
-        await client.V1.Secrets.KeyValue.V2.ReadSecretAsync(path: secrets.First(), mountPoint: cfg.MountPoint).ConfigureAwait(false); //missing cancellationToken
+        await client.ReadSecretAsync(secrets.First(), cancellationToken).ConfigureAwait(false);
 
         _secrets = secrets;
-        _mountPoint = cfg.MountPoint;
         _caseSensitive = cfg.CaseSensitive;
         _client = client;
     }
@@ -231,8 +232,7 @@ public class HCVaultSecretProvider : ISecretProvider
         {
             try
             {
-                var data = await _client.V1.Secrets.KeyValue.V2.ReadSecretAsync(secret, mountPoint: _mountPoint).ConfigureAwait(false);
-                var lookup = data?.Data?.Data;
+                var lookup = await _client.ReadSecretAsync(secret, cancellationToken).ConfigureAwait(false);
                 if (lookup is null)
                     continue;
 
@@ -251,7 +251,7 @@ public class HCVaultSecretProvider : ISecretProvider
                 if (missing.Count == 0)
                     return result;
             }
-            catch (VaultApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 continue;
             }
@@ -261,8 +261,7 @@ public class HCVaultSecretProvider : ISecretProvider
         {
             try
             {
-                var response = await _client.V1.Secrets.KeyValue.V2.ReadSecretAsync(key, mountPoint: _mountPoint).ConfigureAwait(false);
-                var data = response?.Data?.Data;
+                var data = await _client.ReadSecretAsync(key, cancellationToken).ConfigureAwait(false);
                 if (data is null)
                     continue;
 
@@ -277,7 +276,7 @@ public class HCVaultSecretProvider : ISecretProvider
                     missing.Remove(key);
                 }
             }
-            catch (VaultApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 // Ignore and continue looking for other keys
             }
@@ -290,30 +289,25 @@ public class HCVaultSecretProvider : ISecretProvider
     }
 
     /// <summary>
-    /// Gets a secret value as a string; VaultSharp deserializes the values with System.Text.Json, so they arrive as <see cref="JsonElement"/>
+    /// Gets a secret value as a string
     /// </summary>
     /// <param name="value">The value read from the secret</param>
     /// <returns>The string value, or <c>null</c> if the value is not a string</returns>
-    private static string? AsString(object? value)
-        => value switch
-        {
-            string s => s,
-            JsonElement { ValueKind: JsonValueKind.String } element => element.GetString(),
-            _ => null
-        };
+    private static string? AsString(JsonElement value)
+        => value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     /// <inheritdoc />
     public async Task SetSecretAsync(string key, string value, bool overwrite, CancellationToken cancellationToken)
     {
-        if (_client is null || string.IsNullOrWhiteSpace(_mountPoint))
+        if (_client is null)
             throw new InvalidOperationException("The secret provider has not been initialized");
 
         var exists = true;
         try
         {
-            await _client.V1.Secrets.KeyValue.V2.ReadSecretMetadataAsync(key, _mountPoint).ConfigureAwait(false);
+            await _client.ReadSecretMetadataAsync(key, cancellationToken).ConfigureAwait(false);
         }
-        catch (VaultApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             exists = false;
         }
@@ -321,11 +315,6 @@ public class HCVaultSecretProvider : ISecretProvider
         if (exists && !overwrite)
             throw new UserInformationException($"The key '{key}' already exists", "KeyAlreadyExists");
 
-        var payload = new Dictionary<string, object>
-        {
-            [key] = value
-        };
-
-        await _client.V1.Secrets.KeyValue.V2.WriteSecretAsync(key, payload, null, _mountPoint).ConfigureAwait(false);
+        await _client.WriteSecretAsync(key, new Dictionary<string, string> { [key] = value }, cancellationToken).ConfigureAwait(false);
     }
 }

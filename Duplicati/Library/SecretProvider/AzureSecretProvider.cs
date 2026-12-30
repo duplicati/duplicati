@@ -26,7 +26,6 @@ using Azure.Identity;
 using Azure.Security.KeyVault.Secrets;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
-using VaultSharp.V1.SecretsEngines;
 
 namespace Duplicati.Library.SecretProvider;
 

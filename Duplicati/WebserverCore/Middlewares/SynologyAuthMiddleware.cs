@@ -75,11 +75,16 @@ public sealed class SynologyDsmAuthOptions
     public TimeSpan AuthCacheTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Prefixes to protect. Defaults to /api, /notifications.
+    /// The prefixes that are protected when SYNO_PROTECT_PREFIXES is not set
+    /// </summary>
+    internal const string DefaultProtectedPathPrefixes = "/api,/notifications," + Mcp.McpServerSetup.EndpointPath;
+
+    /// <summary>
+    /// Prefixes to protect. Defaults to /api, /notifications, /mcp.
     /// Set SYNO_PROTECT_PREFIXES to override (comma-separated).
     /// </summary>
     public string[] ProtectedPathPrefixes { get; set; } =
-        (GetEnvArg("SYNO_PROTECT_PREFIXES") ?? "/api,/notifications")
+        (GetEnvArg("SYNO_PROTECT_PREFIXES") ?? DefaultProtectedPathPrefixes)
             .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
             .Select(x => x.Trim())
             .Where(x => x.Length > 0)
@@ -207,8 +212,15 @@ public sealed class SynologyDsmAuthMiddleware
         if (string.IsNullOrWhiteSpace(xsrftoken) && context.Request.Query.TryGetValue("SynoToken", out var qt))
             xsrftoken = qt.ToString();
 
-        // Build cache key for the login from this specific client
-        var loginCacheKey = BuildLoginCacheKey(env, xsrftoken);
+        // Build cache key for the login from this specific client.
+        // The key holds the XSRF token the caller sent, so a request is only served from the cache
+        // when it carries a token that DSM has accepted. A request without a token has no key:
+        // the token that is fetched for static content below is not one the caller knows, and a
+        // cached entry for it would let a later API call without a token skip the XSRF check.
+        // Static content is cached by the login id cookie instead.
+        var loginCacheKey = string.IsNullOrWhiteSpace(xsrftoken) && !_opt.AutoXsrf
+            ? null
+            : BuildLoginCacheKey(env, xsrftoken);
 
         // Check cache so we do not need to call authenticate.cgi for every request
         if (!string.IsNullOrWhiteSpace(loginCacheKey) && _cache.TryGetValue(loginCacheKey, out _))
@@ -465,7 +477,7 @@ public sealed class SynologyDsmAuthMiddleware
 public static class SynologyDsmAuthMiddlewareExtensions
 {
     /// <summary>
-    /// Add DSM-integrated auth. Protects /api,/notifications by default.
+    /// Add DSM-integrated auth. Protects /api,/notifications,/mcp by default.
     /// Env vars:
     ///   SYNO_LOGIN_CGI, SYNO_AUTHENTICATE_CGI, SYNO_ALL_USERS, SYNO_DSM_AUTH_ENABLED,
     ///   SYNO_TRUST_XREAL, SYNO_PROTECT_PREFIXES,

@@ -588,4 +588,26 @@ public sealed record RemoteSyncConfig(bool SyncOnWarnings, IReadOnlyList<RemoteS
             throw new UserInformationException($"Failed to locate database for {target.DisplayDestination}", "DatabaseLocateFailed");
         return path;
     }
+
+    /// <summary>
+    /// Finds the sync databases that are next to the database of a job and named after it,
+    /// which are the ones of its destinations that do not name a path of their own
+    /// </summary>
+    /// <param name="jobDatabasePath">The path of the database of the job</param>
+    /// <returns>The paths of the sync databases, with the part of the name that follows the name of the job database</returns>
+    public static IReadOnlyList<(string Path, string Suffix)> FindSyncDatabasesOfJob(string jobDatabasePath)
+    {
+        var full = Path.GetFullPath(jobDatabasePath);
+        var folder = Path.GetDirectoryName(full);
+        var name = Path.GetFileNameWithoutExtension(full);
+        if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(name) || !Directory.Exists(folder))
+            return [];
+
+        // The pattern of the file system can match more, such as a name with other characters in place of the hash
+        return Directory.EnumerateFiles(folder, name + "-sync-*.sqlite")
+            .Select(x => (Path: x, Suffix: Path.GetFileName(x)[name.Length..]))
+            .Where(x => System.Text.RegularExpressions.Regex.IsMatch(x.Suffix, "^-sync-[0-9a-f]{16}\\.sqlite$"))
+            .OrderBy(x => x.Path, StringComparer.Ordinal)
+            .ToList();
+    }
 }

@@ -357,6 +357,7 @@ namespace Duplicati.Server
             var timeZoneInfo = m_dataConnection.ApplicationSettings.Timezone;
             var now = DateTime.UtcNow;
             var fingerprint = GetScheduleFingerprint(sc);
+            var slot = ScheduleClock.GetSlot(sc, timeZoneInfo);
 
             lock (m_lock)
             {
@@ -368,15 +369,15 @@ namespace Duplicati.Server
                 else
                 {
                     var last = sc.LastRun > now ? now : sc.LastRun;
-                    upcoming = GetNextValidTime(new DateTime(sc.Time.Ticks, DateTimeKind.Utc), last, sc.Repeat, sc.AllowedDays, timeZoneInfo);
+                    upcoming = GetNextValidTime(new DateTime(sc.Time.Ticks, DateTimeKind.Utc), last, sc.Repeat, sc.AllowedDays, timeZoneInfo, slot);
                 }
 
                 // An overdue run that has not been queued yet is skipped as well
                 var next = GetNextValidTime(upcoming,
                     new DateTime(Math.Max(now.AddSeconds(1).Ticks, upcoming.AddSeconds(1).Ticks), DateTimeKind.Utc),
-                    sc.Repeat, sc.AllowedDays, timeZoneInfo);
+                    sc.Repeat, sc.AllowedDays, timeZoneInfo, slot);
 
-                sc.Time = next;
+                ScheduleClock.SetNextTime(sc, next, timeZoneInfo);
 
                 // A queued run stores its next time when it finishes, which must not undo the skip
                 foreach (var t in m_updateTasks.Where(x => x.Value.Item1.ID == sc.ID).ToArray())
@@ -465,16 +466,50 @@ namespace Duplicati.Server
         /// <param name="firstdate">The first allowed date</param>
         /// <param name="repetition">The repetition interval</param>
         /// <param name="allowedDays">The days the backup is allowed to run</param>
+        /// <param name="timeZoneInfo">The time zone of the schedule</param>
         /// <returns>The next valid date, or throws an exception if no such date can be found</returns>
         public static DateTime GetNextValidTime(DateTime basetime, DateTime firstdate, string repetition,
             DayOfWeek[]? allowedDays, TimeZoneInfo timeZoneInfo)
+            => GetNextValidTime(basetime, firstdate, repetition, allowedDays, timeZoneInfo, null);
+
+        /// <summary>
+        /// Returns the next valid date, given the start and the interval
+        /// </summary>
+        /// <param name="basetime">The base time</param>
+        /// <param name="firstdate">The first allowed date</param>
+        /// <param name="repetition">The repetition interval</param>
+        /// <param name="allowedDays">The days the backup is allowed to run</param>
+        /// <param name="timeZoneInfo">The time zone of the schedule</param>
+        /// <param name="slot">The slot of the schedule, as the base time may have been moved from it, or <c>null</c> to use the base time</param>
+        /// <returns>The next valid date, or throws an exception if no such date can be found</returns>
+        private static DateTime GetNextValidTime(DateTime basetime, DateTime firstdate, string repetition,
+            DayOfWeek[]? allowedDays, TimeZoneInfo timeZoneInfo, ScheduleSlot? slot)
         {
             var res = basetime;
             var ts = Timeparser.ParseTimeSpan(repetition);
 
+            // Days are added on the clock, so a run that is moved because its
+            // time does not exist does not move the runs after it
+            (DateTime ClockTime, int Day)? planned = null;
+            void Advance(string interval)
+            {
+                if (ScheduleClock.KeepsTimeOfDay(interval))
+                {
+                    var (clockTime, day) = planned ?? ScheduleClock.ToClock(res, slot, timeZoneInfo);
+                    clockTime = ScheduleClock.Add(clockTime, ref day, interval);
+                    planned = (clockTime, day);
+                    res = ScheduleClock.ToUtc(clockTime, timeZoneInfo);
+                }
+                else
+                {
+                    planned = null;
+                    res = Timeparser.DSTAwareParseTimeInterval(interval, res, timeZoneInfo);
+                }
+            }
+
             var i = 50000;
             while (res < firstdate && i-- > 0)
-                res = Timeparser.DSTAwareParseTimeInterval(repetition, res, timeZoneInfo);
+                Advance(repetition);
 
             // If we arrived somewhere after the first allowed date
             if (res >= firstdate)
@@ -488,7 +523,7 @@ namespace Duplicati.Server
                         if (IsDateAllowed(res, allowedDays, timeZoneInfo))
                             break;
                         else
-                            res = Timeparser.DSTAwareParseTimeInterval("1D", res, timeZoneInfo);
+                            Advance("1D");
                 }
                 else
                 {
@@ -496,7 +531,7 @@ namespace Duplicati.Server
                     // we hit a valid day
                     i = 50000;
                     while (!IsDateAllowed(res, allowedDays, timeZoneInfo) && i-- > 0)
-                        res = Timeparser.DSTAwareParseTimeInterval(repetition, res, timeZoneInfo);
+                        Advance(repetition);
                 }
             }
 
@@ -1239,6 +1274,7 @@ namespace Duplicati.Server
                         DateTime last = sc.LastRun;
                         DateTime start;
                         var scfingerprint = GetScheduleFingerprint(sc);
+                        var slot = ScheduleClock.GetSlot(sc, timeZoneInfo);
 
                         if (!scheduled.TryGetValue(sc.ID, out startkey) || startkey.Key != scfingerprint)
                         {
@@ -1258,7 +1294,7 @@ namespace Duplicati.Server
                                 last = DateTime.UtcNow;
                             }
 
-                            start = GetNextValidTime(start, last, sc.Repeat, sc.AllowedDays, timeZoneInfo);
+                            start = GetNextValidTime(start, last, sc.Repeat, sc.AllowedDays, timeZoneInfo, slot);
                         }
                         catch (Exception ex)
                         {
@@ -1283,7 +1319,7 @@ namespace Duplicati.Server
                                     var nextRun = GetNextValidTime(start,
                                         new DateTime(
                                             Math.Max(DateTime.UtcNow.AddSeconds(1).Ticks, start.AddSeconds(1).Ticks),
-                                            DateTimeKind.Utc), sc.Repeat, sc.AllowedDays, timeZoneInfo);
+                                            DateTimeKind.Utc), sc.Repeat, sc.AllowedDays, timeZoneInfo, slot);
 
                                     taskOptions = new Dictionary<string, string?>()
                                     { { "next-scheduled-run", Utility.SerializeDateTime(nextRun.ToUniversalTime()) } };
@@ -1307,7 +1343,7 @@ namespace Duplicati.Server
                                 start = GetNextValidTime(start,
                                     new DateTime(
                                         Math.Max(DateTime.UtcNow.AddSeconds(1).Ticks, start.AddSeconds(1).Ticks),
-                                        DateTimeKind.Utc), sc.Repeat, sc.AllowedDays, timeZoneInfo);
+                                        DateTimeKind.Utc), sc.Repeat, sc.AllowedDays, timeZoneInfo, slot);
                             }
                             catch (Exception ex)
                             {

@@ -44,6 +44,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     EditUriBackendConfig.templates['raid0']       = 'templates/backends/raid0.html';
     EditUriBackendConfig.templates['imap']        = 'templates/backends/imap.html';
     EditUriBackendConfig.templates['postgresql']  = 'templates/backends/postgresql.html';
+    EditUriBackendConfig.templates['mysql']       = 'templates/backends/mysql.html';
 
     EditUriBackendConfig.testers['s3'] = function(scope, callback) {
 
@@ -1754,6 +1755,7 @@ backupApp.service('EditUriBuiltins', function (AppService, AppUtils, SystemInfo,
     };
 
     register_database_source('postgresql', ['host', 'port', 'database', 'username', 'password', 'sslmode', 'sslrootcert-content'], 'require');
+    register_database_source('mysql', ['host', 'port', 'database', 'username', 'password', 'sslmode', 'sslca-content'], 'required');
 
     EditUriBackendConfig.loaders['yandex'] = function (scope) {
         scope.UseSSL = true;

@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
@@ -76,7 +77,7 @@ public class ExtFilesystemTests
             Directory.Delete(m_folder, true);
     }
 
-    private static string? FindTool(string name)
+    internal static string? FindTool(string name)
         => new[] { "/usr/sbin", "/sbin", "/usr/bin", "/bin" }.Select(x => Path.Combine(x, name)).FirstOrDefault(File.Exists);
 
     private static (int ExitCode, string Output) Run(string tool, params string[] args)
@@ -92,7 +93,7 @@ public class ExtFilesystemTests
         return (process.ExitCode, output + error.Result);
     }
 
-    private static void RunChecked(string tool, params string[] args)
+    internal static void RunChecked(string tool, params string[] args)
     {
         var (exitCode, output) = Run(tool, args);
         Assert.AreEqual(0, exitCode, $"{tool} {string.Join(' ', args)}: {output}");
@@ -168,15 +169,15 @@ public class ExtFilesystemTests
     /// <summary>
     /// Lists the blocks of the filesystem, and the messages that were logged.
     /// </summary>
-    private static async Task<(ExtFilesystem Filesystem, List<ExtFile> Blocks, List<LogEntry> Messages)> ListBlocksAsync(IPartition partition)
+    private static async Task<(ExtFilesystem Filesystem, List<RawBlockFile> Blocks, List<LogEntry> Messages)> ListBlocksAsync(IPartition partition)
     {
         var messages = new List<LogEntry>();
         using (Log.StartScope(e => { lock (messages) messages.Add(e); }))
         {
             var filesystem = await ExtFilesystem.CreateAsync(partition, CancellationToken.None);
-            var blocks = new List<ExtFile>();
+            var blocks = new List<RawBlockFile>();
             await foreach (var file in filesystem.ListFilesAsync(CancellationToken.None))
-                blocks.Add((ExtFile)file);
+                blocks.Add((RawBlockFile)file);
             return (filesystem, blocks, messages);
         }
     }

@@ -21,16 +21,16 @@
 using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using System.Text;
+using System.Text.Json;
 using Duplicati.Library.Logging;
 using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Abstractions.Notifications;
 using Duplicati.WebserverCore.Services;
-using Newtonsoft.Json;
 
 namespace Duplicati.WebserverCore.Notifications;
 
 public class WebsocketAuthenticator(
-    JsonSerializerSettings jsonSettings,
+    JsonSerializerOptions jsonOptions,
     IWebsocketAccessor websocketAccessor,
     IJWTTokenProvider jWTTokenProvider,
     ITokenFamilyStore tokenFamilyStore,
@@ -99,9 +99,7 @@ public class WebsocketAuthenticator(
 
     private ArraySegment<byte> GetBytes<T>(T Data)
     {
-        var json = JsonConvert.SerializeObject(Data, jsonSettings);
-        var bytes = Encoding.UTF8.GetBytes(json);
-        return new ArraySegment<byte>(bytes);
+        return new ArraySegment<byte>(JsonSerializer.SerializeToUtf8Bytes(Data, jsonOptions));
     }
     private async Task SendRequestReplyAsync(WebSocket socket, string message, bool success)
     {
@@ -120,7 +118,7 @@ public class WebsocketAuthenticator(
         WebSocketAuthRequest? message = null;
         try
         {
-            message = JsonConvert.DeserializeObject<WebSocketAuthRequest>(messagestr, jsonSettings);
+            message = JsonSerializer.Deserialize<WebSocketAuthRequest>(messagestr, jsonOptions);
         }
         catch (Exception ex)
         {

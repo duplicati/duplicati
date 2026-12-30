@@ -1,20 +1,15 @@
 ## Update style sheets
 
-We use [Less CSS](https://lesscss.org) as a CSS preprocessor and its minify plugin along with it, and [Autoprefixer](https://github.com/postcss/autoprefixer) through [PostCSS](https://postcss.org) to add vendor prefixes. We also use [Stylelint](https://stylelint.io/) with a plugin for Less ([stylelint-config-standard-less](https://www.npmjs.com/package/stylelint-config-standard-less)).
+The style sheets of the old UI (ngax) are plain CSS files in `webroot/ngax/styles`, and the browser loads them as they are. `default.css` and `dark.css` are the two themes; both import `variables.css` and `base.css`, and `base.css` imports `fonts.css` and `form.css`. The theme colors are CSS custom properties in the `:root` rules of the theme files and `variables.css`.
 
-Before proceeding, please make sure that [npm](https://www.npmjs.com/) is installed on your computer and available on your PATH. For install instruction, check the [official documentation](https://docs.npmjs.com/cli/v9/configuring-npm/install/).
+We use [Stylelint](https://stylelint.io/) ([stylelint-config-standard](https://www.npmjs.com/package/stylelint-config-standard)) to check them. Before proceeding, please make sure that [npm](https://www.npmjs.com/) is installed on your computer and available on your PATH. For install instruction, check the [official documentation](https://docs.npmjs.com/cli/v9/configuring-npm/install/).
 
-Then, run `npm install --prefix ../../` on the current directory to install the packages.
-
-To use Stylelint and build the CSS files, run the commands below:
+Then, run `npm install --prefix ../../` on the current directory to install the packages, and run the linter:
 
 ```
 npm run lint:style
-npm run build:style:css
 ```
 
-`build:style:css` compiles `webroot/ngax/less/dark.less` and `default.less` into `webroot/ngax/styles/dark.css` and `default.css`, and runs Autoprefixer on them. Commit the built files together with the `.less` changes; a CI check fails when they do not match.
+Run `npm run lint:style-fix` to have Stylelint fix the errors which the linter can fix by itself. See `package.json` on the root directory for the commands behind these scripts.
 
-Run `npm run lint:style-fix` to have Stylelint fix the errors which the linter can fix by itself. `npm run build:style` runs `lint:style-fix` and then `build:style:css`. See `package.json` on the root directory for the commands behind these scripts.
-
-Note: there are warnings about math=always on running `lessc`, but to fix those all divisions in `.less` need to be wrapped in parentheses.
+`font-awesome.min.css` and the files in `webroot/ngax/fonts`, `scripts/angular` and `scripts/libs` that come from npm packages are copied by `npm run build:vendor`. Commit the copied files; a CI check fails when they do not match the packages.

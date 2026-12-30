@@ -66,7 +66,7 @@ public class RemoteControlReconnectDelayTests
     /// </summary>
     /// <param name="Socket">The websocket</param>
     /// <param name="Tcp">The connection the websocket runs on</param>
-    private sealed record Connection(WebSocket Socket, TcpClient Tcp) : IDisposable
+    internal sealed record Connection(WebSocket Socket, TcpClient Tcp) : IDisposable
     {
         public void Dispose()
         {
@@ -78,7 +78,7 @@ public class RemoteControlReconnectDelayTests
     /// <summary>
     /// A server that accepts websocket connections and hands them to the test
     /// </summary>
-    private sealed class WebsocketServer : IDisposable
+    internal sealed class WebsocketServer : IDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
 
@@ -201,10 +201,11 @@ public class RemoteControlReconnectDelayTests
     [Category("RemoteControl")]
     public Task WaitsBeforeReconnectingWhenTheConnectionIsLost()
     {
-        return AssertClientsAreSpreadOutAsync(connection =>
+        return AssertClientsAreSpreadOutAsync(async connection =>
         {
+            // Let the client finish connecting; the wait after a failed connect is longer
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
             connection.Tcp.Client.Close(0);
-            return Task.CompletedTask;
         });
     }
 }

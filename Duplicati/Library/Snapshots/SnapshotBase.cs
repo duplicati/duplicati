@@ -76,12 +76,17 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The filesystem entry</returns>
         public virtual ISourceProviderEntry? GetFilesystemEntry(string path, bool isFolder)
         {
-            if (isFolder && !DirectoryExists(path))
-                return null;
-            else if (!isFolder && !FileExists(path))
-                return null;
+            // One read tells that a file is there, and what a backup looks at for every file
+            var stat = GetEntryStat(path, isFolder);
+            if (stat == null)
+            {
+                if (isFolder && !DirectoryExists(path))
+                    return null;
+                else if (!isFolder && !FileExists(path))
+                    return null;
+            }
 
-            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false);
+            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false, stat);
         }
 
         /// <summary>
@@ -214,6 +219,14 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public abstract Dictionary<string, string?> GetMetadata(string localPath, bool isSymlink);
+
+        /// <inheritdoc />
+        public virtual IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink)
+            => null;
+
+        /// <inheritdoc />
+        public virtual SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder)
+            => null;
 
         /// <summary>
         /// Gets a value indicating if the path points to a special file. No path is one here; the

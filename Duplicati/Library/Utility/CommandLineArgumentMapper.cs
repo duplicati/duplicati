@@ -186,8 +186,15 @@ public static class CommandLineArgumentMapper
                 continue;
 
             // Ignore case-sensitive properties of input dictionary
-            var value = args.Keys.FirstOrDefault(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) is string key ? args[key] : null;
-            if (value != null)
+            if (args.Keys.FirstOrDefault(x => string.Equals(x, name, StringComparison.OrdinalIgnoreCase)) is not string key)
+                continue;
+
+            var value = args[key];
+
+            // As for all other options, a boolean option without a value is set
+            if (propType == typeof(bool) && customAttr?.Converter == null)
+                p.SetValue(obj, Utility.ParseBool(value, true));
+            else if (value != null)
             {
                 if (customAttr?.Converter != null)
                     p.SetValue(obj, customAttr.Converter(value));
@@ -195,8 +202,6 @@ public static class CommandLineArgumentMapper
                     p.SetValue(obj, value);
                 else if (propType == typeof(int))
                     p.SetValue(obj, int.Parse(value));
-                else if (propType == typeof(bool))
-                    p.SetValue(obj, bool.Parse(value));
                 else if (propType.IsEnum)
                     p.SetValue(obj, Enum.Parse(propType, value, true));
                 else if (propType == typeof(TimeSpan))

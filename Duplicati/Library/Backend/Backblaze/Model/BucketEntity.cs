@@ -19,7 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Backblaze.Model;
 
@@ -31,27 +31,27 @@ internal class BucketEntity : AccountIDEntity
 {
     /// <summary>
     /// Gets or sets the unique identifier of the bucket.
-    /// This property can be null as specified by the NullValueHandling attribute.
+    /// This property is left out of the JSON if it is null.
     /// </summary>
-    [JsonProperty("bucketId", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("bucketId"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? BucketID { get; set; }
 
     /// <summary>
     /// Gets or sets the name of the bucket.
     /// </summary>
-    [JsonProperty("bucketName")]
-    public required string BucketName { get; set; }
+    [JsonPropertyName("bucketName")]
+    public string? BucketName { get; set; }
 
     /// <summary>
     /// Gets or sets the type of the bucket (e.g., "allPrivate", "allPublic").
     /// </summary>
-    [JsonProperty("bucketType")]
+    [JsonPropertyName("bucketType")]
     public string? BucketType { get; set; }
 
     /// <summary>
     /// Gets or sets the file lock (object lock) configuration of the bucket.
     /// </summary>
-    [JsonProperty("fileLockConfiguration", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("fileLockConfiguration"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FileLockConfigurationEntity? FileLockConfiguration { get; set; }
 }
 
@@ -63,13 +63,13 @@ internal class FileLockConfigurationEntity
     /// <summary>
     /// Gets or sets a value indicating whether the caller is authorized to read the configuration.
     /// </summary>
-    [JsonProperty("isClientAuthorizedToRead")]
+    [JsonPropertyName("isClientAuthorizedToRead")]
     public bool? IsClientAuthorizedToRead { get; set; }
 
     /// <summary>
     /// Gets or sets the configuration value, which is <c>null</c> if the caller is not authorized to read it.
     /// </summary>
-    [JsonProperty("value", NullValueHandling = NullValueHandling.Ignore)]
+    [JsonPropertyName("value"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public FileLockConfigurationValueEntity? Value { get; set; }
 }
 
@@ -81,6 +81,6 @@ internal class FileLockConfigurationValueEntity
     /// <summary>
     /// Gets or sets a value indicating whether file lock is enabled for the bucket.
     /// </summary>
-    [JsonProperty("isFileLockEnabled")]
+    [JsonPropertyName("isFileLockEnabled")]
     public bool? IsFileLockEnabled { get; set; }
 }

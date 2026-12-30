@@ -105,6 +105,12 @@ Each vault secret is retrieved in the order specified until all requested keys a
     public static string MountPointDescriptionLong => LC.L(@"The mount point for the secrets in the Vault");
     public static string CaseSensitiveDescriptionShort => LC.L(@"Case sensitivity");
     public static string CaseSensitiveDescriptionLong => LC.L(@"Whether to use case-sensitive matching for secret names");
+    public static string NamespaceDescriptionShort => LC.L(@"The namespace");
+    public static string NamespaceDescriptionLong => LC.L(@"The namespace the secrets are in. Namespaces are only available in Vault Enterprise and in HCP Vault.");
+    public static string TimeoutDescriptionShort => LC.L(@"The request timeout");
+    public static string TimeoutDescriptionLong => LC.L(@"How long to wait for the reply to a request to the Vault server. If not set, the timeout is 100 seconds.");
+    public static string TokenHeaderDescriptionShort => LC.L(@"Send the token in the Vault header");
+    public static string TokenHeaderDescriptionLong => LC.L(@"Sends the token in the X-Vault-Token header instead of the Authorization header. Use this if a proxy in front of the Vault server uses the Authorization header.");
 }
 
 internal static class GCSSecretProvider

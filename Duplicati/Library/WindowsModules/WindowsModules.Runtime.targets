@@ -27,7 +27,7 @@
 
     <!-- Location of the WindowsModules project output, computed from this file -->
     <_WinModulesProjectDir Condition="'$(_WinModulesProjectDir)' == ''">$(MSBuildThisFileDirectory)</_WinModulesProjectDir>
-    <_WinModulesOutDir>$(_WinModulesProjectDir)bin\$(Configuration)\net10.0-windows10.0.17763.0\</_WinModulesOutDir>
+    <_WinModulesOutDir>$(_WinModulesProjectDir)bin\$(Configuration)\net10.0-windows7.0\</_WinModulesOutDir>
   </PropertyGroup>
 
   <!-- Copy in WindowsModules for easier debug, or if we are targeting Windows -->
