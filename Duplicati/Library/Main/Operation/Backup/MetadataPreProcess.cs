@@ -26,6 +26,7 @@ using System.IO;
 using System.Collections.Generic;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Operation.Common;
+using Duplicati.Library.Utility;
 using System.Threading;
 
 namespace Duplicati.Library.Main.Operation.Backup
@@ -64,6 +65,16 @@ namespace Duplicati.Library.Main.Operation.Backup
             public bool TimestampChanged;
         }
 
+        /// <summary>
+        /// The number of files that are looked up one by one in a folder, before the entries of all files in the folder are read
+        /// </summary>
+        private const int FOLDER_LOOKUP_AFTER = 8;
+
+        /// <summary>
+        /// The largest number of files in a folder whose entries are all kept in memory
+        /// </summary>
+        private const int FOLDER_LOOKUP_LIMIT = 100000;
+
         public static Task RunAsync(Channels channels, Options options, BackupDatabase database, long lastfilesetid, ITaskReader taskreader)
         {
             return AutomationExtensions.RunTask(new
@@ -81,95 +92,132 @@ namespace Duplicati.Library.Main.Operation.Backup
                 var CHECKFILETIMEONLY = options.CheckFiletimeOnly;
                 var DISABLEFILETIMECHECK = options.DisableFiletimeCheck;
 
+                // The entries of the previous backup for the files of the folder being looked at,
+                // or null to ask the database for each file
+                Dictionary<string, BackupDatabase.FileEntryData> folderEntries = null;
+                var folderEntriesPrefixId = -1L;
+                var lookupsInFolder = 0;
+
                 while (true)
                 {
-                    var entry = await self.Input.ReadAsync();
+                    var entries = await self.Input.ReadAsync();
 
                     // We ignore the stop signal, but not the pause and terminate
                     await taskreader.ProgressRendevouzAsync().ConfigureAwait(false);
 
-                    var lastwrite = new DateTime(0, DateTimeKind.Utc);
-                    var attributes = entry.IsFolder
-                        ? FileAttributes.Directory
-                        : FileAttributes.Normal;
+                    var processed = new List<FileEntry>(entries.Length);
+                    foreach (var entry in entries)
+                    {
+                        var lastwrite = new DateTime(0, DateTimeKind.Utc);
+                        var attributes = entry.IsFolder
+                            ? FileAttributes.Directory
+                            : FileAttributes.Normal;
 
-                    try
-                    {
-                        lastwrite = entry.LastModificationUtc;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "TimestampReadFailed", entry.Path, "Failed to read timestamp on \"{0}\"");
-                    }
-
-                    try
-                    {
-                        attributes = entry.Attributes;
-                    }
-                    catch (Exception ex)
-                    {
-                        LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "AttributeReadFailed", entry.Path, "Failed to read attributes on \"{0}\"");
-                    }
-
-                    // If we only have metadata, stop here
-                    if (await ProcessMetadataAsync(entry, attributes, lastwrite, options, emptymetadata, database, self.StreamBlockChannel, taskreader.ProgressToken).ConfigureAwait(false))
-                    {
                         try
                         {
-                            var split = Database.Local.LocalDatabase.SplitIntoPrefixAndName(entry.Path);
-
-                            long prefixid;
-                            if (string.Equals(prevprefix.Key, split.Key, StringComparison.Ordinal))
-                                prefixid = prevprefix.Value;
-                            else
-                            {
-                                prefixid = await database.GetOrCreatePathPrefixAsync(split.Key, taskreader.ProgressToken);
-                                prevprefix = new KeyValuePair<string, long>(split.Key, prefixid);
-                            }
-
-                            if (CHECKFILETIMEONLY || DISABLEFILETIMECHECK)
-                            {
-                                var tmp = await database.GetFileLastModifiedAsync(prefixid, split.Value, lastfilesetid, false, taskreader.ProgressToken);
-                                await self.Output.WriteAsync(new FileEntry
-                                {
-                                    OldId = tmp.Item1,
-                                    Entry = entry,
-                                    PathPrefixID = prefixid,
-                                    Filename = split.Value,
-                                    Attributes = attributes,
-                                    LastWrite = lastwrite,
-                                    OldModified = tmp.Item2,
-                                    LastFileSize = tmp.Item3,
-                                    OldMetaHash = null,
-                                    OldMetaSize = -1
-                                });
-                            }
-                            else
-                            {
-                                var res = await database.GetFileEntryAsync(prefixid, split.Value, lastfilesetid, taskreader.ProgressToken);
-                                await self.Output.WriteAsync(new FileEntry
-                                {
-                                    OldId = res == null ? -1 : res.id,
-                                    Entry = entry,
-                                    PathPrefixID = prefixid,
-                                    Filename = split.Value,
-                                    Attributes = attributes,
-                                    LastWrite = lastwrite,
-                                    OldModified = res == null ? new DateTime(0) : res.modified,
-                                    LastFileSize = res == null ? -1 : res.filesize,
-                                    OldMetaHash = res == null ? null : res.metahash,
-                                    OldMetaSize = res == null ? -1 : res.metasize
-                                });
-                            }
+                            lastwrite = entry.LastModificationUtc;
                         }
                         catch (Exception ex)
                         {
-                            if (ex.IsRetiredException())
-                                continue;
+                            LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "TimestampReadFailed", entry.Path, "Failed to read timestamp on \"{0}\"");
+                        }
 
-                            LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "ProcessingMetadataFailed", entry.Path);
+                        try
+                        {
+                            attributes = entry.Attributes;
+                        }
+                        catch (Exception ex)
+                        {
+                            LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "AttributeReadFailed", entry.Path, "Failed to read attributes on \"{0}\"");
+
+                            // Nothing of a path that went away can be stored, and looking at it again
+                            // would only repeat the warning
+                            if (ex.IsPathNotFoundException())
+                                continue;
+                        }
+
+                        // If we only have metadata, stop here
+                        if (await ProcessMetadataAsync(entry, attributes, lastwrite, options, emptymetadata, database, self.StreamBlockChannel, taskreader.ProgressToken).ConfigureAwait(false))
+                        {
+                            try
+                            {
+                                var split = Database.Local.LocalDatabase.SplitIntoPrefixAndName(entry.Path);
+
+                                long prefixid;
+                                if (string.Equals(prevprefix.Key, split.Key, StringComparison.Ordinal))
+                                    prefixid = prevprefix.Value;
+                                else
+                                {
+                                    prefixid = await database.GetOrCreatePathPrefixAsync(split.Key, taskreader.ProgressToken);
+                                    prevprefix = new KeyValuePair<string, long>(split.Key, prefixid);
+                                }
+
+                                if (CHECKFILETIMEONLY || DISABLEFILETIMECHECK)
+                                {
+                                    var tmp = await database.GetFileLastModifiedAsync(prefixid, split.Value, lastfilesetid, false, taskreader.ProgressToken);
+                                    processed.Add(new FileEntry
+                                    {
+                                        OldId = tmp.Item1,
+                                        Entry = entry,
+                                        PathPrefixID = prefixid,
+                                        Filename = split.Value,
+                                        Attributes = attributes,
+                                        LastWrite = lastwrite,
+                                        OldModified = tmp.Item2,
+                                        LastFileSize = tmp.Item3,
+                                        OldMetaHash = null,
+                                        OldMetaSize = -1
+                                    });
+                                }
+                                else
+                                {
+                                    // Most folders are looked at file by file, so after a few files
+                                    // the entries of all files in the folder are read with one query
+                                    if (prefixid != folderEntriesPrefixId)
+                                    {
+                                        folderEntries = null;
+                                        folderEntriesPrefixId = prefixid;
+                                        lookupsInFolder = 0;
+                                    }
+                                    else if (folderEntries == null && lookupsInFolder == FOLDER_LOOKUP_AFTER)
+                                    {
+                                        folderEntries = await database.GetFileEntriesInPrefixAsync(prefixid, lastfilesetid, FOLDER_LOOKUP_LIMIT, taskreader.ProgressToken);
+                                    }
+                                    lookupsInFolder++;
+
+                                    BackupDatabase.FileEntryData res;
+                                    if (folderEntries == null)
+                                        res = await database.GetFileEntryAsync(prefixid, split.Value, lastfilesetid, taskreader.ProgressToken);
+                                    else
+                                        folderEntries.TryGetValue(split.Value, out res);
+
+                                    processed.Add(new FileEntry
+                                    {
+                                        OldId = res == null ? -1 : res.id,
+                                        Entry = entry,
+                                        PathPrefixID = prefixid,
+                                        Filename = split.Value,
+                                        Attributes = attributes,
+                                        LastWrite = lastwrite,
+                                        OldModified = res == null ? new DateTime(0) : res.modified,
+                                        LastFileSize = res == null ? -1 : res.filesize,
+                                        OldMetaHash = res == null ? null : res.metahash,
+                                        OldMetaSize = res == null ? -1 : res.metasize
+                                    });
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                if (ex.IsRetiredException())
+                                    continue;
+
+                                LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "ProcessingMetadataFailed", entry.Path);
+                            }
                         }
                     }
+
+                    if (processed.Count > 0)
+                        await self.Output.WriteAsync(processed.ToArray());
                 }
 
             });
@@ -231,9 +279,23 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="streamblockchannel">The channel to write stream blocks to.</param>
         /// <param name="cancellationToken">The cancellation token to use for the operation.</param>
         /// <returns><c>True</c> if the path should be submitted to more analysis, <c>false</c> if there is nothing else to do</returns>
-        private static async Task<bool> ProcessMetadataAsync(ISourceProviderEntry entry, FileAttributes attributes, DateTime lastwrite, Options options, IMetahash emptymetadata, BackupDatabase database, IWriteChannel<StreamBlock> streamblockchannel, CancellationToken cancellationToken)
+        internal static async Task<bool> ProcessMetadataAsync(ISourceProviderEntry entry, FileAttributes attributes, DateTime lastwrite, Options options, IMetahash emptymetadata, BackupDatabase database, IWriteChannel<StreamBlock> streamblockchannel, CancellationToken cancellationToken)
         {
-            if (entry.IsSymlink)
+            // A path that went away after its folder was listed is still passed on, as the checks
+            // during the listing only warn. Looking at it again fails in the same way, and nothing
+            // of it can be stored, so it is left out and the backup goes on
+            bool isSymlink;
+            try
+            {
+                isSymlink = entry.IsSymlink;
+            }
+            catch (Exception ex)
+            {
+                LogExceptionHelper.LogCommonWarning(ex, FILELOGTAG, "SymlinkCheckFailed", entry.Path, "Failed to examine \"{0}\"");
+                return false;
+            }
+
+            if (isSymlink)
             {
                 // Not all reparse points are symlinks.
                 // For example, on Windows 10 Fall Creator's Update, the OneDrive folder (and all subfolders)

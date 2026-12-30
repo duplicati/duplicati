@@ -29,8 +29,7 @@ namespace Duplicati.Library.RemoteControl;
 internal static class ReconnectDelay
 {
     /// <summary>
-    /// The shortest delay after a disconnect. The websocket client uses up to a second
-    /// to finish closing the old connection, and cannot be started again before that.
+    /// The shortest delay after a disconnect
     /// </summary>
     internal static readonly TimeSpan MinimumAfterDisconnect = TimeSpan.FromSeconds(15);
 

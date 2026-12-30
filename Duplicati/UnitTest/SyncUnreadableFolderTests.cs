@@ -73,7 +73,9 @@ public class SyncUnreadableFolderTests : BasicSetupHelper
 
             var second = await SyncAsync(delete, excludeEmptyFolders);
             Assert.That(second.Errors, Is.Empty);
-            Assert.That(second.Warnings.Single(), Does.Contain("PermissionDenied").And.Contain(Locked));
+            // On macOS the extended attributes of the folder cannot be read either, which gives warnings from the filter
+            Assert.That(second.Warnings, Has.All.Contain(Locked));
+            Assert.That(second.Warnings.Count(x => x.Contains("SyncHandler-PermissionDenied")), Is.EqualTo(1));
         }
 
         var expected = new List<string> { "a/new.txt", "locked/old.txt", "z/new.txt" };

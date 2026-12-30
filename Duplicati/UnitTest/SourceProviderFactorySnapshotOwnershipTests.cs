@@ -126,6 +126,8 @@ public class SourceProviderFactorySnapshotOwnershipTests : BasicSetupHelper
         public string GetSymlinkTarget(string localPath) => throw new NotImplementedException();
         public FileAttributes GetAttributes(string localPath) => throw new NotImplementedException();
         public Dictionary<string, string?> GetMetadata(string localPath, bool isSymlink) => throw new NotImplementedException();
+        public IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink) => throw new NotImplementedException();
+        public SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder) => throw new NotImplementedException();
         public bool IsSpecialFile(string localPath) => throw new NotImplementedException();
         public string? HardlinkTargetID(string localPath) => throw new NotImplementedException();
         public string ConvertToLocalPath(string snapshotPath) => throw new NotImplementedException();

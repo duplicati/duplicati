@@ -60,6 +60,17 @@ internal static class PartitionTableSynthesizer
     internal const int MbrSectorSize = 512;
 
     /// <summary>
+    /// The end of the area before the first partition that is kept for an MBR disk. Partitions
+    /// normally start here or earlier, and boot loaders use much less.
+    /// </summary>
+    internal const int MbrBootAreaEnd = 1024 * 1024;
+
+    /// <summary>
+    /// The end of the area before the first partition that is checked for data that is not kept.
+    /// </summary>
+    internal const int MbrBootAreaScanEnd = 64 * 1024 * 1024;
+
+    /// <summary>
     /// The status byte of an MBR partition entry that marks the partition active (bootable).
     /// </summary>
     private const byte MbrActiveStatus = 0x80;
@@ -100,6 +111,63 @@ internal static class PartitionTableSynthesizer
         }
 
         return typeBytes;
+    }
+
+    /// <summary>
+    /// Records the area between the master boot record and the first partition of an MBR disk.
+    /// </summary>
+    /// <param name="table">The partition table geometry to record the area in.</param>
+    /// <param name="disk">The disk to read from.</param>
+    /// <param name="partitionOffsets">The start offsets of the partitions in bytes.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    internal static async Task RecordMbrBootAreaAsync(PartitionTableGeometry table, IRawDisk disk, IEnumerable<long> partitionOffsets, CancellationToken cancellationToken)
+    {
+        // Only full sectors can be read from a physical disk
+        var end = partitionOffsets.Append(disk.Size).Append(MbrBootAreaEnd).Min() / disk.SectorSize * disk.SectorSize;
+        if (end <= MbrSectorSize)
+        {
+            table.BootAreaSize = 0;
+            return;
+        }
+
+        var data = new byte[end];
+        using (var stream = await disk.ReadBytesAsync(0, data.Length, cancellationToken).ConfigureAwait(false))
+            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+
+        var used = data.AsSpan(MbrSectorSize).LastIndexOfAnyExcept((byte)0) + 1;
+        table.BootArea = used == 0 ? null : data.AsSpan(MbrSectorSize, used).ToArray();
+        table.BootAreaSize = data.Length - MbrSectorSize;
+    }
+
+    /// <summary>
+    /// Checks if an MBR disk has data before the first partition that is after the area that
+    /// <see cref="RecordMbrBootAreaAsync"/> keeps. Some boot loaders, such as those of ARM
+    /// boards, are placed there. The first <see cref="MbrBootAreaScanEnd"/> bytes are checked.
+    /// </summary>
+    /// <param name="disk">The disk to read from.</param>
+    /// <param name="partitionOffsets">The start offsets of the partitions in bytes.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns><c>true</c> if there is data that is not kept; a disk without partitions has none.</returns>
+    internal static async Task<bool> HasDataAfterMbrBootAreaAsync(IRawDisk disk, IEnumerable<long> partitionOffsets, CancellationToken cancellationToken)
+    {
+        var offsets = partitionOffsets.ToList();
+        if (offsets.Count == 0)
+            return false;
+
+        // Only full sectors can be read from a physical disk
+        var end = offsets.Append(disk.Size).Append(MbrBootAreaScanEnd).Min() / disk.SectorSize * disk.SectorSize;
+        var data = new byte[MbrBootAreaEnd];
+        for (var offset = (long)MbrBootAreaEnd; offset < end; offset += data.Length)
+        {
+            var length = (int)Math.Min(data.Length, end - offset);
+            using (var stream = await disk.ReadBytesAsync(offset, length, cancellationToken).ConfigureAwait(false))
+                await stream.ReadExactlyAsync(data.AsMemory(0, length), cancellationToken).ConfigureAwait(false);
+
+            if (data.AsSpan(0, length).IndexOfAnyExcept((byte)0) >= 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -153,13 +221,17 @@ internal static class PartitionTableSynthesizer
     /// Synthesizes an MBR partition table from geometry metadata.
     /// </summary>
     /// <param name="metadata">The geometry metadata containing partition information.</param>
-    /// <returns>A byte array containing the synthesized MBR partition table.</returns>
+    /// <returns>A byte array with the MBR partition table, and the area after it if the backup has it.</returns>
     public static byte[] SynthesizeMBR(GeometryMetadata metadata)
     {
         var sectorSize = metadata.Disk?.SectorSize ?? MbrSize;
-        var mbrData = new byte[sectorSize];
+        var bootArea = GetMbrBootArea(metadata);
+
+        // Only full sectors can be written to a physical disk
+        var mbrData = new byte[Math.Max(1, (MbrSectorSize + bootArea.Length + sectorSize - 1) / sectorSize) * sectorSize];
 
         WriteBootCode(mbrData, metadata);
+        bootArea.CopyTo(mbrData, MbrSectorSize);
 
         // Partition entries start at offset 446
         int partitionEntryOffset = 446;
@@ -188,6 +260,25 @@ internal static class PartitionTableSynthesizer
         mbrData[511] = 0xAA;
 
         return mbrData;
+    }
+
+    /// <summary>
+    /// Gets the recorded data between the master boot record and the first partition.
+    /// </summary>
+    /// <param name="metadata">The geometry metadata.</param>
+    /// <returns>The data with the zeros at the end, or an empty array if the area was not recorded or does not fit before the first partition.</returns>
+    internal static byte[] GetMbrBootArea(GeometryMetadata metadata)
+    {
+        if (metadata.PartitionTable is not { Type: PartitionTableType.MBR, BootAreaSize: > 0 and var size } table)
+            return [];
+
+        var end = (metadata.Partitions ?? []).Select(p => p.StartOffset).Append(MbrBootAreaEnd).Min();
+        if (MbrSectorSize + (long)size > end || table.BootArea?.Length > size)
+            return [];
+
+        var bootArea = new byte[size];
+        table.BootArea?.CopyTo(bootArea, 0);
+        return bootArea;
     }
 
     /// <summary>

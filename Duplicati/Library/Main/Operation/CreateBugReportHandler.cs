@@ -47,7 +47,7 @@ namespace Duplicati.Library.Main.Operation
 
         public async Task RunAsync()
         {
-            // The bug report archive carries remote operation logs, restore test paths, metadata content and
+            // The bug report archive carries remote operation logs, metadata content and
             // the machine name, which the scrubbing does not cover, so it is not produced under reduced reporting
             if (m_options.ReducedReporting)
                 throw new UserInformationException("Bug reports cannot be created while reduced reporting is active", "BugReportDisabledByReducedReporting");

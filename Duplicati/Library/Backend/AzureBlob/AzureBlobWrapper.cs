@@ -85,7 +85,7 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <param name="maxRetries">The maximum number of retries for Azure operations.</param>
         /// <param name="uploadBlockSize">The size of each block sent when uploading a file.</param>
         public AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize)
-            : this(accountName, accessKey, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, maxRetries, uploadBlockSize, null)
+            : this(accountName, accessKey, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, maxRetries, uploadBlockSize, null, null)
         {
         }
 
@@ -104,7 +104,8 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <param name="maxRetries">The maximum number of retries for Azure operations.</param>
         /// <param name="uploadBlockSize">The size of each block sent when uploading a file.</param>
         /// <param name="handler">The handler that sends the requests, or null to use the default.</param>
-        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler)
+        /// <param name="endpoint">The address of the blob service, or null to use the address of the account in the public Azure cloud.</param>
+        internal AzureBlobWrapper(string accountName, string? accessKey, string? sasToken, string containerName, string prefix, AccessTier? accessTier, IReadOnlySet<AccessTier> archiveClasses, TimeoutOptionsHelper.Timeouts timeouts, int maxRetries, long uploadBlockSize, HttpMessageHandler? handler, Uri? endpoint)
         {
             BlobServiceClient blobServiceClient;
             var maxTicks = timeouts.ReadWriteTimeout.Ticks - TimeSpan.FromSeconds(1).Ticks;
@@ -135,18 +136,28 @@ namespace Duplicati.Library.Backend.AzureBlob
 
             if (sasToken != null)
             {
-                var sasUri = new Uri($"https://{accountName}.blob.core.windows.net/?{sasToken}");
+                var sasUri = endpoint == null
+                    ? new Uri($"https://{accountName}.blob.core.windows.net/?{sasToken}")
+                    : new UriBuilder(endpoint) { Query = sasToken }.Uri;
                 blobServiceClient = new BlobServiceClient(sasUri, blobServiceOptions);
             }
             else
             {
-                var connectionString = $"DefaultEndpointsProtocol=https;AccountName={accountName};AccountKey={accessKey};EndpointSuffix=core.windows.net";
+                var connectionString = endpoint == null
+                    ? $"DefaultEndpointsProtocol=https;AccountName={accountName};AccountKey={accessKey};EndpointSuffix=core.windows.net"
+                    : $"AccountName={accountName};AccountKey={accessKey};BlobEndpoint={endpoint.AbsoluteUri}";
                 blobServiceClient = new BlobServiceClient(connectionString, blobServiceOptions);
             }
 
             _accessTier = accessTier;
             _archiveClasses = archiveClasses;
             _container = blobServiceClient.GetBlobContainerClient(containerName);
+
+            // The client library only keeps a path in the address for an IP address or one of the ports of the emulator.
+            // For any other address it takes the first part of the path for the container, and addresses the blobs outside of the container.
+            if (endpoint != null && !_container.GetBlobClient("probe").Uri.AbsolutePath.StartsWith(_container.Uri.AbsolutePath.TrimEnd('/') + "/", StringComparison.Ordinal))
+                throw new UserInformationException(Strings.AzureBlobBackend.EndpointPathNotSupported(AzureBlobBackend.AZURE_BLOB_ENDPOINT_OPTION), "AzureEndpointPathNotSupported");
+
             _prefix = prefix ?? "";
             _timeouts = timeouts;
             _uploadBlockSize = uploadBlockSize;
@@ -248,9 +259,15 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// <exception cref="FolderMissingException">Thrown when the container is not found</exception>
         public virtual async IAsyncEnumerable<IFileEntry> ListContainerEntriesAsync([EnumeratorCancellation] CancellationToken cancelToken)
         {
-            // Only list blobs below the prefix (if any), and strip the prefix from the
+            // Only list blobs directly under the prefix (if any) using a '/' delimiter so
+            // nested blobs in subfolders are excluded, and strip the prefix from the
             // returned names so callers see names relative to the bound URL path.
-            await using var blobEnumerator = _container.GetBlobsAsync(BlobTraits.None, BlobStates.None, string.IsNullOrEmpty(_prefix) ? null : _prefix, cancelToken).GetAsyncEnumerator(cancelToken);
+            await using var blobEnumerator = _container.GetBlobsByHierarchyAsync(
+                BlobTraits.None,
+                BlobStates.None,
+                "/",
+                string.IsNullOrEmpty(_prefix) ? null : _prefix,
+                cancelToken).GetAsyncEnumerator(cancelToken);
 
             while (true)
             {
@@ -271,7 +288,7 @@ namespace Duplicati.Library.Backend.AzureBlob
 
                 cancelToken.ThrowIfCancellationRequested();
 
-                if (blobEnumerator.Current is { } blob)
+                if (blobEnumerator.Current is { IsBlob: true, Blob: { } blob })
                 {
                     // Match and strip the prefix on the raw name, which is the
                     // representation the server-side prefix filter operates on.
@@ -284,6 +301,8 @@ namespace Duplicati.Library.Backend.AzureBlob
                             continue;
                         rawName = rawName.Substring(_prefix.Length);
                     }
+                    if (string.IsNullOrEmpty(rawName) || rawName.IndexOf('/') >= 0)
+                        continue;
                     var blobName = Uri.UnescapeDataString(rawName.Replace("+", "%2B"));
                     var lastModified = blob.Properties.LastModified?.UtcDateTime ?? DateTime.UtcNow;
                     var isArchive = blob.Properties.AccessTier.HasValue && _archiveClasses.Contains(blob.Properties.AccessTier.Value);

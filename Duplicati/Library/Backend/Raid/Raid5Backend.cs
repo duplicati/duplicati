@@ -38,7 +38,7 @@ namespace Duplicati.Library.Backend;
 /// Reading works with one destination missing; writing and deleting need all of them, as a
 /// new file would otherwise have no redundancy.
 /// </summary>
-public sealed class Raid5Backend : IBackend
+public sealed class Raid5Backend : IStreamWrappingBackend
 {
     /// <summary>
     /// The log tag for this backend
@@ -386,10 +386,10 @@ public sealed class Raid5Backend : IBackend
                 if (destination == null)
                     throw new UserInformationException(Strings.Raid5Backend.NoDestinationForPart(file.Name.Count), HELP_ID_PREFIX + "NoDestinationForPart");
 
-                using var downloads = await DownloadPartsAsync(file, cancellationToken).ConfigureAwait(false);
+                using var downloads = await DownloadPartsAsync(file, null, cancellationToken).ConfigureAwait(false);
                 using var part = new TempFile();
                 await Raid5Parts.RebuildAsync(downloads.Files.Values.Select(x => x.Name).ToList(), file.ContentLength, part.Name, cancellationToken).ConfigureAwait(false);
-                await UploadPartAsync(destination.Value, file.Name with { Index = index }, part.Name, cancellationToken).ConfigureAwait(false);
+                await UploadPartAsync(destination.Value, file.Name with { Index = index }, part.Name, null, cancellationToken).ConfigureAwait(false);
                 rebuilt++;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -407,12 +407,21 @@ public sealed class Raid5Backend : IBackend
     /// <param name="destination">The index of the destination</param>
     /// <param name="name">The name of the part</param>
     /// <param name="path">The path of the part</param>
+    /// <param name="wrapStream">Wraps the stream of the upload, or <c>null</c> to upload without a stream</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>The part</returns>
-    private async Task<Part> UploadPartAsync(int destination, Raid5PartName name, string path, CancellationToken cancellationToken)
+    private async Task<Part> UploadPartAsync(int destination, Raid5PartName name, string path, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
         var remotename = name.ToString();
-        await m_destinations[destination].PutAsync(remotename, path, cancellationToken).ConfigureAwait(false);
+        if (wrapStream == null)
+            await m_destinations[destination].PutAsync(remotename, path, cancellationToken).ConfigureAwait(false);
+        else
+        {
+            await using var file = File.OpenRead(path);
+            await using var stream = wrapStream(file);
+            await ((IStreamingBackend)m_destinations[destination]).PutAsync(remotename, stream, cancellationToken).ConfigureAwait(false);
+        }
+
         var part = new Part(destination, remotename, name, true, DateTime.UtcNow, false);
         lock (m_lock)
             if (m_files != null)
@@ -482,7 +491,25 @@ public sealed class Raid5Backend : IBackend
     }
 
     /// <inheritdoc/>
-    public async Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+    /// <remarks>A file has a part on every destination, so all of them must support streams</remarks>
+    public bool SupportsStreamWrapping => m_destinations.All(x => x is IStreamingBackend { SupportsStreaming: true });
+
+    /// <inheritdoc/>
+    public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+        => PutPartsAsync(remotename, filename, null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task PutAsync(string remotename, string filename, Func<Stream, Stream> wrapStream, CancellationToken cancellationToken)
+        => PutPartsAsync(remotename, filename, wrapStream, cancellationToken);
+
+    /// <summary>
+    /// Uploads the parts of a file, and removes those of its earlier uploads
+    /// </summary>
+    /// <param name="remotename">The remote name of the file</param>
+    /// <param name="filename">The path of the file</param>
+    /// <param name="wrapStream">Wraps the stream of each upload, or <c>null</c> to upload without streams</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    private async Task PutPartsAsync(string remotename, string filename, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
         // The earlier uploads of the name must be known: the new one has to count as newer, and
         // their parts are removed. An instance that has not listed knows none of them, and
@@ -508,7 +535,7 @@ public sealed class Raid5Backend : IBackend
             {
                 await ForEachAsync(
                     Enumerable.Range(0, count),
-                    async (i, token) => uploaded.Add(await UploadPartAsync(GetPlacement(remotename, i, count), name with { Index = i }, parts[i].Name, token).ConfigureAwait(false)),
+                    async (i, token) => uploaded.Add(await UploadPartAsync(GetPlacement(remotename, i, count), name with { Index = i }, parts[i].Name, wrapStream, token).ConfigureAwait(false)),
                     true,
                     cancellationToken).ConfigureAwait(false);
             }
@@ -608,9 +635,10 @@ public sealed class Raid5Backend : IBackend
     /// all there; a part that cannot be downloaded or is damaged is replaced by the parity.
     /// </summary>
     /// <param name="file">The file</param>
+    /// <param name="wrapStream">Wraps the stream of each download, or <c>null</c> to download without streams</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>One part less than the file has</returns>
-    private async Task<DownloadedParts> DownloadPartsAsync(StoredFile file, CancellationToken cancellationToken)
+    private async Task<DownloadedParts> DownloadPartsAsync(StoredFile file, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
         var result = new DownloadedParts();
         try
@@ -627,7 +655,7 @@ public sealed class Raid5Backend : IBackend
                     ExceptionDispatchInfo.Throw(error!);
 
                 var batch = Enumerable.Range(0, needed).Select(_ => waiting.Dequeue()).ToList();
-                var errors = await Task.WhenAll(batch.Select(x => DownloadPartAsync(file, x, result, cancellationToken))).ConfigureAwait(false);
+                var errors = await Task.WhenAll(batch.Select(x => DownloadPartAsync(file, x, result, wrapStream, cancellationToken))).ConfigureAwait(false);
                 error = errors.FirstOrDefault(x => x != null) ?? error;
             }
 
@@ -646,14 +674,23 @@ public sealed class Raid5Backend : IBackend
     /// <param name="file">The file</param>
     /// <param name="part">The part</param>
     /// <param name="target">Gets the part if it is good</param>
+    /// <param name="wrapStream">Wraps the stream of the download, or <c>null</c> to download without a stream</param>
     /// <param name="cancellationToken">The cancellation token</param>
     /// <returns>Why the part cannot be used, or <c>null</c> if it can</returns>
-    private async Task<Exception?> DownloadPartAsync(StoredFile file, Part part, DownloadedParts target, CancellationToken cancellationToken)
+    private async Task<Exception?> DownloadPartAsync(StoredFile file, Part part, DownloadedParts target, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
         var download = new TempFile();
         try
         {
-            await m_destinations[part.Destination].GetAsync(part.RemoteName, download.Name, cancellationToken).ConfigureAwait(false);
+            if (wrapStream == null)
+                await m_destinations[part.Destination].GetAsync(part.RemoteName, download.Name, cancellationToken).ConfigureAwait(false);
+            else
+            {
+                await using var output = File.Create(download.Name);
+                await using var stream = wrapStream(output);
+                await ((IStreamingBackend)m_destinations[part.Destination]).GetAsync(part.RemoteName, stream, cancellationToken).ConfigureAwait(false);
+            }
+
             if (!await Raid5Parts.IsGoodAsync(download.Name, file.ContentLength, cancellationToken).ConfigureAwait(false))
                 throw new UserInformationException(Strings.Raid5Backend.PartDamaged(part.RemoteName, part.Destination + 1), HELP_ID_PREFIX + "PartDamaged");
 
@@ -672,7 +709,21 @@ public sealed class Raid5Backend : IBackend
     }
 
     /// <inheritdoc/>
-    public async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+    public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+        => GetFileAsync(remotename, filename, null, cancellationToken);
+
+    /// <inheritdoc/>
+    public Task GetAsync(string remotename, string filename, Func<Stream, Stream> wrapStream, CancellationToken cancellationToken)
+        => GetFileAsync(remotename, filename, wrapStream, cancellationToken);
+
+    /// <summary>
+    /// Downloads a file, with a new listing if the parts that are known cannot be read
+    /// </summary>
+    /// <param name="remotename">The remote name of the file</param>
+    /// <param name="filename">The path to write the file to</param>
+    /// <param name="wrapStream">Wraps the stream of each download, or <c>null</c> to download without streams</param>
+    /// <param name="cancellationToken">The cancellation token</param>
+    private async Task GetFileAsync(string remotename, string filename, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
         // What this instance knows can be out of date: another instance may have finished or
         // replaced the upload, and a destination that could not be listed may be back. So a
@@ -682,7 +733,7 @@ public sealed class Raid5Backend : IBackend
         {
             try
             {
-                await GetAsync(file, filename, cancellationToken).ConfigureAwait(false);
+                await GetUploadAsync(file, filename, wrapStream, cancellationToken).ConfigureAwait(false);
                 return;
             }
             catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
@@ -693,7 +744,7 @@ public sealed class Raid5Backend : IBackend
 
         var parts = (await ListAllAsync(cancellationToken).ConfigureAwait(false)).Files.GetValueOrDefault(remotename)
             ?? throw new FileMissingException(Strings.RaidDestinations.FileNotFound(remotename));
-        await GetAsync(Select(parts), filename, cancellationToken).ConfigureAwait(false);
+        await GetUploadAsync(Select(parts), filename, wrapStream, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -701,10 +752,11 @@ public sealed class Raid5Backend : IBackend
     /// </summary>
     /// <param name="file">The upload</param>
     /// <param name="filename">The path to write the file to</param>
+    /// <param name="wrapStream">Wraps the stream of each download, or <c>null</c> to download without streams</param>
     /// <param name="cancellationToken">The cancellation token</param>
-    private async Task GetAsync(StoredFile file, string filename, CancellationToken cancellationToken)
+    private async Task GetUploadAsync(StoredFile file, string filename, Func<Stream, Stream>? wrapStream, CancellationToken cancellationToken)
     {
-        using var downloads = await DownloadPartsAsync(file, cancellationToken).ConfigureAwait(false);
+        using var downloads = await DownloadPartsAsync(file, wrapStream, cancellationToken).ConfigureAwait(false);
 
         // The parity stands in for the data part that is not there
         var dataParts = Enumerable.Range(0, file.Name.Count - 1);

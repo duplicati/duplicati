@@ -122,6 +122,13 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                                 stat.OperationProgressUpdater.UpdatefilesProcessed(processedFileCount, processedFileSize);
                                 break;
+                            case EventType.FilesSkipped:
+
+                                processedFileCount += t.Count;
+                                processedFileSize += t.Length;
+
+                                stat.OperationProgressUpdater.UpdatefilesProcessed(processedFileCount, processedFileSize);
+                                break;
                         }
                     }
 

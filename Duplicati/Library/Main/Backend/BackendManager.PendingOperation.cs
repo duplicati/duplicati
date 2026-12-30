@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Operation.Common;
+using Duplicati.Library.Utility;
 using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Main.Backend;
@@ -73,6 +74,30 @@ partial class BackendManager
             => SharedUploadThrottleManager == null && SharedDownloadThrottleManager == null
                 ? null
                 : new ThrottleEnabledStream(stream, SharedUploadThrottleManager ?? new ThrottleManager(), SharedDownloadThrottleManager ?? new ThrottleManager());
+
+        /// <summary>
+        /// Creates the function that applies the limits and the progress to each stream a
+        /// backend transfers a file with. The streams share the limits. The progress is the
+        /// sum of the streams, but never more than the size of the file, as a backend can
+        /// transfer more than that, such as a parity.
+        /// </summary>
+        /// <param name="size">The size of the file, or a negative value if it is not known</param>
+        /// <param name="filename">The remote name of the file</param>
+        /// <returns>The function</returns>
+        public Func<Stream, Stream> CreateStreamWrapper(long size, string filename)
+        {
+            var total = 0L;
+            return stream =>
+            {
+                var previous = 0L;
+                var ts = new ThrottleEnabledStream(stream, UploadThrottleManager, DownloadThrottleManager);
+                return new ProgressReportingStream(CreateSharedThrottleStream(ts) ?? ts, progress =>
+                {
+                    var sum = Interlocked.Add(ref total, progress - Interlocked.Exchange(ref previous, progress));
+                    ProgressHandler.HandleProgress(size < 0 ? sum : Math.Min(sum, size), filename);
+                });
+            };
+        }
     }
 
     /// <summary>

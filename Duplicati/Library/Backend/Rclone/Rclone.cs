@@ -23,12 +23,11 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -389,31 +388,35 @@ namespace Duplicati.Library.Backend
                 throw new FolderMissingException(ex);
             }
 
-            using (var jsonReader = new JsonTextReader(new StringReader(str_result)))
+            foreach (var item in ParseListOutput(str_result))
             {
-                //no date parsing by JArray needed, will be parsed later
-                jsonReader.DateParseHandling = DateParseHandling.None;
-                var array = JArray.Load(jsonReader);
-
-                foreach (JObject item in array)
-                {
 #if DEBUG
-                    Console.Error.WriteLine(item);
+                Console.Error.WriteLine(item);
 #endif
-                    var modTime = ParseModTime(item.GetValue("ModTime")?.Value<string>());
-
-                    var fe = new FileEntry(
-                        item.GetValue("Name")?.Value<string>(),
-                        item.GetValue("Size")?.Value<long>() ?? -1,
-                        modTime,
-                        modTime
-                    )
-                    {
-                        IsFolder = item.GetValue("IsDir")?.Value<bool>() ?? false
-                    };
-                    yield return fe;
-                }
+                var modTime = ParseModTime(item.ModTime);
+                yield return new FileEntry(item.Name, item.Size, modTime, modTime)
+                {
+                    IsFolder = item.IsDir
+                };
             }
+        }
+
+        /// <summary>
+        /// An entry in the output of "rclone lsjson"; the time is parsed later
+        /// </summary>
+        private sealed record ListEntry(string? Name, long Size = -1, string? ModTime = null, bool IsDir = false);
+
+        /// <summary>
+        /// Reads the output of "rclone lsjson"
+        /// </summary>
+        /// <param name="output">The output of rclone</param>
+        /// <returns>The entries</returns>
+        private static ListEntry[] ParseListOutput(string output)
+        {
+            // Reads the first value only, as an option such as --progress adds text after it
+            var reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(output));
+            return JsonSerializer.Deserialize<ListEntry[]>(ref reader)
+                ?? throw new JsonException("The output is not a list of files");
         }
 
         /// <summary>

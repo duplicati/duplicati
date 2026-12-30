@@ -74,7 +74,15 @@ public static class BackupImportExportHandler
         return importedStructure;
     }
 
-    public static Server.Serializable.ImportExportStructure LoadConfiguration(string filename, bool importMetadata, Func<string> getPassword)
+    /// <summary>
+    /// Loads an exported configuration, without the values that only have a meaning on the server it came from
+    /// </summary>
+    /// <param name="filename">The file to read</param>
+    /// <param name="importMetadata">Whether to keep the metadata</param>
+    /// <param name="getPassword">Gets the passphrase of an encrypted file</param>
+    /// <param name="keepDatabasePath">Whether to keep the path of the local database, as it is in the file</param>
+    /// <returns>The configuration</returns>
+    public static Server.Serializable.ImportExportStructure LoadConfiguration(string filename, bool importMetadata, Func<string> getPassword, bool keepDatabasePath = false)
     {
         Server.Serializable.ImportExportStructure? ipx;
 
@@ -108,7 +116,8 @@ public static class BackupImportExportHandler
             ipx.Backup.Metadata.Clear();
 
         ipx.Backup.ID = null;
-        ipx.Backup.DBPath = null;
+        if (!keepDatabasePath)
+            ipx.Backup.DBPath = null;
         ipx.Backup.ConnectionStringID = -1;
         ipx.Backup.RunAfterBackupID = null;
 

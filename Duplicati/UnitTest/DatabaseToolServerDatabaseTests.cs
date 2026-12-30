@@ -78,7 +78,7 @@ public class DatabaseToolServerDatabaseTests
         var tempDir = (string)tempFolder;
         var serverDb = await CreateServerDatabaseAsync(tempDir);
 
-        var results = await Verify.AnalyzeDatabasesAsync(tempDir, includeServer: true);
+        var results = await Verify.AnalyzeDatabasesAsync(tempDir, includeServer: true, unreadable: []);
         var entry = results.Single(x => string.Equals(x.Path, Path.GetFullPath(serverDb), StringComparison.OrdinalIgnoreCase));
 
         Assert.AreEqual(DatabaseType.Server, entry.Type);
