@@ -87,6 +87,10 @@ namespace Duplicati.Library.Backend
         /// </summary>
         private readonly bool m_moveFile;
         /// <summary>
+        /// Flag that keeps the warning about permissions of moved files to one per backend instance
+        /// </summary>
+        private int m_movePermissionWarningLogged;
+        /// <summary>
         /// Flag to indicate if a downloaded file should be a hard link to the stored file instead of a copy
         /// </summary>
         private readonly bool m_hardlinkGet;
@@ -531,6 +535,8 @@ namespace Duplicati.Library.Backend
                     var sourceFileLength = sourceFileInfo.Exists ? (long?)sourceFileInfo.Length : null;
 
                     systemIO.FileMove(new PathString(sourceFilePath), new PathString(targetFilePath));
+                    if (OperatingSystem.IsWindows())
+                        InheritPermissionsAfterMove(targetFilePath);
                     if (m_verifyDestinationLength)
                         VerifyMatchingSize(targetFilePath, null, sourceFileLength);
                 }
@@ -549,6 +555,27 @@ namespace Duplicati.Library.Backend
                 throw;
             }
 
+        }
+
+        /// <summary>
+        /// Gives a file that was moved to the destination the permissions of the destination folder.
+        /// Temporary files can only be read by the current user, and a move inside a volume keeps that,
+        /// where a copy gives the file the permissions of the folder.
+        /// The file is already in place, so a failure is logged and the upload is not failed.
+        /// </summary>
+        /// <param name="path">The path of the moved file</param>
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        private void InheritPermissionsAfterMove(string path)
+        {
+            try
+            {
+                new SystemIOWindows().FileSetPermissionInherited(new PathString(path));
+            }
+            catch (Exception ex)
+            {
+                if (System.Threading.Interlocked.Exchange(ref m_movePermissionWarningLogged, 1) == 0)
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MovedFilePermissionsNotInherited", ex, "Failed to give the moved file \"{0}\" the permissions of the destination folder, so it may only be readable by the current user: {1}", path, ex.Message);
+            }
         }
 
         /// <inheritdoc />

@@ -1120,6 +1120,28 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
+        /// Makes a file take its permissions from the folder it is in, if it has been set to not inherit them.
+        /// A file keeps its permissions when it is moved inside a volume, so a file that was restricted with
+        /// <see cref="FileSetPermissionUserRWOnly"/> stays restricted in the folder it is moved to.
+        /// A file that already inherits its permissions is left as it is.
+        /// </summary>
+        /// <param name="path">The file to set permissions on.</param>
+        /// <returns><c>true</c> if the permissions were changed; <c>false</c> if the file already inherits them</returns>
+        public bool FileSetPermissionInherited(PathString path)
+        {
+            var file = new FileInfo(path.Path);
+            if (!file.GetAccessControl(AccessControlSections.Access).AreAccessRulesProtected)
+                return false;
+
+            // An empty list that is not protected leaves only the permissions of the folder.
+            // The owner is not touched, as changing it can require a privilege.
+            var security = new FileSecurity();
+            security.SetAccessRuleProtection(false, false);
+            file.SetAccessControl(security);
+            return true;
+        }
+
+        /// <summary>
         /// Attempts to set the owner of the security descriptor to the current user, so that a
         /// file or directory locked down by <see cref="FileSetPermissionUserRWOnly"/> or
         /// <see cref="DirectorySetPermissionUserRWOnly"/> has a trusted owner that
