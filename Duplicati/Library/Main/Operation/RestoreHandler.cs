@@ -1460,10 +1460,11 @@ namespace Duplicati.Library.Main.Operation
 
             var fileErrors = 0L;
 
-            // The files that --restore-all-files=unique skips in the next versions
+            // The files that could not be restored, which --restore-all-files=unique
+            // must not skip in the next versions
             var recordRestoredFiles = !string.IsNullOrEmpty(m_restoredHashesTable);
-            var restoredFileIds = new List<long>();
             var failedEmptyFileIds = new HashSet<long>();
+            var failedVerificationFileIds = new HashSet<long>();
 
             // Restore empty files. They might not have any blocks so don't appear in any volume.
             await foreach (var file in database.GetFilesToRestoreAsync(true, cancellationToken).Where(item => item.Length == 0).ConfigureAwait(false))
@@ -1509,7 +1510,8 @@ namespace Duplicati.Library.Main.Operation
                 catch (Exception ex)
                 {
                     fileErrors++;
-                    failedEmptyFileIds.Add(file.ID);
+                    if (recordRestoredFiles)
+                        failedEmptyFileIds.Add(file.ID);
                     Logging.Log.WriteErrorMessage(LOGTAG, "RestoreFileFailed", ex, "Failed to restore empty file: \"{0}\". Error message was: {1}", file.Path, ex.Message);
                     if (ex.IsAbortException())
                         throw;
@@ -1537,17 +1539,10 @@ namespace Duplicati.Library.Main.Operation
             // writes, or would write, instead.
             if (m_options.Dryrun || !m_options.PerformRestoredFileVerification)
             {
-                // Without the check of the hash, a file is restored if all of its blocks were written
-                var incompleteFileIds = recordRestoredFiles && !m_options.Dryrun
-                    ? await database.GetFilesWithMissingDataAsync(cancellationToken).ConfigureAwait(false)
-                    : [];
-
                 await foreach (var file in database.GetFilesToRestoreAsync(true, cancellationToken).ConfigureAwait(false))
                 {
                     m_result.RestoredFiles++;
                     m_result.SizeOfRestoredFiles += file.Length;
-                    if (recordRestoredFiles && !incompleteFileIds.Contains(file.ID) && !failedEmptyFileIds.Contains(file.ID))
-                        restoredFileIds.Add(file.ID);
                 }
             }
             else
@@ -1579,12 +1574,12 @@ namespace Duplicati.Library.Main.Operation
                                 throw new Exception(string.Format("Failed to restore file: \"{0}\". File hash is {1}, expected hash is {2}", file.Path, key, file.Hash));
                             m_result.RestoredFiles++;
                             m_result.SizeOfRestoredFiles += size;
-                            if (recordRestoredFiles)
-                                restoredFileIds.Add(file.ID);
                         }
                         catch (Exception ex)
                         {
                             fileErrors++;
+                            if (recordRestoredFiles)
+                                failedVerificationFileIds.Add(file.ID);
                             Logging.Log.WriteErrorMessage(LOGTAG, "RestoreFileFailed", ex, "Failed to restore file: \"{0}\". Error message was: {1}", file.Path, ex.Message);
                             if (ex.IsAbortException())
                                 throw;
@@ -1601,8 +1596,26 @@ namespace Duplicati.Library.Main.Operation
 
             // Harvest restored file hashes for --restore-all-files=unique before the temp
             // tables are dropped, so subsequent versions can skip files with the same content.
-            foreach (var id in restoredFileIds)
-                await database.MarkFileDataVerifiedAsync(id, cancellationToken).ConfigureAwait(false);
+            if (recordRestoredFiles)
+            {
+                try
+                {
+                    // With the check of the hash, a file is restored if the check passed. Without it,
+                    // a file is restored if all of its blocks were written, which trusts that the
+                    // destination has stored what it accepted: a destination that only fails when
+                    // the file is closed is not noticed. A dry run writes nothing, so nothing fails.
+                    var hashesChecked = !m_options.Dryrun && m_options.PerformRestoredFileVerification;
+                    await database
+                        .MarkRestoredFilesDataVerifiedAsync(hashesChecked ? failedVerificationFileIds : failedEmptyFileIds, !m_options.Dryrun && !hashesChecked, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!ex.IsAbortException())
+                {
+                    // Not fatal: the files are restored, the next versions only restore them again
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MarkRestoredFilesFailed", ex, "Failed to mark the restored files for de-duplication: {0}", ex.Message);
+                }
+            }
+
             await HarvestRestoredHashesAsync(database, cancellationToken).ConfigureAwait(false);
 
             // Drop the temp tables

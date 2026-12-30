@@ -2516,27 +2516,57 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Returns the files in the prepared restore file list that do not have all of their data.
-        /// Requires the list of blocks to restore, which only the legacy restore builds.
+        /// Marks the files that the legacy restore has written as verified, by setting their
+        /// <c>DataVerified</c> flag to 1 in one statement, so that
+        /// <see cref="AddCurrentFilesToRestoredHashesAsync"/> records them. Call it after the
+        /// restore of a version is done, as the flag also selects the files to restore.
         /// </summary>
+        /// <param name="failedFileIds">The IDs of the files that could not be restored, which are not marked.</param>
+        /// <param name="requireAllBlocksRestored">
+        /// <c>true</c> to leave out the files that do not have all of their data blocks, for a restore that
+        /// does not check the hash of the files. Requires the list of blocks to restore, which only the
+        /// legacy restore builds.
+        /// </param>
         /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
-        /// <returns>The IDs of the files.</returns>
-        public async Task<HashSet<long>> GetFilesWithMissingDataAsync(CancellationToken token)
+        /// <returns>The number of files marked.</returns>
+        public async Task<long> MarkRestoredFilesDataVerifiedAsync(IEnumerable<long> failedFileIds, bool requireAllBlocksRestored, CancellationToken token)
         {
+            if (m_tempfiletable == null)
+                return 0;
+
+            var failedList = failedFileIds as IList<long> ?? failedFileIds.ToList();
+
+            var failedClause = failedList.Count == 0
+                ? ""
+                : @"AND ""ID"" NOT IN (@IDs)";
+
+            var blocksClause = requireAllBlocksRestored
+                ? $@"AND ""ID"" NOT IN (
+                        SELECT ""FileID""
+                        FROM ""{m_tempblocktable}""
+                        WHERE
+                            ""Restored"" = 0
+                            AND ""Metadata"" = 0
+                    )"
+                : "";
+
+            // One statement for all the files; a long list goes through a temporary table
+            await using var tmptable = await TemporaryDbValueList.CreateAsync(m_connection, m_rtr, failedList, token)
+                .ConfigureAwait(false);
             await using var cmd = m_connection.CreateCommand($@"
-                SELECT DISTINCT ""FileID""
-                FROM ""{m_tempblocktable}""
+                UPDATE ""{m_tempfiletable}""
+                SET ""DataVerified"" = 1
                 WHERE
-                    ""Restored"" = 0
-                    AND ""Metadata"" = 0
+                    ""DataVerified"" = 0
+                    {failedClause}
+                    {blocksClause}
             ")
                 .SetTransaction(m_rtr);
+            if (failedList.Count > 0)
+                await cmd.ExpandInClauseParameterMssqliteAsync("@IDs", tmptable, token)
+                    .ConfigureAwait(false);
 
-            var result = new HashSet<long>();
-            await using var rd = await cmd.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
-            while (await rd.ReadAsync(token).ConfigureAwait(false))
-                result.Add(rd.ConvertValueToInt64(0));
-            return result;
+            return await cmd.ExecuteNonQueryAsync(writeLog: false, token).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -2584,7 +2614,7 @@ namespace Duplicati.Library.Main.Database.Local
         /// restored and its hash verified, so that <see cref="AddCurrentFilesToRestoredHashesAsync"/>
         /// can record only successfully restored files for de-duplication. The legacy restore
         /// path sets this flag via the block marker for files that were already in the target,
-        /// and uses this method for the files it has written.
+        /// and via <see cref="MarkRestoredFilesDataVerifiedAsync"/> for the files it has written.
         /// </summary>
         /// <param name="targetfileid">The ID of the file in the prepared restore file list.</param>
         /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
