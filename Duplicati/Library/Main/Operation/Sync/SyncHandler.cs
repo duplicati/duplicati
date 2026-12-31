@@ -279,31 +279,40 @@ internal class SyncHandler
                 // later hash re-checks), and under the UseLocalState-fallback (so the empty
                 // cache gets seeded for the next run).
                 SnapshotRunState? snapshot = null;
+                var targetSummary = new SyncTargetSummary { DisplayName = mgr.DisplayName };
                 if (snapshotMode)
                 {
-                    snapshot = await PrepareSnapshotAsync(mgr, stateMode, runStartUtc, isDryRun, ct).ConfigureAwait(false);
-
-                    // Under UseLocalState the cache is the baseline, and in snapshot mode the
-                    // baseline is the previous snapshot. A cache without rows for it (written
-                    // by a mirror run, or for a snapshot that has since been removed) cannot
-                    // say what the previous snapshot holds, so list it fresh for this run.
-                    if (stateMode == SyncRemoteState.UseLocalState && snapshot.Previous != null
-                        && !await mgr.Database.HasAnyInventoryBelowFolderAsync(snapshot.Previous, ct).ConfigureAwait(false))
+                    try
                     {
-                        Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotInventoryMissing", "The local sync inventory does not describe snapshot {0}; listing it fresh for this run.", snapshot.Previous);
-                        stateMode = SyncRemoteState.UseRemoteState;
-                        forcePopulateInventory = true;
-                    }
+                        snapshot = await PrepareSnapshotAsync(mgr, stateMode, runStartUtc, isDryRun, ct).ConfigureAwait(false);
 
-                    if (stateMode == SyncRemoteState.UseRemoteState && snapshot.Previous != null)
-                        await SeedPreviousFoldersAsync(mgr.BackendManager, snapshot, m_sources, ct).ConfigureAwait(false);
+                        // Under UseLocalState the cache is the baseline, and in snapshot mode the
+                        // baseline is the previous snapshot. A cache without rows for it (written
+                        // by a mirror run, or for a snapshot that has since been removed) cannot
+                        // say what the previous snapshot holds, so list it fresh for this run.
+                        if (stateMode == SyncRemoteState.UseLocalState && snapshot.Previous != null
+                            && !await mgr.Database.HasAnyInventoryBelowFolderAsync(snapshot.Previous, ct).ConfigureAwait(false))
+                        {
+                            Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotInventoryMissing", "The local sync inventory does not describe snapshot {0}; listing it fresh for this run.", snapshot.Previous);
+                            stateMode = SyncRemoteState.UseRemoteState;
+                            forcePopulateInventory = true;
+                        }
+
+                        if (stateMode == SyncRemoteState.UseRemoteState && snapshot.Previous != null)
+                            await SeedPreviousFoldersAsync(mgr.BackendManager, snapshot, m_sources, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        // The destination keeps its place in the list, as the callers match the results by position
+                        SetTargetFailed(targetSummary, ex);
+                    }
                 }
 
                 var maintainInventory = stateMode == SyncRemoteState.UseLocalState
                     || (stateMode == SyncRemoteState.UseRemoteState && verifyHash)
                     || forcePopulateInventory;
 
-                backendStates.Add(new BackendRunState(mgr.BackendManager, mgr.Database, stateMode, maintainInventory, snapshot, isDryRun, new SyncTargetSummary { DisplayName = mgr.DisplayName }));
+                backendStates.Add(new BackendRunState(mgr.BackendManager, mgr.Database, stateMode, maintainInventory, snapshot, isDryRun, targetSummary));
             }
 
             // Seed the folder queue with one entry per source root. The relative path of a
@@ -338,7 +347,7 @@ internal class SyncHandler
             if (sources.Length > 1)
             {
                 var sourceRoots = folderQueue.Select(x => (x.Entry, x.RelativePath)).ToList();
-                foreach (var bs in backendStates.Where(x => x.Snapshot == null && x.StateMode != SyncRemoteState.BlindlyUpload))
+                foreach (var bs in backendStates.Where(x => !snapshotMode && x.StateMode != SyncRemoteState.BlindlyUpload))
                 {
                     try
                     {
@@ -359,9 +368,7 @@ internal class SyncHandler
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
                     {
-                        bs.Summary.Failed = true;
-                        bs.Summary.FailureMessage = ex.Message;
-                        Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
+                        SetTargetFailed(bs.Summary, ex);
                     }
                 }
             }
@@ -396,7 +403,16 @@ internal class SyncHandler
             // folder; an interrupted run leaves its folder behind for the next run to remove.
             if (snapshotMode && !ct.IsCancellationRequested)
                 foreach (var bs in backendStates.Where(x => !x.Summary.Failed))
-                    await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, run.UnreadableFolders, ct).ConfigureAwait(false);
+                {
+                    try
+                    {
+                        await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, run.UnreadableFolders, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        SetTargetFailed(bs.Summary, ex);
+                    }
+                }
         }
         finally
         {
@@ -679,11 +695,21 @@ internal class SyncHandler
             }
             catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
             {
-                bs.Summary.Failed = true;
-                bs.Summary.FailureMessage = ex.Message;
-                Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
+                SetTargetFailed(bs.Summary, ex);
             }
         }
+    }
+
+    /// <summary>
+    /// Records that a destination failed, which skips it for the rest of the run
+    /// </summary>
+    /// <param name="summary">The counters of the destination</param>
+    /// <param name="ex">The error</param>
+    private static void SetTargetFailed(SyncTargetSummary summary, Exception ex)
+    {
+        summary.Failed = true;
+        summary.FailureMessage = ex.Message;
+        Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", summary.DisplayName, ex.Message);
     }
 
     /// <summary>

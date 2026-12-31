@@ -19,17 +19,20 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 using System.Net;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 using Duplicati.Library.Utility;
 
-using Newtonsoft.Json;
 
 namespace Duplicati.Library.Backend.MicrosoftGraph
 {
     public class MicrosoftGraphException : Exception
     {
         private static readonly Regex authorizationHeaderRemover = new Regex(@"Authorization:\s*Bearer\s+\S+", RegexOptions.IgnoreCase);
+
+        private static readonly JsonSerializerOptions prettyOptions = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
         private readonly HttpResponseMessage? responseMessage;
 
@@ -114,7 +117,7 @@ namespace Duplicati.Library.Backend.MicrosoftGraph
 
             try
             {
-                return JsonConvert.SerializeObject(JsonConvert.DeserializeObject(json), Formatting.Indented);
+                return JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json), prettyOptions);
             }
             catch (Exception)
             {
