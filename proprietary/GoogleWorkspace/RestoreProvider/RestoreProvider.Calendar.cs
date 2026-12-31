@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Duplicati Inc. All rights reserved.
 
+using System.Net;
 using System.Text.Json;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Logging;
 using Duplicati.Proprietary.GoogleWorkspace.SourceItems;
+using Google;
 using Google.Apis.Calendar.v3.Data;
 
 namespace Duplicati.Proprietary.GoogleWorkspace;
@@ -142,8 +144,18 @@ partial class RestoreProvider
             eventItem.CreatedRaw = null;
             eventItem.UpdatedRaw = null;
 
-            var createdEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
-            return createdEvent.Id;
+            try
+            {
+                var createdEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
+                return createdEvent.Id;
+            }
+            catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.Conflict)
+            {
+                // The lookup above does not see every event that holds the iCalUID, such as an
+                // occurrence that was restored without its series, so the calendar can still refuse it
+                Log.WriteWarningMessage(LOGTAG, "CreateEventConflict", ex, Strings.CalendarEventAlreadyExists(eventItem.Summary ?? eventItem.ICalUID ?? ""));
+                return null;
+            }
         }
 
         public async Task AddAttachment(string userId, string calendarId, string eventId, string fileName, Stream contentStream, string mimeType, CancellationToken cancel)

@@ -23,6 +23,7 @@
 
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -57,6 +58,11 @@ public class GoogleCalendarRestoreTests
         /// </summary>
         public readonly List<JsonObject> Events = [];
 
+        /// <summary>
+        /// Whether a new event is refused when the calendar has an event with its iCalUID
+        /// </summary>
+        public bool RejectUsedICalUID;
+
         private int _nextId;
 
         protected override HttpResponseMessage? Answer(GoogleRestoreRequest request)
@@ -78,6 +84,8 @@ public class GoogleCalendarRestoreTests
 
                 case ("POST", EVENTS):
                     var created = JsonNode.Parse(request.Body)!.AsObject();
+                    if (RejectUsedICalUID && Events.Any(x => Text(x, "iCalUID") == Text(created, "iCalUID")))
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.Conflict, "duplicate", "The requested identifier already exists.");
                     created["id"] = $"new{++_nextId}";
                     Events.Add(created);
                     return Json(created);
@@ -153,6 +161,7 @@ public class GoogleCalendarRestoreTests
         await RestoreAsync(calendar, false, ids.SelectMany(x => new[] { MovedOccurrence(x), Series(x) }).ToArray());
 
         Assert.That(calendar.Events.Where(x => x["recurrence"] != null).Select(x => Text(x, "summary")), Is.EquivalentTo(ids));
+        Assert.That(calendar.Events, Has.Count.EqualTo(ids.Length), "The occurrences are not added as events of their own");
     }
 
     [Test]
@@ -164,6 +173,20 @@ public class GoogleCalendarRestoreTests
         await RestoreAsync(calendar, false, Series("weekly"));
 
         Assert.That(calendar.Events.Count(x => x["recurrence"] != null), Is.EqualTo(1));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task SeriesIsSkippedWithWarningWhenTheCalendarRefusesItsICalUID()
+    {
+        var calendar = new FakeCalendar { RejectUsedICalUID = true };
+        calendar.Events.Add(new JsonObject { ["id"] = "x", ["iCalUID"] = "weekly@google.com", ["recurringEventId"] = "gone" });
+        var messages = await GoogleRestoreTestSupport.RestoreAsync(calendar, false, Items(Series("weekly")));
+
+        Assert.That(calendar.UnexpectedRequests, Is.Empty);
+        Assert.That(calendar.Events, Has.Count.EqualTo(1));
+        var problems = messages.Where(x => x.Level >= LogMessageType.Warning).ToList();
+        Assert.That(problems.Select(x => (x.Level, x.Id)), Is.EqualTo(new[] { (LogMessageType.Warning, "CreateEventConflict") }));
     }
 
     [Test]
