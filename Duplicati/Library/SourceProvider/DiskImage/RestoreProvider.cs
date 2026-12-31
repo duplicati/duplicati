@@ -1662,6 +1662,10 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
                         Log.WriteInformationMessage(LOGTAG, "GptResizedToTarget",
                             $"The target disk ({_targetDisk.Size} bytes) is larger than the backed up disk ({_geometryMetadata.Disk?.Size} bytes); the secondary GPT header is written at the end of the target disk.");
 
+                    if (tableGeometry.PartitionTable is { Type: PartitionTableType.MBR, BootAreaSize: > 0 } && PartitionTableSynthesizer.GetMbrBootArea(tableGeometry).Length == 0)
+                        Log.WriteWarningMessage(LOGTAG, "BootAreaNotRestored", null,
+                            "The data before the first partition that is recorded in the backup does not fit before the first partition, so it is not restored. A boot loader in this area is missing, and the restored disk may not boot.");
+
                     var partitionTableData = PartitionTableSynthesizer.SynthesizePartitionTable(tableGeometry);
                     if (partitionTableData != null)
                     {

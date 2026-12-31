@@ -97,6 +97,11 @@ public class Issue6909
         var hardlinkmap = new Dictionary<string, string>();
         var mixinqueue = new Queue<ISourceProviderEntry>();
 
+        // The filter keeps the warnings for entries that cannot be examined in a private class
+        var warningsType = typeof(FileEnumerationProcess).GetNestedType("InaccessibleEntryWarnings", BindingFlags.NonPublic);
+        Assert.That(warningsType, Is.Not.Null, "InaccessibleEntryWarnings not found via reflection");
+        var inaccessibleWarnings = Activator.CreateInstance(warningsType!);
+
         var result = method!.Invoke(null, new object?[]
         {
             entry,
@@ -108,6 +113,7 @@ public class Issue6909
             filter,
             null,
             null,
+            inaccessibleWarnings,
             mixinqueue,
             false,
             CancellationToken.None

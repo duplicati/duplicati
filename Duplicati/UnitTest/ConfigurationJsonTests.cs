@@ -127,7 +127,7 @@ public class ConfigurationJsonTests
                 "ConnectionStringID": "12",
                 "OperationType": "backup",
                 "Enabled": "false",
-                "DBPath": "/not/read",
+                "DBPath": "/database.sqlite",
                 "IsTemporary": true,
                 "NoLongerUsed": { "x": [1] },
                 "Sources": ["/data"],
@@ -152,7 +152,7 @@ public class ConfigurationJsonTests
             Assert.That(read.Backup.TargetURL, Is.EqualTo("file:///x"));
             Assert.That(read.Backup.ConnectionStringID, Is.EqualTo(12));
             Assert.That(read.Backup.Enabled, Is.False);
-            Assert.That(read.Backup.DBPath, Is.Null);
+            Assert.That(read.Backup.DBPath, Is.EqualTo("/database.sqlite"));
             Assert.That(read.Backup.AdditionalTargetURLs, Is.Empty);
             Assert.That(read.Backup.Settings.Select(x => x.Value), Is.EqualTo(new[] { "5", "1.50", "true", null }));
             Assert.That(read.Backup.Filters.Single().Order, Is.EqualTo(2));
@@ -161,6 +161,22 @@ public class ConfigurationJsonTests
             Assert.That(read.Schedule!.Time, Is.EqualTo(new DateTime(2026, 1, 2, 3, 4, 5)));
             Assert.That(read.Schedule.AllowedDays, Is.EqualTo(new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday }));
         });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void LoadingConfigurationKeepsTheDatabasePathOnlyWhenRequested(bool keepDatabasePath)
+    {
+        using var folder = new Library.Utility.TempFolder();
+        var filename = Path.Combine(folder, "config.json");
+        const string databasePath = "/database.sqlite";
+        File.WriteAllText(filename, """{ "Backup": { "Name": "loose", "DBPath": "/database.sqlite" } }""");
+
+        var read = keepDatabasePath
+            ? BackupImportExportHandler.LoadConfiguration(filename, false, () => "", keepDatabasePath: true)
+            : BackupImportExportHandler.LoadConfiguration(filename, false, () => "");
+
+        Assert.That(read.Backup.DBPath, Is.EqualTo(keepDatabasePath ? databasePath : null));
     }
 
     [Test]

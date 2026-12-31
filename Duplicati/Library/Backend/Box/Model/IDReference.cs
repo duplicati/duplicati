@@ -1,8 +1,8 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
 public class IDReference
 {
-    [JsonProperty("id")] public string? ID { get; set; }
+    [JsonPropertyName("id")] public string? ID { get; set; }
 }
