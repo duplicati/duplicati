@@ -32,6 +32,12 @@ partial class RestoreProvider
         /// </summary>
         private readonly Dictionary<(string UserId, string CalendarId, string ICalUID), List<Event>> _eventsByICalUID = new();
 
+        /// <summary>
+        /// The ids of the events this restore has put in the calendar, as opposed to the
+        /// events it found there
+        /// </summary>
+        private readonly HashSet<string> _restoredEventIds = new();
+
         public async Task<(string? UserId, string? CalendarId)> GetUserIdAndCalendarTarget(CancellationToken cancel)
         {
             if (_hasLoadedTargetInfo)
@@ -206,6 +212,7 @@ partial class RestoreProvider
             {
                 var createdEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
                 RememberEvent(userId, calendarId, createdEvent);
+                _restoredEventIds.Add(createdEvent.Id);
                 return createdEvent.Id;
             }
             catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.Conflict)
@@ -224,6 +231,7 @@ partial class RestoreProvider
                     eventItem.ICalUID = null;
                     var copiedEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
                     RememberEvent(userId, calendarId, copiedEvent);
+                    _restoredEventIds.Add(copiedEvent.Id);
                     return copiedEvent.Id;
                 }
 
@@ -239,6 +247,7 @@ partial class RestoreProvider
 
                     var restoredEvent = await calendarService.Events.Update(eventItem, calendarId, deletedEvent.Id).ExecuteAsync(cancel);
                     RememberEvent(userId, calendarId, restoredEvent);
+                    _restoredEventIds.Add(restoredEvent.Id);
                     Log.WriteInformationMessage(LOGTAG, "CreateEventRestoreDeleted", $"Event with ICalUID {eventItem.ICalUID} was deleted in the calendar, restoring it.");
                     return restoredEvent.Id;
                 }
@@ -305,8 +314,13 @@ partial class RestoreProvider
 
             if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(occurrence.ICalUID))
             {
+                // A series this restore has put in the calendar has no changes of the user to
+                // keep. An occurrence that was in the calendar without the series is still
+                // listed as changed, but Google has put it back at its original start.
+                var seriesIsRestored = seriesId != null && _restoredEventIds.Contains(seriesId);
+
                 var existingEvents = await FindEventsByICalUID(userId, calendarId, occurrence.ICalUID, cancel);
-                var duplicate = existingEvents.FirstOrDefault(e => HasSameOriginalStart(e, occurrence));
+                var duplicate = seriesIsRestored ? null : existingEvents.FirstOrDefault(e => HasSameOriginalStart(e, occurrence));
                 if (duplicate != null)
                 {
                     Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceSkipDuplicate", $"The occurrence {occurrence.Id} was already changed in the calendar, skipping.");
@@ -325,9 +339,12 @@ partial class RestoreProvider
                     return null;
                 }
 
-                // Without its series the occurrence becomes a single event. It needs an iCalUID of
-                // its own, because the other occurrences of the series have the same one
-                Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceAsSingleEvent", $"The occurrence {occurrence.Id} has no series in the restore or in the calendar, restoring it as a single event.");
+                // Without its series the occurrence is restored on its own. Google makes the id
+                // from the iCalUID, and with the id of the occurrence it stores the event as an
+                // occurrence of the series the calendar does not have. If the id is in use, as
+                // it is when existing items are ignored and the series is there, CreateEvent
+                // makes a single event instead.
+                Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceAsSingleEvent", $"The occurrence {occurrence.Id} has no series in the restore or in the calendar, restoring it on its own.");
                 occurrence.ICalUID = $"{occurrence.Id}@google.com";
                 occurrence.RecurringEventId = null;
                 occurrence.OriginalStartTime = null;

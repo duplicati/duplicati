@@ -295,7 +295,8 @@ public class GoogleCalendarRestoreTests
         await RestoreAsync(calendar, false, ids.SelectMany(x => new[] { MovedOccurrence(x), Series(x) }).ToArray());
 
         Assert.That(calendar.Events.Where(x => x["recurrence"] != null).Select(x => Text(x, "summary")), Is.EquivalentTo(ids));
-        Assert.That(calendar.Events, Has.Count.EqualTo(ids.Length), "The occurrences are not added as events of their own");
+        Assert.That(calendar.Events, Has.Count.EqualTo(ids.Length * 2));
+        Assert.That(calendar.Events.Count(x => x["recurrence"] == null && x["recurringEventId"] == null), Is.Zero, "The occurrences are not added as events of their own");
     }
 
     [Test]
@@ -515,7 +516,54 @@ public class GoogleCalendarRestoreTests
         await RestoreAsync(calendar, false, CreateEvents());
         await RestoreAsync(calendar, false, CreateEvents());
 
-        Assert.That(calendar.Events.Select(x => Text(x, "iCalUID")), Is.EquivalentTo(new[] { "weekly_20260309T080000Z@google.com", "weekly_20260323T080000Z@google.com" }));
+        // Google stores them as occurrences of the series the calendar does not have
+        Assert.That(calendar.Events.Select(x => Text(x, "id")), Is.EquivalentTo(new[] { "weekly_20260309T080000Z", "weekly_20260323T080000Z" }));
+        Assert.That(calendar.Events.Select(x => Text(x, "recurringEventId")), Is.All.EqualTo("weekly"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task SeriesRestoredOverAnOccurrenceWithoutItsSeriesKeepsTheChange()
+    {
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, MovedOccurrence("weekly"));
+
+        // The new series puts the occurrence back at its original start, but it is still listed as changed
+        await RestoreAsync(calendar, false, Series("weekly"), MovedOccurrence("weekly"));
+
+        Assert.That(calendar.Events, Has.Count.EqualTo(2));
+        var moved = calendar.Events.Single(x => x["recurringEventId"] != null);
+        Assert.That(DateTimeOffset.Parse(Text(moved["start"]!.AsObject(), "dateTime")!, CultureInfo.InvariantCulture), Is.EqualTo(new DateTimeOffset(2026, 3, 10, 13, 0, 0, TimeSpan.Zero)));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OccurrenceIsCopiedWhenItsSeriesIsThereAndExistingItemsAreIgnored()
+    {
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, Series("weekly"));
+        await RestoreAsync(calendar, true, MovedOccurrence("weekly"));
+
+        Assert.That(calendar.Events, Has.Count.EqualTo(2));
+        var copy = calendar.Events.Single(x => x["recurrence"] == null);
+        Assert.That(copy["recurringEventId"], Is.Null, "The copy is a single event");
+        Assert.That(Text(copy, "summary"), Is.EqualTo("weekly (moved)"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task SecondRestoreMakesCopiesWithTheirOccurrencesWhenExistingItemsAreIgnored()
+    {
+        var calendar = new FakeCalendar();
+        Event[] CreateEvents() => [Series("weekly"), MovedOccurrence("weekly"), CancelledOccurrence("weekly")];
+        await RestoreAsync(calendar, true, CreateEvents());
+        await RestoreAsync(calendar, true, CreateEvents());
+
+        var series = calendar.Events.Where(x => x["recurrence"] != null).Select(x => Text(x, "id")).ToList();
+        Assert.That(series, Has.Count.EqualTo(2));
+        Assert.That(calendar.Events, Has.Count.EqualTo(6));
+        foreach (var id in series)
+            Assert.That(calendar.Events.Where(x => Text(x, "recurringEventId") == id).Select(x => Text(x, "status")), Is.EquivalentTo(new[] { "confirmed", "cancelled" }));
     }
 
     [Test]
