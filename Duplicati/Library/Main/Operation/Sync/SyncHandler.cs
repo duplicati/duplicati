@@ -984,10 +984,12 @@ internal class SyncHandler
                     catch (Exception ex) when (fileInTheWay != null && ex is not OperationCanceledException && !ct.IsCancellationRequested)
                     {
                         // Only this error says that the file is the cause. With any other one the file is kept,
-                        // and if the folder that holds it fails too, the whole destination has a problem.
+                        // and if the folder that holds it cannot be read either, the whole destination has a problem.
+                        // The folder is read and not created again, as many destinations refuse to create a folder
+                        // that exists, such as WebDAV. With the remote state it was read just above.
                         var isBlockedByFile = ExceptionExtensions.FlattenException(ex).Any(x => x is FolderIsAFileException);
-                        if (!isBlockedByFile)
-                            await backendManager.EnsureFolderAsync(folderRelPath, ct).ConfigureAwait(false);
+                        if (!isBlockedByFile && stateMode != SyncRemoteState.UseRemoteState)
+                            await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false);
 
                         var deleted = false;
                         if (isDelete && passesFilter(remoteFile!.Name))

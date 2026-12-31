@@ -160,30 +160,44 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
     }
 
     /// <summary>
-    /// A file that does not prevent the folder is deleted after the uploads, and not if the folder fails for another reason
+    /// A file that does not prevent the folder is deleted after the uploads
     /// </summary>
     [Test]
-    public async Task TheFileIsNotDeletedFirstWhenTheDestinationCanHaveBothAsync([Values] bool bucketFails)
+    public async Task TheFileIsNotDeletedFirstWhenTheDestinationCanHaveBothAsync()
     {
         await ReplaceFileAsync();
         WriteSource("root.txt", "root");
         Library.DynamicLoader.BackendLoader.AddBackend(new BucketBackend());
         m_scheme = "synctestbucket";
-        BucketBackend.BucketFails = bucketFails;
 
         var result = await SyncAsync(("sync-then-delete", "true"));
-        if (bucketFails)
-        {
-            Assert.That(result.Errors.Single(), Does.Contain("SyncTargetFailed").And.Contain("No access to the bucket"));
-            Assert.That(BucketBackend.Changes, Is.Empty);
-            Assert.That(File.ReadAllText(Path.Combine(TARGETFOLDER, "item")), Is.EqualTo("file"));
-            return;
-        }
-
         Assert.That(result.Warnings, Is.Empty);
         Assert.That(result.Errors, Is.Empty);
         Assert.That(BucketBackend.Changes.Take(2), Is.EqualTo(new[] { "put root.txt", "delete item" }));
         Assert.That(TargetFiles, Is.EquivalentTo(new[] { "root.txt", "item/a.txt", "item/sub/b.txt", "z/new.txt", "z/old.txt" }));
+    }
+
+    /// <summary>
+    /// A destination can refuse to create any folder, also one that exists, as WebDAV does. That says nothing
+    /// about the folder that holds the file, so the file is kept and the other folders are still synchronized.
+    /// </summary>
+    [Test]
+    public async Task TheFileIsKeptWhenTheDestinationRefusesEveryFolderAsync([Values("UseRemoteState", "UseLocalState")] string stateMode)
+    {
+        (string, string)[] options = [("sync-then-delete", "true"), ("sync-remote-state", stateMode)];
+        await ReplaceFileAsync(options);
+        WriteSource("root.txt", "root");
+        Library.DynamicLoader.BackendLoader.AddBackend(new BucketBackend());
+        m_scheme = "synctestbucket";
+        BucketBackend.BucketFails = true;
+
+        var result = await SyncAsync(options);
+        Assert.That(result.Errors, Is.Empty);
+        Assert.That(result.Warnings.Count(x => x.Contains("FolderBlockedByFile") && x.Contains("No access to the bucket")), Is.EqualTo(1));
+        Assert.That(result.Warnings.Count(x => x.Contains("SyncIncomplete") && x.Contains("2 files could not be uploaded")), Is.EqualTo(1));
+        Assert.That(BucketBackend.Changes, Is.EqualTo(new[] { "put root.txt", "put new.txt" }));
+        Assert.That(TargetFiles, Is.EquivalentTo(new[] { "root.txt", "item", "z/new.txt", "z/old.txt" }));
+        Assert.That(File.ReadAllText(Path.Combine(TARGETFOLDER, "item")), Is.EqualTo("file"));
     }
 
     /// <summary>
