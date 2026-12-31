@@ -535,4 +535,33 @@ public class RecreateContinueTests : BasicSetupHelper
         await RepairAsync();
         Assert.That(await DumpAsync(), Is.EqualTo(expected));
     }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ARecreateWithoutProgressCommitsEachFilelistAsync()
+    {
+        await MakeBackupsAsync();
+
+        // Another connection sees what is committed. The last filelist is requested after the first one was stored.
+        var filelists = 0;
+        var committed = -1L;
+        DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+        {
+            if (action == DeterministicErrorBackend.BackendAction.GetBefore && name.Contains(".dlist.") && Interlocked.Increment(ref filelists) == 3)
+            {
+                using var connection = SQLiteLoader.LoadConnectionAsync(DBFILE).GetAwaiter().GetResult();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"SELECT COUNT(*) FROM ""Fileset""";
+                committed = (long)cmd.ExecuteScalar()!;
+            }
+            return false;
+        };
+
+        // A recreate with a filter cannot be continued, so it keeps no progress
+        using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
+            await c.RepairAsync(new Library.Utility.FilterExpression("*", true));
+
+        Assert.That(File.Exists(WorkFile), Is.False);
+        Assert.That(committed, Is.GreaterThanOrEqualTo(1), "All the filelists were in one transaction");
+    }
 }
