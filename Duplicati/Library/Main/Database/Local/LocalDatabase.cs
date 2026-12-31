@@ -167,16 +167,19 @@ namespace Duplicati.Library.Main.Database.Local
         internal SqliteConnection Connection { get { return m_connection; } }
 
         /// <summary>
-        /// Registers the <c>duplicati_lower_unicode</c> SQLite function on the connection.
+        /// Registers the <c>duplicati_upper_unicode</c> SQLite function on the connection.
         /// SQLite's built-in <c>LOWER()</c> only folds ASCII letters, so a case-insensitive
-        /// search for <c>*ZOË*</c> does not find <c>Zoë</c>. This function lowercases with
+        /// search for <c>*ZOË*</c> does not find <c>Zoë</c>. This function uppercases with
         /// invariant Unicode rules instead, and returns null for null, like <c>LOWER()</c>.
-        /// Registering it again on the same connection replaces the previous registration.
+        /// Uppercase rather than lowercase also folds the Greek final sigma: "ΟΔΟΣ"
+        /// lowercases to "οδοσ", which does not equal "οδος", while both uppercase
+        /// to "ΟΔΟΣ". Registering it again on the same connection replaces the
+        /// previous registration.
         /// </summary>
-        protected static void RegisterLowerUnicodeFunction(SqliteConnection connection)
+        protected static void RegisterUpperUnicodeFunction(SqliteConnection connection)
             => connection.CreateFunction<string?, string?>(
-                "duplicati_lower_unicode",
-                static value => value?.ToLowerInvariant(),
+                "duplicati_upper_unicode",
+                static value => value?.ToUpperInvariant(),
                 isDeterministic: true);
 
         /// <summary>

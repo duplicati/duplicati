@@ -448,8 +448,10 @@ namespace Duplicati.UnitTest
         {
             var zoe = Path.Combine(this.DATAFOLDER, "Zoë-notes.txt");
             var aero = Path.Combine(this.DATAFOLDER, "Ærø-invoice.pdf");
+            var odos = Path.Combine(this.DATAFOLDER, "ΟΔΟΣ.txt");
             File.WriteAllText(zoe, "zoe");
             File.WriteAllText(aero, "aero");
+            File.WriteAllText(odos, "odos");
 
             var options = new Dictionary<string, string>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -457,15 +459,20 @@ namespace Duplicati.UnitTest
 
             using var search = new Controller("file://" + this.TARGETFOLDER, options, null);
 
-            async Task<string[]> SearchAsync(string pattern, bool caseSensitive)
-                => (await search.SearchEntriesAsync(null, new FilterExpression(pattern, true), caseSensitive, 0, 0, false, false))
+            async Task<string[]> SearchAsync(string pattern, bool caseSensitive, bool searchMetadata = false)
+                => (await search.SearchEntriesAsync(null, new FilterExpression(pattern, true), caseSensitive, 0, 0, false, searchMetadata))
                     .FileVersions.Items.Select(r => Path.GetFileName(r.Path)).ToArray();
 
             Assert.That(await SearchAsync("*ZOË*", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search folds Ë");
             Assert.That(await SearchAsync("*ÆRØ*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Wildcard search folds Æ and Ø");
             Assert.That(await SearchAsync("*ærø*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Lowercase pattern finds uppercase name");
             Assert.That(await SearchAsync("ZOË", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search folds Ë");
+            Assert.That(await SearchAsync("*οδος*", false), Is.EquivalentTo(new[] { "ΟΔΟΣ.txt" }), "Wildcard search folds the Greek final sigma");
             Assert.That(await SearchAsync("*ZOË*", true), Is.Empty, "Case-sensitive search does not fold");
+            // The metadata condition folds the same way; these run it with
+            // searchMetadata on, for both the wildcard and the simple form.
+            Assert.That(await SearchAsync("*ZOË*", false, true), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search with metadata folds Ë");
+            Assert.That(await SearchAsync("ZOË", false, true), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search with metadata folds Ë");
         }
 
         /// <summary>
