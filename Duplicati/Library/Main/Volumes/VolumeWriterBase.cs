@@ -103,10 +103,7 @@ namespace Duplicati.Library.Main.Volumes
             }
 
             m_compression = DynamicLoader.CompressionLoader.GetModule(options.CompressionModule, m_localFileStream, ArchiveMode.Write, options.RawOptions)
-                ?? throw new InvalidOperationException($"Unsupported compression module: {options.CompressionModule}");
-
-            if (m_compression == null)
-                throw new UserInformationException(string.Format("Unsupported compression module: {0}", options.CompressionModule), "UnsupportedCompressionModule");
+                ?? throw new UserInformationException(string.Format("Unsupported compression module: {0}", options.CompressionModule), "UnsupportedCompressionModule");
 
             AddManifestFile(rawFileNames);
         }
