@@ -495,7 +495,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                         if (missing_blocks.Count > 0 && options.UseLocalBlocks)
                         {
                             // Verify the local blocks at the original restore path that may be used to restore the file.
-                            (bytes_written, missing_blocks) = await VerifyLocalBlocksAsync(writeFile, restoreDestination, missing_blocks, blocks.Length, filehasher, blockhasher, buffer, options, results, block_request, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            (bytes_written, missing_blocks) = await VerifyLocalBlocksAsync(writeFile, restoringPath != null, restoreDestination, missing_blocks, blocks.Length, filehasher, blockhasher, buffer, options, results, block_request, results.TaskControl.ProgressToken).ConfigureAwait(false);
                         }
                         sw_work_verify_local?.Stop();
 
@@ -613,7 +613,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                                         Logging.Log.WriteErrorMessage(LOGTAG, "CreateMissingFolder", ex, @$"Error when trying to create missing folder ""{foldername}"" for file ""{file.TargetPath}""");
                                     }
 
-                                    fs = await restoreDestination.OpenReadWrite(writeFile.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                    fs = await OpenReadWriteAsync(restoreDestination, writeFile.TargetPath, restoringPath != null, results.TaskControl.ProgressToken).ConfigureAwait(false);
                                     // A preallocated file has its full length from the start, so it has no part to leave holes in
                                     sparse = new SparseBlockWriter(fs, writeFile.TargetPath, options.RestoreSparseFiles && !options.RestorePreAllocate);
                                 }
@@ -850,6 +850,22 @@ namespace Duplicati.Library.Main.Operation.Restore
                             empty_file_or_symlink |= metadata_restored;
                             symlink_restored = metadata_restored && file.BlocksetID == LocalDatabase.SYMLINK_BLOCKSET_ID;
                             sw_work_meta?.Stop();
+                        }
+
+                        // A file written under another name can only be accessed by the user that runs the
+                        // restore. Metadata that was skipped, could not be restored or holds no permissions
+                        // leaves it so, and it then gets the permissions of a new file, as a file that is
+                        // written under its own name has.
+                        if (restoringPath != null)
+                        {
+                            try
+                            {
+                                await renamer!.ApplyDefaultPermissions(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                Logging.Log.WriteWarningMessage(LOGTAG, "FailedToSetDefaultPermissions", ex, "Failed to give the restored file {0} the permissions of a new file: {1}", file.TargetPath, ex.Message);
+                            }
                         }
 
                         // The file has its content and its metadata, so it can be put at the destination.
@@ -1506,20 +1522,19 @@ namespace Duplicati.Library.Main.Operation.Restore
         }
 
         /// <summary>
-        /// Verifies the local blocks at the original restore path that may be used to restore the file.
+        /// Opens a file in the destination for reading and writing. A file that is written under
+        /// another name is opened so that only the user that runs the restore can access it.
         /// </summary>
-        /// <param name="file">The file to restore. Contains both the target and original paths.</param>
-        /// <param name="restoreDestination">The restore destination provider.</param>
-        /// <param name="blocks">The collection of blocks that are currently missing.</param>
-        /// <param name="total_blocks">The total number of blocks for the file.</param>
-        /// <param name="filehasher">A hasher for the file.</param>
-        /// <param name="blockhasher">A hasher for the data block.</param>
-        /// <param name="buffer">A buffer to read and write data blocks.</param>
-        /// <param name="options">The Duplicati configuration options.</param>
-        /// <param name="results">The restoration results.</param>
-        /// <param name="block_request">The channel to request blocks from the block manager. Used to inform the block manager which blocks are already present.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>An awaitable `Task`, which returns a collection of data blocks that are missing.</returns>
+        /// <param name="restoreDestination">The destination</param>
+        /// <param name="path">The path to open</param>
+        /// <param name="temporaryName"><c>true</c> if the path is the other name of a file that is not in the destination yet</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The stream</returns>
+        private static Task<Stream> OpenReadWriteAsync(IRestoreDestinationProvider restoreDestination, string path, bool temporaryName, CancellationToken cancellationToken)
+            => temporaryName && RestoreHandler.AsFileRenamer(restoreDestination) is { } renamer
+                ? renamer.OpenTemporaryFile(path, cancellationToken)
+                : restoreDestination.OpenReadWrite(path, cancellationToken);
+
         /// <summary>
         /// Deletes what was written under another name for a file that failed to restore
         /// </summary>
@@ -1539,7 +1554,23 @@ namespace Duplicati.Library.Main.Operation.Restore
             }
         }
 
-        private static async Task<(long, List<BlockRequest>)> VerifyLocalBlocksAsync(FileRequest file, IRestoreDestinationProvider restoreDestination, List<BlockRequest> blocks, long total_blocks, System.Security.Cryptography.HashAlgorithm filehasher, System.Security.Cryptography.HashAlgorithm blockhasher, byte[] buffer, Options options, RestoreResults results, IChannel<BlockRequest> block_request, CancellationToken cancellationToken)
+        /// <summary>
+        /// Verifies the local blocks at the original restore path that may be used to restore the file.
+        /// </summary>
+        /// <param name="file">The file to restore. Contains both the target and original paths.</param>
+        /// <param name="temporaryName"><c>true</c> if the target path is the other name of a file that is not in the destination yet.</param>
+        /// <param name="restoreDestination">The restore destination provider.</param>
+        /// <param name="blocks">The collection of blocks that are currently missing.</param>
+        /// <param name="total_blocks">The total number of blocks for the file.</param>
+        /// <param name="filehasher">A hasher for the file.</param>
+        /// <param name="blockhasher">A hasher for the data block.</param>
+        /// <param name="buffer">A buffer to read and write data blocks.</param>
+        /// <param name="options">The Duplicati configuration options.</param>
+        /// <param name="results">The restoration results.</param>
+        /// <param name="block_request">The channel to request blocks from the block manager. Used to inform the block manager which blocks are already present.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>An awaitable `Task`, which returns a collection of data blocks that are missing.</returns>
+        private static async Task<(long, List<BlockRequest>)> VerifyLocalBlocksAsync(FileRequest file, bool temporaryName, IRestoreDestinationProvider restoreDestination, List<BlockRequest> blocks, long total_blocks, System.Security.Cryptography.HashAlgorithm filehasher, System.Security.Cryptography.HashAlgorithm blockhasher, byte[] buffer, Options options, RestoreResults results, IChannel<BlockRequest> block_request, CancellationToken cancellationToken)
         {
             if (file.TargetPath == file.OriginalPath)
             {
@@ -1578,7 +1609,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                         (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
                             await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
                             null) :
-                        await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+                        await OpenReadWriteAsync(restoreDestination, file.TargetPath, temporaryName, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
                 {

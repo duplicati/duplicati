@@ -515,6 +515,20 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
+        /// Sets the permissions of a file or folder, and leaves its owner and group as they are
+        /// </summary>
+        /// <param name="path">The full path to look up</param>
+        /// <param name="permissions">The file access permissions to set</param>
+        public static void SetPermissions(PathString path, long permissions)
+        {
+            var fse = Mono.Unix.UnixFileInfo.GetFileSystemEntry(RawFileName.ToUnix(path.Path));
+
+            // chmod follows a symbolic link, see SetUserGroupAndPermissions
+            if (!fse.IsSymbolicLink)
+                fse.FileAccessPermissions = (Mono.Unix.FileAccessPermissions)permissions;
+        }
+
+        /// <summary>
         /// Gets the UID from a user name
         /// </summary>
         /// <returns>The user ID.</returns>

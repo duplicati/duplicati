@@ -26,6 +26,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
 using Duplicati.Library.Utility;
@@ -1818,6 +1819,7 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
         }
 
         var partialPath = _imageFile.FilePath;
+        var ownerOnly = _imageFile.IsOwnerOnly;
 
         // Write the image headers and close the file, so it can be renamed
         _imageFile.Commit();
@@ -1853,6 +1855,20 @@ public sealed class RestoreProvider : IRestoreDestinationProviderModule, IDispos
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             throw new UserInformationException($"The restored image could not replace '{_devicePath}': {ex.Message}. The restored image is in '{partialPath}'.", "DiskImageFileInUse", ex);
+        }
+
+        // The image was limited to the current user while it was written. In its place it
+        // gets the permissions of a new file, as an image that is written there directly has.
+        if (ownerOnly)
+        {
+            try
+            {
+                SystemIO.IO_OS.FileSetPermissionDefault(new PathString(_devicePath));
+            }
+            catch (Exception ex)
+            {
+                Log.WriteWarningMessage(LOGTAG, "ImageFileDefaultPermissionsNotSet", ex, $"Failed to give '{_devicePath}' the permissions of a new file, so only the user that ran the restore can access it: {ex.Message}");
+            }
         }
 
         Log.WriteInformationMessage(LOGTAG, "ImageFileWritten", $"Restored the disk image to {_devicePath}");
