@@ -1094,7 +1094,7 @@ namespace Duplicati.Library.Main.Operation
             // Set the deadlock timer threshold to 1 minute per 10 MB of volume size
             var volsize = await database.GetLargestVolumeAsync(cancellationToken).ConfigureAwait(false);
             volsize = volsize > 0 ? volsize : m_options.VolumeSize;
-            Restore.DeadlockTimer.initial_threshold = (int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L)));
+            var deadlockTimer = new Restore.DeadlockTimer((int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L))));
             // Each concurrent restore owns its own file-processing barriers.
             var fileProcessor = new Restore.FileProcessor(m_options.RestoreFileProcessors);
 
@@ -1109,7 +1109,7 @@ namespace Duplicati.Library.Main.Operation
             // Create the process network
             var filelister = Restore.FileLister.RunAsync(channels, fileProcessor, database, m_options, m_result, priorityFiles, restoreVersion, restoreBackupTimestamp, m_options.LoadedModules);
             var fileprocessors = Enumerable.Range(0, m_options.RestoreFileProcessors).Select(i => fileProcessor.RunAsync(channels, database, fileprocessor_requests[i], fileprocessor_responses[i], restoreDestination, m_options, m_result, m_options.LoadedModules)).ToArray();
-            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result);
+            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result, deadlockTimer);
             var volumecache = Restore.VolumeManager.RunAsync(channels, m_options, m_result);
             var volumedownloaders = Enumerable.Range(0, volumeDownloaderCount).Select(i => Restore.VolumeDownloader.RunAsync(channels, database, backendManager, m_options, m_result)).ToArray();
             var volumedecryptors = Enumerable.Range(0, m_options.RestoreVolumeDecryptors).Select(i => Restore.VolumeDecryptor.RunAsync(channels, backendManager, m_options)).ToArray();

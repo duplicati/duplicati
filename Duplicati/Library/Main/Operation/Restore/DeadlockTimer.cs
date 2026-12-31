@@ -41,19 +41,17 @@ namespace Duplicati.Library.Main.Operation.Restore
     /// acceptable for this use case. The same applies to the MaxProcessingTime
     /// property, which means that the BlockManager may use a slightly stale
     /// value when checking for timeouts, which is also acceptable.
+    ///
+    /// Each restore operation has its own instance, so restores that run at
+    /// the same time do not change each other's threshold.
     /// </summary>
-    internal class DeadlockTimer
+    /// <param name="initialThreshold">Initial threshold (in milliseconds) for detecting deadlocks.</param>
+    internal class DeadlockTimer(int initialThreshold)
     {
         /// <summary>
-        /// Initial threshold (in milliseconds) for detecting deadlocks.
-        /// </summary>
-        public static int initial_threshold =
-            (int)TimeSpan.FromMinutes(5).TotalMilliseconds;
-
-        /// <summary>
         /// Maximum processing time (in milliseconds) recorded for any block
-        /// request.
+        /// request. Starts at the initial threshold.
         /// </summary>
-        public static int MaxProcessingTime = initial_threshold;
+        public int MaxProcessingTime = initialThreshold;
     }
 }

@@ -45,9 +45,19 @@ namespace Duplicati.Library.Main.Operation.Restore
     /// by downloading the missing blocks and writing them to the target file.
     /// It also verifies the file hash and truncates the file if necessary.
     /// If enabled, it also restores the metadata for the file.
+    ///
+    /// One instance belongs to one restore operation and is shared by all of its
+    /// file processor processes: it holds the barriers they synchronize on, and
+    /// <see cref="RunAsync"/> is called once for each of them.
     /// </summary>
+    /// <param name="fileProcessorCount">The number of file processor processes in this restore operation, which is the number of times <see cref="RunAsync"/> must be called.</param>
     internal class FileProcessor(int fileProcessorCount)
     {
+        /// <summary>
+        /// The number of file processor processes the barriers are counting on.
+        /// </summary>
+        private readonly int m_file_processor_count = fileProcessorCount;
+
         /// <summary>
         /// The log tag for this class.
         /// </summary>
@@ -119,15 +129,17 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// </summary>
         private int priority_files_remaining;
         private readonly object priority_files_lock = new();
-        private TaskCompletionSource priority_files_completed = new();
+        private readonly TaskCompletionSource priority_files_completed = new();
 
         /// <summary>
-        /// Initializes the per-restore priority-file barrier before the file lister emits requests.
+        /// Sets the number of priority files the file lister will emit. It must be called
+        /// before the file lister emits any requests.
         /// </summary>
-        public void InitializePriorityFiles(int count)
+        /// <param name="count">The number of priority files that will be emitted.</param>
+        public void SetPriorityFileCount(int count)
         {
-            priority_files_remaining = count;
-            priority_files_completed = new();
+            lock (priority_files_lock)
+                priority_files_remaining = count;
         }
 
         /// <summary>
@@ -171,6 +183,13 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="modules">The loaded generic modules, used to dispatch restore callbacks. May be null.</param>
         public Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest> block_request, IChannel<Task<DataBlock>> block_response, IRestoreDestinationProvider restoreDestination, Options options, RestoreResults results, IEnumerable<IGenericModule>? modules)
         {
+            // ID for this file processor, used for debugging. The barriers count on exactly as
+            // many processes as they were created for: with more, the barriers would open
+            // while a process is still restoring files.
+            var my_id = Interlocked.Increment(ref processor_id);
+            if (my_id >= m_file_processor_count)
+                throw new InvalidOperationException($"More than the {m_file_processor_count} file processors this restore was set up for were started");
+
             return AutomationExtensions.RunTask(
             new
             {
@@ -202,9 +221,6 @@ namespace Duplicati.Library.Main.Operation.Restore
                 var reached_folder_links = false;
                 // Indicates whether this FileProcessor is holding the turn to make such a link
                 var making_folder_link = false;
-                // ID for this file processor, used for debugging.
-                var my_id = Interlocked.Increment(ref processor_id);
-
                 // The file currently being restored, tracked so a terminal failure
                 // of a priority file can fault the priority barrier
                 FileRequest? current_file = null;

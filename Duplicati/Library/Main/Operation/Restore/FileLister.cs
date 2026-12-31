@@ -160,10 +160,10 @@ namespace Duplicati.Library.Main.Operation.Restore
 
                     // The priority-file counter must reflect the number of priority
                     // FileRequests actually emitted below, not the size of the (module-mutable)
-                    // priority-files list. Resetting the completion source here (the producer)
-                    // is safe: the FileProcessors only await it for non-priority files, which are
-                    // emitted afterwards, and they cannot read a file until it has been written.
-                    fileProcessor.InitializePriorityFiles(priorityFileList.Count);
+                    // priority-files list. Setting the count here (the producer) is safe:
+                    // the FileProcessors only read it once they have a file, and they cannot
+                    // read a file until it has been written.
+                    fileProcessor.SetPriorityFileCount(priorityFileList.Count);
 
                     // When no priority files will be processed, the bulk restore starts
                     // immediately; notify restore callback modules now. When priority files
