@@ -66,7 +66,8 @@ public interface IJWTTokenProvider
     /// <param name="TokenFamilyId">The token family ID the token is for.</param>
     /// <param name="UserId">The user ID the token is for.</param>
     /// <param name="Counter">The counter of the token family the token is for.</param>
-    public record RefreshToken(DateTimeOffset ValidFrom, DateTimeOffset Expiration, string TokenFamilyId, string UserId, int Counter);
+    /// <param name="NonceHash">The hash of the nonce the token was read with, or <c>null</c> if the token has no nonce.</param>
+    public record RefreshToken(DateTimeOffset ValidFrom, DateTimeOffset Expiration, string TokenFamilyId, string UserId, int Counter, string? NonceHash);
     /// <summary>
     /// Represents a JWT token that can be used to access resources via the MCP endpoint.
     /// </summary>
@@ -128,6 +129,16 @@ public interface IJWTTokenProvider
     /// <param name="shortLived">Whether the token should be short-lived.</param>
     /// <returns>The JWT token and the nonce.</returns>
     (string RefreshToken, string? Nonce) CreateRefreshToken(string userId, string tokenFamilyId, int counter, bool shortLived);
+    /// <summary>
+    /// Creates the refresh token that replaces one that was just used. The new token also accepts
+    /// the nonce the old one was read with for a short while, because the client may get the
+    /// new token without the new nonce.
+    /// </summary>
+    /// <param name="previous">The token that was used.</param>
+    /// <param name="counter">The counter of the token family the new token is for.</param>
+    /// <param name="shortLived">Whether the token should be short-lived.</param>
+    /// <returns>The JWT token and the nonce.</returns>
+    (string RefreshToken, string? Nonce) CreateNextRefreshToken(RefreshToken previous, int counter, bool shortLived);
 
     /// <summary>
     /// Reads a JWT token that only works for a single operation.
