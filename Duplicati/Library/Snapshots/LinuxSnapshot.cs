@@ -59,6 +59,12 @@ namespace Duplicati.Library.Snapshots
         private readonly List<string> m_sourceEntries;
 
         /// <summary>
+        /// The source folders and extra snapshot paths that are not on an LVM volume. They are read
+        /// as they are, without a snapshot. The value is the path itself
+        /// </summary>
+        private readonly List<KeyValuePair<string, string>> m_directEntries;
+
+        /// <summary>
         /// This is the list of the snapshots we have created, which must be disposed
         /// </summary>
         private List<SnapShot>? m_snapShots;
@@ -75,13 +81,28 @@ namespace Duplicati.Library.Snapshots
             try
             {
                 m_entries = new List<KeyValuePair<string, SnapShot>>();
+                m_directEntries = new List<KeyValuePair<string, string>>();
                 m_sourceEntries = sources.ToList();
 
                 // Make sure we do not create more snapshots than we have to
                 var snaps = new Dictionary<string, SnapShot>();
+                var lookupErrors = new List<Exception>();
                 foreach (var path in m_sourceEntries.Concat(extraSnapshotPaths))
                 {
-                    var tmp = new SnapShot(path);
+                    SnapShot tmp;
+                    try
+                    {
+                        tmp = new SnapShot(path);
+                    }
+                    catch (Exception ex)
+                    {
+                        // A path that is not on an LVM volume, such as /boot, has no device to make a snapshot of.
+                        // It is read without a snapshot, so that the other paths still get theirs
+                        lookupErrors.Add(ex);
+                        m_directEntries.Add(new KeyValuePair<string, string>(path, path));
+                        continue;
+                    }
+
                     // The constructor finds the device or throws
                     var device = tmp.DeviceName ?? throw new InvalidOperationException();
                     if (!snaps.TryGetValue(device, out var snap))
@@ -94,6 +115,13 @@ namespace Duplicati.Library.Snapshots
                 }
 
                 m_snapShots = [.. snaps.Values];
+
+                // With no path on an LVM volume there is nothing to make a snapshot of, and the caller decides what to do
+                if (m_snapShots.Count == 0 && lookupErrors.Count > 0)
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(lookupErrors[0]).Throw();
+
+                for (var i = 0; i < m_directEntries.Count; i++)
+                    Logging.Log.WriteWarningMessage(LOGTAG, "PathNotOnLvmVolume", lookupErrors[i], Strings.LinuxSnapshot.PathNotOnLvmVolume(m_directEntries[i].Key));
 
                 // We have all the snapshots that we need, lets activate them
                 foreach (var snap in m_snapShots)
@@ -368,6 +396,9 @@ namespace Duplicati.Library.Snapshots
         /// <returns>A list of non-snapshot paths</returns>
         protected override string[] ListFolders(string localFolderPath)
         {
+            if (IsReadDirectly(localFolderPath))
+                return RawPathIO.GetDirectories(localFolderPath);
+
             var snap = FindSnapshotByLocalPath(localFolderPath);
 
             var tmp = RawPathIO.GetDirectories(snap.ConvertToSnapshotPath(localFolderPath));
@@ -386,12 +417,39 @@ namespace Duplicati.Library.Snapshots
         /// <returns>A list of non-snapshot paths</returns>
         protected override string[] ListFiles(string localFolderPath)
         {
+            if (IsReadDirectly(localFolderPath))
+                return RawPathIO.GetFiles(localFolderPath);
+
             var snap = FindSnapshotByLocalPath(localFolderPath);
 
             var tmp = RawPathIO.GetFiles(snap.ConvertToSnapshotPath(localFolderPath));
             for (var i = 0; i < tmp.Length; i++)
                 tmp[i] = snap.ConvertToLocalPath(tmp[i]);
             return tmp;
+        }
+
+        /// <summary>
+        /// Checks if a path is read without a snapshot, because it is not on an LVM volume.
+        /// When paths with and without a snapshot are inside each other, the closest one decides
+        /// </summary>
+        /// <param name="localPath">The file or folder name to check</param>
+        /// <returns><c>true</c> if the path is read as it is</returns>
+        private bool IsReadDirectly(string localPath)
+        {
+            if (m_directEntries.Count == 0)
+                return false;
+
+            var direct = SnapshotLookup.FindByLocalPath(m_directEntries, localPath);
+            if (direct == null)
+                return false;
+
+            var closestWithSnapshot = m_entries
+                .Where(x => localPath == x.Key || localPath.StartsWith(x.Key.EndsWith('/') ? x.Key : x.Key + "/", StringComparison.Ordinal))
+                .Select(x => x.Key.Length)
+                .DefaultIfEmpty(-1)
+                .Max();
+
+            return direct.Length > closestWithSnapshot;
         }
 
         /// <summary>
@@ -566,12 +624,22 @@ namespace Duplicati.Library.Snapshots
 
         public override string ConvertToLocalPath(string snapshotPath)
         {
+            // A path that is read without a snapshot is the same in both forms. The snapshots are checked
+            // first, as they are mounted in the temporary folder, which can be inside such a path
+            var mounted = (m_snapShots ?? throw new ObjectDisposedException(GetType().Name))
+                .Any(x => x.SnapshotPath != null && snapshotPath.StartsWith(x.SnapshotPath, StringComparison.Ordinal));
+            if (!mounted && IsReadDirectly(snapshotPath))
+                return snapshotPath;
+
             return FindSnapshotBySnapshotPath(snapshotPath).ConvertToLocalPath(snapshotPath);
         }
 
         /// <inheritdoc />
         public override string ConvertToSnapshotPath(string localPath)
         {
+            if (IsReadDirectly(localPath))
+                return localPath;
+
             return FindSnapshotByLocalPath(localPath).ConvertToSnapshotPath(localPath);
         }
 
