@@ -970,12 +970,16 @@ namespace Duplicati.Library.Backend
             try
             {
                 using var request = CreateRequest(remotename, HttpMethod.Get);
-                using var timeoutStream = stream.ObserveWriteTimeout(m_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-                using var response = await GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(false);
+                using var response = await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct =>
+                    GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct)
+                ).ConfigureAwait(false);
                 EnsureSuccess(response);
 
+                // The timeout is on the response, as a timeout on the destination is only seen
+                // at the next write, which never comes when the server stops sending
                 await using var source = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
-                await source.CopyToAsync(timeoutStream, cancelToken).ConfigureAwait(false);
+                using var timeoutStream = source.ObserveReadTimeout(m_timeouts.ReadWriteTimeout, false, TimeoutMode.Call);
+                await timeoutStream.CopyToAsync(stream, cancelToken).ConfigureAwait(false);
             }
             catch (HttpRequestException wex)
             {
