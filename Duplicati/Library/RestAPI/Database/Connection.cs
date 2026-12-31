@@ -609,15 +609,24 @@ namespace Duplicati.Server.Database
             var provider = ServiceProvider;
             if (provider != null)
             {
-                provider?.GetRequiredService<INotificationUpdateService>()?.IncrementLastDataUpdateId();
-                provider?.GetRequiredService<EventPollNotify>()?.SignalNewEvent();
-                provider?.GetRequiredService<EventPollNotify>()?.SignalServerSettingsUpdated();
-                // If throttle options were changed, update now
-                foreach (var task in provider?.GetRequiredService<IQueueRunnerService>()?.GetActiveTasks() ?? [])
-                    _ = task.UpdateThrottleSpeedsAsync(ApplicationSettings.UploadSpeedLimit, ApplicationSettings.DownloadSpeedLimit);
-                // If more tasks may run at a time, start them now
-                provider?.GetRequiredService<IQueueRunnerService>()?.StartWaitingTasks();
-                provider?.GetRequiredService<LiveControls>()?.UpdatePowerModeProvider();
+                try
+                {
+                    provider?.GetRequiredService<INotificationUpdateService>()?.IncrementLastDataUpdateId();
+                    provider?.GetRequiredService<EventPollNotify>()?.SignalNewEvent();
+                    provider?.GetRequiredService<EventPollNotify>()?.SignalServerSettingsUpdated();
+                    // If throttle options were changed, update now
+                    foreach (var task in provider?.GetRequiredService<IQueueRunnerService>()?.GetActiveTasks() ?? [])
+                        _ = task.UpdateThrottleSpeedsAsync(ApplicationSettings.UploadSpeedLimit, ApplicationSettings.DownloadSpeedLimit);
+                    // If more tasks may run at a time, start them now
+                    provider?.GetRequiredService<IQueueRunnerService>()?.StartWaitingTasks();
+                    provider?.GetRequiredService<LiveControls>()?.UpdatePowerModeProvider();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The server is stopping and its services are gone, so there is nobody left to tell.
+                    // The setting is saved. A thread that is still on its way out, like the update check,
+                    // must not take the process down with an unhandled exception here.
+                }
             }
 
             // In case the usage reporter is enabled or disabled, refresh now
