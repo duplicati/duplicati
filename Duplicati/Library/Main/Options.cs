@@ -1428,7 +1428,8 @@ namespace Duplicati.Library.Main
             };
 
         /// <summary>
-        /// Checks that no interval of a retention policy is bigger than the timeframe it is in
+        /// Checks that no interval of a retention policy is bigger than the timeframe it is in.
+        /// An interval as long as its timeframe is allowed: it keeps one version in that timeframe
         /// </summary>
         /// <param name="retentionPolicy">The parsed retention policy</param>
         public static void ValidateRetentionPolicy(IEnumerable<RetentionPolicyValue> retentionPolicy)
@@ -1436,7 +1437,7 @@ namespace Duplicati.Library.Main
             foreach (var configEntry in retentionPolicy)
             {
                 if (!configEntry.IsKeepAllVersions() && !configEntry.IsUnlimtedTimeframe() &&
-                    configEntry.Interval >= configEntry.Timeframe)
+                    configEntry.Interval > configEntry.Timeframe)
                 {
                     throw new UserInformationException("An interval cannot be bigger than the timeframe it is in", "IntervalCannotBeBiggerThanTimeFrame");
                 }

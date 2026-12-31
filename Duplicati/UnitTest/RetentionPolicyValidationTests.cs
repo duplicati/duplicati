@@ -23,6 +23,8 @@
 
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
 using NUnit.Framework;
@@ -54,5 +56,53 @@ public class RetentionPolicyValidationTests : BasicSetupHelper
         Assert.That(ex.Message, Does.Contain(ex.InnerException!.Message), "The error should say what is wrong with the value");
         if (causeHelpId != null)
             Assert.That((ex.InnerException as UserInformationException)?.HelpID, Is.EqualTo(causeHelpId));
+    }
+
+    /// <summary>
+    /// An interval that is as long as its timeframe is not bigger than it, so the policy is accepted.
+    /// It keeps one version in the timeframe, next to the newest version that is always kept
+    /// </summary>
+    [Test]
+    [Category("Utility")]
+    public async Task AnIntervalAsLongAsItsTimeframeKeepsOneVersionInItAsync()
+    {
+        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        for (var i = 0; i < 3; i++)
+        {
+            File.WriteAllText(Path.Combine(DATAFOLDER, $"file{i}.txt"), new string((char)('a' + i), 10000));
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]).ConfigureAwait(false));
+
+            // The versions are told apart by their time, in seconds
+            await Task.Delay(1500).ConfigureAwait(false);
+        }
+
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["retention-policy"] = "1h:1h" }, null))
+            Assert.That((await c.DeleteAsync().ConfigureAwait(false)).Errors, Is.Empty);
+
+        // The oldest version is the one kept for the hour, the middle one is closer to it than an hour
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var versions = (await c.ListAsync().ConfigureAwait(false)).Filesets.ToList();
+            Assert.That(versions.Count, Is.EqualTo(2));
+
+        }
+    }
+
+    /// <summary>
+    /// The check itself: equal is accepted, bigger is refused
+    /// </summary>
+    [TestCase("1W:1W", true)]
+    [TestCase("7D:1W", true)]
+    [TestCase("1W:8D", false)]
+    [TestCase("1W:1D,4W:4W", true)]
+    [Category("Utility")]
+    public void OnlyAnIntervalBiggerThanItsTimeframeIsRefused(string retentionPolicy, bool accepted)
+    {
+        var policy = new Options(new Dictionary<string, string?> { ["retention-policy"] = retentionPolicy }).RetentionPolicy;
+        if (accepted)
+            Assert.DoesNotThrow(() => Options.ValidateRetentionPolicy(policy));
+        else
+            Assert.That(Assert.Throws<UserInformationException>(() => Options.ValidateRetentionPolicy(policy))!.HelpID, Is.EqualTo("IntervalCannotBeBiggerThanTimeFrame"));
     }
 }
