@@ -118,6 +118,14 @@ namespace Duplicati.CommandLine.RecoveryTool
                 bool addEncryption = Library.Utility.Utility.ParseBoolOption(options, "add-encryption");
                 var reencryptPassphrase = string.IsNullOrWhiteSpace(m_Options.NewPassphrase) ? m_Options.Passphrase : m_Options.NewPassphrase;
 
+                // The new passphrase is only used when a file is encrypted here. Without one of these options
+                // every file would be stored without encryption, which is not what the new passphrase asks for.
+                if (!string.IsNullOrWhiteSpace(m_Options.NewPassphrase) && !reencrypt && !addEncryption)
+                {
+                    Console.WriteLine("The --new-passphrase option requires --reencrypt or --add-encryption, without them no file is encrypted with it");
+                    return 100;
+                }
+
                 string? addEncryptionModule = null;
                 string? addEncryptionExtension = null;
                 if (addEncryption)
@@ -155,6 +163,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                 var unencryptedCount = remotefiles.Count(a => a.EncryptionModule == null);
                 if (reencrypt && !addEncryption && unencryptedCount > 0)
                     Console.WriteLine("Warning: {0} of {1} files are not encrypted, so --reencrypt has no effect on them and they stay unencrypted, use --add-encryption to encrypt them", unencryptedCount, remotefiles.Count());
+                else if (reupload && !reencrypt && unencryptedCount < remotefiles.Count())
+                    Console.WriteLine("Warning: {0} of {1} files are encrypted, and without --reencrypt they are uploaded without encryption", remotefiles.Count() - unencryptedCount, remotefiles.Count());
 
                 foreach (var remoteFile in remotefiles)
                 {
