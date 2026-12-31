@@ -49,7 +49,22 @@ public static class WindowsMsiProperties
     /// <summary>
     /// The upgrade code of the installer, which finds the installed product whatever its version
     /// </summary>
-    private const string UpgradeCode = "{1C94BC5A-2BF2-4273-9D8F-2CB30E780D16}";
+    internal const string UpgradeCode = "{1C94BC5A-2BF2-4273-9D8F-2CB30E780D16}";
+
+    /// <summary>
+    /// The installer feature with the desktop shortcut
+    /// </summary>
+    internal const string DesktopShortcutFeature = "DuplicatiDesktopShortCutFeature";
+
+    /// <summary>
+    /// The installer feature with the Program Menu shortcut
+    /// </summary>
+    internal const string ProgramMenuShortcutFeature = "DuplicatiProgramMenuShortCutFeature";
+
+    /// <summary>
+    /// The installer feature with the startup entry for every user
+    /// </summary>
+    internal const string StartupFeature = "DuplicatiStartupShortCutFeature";
 
     /// <summary>
     /// The installer feature with the startup entry of the installing user only
@@ -61,9 +76,9 @@ public static class WindowsMsiProperties
     /// </summary>
     internal static readonly IReadOnlyList<string> ShortcutFeatures =
     [
-        "DuplicatiDesktopShortCutFeature",
-        "DuplicatiProgramMenuShortCutFeature",
-        "DuplicatiStartupShortCutFeature",
+        DesktopShortcutFeature,
+        ProgramMenuShortcutFeature,
+        StartupFeature,
         UserStartupFeature
     ];
 
@@ -119,31 +134,17 @@ public static class WindowsMsiProperties
         var tlsServiceCerts = state.TlsServiceCerts;
         var tlsUserCerts = state.TlsUserCerts;
 
+        // FORSERVICE is never passed: it disables every shortcut feature, also the ones listed in ADDLOCAL,
+        // and the installer dialog creates the shortcuts for a service install as well.
+        // The features not listed in ADDLOCAL stay out without it.
+        var shortcuts = GetShortcutFeatures(state, serviceInstalled);
+        if (shortcuts.Contains(UserStartupFeature))
+            props["STARTUP_FOR_CURRENT_USER"] = "1";
+
         if (serviceInstalled)
         {
             var features = new List<string> { "DuplicatiCore" };
-            if (state.InstalledShortcutFeatures == null)
-            {
-                // Without the feature states there is no telling which shortcuts exist,
-                // so this stays the install without shortcuts that FORSERVICE gives
-                features.Add("DuplicatiProgramMenuShortCutFeature");
-                props["FORSERVICE"] = "true";
-            }
-            else
-            {
-                // FORSERVICE is left out here: it disables every shortcut feature, also the ones listed in ADDLOCAL,
-                // and the installer dialog creates the shortcuts for a service install as well.
-                // The features not listed in ADDLOCAL stay out without it.
-                foreach (var feature in ShortcutFeatures)
-                    if (state.InstalledShortcutFeatures.Contains(feature))
-                        features.Add(feature);
-
-                // As a service this process does not run as the user who owns the marker,
-                // so the feature state tells that the startup entry is for one user only
-                if (state.InstalledShortcutFeatures.Contains(UserStartupFeature))
-                    props["STARTUP_FOR_CURRENT_USER"] = "1";
-            }
-
+            features.AddRange(shortcuts);
             features.Add("DuplicatiServiceFeature");
             if (tlsServiceCerts || tlsUserCerts)
                 features.Add("DuplicatiTlsCertsFeature");
@@ -152,23 +153,60 @@ public static class WindowsMsiProperties
             props["DUPLICATI_SERVICE_SELECTED"] = "1";
             props["INSTALLASSERVICE"] = "true";
         }
-        else
+        else if (tlsUserCerts)
         {
-            var userStartup = state.UserStartupMarker;
-            if (userStartup)
-                props["STARTUP_FOR_CURRENT_USER"] = "1";
+            // Without ADDLOCAL the installer picks the features itself, but the certificates
+            // are not in its default set, so here the features must be listed
+            var features = new List<string> { "DuplicatiCore" };
+            features.AddRange(shortcuts);
+            features.Add("DuplicatiTlsCertsFeature");
 
-            if (tlsUserCerts)
-            {
-                var startupFeature = userStartup ? "DuplicatiUserStartupShortCutFeature" : "DuplicatiStartupShortCutFeature";
-                props["ADDLOCAL"] = $"DuplicatiCore,DuplicatiProgramMenuShortCutFeature,{startupFeature},DuplicatiTlsCertsFeature";
-            }
+            props["ADDLOCAL"] = string.Join(",", features);
         }
 
         if (tlsServiceCerts || tlsUserCerts)
             props["INSTALL_TLS_CERTS"] = "1";
 
         return props;
+    }
+
+    /// <summary>
+    /// Gets the shortcut features the upgrade must install to keep the shortcuts of the installation
+    /// </summary>
+    /// <param name="state">What is known about the installation</param>
+    /// <param name="serviceInstalled">True if the installation has the service</param>
+    /// <returns>The shortcut features, in the order of <see cref="ShortcutFeatures"/></returns>
+    private static List<string> GetShortcutFeatures(InstallState state, bool serviceInstalled)
+    {
+        var features = new List<string>();
+        var installed = state.InstalledShortcutFeatures;
+        if (installed == null)
+        {
+            // Without the feature states there is no telling which shortcuts exist, so this is the fixed
+            // set from before they were read: a service install has had no startup entry
+            features.Add(ProgramMenuShortcutFeature);
+            if (!serviceInstalled)
+                features.Add(state.UserStartupMarker ? UserStartupFeature : StartupFeature);
+
+            return features;
+        }
+
+        if (installed.Contains(DesktopShortcutFeature))
+            features.Add(DesktopShortcutFeature);
+        if (installed.Contains(ProgramMenuShortcutFeature))
+            features.Add(ProgramMenuShortcutFeature);
+
+        // The startup entry of one user is in the registry of that user. The marker is only found when this
+        // process runs as that user, and a service does not, so there the feature state tells of the entry.
+        // An installer that runs as another account leaves the entry of the user in place and writes one
+        // for its own account, which is never used; the feature is kept all the same, as without it
+        // the entry of the user would stay behind when the user uninstalls.
+        if (state.UserStartupMarker || installed.Contains(UserStartupFeature))
+            features.Add(UserStartupFeature);
+        else if (installed.Contains(StartupFeature))
+            features.Add(StartupFeature);
+
+        return features;
     }
 
     /// <summary>
