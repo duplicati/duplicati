@@ -21,11 +21,11 @@
 
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Backend.GoogleServices
@@ -157,18 +157,20 @@ namespace Duplicati.Library.Backend.GoogleServices
 
             try
             {
-                if (JToken.Parse(body) is not JObject root || root["error"] is not JObject error)
+                if (JsonNode.Parse(body) is not JsonObject root || root["error"] is not JsonObject error)
                     return ([], null);
 
-                var reasons = (error["errors"] as JArray ?? [])
-                    .OfType<JObject>()
-                    .Select(x => x["reason"]?.Type == JTokenType.String ? (string?)x["reason"] : null)
+                var reasons = (error["errors"] as JsonArray ?? [])
+                    .OfType<JsonObject>()
+                    .Select(x => GetString(x["reason"]))
                     .Where(x => !string.IsNullOrWhiteSpace(x))
                     .Select(x => x!)
                     .ToList();
 
-                var message = error["message"]?.Type == JTokenType.String ? (string?)error["message"] : null;
+                var message = GetString(error["message"]);
                 return (reasons, message);
+
+                static string? GetString(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
             }
             catch (JsonException)
             {
