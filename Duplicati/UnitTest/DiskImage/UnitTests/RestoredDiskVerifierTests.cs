@@ -542,6 +542,28 @@ public class RestoredDiskVerifierTests
             using (Library.Logging.Log.StartScope(x => { lock (messages) messages.Add(x.Id); }))
                 await foreach (var _ in new DiskSourceEntry(new SourceProvider("diskimage://test", "", []), image, path).Enumerate(CancellationToken.None)) { }
             Assert.AreEqual(warnings, messages.Count(x => x == "PartitionNotFound"), path);
+            Assert.AreEqual(1, messages.Count(x => x == "HybridMbrNotKept"), "The backup tells that the hybrid MBR is not kept");
         }
+
+        // The provider fails for such a path, so the backup handles it as a missing source
+        await SourceProvider.VerifyPartitionExistsAsync(image, "part_GPT_1", CancellationToken.None);
+        await SourceProvider.VerifyPartitionExistsAsync(image, Path.Combine("part_GPT_1", "fs_FAT32"), CancellationToken.None);
+        await SourceProvider.VerifyPartitionExistsAsync(image, string.Empty, CancellationToken.None);
+        var mismatch = NUnit.Framework.Assert.ThrowsAsync<UserInformationException>(() => SourceProvider.VerifyPartitionExistsAsync(image, "part_MBR_1", CancellationToken.None));
+        Assert.AreEqual("DiskSourcePartitionTableMismatch", mismatch!.HelpID);
+        var missing = NUnit.Framework.Assert.ThrowsAsync<UserInformationException>(() => SourceProvider.VerifyPartitionExistsAsync(image, "part_GPT_9", CancellationToken.None));
+        Assert.AreEqual("DiskSourcePartitionNotFound", missing!.HelpID);
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_ProtectiveMbr_IsNotHybrid_Async()
+    {
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+
+        var messages = new List<string?>();
+        using (Library.Logging.Log.StartScope(x => { lock (messages) messages.Add(x.Id); }))
+            await foreach (var _ in new DiskSourceEntry(new SourceProvider("diskimage://test", "", []), image, string.Empty).Enumerate(CancellationToken.None)) { }
+        Assert.AreEqual(0, messages.Count(x => x == "HybridMbrNotKept"), "A normal protective MBR gives no warning");
     }
 }

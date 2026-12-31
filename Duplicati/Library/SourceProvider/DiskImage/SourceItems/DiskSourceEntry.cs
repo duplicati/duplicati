@@ -143,6 +143,11 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                         activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
                         mbrTypeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(mbr, disk.SectorSize);
                     }
+                    else if (PartitionTableFactory.IsHybridMbr(mbr))
+                    {
+                        // The restore writes a plain protective MBR (see PartitionTableSynthesizer)
+                        Logging.Log.WriteWarningMessage(LOGTAG, "HybridMbrNotKept", null, "The disk {0} has a hybrid MBR, which lists some of its GPT partitions for systems that do not read the GPT. Only the GPT is in the backup, so a restored disk has a normal protective MBR, and a system that starts from the MBR partitions may not boot. A partition that is only listed in the MBR is not in the backup", disk.DevicePath);
+                    }
                 }
             }
             catch
