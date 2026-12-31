@@ -79,7 +79,7 @@ public class LvmVolumeReaderTests
         File.WriteAllBytes(Path.Combine(source, "etc", "big"), content);
         var data = BuildPhysicalVolume(source);
 
-        Assert.That(await LvmVolumeReader.HasLabelAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data), BlockSize, CancellationToken.None), Is.True);
+        Assert.That(await RawFilesystemDetector.DetectAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data), BlockSize, CancellationToken.None), Is.EqualTo((FileSystemType.Unknown, true)));
         var volumes = await ReadAsync(data);
         Assert.That(volumes.Select(x => (x.Group, x.Name, x.FilesystemType)), Is.EqualTo(new[] { ("vg-0", "swap", FileSystemType.Unknown), ("vg-0", "root", FileSystemType.Ext4) }));
 

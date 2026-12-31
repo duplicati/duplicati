@@ -29,6 +29,7 @@ using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Fat32;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Lvm;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
+using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Xfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 using Duplicati.Library.Utility;
@@ -43,7 +44,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Duplicati.WebserverCore.Endpoints.V2.Backup;
 
-/// <summary>Read-only browsing of individual files inside the NTFS, FAT32, ext2, ext3 and ext4 partitions of disk image backups, including the NTFS and FAT32 logical partitions of MBR disks, and the ext2, ext3 and ext4 logical volumes of LVM.</summary>
+/// <summary>Read-only browsing of individual files inside the NTFS, FAT32, ext2, ext3, ext4 and XFS partitions of disk image backups, including the logical partitions of MBR disks, and the ext2, ext3, ext4 and XFS logical volumes of LVM.</summary>
 public sealed class DiskImageBrowse : IEndpointV2
 {
     /// <summary>
@@ -51,7 +52,7 @@ public sealed class DiskImageBrowse : IEndpointV2
     /// </summary>
     private static readonly Regex BrowsableBlock = new(@"^(?<folder>.*/)fs_(?<fs>NTFS|FAT32|Ext[234])/(?<offset>[0-9A-Fa-f]{16})$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     /// <summary>
-    /// Matches the first block of a partition without a known file system, which can be an extended partition or an LVM physical volume.
+    /// Matches the first block of a partition without a known file system, which can be an extended partition, an LVM physical volume or XFS.
     /// </summary>
     private static readonly Regex RawBlock = new(@"^(?<folder>.*/part_[A-Za-z]+_[0-9]+/)fs_Unknown/0{16}$", RegexOptions.CultureInvariant | RegexOptions.Compiled);
     private const string PartitionNameMetadata = "diskimage:Name";
@@ -302,14 +303,14 @@ public sealed class DiskImageBrowse : IEndpointV2
     }
 
     /// <summary>
-    /// A logical partition or an LVM logical volume that is in the raw blocks of a partition.
+    /// A logical partition, an LVM logical volume or a file system that is in the raw blocks of a partition.
     /// </summary>
     /// <param name="Number">The number of the partition for the order of the list.</param>
     /// <param name="Key">Identifies the volume in the partition.</param>
-    /// <param name="Name">The name to show.</param>
+    /// <param name="Name">The name to show, or null to use the name of the partition.</param>
     /// <param name="FileSystem">The file system of the volume.</param>
     /// <param name="Ranges">The ranges of the partition that hold the volume.</param>
-    private sealed record EmbeddedVolume(int Number, string Key, string Name, FileSystemType FileSystem, IReadOnlyList<PartitionRange> Ranges);
+    private sealed record EmbeddedVolume(int Number, string Key, string? Name, FileSystemType FileSystem, IReadOnlyList<PartitionRange> Ranges);
     /// <param name="Embedded">The volume, when the blocks are those of the partition that holds it.</param>
     private sealed record Partition(string Id, string Label, string FileSystem, string MetadataPath, IReadOnlyDictionary<long, string> Blocks, EmbeddedVolume? Embedded);
     private sealed record Catalog(IBackup Backup, DateTime Time, Partition[] Partitions);
@@ -409,8 +410,8 @@ public sealed class DiskImageBrowse : IEndpointV2
     private const int MaxEmbeddedVolumeLists = 32;
 
     /// <summary>
-    /// Finds the volumes that can be browsed in a raw partition: the logical partitions of an extended partition, and
-    /// the logical volumes of an LVM physical volume. This takes some restores, so the result is kept for a while.
+    /// Finds the volumes that can be browsed in a raw partition: the logical partitions of an extended partition,
+    /// the logical volumes of an LVM physical volume, or the file system of the partition itself. This takes some restores, so the result is kept for a while.
     /// A partition that cannot be read is left out, so the other partitions can still be browsed.
     /// </summary>
     private static async Task<IReadOnlyList<EmbeddedVolume>> LoadEmbeddedVolumesAsync(IQueueRunnerService queue, IBackup backup, DateTime time, string metadataPath, string firstBlockPath, CancellationToken ct)
@@ -438,19 +439,26 @@ public sealed class DiskImageBrowse : IEndpointV2
                     foreach (var logical in await LogicalPartitionReader.ReadAsync(source, blockSize, partition.Size, ct).ConfigureAwait(false))
                     {
                         PartitionRange[] range = [new(logical.Offset, logical.Size)];
-                        if (logical.FilesystemType is FileSystemType.NTFS or FileSystemType.FAT32)
-                            volumes.Add(new EmbeddedVolume(logical.Number, $"logical_{logical.Number}/", $"Partition {logical.Number} (Logical, {Library.Utility.Utility.FormatSizeString(logical.Size)})", logical.FilesystemType, range));
-                        else
-                            await AddLvmVolumesAsync(new PartitionSliceBlockSource(source, blockSize, range), logical.Size, logical.Number, $"logical_{logical.Number}/", logical.Offset).ConfigureAwait(false);
+                        var slice = new PartitionSliceBlockSource(source, blockSize, range);
+                        var (fileSystem, isLvm) = logical.FilesystemType == FileSystemType.Unknown
+                            ? await RawFilesystemDetector.DetectAsync(slice, blockSize, ct).ConfigureAwait(false)
+                            : (logical.FilesystemType, false);
+                        if (fileSystem != FileSystemType.Unknown)
+                            volumes.Add(new EmbeddedVolume(logical.Number, $"logical_{logical.Number}/", $"Partition {logical.Number} (Logical, {Library.Utility.Utility.FormatSizeString(logical.Size)})", fileSystem, range));
+                        else if (isLvm)
+                            await AddLvmVolumesAsync(slice, logical.Size, logical.Number, $"logical_{logical.Number}/", logical.Offset).ConfigureAwait(false);
                     }
                 }
-                else if (CanBePhysicalVolume(partition.Type))
+                else if (CanBeLinux(partition.Type))
                 {
-                    // Listing all the blocks is slow for a large partition, so the label in the first one is checked before
-                    bool hasLabel;
+                    // Listing all the blocks is slow for a large partition, so the first one is checked before
+                    FileSystemType fileSystem;
+                    bool isLvm;
                     using (var first = CreateSource(new Dictionary<long, string> { [0] = firstBlockPath }))
-                        hasLabel = await LvmVolumeReader.HasLabelAsync(first, blockSize, ct).ConfigureAwait(false);
-                    if (hasLabel)
+                        (fileSystem, isLvm) = await RawFilesystemDetector.DetectAsync(first, blockSize, ct).ConfigureAwait(false);
+                    if (fileSystem != FileSystemType.Unknown)
+                        volumes.Add(new EmbeddedVolume(partition.Number, "", null, fileSystem, [new(0, partition.Size)]));
+                    else if (isLvm)
                     {
                         using var source = CreateSource(await ListRawBlocksAsync(queue, backup, time, firstBlockPath, ct).ConfigureAwait(false));
                         await AddLvmVolumesAsync(source, partition.Size, partition.Number, "", 0).ConfigureAwait(false);
@@ -460,7 +468,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                 async Task AddLvmVolumesAsync(IImageBlockSource source, long size, int number, string parentKey, long offset)
                 {
                     foreach (var volume in await LvmVolumeReader.ReadAsync(source, blockSize, size, ct).ConfigureAwait(false))
-                        if (volume.FilesystemType is FileSystemType.Ext2 or FileSystemType.Ext3 or FileSystemType.Ext4)
+                        if (volume.FilesystemType != FileSystemType.Unknown)
                             volumes.Add(new EmbeddedVolume(number, $"{parentKey}lvm_{volume.Group}/{volume.Name}/", $"{volume.Group}/{volume.Name} (LVM, {Library.Utility.Utility.FormatSizeString(volume.Ranges.Sum(x => x.Length))})",
                                 volume.FilesystemType, volume.Ranges.Select(x => x with { Offset = x.Offset + offset }).ToArray()));
                 }
@@ -482,10 +490,10 @@ public sealed class DiskImageBrowse : IEndpointV2
     }
 
     /// <summary>
-    /// Leaves out the partition types that are never used for LVM, to save reading their first block from the backup.
+    /// Leaves out the partition types that are never used for Linux, to save reading their first block from the backup.
     /// Not only the LVM type is accepted, as some installers use the general type for Linux.
     /// </summary>
-    private static bool CanBePhysicalVolume(PartitionType type)
+    private static bool CanBeLinux(PartitionType type)
         => type is not (PartitionType.EFI or PartitionType.Recovery or PartitionType.MicrosoftReserved or PartitionType.Protective or PartitionType.BIOSBoot
             or PartitionType.AppleHFS or PartitionType.AppleAPFS or PartitionType.AppleBoot);
 
@@ -545,15 +553,16 @@ public sealed class DiskImageBrowse : IEndpointV2
         }
 
         // The list operation takes the paths as stored, so the disk folders are taken from the stored partitioninfo.json paths
-        var diskFolders = found.Select(p => ParentFolder(metadata[p.Folder][..^PartitionInfoMetadata.FileName.Length])).Distinct(StringComparer.Ordinal).ToArray();
-        var names = found.Length == 0 ? new Dictionary<string, string>() : await LoadPartitionNamesAsync(queue, backup, time, diskFolders, ct).ConfigureAwait(false);
+        var diskFolders = found.Select(p => p.Folder).Concat(embedded.Where(p => p.Volume.Name == null).Select(p => p.Folder))
+            .Select(folder => ParentFolder(metadata[folder][..^PartitionInfoMetadata.FileName.Length])).Distinct(StringComparer.Ordinal).ToArray();
+        var names = diskFolders.Length == 0 ? new Dictionary<string, string>() : await LoadPartitionNamesAsync(queue, backup, time, diskFolders, ct).ConfigureAwait(false);
         var severalDisks = found.Select(p => p.Folder).Concat(embedded.Select(p => p.Folder)).Select(p => ParsePartitionFolder(p).Disk).Distinct(StringComparer.Ordinal).Count() > 1;
 
         var partitions = found
             .Select(p => (p.Folder, ParsePartitionFolder(p.Folder).Number, Partition: new Partition(PartitionId(p.Folder),
                 PartitionLabel(p.Folder, names.GetValueOrDefault(p.Folder), severalDisks), p.FileSystem, metadata[p.Folder], p.Blocks, null)))
             .Concat(embedded.Select(p => (p.Folder, p.Volume.Number, Partition: new Partition(PartitionId(p.Folder + p.Volume.Key),
-                PartitionLabel(p.Folder, p.Volume.Name, severalDisks), p.Volume.FileSystem.ToString(), metadata[p.Folder], p.Blocks, p.Volume))))
+                PartitionLabel(p.Folder, p.Volume.Name ?? names.GetValueOrDefault(p.Folder), severalDisks), p.Volume.FileSystem.ToString(), metadata[p.Folder], p.Blocks, p.Volume))))
             .OrderBy(p => ParsePartitionFolder(p.Folder).Disk, StringComparer.Ordinal)
             .ThenBy(p => p.Number)
             .ThenBy(p => p.Folder, StringComparer.Ordinal)
@@ -644,6 +653,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                 "FAT32" => new FatImageBrowser(blocks, fs.BlockSize),
                 // The source of the folders holds no blocks between the reads, so only the other one is disposed
                 "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(Slice(CreateSource()), blocks, fs.BlockSize),
+                "XFS" => new XfsImageBrowser(Slice(CreateSource()), blocks, fs.BlockSize),
                 _ => throw new BadRequestException("The file system of the partition cannot be browsed.")
             };
             await browser.LoadAsync(ct).ConfigureAwait(false);

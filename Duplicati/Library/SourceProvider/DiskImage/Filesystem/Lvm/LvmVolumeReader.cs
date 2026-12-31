@@ -19,14 +19,12 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Logging;
-using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Lvm;
@@ -37,7 +35,7 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem.Lvm;
 /// <param name="Group">The name of the volume group.</param>
 /// <param name="Name">The name of the logical volume.</param>
 /// <param name="Ranges">The ranges of the partition that hold the volume, in the order of its content.</param>
-/// <param name="FilesystemType">The file system of the volume, ext2, ext3 or ext4, or Unknown.</param>
+/// <param name="FilesystemType">The file system of the volume, ext2, ext3, ext4 or XFS, or Unknown.</param>
 public sealed record LvmVolume(string Group, string Name, IReadOnlyList<PartitionRange> Ranges, FileSystemType FilesystemType);
 
 /// <summary>
@@ -47,26 +45,6 @@ public sealed record LvmVolume(string Group, string Name, IReadOnlyList<Partitio
 public static class LvmVolumeReader
 {
     private static readonly string LOGTAG = Log.LogTagFromType(typeof(LvmVolumeReader));
-
-    /// <summary>
-    /// Checks if a partition is an LVM physical volume. This only needs its first block.
-    /// </summary>
-    /// <param name="source">Reads blocks of the partition from the backup.</param>
-    /// <param name="blockSize">The block size the partition was backed up with.</param>
-    /// <param name="cancellationToken">The cancellation token.</param>
-    /// <returns>True if it has a valid label.</returns>
-    public static async Task<bool> HasLabelAsync(IImageBlockSource source, int blockSize, CancellationToken cancellationToken)
-    {
-        var reader = new PartitionBlockReader(source, blockSize);
-        try
-        {
-            return LvmPhysicalVolume.HasLabel(await reader.ReadAsync(0, LvmPhysicalVolume.LabelAreaSize, cancellationToken).ConfigureAwait(false));
-        }
-        finally
-        {
-            reader.Release();
-        }
-    }
 
     /// <summary>
     /// Finds the logical volumes. There are none if the partition is not a physical volume with a supported layout.
@@ -105,7 +83,7 @@ public static class LvmVolumeReader
                 var data = new List<byte>(SwapFilesystem.ProbeSize);
                 foreach (var range in volume.Map(0, SwapFilesystem.ProbeSize))
                     data.AddRange(await reader.ReadAsync(range.Start, (int)range.Length, cancellationToken).ConfigureAwait(false));
-                result.Add(new LvmVolume(layout.VolumeGroup, volume.Name, volume.Ranges.Select(x => new PartitionRange(x.Start, x.Length)).ToArray(), DetectFilesystem([.. data])));
+                result.Add(new LvmVolume(layout.VolumeGroup, volume.Name, volume.Ranges.Select(x => new PartitionRange(x.Start, x.Length)).ToArray(), RawFilesystemDetector.Detect(data.ToArray())));
             }
             return result;
         }
@@ -119,13 +97,4 @@ public static class LvmVolumeReader
             reader.Release();
         }
     }
-
-    /// <summary>
-    /// Finds the file system from the first bytes of a volume. An old superblock can be left
-    /// in a volume that is used for something else now.
-    /// </summary>
-    private static FileSystemType DetectFilesystem(byte[] data)
-        => SwapFilesystem.HasOtherSignature(data)
-            ? FileSystemType.Unknown
-            : ExtSuperblock.TryParse(data.AsSpan(ExtSuperblock.Offset, ExtSuperblock.Size))?.Type ?? FileSystemType.Unknown;
 }

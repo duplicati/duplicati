@@ -90,7 +90,7 @@ public class ExtImageBrowserTests
     /// <summary>
     /// Reads blocks from an image file, and checks that they are fetched first.
     /// </summary>
-    private sealed class FileBlockSource(string path, int blockSize) : IImageBlockSource
+    internal sealed class FileBlockSource(string path, int blockSize) : IImageBlockSource
     {
         private readonly HashSet<long> m_available = new();
         public int FetchCount;
@@ -129,7 +129,7 @@ public class ExtImageBrowserTests
         return (browser, source);
     }
 
-    private static async Task<byte[]> ReadAsync(ExtImageBrowser browser, long record)
+    internal static async Task<byte[]> ReadAsync(IImageBrowser browser, long record)
     {
         using var stream = new MemoryStream();
         await browser.CopyFileAsync(record, stream, CancellationToken.None);
@@ -140,7 +140,7 @@ public class ExtImageBrowserTests
     /// Finds an entry by its path, such as "etc/fstab".
     /// </summary>
     /// <returns>The entry, or null if it is not found.</returns>
-    private static async Task<ImageBrowseEntry?> TryFindAsync(ExtImageBrowser browser, string path)
+    internal static async Task<ImageBrowseEntry?> TryFindAsync(IImageBrowser browser, string path)
     {
         var current = new ImageBrowseEntry(browser.RootRecord, browser.RootRecord, "", true, 0, DateTime.UnixEpoch);
         foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
@@ -156,14 +156,14 @@ public class ExtImageBrowserTests
         return current;
     }
 
-    private static async Task<ImageBrowseEntry> FindAsync(ExtImageBrowser browser, string path)
+    internal static async Task<ImageBrowseEntry> FindAsync(IImageBrowser browser, string path)
         => await TryFindAsync(browser, path) ?? throw new FileNotFoundException(path);
 
     /// <summary>
     /// Compares all files and folders with the folder the filesystem was made from.
     /// </summary>
     /// <returns>The number of files and folders.</returns>
-    private static async Task<int> CompareAsync(ExtImageBrowser browser, long record, string folder)
+    internal static async Task<int> CompareAsync(IImageBrowser browser, long record, string folder, bool compareTimes = true)
     {
         var count = 0;
         var entries = await browser.ListFolderAsync(record, CancellationToken.None);
@@ -177,9 +177,10 @@ public class ExtImageBrowserTests
             Assert.AreEqual(info is DirectoryInfo, entry.IsDirectory, info.FullName);
             Assert.AreEqual(record, entry.ParentRecord);
             // Older versions of mke2fs store whole seconds
-            Assert.Less(Math.Abs((info.LastWriteTimeUtc - entry.LastModified).TotalSeconds), 1.0, info.FullName);
+            if (compareTimes)
+                Assert.Less(Math.Abs((info.LastWriteTimeUtc - entry.LastModified).TotalSeconds), 1.0, info.FullName);
             if (entry.IsDirectory)
-                count += await CompareAsync(browser, entry.RecordNumber, info.FullName);
+                count += await CompareAsync(browser, entry.RecordNumber, info.FullName, compareTimes);
             else
             {
                 Assert.AreEqual(((FileInfo)info).Length, entry.Size, info.FullName);
