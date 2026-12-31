@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -181,7 +182,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 });
 
                 // Create partition source entry which will add filesystem geometry
-                var partitionEntry = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles);
+                var partitionEntry = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles, null, provider.SourceIsImmutable);
 
                 // Pre-enumerate to collect filesystem geometry
                 await foreach (var child in partitionEntry.Enumerate(cancellationToken))
@@ -195,6 +196,20 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                             geometryMetadata.Filesystems.Add(fsGeometry);
                         }
                     }
+                }
+            }
+
+            if (table.TableType == PartitionTableType.MBR)
+            {
+                try
+                {
+                    await PartitionTableSynthesizer.RecordMbrBootAreaAsync(geometryMetadata.PartitionTable, disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
+                    if (await PartitionTableSynthesizer.HasDataAfterMbrBootAreaAsync(disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaDataNotKept", null, "The disk {0} has data before the first partition that is more than {1} bytes from the start of the disk. Only the first {1} bytes are in the backup, so a boot loader in the rest is not restored, and the restored disk may not boot", disk.DevicePath, PartitionTableSynthesizer.MbrBootAreaEnd);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaReadFailed", ex, "Failed to read the area before the first partition of {0}. A boot loader in this area is not in the backup, so the restored disk may not boot", disk.DevicePath);
                 }
             }
 
@@ -215,7 +230,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 // The report is made when the content of the partition is enumerated,
                 // so there is none for a partition that is excluded by a filter
                 var pse = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles,
-                    reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null);
+                    reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null, provider.SourceIsImmutable);
                 if (string.IsNullOrEmpty(subpathmarker) || IsPartitionPathMatch(pse.Path, subpathmarker))
                     yield return pse;
             }

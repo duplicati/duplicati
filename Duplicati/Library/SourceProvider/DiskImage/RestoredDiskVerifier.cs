@@ -287,6 +287,14 @@ internal static class RestoredDiskVerifier
 
         VerifyBootCode(geometry, mbr, problems);
 
+        var bootArea = PartitionTableSynthesizer.GetMbrBootArea(geometry);
+        if (bootArea.Length > 0)
+        {
+            var start = await ReadAsync(disk, 0, (PartitionTableSynthesizer.MbrSectorSize + bootArea.Length + sectorSize - 1) / sectorSize * sectorSize, cancel).ConfigureAwait(false);
+            if (!start.AsSpan(PartitionTableSynthesizer.MbrSectorSize, bootArea.Length).SequenceEqual(bootArea))
+                problems.Add(new(PartitionTableItem, LC.L("the recorded data before the first partition"), LC.L("different data"), DescribesSource: false));
+        }
+
         var used = new List<(byte Status, byte Type, long First, long Count)>();
         for (var i = 0; i < 4; i++)
         {

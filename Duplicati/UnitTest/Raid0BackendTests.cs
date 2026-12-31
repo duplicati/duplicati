@@ -329,4 +329,96 @@ public class Raid0BackendTests : BasicSetupHelper
         for (var i = 1; i <= Raid0Backend.MAX_DESTINATIONS; i++)
             Assert.That(Connection.PasswordFieldNames, Does.Contain(Raid0Backend.DESTINATION_OPTION_PREFIX + i));
     }
+
+    [Test]
+    public async Task TheSameMarkerFileOnEachDestinationIsNoWarningAsync([Values] bool optionInUrl)
+    {
+        foreach (var folder in new[] { First, Second })
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "disk.txt"), "");
+            File.WriteAllText(Path.Combine(folder, "twice"), "a");
+        }
+
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        if (optionInUrl)
+            foreach (var key in options.Keys.ToList())
+                options[key] += "?alternate-destination-marker=disk.txt";
+        else
+            options["alternate-destination-marker"] = "disk.txt";
+
+        var warnings = new List<string>();
+        using (Library.Logging.Log.StartScope(x => { lock (warnings) warnings.Add(x.FormattedMessage); }, x => x.Level == Library.Logging.LogMessageType.Warning))
+        using (var backend = BackendLoader.GetBackend("raid0://", options)!)
+            Assert.That(await Names(backend), Is.EqualTo(new[] { "disk.txt", "twice" }));
+
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("twice"));
+    }
+
+    /// <summary>
+    /// The marker of one destination says nothing about a file with that name on the others
+    /// </summary>
+    [Test]
+    public async Task AFileWithTheNameOfAnotherMarkerIsAWarningAsync([Values(1, 2)] int ordinaryFiles)
+    {
+        var options = new Dictionary<string, string?>();
+        for (var i = 1; i <= 3; i++)
+        {
+            var folder = Path.Combine(TARGETFOLDER, $"d{i}");
+            Directory.CreateDirectory(folder);
+            options[Raid0Backend.DESTINATION_OPTION_PREFIX + i] = "file://" + folder;
+            if (i <= ordinaryFiles || i == 3)
+                File.WriteAllText(Path.Combine(folder, "disk.txt"), $"content {i}");
+        }
+        options[Raid0Backend.DESTINATION_OPTION_PREFIX + 3] += "?alternate-destination-marker=disk.txt";
+
+        var warnings = new List<string>();
+        using (Library.Logging.Log.StartScope(x => { lock (warnings) warnings.Add(x.FormattedMessage); }, x => x.Level == Library.Logging.LogMessageType.Warning))
+        using (var backend = BackendLoader.GetBackend("raid0://", options)!)
+            Assert.That(await Names(backend), Is.EqualTo(new[] { "disk.txt" }));
+
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("disk.txt"));
+    }
+
+    /// <summary>
+    /// A destination that does not have the marker option, as every one that is not a local folder
+    /// </summary>
+    private sealed class BackendWithoutMarker : NonFolderBackend, IBackend
+    {
+        public BackendWithoutMarker() { }
+
+        public BackendWithoutMarker(string url, Dictionary<string, string> options)
+            : base(url, options.Where(x => x.Key != "alternate-destination-marker").ToDictionary()) { }
+
+        string IBackend.ProtocolKey => "raidtestnomarker";
+
+        IList<ICommandLineArgument> IDynamicModule.SupportedCommands => [];
+    }
+
+    /// <summary>
+    /// The option can be set for all destinations, but only means something to those that have it
+    /// </summary>
+    [Test]
+    public async Task AFileWithTheNameOfTheMarkerIsAWarningWhereTheOptionIsIgnoredAsync()
+    {
+        BackendLoader.AddBackend(new BackendWithoutMarker());
+        var options = new Dictionary<string, string?> { ["alternate-destination-marker"] = "disk.txt" };
+        for (var i = 1; i <= 3; i++)
+        {
+            var folder = Path.Combine(TARGETFOLDER, $"d{i}");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "disk.txt"), $"content {i}");
+            options[Raid0Backend.DESTINATION_OPTION_PREFIX + i] = (i == 3 ? "file://" : "raidtestnomarker://") + folder;
+        }
+
+        var warnings = new List<string>();
+        using (Library.Logging.Log.StartScope(x => { lock (warnings) warnings.Add(x.FormattedMessage); }, x => x.Level == Library.Logging.LogMessageType.Warning))
+        using (var backend = BackendLoader.GetBackend("raid0://", options)!)
+            Assert.That(await Names(backend), Is.EqualTo(new[] { "disk.txt" }));
+
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("disk.txt"));
+    }
 }

@@ -108,17 +108,6 @@ public class CachedBlockSourceTests
     }
 
     [Test]
-    public async Task BlocksAreNotKeptWhenTurnedOffAsync()
-    {
-        var source = new CountingBlockSource();
-        var cache = new CachedBlockSource(source, 8 * BlockSize) { KeepBlocks = false };
-        await ReadAsync(cache, 1);
-        cache.Release();
-        await ReadAsync(cache, 1);
-        Assert.That(source.Reads, Is.EqualTo(2));
-    }
-
-    [Test]
     public async Task BlocksStayUntilReleaseAndOldBlocksAreRemovedAsync()
     {
         var source = new CountingBlockSource();

@@ -51,12 +51,14 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <summary>
         /// A line of the mount table
         /// </summary>
+        /// <param name="Id">The id of the mount</param>
+        /// <param name="ParentId">The id of the mount this one is mounted in</param>
         /// <param name="Device">The device, as major:minor</param>
         /// <param name="Root">The folder of the file system that is mounted</param>
         /// <param name="MountPoint">Where it is mounted</param>
         /// <param name="FileSystemType">The type of the file system</param>
         /// <param name="SuperOptions">The options of the file system</param>
-        internal sealed record MountEntry(string Device, string Root, string MountPoint, string FileSystemType, string SuperOptions);
+        internal sealed record MountEntry(string Id, string ParentId, string Device, string Root, string MountPoint, string FileSystemType, string SuperOptions);
 
         /// <summary>
         /// Lists the folders where the container's own files can be seen again.
@@ -172,6 +174,8 @@ namespace Duplicati.Library.Main.Operation.Backup
                 return null;
 
             return new MountEntry(
+                fields[0],
+                fields[1],
                 fields[2],
                 Unescape(fields[3]),
                 Unescape(fields[4]),

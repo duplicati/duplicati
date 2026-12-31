@@ -215,12 +215,12 @@ public class SourceProviderFilesystemPlugin : IFilesystemPlugin
     }
 
     /// <summary>
-    /// Lists the children of an entry, without the entries whose names are not valid UTF-8,
-    /// which cannot be opened or backed up
+    /// Lists the children of an entry, without the entries whose names are not valid UTF-8
+    /// or that cannot be examined, which cannot be opened or backed up
     /// </summary>
     private static IEnumerable<ISourceProviderEntry> Children(ISourceProviderEntry entry)
         => entry.Enumerate(CancellationToken.None).ToBlockingEnumerable()
-            .Where(x => x is not Library.Snapshots.UndecodableNameEntry);
+            .Where(x => x is not Library.Snapshots.UndecodableNameEntry and not Library.Snapshots.InaccessibleEntry);
 
     /// <summary>
     /// Gets the last path segment of an entry's path

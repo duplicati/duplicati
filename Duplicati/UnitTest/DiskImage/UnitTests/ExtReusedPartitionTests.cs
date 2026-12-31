@@ -88,7 +88,31 @@ public class ExtReusedPartitionTests
     [TestCase("0.90", Groups * MiB - 65536, 3584)]
     [TestCase("0.90 big-endian", Groups * MiB - 65536, 0)]
     [TestCase("0.90 big-endian", Groups * MiB - 65536, 3584)]
-    public async Task TheFreeSpaceIsReadWhenThePartitionIsUsedForARaidAsync(string? version, int? raidHeader, int extraSize)
+    public Task TheFreeSpaceIsReadWhenThePartitionIsUsedForARaidAsync(string? version, int? raidHeader, int extraSize)
+        => CheckBlocksReadAsync(version, raidHeader, extraSize, null, raidHeader == null ? 1 : (Groups * MiB + extraSize + MiB - 1) / MiB);
+
+    // A mirror with its metadata after the filesystem: the first group and the space after the filesystem are read
+    [TestCase("1.0", Groups * MiB + 8192, 16384, 1, 2)]
+    [TestCase("0.90", Groups * MiB + 65536, 2 * 65536, 1, 2)]
+    [TestCase("0.90 big-endian", Groups * MiB + 65536, 2 * 65536, 1, 2)]
+    // A mirror that was made over the filesystem has its metadata in space that the filesystem has as free
+    [TestCase("1.0", Groups * MiB - 8192, 0, 1, Groups)]
+    [TestCase("0.90", Groups * MiB - 65536, 0, 1, Groups)]
+    // Other levels have the data of the RAID in the free space
+    [TestCase("1.0", Groups * MiB + 8192, 16384, 5, Groups + 1)]
+    [TestCase("0.90", Groups * MiB + 65536, 2 * 65536, 0, Groups + 1)]
+    public Task TheFreeSpaceIsSkippedOnAMirrorAsync(string version, int raidHeader, int extraSize, int level, int expected)
+        => CheckBlocksReadAsync(version, raidHeader, extraSize, level, expected);
+
+    /// <summary>
+    /// Counts the blocks that are read from an ext2 partition, with RAID metadata written into it
+    /// </summary>
+    /// <param name="version">The version of the RAID metadata, or null for none</param>
+    /// <param name="raidHeader">The offset of the RAID metadata in the partition</param>
+    /// <param name="extraSize">The space of the partition after the filesystem</param>
+    /// <param name="level">The RAID level, or null to write only the signature and the major version</param>
+    /// <param name="expected">The number of blocks of 1 MiB that must be read</param>
+    private static async Task CheckBlocksReadAsync(string? version, int? raidHeader, int extraSize, int? level, int expected)
     {
         // The space after the filesystem is too small for another block of 4 KiB
         var data = CreateExt2();
@@ -101,7 +125,23 @@ public class ExtReusedPartitionTests
                 BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset), 0xA92B4EFC);
             else
                 BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset), 0xA92B4EFC);
-            BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + 4), version!.StartsWith("0.90") ? 0u : 1u);
+            var bigEndian = version == "0.90 big-endian";
+            void Write(int position, uint value)
+            {
+                if (bigEndian)
+                    BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(offset + position), value);
+                else
+                    BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(offset + position), value);
+            }
+
+            Write(4, version!.StartsWith("0.90") ? 0u : 1u);
+            if (level is int raidLevel)
+            {
+                // The minor version and the level of version 0.90, or only the level of version 1
+                if (version.StartsWith("0.90"))
+                    Write(8, 90);
+                Write(version.StartsWith("0.90") ? 28 : 72, (uint)raidLevel);
+            }
         }
 
         var path = Path.Combine(Path.GetTempPath(), $"duplicati-ext-{Guid.NewGuid():N}.img");
@@ -128,7 +168,7 @@ public class ExtReusedPartitionTests
             await foreach (var file in filesystem.ListFilesAsync(CancellationToken.None))
                 if (((RawBlockFile)file).IsAllocated)
                     read++;
-            Assert.AreEqual(raidHeader == null ? 1 : (data.Length + MiB - 1) / MiB, read);
+            Assert.AreEqual(expected, read);
         }
         finally
         {

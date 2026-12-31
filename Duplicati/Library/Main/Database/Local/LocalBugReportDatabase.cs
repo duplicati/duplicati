@@ -79,7 +79,7 @@ namespace Duplicati.Library.Main.Database.Local
                 await upcmd.ExecuteNonQueryAsync($@"
                         CREATE TEMPORARY TABLE ""{tablename}"" (
                             ""ID"" INTEGER PRIMARY KEY,
-                            ""RealPath"" TEXT NOT NULL,
+                            ""RealPath"" TEXT NOT NULL UNIQUE,
                             ""Obfuscated"" TEXT NULL
                         )
                     ", token)
@@ -87,8 +87,14 @@ namespace Duplicati.Library.Main.Database.Local
 
                 await upcmd.ExecuteNonQueryAsync($@"
                         INSERT INTO ""{tablename}"" (""RealPath"")
-                        SELECT DISTINCT ""Path""
-                        FROM ""File""
+                        SELECT ""Path""
+                        FROM (
+                            SELECT ""Path"" FROM ""File""
+                            UNION
+                            SELECT ""Path"" FROM ""RestoreTestHistory""
+                            UNION
+                            SELECT ""Path"" FROM ""FilesetFailedPath""
+                        )
                         ORDER BY ""Path""
                     ", token)
                     .ConfigureAwait(false);
@@ -171,6 +177,19 @@ namespace Duplicati.Library.Main.Database.Local
                     WHERE ""A"".""RealPath"" = ""B"".""Path""
                 ", token)
                 .ConfigureAwait(false);
+
+            // The other tables with source paths get the same names, so they can still be compared with the files.
+            // A path that is in no version, such as one the backup failed on, has a name of its own.
+            foreach (var table in new[] { "RestoreTestHistory", "FilesetFailedPath" })
+                await cmd.ExecuteNonQueryAsync($@"
+                        UPDATE ""{table}""
+                        SET ""Path"" = (
+                            SELECT ""Obfuscated""
+                            FROM ""{tablename}""
+                            WHERE ""RealPath"" = ""{table}"".""Path""
+                        )
+                    ", token)
+                    .ConfigureAwait(false);
 
             await cmd.ExecuteNonQueryAsync(@"DROP VIEW ""File"" ", token)
                 .ConfigureAwait(false);

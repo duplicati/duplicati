@@ -89,7 +89,7 @@ public class AzureBlobArchiveRestoreTests
 
     private static AzureBlobWrapper CreateWrapper(ArchiveHandler handler)
         => new("account", null, "sv=2020-08-04&sig=test", "container", "", null,
-            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, 4 * 1024 * 1024, handler);
+            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, 4 * 1024 * 1024, handler, null);
 
     [Test]
     public async Task TheStateIsReadFromTheTierAndTheArchiveStatus_Async()
