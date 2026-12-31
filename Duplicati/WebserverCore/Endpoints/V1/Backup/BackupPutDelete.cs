@@ -141,7 +141,10 @@ public class BackupPutDelete : IEndpointV1
                 if (connection.Backups.Any(x => x.Name.Equals(backup.Name, StringComparison.OrdinalIgnoreCase) && x.ID != backup.ID))
                     throw new ConflictException($"There already exists a backup with the name: {backup.Name}");
 
+                // What was entered is only known before the stored values are put in place of the placeholders
+                var entered = SecretDestinations.EnteredSecrets(backup.Settings);
                 backup.UnmaskSensitiveInformation(existing, connectionStrings);
+                SecretDestinations.RequireSameForUpdatedBackup(connection.Settings, existing.Settings, backup.Settings, entered);
                 var err = connection.ValidateBackup(backup, schedule);
                 if (!string.IsNullOrWhiteSpace(err))
                     throw new BadRequestException(err);
