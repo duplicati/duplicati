@@ -1679,6 +1679,17 @@ namespace Duplicati.Server
                                         // The job log kept when the database was deleted earlier, and an interrupted recreate
                                         if (!string.IsNullOrWhiteSpace(dbpath))
                                             Library.Main.Database.Local.LocalJobLog.DeleteAllSetAside(dbpath);
+                                        // The sync databases of the additional destinations, which are named after the database
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            foreach (var (syncPath, _) in Library.Main.Operation.RemoteSyncConfig.FindSyncDatabasesOfJob(dbpath))
+                                                try
+                                                {
+                                                    System.IO.File.Delete(syncPath);
+                                                }
+                                                catch (Exception ex)
+                                                {
+                                                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "SyncDatabaseDeleteFailed", ex, "Failed to delete the sync database {0}: {1}", syncPath, ex.Message);
+                                                }
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher

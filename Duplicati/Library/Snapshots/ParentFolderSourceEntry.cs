@@ -36,7 +36,7 @@ namespace Duplicati.Library.Snapshots;
 /// <param name="service">The snapshot service</param>
 /// <param name="path">The path of the folder, with a trailing directory separator</param>
 public sealed class ParentFolderSourceEntry(ISnapshotService service, string path)
-    : SnapshotSourceFileEntry(service, path, true, false, false)
+    : SnapshotSourceFileEntry(service, path, true, false, false, null)
 {
     /// <inheritdoc/>
     public override IAsyncEnumerable<ISourceProviderEntry> Enumerate(CancellationToken cancellationToken)

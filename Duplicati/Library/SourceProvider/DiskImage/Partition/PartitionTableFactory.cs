@@ -113,10 +113,18 @@ internal static class PartitionTableFactory
     }
 
     /// <summary>
-    /// Checks for a GPT protective MBR (type 0xEE in the first partition entry)
+    /// Checks for a GPT protective MBR (type 0xEE). In a hybrid MBR, which also lists some of the
+    /// GPT partitions, it can be in any of the partition entries.
     /// </summary>
-    private static bool HasProtectiveEntry(byte[] mbrBytes)
-        => mbrBytes[PartitionEntriesOffset + 4] == ProtectiveMbrType;
+    /// <param name="mbrBytes">The first sector of the disk</param>
+    internal static bool HasProtectiveEntry(ReadOnlySpan<byte> mbrBytes)
+    {
+        for (var i = 0; i < PartitionConstants.MaxMbrPartitionEntries; i++)
+            if (mbrBytes[PartitionEntriesOffset + i * PartitionConstants.MbrPartitionEntrySize + 4] == ProtectiveMbrType)
+                return true;
+
+        return false;
+    }
 
     /// <summary>
     /// Detects the partition table type by examining the MBR. A disk with an unknown type is

@@ -25,11 +25,28 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ntfs;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem;
+
+/// <summary>
+/// Reads a range of a partition or a logical volume.
+/// </summary>
+/// <param name="offset">The offset from the start of the partition or volume.</param>
+/// <param name="length">The number of bytes to read.</param>
+/// <param name="cancellationToken">Cancellation token.</param>
+/// <returns>The data, with exactly the requested length.</returns>
+internal delegate Task<byte[]> VolumeReader(long offset, int length, CancellationToken cancellationToken);
+
+/// <summary>
+/// Marks a range of a partition or a logical volume as in use.
+/// </summary>
+/// <param name="start">The offset of the first byte.</param>
+/// <param name="end">The offset after the last byte.</param>
+internal delegate void UsedRangeMarker(long start, long end);
 
 /// <summary>
 /// Represents a block of a partition where it is known if the block holds data that is in use.
@@ -77,6 +94,36 @@ internal abstract class UsedBlocksFilesystem : UnknownFilesystem
         m_blockSize = blockSize;
         m_used = used;
     }
+
+    /// <summary>
+    /// Creates a reader for the content of a partition.
+    /// </summary>
+    /// <param name="disk">The disk to read from.</param>
+    /// <param name="partitionOffset">The offset on the disk where the partition starts.</param>
+    /// <returns>The reader.</returns>
+    protected static VolumeReader CreateReader(IRawDisk disk, long partitionOffset)
+        => async (offset, length, cancellationToken) =>
+        {
+            var data = new byte[length];
+            using var stream = await disk.ReadBytesAsync(partitionOffset + offset, length, cancellationToken).ConfigureAwait(false);
+            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+            return data;
+        };
+
+    /// <summary>
+    /// Creates a marker that sets each block that has at least one byte of a range.
+    /// </summary>
+    /// <param name="used">The value for each block of the partition.</param>
+    /// <param name="blockSize">The size of the blocks.</param>
+    /// <returns>The marker.</returns>
+    protected static UsedRangeMarker CreateMarker(bool[] used, int blockSize)
+        => (start, end) =>
+        {
+            if (start >= end)
+                return;
+            for (var i = start / blockSize; i < used.Length && i * blockSize < end; i++)
+                used[i] = true;
+        };
 
     /// <inheritdoc />
     public override async IAsyncEnumerable<IFile> ListFilesAsync([EnumeratorCancellation] CancellationToken cancellationToken)

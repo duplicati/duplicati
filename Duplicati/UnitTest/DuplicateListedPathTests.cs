@@ -128,7 +128,7 @@ public class DuplicateListedPathTests
         try
         {
             while (true)
-                paths.Add((await output.ReadAsync()).Path);
+                paths.AddRange((await output.ReadAsync()).Select(x => x.Path));
         }
         catch (RetiredException)
         {

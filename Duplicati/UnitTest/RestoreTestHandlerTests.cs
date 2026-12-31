@@ -420,6 +420,55 @@ namespace Duplicati.UnitTest
             Assert.IsFalse(ScratchFolders().Any(), "The scratch folder should be removed after the run");
         }
 
+        /// <summary>
+        /// Only the tested version is put in the temporary database, and the versions that are left out
+        /// must not make it look inconsistent, or make the restore read another version
+        /// </summary>
+        [Test]
+        [Category("RestoreTest")]
+        public async Task EachVersionIsTestedWithARecreatedDatabaseAsync([Values(0, 1, 2)] int version, [Values("restore-test-recreate-database", "no-local-db")] string option)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                File.WriteAllText(Path.Combine(DATAFOLDER, "changed.txt"), $"content {i}");
+                File.WriteAllText(Path.Combine(DATAFOLDER, $"added-{i}.txt"), $"added {i}");
+                await RunBackupAsync();
+            }
+
+            var options = RestoreTestOptions();
+            options["restore-test-version"] = version.ToString();
+            options[option] = "true";
+            var results = await RunRestoreTestAsync(options);
+
+            Assert.AreEqual(ParsedResultType.Success, results.ParsedResult, string.Join(Environment.NewLine, results.Errors.Concat(results.Warnings)));
+            Assert.IsTrue(results.DatabaseRecreated);
+            // The oldest version has the changed file and one added file, and each later version one more
+            Assert.AreEqual(4 - version, results.FilesPassed);
+            Assert.AreEqual(0, results.FilesFailed);
+        }
+
+        /// <summary>
+        /// A repair can build a database with only the selected version, which a restore can then list
+        /// </summary>
+        [Test]
+        [Category("RestoreTest")]
+        public async Task RepairRecreatesOnlyTheSelectedVersionAsync()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                File.WriteAllText(Path.Combine(DATAFOLDER, "changed.txt"), $"content {i}");
+                await RunBackupAsync();
+            }
+
+            File.Delete(DBFILE);
+            var options = new Dictionary<string, string>(BackupOptions) { ["version"] = "1" };
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                Assert.AreEqual(0, (await c.RepairAsync()).Errors.Count());
+
+            using (var c = new Controller("file://" + TARGETFOLDER, BackupOptions, null))
+                Assert.AreEqual(1, (await c.ListAsync()).Filesets.Count());
+        }
+
         [Test]
         [Category("RestoreTest")]
         public async Task ExistingDatabaseIsUsedByDefaultAsync()

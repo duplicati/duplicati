@@ -214,7 +214,8 @@ namespace Duplicati.Library.Main.Operation
                     async self =>
                     {
                         while (await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
-                            await CompareEntryAsync(context, await self.Source.ReadAsync().ConfigureAwait(false), token).ConfigureAwait(false);
+                            foreach (var entry in await self.Source.ReadAsync().ConfigureAwait(false))
+                                await CompareEntryAsync(context, entry, token).ConfigureAwait(false);
                     });
 
                 await Task.WhenAll(enumeration, compare).ConfigureAwait(false);
@@ -285,7 +286,18 @@ namespace Duplicati.Library.Main.Operation
             try { attributes = entry.Attributes; }
             catch (Exception ex) { Logging.Log.WriteVerboseMessage(LOGTAG, "FailedAttributeRead", "Failed to read attributes from {0}: {1}", path, ex.Message); }
 
-            var symlinkTarget = entry.IsSymlink ? Backup.MetadataPreProcess.ReadSymlinkTarget(entry) : null;
+            // As in the backup, a path that cannot be examined is left out, such as one that went away
+            string? symlinkTarget;
+            try
+            {
+                symlinkTarget = entry.IsSymlink ? Backup.MetadataPreProcess.ReadSymlinkTarget(entry) : null;
+            }
+            catch (Exception ex)
+            {
+                Backup.LogExceptionHelper.LogCommonWarning(ex, LOGTAG, "SymlinkCheckFailed", path, "Failed to examine \"{0}\"");
+                return;
+            }
+
             if (!string.IsNullOrWhiteSpace(symlinkTarget))
             {
                 if (m_options.SymlinkPolicy == Options.SymlinkStrategy.Ignore)

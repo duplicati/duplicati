@@ -249,7 +249,13 @@ namespace Duplicati.Library.Main.Operation
                     completed = await DoRunAsync(backendManager, db, false, filter, filelistfilter, blockprocessor, null, null).ConfigureAwait(false);
 
                     // Ensure database is consistent after the recreate
-                    if (completed)
+                    if (completed && filelistfilter != null)
+                        // The versions that are not selected are missing on purpose, so use the same lax
+                        // check as DoRunAsync, which allows volumes without filesets
+                        await db
+                            .VerifyConsistencyForRepairAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
+                            .ConfigureAwait(false);
+                    else if (completed)
                         await db
                             .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);

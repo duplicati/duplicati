@@ -125,6 +125,29 @@ public class SnapshotSharedStateTests
         Assert.That(IsEnabled(Name), Is.False, "The privilege was not put back when the last scope ended");
     }
 
+    // Windows finds a privilege whatever the case of its name, so the scopes must count it as one
+    [Test]
+    public void APrivilegeNamedInAnotherCaseIsTheSamePrivilege()
+    {
+        const string Name = "SeShutdownPrivilege";
+        Assume.That(IsEnabled(Name), Is.False, "The shutdown privilege is already enabled for this process");
+
+        var first = WindowsShimLoader.NewPrivilegeScope("Shutdown");
+        var second = WindowsShimLoader.NewPrivilegeScope("shutdown");
+        try
+        {
+            first.Dispose();
+            Assert.That(IsEnabled(Name), Is.True, "The privilege was turned off for the scope that still uses it");
+        }
+        finally
+        {
+            first.Dispose();
+            second.Dispose();
+        }
+
+        Assert.That(IsEnabled(Name), Is.False, "The privilege was not put back when the last scope ended");
+    }
+
     [Test]
     public void SnapshotsMappedAtTheSameTimeGetDifferentDriveLetters()
     {

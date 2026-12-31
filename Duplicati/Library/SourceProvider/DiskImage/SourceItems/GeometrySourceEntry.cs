@@ -39,10 +39,18 @@ internal class GeometrySourceEntry : DiskImageEntryBase
 {
     private readonly GeometryMetadata _metadata;
 
+    /// <summary>
+    /// The JSON of the metadata, which can hold the area before the first partition of an
+    /// MBR disk and is then too large to build for each use. The entry is created when
+    /// the geometry is complete.
+    /// </summary>
+    private readonly Lazy<byte[]> _json;
+
     public GeometrySourceEntry(string parentPath, GeometryMetadata metadata)
         : base(System.IO.Path.Combine(parentPath, GeometryMetadata.FileName))
     {
         _metadata = metadata;
+        _json = new Lazy<byte[]>(() => Encoding.UTF8.GetBytes(_metadata.ToJson()));
     }
 
     /// <inheritdoc />
@@ -50,7 +58,7 @@ internal class GeometrySourceEntry : DiskImageEntryBase
     /// <inheritdoc />
     public override bool IsMetaEntry => false;
     /// <inheritdoc />
-    public override long Size => Encoding.UTF8.GetByteCount(_metadata.ToJson());
+    public override long Size => _json.Value.Length;
     /// Geometry should always be backed up, as this captures re-partitionings.
     /// <inheritdoc />
     public override DateTime LastModificationUtc => DateTime.UtcNow;
@@ -59,9 +67,7 @@ internal class GeometrySourceEntry : DiskImageEntryBase
 
     public override Task<Stream> OpenRead(CancellationToken cancellationToken)
     {
-        var json = _metadata.ToJson();
-        var bytes = Encoding.UTF8.GetBytes(json);
-        return Task.FromResult<Stream>(new MemoryStream(bytes));
+        return Task.FromResult<Stream>(new MemoryStream(_json.Value, writable: false));
     }
 
     public override async IAsyncEnumerable<ISourceProviderEntry> Enumerate([EnumeratorCancellation] CancellationToken cancellationToken)

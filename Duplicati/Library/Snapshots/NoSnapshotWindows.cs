@@ -84,6 +84,27 @@ namespace Duplicati.Library.Snapshots
         public override System.IO.FileAttributes GetAttributes(string localPath)
             => SystemIO.IO_OS.GetFileAttributes(new PathString(localPath));
 
+        /// <inheritdoc />
+        public override SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder)
+        {
+            // Folders are few, so they are read value by value as before
+            if (isFolder)
+                return null;
+
+            try
+            {
+                var stat = SystemIOWindows.TryGetFileStat(new PathString(localPath));
+                return stat == null
+                    ? null
+                    : new SnapshotEntryStat(stat.Value.Attributes, stat.Value.Length, stat.Value.LastWriteTimeUtc, false);
+            }
+            catch (Exception)
+            {
+                // Reading the values one by one reports the problem where it is handled
+                return null;
+            }
+        }
+
         /// <summary>
         /// Returns the size of a file
         /// </summary>
@@ -107,9 +128,9 @@ namespace Duplicati.Library.Snapshots
             foreach (var folder in m_sources.Select(SystemIOWindows.RemoveExtendedDevicePathPrefix))
             {
                 if (DirectoryExists(folder) || folder.EndsWith(System.IO.Path.DirectorySeparatorChar))
-                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false);
+                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false, null);
                 else
-                    yield return new SnapshotSourceFileEntry(this, folder, false, true, SystemIO.IO_OS.IsAlternateDataStream(folder));
+                    yield return new SnapshotSourceFileEntry(this, folder, false, true, SystemIO.IO_OS.IsAlternateDataStream(folder), null);
             }
         }
 
@@ -153,7 +174,7 @@ namespace Duplicati.Library.Snapshots
             {
                 var entry = base.GetFilesystemEntry(path, false);
                 if (entry != null)
-                    entry = new SnapshotSourceFileEntry(this, entry.Path, false, entry.IsRootEntry, true);
+                    entry = new SnapshotSourceFileEntry(this, entry.Path, false, entry.IsRootEntry, true, null);
                 return entry;
             }
 

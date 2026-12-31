@@ -279,6 +279,29 @@ namespace Duplicati.Library.Common.IO
             return RawPathIO.IsRaw(path.Path) ? RawPathIO.Length(path.Path) : new FileInfo(path.Path).Length;
         }
 
+        /// <summary>
+        /// The prefix of the metadata keys that hold extended attributes
+        /// </summary>
+        private const string EXTENDED_ATTRIBUTE_KEY_PREFIX = "unix-ext:";
+
+        /// <summary>
+        /// Gets the keys that <see cref="GetMetadata"/> gives the extended attributes of a file or
+        /// folder, without reading their values. An attribute without a value is listed here, but
+        /// is not in the metadata.
+        /// </summary>
+        /// <param name="file">The file or folder to examine</param>
+        /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
+        /// <param name="followSymlink">A flag indicating if a symlink should be followed</param>
+        /// <returns>The keys</returns>
+        public static IReadOnlyCollection<string> GetExtendedAttributeKeys(PathString file, bool isSymlink, bool followSymlink)
+        {
+            var names = PosixFile.GetExtendedAttributeNames(new PathString(NormalizePath(file.Path)), isSymlink, followSymlink);
+            if (names == null || names.Length == 0)
+                return [];
+
+            return names.Select(x => EXTENDED_ATTRIBUTE_KEY_PREFIX + x).ToArray();
+        }
+
         public Dictionary<string, string> GetMetadata(PathString file, bool isSymlink, bool followSymlink)
         {
             var f = NormalizePath(file.Path);
@@ -287,7 +310,7 @@ namespace Duplicati.Library.Common.IO
             var n = PosixFile.GetExtendedAttributes(new PathString(f), isSymlink, followSymlink);
             if (n != null)
                 foreach (var x in n)
-                    dict["unix-ext:" + x.Key] = Convert.ToBase64String(x.Value);
+                    dict[EXTENDED_ATTRIBUTE_KEY_PREFIX + x.Key] = Convert.ToBase64String(x.Value);
 
             var fse = PosixFile.GetUserGroupAndPermissions(new PathString(f), followSymlink);
             dict["unix:uid-gid-perm"] = string.Format("{0}-{1}-{2}", fse.UID, fse.GID, fse.Permissions);

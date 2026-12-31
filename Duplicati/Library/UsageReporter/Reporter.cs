@@ -55,7 +55,7 @@ namespace Duplicati.Library.UsageReporter
         public static void Report(string key, string? data = null, ReportType type = ReportType.Information)
         {
             if (_eventChannel != null && type >= MaxReportLevel)
-                try { _eventChannel.WriteNoWait(new ReportItem(type, null, key, SensitiveDataFilter.RedactPaths(data))); }
+                try { QueueBestEffort(_eventChannel, new ReportItem(type, null, key, SensitiveDataFilter.RedactPaths(data))); }
                 catch { }
         }
 
@@ -68,7 +68,7 @@ namespace Duplicati.Library.UsageReporter
         public static void Report(string key, long count, ReportType type = ReportType.Information)
         {
             if (_eventChannel != null && type >= MaxReportLevel)
-                try { _eventChannel.WriteNoWait(new ReportItem(type, count, key, count.ToString())); }
+                try { QueueBestEffort(_eventChannel, new ReportItem(type, count, key, count.ToString())); }
                 catch { }
         }
 
@@ -80,8 +80,35 @@ namespace Duplicati.Library.UsageReporter
         public static void Report(Exception ex, ReportType type = ReportType.Warning)
         {
             if (_eventChannel != null && type >= MaxReportLevel)
-                try { _eventChannel.WriteNoWait(new ReportItem(type, null, "EXCEPTION", DescribeException(ex))); }
+                try { QueueBestEffort(_eventChannel, new ReportItem(type, null, "EXCEPTION", DescribeException(ex))); }
                 catch { }
+        }
+
+        /// <summary>
+        /// Queues a usage report without blocking the caller, even if the reader has not started.
+        /// </summary>
+        /// <typeparam name="T">The channel item type</typeparam>
+        /// <param name="channel">The report channel</param>
+        /// <param name="value">The report item or filename</param>
+        internal static void QueueBestEffort<T>(IWriteChannel<T> channel, T value)
+            => _ = ObserveWriteAsync(channel, value);
+
+        /// <summary>
+        /// Observes asynchronous failures as well as synchronous ones. CoCoL's WriteNoWait
+        /// discards the write task, so retiring a channel with pending writes can otherwise
+        /// raise an unobserved task exception on the finalizer thread.
+        /// </summary>
+        private static async Task ObserveWriteAsync<T>(IWriteChannel<T> channel, T value)
+        {
+            try
+            {
+                await channel.WriteAsync(value, CoCoL.Timeout.Infinite).ConfigureAwait(false);
+            }
+            catch
+            {
+                // Usage reporting is best effort. Retired or overflowing queues may drop
+                // reports, but must not produce unrelated errors in the main operation.
+            }
         }
 
         /// <summary>

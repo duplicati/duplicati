@@ -477,7 +477,10 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Returns a list of paths that should be blacklisted
+        /// Returns a list of paths that should be blacklisted.
+        /// A path that ends with a directory separator is a folder that is left out with all that is in it.
+        /// A path without one is left out if it is a file; if it is a folder, the folder is kept and
+        /// what is in it is left out.
         /// </summary>
         /// <returns>The list of paths</returns>
         /// <param name="options">The options to use</param>
@@ -520,6 +523,29 @@ namespace Duplicati.Library.Main.Operation
             {
                 Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingContainerOwnFolder", "Excluding the folder with this container's own files: {0}", folder);
                 paths.Add(folder);
+            }
+
+            // On Linux, the kernel shows its state as files in folders such as /proc and /sys. There is
+            // nothing to restore in them, and some files report a size that cannot be read (#3536).
+            // A folder that is a source itself is kept, as that is a choice of the user, also when
+            // another source is above it
+            if (!options.IncludeKernelFileSystems)
+            {
+                var chosen = new HashSet<string>(
+                    sources.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => Library.Common.IO.Util.AppendDirSeparator(s)),
+                    Library.Utility.Utility.ClientFilenameStringComparer);
+
+                var kernelFolders = Backup.OtherFileSystems.GetMountPointsBelowSources(sources, Backup.VirtualFileSystems.List())
+                    .Where(f => !chosen.Contains(f));
+
+                foreach (var folder in Backup.VirtualFileSystems.Outermost(kernelFolders))
+                {
+                    Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingVirtualFileSystem", "Excluding the files of the kernel in the folder: {0}", folder);
+
+                    // Without the separator at the end, the folder itself is kept and only what is
+                    // in it is left out, so a restored system has the folder to mount on
+                    paths.Add(folder.Substring(0, folder.Length - 1));
+                }
             }
 
             return paths;
@@ -866,6 +892,9 @@ namespace Duplicati.Library.Main.Operation
                 var fileProcessors = Backup.FileEnumerationProcess.GetProviders(source).Any(x => x is ISequentialSourceProvider)
                     ? 1
                     : options.ConcurrencyFileprocessors;
+
+                // The source entries are sent one at a time until files are found that are not read
+                channels.SourceBatchSize = 1;
 
                 Task all = Task.WhenAll(
                     new[]

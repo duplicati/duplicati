@@ -33,8 +33,8 @@ using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
-using Vanara.PInvoke;
-using static Vanara.PInvoke.Kernel32;
+using Microsoft.Win32.SafeHandles;
+using static Duplicati.Library.SourceProvider.DiskImage.Disk.WindowsNative;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -62,7 +62,7 @@ internal sealed class VssDiskWrapper : IRawDisk
         int GetLastError();
     }
 
-    private sealed class Win32SnapshotHandle(SafeHFILE handle) : ISnapshotHandle
+    private sealed class Win32SnapshotHandle(SafeFileHandle handle) : ISnapshotHandle
     {
         public bool Seek(long offset)
             => SetFilePointerEx(handle, offset, out _, SeekOrigin.Begin);
@@ -200,14 +200,7 @@ internal sealed class VssDiskWrapper : IRawDisk
             // Remove the trailing backslash to get the device path
             var devicePath = snapshotPath.TrimEnd('\\');
 
-            var handle = CreateFile(
-                devicePath,
-                Kernel32.FileAccess.GENERIC_READ,
-                FILE_SHARE.FILE_SHARE_READ | FILE_SHARE.FILE_SHARE_WRITE,
-                null,
-                CreationOption.OPEN_EXISTING,
-                FileFlagsAndAttributes.FILE_FLAG_NO_BUFFERING,
-                IntPtr.Zero);
+            var handle = OpenDevice(devicePath, enableWrite: false);
 
             if (handle.IsInvalid)
             {
