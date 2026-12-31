@@ -633,10 +633,19 @@ partial class RestoreProvider
         }
 
         // The newest revision is normally the current content, but it can be missing from the backup or fail to upload
-        if (!hasCurrentContent && contentEntry != null)
+        // A cancelled restore leaves the file as it is, the upload would only fail on the token
+        if (!hasCurrentContent && contentEntry != null && !cancel.IsCancellationRequested)
         {
-            using var contentStream = SystemIO.IO_OS.FileOpenRead(contentEntry);
-            await DriveRestore.UploadFileRevision(userId, fileId, contentStream, mimeType, cancel);
+            try
+            {
+                using var contentStream = SystemIO.IO_OS.FileOpenRead(contentEntry);
+                await DriveRestore.UploadFileRevision(userId, fileId, contentStream, mimeType, cancel);
+            }
+            catch (Exception ex) when (!cancel.IsCancellationRequested)
+            {
+                // The file exists, so the caller still restores its metadata and comments
+                Log.WriteErrorMessage(LOGTAG, "RestoreDriveFileCurrentContentFailed", ex, $"Failed to restore the current content of file {originalFilePath} after its revisions, the file {fileId} has the content of an older revision");
+            }
         }
 
         // Clean up the Revisions folder metadata entry if it exists

@@ -54,6 +54,11 @@ public class GoogleDriveRevisionRestoreTests
         /// </summary>
         public string? RejectedContent;
 
+        /// <summary>
+        /// The number of uploads of the rejected content to accept before rejecting it
+        /// </summary>
+        public int AcceptedBeforeRejecting;
+
         private const string SESSION = "/session/";
 
         protected override HttpResponseMessage? Answer(GoogleRestoreRequest request)
@@ -75,7 +80,7 @@ public class GoogleDriveRevisionRestoreTests
 
                 case ("PUT", _) when request.Path.StartsWith(SESSION, StringComparison.Ordinal):
                     var content = Encoding.UTF8.GetString(request.Body);
-                    if (content == RejectedContent)
+                    if (content == RejectedContent && AcceptedBeforeRejecting-- <= 0)
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "badRequest", "Rejected");
                     var fileName = request.Path[SESSION.Length..];
                     Uploads[fileName].Add(content);
@@ -159,6 +164,19 @@ public class GoogleDriveRevisionRestoreTests
 
         Assert.That(problems, Does.Contain("RestoreDriveFileRevisionFailed"));
         Assert.That(drive.Uploads["file.txt"].Last(), Is.EqualTo("newest"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task FailingToRestoreTheCurrentContentDoesNotFailTheFile()
+    {
+        // The file is created with the current content, and only the upload after the revisions is refused
+        var drive = new FakeDrive { RejectedContent = "newest", AcceptedBeforeRejecting = 1 };
+        var problems = (await RestoreAsync(drive, "newest", ("a", "oldest"), ("b", "middle"))).ToList();
+
+        Assert.That(problems, Does.Contain("RestoreDriveFileCurrentContentFailed"));
+        Assert.That(problems, Does.Not.Contain("RestoreDriveFilesFailed"));
+        Assert.That(drive.Uploads["file.txt"], Is.EqualTo(new[] { "newest", "oldest", "middle" }));
     }
 
     [Test]
