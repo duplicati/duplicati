@@ -296,6 +296,12 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             Assert.That(entry.Name, Is.EqualTo("Direct restore draft"));
             Assert.That(entry.TargetURL, Does.StartWith("file://").And.Contain("auth-password=").And.Not.Contain(secret));
 
+            // The database is created later, in a folder that no other user can put a link in
+            var details = await httpClient.GetFromJsonAsync<System.Text.Json.Nodes.JsonNode>($"/api/v1/backup/{temporaryId}", JsonOptions).ConfigureAwait(false);
+            var databaseFolder = Path.GetDirectoryName((details!["data"] ?? details)["Backup"]!["DBPath"]!.ToString())!;
+            Assert.That(Directory.Exists(databaseFolder), Is.True);
+            Assert.That(Duplicati.Library.Common.IO.SystemIO.IO_OS.DirectoryHasPermissionUserRWOnly(new Duplicati.Library.Common.IO.PathString(databaseFolder), false, out var detail), Is.True, detail);
+
             var deleted = await httpClient.DeleteAsync($"/api/v1/backup/{temporaryId}").ConfigureAwait(false);
             deleted.EnsureSuccessStatusCode();
             var deleteTask = await deleted.Content.ReadFromJsonAsync<DeleteBackupOutputDto>(JsonOptions).ConfigureAwait(false);
@@ -303,6 +309,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             listed = await httpClient.GetFromJsonAsync<TemporaryBackupDto[]>("/api/v1/backups/temporary", JsonOptions).ConfigureAwait(false);
             Assert.That(listed!.Select(x => x.ID), Does.Not.Contain(temporaryId));
+            Assert.That(Directory.Exists(databaseFolder), Is.False, "the folder of the database is deleted with the temporary backup");
         }).ConfigureAwait(false);
     }
 

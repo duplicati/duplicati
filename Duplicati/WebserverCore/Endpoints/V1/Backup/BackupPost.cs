@@ -295,8 +295,7 @@ public class BackupPost : IEndpointV1
         if (target != null)
             CopyToTempDestination.Apply(ipx, target);
 
-        using (var tf = new Library.Utility.TempFile())
-            ipx.SetDBPath(tf);
+        ipx.SetDBPath(TemporaryBackupDatabase.CreatePath());
         ipx.ID = null;
 
         var assignedId = connection.RegisterTemporaryBackup(ipx, null);

@@ -331,8 +331,13 @@ namespace Duplicati.Server.Database
 
         public void UnregisterTemporaryBackup(IBackup backup)
         {
+            string? databasePath = null;
             lock (m_lock)
-                m_temporaryBackups.Remove(backup.ID!); // A registered temporary backup has an ID
+                if (m_temporaryBackups.Remove(backup.ID!, out var removed)) // A registered temporary backup has an ID
+                    databasePath = removed.Backup.DBPath;
+
+            // The backup is gone, so nothing opens its database again
+            TemporaryBackupDatabase.DeleteFolder(databasePath);
             OnBackupChanged(backup.ID);
         }
 

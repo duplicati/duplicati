@@ -93,7 +93,13 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
-        SystemIO.IO_OS.FileDelete(new PathString(path));
+        if (StaysInsideTarget)
+        {
+            using var folder = OpenContainingFolder(path);
+            folder.DeleteFile(Path.GetFileName(path));
+        }
+        else
+            SystemIO.IO_OS.FileDelete(new PathString(path));
         m_ownerOnlyFiles.TryRemove(path, out _);
     }
 
@@ -105,7 +111,14 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         // A move takes the place of a link, it does not write through it
         await VerifyNoLinkInPlaceOfEntry(sourcePath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         await VerifyNoLinkInPlaceOfEntry(targetPath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
-        SystemIO.IO_OS.FileMove(new PathString(sourcePath), new PathString(targetPath));
+        if (StaysInsideTarget)
+        {
+            using var sourceFolder = OpenContainingFolder(sourcePath);
+            using var targetFolder = OpenContainingFolder(targetPath);
+            sourceFolder.MoveFile(Path.GetFileName(sourcePath), targetFolder, Path.GetFileName(targetPath));
+        }
+        else
+            SystemIO.IO_OS.FileMove(new PathString(sourcePath), new PathString(targetPath));
 
         // The file keeps its permissions under its new name
         if (m_ownerOnlyFiles.TryRemove(sourcePath, out _))
@@ -121,7 +134,10 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         // The data is written before the permissions from the backup are, and a new file can
         // be read by whoever the folder or the umask lets in. A file that a restore left
         // behind when it was stopped is limited in the same way before it is written again.
-        var stream = SystemIO.IO_OS.FileOpenReadWriteOwnerOnly(new PathString(path), false, out var limitError);
+        Exception? limitError;
+        var stream = StaysInsideTarget
+            ? OpenInsideTarget(path, FileAccess.ReadWrite, true, out limitError)
+            : SystemIO.IO_OS.FileOpenReadWriteOwnerOnly(new PathString(path), false, out limitError);
         if (limitError == null)
             m_ownerOnlyFiles[path] = true;
         return stream;
@@ -229,7 +245,9 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
-        return SystemIO.IO_OS.FileOpenReadWrite(new PathString(path));
+        return StaysInsideTarget
+            ? OpenInsideTarget(path, FileAccess.ReadWrite, false, out _)
+            : SystemIO.IO_OS.FileOpenReadWrite(new PathString(path));
     }
 
     /// <inheritdoc />
@@ -237,7 +255,66 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     {
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
-        return SystemIO.IO_OS.FileOpenWrite(new PathString(path));
+        return StaysInsideTarget
+            ? OpenInsideTarget(path, FileAccess.Write, false, out _)
+            : SystemIO.IO_OS.FileOpenWrite(new PathString(path));
+    }
+
+    /// <summary>
+    /// The number of links that are followed from one file to the next before giving up
+    /// </summary>
+    private const int MaxFileLinks = 40;
+
+    /// <summary>
+    /// Whether what is written has to stay inside <see cref="TargetDestination"/>
+    /// </summary>
+    private bool StaysInsideTarget => !allowRestoreOutsideTargetDirectory && !string.IsNullOrWhiteSpace(TargetDestination);
+
+    /// <summary>
+    /// Opens the folder a path is in, and checks the open folder to be inside the target folder.
+    /// <see cref="VerifyPath"/> checks the path, and a folder in the path can be replaced by a
+    /// link after that. What is done through the open folder is done in the folder that was checked.
+    /// </summary>
+    /// <param name="path">The path of an entry in the folder</param>
+    /// <returns>The open folder</returns>
+    private ContainedFolder OpenContainingFolder(string path)
+    {
+        var parent = Path.GetDirectoryName(path);
+        var folder = string.IsNullOrEmpty(parent) ? null : ContainedFolder.TryOpen(parent, TargetDestination);
+        return folder ?? throw new UserInformationException($"Path traversal detected: {path} resolves outside {TargetDestination}", "RestorePathTraversal");
+    }
+
+    /// <summary>
+    /// Opens a file for writing through its folder, which is checked to be inside the target folder
+    /// </summary>
+    /// <param name="path">The path of the file</param>
+    /// <param name="access">Write, or read and write</param>
+    /// <param name="ownerOnly"><c>true</c> to limit the file to its owner</param>
+    /// <param name="limitError">The reason the file is not limited to its owner, when that was asked for</param>
+    /// <returns>The stream</returns>
+    private FileStream OpenInsideTarget(string path, FileAccess access, bool ownerOnly, out Exception? limitError)
+    {
+        var current = path;
+        for (var i = 0; i < MaxFileLinks; i++)
+        {
+            using (var folder = OpenContainingFolder(current))
+            {
+                var stream = folder.OpenFile(Path.GetFileName(current), access, ownerOnly, out limitError);
+                if (stream != null)
+                    return stream;
+            }
+
+            // The file is a link. It is followed one step at a time, so the folder
+            // of each file on the way is checked as the folder of the first one is.
+            if (!SystemIO.IO_OS.IsSymlink(current))
+                break;
+            var target = SystemIO.IO_OS.GetSymlinkTarget(new PathString(current));
+            if (string.IsNullOrEmpty(target))
+                break;
+            current = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(current) ?? "", target));
+        }
+
+        throw new UserInformationException($"Path traversal detected: {path} resolves outside {TargetDestination}", "RestorePathTraversal");
     }
 
     /// <summary>

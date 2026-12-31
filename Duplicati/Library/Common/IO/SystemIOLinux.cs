@@ -570,13 +570,26 @@ namespace Duplicati.Library.Common.IO
                     UnixCreateMode = OwnerOnlyFileMode
                 });
 
+            limitError = LimitToOwner(stream.SafeFileHandle, path.Path);
+            return stream;
+        }
+
+        /// <summary>
+        /// Limits an open file to its owner
+        /// </summary>
+        /// <param name="handle">The open file</param>
+        /// <param name="path">The path of the file, for messages</param>
+        /// <returns>The reason the file is not limited to its owner, or <c>null</c> if it is</returns>
+        internal static Exception? LimitToOwner(Microsoft.Win32.SafeHandles.SafeFileHandle handle, string path)
+        {
+            Exception? limitError;
             try
             {
                 // The mode only applies to a file that is created, and one that was there keeps what it had.
                 // Set through the handle, the permissions are not set on another file that is put at the path.
-                if (File.GetUnixFileMode(stream.SafeFileHandle) != OwnerOnlyFileMode)
-                    File.SetUnixFileMode(stream.SafeFileHandle, OwnerOnlyFileMode);
-                limitError = File.GetUnixFileMode(stream.SafeFileHandle) == OwnerOnlyFileMode
+                if (File.GetUnixFileMode(handle) != OwnerOnlyFileMode)
+                    File.SetUnixFileMode(handle, OwnerOnlyFileMode);
+                limitError = File.GetUnixFileMode(handle) == OwnerOnlyFileMode
                     ? null
                     : new IOException("The filesystem does not keep the permissions");
             }
@@ -587,9 +600,9 @@ namespace Duplicati.Library.Common.IO
 
             // A filesystem without permissions, such as FAT, refuses the change or does not keep it
             if (limitError != null)
-                Log.WriteVerboseMessage(LOGTAG, "OwnerOnlyPermissionsNotSet", limitError, "Failed to limit \"{0}\" to its owner: {1}", path.Path, limitError.Message);
+                Log.WriteVerboseMessage(LOGTAG, "OwnerOnlyPermissionsNotSet", limitError, "Failed to limit \"{0}\" to its owner: {1}", path, limitError.Message);
 
-            return stream;
+            return limitError;
         }
 
         /// <inheritdoc />
