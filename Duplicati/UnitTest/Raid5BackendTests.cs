@@ -746,4 +746,90 @@ public class Raid5BackendTests : BasicSetupHelper
         var ex = Assert.Throws<UserInformationException>(() => BackendLoader.GetBackend("raid5://", options));
         Assert.That(ex!.HelpID, Is.EqualTo("Raid5UnsupportedDestination"));
     }
+
+    [Test]
+    public async Task ADestinationThatComesBackIsUsedFromTheNextListingAsync()
+    {
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        for (var i = 0; i < 3; i++)
+        {
+            Directory.CreateDirectory(Folder(i));
+            File.WriteAllText(Path.Combine(Folder(i), "disk.txt"), "");
+            options[Raid5Backend.DESTINATION_OPTION_PREFIX + (i + 1)] += "?alternate-destination-marker=disk.txt";
+        }
+
+        var data = RandomData(1000);
+        using (var backend = BackendLoader.GetBackend("raid5://", options)!)
+            await backend.PutAsync("a", WriteSource(data), CancellationToken.None);
+
+        for (var lost = 0; lost < 3; lost++)
+        {
+            // The same instance is used for a whole operation, so it has to find the destination again
+            MoveAway(lost);
+            using var backend = BackendLoader.GetBackend("raid5://", options)!;
+            Assert.That(await ListAsync(backend), Has.Count.EqualTo(1));
+            Assert.That((await CatchAsync(() => backend.PutAsync("b", WriteSource(data), CancellationToken.None)) as UserInformationException)?.HelpID, Is.EqualTo("NoDestinationWithMarker"));
+
+            MoveBack(lost);
+            await backend.PutAsync("b", WriteSource(data), CancellationToken.None);
+            await backend.TestAsync(false, CancellationToken.None);
+            Assert.That(await ListAsync(backend), Has.Count.EqualTo(2));
+            Assert.That(Directory.GetFiles(Folder(lost)), Has.Length.EqualTo(3), "The marker and a part of each file");
+            Assert.That(await GetAsync(backend, "b"), Is.EqualTo(data));
+            await backend.DeleteAsync("b", CancellationToken.None);
+            Assert.That(Directory.GetFiles(Folder(lost)), Has.Length.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public void ADestinationWithAMistakeInItsSetupIsAnError()
+    {
+        // Only a destination that may be away is left out, so the mistake is reported at once
+        BackendLoader.AddBackend(new SetupErrorBackend());
+        try
+        {
+            var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+            options[Raid5Backend.DESTINATION_OPTION_PREFIX + 2] = SetupErrorBackend.PROTOCOL_KEY + "://folder";
+            Assert.Throws<ArgumentException>(() => BackendLoader.GetBackend("raid5://", options));
+        }
+        finally
+        {
+            BackendLoader.RemoveBackend(SetupErrorBackend.PROTOCOL_KEY);
+        }
+    }
+
+    [Test]
+    public void ARaidThatCannotBeCreatedIsNotLeftOut()
+    {
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        options[Raid5Backend.DESTINATION_OPTION_PREFIX + 3] = "raid0://";
+        var ex = Assert.Throws<UserInformationException>(() => BackendLoader.GetBackend("raid5://", options));
+        Assert.That(ex!.HelpID, Is.EqualTo("Raid0TooFewDestinations"));
+    }
+
+    /// <summary>A backend that cannot be created, with an error that is not from a destination that is away</summary>
+    private sealed class SetupErrorBackend : IBackend
+    {
+        public const string PROTOCOL_KEY = "raid5setuperror";
+
+        public SetupErrorBackend()
+        {
+        }
+
+        public SetupErrorBackend(string url, Dictionary<string, string?> options)
+            => throw new ArgumentException("The setup is wrong");
+
+        public string DisplayName => PROTOCOL_KEY;
+        public string ProtocolKey => PROTOCOL_KEY;
+        public string Description => PROTOCOL_KEY;
+        public IList<ICommandLineArgument> SupportedCommands => [];
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteAsync(string remotename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task TestAsync(bool alsoWrite, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task CreateFolderAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => throw new NotSupportedException();
+        public void Dispose() { }
+    }
 }
