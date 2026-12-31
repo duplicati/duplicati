@@ -516,8 +516,10 @@ namespace Duplicati.Library.Main.Operation.Backup
                         {
                             // The path is checked before the filter, as the filter does more than
                             // decide: it puts a symbolic link that is stored in a queue of its own
-                            // and returns false, so a link that is listed twice would be stored twice
-                            if (!known.Add(r.Path))
+                            // and returns false, so a link that is listed twice would be stored twice.
+                            // A name that is not valid UTF-8 is left to the filter: different names
+                            // can be listed with the same path, and the filter never includes them
+                            if (r is not Snapshots.UndecodableNameEntry && !known.Add(r.Path))
                             {
                                 Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "DuplicatePath", null, "Duplicate path found: {0}", r.Path);
                                 continue;

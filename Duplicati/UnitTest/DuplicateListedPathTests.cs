@@ -30,6 +30,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using CoCoL;
 using Duplicati.Library.Interface;
+using Duplicati.Library.Logging;
 using Duplicati.Library.Main;
 using Duplicati.Library.Main.Operation.Backup;
 using NUnit.Framework;
@@ -99,6 +100,12 @@ public class DuplicateListedPathTests
         public void Dispose() { }
     }
 
+    private sealed class LogSink : ILogDestination
+    {
+        public List<LogEntry> Entries { get; } = [];
+        public void WriteMessage(LogEntry entry) => Entries.Add(entry);
+    }
+
     private static ISourceProviderEntry File(string name) => new Entry(Root + name, false, false, null);
     private static ISourceProviderEntry Link(string name) => new Entry(Root + name, false, false, "target");
 
@@ -158,5 +165,26 @@ public class DuplicateListedPathTests
         var paths = await ListAsync(Options.SymlinkStrategy.Follow, Link("link"), Link("link"));
 
         Assert.That(paths, Is.EquivalentTo(new[] { Root, Root + "link" }));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task NamesThatAreNotValidUtf8AndListedWithTheSamePathAreNotDuplicatesAsync()
+    {
+        // Two names that differ only in their bad bytes are listed with the same path,
+        // so each is reported as a name that cannot be backed up, not as a duplicate
+        var sink = new LogSink();
+        using var isolatingScope = Log.StartIsolatingScope(true);
+        using var scope = Log.StartScope(sink, LogMessageType.Warning);
+
+        var path = Root + "caf\uFFFD";
+        var paths = await ListAsync(Options.SymlinkStrategy.Store,
+            new Library.Snapshots.UndecodableNameEntry(path, false),
+            new Library.Snapshots.UndecodableNameEntry(path, false),
+            File("a"));
+
+        Assert.That(paths, Is.EquivalentTo(new[] { Root, Root + "a" }));
+        Assert.That(sink.Entries.Select(x => x.Id), Is.EqualTo(new[] { "UndecodableName", "UndecodableName" }),
+            string.Join("; ", sink.Entries.Select(x => $"{x.Id}: {x.Message}")));
     }
 }
