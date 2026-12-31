@@ -141,7 +141,7 @@ internal static class RestoredDiskVerifier
     private static async Task VerifyGptAsync(IRawDisk disk, GeometryMetadata geometry, List<PartitionGeometry> partitions, int sectorSize, List<RestoreVerificationProblem> problems, CancellationToken cancel)
     {
         var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
-        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || mbr[MbrEntriesOffset + 4] != 0xEE)
+        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || !PartitionTableFactory.HasProtectiveEntry(mbr))
             problems.Add(new(PartitionTableItem, LC.L("a protective MBR"), LC.L("no protective MBR"), DescribesSource: false));
         else
             VerifyBootCode(geometry, mbr, problems);
