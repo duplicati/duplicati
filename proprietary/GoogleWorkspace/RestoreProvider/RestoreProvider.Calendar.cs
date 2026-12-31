@@ -21,6 +21,11 @@ partial class RestoreProvider
         private string? _targetCalendarId = null;
         private bool _hasLoadedTargetInfo = false;
 
+        /// <summary>
+        /// The status of an event that takes place
+        /// </summary>
+        private const string CONFIRMED_STATUS = "confirmed";
+
         public async Task<(string? UserId, string? CalendarId)> GetUserIdAndCalendarTarget(CancellationToken cancel)
         {
             if (_hasLoadedTargetInfo)
@@ -144,6 +149,7 @@ partial class RestoreProvider
             eventItem.CreatedRaw = null;
             eventItem.UpdatedRaw = null;
 
+            GoogleApiException conflict;
             try
             {
                 var createdEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
@@ -151,11 +157,72 @@ partial class RestoreProvider
             }
             catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.Conflict)
             {
-                // The lookup above does not see every event that holds the iCalUID, such as an
-                // occurrence that was restored without its series, so the calendar can still refuse it
-                Log.WriteWarningMessage(LOGTAG, "CreateEventConflict", ex, Strings.CalendarEventAlreadyExists(eventItem.Summary ?? eventItem.ICalUID ?? ""));
-                return null;
+                // Google makes the id of an event from its iCalUID, and refuses an id that the
+                // calendar has, also if the event with the id was deleted
+                conflict = ex;
             }
+
+            if (!string.IsNullOrWhiteSpace(eventItem.ICalUID))
+            {
+                if (Provider._ignoreExisting)
+                {
+                    // Existing items are not looked at, so the event is restored as a copy,
+                    // and the copy gets an id of its own when it has no iCalUID
+                    eventItem.ICalUID = null;
+                    var copiedEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
+                    return copiedEvent.Id;
+                }
+
+                var deletedEvent = await FindDeletedEvent(userId, calendarId, eventItem.ICalUID, cancel);
+                if (deletedEvent != null)
+                {
+                    // A deleted event keeps its id, so it is brought back by an update.
+                    // The update is refused with a sequence below the one the calendar has.
+                    eventItem.Id = deletedEvent.Id;
+                    eventItem.Sequence = Math.Max(eventItem.Sequence ?? 0, deletedEvent.Sequence ?? 0);
+                    if (string.IsNullOrEmpty(eventItem.Status) || string.Equals(eventItem.Status, CalendarSourceEntry.CANCELLED_STATUS, StringComparison.OrdinalIgnoreCase))
+                        eventItem.Status = CONFIRMED_STATUS;
+
+                    var restoredEvent = await calendarService.Events.Update(eventItem, calendarId, deletedEvent.Id).ExecuteAsync(cancel);
+                    Log.WriteInformationMessage(LOGTAG, "CreateEventRestoreDeleted", $"Event with ICalUID {eventItem.ICalUID} was deleted in the calendar, restoring it.");
+                    return restoredEvent.Id;
+                }
+            }
+
+            Log.WriteWarningMessage(LOGTAG, "CreateEventConflict", conflict, Strings.CalendarEventAlreadyExists(eventItem.Summary ?? eventItem.ICalUID ?? ""));
+            return null;
+        }
+
+        /// <summary>
+        /// Finds an event that was deleted from the calendar by its iCalendar id. A deleted
+        /// event is kept as cancelled and is left out of a normal listing.
+        /// </summary>
+        /// <param name="userId">The user the calendar is accessed as</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="iCalUID">The iCalendar id</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The deleted event, or <c>null</c> if there is none</returns>
+        private async Task<Event?> FindDeletedEvent(string userId, string calendarId, string iCalUID, CancellationToken cancel)
+        {
+            var request = Provider._apiHelper.GetCalendarService(userId).Events.List(calendarId);
+            request.ICalUID = iCalUID;
+            request.ShowDeleted = true;
+
+            do
+            {
+                var page = await request.ExecuteAsync(cancel);
+
+                // A cancelled occurrence of a series is not a deleted event
+                var deleted = page.Items?.FirstOrDefault(e =>
+                    string.IsNullOrEmpty(e.RecurringEventId)
+                    && string.Equals(e.Status, CalendarSourceEntry.CANCELLED_STATUS, StringComparison.OrdinalIgnoreCase));
+                if (deleted != null)
+                    return deleted;
+
+                request.PageToken = page.NextPageToken;
+            } while (!string.IsNullOrEmpty(request.PageToken));
+
+            return null;
         }
 
         public async Task AddAttachment(string userId, string calendarId, string eventId, string fileName, Stream contentStream, string mimeType, CancellationToken cancel)

@@ -21,6 +21,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -46,7 +47,9 @@ public class GoogleCalendarRestoreTests
     private const string CALENDAR = "restored-calendar";
 
     /// <summary>
-    /// A calendar that lists its events in small pages
+    /// A calendar that lists its events in small pages. As Google does, it makes the id of
+    /// a new event from its iCalUID, refuses an id that is in use, and keeps a deleted event
+    /// as cancelled without listing it.
     /// </summary>
     private sealed class FakeCalendar : GoogleRestoreFake
     {
@@ -58,24 +61,36 @@ public class GoogleCalendarRestoreTests
         /// </summary>
         public readonly List<JsonObject> Events = [];
 
-        /// <summary>
-        /// Whether a new event is refused when the calendar has an event with its iCalUID
-        /// </summary>
-        public bool RejectUsedICalUID;
+        private const string ICALUID_SUFFIX = "@google.com";
 
         private int _nextId;
 
         protected override HttpResponseMessage? Answer(GoogleRestoreRequest request)
         {
+            var eventId = request.Path.StartsWith(EVENTS + "/", StringComparison.Ordinal) ? request.Path[(EVENTS.Length + 1)..] : null;
             switch (request.Method, request.Path)
             {
+                case ("PUT", _) when eventId != null:
+                    var changed = JsonNode.Parse(request.Body)!.AsObject();
+                    var current = Events.FirstOrDefault(x => Text(x, "id") == eventId);
+                    if (current == null)
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.NotFound, "notFound", "Not Found");
+                    if (Text(changed, "id") != eventId || (changed["sequence"]?.GetValue<int>() ?? 0) < (current["sequence"]?.GetValue<int>() ?? 0))
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "invalid", "Invalid sequence value.");
+                    Events[Events.IndexOf(current)] = changed;
+                    return Json(changed);
+
                 case ("GET", "/calendar/v3/users/me/calendarList"):
                     return Json(new { items = new[] { new { id = CALENDAR, summary = "Restored" } } });
 
                 case ("GET", EVENTS):
                     var uid = request.Query.GetValueOrDefault("iCalUID");
                     var offset = int.Parse(request.Query.GetValueOrDefault("pageToken") ?? "0");
-                    var matches = Events.Where(x => uid == null || Text(x, "iCalUID") == uid).ToList();
+                    var showDeleted = request.Query.GetValueOrDefault("showDeleted") == "true";
+                    var matches = Events
+                        .Where(x => uid == null || Text(x, "iCalUID") == uid)
+                        .Where(x => showDeleted || x["recurringEventId"] != null || Text(x, "status") != "cancelled")
+                        .ToList();
                     return Json(new
                     {
                         items = matches.Skip(offset).Take(PAGE_SIZE),
@@ -84,9 +99,13 @@ public class GoogleCalendarRestoreTests
 
                 case ("POST", EVENTS):
                     var created = JsonNode.Parse(request.Body)!.AsObject();
-                    if (RejectUsedICalUID && Events.Any(x => Text(x, "iCalUID") == Text(created, "iCalUID")))
+                    var newId = Text(created, "iCalUID") is { } newUid && newUid.EndsWith(ICALUID_SUFFIX, StringComparison.Ordinal)
+                        ? newUid[..^ICALUID_SUFFIX.Length]
+                        : $"new{++_nextId}";
+                    if (Events.Any(x => Text(x, "id") == newId))
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.Conflict, "duplicate", "The requested identifier already exists.");
-                    created["id"] = $"new{++_nextId}";
+                    created["id"] = newId;
+                    created["iCalUID"] ??= newId + ICALUID_SUFFIX;
                     Events.Add(created);
                     return Json(created);
 
@@ -177,16 +196,50 @@ public class GoogleCalendarRestoreTests
 
     [Test]
     [Category("GoogleWorkspace")]
-    public async Task SeriesIsSkippedWithWarningWhenTheCalendarRefusesItsICalUID()
+    public async Task SeriesIsSkippedWithWarningWhenTheCalendarRefusesItsId()
     {
-        var calendar = new FakeCalendar { RejectUsedICalUID = true };
-        calendar.Events.Add(new JsonObject { ["id"] = "x", ["iCalUID"] = "weekly@google.com", ["recurringEventId"] = "gone" });
+        // Another event has the id that Google makes from the iCalUID of the series
+        var calendar = new FakeCalendar();
+        calendar.Events.Add(new JsonObject { ["id"] = "weekly", ["iCalUID"] = "imported@example.com", ["status"] = "confirmed" });
         var messages = await GoogleRestoreTestSupport.RestoreAsync(calendar, false, Items(Series("weekly")));
 
         Assert.That(calendar.UnexpectedRequests, Is.Empty);
         Assert.That(calendar.Events, Has.Count.EqualTo(1));
         var problems = messages.Where(x => x.Level >= LogMessageType.Warning).ToList();
         Assert.That(problems.Select(x => (x.Level, x.Id)), Is.EqualTo(new[] { (LogMessageType.Warning, "CreateEventConflict") }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task EventThatWasDeletedInTheCalendarIsRestored()
+    {
+        Event Single() => new()
+        {
+            Id = "single",
+            ICalUID = "single@google.com",
+            Status = "confirmed",
+            Summary = "single",
+            Start = new EventDateTime { DateTimeRaw = "2026-03-05T12:00:00+01:00" },
+            End = new EventDateTime { DateTimeRaw = "2026-03-05T13:00:00+01:00" }
+        };
+
+        var calendar = new FakeCalendar();
+        await RestoreAsync(calendar, false, Single(), Series("weekly"));
+
+        // Google keeps a deleted event as cancelled, with a higher sequence
+        foreach (var evt in calendar.Events)
+        {
+            evt["status"] = "cancelled";
+            evt["sequence"] = 3;
+            evt["summary"] = "deleted";
+        }
+
+        await RestoreAsync(calendar, false, Single(), Series("weekly"));
+
+        Assert.That(calendar.Events, Has.Count.EqualTo(2));
+        Assert.That(calendar.Events.Select(x => Text(x, "status")), Is.All.EqualTo("confirmed"));
+        Assert.That(calendar.Events.Select(x => Text(x, "summary")), Is.EquivalentTo(new[] { "single", "weekly" }));
+        Assert.That(calendar.Events.Count(x => x["recurrence"] != null), Is.EqualTo(1));
     }
 
     [Test]
@@ -204,5 +257,6 @@ public class GoogleCalendarRestoreTests
 
         await RestoreAsync(calendar, true, events);
         Assert.That(calendar.Events, Has.Count.EqualTo(events.Length * 2), "Existing events are not looked for when they are ignored");
+        Assert.That(calendar.Events.Select(x => Text(x, "id")).Distinct().Count(), Is.EqualTo(events.Length * 2), "The copies have ids of their own");
     }
 }
