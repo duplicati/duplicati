@@ -54,12 +54,12 @@ public class LogicalPartitionReaderTests
     /// The distance from a boot record to its partition, as old partitioning tools leave it.
     /// It is not a multiple of the block size, so the blocks of the partition and of the backup do not match.
     /// </summary>
-    private const int Gap = 63 * SectorSize;
+    internal const int Gap = 63 * SectorSize;
 
     /// <summary>
     /// Serves the blocks of an extended partition; the last block can be short.
     /// </summary>
-    private sealed class MemoryBlockSource(byte[] data) : IImageBlockSource
+    internal sealed class MemoryBlockSource(byte[] data) : IImageBlockSource
     {
         private readonly HashSet<long> m_available = new();
 
@@ -100,7 +100,7 @@ public class LogicalPartitionReaderTests
         return result;
     }
 
-    private static void WriteRecord(byte[] data, int record, byte type, int start, int length, int next, int nextLength)
+    internal static void WriteRecord(byte[] data, int record, byte type, int start, int length, int next, int nextLength)
     {
         void Entry(int index, byte entryType, int entryStart, int entryLength)
         {
@@ -121,7 +121,7 @@ public class LogicalPartitionReaderTests
 
     private static async Task<IImageBrowser> LoadAsync(byte[] data, LogicalPartition partition)
     {
-        var slice = new PartitionSliceBlockSource(new MemoryBlockSource(data), BlockSize, partition.Offset, partition.Size);
+        var slice = new PartitionSliceBlockSource(new MemoryBlockSource(data), BlockSize, [new PartitionRange(partition.Offset, partition.Size)]);
         IImageBrowser browser = partition.FilesystemType == FileSystemType.FAT32 ? new FatImageBrowser(slice, BlockSize) : new NtfsImageBrowser(slice, BlockSize);
         await browser.LoadAsync(CancellationToken.None);
         return browser;
@@ -171,7 +171,7 @@ public class LogicalPartitionReaderTests
         new Random(7).NextBytes(data);
         const int offset = 1000;
         const int size = 2 * BlockSize + 500;
-        var slice = new PartitionSliceBlockSource(new MemoryBlockSource(data), BlockSize, offset, size);
+        var slice = new PartitionSliceBlockSource(new MemoryBlockSource(data), BlockSize, [new PartitionRange(offset, size)]);
         await slice.FetchAsync([0, BlockSize, 2 * BlockSize, 3 * BlockSize], CancellationToken.None);
 
         var read = new List<byte>();
@@ -179,6 +179,25 @@ public class LogicalPartitionReaderTests
             read.AddRange((await slice.ReadBlockAsync(address, CancellationToken.None))!);
         Assert.That(read, Is.EqualTo(data.AsSpan(offset, size).ToArray()), "The last block ends where the partition ends");
         Assert.That(await slice.ReadBlockAsync(3 * BlockSize, CancellationToken.None), Is.Null, "There is nothing past the end");
+    }
+
+    [Test]
+    public async Task Test_LogicalPartitions_SliceJoinsRangesInTheirOrder_Async()
+    {
+        var data = new byte[5 * BlockSize];
+        new Random(8).NextBytes(data);
+        PartitionRange[] ranges = [new(3 * BlockSize + 512, BlockSize + 1024), new(1000, 300), new(1500, 200), new(BlockSize - 100, 2 * BlockSize)];
+        var expected = ranges.SelectMany(x => data.AsSpan((int)x.Offset, (int)x.Length).ToArray()).ToArray();
+
+        var slice = new PartitionSliceBlockSource(new MemoryBlockSource(data), BlockSize, ranges);
+        var read = new List<byte>();
+        for (var address = 0; address < expected.Length; address += BlockSize)
+        {
+            await slice.FetchAsync([address], CancellationToken.None);
+            read.AddRange((await slice.ReadBlockAsync(address, CancellationToken.None))!);
+            slice.Release();
+        }
+        Assert.That(read, Is.EqualTo(expected));
     }
 
     [Test]

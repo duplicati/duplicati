@@ -82,7 +82,7 @@ internal sealed record LvmPhysicalVolume(string VolumeGroup, long DataStart, lon
     /// <summary>
     /// The size of the area that can hold the label.
     /// </summary>
-    private const int LabelAreaSize = 2048;
+    internal const int LabelAreaSize = 2048;
 
     private const int SectorSize = 512;
 

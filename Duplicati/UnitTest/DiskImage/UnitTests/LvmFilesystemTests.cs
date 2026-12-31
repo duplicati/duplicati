@@ -51,7 +51,7 @@ public class LvmFilesystemTests
 {
     private const int MiB = 1024 * 1024;
     private const int PartitionStart = MiB;
-    private const int ExtentSize = MiB;
+    internal const int ExtentSize = MiB;
     private const int DataStart = MiB;
     private const int Extents = 24;
 
@@ -64,7 +64,7 @@ public class LvmFilesystemTests
     /// <summary>
     /// A part of a logical volume.
     /// </summary>
-    private static string Segment(int number, int start, int count, int physical) => $$"""
+    internal static string Segment(int number, int start, int count, int physical) => $$"""
         segment{{number}} {
         start_extent = {{start}}
         extent_count = {{count}}	# {{count}} Megabytes
@@ -79,7 +79,7 @@ public class LvmFilesystemTests
 
         """;
 
-    private static string Volume(string name, string[] segments, string status = "\"READ\", \"WRITE\", \"VISIBLE\"") => $$"""
+    internal static string Volume(string name, string[] segments, string status = "\"READ\", \"WRITE\", \"VISIBLE\"") => $$"""
         {{name}} {
         id = "AAAAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAAAA"
         status = [{{status}}]
@@ -93,7 +93,7 @@ public class LvmFilesystemTests
 
         """;
 
-    private static string Group(string volumes, int seqno = 4, string otherPhysical = "") => $$"""
+    internal static string Group(string volumes, int seqno = 4, string otherPhysical = "") => $$"""
         vg-0 {
         id = "BBBBBB-BBBB-BBBB-BBBB-BBBB-BBBB-BBBBBB"
         seqno = {{seqno}}
@@ -162,7 +162,7 @@ public class LvmFilesystemTests
     /// <summary>
     /// Makes a physical volume where each block has other content.
     /// </summary>
-    private static byte[] CreatePhysicalVolume(string metadata, Action<byte[]>? writeMetadata = null, params (int Offset, int Length)[] moreAreas)
+    internal static byte[] CreatePhysicalVolume(string metadata, Action<byte[]>? writeMetadata = null, params (int Offset, int Length)[] moreAreas)
     {
         var data = new byte[Size];
         for (var i = DataStart / MiB; i < Size / MiB; i++)
@@ -261,7 +261,7 @@ public class LvmFilesystemTests
     /// <summary>
     /// Writes the content of a volume to its extents.
     /// </summary>
-    private static void WriteVolume(byte[] data, byte[] content, params int[] extents)
+    internal static void WriteVolume(byte[] data, byte[] content, params int[] extents)
     {
         for (var i = 0; i < extents.Length; i++)
             content.AsSpan(i * ExtentSize, ExtentSize).CopyTo(data.AsSpan(DataStart + extents[i] * ExtentSize));
@@ -270,7 +270,7 @@ public class LvmFilesystemTests
     /// <summary>
     /// Makes a swap area with the size of four extents.
     /// </summary>
-    private static byte[] CreateSwap()
+    internal static byte[] CreateSwap()
     {
         var data = SwapFilesystemTests.CreateSwap(space: 4 * ExtentSize);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(1028), 4 * ExtentSize / 4096 - 1);
