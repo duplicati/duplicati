@@ -170,7 +170,7 @@ namespace Duplicati.Library.Main.Operation
                             "Skipping deletion of fileset version {0} ({1}) because the fileset volume has an active lock until {2:u}",
                             fileset.Version,
                             fileset.Time,
-                            filesetVolume.LockExpirationTime!.Value
+                            filesetVolume.LockExpirationTime!.Value.ToUniversalTime()
                         );
                         continue;
                     }

@@ -102,6 +102,7 @@ namespace Duplicati.UnitTest
             TestUtils.WriteTestFile(file1, 1024);
 
             string oldestFilesetVolumeName;
+            var lockUntilUtc = DateTime.UtcNow.AddHours(1);
             using (var c = new Controller(target, backupOpts, null))
             {
                 var b1 = await c.BackupAsync(new[] { DATAFOLDER });
@@ -132,7 +133,7 @@ namespace Duplicati.UnitTest
 
                 await using (var lockDb = await LocalLockDatabase.CreateAsync(DBFILE, null, token).ConfigureAwait(false))
                 {
-                    await lockDb.UpdateRemoteVolumeLockExpirationAsync(oldestFilesetVolumeName, DateTime.UtcNow.AddHours(1), token).ConfigureAwait(false);
+                    await lockDb.UpdateRemoteVolumeLockExpirationAsync(oldestFilesetVolumeName, lockUntilUtc, token).ConfigureAwait(false);
                     await lockDb.Transaction.CommitAsync(token: token).ConfigureAwait(false);
                 }
             }
@@ -151,6 +152,12 @@ namespace Duplicati.UnitTest
                 Assert.That(deleteResults.Warnings.Any(x => x.Contains("fileset volume has an active lock", StringComparison.Ordinal)),
                     Is.True,
                     "Expected a warning about skipping deletion due to lock");
+
+                // The "u" format ends in "Z", so the time has to be the UTC one.
+                // On a machine that runs in UTC the local time is the same and this cannot fail.
+                Assert.That(deleteResults.Warnings.Any(x => x.Contains($"active lock until {lockUntilUtc:u}", StringComparison.Ordinal)),
+                    Is.True,
+                    $"Expected the lock expiration in UTC, got: {string.Join(" | ", deleteResults.Warnings)}");
 
                 var remotePath = Path.Combine(TARGETFOLDER, oldestFilesetVolumeName);
                 Assert.That(File.Exists(remotePath), Is.True, $"Expected locked remote fileset volume to remain on backend: {remotePath}");
