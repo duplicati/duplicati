@@ -186,8 +186,8 @@ namespace Duplicati.Library.Backend.AzureBlob
         public async Task GetFileStreamAsync(string keyName, Stream target, CancellationToken cancellationToken)
         {
             var blobClient = _container.GetBlobClient(_prefix + keyName);
-            using var timeoutStream = target.ObserveWriteTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-            await blobClient.DownloadToAsync(timeoutStream, cancellationToken).ConfigureAwait(false);
+            await Utility.Utility.WithDownloadTimeout(target, _timeouts.ReadWriteTimeout, cancellationToken,
+                (timeoutStream, ct) => blobClient.DownloadToAsync(timeoutStream, ct)).ConfigureAwait(false);
         }
 
         /// <summary>

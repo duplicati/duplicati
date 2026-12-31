@@ -506,8 +506,8 @@ public class InternxtBackend : IStreamingBackend, IRenameEnabledBackend, IQuotaE
         using var raw = await Utility.Utility.WithTimeout(_timeout.ShortTimeout, cancelToken, ct => client.OpenDownloadAsync(shard.Url, ct)).ConfigureAwait(false);
         using var hashing = new Sha256ReadStream(raw, true);
         using var decrypted = new AesCtrStream(hashing, key, iv, true);
-        using var timeoutStream = stream.ObserveWriteTimeout(_timeout.ReadWriteTimeout, false, TimeoutMode.Gap);
-        await decrypted.CopyToAsync(timeoutStream, cancelToken).ConfigureAwait(false);
+        await Utility.Utility.WithDownloadTimeout(stream, _timeout.ReadWriteTimeout, cancelToken,
+            (timeoutStream, ct) => decrypted.CopyToAsync(timeoutStream, ct)).ConfigureAwait(false);
 
         if (!string.Equals(InternxtCrypto.ShardHash(hashing.GetHash()), shard.Hash, StringComparison.OrdinalIgnoreCase))
             throw new UserInformationException(Strings.InternxtBackend.ShardHashMismatch(remotename), "InternxtShardHashMismatch");
