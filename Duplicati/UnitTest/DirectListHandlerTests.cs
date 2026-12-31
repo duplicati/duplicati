@@ -439,6 +439,36 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// A case-insensitive search folds non-ASCII letters too, not only ASCII:
+        /// SQLite LOWER() left Ë and Æ unchanged, so *ZOË* did not find Zoë and
+        /// *ærø* did not find Ærø. A case-sensitive search still tells them apart.
+        /// </summary>
+        [Test]
+        public async Task SearchEntries_CaseInsensitiveFoldsNonAsciiAsync()
+        {
+            var zoe = Path.Combine(this.DATAFOLDER, "Zoë-notes.txt");
+            var aero = Path.Combine(this.DATAFOLDER, "Ærø-invoice.pdf");
+            File.WriteAllText(zoe, "zoe");
+            File.WriteAllText(aero, "aero");
+
+            var options = new Dictionary<string, string>(this.TestOptions);
+            using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
+                TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
+
+            using var search = new Controller("file://" + this.TARGETFOLDER, options, null);
+
+            async Task<string[]> SearchAsync(string pattern, bool caseSensitive)
+                => (await search.SearchEntriesAsync(null, new FilterExpression(pattern, true), caseSensitive, 0, 0, false, false))
+                    .FileVersions.Items.Select(r => Path.GetFileName(r.Path)).ToArray();
+
+            Assert.That(await SearchAsync("*ZOË*", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search folds Ë");
+            Assert.That(await SearchAsync("*ÆRØ*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Wildcard search folds Æ and Ø");
+            Assert.That(await SearchAsync("*ærø*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Lowercase pattern finds uppercase name");
+            Assert.That(await SearchAsync("ZOË", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search folds Ë");
+            Assert.That(await SearchAsync("*ZOË*", true), Is.Empty, "Case-sensitive search does not fold");
+        }
+
+        /// <summary>
         /// The first page of a search reports the total number of matches and pages, also when the page is full.
         /// Later pages report -1 for both, as the total is only counted for the first page.
         /// </summary>

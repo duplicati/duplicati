@@ -1649,14 +1649,14 @@ namespace Duplicati.Library.Main.Database.Local
                     if (caseSensitive)
                         conditions.Add($"{extract} GLOB {propName}");
                     else
-                        conditions.Add($"LOWER({extract}) GLOB LOWER({propName})");
+                        conditions.Add($"duplicati_lower_unicode({extract}) GLOB duplicati_lower_unicode({propName})");
                 }
                 else
                 {
                     if (caseSensitive)
                         conditions.Add($"instr({extract}, {propName}) > 0");
                     else
-                        conditions.Add($"instr(LOWER({extract}), LOWER({propName})) > 0");
+                        conditions.Add($"instr(duplicati_lower_unicode({extract}), duplicati_lower_unicode({propName})) > 0");
                 }
             }
             return string.Join("\n                                OR ", conditions);
@@ -1675,6 +1675,9 @@ namespace Duplicati.Library.Main.Database.Local
         /// <returns>A task that when awaited returns all matching file versions ordered by path and then version time.</returns>
         public async Task<IPaginatedResults<ISearchFileVersion>> SearchEntriesAsync(IEnumerable<string>? pathprefixes, IFilter filter, bool caseSensitive, long[]? filesetIds, bool searchMetadata, long offset, long limit, CancellationToken token)
         {
+            if (!caseSensitive)
+                RegisterLowerUnicodeFunction(m_connection);
+
             if (offset != 0 && limit <= 0)
                 throw new ArgumentException("Cannot use offset without limit specified.", nameof(offset));
             if (limit <= 0)
@@ -1754,7 +1757,7 @@ namespace Duplicati.Library.Main.Database.Local
                         else
                         {
                             caseWhenParts.Add($@"
-                                WHEN instr(LOWER(pp.""Prefix"" || fl.""Path""), LOWER({propName})) > 0
+                                WHEN instr(duplicati_lower_unicode(pp.""Prefix"" || fl.""Path""), duplicati_lower_unicode({propName})) > 0
                                 THEN {(filterExpression.Result ? "0" : "1")}
                             ");
                             if (searchMetadata)
@@ -1795,7 +1798,7 @@ namespace Duplicati.Library.Main.Database.Local
                         else
                         {
                             caseWhenParts.Add($@"
-                                WHEN LOWER(pp.""Prefix"" || fl.""Path"") GLOB LOWER({propName})
+                                WHEN duplicati_lower_unicode(pp.""Prefix"" || fl.""Path"") GLOB duplicati_lower_unicode({propName})
                                 THEN {(filterExpression.Result ? "0" : "1")}
                             ");
                             if (searchMetadata)
