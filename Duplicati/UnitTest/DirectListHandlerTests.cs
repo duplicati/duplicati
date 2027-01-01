@@ -459,20 +459,95 @@ namespace Duplicati.UnitTest
 
             using var search = new Controller("file://" + this.TARGETFOLDER, options, null);
 
-            async Task<string[]> SearchAsync(string pattern, bool caseSensitive, bool searchMetadata = false)
+            async Task<string[]> SearchAsync(string pattern, bool caseSensitive, bool searchMetadata)
                 => (await search.SearchEntriesAsync(null, new FilterExpression(pattern, true), caseSensitive, 0, 0, false, searchMetadata))
                     .FileVersions.Items.Select(r => Path.GetFileName(r.Path)).ToArray();
 
-            Assert.That(await SearchAsync("*ZOË*", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search folds Ë");
-            Assert.That(await SearchAsync("*ÆRØ*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Wildcard search folds Æ and Ø");
-            Assert.That(await SearchAsync("*ærø*", false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Lowercase pattern finds uppercase name");
-            Assert.That(await SearchAsync("ZOË", false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search folds Ë");
-            Assert.That(await SearchAsync("*οδος*", false), Is.EquivalentTo(new[] { "ΟΔΟΣ.txt" }), "Wildcard search folds the Greek final sigma");
-            Assert.That(await SearchAsync("*ZOË*", true), Is.Empty, "Case-sensitive search does not fold");
-            // The metadata condition folds the same way; these run it with
-            // searchMetadata on, for both the wildcard and the simple form.
-            Assert.That(await SearchAsync("*ZOË*", false, true), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search with metadata folds Ë");
-            Assert.That(await SearchAsync("ZOË", false, true), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search with metadata folds Ë");
+            Assert.That(await SearchAsync("*ZOË*", false, false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Wildcard search folds Ë");
+            Assert.That(await SearchAsync("*ÆRØ*", false, false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Wildcard search folds Æ and Ø");
+            Assert.That(await SearchAsync("*ærø*", false, false), Is.EquivalentTo(new[] { "Ærø-invoice.pdf" }), "Lowercase pattern finds uppercase name");
+            Assert.That(await SearchAsync("ZOË", false, false), Is.EquivalentTo(new[] { "Zoë-notes.txt" }), "Simple search folds Ë");
+            Assert.That(await SearchAsync("*οδος*", false, false), Is.EquivalentTo(new[] { "ΟΔΟΣ.txt" }), "Wildcard search folds the Greek final sigma");
+            Assert.That(await SearchAsync("*ZOË*", true, false), Is.Empty, "Case-sensitive search does not fold");
+        }
+
+        /// <summary>
+        /// The metadata condition folds non-ASCII letters too. The path here is plain
+        /// ASCII and cannot match the pattern, so a hit can only come from the
+        /// metadata value; with metadata search off, or case-sensitive, there is none.
+        /// </summary>
+        [Test]
+        [Category("Database")]
+        public async Task SearchEntries_CaseInsensitiveMetadataFoldsNonAsciiAsync()
+        {
+            using var tempFile = new TempFile();
+            await using var db = await LocalListDatabase.CreateAsync(tempFile, null, CancellationToken.None)
+                .ConfigureAwait(false);
+
+            using (var cmd = db.Connection.CreateCommand())
+            {
+                await cmd.SetCommandAndParameters(@"
+                    INSERT OR IGNORE INTO Operation (ID, Description, Timestamp)
+                    VALUES (1, 'TestOperation', 0);")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO RemoteVolume (ID, OperationID, Name, Type, State, Size, VerificationCount, DeleteGraceTime, ArchiveTime, LockExpirationTime)
+                    VALUES (1, 1, 'volume.zip', 'Files', 'Verified', 1024, 0, 0, 0, 0);")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO Fileset (ID, OperationID, VolumeID, IsFullBackup, Timestamp)
+                    VALUES (1, 1, 1, 1, 0);")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO Blockset (ID, Length, FullHash)
+                    VALUES (1, 1024, 'fullhash');")
+                    .ExecuteNonQueryAsync();
+
+                // Only the metadata value carries the non-ASCII name.
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO Metadataset (ID, BlocksetID, Content)
+                    VALUES (1, 1, '{""o365:Name"": ""Zoë Document""}');")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO PathPrefix (ID, Prefix)
+                    VALUES (1, '/test/');")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO FileLookup (ID, PrefixID, Path, BlocksetID, MetadataID)
+                    VALUES (1, 1, 'file1.txt', 1, 1);")
+                    .ExecuteNonQueryAsync();
+
+                await cmd.SetCommandAndParameters(@"
+                    INSERT INTO FileLookup (ID, PrefixID, Path, BlocksetID, MetadataID)
+                    VALUES (2, 1, 'plain.txt', 1, 0);")
+                    .ExecuteNonQueryAsync();
+
+                for (int fileId = 1; fileId <= 2; fileId++)
+                {
+                    await cmd.SetCommandAndParameters(@"
+                        INSERT INTO FilesetEntry (FilesetID, FileID, Lastmodified)
+                        VALUES (@filesetId, @fileId, @lastModified);")
+                        .SetParameterValue("@filesetId", 1)
+                        .SetParameterValue("@fileId", fileId)
+                        .SetParameterValue("@lastModified", 0)
+                        .ExecuteNonQueryAsync();
+                }
+            }
+
+            async Task<string[]> SearchAsync(string pattern, bool caseSensitive, bool searchMetadata)
+                => (await db.SearchEntriesAsync(null, new FilterExpression(pattern, true), caseSensitive, [1], searchMetadata, 0, 100, CancellationToken.None)
+                    .ConfigureAwait(false))
+                    .Items.Select(r => r.Path).ToArray();
+
+            Assert.That(await SearchAsync("ZOË", false, true), Is.EquivalentTo(new[] { "/test/file1.txt" }), "Simple metadata search folds Ë");
+            Assert.That(await SearchAsync("*ZOË*", false, true), Is.EquivalentTo(new[] { "/test/file1.txt" }), "Wildcard metadata search folds Ë");
+            Assert.That(await SearchAsync("ZOË", false, false), Is.Empty, "No hit when metadata search is off");
+            Assert.That(await SearchAsync("ZOË", true, true), Is.Empty, "Case-sensitive metadata search does not fold");
         }
 
         /// <summary>
