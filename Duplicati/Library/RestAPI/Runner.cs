@@ -989,7 +989,7 @@ namespace Duplicati.Server
             public Task PhaseChangedAsync { get { return m_phaseChangeTcs.Task; } }
 
             #region IMessageSink implementation
-            public void BackendEvent(Duplicati.Library.Main.BackendActionType action, Duplicati.Library.Main.BackendEventType type, string path, long size)
+            public void BackendEvent(Duplicati.Library.Main.BackendActionType action, Duplicati.Library.Main.BackendEventType type, string? path, long size)
             {
                 lock (m_lock)
                 {
@@ -1060,6 +1060,10 @@ namespace Duplicati.Server
         {
             foreach (var key in options.Keys.Where(Connection.PasswordFieldNames.Contains).ToList())
                 options.Remove(key);
+
+            // An address to report to is not a secret, but the user name and password in it are
+            foreach (var key in options.Keys.ToList())
+                options[key] = QuerystringMasking.RemoveFromUrlOption(key, options[key], Connection.PasswordFieldNames);
 
             // The additional destinations are an option with JSON as its value, which holds urls and options of its own
             if (options.TryGetValue(REMOTE_SYNC_JSON_CONFIG_OPTION, out var remoteSyncConfig) && !string.IsNullOrWhiteSpace(remoteSyncConfig))
@@ -1679,6 +1683,17 @@ namespace Duplicati.Server
                                         // The job log kept when the database was deleted earlier, and an interrupted recreate
                                         if (!string.IsNullOrWhiteSpace(dbpath))
                                             Library.Main.Database.Local.LocalJobLog.DeleteAllSetAside(dbpath);
+                                        // The sync databases of the additional destinations, which are named after the database
+                                        if (!string.IsNullOrWhiteSpace(dbpath))
+                                            foreach (var (syncPath, _) in Library.Main.Operation.RemoteSyncConfig.FindSyncDatabasesOfJob(dbpath))
+                                                try
+                                                {
+                                                    System.IO.File.Delete(syncPath);
+                                                }
+                                                catch (Exception ex)
+                                                {
+                                                    Library.Logging.Log.WriteWarningMessage(LOGTAG, "SyncDatabaseDeleteFailed", ex, "Failed to delete the sync database {0}: {1}", syncPath, ex.Message);
+                                                }
                                     }
                                 }
                                 // The connection tells the change tracking service, which stops the watcher

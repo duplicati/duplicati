@@ -58,7 +58,7 @@ public class RestoreChangedAndAppendedTests : BasicSetupHelper
 
     private async Task RunAsync(Dictionary<string, string> extraOptions, Func<Controller, Task<Library.Interface.IBasicResults>> operation)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var kv in extraOptions)
             options[kv.Key] = kv.Value;
 

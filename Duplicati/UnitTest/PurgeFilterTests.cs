@@ -67,7 +67,7 @@ public class PurgeFilterTests : BasicSetupHelper
     {
         var found = new List<string>();
         var folders = new Queue<string>([Util.AppendDirSeparator(DATAFOLDER)]);
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["version"] = "0" }, null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["version"] = "0" }, null);
         while (folders.TryDequeue(out var folder))
         {
             var res = await c.ListFolderAsync([folder], 0, 0, false);

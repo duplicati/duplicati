@@ -77,7 +77,7 @@ public class RestoreSymlinkMetadataTests : BasicSetupHelper
             Assert.That(backupResults.Warnings.Count(), Is.EqualTo(0));
         }
 
-        var restoreOptions = new Dictionary<string, string>(TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             // The link points at the file in the source folder, outside the restore target
@@ -155,7 +155,7 @@ public class RestoreSymlinkMetadataTests : BasicSetupHelper
         var modeBeforeRestore = readOnlyAtBackup ? writable : readOnly;
         File.SetUnixFileMode(target, modeBeforeRestore);
 
-        var restoreOptions = new Dictionary<string, string>(TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             // The link points at the file in the source folder, outside the restore target

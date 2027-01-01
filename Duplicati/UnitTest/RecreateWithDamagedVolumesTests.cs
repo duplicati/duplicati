@@ -41,11 +41,11 @@ namespace Duplicati.UnitTest
     {
         private string Target => "file://" + TARGETFOLDER;
 
-        private Dictionary<string, string> UserOptions
+        private Dictionary<string, string?> UserOptions
         {
             get
             {
-                var opts = new Dictionary<string, string>(TestOptions)
+                var opts = new Dictionary<string, string?>(TestOptions)
                 {
                     ["dblock-size"] = "1mb",
                     ["number-of-retries"] = "0"
@@ -64,7 +64,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Makes a backup with several volumes, with a file larger than a blocklist block, and removes the database
         /// </summary>
-        private async Task MakeBackupAsync(Dictionary<string, string> options)
+        private async Task MakeBackupAsync(Dictionary<string, string?> options)
         {
             var random = new Random(42);
             for (var i = 0; i < 12; i++)

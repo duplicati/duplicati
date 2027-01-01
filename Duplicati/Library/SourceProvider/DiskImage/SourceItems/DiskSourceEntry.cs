@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -142,6 +143,11 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                         activeMbrStartOffsets = PartitionTableSynthesizer.GetActiveMbrStartOffsets(mbr, disk.SectorSize);
                         mbrTypeBytes = PartitionTableSynthesizer.GetMbrTypeBytes(mbr, disk.SectorSize);
                     }
+                    else if (PartitionTableFactory.IsHybridMbr(mbr))
+                    {
+                        // The restore writes a plain protective MBR (see PartitionTableSynthesizer)
+                        Logging.Log.WriteWarningMessage(LOGTAG, "HybridMbrNotKept", null, "The disk {0} has a hybrid MBR, which lists some of its GPT partitions for systems that do not read the GPT. Only the GPT is in the backup, so a restored disk has a normal protective MBR, and a system that starts from the MBR partitions may not boot. A partition that is only listed in the MBR is not in the backup", disk.DevicePath);
+                    }
                 }
             }
             catch
@@ -181,7 +187,7 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 });
 
                 // Create partition source entry which will add filesystem geometry
-                var partitionEntry = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles);
+                var partitionEntry = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles, null, provider.SourceIsImmutable);
 
                 // Pre-enumerate to collect filesystem geometry
                 await foreach (var child in partitionEntry.Enumerate(cancellationToken))
@@ -198,6 +204,20 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 }
             }
 
+            if (table.TableType == PartitionTableType.MBR)
+            {
+                try
+                {
+                    await PartitionTableSynthesizer.RecordMbrBootAreaAsync(geometryMetadata.PartitionTable, disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false);
+                    if (await PartitionTableSynthesizer.HasDataAfterMbrBootAreaAsync(disk, partitions.Select(p => p.StartOffset), cancellationToken).ConfigureAwait(false))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaDataNotKept", null, "The disk {0} has data before the first partition that is more than {1} bytes from the start of the disk. Only the first {1} bytes are in the backup, so a boot loader in the rest is not restored, and the restored disk may not boot", disk.DevicePath, PartitionTableSynthesizer.MbrBootAreaEnd);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Logging.Log.WriteWarningMessage(LOGTAG, "BootAreaReadFailed", ex, "Failed to read the area before the first partition of {0}. A boot loader in this area is not in the backup, so the restored disk may not boot", disk.DevicePath);
+                }
+            }
+
             // Now yield the consolidated geometry metadata file with all geometry collected
             yield return new GeometrySourceEntry(this.Path, geometryMetadata);
 
@@ -210,15 +230,23 @@ internal class DiskSourceEntry(SourceProvider provider, IRawDisk disk, string su
                 : System.IO.Path.DirectorySeparatorChar + subpath.Trim(System.IO.Path.DirectorySeparatorChar);
 
             // Then yield the actual partition and filesystem entries
+            var hasMatch = string.IsNullOrEmpty(subpathmarker);
             foreach (var partition in partitions)
             {
                 // The report is made when the content of the partition is enumerated,
                 // so there is none for a partition that is excluded by a filter
                 var pse = new PartitionSourceEntry(this.Path, partition, provider.TreatFilesystemAsUnknown, provider.SkipNtfsSystemFiles,
-                    reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null);
+                    reportBitLocker ? token => ReportBitLockerAsync(partition, token) : null, provider.SourceIsImmutable);
                 if (string.IsNullOrEmpty(subpathmarker) || IsPartitionPathMatch(pse.Path, subpathmarker))
+                {
+                    hasMatch = true;
                     yield return pse;
+                }
             }
+
+            if (!hasMatch)
+                Logging.Log.WriteWarningMessage(LOGTAG, "PartitionNotFound", null,
+                    "The partition {0} is not on the disk {1}, so the backup has no data of it. Select the partition again.", subpath, disk.DevicePath);
         }
         else
         {

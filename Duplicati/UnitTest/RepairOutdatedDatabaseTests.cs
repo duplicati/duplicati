@@ -91,7 +91,7 @@ public class RepairOutdatedDatabaseTests : BasicSetupHelper
 
         File.Copy(oldDatabase, DBFILE, true);
 
-        var restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER };
+        var restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER };
         using (var c = new Controller("file://" + TARGETFOLDER, restoreOptions, null))
         {
             var ex = Assert.ThrowsAsync<RemoteListVerificationException>(() => c.RestoreAsync(["*"]));

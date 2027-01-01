@@ -46,7 +46,7 @@ public class OwnDatabaseFilesExcludedTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "some data");
         var dbpath = Path.Combine(DATAFOLDER, "own-database.sqlite");
-        var options = new Dictionary<string, string>(TestOptions) { ["dbpath"] = dbpath };
+        var options = new Dictionary<string, string?>(TestOptions) { ["dbpath"] = dbpath };
 
         IBackupResults backupResults;
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
@@ -56,7 +56,7 @@ public class OwnDatabaseFilesExcludedTests : BasicSetupHelper
         var warnings = backupResults.Warnings.Where(w => ownFiles.Any(f => w.Contains(Path.GetFileName(f), StringComparison.OrdinalIgnoreCase))).ToList();
         Assert.That(warnings, Is.Empty, "The backup should not warn about the files of its own database");
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["version"] = "0" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["version"] = "0" }, null))
         {
             var list = await c.ListAsync("*");
             var stored = list.Files.Select(f => f.Path).Where(p => ownFiles.Contains(p, StringComparer.OrdinalIgnoreCase)).ToList();

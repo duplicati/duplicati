@@ -132,18 +132,18 @@ public class AnalyzeSizes : IEndpointV2
     /// <summary>
     /// Keeps the options that decide which files the backup takes, and drops the rest
     /// </summary>
-    internal static Dictionary<string, string> SelectScanOptions(Dictionary<string, string>? options)
+    internal static Dictionary<string, string?> SelectScanOptions(Dictionary<string, string>? options)
         => (options ?? [])
             .Select(x => (Key: x.Key.TrimStart('-'), x.Value))
             .Where(x => ScanOptions.Contains(x.Key))
             .GroupBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(x => x.Key, x => x.Last().Value, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(x => x.Key, x => (string?)x.Last().Value, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// Runs test-filters, which walks the sources like a backup without reading the files.
     /// A cancelled request stops the walk.
     /// </summary>
-    internal static async Task<ITestFilterResults> RunAsync(string[] sources, IFilter? filter, Dictionary<string, string> options, CancellationToken cancelToken)
+    internal static async Task<ITestFilterResults> RunAsync(string[] sources, IFilter? filter, Dictionary<string, string?> options, CancellationToken cancelToken)
     {
         using var controller = new Controller("dummy://", options, new MultiMessageSink());
         using var stop = cancelToken.Register(() => _ = controller.StopAsync());

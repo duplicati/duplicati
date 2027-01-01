@@ -44,7 +44,8 @@ public class RemoteSourceDefaultExcludesTests
     private static IFilter ExpandWith(string filter, params string[] sources)
     {
         var (_, result) = Controller.ExpandInputSources(sources, new FilterExpression(filter, false), new Options(new Dictionary<string, string?>()), null, false);
-        return result;
+        // A filter is given, so the expanded filter is set
+        return result!;
     }
 
     private static bool IsExcluded(IFilter filter, string path)
@@ -83,7 +84,7 @@ public class RemoteSourceDefaultExcludesTests
         var filter = new FilterExpression(new[] { root }, true);
         var (_, result) = Controller.ExpandInputSources(["@" + Mountpoint + "|smb://server/share"], filter, new Options(new Dictionary<string, string?>()), null, false);
 
-        Assert.That(result.Matches(InShare("Keep"), out var include, out _), Is.True);
+        Assert.That(result!.Matches(InShare("Keep"), out var include, out _), Is.True);
         Assert.That(include, Is.True);
     }
 
@@ -94,6 +95,6 @@ public class RemoteSourceDefaultExcludesTests
         var source = Path.GetTempPath();
         var filter = new FilterExpression("{DefaultExcludes}", false);
         var (_, result) = Controller.ExpandInputSources([source], filter, new Options(new Dictionary<string, string?>()), null, false);
-        Assert.That(FilterExpression.Serialize(result), Is.EqualTo(FilterExpression.Serialize(filter)));
+        Assert.That(FilterExpression.Serialize(result!), Is.EqualTo(FilterExpression.Serialize(filter)));
     }
 }

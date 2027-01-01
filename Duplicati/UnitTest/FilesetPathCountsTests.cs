@@ -42,7 +42,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class FilesetPathCountsTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private string Target => "file://" + TARGETFOLDER;
 
@@ -259,7 +259,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
 
     private async Task<(bool Recorded, (string Path, string Reason, bool InVersion)[] Paths)> ListFailedPathsAsync(long version)
     {
-        var options = new Dictionary<string, string>(Options) { ["version"] = version.ToString() };
+        var options = new Dictionary<string, string?>(Options) { ["version"] = version.ToString() };
         using var c = new Library.Main.Controller(Target, options, null);
         var result = await c.ListFailedPathsAsync();
         Assert.That(result.BackupVersion, Is.EqualTo(version));
@@ -304,7 +304,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
         Assert.That(await ListFailedPathsAsync(0), Is.EqualTo((true, new[] { (Path.Combine(DATAFOLDER, "mail.pst"), UnreadableReason, false) })));
         Assert.That(await ListFailedPathsAsync(1), Is.EqualTo((true, Array.Empty<(string, string, bool)>())));
 
-        using var c = new Library.Main.Controller(Target, new Dictionary<string, string>(Options) { ["version"] = "2" }, null);
+        using var c = new Library.Main.Controller(Target, new Dictionary<string, string?>(Options) { ["version"] = "2" }, null);
         Assert.ThrowsAsync<Library.Interface.UserInformationException>(() => c.ListFailedPathsAsync());
     }
 
@@ -406,7 +406,7 @@ public class FilesetPathCountsTests : BasicSetupHelper
         ChangeDlist(newestIsUnreadable ? DlistFiles.Last() : DlistFiles.First(), entries => entries["filelist.json"] = entries["filelist.json"][..^20]);
         File.Delete(DBFILE);
         // The unittest mode stops at the first problem
-        using (var c = new Library.Main.Controller(Target, new Dictionary<string, string>(Options) { ["unittest-mode"] = "false" }, null))
+        using (var c = new Library.Main.Controller(Target, new Dictionary<string, string?>(Options) { ["unittest-mode"] = "false" }, null))
             Assert.That((await c.RepairAsync()).Warnings.Any(x => x.Contains("FileProcessingFailed")), Is.True, "Reading the dlist file should fail");
 
         Assert.That(FailedPathsInDatabase(), Is.EqualTo(new[] { new[] { (files[newestIsUnreadable ? 0 : 1], UnreadableReason, false) } }));

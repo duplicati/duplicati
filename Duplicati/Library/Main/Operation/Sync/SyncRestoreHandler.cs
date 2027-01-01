@@ -10,8 +10,6 @@ using Duplicati.Library.Main.Database.Sync;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Sync;
 
 /// <summary>

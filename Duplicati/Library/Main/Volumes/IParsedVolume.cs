@@ -26,11 +26,11 @@ namespace Duplicati.Library.Main.Volumes
     {
         RemoteVolumeType FileType { get; }
         string Prefix { get; }
-        string Guid { get; }
+        string? Guid { get; }
         DateTime Time { get; }
         string CompressionModule { get; }
-        string EncryptionModule { get; }
-        Interface.IFileEntry File { get; }
+        string? EncryptionModule { get; }
+        Interface.IFileEntry? File { get; }
 
         /// <summary>
         /// True if this is a parity (error-correction) companion file protecting a data volume.
@@ -41,6 +41,6 @@ namespace Duplicati.Library.Main.Volumes
         /// <summary>
         /// The parity module extension (e.g. "par2") if <see cref="IsParity"/> is true, otherwise null.
         /// </summary>
-        string ParityModule { get; }
+        string? ParityModule { get; }
     }
 }

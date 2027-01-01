@@ -45,7 +45,7 @@ public class PurgeFilesetTimestampTests : BasicSetupHelper
 {
     private static readonly DateTime Start = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         blocksize = "10KB",

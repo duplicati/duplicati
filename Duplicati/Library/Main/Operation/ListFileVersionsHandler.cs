@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System.Linq;
 using System.Threading.Tasks;
 using Duplicati.Library.Common.IO;
@@ -42,7 +40,7 @@ internal static class ListFileVersionsHandler
     /// <param name="offset">The offset to start listing from</param>
     /// <param name="limit">The maximum number of results to return</param>
     /// <returns>A task representing the asynchronous operation</returns>
-    public async static Task RunAsync(Options options, ListFileVersionsResults result, string[] paths, long offset, long limit)
+    public async static Task RunAsync(Options options, ListFileVersionsResults result, string[]? paths, long offset, long limit)
     {
         if (!System.IO.File.Exists(options.Dbpath) || options.NoLocalDb)
             throw new UserInformationException("No local database found, this operation requires a local database", "NoLocalDatabase");
