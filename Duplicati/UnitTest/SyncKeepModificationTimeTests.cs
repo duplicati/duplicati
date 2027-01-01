@@ -151,8 +151,8 @@ namespace Duplicati.UnitTest
             File.SetLastWriteTimeUtc(file, SourceTime);
         }
 
-        private Dictionary<string, string> Options(bool keepTime)
-            => new Dictionary<string, string>
+        private Dictionary<string, string?> Options(bool keepTime)
+            => new Dictionary<string, string?>
             {
                 ["no-encryption"] = "true",
                 ["snapshot-policy"] = "off",
@@ -161,7 +161,7 @@ namespace Duplicati.UnitTest
                 ["sync-keep-modification-time"] = keepTime ? "true" : "false",
             };
 
-        private static async Task<ISyncResults> SyncAsync(string url, Dictionary<string, string> opts, string source)
+        private static async Task<ISyncResults> SyncAsync(string url, Dictionary<string, string?> opts, string source)
         {
             using var c = new Controller(url, opts, null);
             return await c.SyncAsync([source], null);

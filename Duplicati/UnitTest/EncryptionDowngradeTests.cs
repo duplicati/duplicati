@@ -124,7 +124,7 @@ public class EncryptionDowngradeTests : BasicSetupHelper
         m_home = "";
     }
 
-    private Dictionary<string, string> Options(Dictionary<string, string>? extra = null)
+    private Dictionary<string, string?> Options(Dictionary<string, string?>? extra = null)
     {
         var options = TestOptions;
         options["passphrase"] = Passphrase;
@@ -135,7 +135,7 @@ public class EncryptionDowngradeTests : BasicSetupHelper
         return options;
     }
 
-    private Controller Open(Dictionary<string, string> options)
+    private Controller Open(Dictionary<string, string?> options)
         => new Controller("file://" + TARGETFOLDER, options, null);
 
     private string Restored(string name)
@@ -255,7 +255,7 @@ public class EncryptionDowngradeTests : BasicSetupHelper
     public async Task AMixedDestinationIsReadWithTheOption()
     {
         await MakeBackupAndPlant(Plant.Zip);
-        var mixed = new Dictionary<string, string> { ["allow-unencrypted-volumes"] = "true" };
+        var mixed = new Dictionary<string, string?> { ["allow-unencrypted-volumes"] = "true" };
 
         foreach (var (version, expected) in new[] { ("0", Planted), ("1", Original) })
         {
@@ -330,7 +330,7 @@ public class EncryptionDowngradeTests : BasicSetupHelper
 
         await Task.Delay(TimeSpan.FromSeconds(2));
         // The path to gpg is reported as unsupported, as the backup no longer uses it
-        var gpgPath = new Dictionary<string, string> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
+        var gpgPath = new Dictionary<string, string?> { [GPGEncryption.COMMANDLINE_OPTIONS_PATH] = m_gpg };
         File.WriteAllText(source, "second");
         using (var c = Open(Options(gpgPath)))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]), "UnsupportedOption");

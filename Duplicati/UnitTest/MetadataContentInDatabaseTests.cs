@@ -160,7 +160,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
     [Test]
     public async Task Backup_StoresMetadataContent_WhenOptionEnabledAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             ["store-metadata-content-in-database"] = "true"
@@ -172,13 +172,13 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
-        Assert.That(CountMetadatasetsWithContent(options["dbpath"]), Is.GreaterThan(0));
+        Assert.That(CountMetadatasetsWithContent(options["dbpath"]!), Is.GreaterThan(0));
     }
 
     [Test]
     public async Task Recreate_StoresMetadataContent_WhenOptionEnabledAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             ["store-metadata-content-in-database"] = "true"
@@ -191,12 +191,12 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
         // Force a recreate by deleting the local database.
-        File.Delete(options["dbpath"]);
+        File.Delete(options["dbpath"]!);
 
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.RepairAsync());
 
-        Assert.That(CountMetadatasetsWithContent(options["dbpath"]), Is.GreaterThan(0));
+        Assert.That(CountMetadatasetsWithContent(options["dbpath"]!), Is.GreaterThan(0));
     }
 
     [Test]
@@ -204,7 +204,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new MetadataRequiringSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -214,7 +214,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync(["@/testremote|test-metadata-requiring://source"]));
 
-        Assert.That(CountMetadatasetsWithContent(options["dbpath"]), Is.GreaterThan(0));
+        Assert.That(CountMetadatasetsWithContent(options["dbpath"]!), Is.GreaterThan(0));
     }
 
     [Test]
@@ -222,7 +222,7 @@ public class MetadataContentInDatabaseTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new MetadataRequiringSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             ["store-metadata-content-in-database"] = "false"

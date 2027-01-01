@@ -41,7 +41,7 @@ namespace Duplicati.Library.Main.Volumes
         {
             string Filename { get; }
             long Length { get; }
-            string Hash { get; }
+            string? Hash { get; }
             IEnumerable<KeyValuePair<string, long>> Blocks { get; }
         }
 
@@ -63,10 +63,12 @@ namespace Duplicati.Library.Main.Volumes
                         private readonly ICompression m_compression;
                         private readonly string m_filename;
                         private KeyValuePair<string, long>? m_current;
-                        private System.IO.StreamReader m_stream;
-                        private JsonReader m_reader;
+                        // Set by Reset; cleared on dispose
+                        private System.IO.StreamReader m_stream = null!;
+                        // Set by Reset; cleared on dispose
+                        private JsonReader m_reader = null!;
                         private bool m_done;
-                        private KeyValuePair<string, long>? m_volumeProps = null;
+                        private KeyValuePair<string?, long>? m_volumeProps = null;
 
                         public BlockEnumerator(ICompression compression, string filename)
                         {
@@ -75,9 +77,10 @@ namespace Duplicati.Library.Main.Volumes
                             this.Reset();
                         }
 
+                        // Read only after MoveNext returned true
                         public KeyValuePair<string, long> Current
                         {
-                            get { return m_current.Value; }
+                            get { return m_current!.Value; }
                         }
 
                         public void Dispose()
@@ -87,11 +90,11 @@ namespace Duplicati.Library.Main.Volumes
 
                             if (m_reader != null)
                                 try { m_reader.Close(); }
-                                finally { m_reader = null; }
+                                finally { m_reader = null!; }
 
                             if (m_stream != null)
                                 try { m_stream.Dispose(); }
-                                finally { m_stream = null; }
+                                finally { m_stream = null!; }
                         }
 
                         object System.Collections.IEnumerator.Current
@@ -128,7 +131,7 @@ namespace Duplicati.Library.Main.Volumes
                             return true;
                         }
 
-                        public KeyValuePair<string, long> ReadVolumeProps()
+                        public KeyValuePair<string?, long> ReadVolumeProps()
                         {
                             if (m_volumeProps != null)
                                 return m_volumeProps.Value;
@@ -139,7 +142,7 @@ namespace Duplicati.Library.Main.Volumes
                             if (!m_reader.Read())
                                 throw new InvalidDataException("Invalid JSON, EOF found while reading volume properties");
 
-                            string hash = null;
+                            string? hash = null;
                             long size = 0;
 
                             if (m_reader.TokenType == JsonToken.PropertyName)
@@ -160,13 +163,13 @@ namespace Duplicati.Library.Main.Volumes
                                 throw new InvalidDataException(string.Format("Invalid JSON, expected PropertyName or EndObject, but got {0}, {1}", m_reader.TokenType, m_reader.Value));
                             }
 
-                            return (m_volumeProps = new KeyValuePair<string, long>(hash, size)).Value;
+                            return (m_volumeProps = new KeyValuePair<string?, long>(hash, size)).Value;
                         }
 
                         public void Reset()
                         {
                             this.Dispose();
-                            m_stream = new StreamReader(m_compression.OpenRead(m_filename));
+                            m_stream = new StreamReader(OpenRequiredFile(m_compression, m_filename));
                             m_reader = new JsonTextReader(m_stream);
                             SkipJsonToken(m_reader, JsonToken.StartObject);
                             var p = SkipJsonToken(m_reader, JsonToken.PropertyName);
@@ -181,7 +184,7 @@ namespace Duplicati.Library.Main.Volumes
 
                     private readonly ICompression m_compression;
                     private readonly string m_filename;
-                    private BlockEnumerator m_enumerator;
+                    private BlockEnumerator? m_enumerator;
 
                     public BlockEnumerable(ICompression compression, string filename)
                     {
@@ -189,7 +192,7 @@ namespace Duplicati.Library.Main.Volumes
                         m_filename = filename;
                     }
 
-                    public KeyValuePair<string, long> ReadVolumeProps()
+                    public KeyValuePair<string?, long> ReadVolumeProps()
                     {
                         if (m_enumerator == null)
                             m_enumerator = (BlockEnumerator)this.GetEnumerator();
@@ -216,8 +219,8 @@ namespace Duplicati.Library.Main.Volumes
                     private readonly ICompression m_compression;
                     private readonly string m_filename;
                     private long? m_length;
-                    private string m_hash;
-                    private BlockEnumerable m_blocks;
+                    private string? m_hash;
+                    private BlockEnumerable? m_blocks;
 
                     public IndexBlockVolume(ICompression compression, string filename)
                     {
@@ -245,11 +248,11 @@ namespace Duplicati.Library.Main.Volumes
                         get
                         {
                             this.ReadVolumeProps();
-                            return m_length.Value;
+                            return m_length!.Value;
                         }
                     }
 
-                    public string Hash
+                    public string? Hash
                     {
                         get
                         {
@@ -272,8 +275,9 @@ namespace Duplicati.Library.Main.Volumes
                 }
 
                 private readonly ICompression m_compression;
-                private IndexBlockVolume m_current;
-                private string[] m_files;
+                private IndexBlockVolume? m_current;
+                // Set by Reset
+                private string[] m_files = null!;
                 private long m_index;
 
                 public IndexBlockVolumeEnumerator(ICompression compression)
@@ -282,9 +286,10 @@ namespace Duplicati.Library.Main.Volumes
                     this.Reset();
                 }
 
+                // Read only after MoveNext returned true
                 public IIndexBlockVolume Current
                 {
-                    get { return m_current; }
+                    get { return m_current!; }
                 }
 
                 public void Dispose()
@@ -372,7 +377,7 @@ namespace Duplicati.Library.Main.Volumes
 
                     public Stream Data
                     {
-                        get { return m_compression.OpenRead(m_filename); }
+                        get { return OpenRequiredFile(m_compression, m_filename); }
                     }
 
                     public IEnumerable<string> Blocklist
@@ -381,8 +386,9 @@ namespace Duplicati.Library.Main.Volumes
 
                 private readonly ICompression m_compression;
                 private long m_index;
-                private KeyValuePair<string, long>[] m_files;
-                private IndexBlocklist m_current;
+                // Set by Reset
+                private KeyValuePair<string, long>[] m_files = null!;
+                private IndexBlocklist? m_current;
                 private readonly long m_hashsize;
                 private readonly string m_blockHashAlgorithm;
 
@@ -394,7 +400,8 @@ namespace Duplicati.Library.Main.Volumes
                     this.Reset();
                 }
 
-                public IIndexBlocklist Current { get { return m_current; } }
+                // Read only after MoveNext returned true
+                public IIndexBlocklist Current { get { return m_current!; } }
                 public void Dispose() { }
                 object System.Collections.IEnumerator.Current { get { return this.Current; } }
 
@@ -445,7 +452,7 @@ namespace Duplicati.Library.Main.Volumes
             m_hashsize = hashsize;
         }
 
-        public IndexVolumeReader(string compressor, string file, Options options, long hashsize, string remoteName = null)
+        public IndexVolumeReader(string compressor, string file, Options options, long hashsize, string? remoteName = null)
             : base(compressor, file, options, remoteName)
         {
             m_hashsize = hashsize;

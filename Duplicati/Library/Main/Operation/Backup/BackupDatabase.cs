@@ -45,7 +45,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             public long id;
             public DateTime modified;
             public long filesize;
-            public string metahash;
+            public string? metahash;
             public long metasize;
         }
 
@@ -100,7 +100,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task<string> GetFileHashAsync(long fileid, CancellationToken cancellationToken)
+        public Task<string?> GetFileHashAsync(long fileid, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
@@ -163,7 +163,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task<FileEntryData> GetFileEntryAsync(long prefixid, string path, long lastfilesetid, CancellationToken cancellationToken)
+        public Task<FileEntryData?> GetFileEntryAsync(long prefixid, string path, long lastfilesetid, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
             {
@@ -216,6 +216,50 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
+        /// <summary>
+        /// Gets the entries of all files in one folder of a fileset, to look files up without asking the database for each
+        /// </summary>
+        /// <param name="prefixid">The id of the path prefix of the folder</param>
+        /// <param name="lastfilesetid">The id of the fileset</param>
+        /// <param name="limit">The largest number of files to return</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The entries by file name, or <c>null</c> if the folder has more files than the limit or the files have to be looked up one by one</returns>
+        public Task<Dictionary<string, FileEntryData>?> GetFileEntriesInPrefixAsync(long prefixid, long lastfilesetid, int limit, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+            {
+                var entries = await m_database.GetFileEntriesInPrefixAsync(prefixid, lastfilesetid, limit, cancellationToken)
+                    .ConfigureAwait(false);
+
+                return entries?.ToDictionary(
+                    x => x.Key,
+                    x => new FileEntryData()
+                    {
+                        id = x.Value.Item1,
+                        modified = x.Value.Item2,
+                        filesize = x.Value.Item3,
+                        metahash = x.Value.Item4,
+                        metasize = x.Value.Item5
+                    },
+                    StringComparer.Ordinal);
+            });
+        }
+
+        /// <summary>
+        /// Adds a number of unmodified files to the fileset in one statement, so either all or none are added
+        /// </summary>
+        /// <param name="files">The id of each file and the time it was modified</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>An awaitable task</returns>
+        public Task AddUnmodifiedAsync(IReadOnlyList<(long FileId, DateTime LastModified)> files, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .AddKnownFilesAsync(files, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task AddUnmodifiedAsync(long fileid, DateTime lastModified, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
@@ -261,29 +305,8 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task UpdateIndexVolumeAsync(IndexVolumeWriter indexvolume, BlockVolumeWriter blockvolume, CancellationToken cancellationToken)
-        {
-            if (indexvolume != null)
-                return Task.FromResult<bool>(true);
 
-            return RunOnMainAsync(async () =>
-            {
-                await m_database
-                    .AddIndexBlockLinkAsync(indexvolume.VolumeID, blockvolume.VolumeID, cancellationToken)
-                    .ConfigureAwait(false);
-
-                indexvolume.StartVolume(blockvolume.RemoteFilename);
-
-                await foreach (var b in m_database.GetBlocksAsync(blockvolume.VolumeID, cancellationToken).ConfigureAwait(false))
-                    indexvolume.AddBlock(b.Hash, b.Size);
-
-                await m_database
-                    .UpdateRemoteVolumeAsync(indexvolume.RemoteFilename, RemoteVolumeState.Uploading, -1, null, cancellationToken)
-                    .ConfigureAwait(false);
-            });
-        }
-
-        public Task AppendFilesFromPreviousSetAsync(string[] deletedFilelist, CancellationToken cancellationToken)
+        public Task AppendFilesFromPreviousSetAsync(string[]? deletedFilelist, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
@@ -292,7 +315,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task AppendFilesFromPreviousSetAsync(string[] deletedFilelist, long filesetid, long prevId, DateTime timestamp, CancellationToken cancellationToken)
+        public Task AppendFilesFromPreviousSetAsync(string[]? deletedFilelist, long filesetid, long prevId, DateTime timestamp, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
@@ -372,7 +395,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="scope">The scope of the state</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>The state, or null if none is stored</returns>
-        public Task<SourceProviderState> GetSourceProviderStateAsync(long filesetId, string scope, CancellationToken cancellationToken)
+        public Task<SourceProviderState?> GetSourceProviderStateAsync(long filesetId, string scope, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database

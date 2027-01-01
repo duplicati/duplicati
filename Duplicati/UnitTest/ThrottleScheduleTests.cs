@@ -126,7 +126,7 @@ public class ThrottleScheduleTests : BasicSetupHelper
         new Random(1).NextBytes(data);
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "a.bin"), data);
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["throttle-upload-schedule"] = WindowAroundNow("100KB"),
             ["no-encryption"] = "true",
@@ -154,7 +154,7 @@ public class ThrottleScheduleTests : BasicSetupHelper
     public async Task AScheduleThatCannotBeReadStopsTheOperationAsync()
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
-        var options = new Dictionary<string, string>(TestOptions) { ["throttle-download-schedule"] = "whenever=1MB" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["throttle-download-schedule"] = "whenever=1MB" };
 
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         Assert.That(async () => await c.BackupAsync([DATAFOLDER]), Throws.InstanceOf<UserInformationException>()

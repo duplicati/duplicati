@@ -41,15 +41,15 @@ namespace Duplicati.Library.Main
         private static readonly string LOGTAG = Logging.Log.LogTagFromType<LocaleChange>();
 
         private bool m_doResetLocale = false;
-        private System.Globalization.CultureInfo m_resetLocale = null;
-        private System.Globalization.CultureInfo m_resetLocaleUI = null;
+        private System.Globalization.CultureInfo? m_resetLocale = null;
+        private System.Globalization.CultureInfo? m_resetLocaleUI = null;
 
-        private IDisposable m_localizationContext = null;
+        private IDisposable? m_localizationContext = null;
 
         /// <summary>
         /// Change locale if newLocale is not null
         /// </summary>
-        public LocaleChange(System.Globalization.CultureInfo newLocale)
+        public LocaleChange(System.Globalization.CultureInfo? newLocale)
         {
             if (newLocale == null)
             {
@@ -90,7 +90,7 @@ namespace Duplicati.Library.Main
         /// <exception cref="System.Globalization.CultureNotFoundException">
         /// Thrown if specified locale was not found.
         /// </exception>
-        public LocaleChange(Dictionary<string, string> options)
+        public LocaleChange(Dictionary<string, string?> options)
             : this(new Options(options))
         {
         }
@@ -100,7 +100,8 @@ namespace Duplicati.Library.Main
             if (m_doResetLocale)
             {
                 // Wrap the call to avoid loading issues for the setLocale method
-                DoSetLocale(m_resetLocale, m_resetLocaleUI);
+                // Both are set together with m_doResetLocale
+                DoSetLocale(m_resetLocale!, m_resetLocaleUI!);
 
                 m_doResetLocale = false;
                 m_resetLocale = null;

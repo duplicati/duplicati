@@ -135,7 +135,7 @@ public class OAuthHelperHttpClient : JsonWebHelperHttpClient
 
                         var res = await ReadJsonResponseAsync<OAuthServiceResponse>(response, ct).ConfigureAwait(false);
 
-                        _mTokenExpires = DateTime.UtcNow.AddSeconds(res.expires - 30);
+                        _mTokenExpires = DateTime.UtcNow.AddSeconds((res.expires ?? 0) - 30);
                         if (AutoV2 && !string.IsNullOrWhiteSpace(res.v2_authid))
                             _Authid = res.v2_authid;
                         return (_Token = res.access_token)!;

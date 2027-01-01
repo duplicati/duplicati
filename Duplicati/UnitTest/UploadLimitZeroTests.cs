@@ -112,7 +112,7 @@ public class UploadLimitZeroTests : BasicSetupHelper
         HoldingUploadBackend.Release.Reset();
         HoldingUploadBackend.HeldPuts = 0;
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dblock-size"] = "100kb",
             ["blocksize"] = "4kb",

@@ -73,9 +73,9 @@ public class SyncRemoteSourceTests : BasicSetupHelper
         => "@" + Path.Combine(Path.GetPathRoot(folder)!, "duplicati-virtual-7783", mountName)
             + "|" + scheme + "://" + folder.Replace('\\', '/') + "?" + query;
 
-    private async Task<ISyncResults> SyncAsync(string[] sources, Dictionary<string, string>? extra = null)
+    private async Task<ISyncResults> SyncAsync(string[] sources, Dictionary<string, string?>? extra = null)
     {
-        var opts = new Dictionary<string, string>
+        var opts = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",

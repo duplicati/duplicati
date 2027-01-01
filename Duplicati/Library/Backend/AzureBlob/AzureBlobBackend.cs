@@ -76,6 +76,10 @@ namespace Duplicati.Library.Backend.AzureBlob
         /// The option to specify the size of each block sent when uploading a file
         /// </summary>
         private const string AZURE_UPLOAD_BLOCK_SIZE_OPTION = "azure-upload-block-size";
+        /// <summary>
+        /// The option to specify the address of the blob service
+        /// </summary>
+        internal const string AZURE_BLOB_ENDPOINT_OPTION = "azure-blob-endpoint";
 
         /// <summary>
         /// The default number of internal retries
@@ -178,7 +182,29 @@ namespace Duplicati.Library.Backend.AzureBlob
                 _rehydrateTier = new AccessTier(rehydrateTier.Trim());
             _rehydratePriority = Utility.Utility.ParseEnumOption(options, AZURE_REHYDRATE_PRIORITY_OPTION, RehydratePriority.Standard);
 
-            _azureBlob = new AzureBlobWrapper(auth.Username!, auth.Password, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, internalRetries, uploadBlockSize);
+            var endpoint = ParseEndpoint(options.GetValueOrDefault(AZURE_BLOB_ENDPOINT_OPTION));
+
+            _azureBlob = new AzureBlobWrapper(auth.Username!, auth.Password, sasToken, containerName, prefix, accessTier, archiveClasses, timeouts, internalRetries, uploadBlockSize, null, endpoint);
+        }
+
+        /// <summary>
+        /// Parses the address of the blob service
+        /// </summary>
+        /// <param name="value">The value of the option</param>
+        /// <returns>The address, or null if the option is not set</returns>
+        internal static Uri? ParseEndpoint(string? value)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return null;
+
+            // The address becomes a part of the connection string, where a semicolon starts the next setting
+            if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var endpoint)
+                || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment) || !string.IsNullOrEmpty(endpoint.UserInfo)
+                || endpoint.AbsoluteUri.Contains(';'))
+                throw new UserInformationException(Strings.AzureBlobBackend.InvalidEndpoint(AZURE_BLOB_ENDPOINT_OPTION), "AzureInvalidEndpoint");
+
+            return endpoint;
         }
 
         /// <summary>
@@ -278,6 +304,10 @@ namespace Duplicati.Library.Backend.AzureBlob
                         CommandLineArgument.ArgumentType.Password,
                         Strings.AzureBlobBackend.SasTokenDescriptionShort,
                         Strings.AzureBlobBackend.SasTokenDescriptionLong),
+                    new CommandLineArgument(AZURE_BLOB_ENDPOINT_OPTION,
+                        CommandLineArgument.ArgumentType.String,
+                        Strings.AzureBlobBackend.EndpointDescriptionShort,
+                        Strings.AzureBlobBackend.EndpointDescriptionLong),
                     new CommandLineArgument(AZURE_ARCHIVE_CLASSES_OPTION,
                         CommandLineArgument.ArgumentType.Flags,
                         Strings.AzureBlobBackend.ArchiveClassesDescriptionShort,

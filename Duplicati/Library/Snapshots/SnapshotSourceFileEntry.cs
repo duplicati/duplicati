@@ -39,7 +39,8 @@ namespace Duplicati.Library.Snapshots;
 /// <param name="isFolder">True if the entry is a folder, false otherwise</param>
 /// <param name="isRoot">True if the entry is the root entry, false otherwise</param>
 /// <param name="isAlternateStream">True if the entry is an alternate data stream, false otherwise</param>
-public class SnapshotSourceFileEntry(ISnapshotService service, string path, bool isFolder, bool isRoot, bool isAlternateStream) : ISourceProviderEntry
+/// <param name="stat">The values already read for the entry, or <c>null</c> to read each value when it is asked for</param>
+public class SnapshotSourceFileEntry(ISnapshotService service, string path, bool isFolder, bool isRoot, bool isAlternateStream, SnapshotEntryStat? stat) : ISourceProviderEntry, IExtendedAttributeKeysEntry, IReadAheadSizeEntry
 {
     /// <summary>
     /// The symlink target
@@ -81,7 +82,7 @@ public class SnapshotSourceFileEntry(ISnapshotService service, string path, bool
             if (attributes != null)
                 return attributes.Value;
 
-            attributes = service.GetAttributes(path);
+            attributes = stat?.Attributes ?? service.GetAttributes(path);
             return attributes.Value;
         }
     }
@@ -90,7 +91,7 @@ public class SnapshotSourceFileEntry(ISnapshotService service, string path, bool
     /// Gets a value indicating if the entry is a special file: on Linux and macOS, a block or
     /// character device, a FIFO or a socket
     /// </summary>
-    public bool IsSpecialFile => service.IsSpecialFile(path);
+    public bool IsSpecialFile => stat?.IsSpecialFile ?? service.IsSpecialFile(path);
 
     /// <summary>
     /// Gets a value indicating if the entry is a character device
@@ -119,13 +120,19 @@ public class SnapshotSourceFileEntry(ISnapshotService service, string path, bool
     public DateTime CreatedUtc => service.GetCreationTimeUtc(path);
 
     /// <inheritdoc/>
-    public DateTime LastModificationUtc => service.GetLastWriteTimeUtc(path);
+    public DateTime LastModificationUtc => stat?.LastWriteTimeUtc ?? service.GetLastWriteTimeUtc(path);
 
     /// <inheritdoc/>
     public string Path => path;
 
     /// <inheritdoc/>
-    public long Size => IsFolder ? -1 : service.GetFileSize(path);
+    public long Size => IsFolder ? -1 : stat?.Size ?? service.GetFileSize(path);
+
+    /// <inheritdoc/>
+    public bool IsSizeRead => IsFolder || stat != null;
+
+    /// <inheritdoc/>
+    public Task<IReadOnlyCollection<string>?> GetExtendedAttributeKeys(CancellationToken cancellationToken) => Task.FromResult(service.GetExtendedAttributeKeys(path, IsSymlink));
 
     /// <inheritdoc/>
     public Task<Stream> OpenRead(CancellationToken cancellationToken) => service.OpenReadAsync(path, cancellationToken);

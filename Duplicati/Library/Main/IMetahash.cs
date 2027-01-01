@@ -39,7 +39,7 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// The lookup table of contained metadata values
         /// </summary>
-        Dictionary<string, string> Values { get; }
+        Dictionary<string, string?> Values { get; }
     }
 }
 

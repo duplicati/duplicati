@@ -209,8 +209,9 @@ public static class RawPathIO
     public static FileAttributes GetAttributes(string path)
     {
         var p = RawFileName.ToMonoForm(path);
+        // The error tells a path that is missing from one that cannot be examined
         if (Syscall.lstat(p, out var lst) != 0)
-            throw NotFound(path);
+            throw Error(path);
 
         var st = lst;
         var isLink = (lst.st_mode & FilePermissions.S_IFMT) == FilePermissions.S_IFLNK;

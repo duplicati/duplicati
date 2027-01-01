@@ -95,9 +95,9 @@ public class ExclusionFileTests : BasicSetupHelper
         File.WriteAllText(path, text);
     }
 
-    private async Task<string[]> BackUpAsync(Dictionary<string, string>? extraOptions = null)
+    private async Task<string[]> BackUpAsync(Dictionary<string, string?>? extraOptions = null)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions ?? [])
             options[option.Key] = option.Value;
 

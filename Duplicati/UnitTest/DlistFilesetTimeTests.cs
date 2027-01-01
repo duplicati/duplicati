@@ -38,9 +38,9 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class DlistFilesetTimeTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
-    private Dictionary<string, string> RetryOptions => new(Options)
+    private Dictionary<string, string?> RetryOptions => new(Options)
     {
         ["number-of-retries"] = "2",
         ["retry-delay"] = "0s",
@@ -146,7 +146,7 @@ public class DlistFilesetTimeTests : BasicSetupHelper
         // The purge rewrites the older version one second after its old name. Fail that
         // upload once, so it is retried a second later still.
         var older = DlistFiles[0];
-        var rewritten = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older).Time.AddSeconds(1));
+        var rewritten = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older)!.Time.AddSeconds(1));
         await RunWithOneFailedUploadAsync(name => name == rewritten,
             async c => TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(file))));
 
@@ -166,7 +166,7 @@ public class DlistFilesetTimeTests : BasicSetupHelper
 
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(Options) { ["number-of-retries"] = "0" }, null);
             Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
         }
         finally
@@ -195,7 +195,7 @@ public class DlistFilesetTimeTests : BasicSetupHelper
                 return true;
             },
             async c => TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER])));
-        Assert.That(Library.Main.Volumes.VolumeBase.ParseFilename(failedName!).Time, Is.LessThan(started),
+        Assert.That(Library.Main.Volumes.VolumeBase.ParseFilename(failedName!)!.Time, Is.LessThan(started),
             $"The failed upload was not the synthetic dlist: {failedName}");
 
         await AssertRecreateKeepsTheVersionsAsync();

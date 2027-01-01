@@ -49,9 +49,9 @@ namespace Duplicati.UnitTest
 
         private const string PARITY_SUFFIX = ".par2";
 
-        private Dictionary<string, string> Options(bool encrypted, params (string Key, string Value)[] extra)
+        private Dictionary<string, string?> Options(bool encrypted, params (string Key, string Value)[] extra)
         {
-            var opts = new Dictionary<string, string>(TestOptions);
+            var opts = new Dictionary<string, string?>(TestOptions);
 #if DEBUG
             // Behave as for the user. The option only exists in DEBUG builds.
             opts["unittest-mode"] = "false";

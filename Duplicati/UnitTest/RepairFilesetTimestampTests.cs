@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class RepairFilesetTimestampTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private string[] DlistFiles
         => Directory.GetFiles(TARGETFOLDER, "*.dlist.*", SearchOption.TopDirectoryOnly)
