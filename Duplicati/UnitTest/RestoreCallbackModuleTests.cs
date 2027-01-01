@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -204,6 +205,16 @@ namespace Duplicati.UnitTest
         // Integration tests: register a real module in the GenericLoader and run a restore.
         // ----------------------------------------------------------------------------------
 
+        // Gates are keyed by database path so only the two explicit restore operations
+        // in the concurrency regression are paused.
+        private sealed class RestoreGate
+        {
+            public TaskCompletionSource Ready { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+
+        private static readonly ConcurrentDictionary<string, RestoreGate> RestoreGates = new();
+
         /// <summary>
         /// A restore-callback module that records invocations into static state. Static
         /// state is required because <see cref="GenericLoader.GetModule(string)"/> creates a
@@ -235,13 +246,23 @@ namespace Duplicati.UnitTest
             public bool LoadAsDefault => false;
             public IList<ICommandLineArgument> SupportedCommands => new List<ICommandLineArgument>();
 
-            public void Configure(IDictionary<string, string?> commandlineOptions) { }
+            private RestoreGate? _gate;
 
-            public Task OnPreparePriorityFilesAsync(IList<string> priorityFiles, long version, DateTime backupTimestamp, CancellationToken cancellationToken)
+            public void Configure(IDictionary<string, string?> commandlineOptions)
+            {
+                if (commandlineOptions.TryGetValue("dbpath", out var dbpath) && dbpath != null)
+                    RestoreGates.TryGetValue(dbpath, out _gate);
+            }
+
+            public async Task OnPreparePriorityFilesAsync(IList<string> priorityFiles, long version, DateTime backupTimestamp, CancellationToken cancellationToken)
             {
                 lock (RecordLock)
                     PrepareCalls.Add((string.Join("|", priorityFiles), version, backupTimestamp));
-                return Task.CompletedTask;
+                if (_gate != null)
+                {
+                    _gate.Ready.TrySetResult();
+                    await _gate.Release.Task.WaitAsync(cancellationToken);
+                }
             }
 
             public Task OnBulkRestoreStartAsync(CancellationToken cancellationToken)
@@ -281,6 +302,95 @@ namespace Duplicati.UnitTest
         public void OneTimeSetup()
         {
             RegisterRecordingModule();
+        }
+
+        [Test]
+        [Category("RestoreHandler")]
+        public async Task ConcurrentRestoresHaveIndependentFileProcessorBarriersAsync()
+        {
+            RecordingRestoreCallbackModule.Reset();
+
+            // Neither operation shares a source, a local database, a backup destination,
+            // a restore destination, or a log. Both explicitly include folder metadata.
+            async Task<(string Backend, Dictionary<string, string> Options, string Destination)> PrepareAsync(string name, int workers)
+            {
+                var root = Path.Combine(RESTOREFOLDER, name);
+                var source = Path.Combine(root, "source");
+                var nested = Path.Combine(source, "nested");
+                var backend = Path.Combine(root, "backup");
+                var destination = Path.Combine(root, "restored");
+                Directory.CreateDirectory(nested);
+                Directory.CreateDirectory(backend);
+                Directory.CreateDirectory(destination);
+                File.WriteAllText(Path.Combine(nested, "content.txt"), name);
+
+                var options = new Dictionary<string, string>(TestOptions)
+                {
+                    ["dbpath"] = Path.Combine(root, "backup.sqlite"),
+                    ["log-file"] = Path.Combine(root, "operation.log"),
+                    ["skip-metadata"] = "false",
+                };
+                using (var c = new Controller("file://" + backend, options, null))
+                    TestUtils.AssertResults(await c.BackupAsync([source]));
+
+                options["restore-path"] = destination;
+                options["restore-legacy"] = "false";
+                options["restore-file-processors"] = workers.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                options["enable-module"] = RecordingRestoreCallbackModule.KEY;
+                return ("file://" + backend, options, destination);
+            }
+
+            var first = await PrepareAsync("first", 1);
+            var second = await PrepareAsync("second", 2);
+            var firstGate = new RestoreGate();
+            var secondGate = new RestoreGate();
+            RestoreGates[first.Options["dbpath"]] = firstGate;
+            RestoreGates[second.Options["dbpath"]] = secondGate;
+            using var firstController = new Controller(first.Backend, first.Options, null);
+            using var secondController = new Controller(second.Backend, second.Options, null);
+            var firstRestore = firstController.RestoreAsync(["*"]);
+            Task<IRestoreResults>? secondRestore = null;
+            var completedIndependently = false;
+            try
+            {
+                // Prepare is called after RestoreHandler initializes the file-processor
+                // barriers, but before it starts the file lister and worker tasks.
+                await firstGate.Ready.Task.WaitAsync(TimeSpan.FromMinutes(2));
+                secondRestore = secondController.RestoreAsync(["*"]);
+                await secondGate.Ready.Task.WaitAsync(TimeSpan.FromMinutes(2));
+
+                // The second operation has initialized its two-worker barrier, but
+                // its workers have not started yet. The first has only one worker
+                // and must not wait for any worker of the second restore.
+                firstGate.Release.TrySetResult();
+                completedIndependently = await Task.WhenAny(firstRestore, Task.Delay(TimeSpan.FromSeconds(45))) == firstRestore;
+            }
+            finally
+            {
+                // Release both gates even on failure. With the old shared barrier,
+                // starting the second workers allows the first to finish as well.
+                firstGate.Release.TrySetResult();
+                secondGate.Release.TrySetResult();
+                try
+                {
+                    await (secondRestore == null ? (Task)firstRestore : Task.WhenAll(firstRestore, secondRestore)).WaitAsync(TimeSpan.FromMinutes(2));
+                }
+                finally
+                {
+                    RestoreGates.TryRemove(first.Options["dbpath"], out _);
+                    RestoreGates.TryRemove(second.Options["dbpath"], out _);
+                }
+            }
+
+            Assert.That(completedIndependently, Is.True, "The first restore must finish while the second restore is still paused.");
+            TestUtils.AssertResults(await firstRestore);
+            TestUtils.AssertResults(await secondRestore!);
+            foreach (var (destination, expected) in new[] { (first.Destination, "first"), (second.Destination, "second") })
+            {
+                var files = Directory.GetFiles(destination, "content.txt", SearchOption.AllDirectories);
+                Assert.That(files, Has.Length.EqualTo(1));
+                Assert.That(File.ReadAllText(files[0]), Is.EqualTo(expected));
+            }
         }
 
         [Test]

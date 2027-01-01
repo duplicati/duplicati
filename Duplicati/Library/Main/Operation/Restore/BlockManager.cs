@@ -155,6 +155,10 @@ namespace Duplicati.Library.Main.Operation.Restore
             /// Flag indicating if the dictionary has been retired. Used to avoid multiple retire attempts.
             /// </summary>
             private bool m_retired = false;
+            /// <summary>
+            /// The deadlock timer of the restore. Used for the timeout of a block request.
+            /// </summary>
+            private readonly DeadlockTimer m_deadlock_timer;
 
             /// <summary>
             /// Initializes a new instance of the <see cref="SleepableDictionary"/> class.
@@ -162,9 +166,11 @@ namespace Duplicati.Library.Main.Operation.Restore
             /// <param name="volume_request">Channel for submitting block requests from a volume.</param>
             /// <param name="readers">Number of readers accessing this dictionary. Used during shutdown / cleanup.</param>
             /// <param name="taskreader">The task reader for the restore.</param>
-            private SleepableDictionary(IWriteChannel<object> volume_request, Options options, int readers, Common.ITaskReader taskreader)
+            /// <param name="deadlockTimer">The deadlock timer of the restore.</param>
+            private SleepableDictionary(IWriteChannel<object> volume_request, Options options, int readers, Common.ITaskReader taskreader, DeadlockTimer deadlockTimer)
             {
                 m_options = options;
+                m_deadlock_timer = deadlockTimer;
                 m_volume_request = volume_request;
                 m_taskreader = taskreader;
                 var cache_options = new MemoryCacheOptions();
@@ -209,10 +215,11 @@ namespace Duplicati.Library.Main.Operation.Restore
             /// <param name="options">The restore options.</param>
             /// <param name="readers">The number of readers accessing this dictionary. Used during shutdown / cleanup.</param>
             /// <param name="taskreader">The task reader for the restore. Its progress token cancels the enumeration, and it is retained so that <see cref="Dispose"/> can tell an abort apart from a real failure.</param>
+            /// <param name="deadlockTimer">The deadlock timer of the restore.</param>
             /// <returns>A task that when awaited returns a new instance of the <see cref="SleepableDictionary"/> class.</returns>
-            public static async Task<SleepableDictionary> CreateAsync(LocalRestoreDatabase db, IWriteChannel<object> volume_request, Options options, int readers, Common.ITaskReader taskreader)
+            public static async Task<SleepableDictionary> CreateAsync(LocalRestoreDatabase db, IWriteChannel<object> volume_request, Options options, int readers, Common.ITaskReader taskreader, DeadlockTimer deadlockTimer)
             {
-                var sd = new SleepableDictionary(volume_request, options, readers, taskreader);
+                var sd = new SleepableDictionary(volume_request, options, readers, taskreader, deadlockTimer);
 
                 // The block of every use is collected and counted at once, as the counts are kept sorted
                 var uses = new List<long>();
@@ -346,7 +353,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                     sw_get_write?.Stop();
 
                     // Add a timeout monitor
-                    var timeout = TimeSpan.FromMilliseconds(DeadlockTimer.MaxProcessingTime * 2);
+                    var timeout = TimeSpan.FromMilliseconds(m_deadlock_timer.MaxProcessingTime * 2);
                     using var tcs1 = new CancellationTokenSource();
                     var t = await Task.WhenAny(
                         Task.Delay(timeout, tcs1.Token),
@@ -543,7 +550,8 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="fp_responses">The channels for writing block responses back to the `FileProcessor`.</param>
         /// <param name="options">The restore options.</param>
         /// <param name="results">The results of the restore operation.</param>
-        public static Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest>[] fp_requests, IChannel<Task<DataBlock>>[] fp_responses, Options options, RestoreResults results)
+        /// <param name="deadlockTimer">The deadlock timer of this restore operation.</param>
+        public static Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest>[] fp_requests, IChannel<Task<DataBlock>>[] fp_responses, Options options, RestoreResults results, DeadlockTimer deadlockTimer)
         {
             return AutomationExtensions.RunTask(
             new
@@ -558,7 +566,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                 SleepableDictionary created;
                 try
                 {
-                    created = await SleepableDictionary.CreateAsync(db, self.Output, options, fp_requests.Length, results.TaskControl)
+                    created = await SleepableDictionary.CreateAsync(db, self.Output, options, fp_requests.Length, results.TaskControl, deadlockTimer)
                         .ConfigureAwait(false);
                 }
                 catch (Exception)
@@ -596,7 +604,7 @@ namespace Duplicati.Library.Main.Operation.Restore
 
                             Logging.Log.WriteExplicitMessage(LOGTAG, "VolumeConsumer", null, "Updating deadlock timer for block {0} from volume {1}", block_request.BlockID, block_request.VolumeID);
                             sw_deadlock?.Start();
-                            DeadlockTimer.MaxProcessingTime = Math.Max(DeadlockTimer.MaxProcessingTime, (int)(DateTime.Now - block_request.TimestampMilliseconds).TotalMilliseconds);
+                            deadlockTimer.MaxProcessingTime = Math.Max(deadlockTimer.MaxProcessingTime, (int)(DateTime.Now - block_request.TimestampMilliseconds).TotalMilliseconds);
                             sw_deadlock?.Stop();
                         }
                     }
