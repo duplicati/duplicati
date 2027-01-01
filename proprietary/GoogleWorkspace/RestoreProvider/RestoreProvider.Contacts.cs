@@ -19,9 +19,17 @@ partial class RestoreProvider
         private bool _hasLoadedTargetInfo = false;
 
         /// <summary>
-        /// The contacts that were there before the restore, or <c>null</c> if they are not read yet
+        /// The contacts that were there before the restore, by each of their email addresses,
+        /// or <c>null</c> if they are not read yet
         /// </summary>
-        private List<Person>? _existingContacts = null;
+        private Dictionary<string, List<Person>>? _existingContacts = null;
+
+        /// <summary>
+        /// The existing contacts that a contact from the backup was found to be. Each one stands for a
+        /// single contact from the backup, so that of two identical contacts only one is skipped
+        /// when only one is there.
+        /// </summary>
+        private readonly HashSet<Person> _matchedContacts = new(ReferenceEqualityComparer.Instance);
 
         public async Task<string?> GetUserIdAndContactsTarget(CancellationToken cancel)
         {
@@ -162,51 +170,76 @@ partial class RestoreProvider
         }
 
         /// <summary>
-        /// Gets the names and email addresses of the contacts that were there before the restore.
+        /// Gets the contacts that were there before the restore, by each of their email addresses.
         /// They are only read the first time, so contacts created by the restore are not included.
         /// </summary>
         /// <param name="userId">The user the contacts belong to</param>
         /// <param name="cancel">The cancellation token</param>
-        /// <returns>The contacts</returns>
-        private async Task<List<Person>> GetExistingContacts(string userId, CancellationToken cancel)
+        /// <returns>The contacts, which are none if they cannot be read</returns>
+        private async Task<Dictionary<string, List<Person>>> GetExistingContacts(string userId, CancellationToken cancel)
         {
             if (_existingContacts != null)
                 return _existingContacts;
 
-            _existingContacts = [];
+            var contacts = new Dictionary<string, List<Person>>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 var request = Provider._apiHelper.GetPeopleService(userId).People.Connections.List("people/me");
-                request.PersonFields = "names,emailAddresses";
+                request.PersonFields = "names,emailAddresses,organizations";
                 request.PageSize = 1000;
                 do
                 {
                     var page = await request.ExecuteAsync(cancel);
-                    _existingContacts.AddRange(page.Connections ?? []);
+                    foreach (var person in page.Connections ?? [])
+                        foreach (var email in person.EmailAddresses ?? [])
+                        {
+                            if (string.IsNullOrWhiteSpace(email.Value))
+                                continue;
+
+                            if (!contacts.TryGetValue(email.Value, out var sharing))
+                                contacts[email.Value] = sharing = [];
+                            sharing.Add(person);
+                        }
+
                     request.PageToken = page.NextPageToken;
                 } while (!string.IsNullOrEmpty(request.PageToken));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // Duplicates are better than contacts that are not restored
+                // Duplicates are better than contacts that are not restored. The contacts that were
+                // read are dropped, so the restore does what the warning says for all of them
+                contacts.Clear();
                 Log.WriteWarningMessage(LOGTAG, "ExistingContactsNotRead", ex, Strings.ExistingContactsNotRead(userId, ex.Message));
             }
 
-            return _existingContacts;
+            return _existingContacts = contacts;
         }
 
         /// <summary>
         /// Gets the name of a contact to compare it with another one. The display name depends on
-        /// the locale of the reader, so it is only used if there is no given or family name.
+        /// the locale of the reader, so it is only used if the name has no parts. A contact without
+        /// a name is told apart by its organization.
         /// </summary>
+        /// <remarks>
+        /// Google lists the name from the directory profile before the name of the contact itself,
+        /// when the email address of the contact belongs to a user of the domain. The profile name
+        /// is not restored and differs between accounts, so the name of the contact is preferred.
+        /// </remarks>
         /// <param name="contact">The contact</param>
         /// <returns>The name, which is not meant to be shown</returns>
         private static string GetComparableName(Person contact)
         {
-            var name = contact.Names?.FirstOrDefault();
-            return string.IsNullOrWhiteSpace(name?.GivenName) && string.IsNullOrWhiteSpace(name?.FamilyName)
-                ? name?.DisplayName ?? ""
-                : $"{name.GivenName}\n{name.FamilyName}";
+            var name = contact.Names?.FirstOrDefault(x => x.Metadata?.Source?.Type == "CONTACT")
+                ?? contact.Names?.FirstOrDefault();
+            string?[] parts = [name?.HonorificPrefix, name?.GivenName, name?.MiddleName, name?.FamilyName, name?.HonorificSuffix];
+            if (parts.Any(x => !string.IsNullOrWhiteSpace(x)))
+                return string.Join('\n', parts.Select(x => x?.Trim() ?? ""));
+
+            if (!string.IsNullOrWhiteSpace(name?.DisplayName))
+                return name.DisplayName.Trim();
+
+            // The line break keeps an organization from being taken for a display name
+            return $"\n{contact.Organizations?.FirstOrDefault()?.Name?.Trim()}";
         }
 
         /// <summary>
@@ -228,12 +261,13 @@ partial class RestoreProvider
                 {
                     var name = GetComparableName(contact);
                     var existingContacts = await GetExistingContacts(userId, cancel);
-                    var duplicate = existingContacts.FirstOrDefault(p =>
-                        p.EmailAddresses?.Any(e => e.Value?.Equals(searchEmail, StringComparison.OrdinalIgnoreCase) == true) == true
+                    var duplicate = existingContacts.GetValueOrDefault(searchEmail)?.FirstOrDefault(p =>
+                        !_matchedContacts.Contains(p)
                         && string.Equals(GetComparableName(p), name, StringComparison.OrdinalIgnoreCase));
 
                     if (duplicate != null)
                     {
+                        _matchedContacts.Add(duplicate);
                         Log.WriteInformationMessage(LOGTAG, "CreateContactSkipDuplicate", $"Contact with email {searchEmail} already exists, skipping.");
                         return null;
                     }
