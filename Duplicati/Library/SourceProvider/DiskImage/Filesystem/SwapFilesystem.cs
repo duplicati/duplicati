@@ -53,7 +53,9 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     /// </summary>
     private static readonly (int Position, byte[] Signature)[] OtherSignatures =
     [
-        (0x1000, [0xFC, 0x4E, 0x2B, 0xA9]), // Linux RAID
+        (0, "LUKS"u8.ToArray()),
+        (0, LinuxRaid.Signature), // Metadata 1.1
+        (0x1000, LinuxRaid.Signature), // Metadata 1.2
         (0x1018, [0xC6, 0x85, 0x73, 0xF6]), // bcache and bcachefs
         (0x4000, [1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), // ZFS
         (0x8000, "JFS1"u8.ToArray()),
@@ -70,7 +72,7 @@ internal class SwapFilesystem : UsedBlocksFilesystem
     /// <summary>
     /// The space that is read to find the header and the data of other systems.
     /// </summary>
-    private const int ProbeSize = 65536 + 4096;
+    internal const int ProbeSize = 65536 + 4096;
 
     private SwapFilesystem(IPartition partition, int blockSize, bool[] used)
         : base(partition, blockSize, FileSystemType.Unknown, used)
@@ -96,7 +98,7 @@ internal class SwapFilesystem : UsedBlocksFilesystem
         long swapSize;
         try
         {
-            swapSize = await GetSwapSizeAsync(disk, partition.StartOffset, partition.Size, cancellationToken).ConfigureAwait(false);
+            swapSize = await GetSwapSizeAsync(CreateReader(disk, partition.StartOffset), partition.Size, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -110,37 +112,53 @@ internal class SwapFilesystem : UsedBlocksFilesystem
             return null;
         }
 
-        // The header fits in the first block. The space after the swap area is also
-        // read, as the header tells nothing about it: some RAID formats use it.
         var used = new bool[(partition.Size + blockSize - 1) / blockSize];
-        for (var i = 0L; i * blockSize < ProbeSize && i < used.Length; i++)
-            used[i] = true;
-        if (partition.Size > swapSize)
-            for (var i = swapSize / blockSize; i < used.Length; i++)
-                used[i] = true;
+        MarkUsed(swapSize, partition.Size, CreateMarker(used, blockSize));
 
         Log.WriteVerboseMessage(LOGTAG, "SwapSkipped", "The content of the swap partition {0} is not read", partition.PartitionNumber);
         return new SwapFilesystem(partition, blockSize, used);
     }
 
     /// <summary>
+    /// Marks the parts of a swap area that must be read.
+    /// </summary>
+    /// <param name="swapSize">The size of the swap area.</param>
+    /// <param name="size">The space for the swap area.</param>
+    /// <param name="markUsed">Marks the ranges.</param>
+    internal static void MarkUsed(long swapSize, long size, UsedRangeMarker markUsed)
+    {
+        // The space after the swap area is also read, as the header
+        // tells nothing about it: some RAID formats use it
+        markUsed(0, ProbeSize);
+        markUsed(swapSize, size);
+    }
+
+    /// <summary>
     /// Finds the size of a swap area that holds nothing that is needed after a restart.
     /// </summary>
-    /// <param name="disk">The disk to read from.</param>
-    /// <param name="offset">The offset on the disk where the swap area starts.</param>
+    /// <param name="read">Reads the space for the swap area.</param>
     /// <param name="size">The space for the swap area.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The size in bytes from the header, or zero if the space must be read.</returns>
-    internal static async Task<long> GetSwapSizeAsync(IRawDisk disk, long offset, long size, CancellationToken cancellationToken)
+    internal static async Task<long> GetSwapSizeAsync(VolumeReader read, long size, CancellationToken cancellationToken)
     {
         if (size < ProbeSize)
             return 0;
 
-        var data = new byte[ProbeSize];
-        using (var stream = await disk.ReadBytesAsync(offset, data.Length, cancellationToken).ConfigureAwait(false))
-            await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+        return GetSwapSize(await read(0, ProbeSize, cancellationToken).ConfigureAwait(false), size);
+    }
 
-        return GetSwapSize(data, size);
+    /// <summary>
+    /// Checks if a partition or volume has the signature of a system that could have been written over an older header.
+    /// </summary>
+    /// <param name="data">The first <see cref="ProbeSize"/> bytes.</param>
+    /// <returns>True if there is such a signature.</returns>
+    internal static bool HasOtherSignature(ReadOnlySpan<byte> data)
+    {
+        foreach (var (position, signature) in OtherSignatures)
+            if (data[position..].StartsWith(signature))
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -152,9 +170,8 @@ internal class SwapFilesystem : UsedBlocksFilesystem
         if (data[..BootAreaSize].ContainsAnyExcept((byte)0))
             return 0;
 
-        foreach (var (position, signature) in OtherSignatures)
-            if (data[position..].StartsWith(signature))
-                return 0;
+        if (HasOtherSignature(data))
+            return 0;
 
         foreach (var pageSize in PageSizes)
         {

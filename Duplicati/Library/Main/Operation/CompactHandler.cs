@@ -136,7 +136,7 @@ namespace Duplicati.Library.Main.Operation
                     .RegisterRemoteVolumeAsync(newvol.RemoteFilename, RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
 
-                IndexVolumeWriter newvolindex = null;
+                IndexVolumeWriter? newvolindex = null;
                 if (m_options.IndexfilePolicy != Options.IndexFileStrategy.None)
                 {
                     newvolindex = new IndexVolumeWriter(m_options);
@@ -240,7 +240,8 @@ namespace Duplicati.Library.Main.Operation
                                     .GetRemoteVolumeIDAsync(entry.Name, m_result.TaskControl.ProgressToken)
                                     .ConfigureAwait(false);
 
-                                var inst = VolumeBase.ParseFilename(entry.Name);
+                                // The name of a known volume parses
+                                var inst = VolumeBase.ParseFilename(entry.Name)!;
                                 using (var f = new BlockVolumeReader(inst.CompressionModule, tmpfile, m_options, entry.Name))
                                 {
                                     foreach (var e in f.Blocks)
@@ -456,9 +457,9 @@ namespace Duplicati.Library.Main.Operation
                 yield return d;
         }
 
-        private async Task FinishVolumeAndUploadAsync(LocalDeleteDatabase db, IBackendManager backendManager, BlockVolumeWriter newvol, IndexVolumeWriter newvolindex, List<KeyValuePair<string, long>> uploadedVolumes)
+        private async Task FinishVolumeAndUploadAsync(LocalDeleteDatabase db, IBackendManager backendManager, BlockVolumeWriter newvol, IndexVolumeWriter? newvolindex, List<KeyValuePair<string, long>> uploadedVolumes)
         {
-            Func<Task> indexVolumeFinished = null;
+            Func<Task>? indexVolumeFinished = null;
             if (newvolindex != null && m_options.IndexfilePolicy == Options.IndexFileStrategy.Full)
                 indexVolumeFinished = async () =>
                 {

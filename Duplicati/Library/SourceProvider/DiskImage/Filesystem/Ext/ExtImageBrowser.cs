@@ -22,6 +22,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -90,9 +91,12 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// <param name="Count">The number of blocks.</param>
     private readonly record struct Extent(long FileBlock, long Block, long Count);
 
-    private readonly CachedBlockSource m_cache;
+    /// <summary>Reads the inodes, the folders and the block lists. Used with <see cref="m_metadataLock"/> held.</summary>
     private readonly PartitionBlockReader m_reader;
-    /// <summary>The folders that were listed.</summary>
+    /// <summary>Reads the content of files. It is separate, so folders can be listed while a file is read.</summary>
+    private readonly PartitionBlockReader m_contentReader;
+    private readonly SemaphoreSlim m_metadataLock = new(1, 1);
+    /// <summary>The folders that were listed. Also the lock for itself and <see cref="m_listedEntries"/>.</summary>
     private readonly Dictionary<long, IReadOnlyList<ImageBrowseEntry>> m_folders = new();
     /// <summary>The number of entries in the folders that were listed.</summary>
     private int m_listedEntries;
@@ -103,20 +107,18 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// <summary>
     /// Creates a browser for one partition.
     /// </summary>
-    /// <param name="source">Reads blocks of the partition from the backup.</param>
+    /// <param name="metadata">Reads blocks of the partition from the backup, for the folders.</param>
+    /// <param name="content">Reads blocks of the partition from the backup, for the content of files. It is used at the same time as the other one.</param>
     /// <param name="blockSize">The block size the partition was backed up with.</param>
-    public ExtImageBrowser(IImageBlockSource source, int blockSize)
+    public ExtImageBrowser(IImageBlockSource metadata, IImageBlockSource content, int blockSize)
     {
         // Each folder that is opened needs inodes, which are often in the same blocks of the backup
-        m_cache = new CachedBlockSource(source, MetadataCacheSize);
-        m_reader = new PartitionBlockReader(m_cache, blockSize);
+        m_reader = new PartitionBlockReader(new CachedBlockSource(metadata, MetadataCacheSize), blockSize);
+        m_contentReader = new PartitionBlockReader(content, blockSize);
     }
 
     /// <inheritdoc />
     public long RootRecord => RootInode;
-
-    /// <inheritdoc />
-    public bool ReadsFoldersOnDemand => true;
 
     /// <inheritdoc />
     public bool WasInUse => m_superblock?.WasInUse ?? false;
@@ -126,6 +128,7 @@ public sealed class ExtImageBrowser : IImageBrowser
     /// <inheritdoc />
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
+        await m_metadataLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var superblock = ExtSuperblock.TryParse(await m_reader.ReadAsync(ExtSuperblock.Offset, ExtSuperblock.Size, cancellationToken).ConfigureAwait(false))
@@ -153,13 +156,17 @@ public sealed class ExtImageBrowser : IImageBrowser
             }
 
             m_inodeTables = tables;
-            m_folders.Clear();
-            m_listedEntries = 0;
+            lock (m_folders)
+            {
+                m_folders.Clear();
+                m_listedEntries = 0;
+            }
             m_superblock = superblock;
         }
         finally
         {
             m_reader.Release();
+            m_metadataLock.Release();
         }
     }
 
@@ -167,11 +174,16 @@ public sealed class ExtImageBrowser : IImageBrowser
     public async Task<IReadOnlyList<ImageBrowseEntry>> ListFolderAsync(long folderRecord, CancellationToken cancellationToken)
     {
         _ = Superblock;
-        if (m_folders.TryGetValue(folderRecord, out var listed))
+        if (TryGetListed(folderRecord, out var listed))
             return listed;
 
+        await m_metadataLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Another request can have listed the folder while this one waited
+            if (TryGetListed(folderRecord, out listed))
+                return listed;
+
             var folder = (await ReadInodesAsync([folderRecord], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(folderRecord);
             if (folder is not { IsDirectory: true })
                 return [];
@@ -193,25 +205,86 @@ public sealed class ExtImageBrowser : IImageBrowser
                 .ToArray();
 
             // Start again when the folders that were listed take too much memory
-            if (m_listedEntries + result.Length > MaxListedEntries)
+            lock (m_folders)
             {
-                m_folders.Clear();
-                m_listedEntries = 0;
+                if (m_listedEntries + result.Length > MaxListedEntries)
+                {
+                    m_folders.Clear();
+                    m_listedEntries = 0;
+                }
+                m_folders[folderRecord] = result;
+                m_listedEntries += result.Length;
             }
-            m_folders[folderRecord] = result;
-            m_listedEntries += result.Length;
             return result;
         }
         finally
         {
             m_reader.Release();
+            m_metadataLock.Release();
         }
+    }
+
+    private bool TryGetListed(long folderRecord, [NotNullWhen(true)] out IReadOnlyList<ImageBrowseEntry>? entries)
+    {
+        lock (m_folders)
+            return m_folders.TryGetValue(folderRecord, out entries);
     }
 
     /// <inheritdoc />
     public async Task CopyFileAsync(long recordNumber, Stream target, CancellationToken cancellationToken)
     {
         var superblock = Superblock;
+        var (inode, extents) = await ReadFileLayoutAsync(recordNumber, cancellationToken).ConfigureAwait(false);
+        if (inode.Size == 0)
+            return;
+
+        if (inode.HasInlineData)
+        {
+            var content = inode.ReadInlineData();
+            if (content.Length < inode.Size)
+                throw new InvalidDataException("The content of the file is shorter than its size.");
+            await target.WriteAsync(content.AsMemory(0, (int)inode.Size), cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            // Fetch all the blocks of the file in one read of the backup
+            var addresses = new SortedSet<long>();
+            foreach (var extent in extents)
+                m_contentReader.AddBlocks(addresses, extent.Block * superblock.BlockSize, extent.Count * superblock.BlockSize);
+            await m_contentReader.FetchAsync(addresses, cancellationToken).ConfigureAwait(false);
+
+            var position = 0L;
+            var chunkSize = (long)m_contentReader.BlockSize * ChunkBlocks;
+            foreach (var extent in extents)
+            {
+                await WriteZerosAsync(target, extent.FileBlock * superblock.BlockSize - position, cancellationToken).ConfigureAwait(false);
+                position = extent.FileBlock * superblock.BlockSize;
+
+                var length = Math.Min(extent.Count * superblock.BlockSize, inode.Size - position);
+                for (var done = 0L; done < length; done += chunkSize)
+                {
+                    var data = await m_contentReader.ReadAsync(extent.Block * superblock.BlockSize + done, (int)Math.Min(chunkSize, length - done), cancellationToken).ConfigureAwait(false);
+                    await target.WriteAsync(data, cancellationToken).ConfigureAwait(false);
+                }
+                position += length;
+            }
+
+            await WriteZerosAsync(target, inode.Size - position, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            m_contentReader.Release();
+        }
+    }
+
+    /// <summary>
+    /// Reads the inode of a file and the list of its blocks, which is empty if the content is in the inode.
+    /// </summary>
+    private async Task<(Inode Inode, IReadOnlyList<Extent> Extents)> ReadFileLayoutAsync(long recordNumber, CancellationToken cancellationToken)
+    {
+        await m_metadataLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var inode = (await ReadInodesAsync([recordNumber], cancellationToken).ConfigureAwait(false)).GetValueOrDefault(recordNumber)
@@ -222,49 +295,13 @@ public sealed class ExtImageBrowser : IImageBrowser
                 throw new NotSupportedException("The entry is not a regular file.");
             if (inode.IsEncrypted)
                 throw new NotSupportedException("The file is encrypted and cannot be read from the backup.");
-            if (inode.Size == 0)
-                return;
 
-            if (inode.HasInlineData)
-            {
-                var content = inode.ReadInlineData();
-                if (content.Length < inode.Size)
-                    throw new InvalidDataException("The content of the file is shorter than its size.");
-                await target.WriteAsync(content.AsMemory(0, (int)inode.Size), cancellationToken).ConfigureAwait(false);
-                return;
-            }
-
-            var extents = await ReadExtentsAsync(inode, cancellationToken).ConfigureAwait(false);
-
-            // Fetch all the blocks of the file in one read of the backup. They are read once, so they are not kept.
-            m_cache.KeepBlocks = false;
-            var addresses = new SortedSet<long>();
-            foreach (var extent in extents)
-                m_reader.AddBlocks(addresses, extent.Block * superblock.BlockSize, extent.Count * superblock.BlockSize);
-            await m_reader.FetchAsync(addresses, cancellationToken).ConfigureAwait(false);
-
-            var position = 0L;
-            var chunkSize = (long)m_reader.BlockSize * ChunkBlocks;
-            foreach (var extent in extents)
-            {
-                await WriteZerosAsync(target, extent.FileBlock * superblock.BlockSize - position, cancellationToken).ConfigureAwait(false);
-                position = extent.FileBlock * superblock.BlockSize;
-
-                var length = Math.Min(extent.Count * superblock.BlockSize, inode.Size - position);
-                for (var done = 0L; done < length; done += chunkSize)
-                {
-                    var data = await m_reader.ReadAsync(extent.Block * superblock.BlockSize + done, (int)Math.Min(chunkSize, length - done), cancellationToken).ConfigureAwait(false);
-                    await target.WriteAsync(data, cancellationToken).ConfigureAwait(false);
-                }
-                position += length;
-            }
-
-            await WriteZerosAsync(target, inode.Size - position, cancellationToken).ConfigureAwait(false);
+            return (inode, inode.Size == 0 || inode.HasInlineData ? [] : await ReadExtentsAsync(inode, cancellationToken).ConfigureAwait(false));
         }
         finally
         {
-            m_cache.KeepBlocks = true;
             m_reader.Release();
+            m_metadataLock.Release();
         }
     }
 

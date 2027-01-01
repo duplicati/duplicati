@@ -87,13 +87,13 @@ public class RestoreSymlinkExtendedAttributesTests : BasicSetupHelper
         if (Syscall.lsetxattr(Link, AttributeName, AttributeValue) != 0)
             Assert.Ignore($"The file system does not take {AttributeName} on a symbolic link: {Stdlib.GetLastError()}");
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
         File.Delete(Link);
         Assert.That(File.Exists(LinkTarget), Is.True, "removing the link should keep its target");
 
-        var options = new Dictionary<string, string>(this.TestOptions) { ["restore-symlink-metadata"] = "true" };
+        var options = new Dictionary<string, string?>(this.TestOptions) { ["restore-symlink-metadata"] = "true" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.RestoreAsync(null));
 

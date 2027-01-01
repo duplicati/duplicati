@@ -76,9 +76,9 @@ public class CompressionHintKeptTests : BasicSetupHelper
         Assert.That(reader.GetCompressionHint("missing"), Is.EqualTo(CompressionHint.Default));
     }
 
-    private Dictionary<string, string> Options()
+    private Dictionary<string, string?> Options()
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["no-encryption"] = "true",
             ["dblock-size"] = "150kb",

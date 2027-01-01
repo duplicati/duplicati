@@ -100,9 +100,6 @@ public sealed class NtfsImageBrowser : IImageBrowser
     public long RootRecord => RootDirectoryRecord;
 
     /// <inheritdoc />
-    public bool ReadsFoldersOnDemand => false;
-
-    /// <inheritdoc />
     public bool WasInUse => false;
 
     /// <summary>

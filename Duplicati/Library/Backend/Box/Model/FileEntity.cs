@@ -1,4 +1,4 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
@@ -9,11 +9,11 @@ public class FileEntity : MiniFolder
         Size = -1;
     }
 
-    [JsonProperty("sha1")] public string? SHA1 { get; set; }
+    [JsonPropertyName("sha1")] public string? SHA1 { get; set; }
 
-    [JsonProperty("size", NullValueHandling = NullValueHandling.Ignore)]
-    public long Size { get; set; }
+    [JsonPropertyName("size")]
+    public long? Size { get; set; }
 
-    [JsonProperty("modified_at", NullValueHandling = NullValueHandling.Ignore)]
-    public DateTime ModifiedAt { get; set; }
+    [JsonPropertyName("modified_at")]
+    public DateTime? ModifiedAt { get; set; }
 }

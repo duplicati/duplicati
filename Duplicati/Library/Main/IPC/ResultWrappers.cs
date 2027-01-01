@@ -79,19 +79,19 @@ public class BackupResultsWrapper : BasicResultsWrapper, IBackupResults
     public bool PartialBackup => _dto.PartialBackup;
     public bool Dryrun => _dto.Dryrun;
 
-    public ICompactResults CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
-    public IDeleteResults DeleteResults => _dto.DeleteResults == null ? null : new DeleteResultsWrapper(_dto.DeleteResults);
-    public IRepairResults RepairResults => _dto.RepairResults == null ? null : new RepairResultsWrapper(_dto.RepairResults);
-    public ISetLockResults LockResults => _dto.LockResults == null ? null : new SetLockResultsWrapper(_dto.LockResults);
-    public IVacuumResults VacuumResults
+    public ICompactResults? CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
+    public IDeleteResults? DeleteResults => _dto.DeleteResults == null ? null : new DeleteResultsWrapper(_dto.DeleteResults);
+    public IRepairResults? RepairResults => _dto.RepairResults == null ? null : new RepairResultsWrapper(_dto.RepairResults);
+    public ISetLockResults? LockResults => _dto.LockResults == null ? null : new SetLockResultsWrapper(_dto.LockResults);
+    public IVacuumResults? VacuumResults
     {
         get => _dto.VacuumResults == null ? null : new VacuumResultsWrapper(_dto.VacuumResults);
         set => throw new InvalidOperationException("Cannot set property on wrapper");
     }
-    public IBackendStatstics BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
-    public IRestoreTestResults RestoreTestResults => _dto.RestoreTestResults == null ? null : new RestoreTestResultsWrapper(_dto.RestoreTestResults);
+    public IBackendStatstics? BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
+    public IRestoreTestResults? RestoreTestResults => _dto.RestoreTestResults == null ? null : new RestoreTestResultsWrapper(_dto.RestoreTestResults);
     public IRemoteSynchronizationResults[] RemoteSynchronizationResults =>
-        _dto.RemoteSynchronizationResults?.Select(r => new RemoteSynchronizationResultsWrapper(r)).ToArray();
+        _dto.RemoteSynchronizationResults?.Select(r => new RemoteSynchronizationResultsWrapper(r)).ToArray() ?? [];
 }
 
 /// <summary>
@@ -142,13 +142,13 @@ public class CompactResultsWrapper : BasicResultsWrapper, ICompactResults
     public long DownloadedFileSize => _dto.DownloadedFileSize;
     public long UploadedFileSize => _dto.UploadedFileSize;
     public bool Dryrun => _dto.Dryrun;
-    public IVacuumResults VacuumResults
+    public IVacuumResults? VacuumResults
     {
         get => _dto.VacuumResults == null ? null : new VacuumResultsWrapper(_dto.VacuumResults);
         set => throw new InvalidOperationException("Cannot set property on wrapper");
     }
 
-    public IBackendStatstics BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
+    public IBackendStatstics? BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
 }
 
 /// <summary>
@@ -189,10 +189,10 @@ public class DeleteResultsWrapper : BasicResultsWrapper, IDeleteResults
     protected new DeleteResultsDto _dto => (DeleteResultsDto)base._dto;
 
     public IEnumerable<Tuple<long, DateTime>> DeletedSets => _dto.DeletedSets;
-    public ICompactResults CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
+    public ICompactResults? CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
     public bool Dryrun => _dto.Dryrun;
 
-    public IBackendStatstics BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
+    public IBackendStatstics? BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
 }
 
 /// <summary>
@@ -204,10 +204,10 @@ public class RepairResultsWrapper : BasicResultsWrapper, IRepairResults
 
     protected new RepairResultsDto _dto => (RepairResultsDto)base._dto;
 
-    public IRecreateDatabaseResults RecreateDatabaseResults =>
+    public IRecreateDatabaseResults? RecreateDatabaseResults =>
         _dto.RecreateDatabaseResults == null ? null : new RecreateDatabaseResultsWrapper(_dto.RecreateDatabaseResults);
 
-    public IBackendStatstics BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
+    public IBackendStatstics? BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
 }
 
 /// <summary>
@@ -258,8 +258,8 @@ public class ListFailedPathsResultPathWrapper : IListFailedPathsResultPath
         _dto = dto;
     }
 
-    public string Path => _dto.Path;
-    public string Reason => _dto.Reason;
+    public string Path => _dto.Path ?? "";
+    public string Reason => _dto.Reason ?? "";
     public bool InVersion => _dto.InVersion;
 }
 
@@ -274,7 +274,7 @@ public class SetVersionLabelResultsWrapper : BasicResultsWrapper, ISetVersionLab
 
     public long BackupVersion => _dto.BackupVersion;
     public DateTime Time => _dto.Time;
-    public string Label => _dto.Label;
+    public string? Label => _dto.Label;
 }
 
 /// <summary>
@@ -286,7 +286,7 @@ public class RemoteSynchronizationResultsWrapper : BasicResultsWrapper, IRemoteS
 
     protected new RemoteSynchronizationResultsDto _dto => (RemoteSynchronizationResultsDto)base._dto;
 
-    public string Destination => _dto.Destination;
+    public string Destination => _dto.Destination ?? "";
     public long DeletedFileCount => _dto.DeletedFileCount;
     public long RenamedFileCount => _dto.RenamedFileCount;
     public long CopiedFileCount => _dto.CopiedFileCount;
@@ -315,8 +315,8 @@ public class RestoreResultsWrapper : BasicResultsWrapper, IRestoreResults
     public long DeletedSymlinks => _dto.DeletedSymlinks;
     public long UnmodifiedFiles => _dto.UnmodifiedFiles;
     public long SizeOfUnmodifiedFiles => _dto.SizeOfUnmodifiedFiles;
-    public string RestorePath => _dto.RestorePath;
-    public IRecreateDatabaseResults RecreateDatabaseResults =>
+    public string? RestorePath => _dto.RestorePath;
+    public IRecreateDatabaseResults? RecreateDatabaseResults =>
         _dto.RecreateDatabaseResults == null ? null : new RecreateDatabaseResultsWrapper(_dto.RecreateDatabaseResults);
 }
 
@@ -351,7 +351,7 @@ public class ListResultFilesetWrapper : IListResultFileset
     public DateTime Time => _dto.Time;
     public long FileCount => _dto.FileCount;
     public long FileSizes => _dto.FileSizes;
-    public string Label => _dto.Label;
+    public string? Label => _dto.Label;
     public long? SkippedPaths => _dto.SkippedPaths;
     public long? IncompletePaths => _dto.IncompletePaths;
 }
@@ -368,7 +368,7 @@ public class ListResultFileWrapper : IListResultFile
         _dto = dto;
     }
 
-    public string Path => _dto.Path;
+    public string Path => _dto.Path ?? "";
     public IEnumerable<long> Sizes => _dto.Sizes;
 }
 
@@ -402,7 +402,7 @@ public class ListFilesetResultFilesetWrapper : IListFilesetResultFileset
     public DateTime Time => _dto.Time;
     public long? FileCount => _dto.FileCount;
     public long? FileSizes => _dto.FileSizes;
-    public string Label => _dto.Label;
+    public string? Label => _dto.Label;
     public long? SkippedPaths => _dto.SkippedPaths;
     public long? IncompletePaths => _dto.IncompletePaths;
 }
@@ -417,7 +417,7 @@ public class ListFolderResultsWrapper : BasicResultsWrapper, IListFolderResults
     protected new ListFolderResultsDto _dto => (ListFolderResultsDto)base._dto;
 
     public IPaginatedResults<IListFolderEntry> Entries =>
-        _dto.Entries == null ? null : new PaginatedResultsWrapper<IListFolderEntry, ListFolderEntryDto>(_dto.Entries, e => new ListFolderEntryWrapper(e));
+        new PaginatedResultsWrapper<IListFolderEntry, ListFolderEntryDto>(_dto.Entries ?? new(), e => new ListFolderEntryWrapper(e));
 }
 
 /// <summary>
@@ -453,12 +453,12 @@ public class ListFolderEntryWrapper : IListFolderEntry
         _dto = dto;
     }
 
-    public string Path => _dto.Path;
+    public string Path => _dto.Path ?? "";
     public long Size => _dto.Size;
     public bool IsDirectory => _dto.IsDirectory;
     public bool IsSymlink => _dto.IsSymlink;
     public DateTime LastModified => _dto.LastModified;
-    public Dictionary<string, string> Metadata => _dto.Metadata;
+    public Dictionary<string, string?>? Metadata => _dto.Metadata;
 }
 
 /// <summary>
@@ -471,7 +471,7 @@ public class ListFileVersionsResultsWrapper : BasicResultsWrapper, IListFileVers
     protected new ListFileVersionsResultsDto _dto => (ListFileVersionsResultsDto)base._dto;
 
     public IPaginatedResults<IListFileVersion> FileVersions =>
-        _dto.FileVersions == null ? null : new PaginatedResultsWrapper<IListFileVersion, ListFileVersionDto>(_dto.FileVersions, v => new ListFileVersionWrapper(v));
+        new PaginatedResultsWrapper<IListFileVersion, ListFileVersionDto>(_dto.FileVersions ?? new(), v => new ListFileVersionWrapper(v));
 }
 
 /// <summary>
@@ -486,15 +486,15 @@ public class ListFileVersionWrapper : IListFileVersion
         _dto = dto;
     }
 
-    public string Path => _dto.Path;
+    public string Path => _dto.Path ?? "";
     public long Version => _dto.Version;
     public DateTime Time => _dto.Time;
     public long Size => _dto.Size;
     public bool IsDirectory => _dto.IsDirectory;
     public bool IsSymlink => _dto.IsSymlink;
     public DateTime LastModified => _dto.LastModified;
-    public string Hash => _dto.Hash;
-    public string MetadataHash => _dto.MetadataHash;
+    public string? Hash => _dto.Hash;
+    public string? MetadataHash => _dto.MetadataHash;
 }
 
 /// <summary>
@@ -507,9 +507,9 @@ public class SearchFilesResultsWrapper : BasicResultsWrapper, ISearchFilesResult
     protected new SearchFilesResultsDto _dto => (SearchFilesResultsDto)base._dto;
 
     public IPaginatedResults<ISearchFileVersion> FileVersions =>
-        _dto.FileVersions == null ? null : new PaginatedResultsWrapper<ISearchFileVersion, SearchFileVersionDto>(_dto.FileVersions, v => new SearchFileVersionWrapper(v));
+        new PaginatedResultsWrapper<ISearchFileVersion, SearchFileVersionDto>(_dto.FileVersions ?? new(), v => new SearchFileVersionWrapper(v));
 
-    public Dictionary<string, Dictionary<string, string>> ParentMetadata => _dto.ParentMetadata;
+    public Dictionary<string, Dictionary<string, string?>> ParentMetadata => _dto.ParentMetadata ?? new();
 }
 
 /// <summary>
@@ -524,17 +524,17 @@ public class SearchFileVersionWrapper : ISearchFileVersion
         _dto = dto;
     }
 
-    public string Path => _dto.Path;
+    public string Path => _dto.Path ?? "";
     public long Version => _dto.Version;
     public DateTime Time => _dto.Time;
     public long Size => _dto.Size;
     public bool IsDirectory => _dto.IsDirectory;
     public bool IsSymlink => _dto.IsSymlink;
     public DateTime LastModified => _dto.LastModified;
-    public string Hash => _dto.Hash;
-    public string MetadataHash => _dto.MetadataHash;
+    public string? Hash => _dto.Hash;
+    public string? MetadataHash => _dto.MetadataHash;
     public Range MatchedPathRange => _dto.MatchedPathRange?.ToRange() ?? default;
-    public Dictionary<string, string> Metadata => _dto.Metadata;
+    public Dictionary<string, string?>? Metadata => _dto.Metadata;
 }
 
 /// <summary>
@@ -547,7 +547,7 @@ public class ListRemoteResultsWrapper : BasicResultsWrapper, IListRemoteResults
     protected new ListRemoteResultsDto _dto => (ListRemoteResultsDto)base._dto;
 
     public IEnumerable<IFileEntry> Files => _dto.Files.Select(f => new FileEntryWrapper(f));
-    public IBackendStatstics BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
+    public IBackendStatstics? BackendStatistics => _dto.BackendStatistics == null ? null : new BackendStatisticsWrapper(_dto.BackendStatistics);
 }
 
 /// <summary>
@@ -562,7 +562,7 @@ public class FileEntryWrapper : IFileEntry
         _dto = dto;
     }
 
-    public string Name => _dto.Name;
+    public string Name => _dto.Name ?? "";
     public long Size => _dto.Size;
     public DateTime LastAccess => _dto.LastAccess;
     public DateTime LastModification => _dto.LastModification;
@@ -594,10 +594,10 @@ public class RestoreTestFailureWrapper : IRestoreTestFailure
 {
     private readonly RestoreTestFailureDto _dto;
     public RestoreTestFailureWrapper(RestoreTestFailureDto dto) { _dto = dto ?? throw new ArgumentNullException(nameof(dto)); }
-    public string Path => _dto.Path;
+    public string Path => _dto.Path ?? "";
     public RestoreTestFailureReason Reason => _dto.Reason;
-    public string Expected => _dto.Expected;
-    public string Actual => _dto.Actual;
+    public string Expected => _dto.Expected ?? "";
+    public string Actual => _dto.Actual ?? "";
 }
 
 /// <summary>
@@ -607,10 +607,10 @@ public class RestoreTestSourceDifferenceWrapper : IRestoreTestSourceDifference
 {
     private readonly RestoreTestSourceDifferenceDto _dto;
     public RestoreTestSourceDifferenceWrapper(RestoreTestSourceDifferenceDto dto) { _dto = dto ?? throw new ArgumentNullException(nameof(dto)); }
-    public string Path => _dto.Path;
-    public string Reason => _dto.Reason;
-    public string Expected => _dto.Expected;
-    public string Actual => _dto.Actual;
+    public string Path => _dto.Path ?? "";
+    public string Reason => _dto.Reason ?? "";
+    public string Expected => _dto.Expected ?? "";
+    public string Actual => _dto.Actual ?? "";
 }
 
 /// <summary>
@@ -619,7 +619,7 @@ public class RestoreTestSourceDifferenceWrapper : IRestoreTestSourceDifference
 public class RestoreTestBudgetWrapper : IRestoreTestBudget
 {
     private readonly RestoreTestBudgetDto _dto;
-    public RestoreTestBudgetWrapper(RestoreTestBudgetDto dto) { _dto = dto ?? new RestoreTestBudgetDto(); }
+    public RestoreTestBudgetWrapper(RestoreTestBudgetDto? dto) { _dto = dto ?? new RestoreTestBudgetDto(); }
     public bool Exceeded => _dto.Exceeded;
     public RestoreTestBudgetReason Reason => _dto.Reason;
 }
@@ -647,9 +647,9 @@ public class RestoreTestResultsWrapper : BasicResultsWrapper, IRestoreTestResult
     public long BytesDownloaded => _dto.BytesDownloaded;
     public long RemoteVolumesDownloaded => _dto.RemoteVolumesDownloaded;
     public bool DatabaseRecreated => _dto.DatabaseRecreated;
-    public IRecreateDatabaseResults RecreateDatabaseResults =>
+    public IRecreateDatabaseResults? RecreateDatabaseResults =>
         _dto.RecreateDatabaseResults == null ? null : new RecreateDatabaseResultsWrapper(_dto.RecreateDatabaseResults);
-    public IRestoreResults RestoreResults =>
+    public IRestoreResults? RestoreResults =>
         _dto.RestoreResults == null ? null : new RestoreResultsWrapper(_dto.RestoreResults);
     public IEnumerable<IRestoreTestFailure> Failures =>
         _dto.Failures?.Select(x => new RestoreTestFailureWrapper(x)) ?? Enumerable.Empty<IRestoreTestFailure>();
@@ -680,7 +680,7 @@ public class FileExtensionSummaryWrapper : IFileExtensionSummary
 {
     private readonly FileExtensionSummaryDto _dto;
     public FileExtensionSummaryWrapper(FileExtensionSummaryDto dto) { _dto = dto ?? throw new ArgumentNullException(nameof(dto)); }
-    public string Extension => _dto.Extension;
+    public string Extension => _dto.Extension ?? "";
     public long FileCount => _dto.FileCount;
     public long FileSize => _dto.FileSize;
 }
@@ -710,7 +710,7 @@ public class PurgeFilesResultsWrapper : BasicResultsWrapper, IPurgeFilesResults
     public long RemovedFileSize => _dto.RemovedFileSize;
     public long UpdatedFileCount => _dto.UpdatedFileCount;
     public long RewrittenFileLists => _dto.RewrittenFileLists;
-    public ICompactResults CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
+    public ICompactResults? CompactResults => _dto.CompactResults == null ? null : new CompactResultsWrapper(_dto.CompactResults);
 }
 
 /// <summary>
@@ -739,8 +739,8 @@ public class PurgeBrokenFilesResultsWrapper : BasicResultsWrapper, IPurgeBrokenF
 
     protected new PurgeBrokenFilesResultsDto _dto => (PurgeBrokenFilesResultsDto)base._dto;
 
-    public IPurgeFilesResults PurgeResults => _dto.PurgeResults == null ? null : new PurgeFilesResultsWrapper(_dto.PurgeResults);
-    public IDeleteResults DeleteResults => _dto.DeleteResults == null ? null : new DeleteResultsWrapper(_dto.DeleteResults);
+    public IPurgeFilesResults? PurgeResults => _dto.PurgeResults == null ? null : new PurgeFilesResultsWrapper(_dto.PurgeResults);
+    public IDeleteResults? DeleteResults => _dto.DeleteResults == null ? null : new DeleteResultsWrapper(_dto.DeleteResults);
 }
 
 /// <summary>
@@ -821,7 +821,7 @@ public class ListRestoreVolumesResultsWrapper : BasicResultsWrapper, IListRestor
 
     protected new ListRestoreVolumesResultsDto _dto => (ListRestoreVolumesResultsDto)base._dto;
 
-    public IEnumerable<IListRestoreVolume> Volumes => _dto.Volumes.Select(v => new ListRestoreVolumeWrapper(v.Name, v.Size));
+    public IEnumerable<IListRestoreVolume> Volumes => _dto.Volumes.Select(v => new ListRestoreVolumeWrapper(v.Name ?? "", v.Size));
     public long FileCount => _dto.FileCount;
     public long FileSize => _dto.FileSize;
 
@@ -837,7 +837,7 @@ public class UnfreezeResultsWrapper : BasicResultsWrapper, IUnfreezeResults
 
     protected new UnfreezeResultsDto _dto => (UnfreezeResultsDto)base._dto;
 
-    public IEnumerable<IUnfreezeVolume> Volumes => _dto.Volumes.Select(v => new UnfreezeVolumeWrapper(v.Name, v.Size, v.State, v.Requested));
+    public IEnumerable<IUnfreezeVolume> Volumes => _dto.Volumes.Select(v => new UnfreezeVolumeWrapper(v.Name ?? "", v.Size, v.State, v.Requested));
     public long FileCount => _dto.FileCount;
     public long FileSize => _dto.FileSize;
 
@@ -857,7 +857,7 @@ public class ListResultRemoteLogWrapper : IListResultRemoteLog
     }
 
     public DateTime Timestamp => _dto.Timestamp;
-    public string Message => _dto.Message;
+    public string Message => _dto.Message ?? "";
 }
 
 /// <summary>
@@ -872,7 +872,7 @@ public class ListResultRemoteVolumeWrapper : IListResultRemoteVolume
         _dto = dto;
     }
 
-    public string Name => _dto.Name;
+    public string Name => _dto.Name ?? "";
 }
 
 /// <summary>
@@ -884,7 +884,7 @@ public class CreateLogDatabaseResultsWrapper : BasicResultsWrapper, ICreateLogDa
 
     protected new CreateLogDatabaseResultsDto _dto => (CreateLogDatabaseResultsDto)base._dto;
 
-    public string TargetPath => _dto.TargetPath;
+    public string TargetPath => _dto.TargetPath ?? "";
 }
 
 /// <summary>

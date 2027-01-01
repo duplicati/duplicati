@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using CoCoL;
 using Duplicati.Library.Main.Operation.Common;
@@ -54,7 +52,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             async self =>
             {
                 var blocksize = options.Blocksize;
-                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string>(), options);
+                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string?>(), options);
                 var maxmetadatasize = (options.Blocksize / (long)options.BlockhashSize) * options.Blocksize;
                 var empty_block = Array.Empty<byte>();
 

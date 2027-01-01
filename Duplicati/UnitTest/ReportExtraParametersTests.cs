@@ -106,7 +106,7 @@ public class ReportExtraParametersTests : BasicSetupHelper
     public async Task BackupRunsWithAnyParameters(string extra)
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "file"), "content");
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["send-http-url"] = "http://127.0.0.1:9/",
             ["send-http-level"] = "Fatal",

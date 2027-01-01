@@ -53,7 +53,7 @@ public class DlistVerificationTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(DATAFOLDER, "sub", "c.txt"), "third");
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "sub", "empty.bin"), []);
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
@@ -86,7 +86,7 @@ public class DlistVerificationTests : BasicSetupHelper
     public async Task BackupVerifiesTheDlistWithTemporaryTablesOnDiskAsync()
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "first");
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["backup-temp-tables-on-disk"] = "true",
             ["backup-test-samples"] = "1",
@@ -97,7 +97,7 @@ public class DlistVerificationTests : BasicSetupHelper
         using var controller = new Controller("file://" + TARGETFOLDER, options, null);
         var result = await controller.BackupAsync([DATAFOLDER]);
         TestUtils.AssertResults(result);
-        var verifications = ((BackupResults)result).TestResults.Verifications;
+        var verifications = ((BackupResults)result).TestResults!.Verifications;
         Assert.That(verifications.Any(x => x.Key.EndsWith(".dlist.zip", StringComparison.Ordinal)), Is.True);
     }
 
@@ -106,7 +106,7 @@ public class DlistVerificationTests : BasicSetupHelper
     [Category("Database")]
     public async Task PostBackupVerificationUsesTheBackupTempStoreAsync(bool onDisk, long expected)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         if (onDisk)
             options["backup-temp-tables-on-disk"] = "true";
 
@@ -192,15 +192,15 @@ public class DlistVerificationTests : BasicSetupHelper
         public FilelistEntryType Type => source.Type;
         public string TypeString => source.TypeString;
         public string Path => path;
-        public string Hash => source.Hash;
+        public string? Hash => source.Hash;
         public long Size => source.Size;
         public DateTime Time => source.Time;
-        public string Metahash => source.Metahash;
-        public string Metablockhash => source.Metablockhash;
+        public string? Metahash => source.Metahash;
+        public string? Metablockhash => source.Metablockhash;
         public long Metasize => source.Metasize;
-        public string Blockhash => source.Blockhash;
+        public string? Blockhash => source.Blockhash;
         public long Blocksize => source.Blocksize;
-        public IEnumerable<string> BlocklistHashes => source.BlocklistHashes;
-        public IEnumerable<string> MetaBlocklistHashes => source.MetaBlocklistHashes;
+        public IEnumerable<string>? BlocklistHashes => source.BlocklistHashes;
+        public IEnumerable<string>? MetaBlocklistHashes => source.MetaBlocklistHashes;
     }
 }

@@ -1699,9 +1699,14 @@ namespace Duplicati.CommandLine
             using (var c = new Duplicati.Library.Main.Controller(backendUrl, options, output))
             {
                 setup(c);
-                c.SyncAsync(sourcePaths, filter).Await();
+                // A destination that failed does not stop the others, so the error is only in the result
+                return c.SyncAsync(sourcePaths, filter).Await().ParsedResult switch
+                {
+                    Library.Interface.ParsedResultType.Fatal => 100,
+                    Library.Interface.ParsedResultType.Error => 3,
+                    _ => 0
+                };
             }
-            return 0;
         }
 
         public static int TestFilters(TextWriter outwriter, Action<Duplicati.Library.Main.Controller> setup, List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter? filter)

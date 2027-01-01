@@ -90,7 +90,7 @@ public class VanishingDestinationTests : BasicSetupHelper
         public void Dispose() => m_backend?.Dispose();
     }
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         number_of_retries = 2,

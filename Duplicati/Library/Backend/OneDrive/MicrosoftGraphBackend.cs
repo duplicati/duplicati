@@ -24,7 +24,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
-using Newtonsoft.Json;
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
@@ -97,7 +97,6 @@ namespace Duplicati.Library.Backend
 
         protected delegate string DescriptionTemplateDelegate(string mssadescription, string mssalink, string msopdescription, string msoplink);
 
-        private readonly JsonSerializer m_serializer = new JsonSerializer();
         private readonly OAuthHttpClient m_client;
         private readonly int fragmentSize;
         private readonly int fragmentRetryCount;
@@ -258,11 +257,14 @@ namespace Duplicati.Library.Backend
 
             if (driveInfo?.Quota != null)
             {
+                var total = driveInfo.Quota.Total ?? 0;
+                var remaining = driveInfo.Quota.Remaining ?? 0;
+
                 // Some sources (SharePoint for example) seem to return 0 for these values even when the quota isn't exceeded..
                 // As a special test, if all the returned values are 0, we pretend that no quota was reported.
                 // This way we don't send spurious warnings because the quota looks like it is exceeded.
-                if (driveInfo.Quota.Total != 0 || driveInfo.Quota.Remaining != 0 || driveInfo.Quota.Used != 0)
-                    return new QuotaInfo(driveInfo.Quota.Total, driveInfo.Quota.Remaining);
+                if (total != 0 || remaining != 0 || (driveInfo.Quota.Used ?? 0) != 0)
+                    return new QuotaInfo(total, remaining);
             }
 
             return null;
@@ -828,13 +830,9 @@ namespace Duplicati.Library.Backend
                 {
                     try
                     {
-                        using (var stringReader = new StringReader(content))
-                        using (var jsonReader = new JsonTextReader(stringReader))
-                        {
-                            var data = m_serializer.Deserialize<T>(jsonReader);
-                            if (data != null)
-                                return data;
-                        }
+                        var data = JsonSerializer.Deserialize<T>(content, JsonWebHelperHttpClient.JsonOptions);
+                        if (data != null)
+                            return data;
                     }
                     catch (JsonException ex)
                     {
@@ -968,7 +966,7 @@ namespace Duplicati.Library.Backend
         {
             if (body == null)
                 return null;
-            return new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
+            return new StringContent(JsonSerializer.Serialize(body, JsonWebHelperHttpClient.JsonOptions), Encoding.UTF8, "application/json");
         }
     }
 }

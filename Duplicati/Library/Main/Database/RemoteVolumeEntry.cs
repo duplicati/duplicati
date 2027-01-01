@@ -34,7 +34,7 @@ namespace Duplicati.Library.Main.Database
         /// </summary>
         public long ID { get; private set; }
         public string Name { get; private set; }
-        public string Hash { get; private set; }
+        public string? Hash { get; private set; }
         public long Size { get; private set; }
         /// <summary>
         /// The type of the remote volume, indicating whether it is a file or a directory.
@@ -63,7 +63,8 @@ namespace Duplicati.Library.Main.Database
         /// Represents an empty remote volume entry with default values.
         /// This is useful for initializing or resetting remote volume entries.
         /// </summary>
-        public static readonly RemoteVolumeEntry Empty = new RemoteVolumeEntry(-1, null, null, -1, (RemoteVolumeType)(-1), (RemoteVolumeState)(-1), default, default, null);
+        // The empty entry has no name; it is compared against, and its name is not read
+        public static readonly RemoteVolumeEntry Empty = new RemoteVolumeEntry(-1, null!, null, -1, (RemoteVolumeType)(-1), (RemoteVolumeState)(-1), default, default, null);
 
         /// <summary>
         /// Initializes a new instance of the RemoteVolumeEntry struct with specified values.
@@ -77,7 +78,7 @@ namespace Duplicati.Library.Main.Database
         /// <param name="deleteGracePeriod">The delete grace period for the remote volume entry.</param>
         /// <param name="archiveTime">The archive time for the remote volume entry.</param>
         /// <param name="lockExpirationTime">The lock expiration time for the remote volume entry, if known.</param>
-        public RemoteVolumeEntry(long id, string name, string hash, long size, RemoteVolumeType type, RemoteVolumeState state, DateTime deleteGracePeriod, DateTime archiveTime, DateTime? lockExpirationTime)
+        public RemoteVolumeEntry(long id, string name, string? hash, long size, RemoteVolumeType type, RemoteVolumeState state, DateTime deleteGracePeriod, DateTime archiveTime, DateTime? lockExpirationTime)
         {
             ID = id;
             Name = name;

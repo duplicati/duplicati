@@ -156,7 +156,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="verifyMode">The mode to use for verification.</param>
         /// <param name="cancellationToken">The cancellation token to use.</param>
         /// <returns>An awaitable task.</returns>
-        public static async Task VerifyRemoteListAsync(IBackendManager backend, Options options, LocalDatabase database, IBackendWriter log, IEnumerable<string> protectedFiles, IEnumerable<string> strictExcemptFiles, bool logErrors, VerifyMode verifyMode, CancellationToken cancellationToken)
+        public static async Task VerifyRemoteListAsync(IBackendManager backend, Options options, LocalDatabase database, IBackendWriter log, IEnumerable<string>? protectedFiles, IEnumerable<string>? strictExcemptFiles, bool logErrors, VerifyMode verifyMode, CancellationToken cancellationToken)
         {
             var tp = await RemoteListAnalysisAsync(backend, options, database, log, protectedFiles, strictExcemptFiles, verifyMode, cancellationToken).ConfigureAwait(false);
             long extraCount = 0;
@@ -164,7 +164,8 @@ namespace Duplicati.Library.Main.Operation
 
             foreach (var n in tp.ExtraVolumes)
             {
-                Logging.Log.WriteWarningMessage(LOGTAG, "ExtraUnknownFile", null, "Extra unknown file: {0}", n.File.Name);
+                // Parsed from a listed file, so the file is set
+                Logging.Log.WriteWarningMessage(LOGTAG, "ExtraUnknownFile", null, "Extra unknown file: {0}", n.File!.Name);
                 extraCount++;
             }
 
@@ -205,7 +206,8 @@ namespace Duplicati.Library.Main.Operation
             }
 
             ISet<string> doubles;
-            Library.Utility.Utility.GetUniqueItems(tp.ParsedVolumes.Select(x => x.File.Name), options.CaseInsensitiveRemote ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, out doubles);
+            // Parsed from a listed file, so the file is set
+            Library.Utility.Utility.GetUniqueItems(tp.ParsedVolumes.Select(x => x.File!.Name), options.CaseInsensitiveRemote ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal, out doubles);
 
             if (doubles.Count > 0)
             {
@@ -343,7 +345,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="verifyMode">The mode to use for verification.</param>
         /// <param name="cancellationToken">The cancellation token to use.</param>
         /// <returns>A task that when awaited contains the analysis result.</returns>
-        public static async Task<RemoteAnalysisResult> RemoteListAnalysisAsync(IBackendManager backendManager, Options options, LocalDatabase database, IBackendWriter log, IEnumerable<string> protectedFiles, IEnumerable<string> strictExcemptFiles, VerifyMode verifyMode, CancellationToken cancellationToken)
+        public static async Task<RemoteAnalysisResult> RemoteListAnalysisAsync(IBackendManager backendManager, Options options, LocalDatabase database, IBackendWriter log, IEnumerable<string>? protectedFiles, IEnumerable<string>? strictExcemptFiles, VerifyMode verifyMode, CancellationToken cancellationToken)
         {
             // If the last operation completed, no cleanup should be required
             if (verifyMode == VerifyMode.VerifyAndClean && !await database.TerminatedWithActiveUploadsAsync(cancellationToken).ConfigureAwait(false))
@@ -387,7 +389,8 @@ namespace Duplicati.Library.Main.Operation
 
             log.KnownFileCount = remotelist.Count;
             log.KnownFilesets = filesets.Count;
-            long knownFileSize = remotelist.Select(x => Math.Max(0, x.File.Size)).Sum();
+            // Parsed from a listed file, so the file is set
+            long knownFileSize = remotelist.Select(x => Math.Max(0, x.File!.Size)).Sum();
             log.KnownFileSize = knownFileSize;
             log.UnknownFileCount = unknownlist.Count;
             log.UnknownFileSize = unknownlist.Select(x => Math.Max(0, x.Size)).Sum();
@@ -400,7 +403,8 @@ namespace Duplicati.Library.Main.Operation
             await CheckQuotaAsync(backendManager, options, log, knownFileSize).ConfigureAwait(false);
 
             foreach (var s in remotelist)
-                lookup[s.File.Name] = s;
+                // Parsed from a listed file, so the file is set
+                lookup[s.File!.Name] = s;
 
             var missing = new List<RemoteVolumeEntry>();
             var missingHash = new List<Tuple<long, RemoteVolumeEntry>>();
@@ -422,9 +426,12 @@ namespace Duplicati.Library.Main.Operation
             await foreach (var i in locallist.ConfigureAwait(false))
             {
                 var remoteFound = lookup.TryGetValue(i.Name, out var r);
-                var correctSize = remoteFound && i.Size >= 0 && (i.Size == r.File.Size || r.File.Size < 0);
-                var archived = remoteFound && r.File.IsArchived;
-                if (archived && r.File.Size == 0)
+                // Found in the remote listing, so the volume and its file are set
+                var correctSize = remoteFound && i.Size >= 0 && (i.Size == r!.File!.Size || r!.File!.Size < 0);
+                // Found in the remote listing, so the volume and its file are set
+                var archived = remoteFound && r!.File!.IsArchived;
+                // Found in the remote listing, so the volume and its file are set
+                if (archived && r!.File!.Size == 0)
                     correctSize = true;
                 if (archived && i.ArchiveTime <= DateTime.UnixEpoch)
                     await database
@@ -460,7 +467,8 @@ namespace Duplicati.Library.Main.Operation
                             else
                             {
                                 Logging.Log.WriteInformationMessage(LOGTAG, "RemoveUnwantedRemoteFile", "Removing remote file listed as {0}: {1}", i.State, i.Name);
-                                await backendManager.DeleteAsync(r.File.Name, i.Size, true, CancellationToken.None).ConfigureAwait(false);
+                                // Found in the remote listing, so the volume and its file are set
+                                await backendManager.DeleteAsync(r!.File!.Name, i.Size, true, CancellationToken.None).ConfigureAwait(false);
                             }
                         }
                         else
@@ -485,7 +493,8 @@ namespace Duplicati.Library.Main.Operation
                         }
                         break;
                     case RemoteVolumeState.Uploading:
-                        if (remoteFound && correctSize && r.File.Size >= 0)
+                        // Found in the remote listing, so the volume and its file are set
+                        if (remoteFound && correctSize && r!.File!.Size >= 0)
                         {
                             Logging.Log.WriteInformationMessage(LOGTAG, "PromotingCompleteFile", "Promoting uploaded complete file from {0} to {2}: {1}", i.State, i.Name, RemoteVolumeState.Uploaded);
                             await database
@@ -548,7 +557,8 @@ namespace Duplicati.Library.Main.Operation
                                 else
                                 {
                                     Logging.Log.WriteInformationMessage(LOGTAG, "RemovingIncompleteFile", "Removing incomplete remote file listed as {0}: {1}", i.State, i.Name);
-                                    await backendManager.DeleteAsync(r.File.Name, i.Size, true, CancellationToken.None).ConfigureAwait(false);
+                                    // Found in the remote listing, so the volume and its file are set
+                                    await backendManager.DeleteAsync(r!.File!.Name, i.Size, true, CancellationToken.None).ConfigureAwait(false);
                                 }
                             }
                         }
@@ -558,11 +568,12 @@ namespace Duplicati.Library.Main.Operation
                         if (!remoteFound)
                             missing.Add(i);
                         else if (correctSize)
+                            // Parsed from a listed file, so the file is set
                             await database
                                 .UpdateRemoteVolumeAsync(i.Name, RemoteVolumeState.Verified, i.Size, i.Hash, cancellationToken)
                                 .ConfigureAwait(false);
                         else
-                            missingHash.Add(new Tuple<long, RemoteVolumeEntry>(r.File.Size, i));
+                            missingHash.Add(new Tuple<long, RemoteVolumeEntry>(r!.File!.Size, i));
 
                         break;
 
@@ -570,7 +581,8 @@ namespace Duplicati.Library.Main.Operation
                         if (!remoteFound)
                             missing.Add(i);
                         else if (!correctSize)
-                            missingHash.Add(new Tuple<long, RemoteVolumeEntry>(r.File.Size, i));
+                            // Found in the remote listing, so the volume and its file are set
+                            missingHash.Add(new Tuple<long, RemoteVolumeEntry>(r!.File!.Size, i));
 
                         break;
 

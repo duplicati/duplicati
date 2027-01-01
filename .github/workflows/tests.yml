@@ -106,6 +106,52 @@ jobs:
       - name: Run the Prometheus container tests
         run: dotnet test --no-build --verbosity normal --filter "Category=PrometheusContainer" Duplicati.slnx
 
+  source_database_tests:
+    # The database sources back up a real server in a Linux container and restore into it, with the
+    # client programs of the maker of the server; the GitHub Ubuntu runners have Docker
+    name: Source database tests (${{ matrix.client }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The packages of the two makers cannot be installed together
+          - client: mysql
+            package: mysql-client
+            tests: MySQLSourceContainerTests
+          - client: mariadb
+            package: mariadb-client
+            tests: MySQLSourceContainerTests
+    env:
+      DUPLICATI__AES_V3_ITERATIONS: 10000
+      # The tests that need these client programs run, and fail if they cannot
+      UNITTEST_SOURCE_CLIENTS: ${{ matrix.client }}
+
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the client programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.package }}
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore Duplicati.slnx
+
+      - name: Build Duplicati
+        run: dotnet build --no-restore Duplicati.slnx
+
+      - name: Run the source database tests
+        run: dotnet test --no-build --verbosity normal --filter "FullyQualifiedName~${{ matrix.tests }}" Duplicati.slnx
+
   playwright_tests:
     name: Playwright UI tests
     runs-on: ubuntu-latest

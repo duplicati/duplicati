@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.IO;
 using CoCoL;
@@ -44,7 +42,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = results;
         }
 
-        public async Task RunAsync(string[] sources, Library.Utility.IFilter filter)
+        public async Task RunAsync(string[] sources, Library.Utility.IFilter? filter)
         {
             var stopToken = m_result.TaskControl.ProgressToken;
             var skipModifiedBefore = m_options.SkipFilesModifiedBefore;
@@ -66,8 +64,8 @@ namespace Duplicati.Library.Main.Operation
                     async self =>
                     {
                         while (await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
+                        foreach (var entry in await self.source.ReadAsync())
                         {
-                            var entry = await self.source.ReadAsync();
                             var fa = entry.IsFolder
                                 ? FileAttributes.Directory
                                 : FileAttributes.Normal;
