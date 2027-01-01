@@ -18,6 +18,10 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
+using System.Net;
+using System.Net.Sockets;
+using System.Runtime.CompilerServices;
+using System.Runtime.ExceptionServices;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 
@@ -93,8 +97,9 @@ internal static class RaidDestinations
     /// <param name="options">The options of the RAID backend</param>
     /// <param name="ownOptionPrefix">The prefix of the options that are for the RAID backend only</param>
     /// <param name="helpIdPrefix">The start of the help ids of the errors</param>
+    /// <param name="allowUnavailable">Whether a destination that cannot be created because it may be away is replaced with one that fails with the error, until it can be created</param>
     /// <returns>The destinations; the caller disposes them</returns>
-    public static IBackend[] Create(IReadOnlyList<string> urls, Dictionary<string, string?> options, string ownOptionPrefix, string helpIdPrefix)
+    public static IBackend[] Create(IReadOnlyList<string> urls, Dictionary<string, string?> options, string ownOptionPrefix, string helpIdPrefix, bool allowUnavailable = false)
     {
         var shared = new Dictionary<string, string?>(options);
         foreach (var key in shared.Keys.Where(x => x.StartsWith(ownOptionPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
@@ -106,11 +111,34 @@ internal static class RaidDestinations
         {
             for (var i = 0; i < urls.Count; i++)
             {
-                var destination = BackendFactory.Create(urls[i], new Dictionary<string, string?>(shared))
-                    ?? throw new UserInformationException(Strings.RaidDestinations.UnsupportedDestination(i + 1), helpIdPrefix + "UnsupportedDestination");
-                destinations.Add(destination);
-                if (IsRaid(destination) || destination is IWrappingBackend wrapping && IsRaid(wrapping.WrappedBackend))
-                    throw new UserInformationException(Strings.RaidDestinations.NestedDestination(i + 1), helpIdPrefix + "NestedDestination");
+                var number = i + 1;
+                var url = urls[i];
+
+                // Also checks a destination that is created later, in place of its stand-in
+                IBackend Validate(IBackend? created)
+                {
+                    if (created == null)
+                        throw new UserInformationException(Strings.RaidDestinations.UnsupportedDestination(number), helpIdPrefix + "UnsupportedDestination");
+                    if (IsRaid(created) || created is IWrappingBackend wrapping && IsRaid(wrapping.WrappedBackend))
+                    {
+                        created.Dispose();
+                        throw new UserInformationException(Strings.RaidDestinations.NestedDestination(number), helpIdPrefix + "NestedDestination");
+                    }
+
+                    return created;
+                }
+
+                IBackend? destination;
+                try
+                {
+                    destination = BackendFactory.Create(url, new Dictionary<string, string?>(shared));
+                }
+                catch (Exception ex) when (allowUnavailable && IsAway(ex) && !IsRaidUrl(url))
+                {
+                    destination = new UnavailableDestination(() => Validate(BackendFactory.Create(url, new Dictionary<string, string?>(shared))), ex);
+                }
+
+                destinations.Add(Validate(destination));
             }
         }
         catch
@@ -121,6 +149,37 @@ internal static class RaidDestinations
         }
 
         return destinations.ToArray();
+    }
+
+    /// <summary>
+    /// Checks if a failure to create a destination can come from a destination that is away,
+    /// such as a drive that is not attached or a server that does not answer. Backends report
+    /// a missing setting the same way, so that cannot be told apart. Other errors, such as an
+    /// argument that cannot be parsed, are mistakes in the setup and are not worked around.
+    /// </summary>
+    /// <param name="ex">The error from creating the destination</param>
+    /// <returns><c>true</c> if the destination may be away</returns>
+    private static bool IsAway(Exception ex)
+        => ExceptionExtensions.FlattenException(ex).Any(x => x
+            is UserInformationException
+            or IOException
+            or UnauthorizedAccessException
+            or TimeoutException
+            or SocketException
+            or HttpRequestException
+            or WebException);
+
+    /// <summary>
+    /// Checks if a url is for one of the RAID backends. A RAID is not supported as a destination,
+    /// also when it cannot be created, so it does not get a stand-in.
+    /// </summary>
+    /// <param name="url">The url of the destination</param>
+    /// <returns><c>true</c> if it is</returns>
+    private static bool IsRaidUrl(string url)
+    {
+        var scheme = new RelaxedUri(url).Scheme;
+        return string.Equals(scheme, Raid0Backend.PROTOCOL_KEY, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(scheme, Raid5Backend.PROTOCOL_KEY, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -173,6 +232,176 @@ internal static class RaidDestinations
             catch (FolderMissingException)
             {
                 await destination.CreateFolderAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stands in for a destination that could not be created, such as a folder without its
+    /// marker file. The calls fail with the error, as for a destination that is away. A listing
+    /// and a connection test try to create the destination again, so one that is back is used
+    /// from the next listing on, which is also when the RAID finds the files on it.
+    /// </summary>
+    /// <param name="create">Creates the destination, or throws</param>
+    /// <param name="error">Why the destination could not be created</param>
+    private sealed class UnavailableDestination(Func<IBackend> create, Exception error) : IStreamingBackend
+    {
+        /// <summary>
+        /// Guards the fields
+        /// </summary>
+        private readonly object m_lock = new();
+
+        /// <summary>
+        /// Why the destination could not be created the last time
+        /// </summary>
+        private ExceptionDispatchInfo m_error = ExceptionDispatchInfo.Capture(error);
+
+        /// <summary>
+        /// The destination, once it could be created
+        /// </summary>
+        private IBackend? m_destination;
+
+        /// <summary>
+        /// Whether this instance is disposed
+        /// </summary>
+        private bool m_disposed;
+
+        /// <summary>
+        /// Gets the destination, and tries to create it if that has failed so far
+        /// </summary>
+        /// <returns>The destination</returns>
+        private IBackend Connect()
+        {
+            lock (m_lock)
+            {
+                ObjectDisposedException.ThrowIf(m_disposed, this);
+                if (m_destination == null)
+                {
+                    try
+                    {
+                        m_destination = create();
+                    }
+                    catch (Exception ex)
+                    {
+                        m_error = ExceptionDispatchInfo.Capture(ex);
+                        throw;
+                    }
+                }
+
+                return m_destination;
+            }
+        }
+
+        /// <summary>
+        /// Gets the destination if it has been created, and fails with the last error if not.
+        /// The files on a destination that came back are not known before the next listing,
+        /// so only that looks for it again.
+        /// </summary>
+        /// <returns>The destination</returns>
+        private IBackend Current()
+        {
+            lock (m_lock)
+            {
+                if (m_destination == null)
+                    m_error.Throw();
+                return m_destination;
+            }
+        }
+
+        /// <inheritdoc/>
+        public string DisplayName => "";
+
+        /// <inheritdoc/>
+        public string ProtocolKey => "";
+
+        /// <inheritdoc/>
+        public string Description => "";
+
+        /// <inheritdoc/>
+        public IList<ICommandLineArgument> SupportedCommands => [];
+
+        /// <inheritdoc/>
+        /// <remarks>The other destinations decide whether streams are used</remarks>
+        public bool SupportsStreaming => true;
+
+        /// <inheritdoc/>
+        public async IAsyncEnumerable<IFileEntry> ListAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await foreach (var entry in Connect().ListAsync(cancellationToken).ConfigureAwait(false))
+                yield return entry;
+        }
+
+        /// <inheritdoc/>
+        public async Task PutAsync(string remotename, string filename, CancellationToken cancellationToken)
+            => await Current().PutAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+
+        /// <inheritdoc/>
+        public async Task PutAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            var destination = Current();
+            if (destination is IStreamingBackend { SupportsStreaming: true } streaming)
+            {
+                await streaming.PutAsync(remotename, stream, cancelToken).ConfigureAwait(false);
+                return;
+            }
+
+            // Streams were promised before the destination was known
+            using var file = new TempFile();
+            await using (var target = File.Create(file.Name))
+                await stream.CopyToAsync(target, cancelToken).ConfigureAwait(false);
+            await destination.PutAsync(remotename, file.Name, cancelToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public async Task GetAsync(string remotename, string filename, CancellationToken cancellationToken)
+            => await Current().GetAsync(remotename, filename, cancellationToken).ConfigureAwait(false);
+
+        /// <inheritdoc/>
+        public async Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
+        {
+            var destination = Current();
+            if (destination is IStreamingBackend { SupportsStreaming: true } streaming)
+            {
+                await streaming.GetAsync(remotename, stream, cancelToken).ConfigureAwait(false);
+                return;
+            }
+
+            // Streams were promised before the destination was known
+            using var file = new TempFile();
+            await destination.GetAsync(remotename, file.Name, cancelToken).ConfigureAwait(false);
+            await using var source = File.OpenRead(file.Name);
+            await source.CopyToAsync(stream, cancelToken).ConfigureAwait(false);
+        }
+
+        /// <inheritdoc/>
+        public async Task DeleteAsync(string remotename, CancellationToken cancellationToken)
+            => await Current().DeleteAsync(remotename, cancellationToken).ConfigureAwait(false);
+
+        /// <inheritdoc/>
+        public async Task TestAsync(bool alsoWrite, CancellationToken cancellationToken)
+            => await Connect().TestAsync(alsoWrite, cancellationToken).ConfigureAwait(false);
+
+        /// <inheritdoc/>
+        public async Task CreateFolderAsync(CancellationToken cancellationToken)
+            => await Current().CreateFolderAsync(cancellationToken).ConfigureAwait(false);
+
+        /// <inheritdoc/>
+        public async Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken)
+        {
+            IBackend? destination;
+            lock (m_lock)
+                destination = m_destination;
+            return destination == null ? [] : await destination.GetDNSNamesAsync(cancelToken).ConfigureAwait(false) ?? [];
+        }
+
+        /// <inheritdoc/>
+        public void Dispose()
+        {
+            lock (m_lock)
+            {
+                m_disposed = true;
+                m_destination?.Dispose();
+                m_destination = null;
             }
         }
     }

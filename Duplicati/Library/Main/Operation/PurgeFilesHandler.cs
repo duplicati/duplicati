@@ -57,7 +57,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="token">The cancellation token</param>
         /// <param name="reserved">Filelist names that are taken but not registered yet</param>
         /// <returns>The time to use, or <c>null</c> if there is none</returns>
-        internal static Task<DateTime?> FindReplacementTimeAsync(Database.Local.LocalDatabase db, Options options, DateTime original, DateTime? previous, DateTime? next, CancellationToken token, ISet<string> reserved = null)
+        internal static Task<DateTime?> FindReplacementTimeAsync(Database.Local.LocalDatabase db, Options options, DateTime original, DateTime? previous, DateTime? next, CancellationToken token, ISet<string>? reserved = null)
             => FilesetVolumeWriter.FindUnusedReplacementTimeAsync(
                 async (name, ct) => (reserved != null && reserved.Contains(name)) || await db.GetRemoteVolumeIDAsync(name, ct).ConfigureAwait(false) >= 0,
                 options, original, previous, next, token);
@@ -119,7 +119,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="paths">The paths to purge, or <c>null</c> to purge what the filter selects</param>
         /// <param name="filter">The filter to apply inside the paths; an entry it leaves out is not purged</param>
         /// <returns>A task that completes when the files are purged</returns>
-        public async Task RunAsync(IBackendManager backendManager, string[] paths, IFilter filter)
+        public async Task RunAsync(IBackendManager backendManager, string[]? paths, IFilter? filter)
         {
             // Blank paths select nothing, and must not widen the purge to everything the filter does not exclude
             if (paths != null && paths.Length > 0 && new FilterExpression(paths).Empty)
@@ -143,7 +143,7 @@ namespace Duplicati.Library.Main.Operation
         public Task RunAsync(IBackendManager backendManager, Database.Local.LocalPurgeDatabase db, float pgoffset, float pgspan, Func<SqliteCommand, long, string, Task<int>> filtercommand)
             => DoRunAsync(backendManager, db, null, filtercommand, pgoffset, pgspan);
 
-        private async Task DoRunAsync(IBackendManager backendManager, Database.Local.LocalPurgeDatabase db, IFilter filter, Func<SqliteCommand, long, string, Task<int>> filtercommand, float pgoffset, float pgspan)
+        private async Task DoRunAsync(IBackendManager backendManager, Database.Local.LocalPurgeDatabase db, IFilter? filter, Func<SqliteCommand, long, string, Task<int>>? filtercommand, float pgoffset, float pgspan)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.PurgeFiles_Begin);
             Logging.Log.WriteInformationMessage(LOGTAG, "StartingPurge", "Starting purge operation");
@@ -165,14 +165,17 @@ namespace Duplicati.Library.Main.Operation
             if (versions.Length <= 0)
                 throw new UserInformationException("No filesets matched the supplied time or versions", "NoFilesetFoundForTimeOrVersion");
 
-            var orphans = await db.CountOrphanFilesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-            if (orphans != 0)
-                throw new UserInformationException(string.Format("Unable to start the purge process as there are {0} orphan file(s)", orphans), "CannotPurgeWithOrphans");
-
             await Utility.UpdateOptionsFromDbAsync(db, m_options, m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
             await Utility.VerifyOptionsAndUpdateDatabaseAsync(db, m_options, m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
+
+            // Earlier versions left files in the database when the filelist of an interrupted backup was removed
+            var orphans = await db.RemoveOrphanFilesAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+            if (orphans != 0 && m_options.Dryrun)
+                Logging.Log.WriteDryrunMessage(LOGTAG, "WouldRemoveOrphanFiles", "Would remove {0} file(s) that no version lists from the database", orphans);
+            else if (orphans != 0)
+                Logging.Log.WriteInformationMessage(LOGTAG, "RemovedOrphanFiles", "Removed {0} file(s) that no version lists from the database", orphans);
 
             if (filtercommand == null)
             {
@@ -235,8 +238,9 @@ namespace Duplicati.Library.Main.Operation
                 await using (var tempset = await db.CreateTemporaryFilesetAsync(versionid, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                 {
                     tempset.ReducedPurgeStatistics = m_options.ReducedPurgeStatistics;
+                    // The filter is given when there is no filter command
                     if (filtercommand == null)
-                        await tempset.ApplyFilterAsync(filter, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                        await tempset.ApplyFilterAsync(filter!, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                     else
                         await tempset.ApplyFilterAsync(filtercommand, m_result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);

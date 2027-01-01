@@ -40,7 +40,7 @@ public class RestoreExitCodeTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
         File.WriteAllText(Path.Combine(DATAFOLDER, "b.txt"), "b");
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
     }
 

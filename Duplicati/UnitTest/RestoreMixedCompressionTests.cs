@@ -60,9 +60,9 @@ namespace Duplicati.UnitTest
             TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, false, "Restore");
         }
 
-        private Dictionary<string, string> BuildOptions(string? compressionModule)
+        private Dictionary<string, string?> BuildOptions(string? compressionModule)
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             options.Remove("compression-module");
             if (compressionModule != null)
                 options["compression-module"] = compressionModule;

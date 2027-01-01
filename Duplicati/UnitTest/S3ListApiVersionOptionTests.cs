@@ -185,7 +185,7 @@ public class S3ListApiVersionOptionTests
         using var server = new FakeS3();
         using var tempFolder = new TempFolder();
         var options = CreateOptions(server, new() { ["list-api-version"] = "v2" })
-            .ToDictionary(x => x.Key, x => x.Value ?? "");
+            .ToDictionary(x => x.Key, x => (string?)(x.Value ?? ""));
         options["dbpath"] = Path.Combine(tempFolder, "missing.sqlite");
         options["no-encryption"] = "true";
 

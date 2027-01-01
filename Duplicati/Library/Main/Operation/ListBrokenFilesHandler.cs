@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -48,7 +46,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IBackendManager backendManager, IFilter filter, Func<long, DateTime, long, string, long, bool>? callbackhandler = null)
+        public async Task RunAsync(IBackendManager backendManager, IFilter? filter, Func<long, DateTime, long, string, long, bool>? callbackhandler = null)
         {
             if (!File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
@@ -167,7 +165,7 @@ namespace Duplicati.Library.Main.Operation
             return damaged;
         }
 
-        private async Task DoRunAsync(IBackendManager backendManager, Database.Local.LocalListBrokenFilesDatabase db, IFilter filter, Func<long, DateTime, long, string, long, bool>? callbackhandler)
+        private async Task DoRunAsync(IBackendManager backendManager, Database.Local.LocalListBrokenFilesDatabase db, IFilter? filter, Func<long, DateTime, long, string, long, bool>? callbackhandler)
         {
             if (filter != null && !filter.Empty)
                 throw new UserInformationException("Filters are not supported for this operation", "FiltersAreNotSupportedForListBrokenFiles");

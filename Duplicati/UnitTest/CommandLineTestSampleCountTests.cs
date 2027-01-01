@@ -69,7 +69,7 @@ public class CommandLineTestSampleCountTests : BasicSetupHelper
     public async Task ASampleCountOrAllStillRunsTheTest(string samples)
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "f.txt"), "content");
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         var (exitCode, output) = RunTest(samples);

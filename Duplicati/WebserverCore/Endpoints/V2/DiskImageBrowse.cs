@@ -166,13 +166,10 @@ public sealed class DiskImageBrowse : IEndpointV2
     private static async Task<(IReadOnlyList<ImageBrowseEntry> Entries, bool WasInUse)> ListFolderAsync(Connection db, IQueueRunnerService queue, DiskImageFolderRequestDto input, CancellationToken ct)
     {
         var opened = await GetPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
-        // A folder tree that is read when the partition is loaded does not change, so listing needs no lock
-        if (!opened.Browser.ReadsFoldersOnDemand)
-            return (await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false), opened.Browser.WasInUse);
-
-        opened = await LockPartitionAsync(db, queue, input, input.PartitionId, ct).ConfigureAwait(false);
         try
         {
+            // Listing does not use the source of the downloads, so it needs no lock. A folder that has to be read
+            // from the backup can still wait for a download, as the restores of a backup run one at a time.
             return (await opened.Browser.ListFolderAsync(input.FolderRecord ?? opened.Browser.RootRecord, ct).ConfigureAwait(false), opened.Browser.WasInUse);
         }
         catch (NotSupportedException ex)
@@ -183,14 +180,10 @@ public sealed class DiskImageBrowse : IEndpointV2
         {
             throw new UserInformationException($"This folder cannot be read from the disk image: {ex.Message}", "DiskImageBrowseDamagedFolder");
         }
-        finally
-        {
-            opened.Lock.Release();
-        }
     }
 
     /// <summary>
-    /// Gets a partition with its lock held, for reading from the backup. The block source serves one reader
+    /// Gets a partition with its lock held, for reading a file from the backup. The block source serves one reader
     /// at a time. A partition that is evicted from the cache meanwhile is loaded again.
     /// </summary>
     private static async Task<OpenedPartition> LockPartitionAsync(Connection db, IQueueRunnerService queue, DiskImageSnapshotRequestDto input, string partitionId, CancellationToken ct)
@@ -589,17 +582,21 @@ public sealed class DiskImageBrowse : IEndpointV2
         if (!string.Equals(fs.Type.ToString(), partition.Logical != null ? nameof(FileSystemType.Unknown) : partition.FileSystem, StringComparison.Ordinal))
             throw new BadRequestException("The partition metadata does not match its file system.");
 
-        var source = new BackupBlockSource(partition.Blocks, (paths, dir, token) => RestoreFilesAsync(queue, catalog.Backup, catalog.Time, paths, dir, token));
+        BackupBlockSource CreateSource() => new(partition.Blocks, (paths, dir, token) => RestoreFilesAsync(queue, catalog.Backup, catalog.Time, paths, dir, token));
+        // A logical partition is a part of the blocks of its extended partition
+        IImageBlockSource Slice(BackupBlockSource blocks) => partition.Logical is { } logical
+            ? new PartitionSliceBlockSource(blocks, fs.BlockSize, logical.Offset, logical.Size)
+            : blocks;
+        var source = CreateSource();
         try
         {
-            IImageBlockSource blocks = partition.Logical is { } logical
-                ? new PartitionSliceBlockSource(source, fs.BlockSize, logical.Offset, logical.Size)
-                : source;
+            var blocks = Slice(source);
             IImageBrowser browser = partition.FileSystem switch
             {
                 "NTFS" => new NtfsImageBrowser(blocks, fs.BlockSize),
                 "FAT32" => new FatImageBrowser(blocks, fs.BlockSize),
-                "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(blocks, fs.BlockSize),
+                // The source of the folders holds no blocks between the reads, so only the other one is disposed
+                "Ext2" or "Ext3" or "Ext4" => new ExtImageBrowser(Slice(CreateSource()), blocks, fs.BlockSize),
                 _ => throw new BadRequestException("The file system of the partition cannot be browsed.")
             };
             await browser.LoadAsync(ct).ConfigureAwait(false);

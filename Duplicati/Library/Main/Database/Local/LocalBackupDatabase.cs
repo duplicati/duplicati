@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -95,6 +93,15 @@ namespace Duplicati.Library.Main.Database.Local
         /// The command used to find a file in the database.
         /// </summary>
         private SqliteCommand m_findfileCommand = null!;
+        /// <summary>
+        /// The command that finds all files of a fileset in one folder, or <c>null</c> if
+        /// the query for a single file is replaced with a test query that this one does not match.
+        /// </summary>
+        private SqliteCommand? m_findfilesInPrefixCommand;
+        /// <summary>
+        /// The commands that add a number of known files to the fileset in one statement, by that number.
+        /// </summary>
+        private readonly Dictionary<int, SqliteCommand> m_insertKnownFilesCommands = new();
         /// <summary>
         /// The command used to select the last modified time of a file.
         /// </summary>
@@ -725,6 +732,38 @@ namespace Duplicati.Library.Main.Database.Local
 
             dbnew.m_findfileCommand = dbnew.m_connection.CreateCommand(findQuery);
 
+            // The same rows as the default query for a single file, for every file in a folder
+            if (testqueryversion == 0 || testqueryversion == 2)
+                dbnew.m_findfilesInPrefixCommand = dbnew.m_connection.CreateCommand(@"
+                    SELECT
+                        ""A"".""Path"",
+                        ""A"".""ID"" AS ""FileID"",
+                        ""B"".""LastModified"",
+                        ""D"".""Length"",
+                        ""E"".""FullHash"" AS ""Metahash"",
+                        ""E"".""Length"" AS ""Metasize""
+                    FROM (
+                        SELECT
+                            ""ID"",
+                            ""Path"",
+                            ""BlocksetID"",
+                            ""MetadataID""
+                        FROM ""FileLookup""
+                        WHERE ""PrefixID"" = @PrefixId
+                    ) ""A""
+                    CROSS JOIN ""FilesetEntry"" ""B"",
+                        ""Blockset"" ""D"",
+                        ""Metadataset"" ""F"",
+                        ""Blockset"" ""E""
+                    WHERE
+                        ""A"".""ID"" = ""B"".""FileID""
+                        AND ""B"".""FilesetID"" = @FilesetId
+                        AND ""A"".""BlocksetID"" == ""D"".""ID""
+                        AND ""A"".""MetadataID"" == ""F"".""ID""
+                        AND ""F"".""BlocksetID"" = ""E"".""ID""
+                    LIMIT @Limit
+                ");
+
             dbnew.m_selectfileHashCommand = dbnew.m_connection.CreateCommand(@"
                 SELECT ""Blockset"".""Fullhash""
                 FROM
@@ -1211,6 +1250,84 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Adds a number of known files to the fileset in one statement, so either all or none are added.
+        /// </summary>
+        /// <param name="files">The id of each file and the time it was modified.</param>
+        /// <param name="token">The cancellation token to cancel the operation.</param>
+        /// <returns>A task that completes when the files are added.</returns>
+        public async Task AddKnownFilesAsync(IReadOnlyList<(long FileId, DateTime LastModified)> files, CancellationToken token)
+        {
+            if (files.Count == 0)
+                return;
+
+            if (!m_insertKnownFilesCommands.TryGetValue(files.Count, out var cmd))
+                m_insertKnownFilesCommands[files.Count] = cmd = await m_connection.CreateCommandAsync($@"
+                    INSERT INTO ""FilesetEntry"" (
+                        ""FilesetID"",
+                        ""FileID"",
+                        ""Lastmodified""
+                    )
+                    VALUES {string.Join(", ", Enumerable.Range(0, files.Count).Select(i => $"(@FilesetId, @FileId{i}, @LastModified{i})"))}
+                ", token)
+                    .ConfigureAwait(false);
+
+            cmd.SetTransaction(m_rtr)
+                .SetParameterValue("@FilesetId", m_filesetId);
+
+            for (var i = 0; i < files.Count; i++)
+                cmd.SetParameterValue($"@FileId{i}", files[i].FileId)
+                    .SetParameterValue($"@LastModified{i}", files[i].LastModified.ToUniversalTime().Ticks);
+
+            await cmd
+                .ExecuteNonQueryPerformanceSensitiveAsync(m_logQueries, token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Gets the file entries of a fileset for all files in one folder, with the values
+        /// <see cref="GetFileEntryAsync"/> gives for each of them.
+        /// </summary>
+        /// <param name="prefixid">The ID of the path prefix of the folder.</param>
+        /// <param name="filesetid">The ID of the fileset.</param>
+        /// <param name="limit">The largest number of files to return.</param>
+        /// <param name="token">The cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that when awaited contains the entries by file name, or <c>null</c> if the folder has more files than the limit or the files have to be looked up one by one.</returns>
+        public async Task<Dictionary<string, (long, DateTime, long, string?, long)>?> GetFileEntriesInPrefixAsync(long prefixid, long filesetid, int limit, CancellationToken token)
+        {
+            if (m_findfilesInPrefixCommand == null)
+                return null;
+
+            m_findfilesInPrefixCommand
+                .SetTransaction(m_rtr)
+                .SetParameterValue("@PrefixId", prefixid)
+                .SetParameterValue("@FilesetId", filesetid)
+                .SetParameterValue("@Limit", limit + 1L);
+
+            var result = new Dictionary<string, (long, DateTime, long, string?, long)>(StringComparer.Ordinal);
+            await using var rd = await m_findfilesInPrefixCommand.ExecuteReaderAsync(writeLog: false, token).ConfigureAwait(false);
+            while (await rd.ReadAsync(token).ConfigureAwait(false))
+            {
+                if (result.Count >= limit)
+                    return null;
+
+                var name = rd.ConvertValueToString(0);
+                if (name == null)
+                    return null;
+
+                // The query for a single file gives one of the rows if a path is there more than once
+                result.TryAdd(name, (
+                    rd.ConvertValueToInt64(1),
+                    new DateTime(rd.ConvertValueToInt64(2), DateTimeKind.Utc),
+                    rd.ConvertValueToInt64(3),
+                    rd.ConvertValueToString(4),
+                    rd.ConvertValueToInt64(5)
+                ));
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// Gets the file entry for a given path in the fileset.
         /// </summary>
         /// <param name="prefixid">The ID of the path prefix.</param>
@@ -1326,6 +1443,14 @@ namespace Duplicati.Library.Main.Database.Local
                 {
                     Logging.Log.WriteWarningMessage(LOGTAG, "DropTempTableFailed", ex, "Failed to drop temporary table {0}: {1}", m_tempDeletedBlockTable, ex.Message);
                 }
+
+            foreach (var cmd in m_insertKnownFilesCommands.Values)
+                await cmd.DisposeAsync().ConfigureAwait(false);
+            m_insertKnownFilesCommands.Clear();
+
+            if (m_findfilesInPrefixCommand != null)
+                await m_findfilesInPrefixCommand.DisposeAsync().ConfigureAwait(false);
+            m_findfilesInPrefixCommand = null;
 
             await base.DisposeAsync().ConfigureAwait(false);
         }

@@ -8,8 +8,6 @@ using Duplicati.Library.Main.Database;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 partial class BackendManager
 {
     /// <summary>

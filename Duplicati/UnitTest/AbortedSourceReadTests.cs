@@ -169,7 +169,7 @@ public class AbortedSourceReadTests : BasicSetupHelper
         StallingStream.StalledReads = 0;
         StallingStream.ReadsAfterRelease = 0;
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["no-encryption"] = "true",
         };
@@ -199,7 +199,7 @@ public class AbortedSourceReadTests : BasicSetupHelper
             Assert.That(StallingStream.ReadsAfterRelease, Is.EqualTo(1), "The read left behind should end once released");
 
             // The local database is closed once the backup has returned
-            using var fs = new FileStream(options["dbpath"], FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var fs = new FileStream(options["dbpath"]!, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
         finally
         {

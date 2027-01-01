@@ -141,7 +141,7 @@ internal static class RestoredDiskVerifier
     private static async Task VerifyGptAsync(IRawDisk disk, GeometryMetadata geometry, List<PartitionGeometry> partitions, int sectorSize, List<RestoreVerificationProblem> problems, CancellationToken cancel)
     {
         var mbr = await ReadAsync(disk, 0, sectorSize, cancel).ConfigureAwait(false);
-        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || mbr[MbrEntriesOffset + 4] != 0xEE)
+        if (BinaryPrimitives.ReadUInt16LittleEndian(mbr.AsSpan(510)) != 0xAA55 || !PartitionTableFactory.HasProtectiveEntry(mbr))
             problems.Add(new(PartitionTableItem, LC.L("a protective MBR"), LC.L("no protective MBR"), DescribesSource: false));
         else
             VerifyBootCode(geometry, mbr, problems);
@@ -286,6 +286,14 @@ internal static class RestoredDiskVerifier
         }
 
         VerifyBootCode(geometry, mbr, problems);
+
+        var bootArea = PartitionTableSynthesizer.GetMbrBootArea(geometry);
+        if (bootArea.Length > 0)
+        {
+            var start = await ReadAsync(disk, 0, (PartitionTableSynthesizer.MbrSectorSize + bootArea.Length + sectorSize - 1) / sectorSize * sectorSize, cancel).ConfigureAwait(false);
+            if (!start.AsSpan(PartitionTableSynthesizer.MbrSectorSize, bootArea.Length).SequenceEqual(bootArea))
+                problems.Add(new(PartitionTableItem, LC.L("the recorded data before the first partition"), LC.L("different data"), DescribesSource: false));
+        }
 
         var used = new List<(byte Status, byte Type, long First, long Count)>();
         for (var i = 0; i < 4; i++)

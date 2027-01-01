@@ -12,10 +12,6 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Management.Infrastructure" Version="3.0.0" />
-    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.8" />
-    <PackageReference Include="Vanara.PInvoke.Security" Version="5.0.8" />
-    <PackageReference Include="Vanara.PInvoke.User32" Version="5.0.8" />
-    <PackageReference Include="Vanara.Security" Version="5.0.8" />
   </ItemGroup>
 
   <ItemGroup>

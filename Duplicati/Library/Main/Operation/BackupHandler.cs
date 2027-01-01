@@ -59,15 +59,17 @@ namespace Duplicati.Library.Main.Operation
 
         private readonly Options m_options;
 
-        private LocalBackupDatabase m_database;
-        private IFilter m_filter;
+        // Set by RunAsync
+        private LocalBackupDatabase m_database = null!;
+        // Set by RunAsync
+        private IFilter m_filter = null!;
 
         private readonly BackupResults m_result;
         private readonly ITaskReader m_taskReader;
         /// <summary>
         /// The provider of the paths that changed since the previous backup, or null to scan everything
         /// </summary>
-        private readonly IChangeListProvider m_changeListProvider;
+        private readonly IChangeListProvider? m_changeListProvider;
         /// <summary>
         /// The longest time the change list provider may take to hand over the list
         /// </summary>
@@ -104,11 +106,11 @@ namespace Duplicati.Library.Main.Operation
         /// <summary>
         /// The normalized change list of this run, if any
         /// </summary>
-        private TempFile m_normalizedChangeList;
+        private TempFile? m_normalizedChangeList;
 
         public readonly CancellationTokenSource cancellationTokenSource = new CancellationTokenSource();
 
-        public BackupHandler(Options options, BackupResults results, IChangeListProvider changeListProvider)
+        public BackupHandler(Options options, BackupResults results, IChangeListProvider? changeListProvider)
         {
             m_options = options;
             m_result = results;
@@ -179,7 +181,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="lastfilesetid">The fileset of the previous backup</param>
         /// <param name="retryPaths">The paths the previous backup could not read, which are examined again</param>
         /// <returns>The service, or null if the journal is not used</returns>
-        public UsnJournalService GetJournalService(ISourceProvider provider, IFilter filter, long lastfilesetid, IReadOnlyCollection<string> retryPaths)
+        public UsnJournalService? GetJournalService(ISourceProvider provider, IFilter? filter, long lastfilesetid, IReadOnlyCollection<string> retryPaths)
         {
             if (m_options.UsnStrategy == Options.OptimizationStrategy.Off) return null;
             if (!OperatingSystem.IsWindows())
@@ -194,7 +196,7 @@ namespace Duplicati.Library.Main.Operation
                 return null;
             if (providers.Count > 1)
                 throw new UserInformationException("Multiple USN journal services are not supported", "MultipleUSNJournalServices");
-            var fileProvider = providers.First().Provider as LocalFileSource;
+            var fileProvider = (LocalFileSource)providers.First().Provider;
 
             // TODO because of the new SQLite backend, this method returns an
             // async enumerable. The proper way to handle this would be to
@@ -253,7 +255,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="volume">The volume that is scanned in full</param>
         /// <param name="exception">The reason the journal could not be used, if any</param>
         /// <param name="strategy">The USN policy in use</param>
-        internal static void LogUsnFullScan(string volume, Exception exception, Options.OptimizationStrategy strategy)
+        internal static void LogUsnFullScan(string volume, Exception? exception, Options.OptimizationStrategy strategy)
         {
             if (exception is UsnJournalPurgedException && strategy is Options.OptimizationStrategy.On or Options.OptimizationStrategy.Required)
                 Logging.Log.WriteWarningMessage(LOGTAG, "UsnJournalPurged", null,
@@ -291,7 +293,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="source">The source provider</param>
         /// <param name="referenceTimeUtc">The time taken before the source provider was created</param>
         /// <returns>The handoff, or null if there is none</returns>
-        private async Task<ChangeListHandoff> DrainChangeListAsync(ISourceProvider source, DateTime referenceTimeUtc)
+        private async Task<ChangeListHandoff?> DrainChangeListAsync(ISourceProvider source, DateTime referenceTimeUtc)
         {
             if (m_changeListProvider == null && m_options.ChangedFilesList == null)
                 return null;
@@ -322,14 +324,15 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         /// <param name="referenceTimeUtc">The time taken before the source provider was created</param>
         /// <returns>The handoff, or null if there is none</returns>
-        private async Task<ChangeListHandoff> DrainFromProviderAsync(DateTime referenceTimeUtc)
+        private async Task<ChangeListHandoff?> DrainFromProviderAsync(DateTime referenceTimeUtc)
         {
             // The provider is cancelled when it takes too long, so it can put its recording back
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(m_taskReader.ProgressToken);
             cts.CancelAfter(CHANGE_LIST_DRAIN_TIMEOUT);
             try
             {
-                return await m_changeListProvider
+                // Only called when there is a provider
+                return await m_changeListProvider!
                     .DrainChangeListAsync(referenceTimeUtc, cts.Token)
                     .WaitAsync(cts.Token)
                     .ConfigureAwait(false);
@@ -354,7 +357,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="handoff">The host's handoff, or null</param>
         /// <param name="lastfilesetid">The previous fileset, or a negative value if there is none</param>
         /// <returns>The normalized change list, or null to scan everything</returns>
-        private async Task<Backup.ChangeList> PrepareChangeListAsync(Backup.BackupDatabase db, ISourceProvider source, string[] sources, ChangeListHandoff handoff, long lastfilesetid)
+        private async Task<Backup.ChangeList?> PrepareChangeListAsync(Backup.BackupDatabase db, ISourceProvider source, string[] sources, ChangeListHandoff? handoff, long lastfilesetid)
         {
             var listPath = m_options.ChangedFilesList ?? handoff?.ListPath;
             if (listPath == null)
@@ -386,7 +389,7 @@ namespace Duplicati.Library.Main.Operation
                 }
 
                 var state = await db.GetSourceProviderStateAsync(lastfilesetid, CHANGE_LIST_STATE_SCOPE, m_taskReader.ProgressToken).ConfigureAwait(false);
-                string token = null;
+                string? token = null;
                 if (state == null || !state.Rows.TryGetValue(CHANGE_LIST_TOKEN_KEY, out token) || !handoff.BaseTokens.Contains(token, StringComparer.Ordinal))
                 {
                     Log.WriteInformationMessage(LOGTAG, "ChangeListBaseMismatch", "The change list was not recorded against the previous backup, scanning all files");
@@ -426,7 +429,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="fromHost">Whether the list comes from the host</param>
         /// <param name="lastfilesetid">The previous fileset</param>
         /// <returns>The normalized change list, or null to scan everything</returns>
-        private async Task<Backup.ChangeList> NormalizeChangeListAsync(Backup.BackupDatabase db, ISourceProvider source, string listPath, IEnumerable<string> retryPaths, List<string> fileRoots, bool fromHost, long lastfilesetid)
+        private async Task<Backup.ChangeList?> NormalizeChangeListAsync(Backup.BackupDatabase db, ISourceProvider source, string listPath, IEnumerable<string> retryPaths, List<string> fileRoots, bool fromHost, long lastfilesetid)
         {
             // The Photos library is backed up as an export the list cannot describe
             var photosLibraryIsVirtual = OperatingSystem.IsMacOS() && m_options.HandleMacOSPhotoLibrary != Snapshots.MacOS.MacOSPhotosHandling.LibraryOnly;
@@ -434,7 +437,8 @@ namespace Duplicati.Library.Main.Operation
                 listPath,
                 retryPaths,
                 fileRoots,
-                m_normalizedChangeList,
+                // Set by PrepareChangeListAsync, the only caller
+                m_normalizedChangeList!,
                 fromHost,
                 photosLibraryIsVirtual,
                 source,
@@ -489,7 +493,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="filesetId">The fileset of the run</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>The paths, or null if the run failed on too many paths to keep them</returns>
-        private static async Task<List<FilesetFailedPath>> GetFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
+        private static async Task<List<FilesetFailedPath>?> GetFailedPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, long filesetId, CancellationToken cancellationToken)
         {
             if (failedPaths.Overflowed)
                 return null;
@@ -514,7 +518,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="lastfilesetid">The previous fileset, or a negative value if there is none</param>
         /// <param name="usesJournal">Whether the USN change journal is in use</param>
         /// <returns>The coordinator, or <c>null</c> if no provider tracks changes</returns>
-        private async Task<Backup.ChangeTrackingCoordinator> GetChangeTrackingAsync(ISourceProvider provider, IFilter filter, string[] sources, long lastfilesetid, bool usesJournal)
+        private async Task<Backup.ChangeTrackingCoordinator?> GetChangeTrackingAsync(ISourceProvider provider, IFilter? filter, string[] sources, long lastfilesetid, bool usesJournal)
         {
             var coordinator = await Backup.ChangeTrackingCoordinator.CreateAsync(provider, filter, sources, m_taskReader.ProgressToken).ConfigureAwait(false);
             if (coordinator == null)
@@ -540,7 +544,10 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Returns a list of paths that should be blacklisted
+        /// Returns a list of paths that should be blacklisted.
+        /// A path that ends with a directory separator is a folder that is left out with all that is in it.
+        /// A path without one is left out if it is a file; if it is a folder, the folder is kept and
+        /// what is in it is left out.
         /// </summary>
         /// <returns>The list of paths</returns>
         /// <param name="options">The options to use</param>
@@ -583,6 +590,29 @@ namespace Duplicati.Library.Main.Operation
             {
                 Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingContainerOwnFolder", "Excluding the folder with this container's own files: {0}", folder);
                 paths.Add(folder);
+            }
+
+            // On Linux, the kernel shows its state as files in folders such as /proc and /sys. There is
+            // nothing to restore in them, and some files report a size that cannot be read (#3536).
+            // A folder that is a source itself is kept, as that is a choice of the user, also when
+            // another source is above it
+            if (!options.IncludeKernelFileSystems)
+            {
+                var chosen = new HashSet<string>(
+                    sources.Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => Library.Common.IO.Util.AppendDirSeparator(s)),
+                    Library.Utility.Utility.ClientFilenameStringComparer);
+
+                var kernelFolders = Backup.OtherFileSystems.GetMountPointsBelowSources(sources, Backup.VirtualFileSystems.List())
+                    .Where(f => !chosen.Contains(f));
+
+                foreach (var folder in Backup.VirtualFileSystems.Outermost(kernelFolders))
+                {
+                    Logging.Log.WriteInformationMessage(LOGTAG, "ExcludingVirtualFileSystem", "Excluding the files of the kernel in the folder: {0}", folder);
+
+                    // Without the separator at the end, the folder itself is kept and only what is
+                    // in it is left out, so a restored system has the folder to mount on
+                    paths.Add(folder.Substring(0, folder.Length - 1));
+                }
             }
 
             return paths;
@@ -646,7 +676,7 @@ namespace Duplicati.Library.Main.Operation
             result.OperationProgressUpdater.UpdatePhase(OperationPhase.Backup_VerifyDatabase);
 
             // Setup variables
-            LocalBackupDatabase database = null;
+            LocalBackupDatabase? database = null;
 
             // If we have an interrupted backup, grab the fileset
             RemoteVolumeEntry lastTempFilelist = default;
@@ -658,14 +688,16 @@ namespace Duplicati.Library.Main.Operation
                 await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
 
             // The backup would start with an empty database, and not know the files at the destination
-            if (!options.NoLocalDb && !System.IO.File.Exists(options.Dbpath) && System.IO.File.Exists(LocalRecreateProgress.GetPath(options.Dbpath)))
-                throw new UserInformationException($"The database was attempted repaired, but the repair did not complete, so the backup process cannot continue. Run the repair again to continue where it stopped. To discard what was repaired, delete the local database, or the file {LocalRecreateProgress.GetPath(options.Dbpath)}.", "DatabaseRepairInProgress");
+            // The database path is set by the controller before the operation runs
+            if (!options.NoLocalDb && !System.IO.File.Exists(options.Dbpath) && System.IO.File.Exists(LocalRecreateProgress.GetPath(options.Dbpath!)))
+                throw new UserInformationException($"The database was attempted repaired, but the repair did not complete, so the backup process cannot continue. Run the repair again to continue where it stopped. To discard what was repaired, delete the local database, or the file {LocalRecreateProgress.GetPath(options.Dbpath!)}.", "DatabaseRepairInProgress");
 
             using (new Logging.Timer(LOGTAG, "PreBackupVerify", "PreBackupVerify"))
             {
                 try
                 {
-                    database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
+                    // Set by the controller before the operation runs
+                    database = await LocalBackupDatabase.CreateAsync(options.Dbpath!, options, result.TaskControl.ProgressToken)
                         .ConfigureAwait(false);
 
                     // A backup that stopped on the unknown remote files leaves the empty database it created,
@@ -676,7 +708,8 @@ namespace Duplicati.Library.Main.Operation
                         await database.DisposeAsync();
                         database = null;
                         await RecreateMissingDatabaseAsync(options, result, backendManager).ConfigureAwait(false);
-                        database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
+                        // Set by the controller before the operation runs
+                        database = await LocalBackupDatabase.CreateAsync(options.Dbpath!, options, result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);
                     }
 
@@ -699,7 +732,8 @@ namespace Duplicati.Library.Main.Operation
                         Log.WriteVerboseMessage(LOGTAG, "DatabaseTimestampError", "The database has a timestamp of {0}, but the last fileset has a timestamp of {1}. Sleeping for {2} seconds to allow the clock to catch up.", database.OperationTimestamp.ToLocalTime(), Library.Utility.Utility.EPOCH.AddSeconds(lastFilestTime).ToLocalTime(), sleepSeconds);
                         Thread.Sleep(TimeSpan.FromSeconds(sleepSeconds));
                         await database.DisposeAsync();
-                        database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
+                        // Set by the controller before the operation runs
+                        database = await LocalBackupDatabase.CreateAsync(options.Dbpath!, options, result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);
                     }
 
@@ -801,7 +835,8 @@ namespace Duplicati.Library.Main.Operation
                                 .ConfigureAwait(false);
 
                             // Re-open the database and backend manager
-                            database = await LocalBackupDatabase.CreateAsync(options.Dbpath, options, result.TaskControl.ProgressToken)
+                            // Set by the controller before the operation runs
+                            database = await LocalBackupDatabase.CreateAsync(options.Dbpath!, options, result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false);
 
                             Log.WriteInformationMessage(LOGTAG, "BackendCleanupFinished", "Backend cleanup finished, retrying verification");
@@ -857,7 +892,7 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         /// <param name="runtime">Measures how long the backup has run</param>
         /// <returns>The timer, to dispose once the files are processed, or null if there is no limit</returns>
-        private IDisposable StopWhenRuntimeLimitIsReached(System.Diagnostics.Stopwatch runtime)
+        private IDisposable? StopWhenRuntimeLimitIsReached(System.Diagnostics.Stopwatch runtime)
         {
             var limit = m_options.MaxBackupRuntime;
             if (limit <= TimeSpan.Zero)
@@ -899,7 +934,8 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         private sealed class RuntimeLimitTimer : IDisposable
         {
-            public System.Threading.Timer Timer;
+            // Set right after construction
+            public System.Threading.Timer Timer = null!;
             public bool Disposed;
 
             public void Dispose()
@@ -917,7 +953,7 @@ namespace Duplicati.Library.Main.Operation
         /// <summary>
         /// Performs the bulk of work by starting all relevant processes
         /// </summary>
-        private static async Task RunMainOperationAsync(Backup.Channels channels, ISourceProvider source, UsnJournalService journalService, Backup.ChangeTrackingCoordinator changeTracking, Backup.ChangeList changeList, string changeListToken, Backup.FailedPathRecorder failedPaths, Backup.BackupDatabase database, IBackendManager backendManager, Backup.BackupStatsCollector stats, Options options, IFilter filter, HashSet<string> blacklistPaths, BackupResults result, ITaskReader taskreader, long filesetid, long lastfilesetid, IReadOnlyList<string> missingSources)
+        private static async Task RunMainOperationAsync(Backup.Channels channels, ISourceProvider source, UsnJournalService? journalService, Backup.ChangeTrackingCoordinator? changeTracking, Backup.ChangeList? changeList, string? changeListToken, Backup.FailedPathRecorder failedPaths, Backup.BackupDatabase database, IBackendManager backendManager, Backup.BackupStatsCollector stats, Options options, IFilter filter, HashSet<string> blacklistPaths, BackupResults result, ITaskReader taskreader, long filesetid, long lastfilesetid, IReadOnlyList<string>? missingSources)
         {
             using (new Logging.Timer(LOGTAG, "BackupMainOperation", "BackupMainOperation"))
             {
@@ -929,6 +965,9 @@ namespace Duplicati.Library.Main.Operation
                 var fileProcessors = Backup.FileEnumerationProcess.GetProviders(source).Any(x => x is ISequentialSourceProvider)
                     ? 1
                     : options.ConcurrencyFileprocessors;
+
+                // The source entries are sent one at a time until files are found that are not read
+                channels.SourceBatchSize = 1;
 
                 Task all = Task.WhenAll(
                     new[]
@@ -1036,7 +1075,7 @@ namespace Duplicati.Library.Main.Operation
                     // store journal data in database, unless job is being canceled
                     if (!result.PartialBackup)
                     {
-                        var data = journalService.VolumeDataList.Where(p => p.JournalData != null).Select(p => p.JournalData).ToList();
+                        var data = journalService.VolumeDataList.Select(p => p.JournalData).WhereNotNull().ToList();
                         if (data.Any())
                         {
                             // The paths that failed are stored for the next backup to retry.
@@ -1329,7 +1368,7 @@ namespace Duplicati.Library.Main.Operation
             }
         }
 
-        private static Exception BuildException(Exception source, params Task[] tasks)
+        private static Exception BuildException(Exception source, params Task?[]? tasks)
         {
             if (tasks == null || tasks.Length == 0)
                 return source;
@@ -1382,7 +1421,7 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="backendManager">The backend manager</param>
         /// <param name="filter">The filter</param>
         /// <param name="missingSources">The full paths of missing sources whose files are copied unchanged from the previous version, or null</param>
-        public async Task RunAsync(string[] sources, IBackendManager backendManager, IFilter filter, IReadOnlyList<string> missingSources = null)
+        public async Task RunAsync(string[] sources, IBackendManager backendManager, IFilter? filter, IReadOnlyList<string>? missingSources = null)
         {
             // The runtime limit counts the checks before the backup as well
             var runtime = System.Diagnostics.Stopwatch.StartNew();
@@ -1422,8 +1461,8 @@ namespace Duplicati.Library.Main.Operation
                 Logging.Log.WriteWarningMessage(LOGTAG, "FilterExcludesAll", null,
                     "The filter has an \"exclude all\" rule that appears before any include rules. This is likely a misconfiguration; no files will be backed up. Please check the filter settings.");
 
-            Task parallelScanner = null;
-            Backup.ChangeTrackingCoordinator changeTracking = null;
+            Task? parallelScanner = null;
+            Backup.ChangeTrackingCoordinator? changeTracking = null;
             try
             {
                 // If we crash now, there is a chance we leave behind partial remote files
@@ -1492,8 +1531,9 @@ namespace Duplicati.Library.Main.Operation
                                 .RegisterRemoteVolumeAsync(filesetvolume.RemoteFilename, RemoteVolumeType.Files, RemoteVolumeState.Temporary, m_taskReader.ProgressToken)
                                 .ConfigureAwait(false);
 
+                            // The name was made by the fileset writer, so it parses
                             filesetid = await db
-                                .CreateFilesetAsync(filesetvolumeid, VolumeBase.ParseFilename(filesetvolume.RemoteFilename).Time, m_taskReader.ProgressToken)
+                                .CreateFilesetAsync(filesetvolumeid, VolumeBase.ParseFilename(filesetvolume.RemoteFilename)!.Time, m_taskReader.ProgressToken)
                                 .ConfigureAwait(false);
 
                             // Record the version label, if one is set
@@ -1674,8 +1714,9 @@ namespace Duplicati.Library.Main.Operation
                         if (syntheticFilesetTimestamp.HasValue)
                             versionsToLock.Add(syntheticFilesetTimestamp.Value);
 
+                        // The name was made by the fileset writer, so it parses
                         if (uploadedNewFileset)
-                            versionsToLock.Add(VolumeBase.ParseFilename(filesetvolume.RemoteFilename).Time);
+                            versionsToLock.Add(VolumeBase.ParseFilename(filesetvolume.RemoteFilename)!.Time);
 
                         await RunLockOperationAsync(backendManager, versionsToLock)
                             .ConfigureAwait(false);

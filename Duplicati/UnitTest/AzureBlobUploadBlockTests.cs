@@ -73,7 +73,7 @@ public class AzureBlobUploadBlockTests
     {
         var handler = new RecordingHandler();
         var wrapper = new AzureBlobWrapper("account", null, "sv=2020-08-04&sig=test", "container", "", null,
-            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, UploadBlockSize, handler);
+            new HashSet<AccessTier>(), TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()), 0, UploadBlockSize, handler, null);
 
         using var source = new MemoryStream(new byte[size]);
         await wrapper.AddFileStream("duplicati-b0001.dblock.zip.aes", source, CancellationToken.None);

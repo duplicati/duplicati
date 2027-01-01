@@ -47,8 +47,8 @@ namespace Duplicati.Library.Main
         /// </summary>
         private readonly ReportLogContent m_logContent;
         private readonly CancellationToken m_cancellationToken;
-        private IBackendProgress m_backendProgress;
-        private IOperationProgress m_operationProgress;
+        private IBackendProgress? m_backendProgress;
+        private IOperationProgress? m_operationProgress;
 
         /// <summary>
         /// The module being bridged.
@@ -68,7 +68,7 @@ namespace Duplicati.Library.Main
         }
 
         /// <inheritdoc />
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
         {
             var evt = new ReportBackendEvent(action.ToString(), type.ToString(), path, size);
             Forward(() => m_module.OnBackendEventAsync(evt, m_cancellationToken), "OnBackendEventAsync");
@@ -90,23 +90,23 @@ namespace Duplicati.Library.Main
 
             // Only the forms the module asked for are built: each costs a format of the message or a
             // walk of the exception, and a module that sends reduced reports has no use for the text
-            string message = null;
+            string? message = null;
             if (m_logContent.HasFlag(ReportLogContent.Message))
                 message = entry.AsString(true);
 
             // The redacted variant is computed from the unformatted arguments so whole
             // path arguments are dropped, then the formatted text is filtered as well to
             // catch paths embedded in the message or the exception text.
-            string redacted = null;
+            string? redacted = null;
             if (m_logContent.HasFlag(ReportLogContent.RedactedMessage))
                 redacted = Library.Utility.SensitiveDataFilter.RedactPaths(
                     entry.WithArguments(Library.Utility.SensitiveDataFilter.RedactPathArguments(entry.Arguments)).AsString(true));
 
-            string exceptionText = null;
+            string? exceptionText = null;
             if (m_logContent.HasFlag(ReportLogContent.ExceptionText))
                 exceptionText = entry.Exception?.ToString();
 
-            string reduced = null;
+            string? reduced = null;
             if (m_logContent.HasFlag(ReportLogContent.ReducedMessage))
                 reduced = ReducedReportFormat.FormatLogLine(entry);
 
@@ -148,7 +148,7 @@ namespace Duplicati.Library.Main
             long fileCount = 0;
             long fileSize = 0;
             bool countingFiles = false;
-            string currentFilename = null;
+            string? currentFilename = null;
             long currentFileSize = 0;
             long currentFileOffset = 0;
             bool currentFileComplete;

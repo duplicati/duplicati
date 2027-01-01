@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +44,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter filter)
+        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter? filter)
         {
             if (!System.IO.File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
@@ -120,7 +118,7 @@ namespace Duplicati.Library.Main.Operation
                     }
                 }
 
-                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string>(), m_options);
+                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string?>(), m_options);
                 // The volumes that are missing cannot supply blocks, so a blockset that depends on them
                 // is no more restorable than the metadata we are replacing.
                 var unavailableVolumeIds = (missing ?? []).Select(x => x.ID).ToArray();
@@ -220,26 +218,29 @@ namespace Duplicati.Library.Main.Operation
                     m_result.OperationProgressUpdater.UpdateProgress(pgoffset);
                 }
 
-                if (replaceMetadata)
-                {
-                    // Obtain the replacement only now: the delete above removes filesets, and everything that
-                    // is no longer referenced with them, which would take a freshly created blockset with it.
-                    replacementMetadataBlocksetId = await EnsureReplacementMetadataBlocksetAsync(backendManager, db, emptymetadata, unavailableVolumeIds)
-                        .ConfigureAwait(false);
-
-                    // The probe above said a replacement could be obtained, so this means an upload failed
-                    // and there was nothing left to fall back to. Stop rather than fall back to removing the
-                    // files, which would silently do something the projected counts no longer describe.
-                    if (replacementMetadataBlocksetId < 0)
-                        throw new UserInformationException($"Failed to obtain replacement metadata for the files that cannot be restored. Set the option --disable-replace-missing-metadata=true to remove those files instead.", "FailedToLocateEmptyMetadataBlockset");
-                }
-
                 if (to_purge.Length > 0)
                 {
                     m_result.PurgeResults = new PurgeFilesResults(m_result);
 
                     foreach (var bs in to_purge)
                     {
+                        var recoverFiles = replaceMetadata && bs.RecoverCount > 0;
+                        // A dry run rolls back after each fileset, and the replacement with it
+                        if (recoverFiles && (replacementMetadataBlocksetId < 0 || m_options.Dryrun))
+                        {
+                            // Obtain the replacement only now: the delete above, and each purge of a fileset that
+                            // does not use it, removes everything that is no longer referenced, which would take
+                            // a freshly created blockset with it.
+                            replacementMetadataBlocksetId = await EnsureReplacementMetadataBlocksetAsync(backendManager, db, emptymetadata, unavailableVolumeIds)
+                                .ConfigureAwait(false);
+
+                            // The probe above said a replacement could be obtained, so this means an upload failed
+                            // and there was nothing left to fall back to. Stop rather than fall back to removing the
+                            // files, which would silently do something the projected counts no longer describe.
+                            if (replacementMetadataBlocksetId < 0)
+                                throw new UserInformationException($"Failed to obtain replacement metadata for the files that cannot be restored. Set the option --disable-replace-missing-metadata=true to remove those files instead.", "FailedToLocateEmptyMetadataBlockset");
+                        }
+
                         Logging.Log.WriteInformationMessage(LOGTAG, "PurgingFiles", "Purging {0} file(s) from fileset {1}, recovering {2} file(s) with replacement metadata", bs.RemoveCount, bs.Timestamp.ToLocalTime(), bs.RecoverCount);
                         var opts = new Options(new Dictionary<string, string?>(m_options.RawOptions));
 
@@ -265,7 +266,7 @@ namespace Duplicati.Library.Main.Operation
 
                                 // Update entries that would be removed because of missing metadata
                                 var updatedEntries = 0;
-                                if (replaceMetadata)
+                                if (recoverFiles)
                                 {
                                     await db.ReplaceMetadataAsync(filesetid, replacementMetadataBlocksetId, m_result.TaskControl.ProgressToken);
 
@@ -278,7 +279,8 @@ namespace Duplicati.Library.Main.Operation
                                     updatedEntries = (int)bs.RecoverCount;
                                 }
 
-                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: replaceMetadata, m_result.TaskControl.ProgressToken);
+                                // Only a fileset that got the replacement keeps the files that needed it
+                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: recoverFiles, m_result.TaskControl.ProgressToken);
                                 return updatedEntries;
                             }).ConfigureAwait(false);
                         }

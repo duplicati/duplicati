@@ -64,7 +64,7 @@ public class ListChangesSizeTests : BasicSetupHelper
         Directory.CreateDirectory(PathOf("added", "empty"));
         await BackupAsync();
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-local-db"] = (!useDatabase).ToString() };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-local-db"] = (!useDatabase).ToString() };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.ListChangesAsync(null!, null!);
         TestUtils.AssertResults(results);
@@ -87,10 +87,10 @@ public class ListChangesSizeTests : BasicSetupHelper
 
         Write("other", "c.bin", 3);
         File.Delete(DBFILE + "-other");
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["prefix"] = "other", ["dbpath"] = DBFILE + "-other" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["prefix"] = "other", ["dbpath"] = DBFILE + "-other" }, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-local-db"] = (!useDatabase).ToString() };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-local-db"] = (!useDatabase).ToString() };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
         {
             var results = await c.ListChangesAsync(null!, null!);

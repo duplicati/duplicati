@@ -29,8 +29,6 @@ using CoCoL;
 using Duplicati.Library.Compression.ZipCompression;
 using Duplicati.Library.Main.Volumes;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 
