@@ -64,7 +64,7 @@ public class RestoreLastWriteTimeTests : BasicSetupHelper
             Assert.That(backupResults.Warnings.Count(), Is.EqualTo(0));
         }
 
-        var restoreOptions = new Dictionary<string, string>(TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             ["restore-legacy"] = legacyRestore.ToString()

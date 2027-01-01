@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class BackupExcludesLogFileTests : BasicSetupHelper
 {
-    private async Task<string[]> BackedUpPathsAsync(Dictionary<string, string> options)
+    private async Task<string[]> BackedUpPathsAsync(Dictionary<string, string?> options)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var list = await c.ListAsync([Path.Combine(DATAFOLDER, "*")], null);
@@ -53,7 +53,7 @@ public class BackupExcludesLogFileTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "data");
         var logfile = Path.Combine(DATAFOLDER, "duplicati.log");
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["log-file"] = relativePath ? Path.GetRelativePath(Environment.CurrentDirectory, logfile) : logfile
         };
@@ -78,7 +78,7 @@ public class BackupExcludesLogFileTests : BasicSetupHelper
         Directory.CreateDirectory(Path.GetDirectoryName(other)!);
         File.WriteAllText(other, "not the log of this backup");
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["log-file"] = Path.Combine(DATAFOLDER, "duplicati.log")
         };

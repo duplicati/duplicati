@@ -150,7 +150,7 @@ public class ParsingTests : DiskImageTests
         // First attempt: Restore without auto-unmount option should fail
         // because the disk is online and in use
         await TestContext.Progress.WriteLineAsync("Attempting restore without auto-unmount (should fail)...");
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = $"@diskimage://{restoreDrivePath}",
             ["overwrite"] = "true",

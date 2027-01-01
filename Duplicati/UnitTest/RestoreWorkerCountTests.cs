@@ -55,14 +55,14 @@ public class RestoreWorkerCountTests : BasicSetupHelper
 
         foreach (var value in new[] { minimum - 1, minimum - 2 })
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER, [option] = value.ToString() };
+            var options = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER, [option] = value.ToString() };
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
             var restore = Task.Run(async () => await c.RestoreAsync(["*"]));
             Assert.That(await Task.WhenAny(restore, Task.Delay(TimeSpan.FromSeconds(30))), Is.SameAs(restore), $"The restore did not end with {value}");
             Assert.CatchAsync<UserInformationException>(async () => await restore);
         }
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER, [option] = minimum.ToString() }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER, [option] = minimum.ToString() }, null))
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
         Assert.That(File.ReadAllText(Path.Combine(RESTOREFOLDER, "a.txt")), Is.EqualTo("a"));
     }

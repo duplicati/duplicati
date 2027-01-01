@@ -62,18 +62,18 @@ namespace Duplicati.Library.Main
         /// <summary>
         /// The macOS power assertion that keeps the system awake, released on dispose
         /// </summary>
-        private MacOSSleepAssertion m_macOSSleepAssertion;
+        private MacOSSleepAssertion? m_macOSSleepAssertion;
 
         /// <summary>
         /// The login1 inhibitor file descriptor, must be kept open to hold the lock
         /// </summary>
-        private SafeHandle m_login1InhibitorHandle;
+        private SafeHandle? m_login1InhibitorHandle;
 
         /// <summary>
         /// The session bus connection holding the XDG desktop portal inhibition,
         /// disposing the connection ends the inhibition
         /// </summary>
-        private DBusConnection m_portalInhibitConnection;
+        private DBusConnection? m_portalInhibitConnection;
 
         /// <summary>
         /// Lock that guards the Linux sleep prevention state,
@@ -127,12 +127,12 @@ namespace Duplicati.Library.Main
         /// The thread that keeps Windows awake. The request is made per thread and holds until the
         /// same thread withdraws it or ends, so one thread makes it and withdraws it.
         /// </summary>
-        private Thread m_sleepPreventionThread;
+        private Thread? m_sleepPreventionThread;
 
         /// <summary>
         /// Tells the thread that keeps Windows awake to withdraw the request and end
         /// </summary>
-        private ManualResetEventSlim m_sleepPreventionStop;
+        private ManualResetEventSlim? m_sleepPreventionStop;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="T:Duplicati.Library.Main.ProcessController"/> class.
@@ -274,7 +274,7 @@ namespace Duplicati.Library.Main
         /// <param name="login1Handle">The login1 inhibitor handle, if any</param>
         /// <param name="portalConnection">The portal inhibit connection, if any</param>
         /// <returns>True if the resources were adopted; false if the controller is disposed</returns>
-        private bool TryAdoptSleepPrevention(SafeHandle login1Handle, DBusConnection portalConnection)
+        private bool TryAdoptSleepPrevention(SafeHandle? login1Handle, DBusConnection? portalConnection)
         {
             lock (m_sleepPreventionLock)
             {
@@ -293,14 +293,14 @@ namespace Duplicati.Library.Main
         /// The lock is held by keeping the returned file descriptor open.
         /// </summary>
         /// <returns>The inhibitor handle, or null if the inhibitor could not be taken</returns>
-        private async Task<SafeHandle> TryStartLogin1InhibitorAsync()
+        private async Task<SafeHandle?> TryStartLogin1InhibitorAsync()
         {
             try
             {
                 var connection = DBusConnection.System;
                 var callTask = connection.CallMethodAsync(
                     BuildLogin1InhibitMessage(),
-                    (Message m, object _) => m.GetBodyReader().ReadHandle<Microsoft.Win32.SafeHandles.SafeFileHandle>(),
+                    (Message m, object? _) => m.GetBodyReader().ReadHandle<Microsoft.Win32.SafeHandles.SafeFileHandle>(),
                     null);
 
                 // Do not hang forever if the system bus does not respond
@@ -351,9 +351,9 @@ namespace Duplicati.Library.Main
         /// The inhibition is held as long as the connection is kept alive.
         /// </summary>
         /// <returns>The connection holding the inhibition, or null if the inhibitor could not be taken</returns>
-        private async Task<DBusConnection> TryStartPortalInhibitorAsync()
+        private async Task<DBusConnection?> TryStartPortalInhibitorAsync()
         {
-            DBusConnection connection = null;
+            DBusConnection? connection = null;
             try
             {
                 // A dedicated connection is required because AddMatchAsync and UniqueName
@@ -367,7 +367,8 @@ namespace Duplicati.Library.Main
 
                 // Create a request token path that is unique to this connection
                 var token = $"duplicati_{Guid.NewGuid():N}";
-                var senderPath = connection.UniqueName.TrimStart(':').Replace('.', '_');
+                // Set once the connection is made
+                var senderPath = connection.UniqueName!.TrimStart(':').Replace('.', '_');
                 var requestPath = $"/org/freedesktop/portal/desktop/request/{senderPath}/{token}";
 
                 MessageBuffer BuildPortalInhibitMessage()
@@ -400,11 +401,11 @@ namespace Duplicati.Library.Main
                         Member = "Response",
                         Path = requestPath
                     },
-                    (Message m, object _) => m.GetBodyReader().ReadUInt32(),
+                    (Message m, object? _) => m.GetBodyReader().ReadUInt32(),
                     _ => { },
                     false, ObserverFlags.None, null).ConfigureAwait(false);
                 using (subscription)
-                    await connection.CallMethodAsync(BuildPortalInhibitMessage(), (Message m, object _) => m.GetBodyReader().ReadObjectPathAsString(), null).ConfigureAwait(false);
+                    await connection.CallMethodAsync(BuildPortalInhibitMessage(), (Message m, object? _) => m.GetBodyReader().ReadObjectPathAsString(), null).ConfigureAwait(false);
 
                 // Keep the connection alive; disposing it ends the inhibition
                 var keepAlive = connection;
@@ -626,8 +627,8 @@ namespace Duplicati.Library.Main
             }
             else if (OperatingSystem.IsLinux())
             {
-                SafeHandle login1Handle;
-                DBusConnection portalConnection;
+                SafeHandle? login1Handle;
+                DBusConnection? portalConnection;
 
                 // Swap out the resources under the lock so the background
                 // D-Bus setup cannot store new resources after this point
@@ -778,7 +779,8 @@ namespace Duplicati.Library.Main
 
             Logging.Log.WriteExplicitMessage(LOGTAG, "RunningCommand", null, "Running: {0} {1}", filename, arguments);
 
-            var pi = System.Diagnostics.Process.Start(psi);
+            var pi = System.Diagnostics.Process.Start(psi)
+                ?? throw new InvalidOperationException($"Failed to start {filename}");
             pi.WaitForExit(5000);
             if (pi.HasExited)
             {

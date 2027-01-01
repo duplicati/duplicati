@@ -4,8 +4,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Sync;
 
 /// <summary>

@@ -11,8 +11,6 @@ using Duplicati.Library.Utility;
 using Duplicati.Library.Main.Operation.Backup;
 using Duplicati.Library.Main.Operation.Common;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Sync;
 
 /// <summary>
@@ -127,7 +125,7 @@ internal class SyncHandler
     /// <param name="onTargetStarted">Invoked with the index of the destination and the number of destinations when the work moves to another destination</param>
     /// <param name="ct">The cancellation token</param>
     /// <returns>The counters of the run</returns>
-    public async Task<SyncRunSummary> RunAsync(ISourceProvider sourceProvider, string[] sources, IReadOnlyList<SyncTarget> targets, IFilter filter, int? maxDepth, bool reportPhases, Action<int, int>? onTargetStarted, CancellationToken ct)
+    public async Task<SyncRunSummary> RunAsync(ISourceProvider sourceProvider, string[] sources, IReadOnlyList<SyncTarget> targets, IFilter? filter, int? maxDepth, bool reportPhases, Action<int, int>? onTargetStarted, CancellationToken ct)
     {
         m_sources = sources;
         if (maxDepth < 0)
@@ -279,31 +277,40 @@ internal class SyncHandler
                 // later hash re-checks), and under the UseLocalState-fallback (so the empty
                 // cache gets seeded for the next run).
                 SnapshotRunState? snapshot = null;
+                var targetSummary = new SyncTargetSummary { DisplayName = mgr.DisplayName };
                 if (snapshotMode)
                 {
-                    snapshot = await PrepareSnapshotAsync(mgr, stateMode, runStartUtc, isDryRun, ct).ConfigureAwait(false);
-
-                    // Under UseLocalState the cache is the baseline, and in snapshot mode the
-                    // baseline is the previous snapshot. A cache without rows for it (written
-                    // by a mirror run, or for a snapshot that has since been removed) cannot
-                    // say what the previous snapshot holds, so list it fresh for this run.
-                    if (stateMode == SyncRemoteState.UseLocalState && snapshot.Previous != null
-                        && !await mgr.Database.HasAnyInventoryBelowFolderAsync(snapshot.Previous, ct).ConfigureAwait(false))
+                    try
                     {
-                        Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotInventoryMissing", "The local sync inventory does not describe snapshot {0}; listing it fresh for this run.", snapshot.Previous);
-                        stateMode = SyncRemoteState.UseRemoteState;
-                        forcePopulateInventory = true;
-                    }
+                        snapshot = await PrepareSnapshotAsync(mgr, stateMode, runStartUtc, isDryRun, ct).ConfigureAwait(false);
 
-                    if (stateMode == SyncRemoteState.UseRemoteState && snapshot.Previous != null)
-                        await SeedPreviousFoldersAsync(mgr.BackendManager, snapshot, m_sources, ct).ConfigureAwait(false);
+                        // Under UseLocalState the cache is the baseline, and in snapshot mode the
+                        // baseline is the previous snapshot. A cache without rows for it (written
+                        // by a mirror run, or for a snapshot that has since been removed) cannot
+                        // say what the previous snapshot holds, so list it fresh for this run.
+                        if (stateMode == SyncRemoteState.UseLocalState && snapshot.Previous != null
+                            && !await mgr.Database.HasAnyInventoryBelowFolderAsync(snapshot.Previous, ct).ConfigureAwait(false))
+                        {
+                            Logging.Log.WriteInformationMessage(LOGTAG, "SnapshotInventoryMissing", "The local sync inventory does not describe snapshot {0}; listing it fresh for this run.", snapshot.Previous);
+                            stateMode = SyncRemoteState.UseRemoteState;
+                            forcePopulateInventory = true;
+                        }
+
+                        if (stateMode == SyncRemoteState.UseRemoteState && snapshot.Previous != null)
+                            await SeedPreviousFoldersAsync(mgr.BackendManager, snapshot, m_sources, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        // The destination keeps its place in the list, as the callers match the results by position
+                        SetTargetFailed(targetSummary, ex);
+                    }
                 }
 
                 var maintainInventory = stateMode == SyncRemoteState.UseLocalState
                     || (stateMode == SyncRemoteState.UseRemoteState && verifyHash)
                     || forcePopulateInventory;
 
-                backendStates.Add(new BackendRunState(mgr.BackendManager, mgr.Database, stateMode, maintainInventory, snapshot, isDryRun, new SyncTargetSummary { DisplayName = mgr.DisplayName }));
+                backendStates.Add(new BackendRunState(mgr.BackendManager, mgr.Database, stateMode, maintainInventory, snapshot, isDryRun, targetSummary));
             }
 
             // Seed the folder queue with one entry per source root. The relative path of a
@@ -338,7 +345,7 @@ internal class SyncHandler
             if (sources.Length > 1)
             {
                 var sourceRoots = folderQueue.Select(x => (x.Entry, x.RelativePath)).ToList();
-                foreach (var bs in backendStates.Where(x => x.Snapshot == null && x.StateMode != SyncRemoteState.BlindlyUpload))
+                foreach (var bs in backendStates.Where(x => !snapshotMode && x.StateMode != SyncRemoteState.BlindlyUpload))
                 {
                     try
                     {
@@ -359,9 +366,7 @@ internal class SyncHandler
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
                     {
-                        bs.Summary.Failed = true;
-                        bs.Summary.FailureMessage = ex.Message;
-                        Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
+                        SetTargetFailed(bs.Summary, ex);
                     }
                 }
             }
@@ -396,7 +401,16 @@ internal class SyncHandler
             // folder; an interrupted run leaves its folder behind for the next run to remove.
             if (snapshotMode && !ct.IsCancellationRequested)
                 foreach (var bs in backendStates.Where(x => !x.Summary.Failed))
-                    await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, run.UnreadableFolders, ct).ConfigureAwait(false);
+                {
+                    try
+                    {
+                        await FinishSnapshotAsync(bs, m_options.SyncKeepSnapshots, run.UnreadableFolders, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        SetTargetFailed(bs.Summary, ex);
+                    }
+                }
         }
         finally
         {
@@ -456,7 +470,7 @@ internal class SyncHandler
         FolderWorkItem current,
         RunContext run,
         int? maxDepth,
-        IFilter filter,
+        IFilter? filter,
         FileAttributes fileAttributeFilter,
         Options.SymlinkStrategy symlinkPolicy,
         Options.HardlinkStrategy hardlinkPolicy,
@@ -647,6 +661,14 @@ internal class SyncHandler
             if (bs.Summary.Failed)
                 continue;
 
+            // The files of a folder that could not be created on this destination, nor can its sub-folders
+            if (bs.SkippedFolders.Contains(folderRelPath))
+            {
+                bs.Summary.UploadFailures += localFiles.Count;
+                bs.SkippedFolders.UnionWith(enqueuedSubfolders.Select(x => x.RelativePath));
+                continue;
+            }
+
             run.EnterTarget(i);
             try
             {
@@ -679,11 +701,21 @@ internal class SyncHandler
             }
             catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
             {
-                bs.Summary.Failed = true;
-                bs.Summary.FailureMessage = ex.Message;
-                Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", bs.Summary.DisplayName, ex.Message);
+                SetTargetFailed(bs.Summary, ex);
             }
         }
+    }
+
+    /// <summary>
+    /// Records that a destination failed, which skips it for the rest of the run
+    /// </summary>
+    /// <param name="summary">The counters of the destination</param>
+    /// <param name="ex">The error</param>
+    private static void SetTargetFailed(SyncTargetSummary summary, Exception ex)
+    {
+        summary.Failed = true;
+        summary.FailureMessage = ex.Message;
+        Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", summary.DisplayName, ex.Message);
     }
 
     /// <summary>
@@ -893,6 +925,49 @@ internal class SyncHandler
             }
         }
 
+        // Deletes one file from the destination, or in a dry run only counts it.
+        // Returns false if it could not be deleted.
+        async Task<bool> DeleteFileAsync(string relPath, long size)
+        {
+            if (isDryRun)
+                Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would delete: {0}", relPath);
+            else
+            {
+                Logging.Log.WriteInformationMessage(LOGTAG, "Deleting", "Deleting {0}", relPath);
+                // Record delete intent BEFORE the backend call so a crash mid-delete is
+                // recoverable; the row is cleared by ForgetDeletedFilesAsync, or at the start
+                // of the next run if this one crashes before that.
+                await db.UpsertPendingOperationAsync(relPath, SyncOperation.Delete, null, null, ct).ConfigureAwait(false);
+                try
+                {
+                    await backendManager.DeleteWithPathAsync(relPath, 0, true, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                {
+                    // One file that cannot be deleted does not stop the run; the intent
+                    // row stays and is reconciled on the next run.
+                    planSummary.DeleteFailures++;
+                    Logging.Log.WriteWarningMessage(LOGTAG, "DeleteFailed", ex, "Failed to delete file: {0}", relPath);
+                    return false;
+                }
+            }
+
+            planSummary.Delete++;
+            planSummary.SizeOfDeletedFiles += Math.Max(size, 0);
+            return true;
+        }
+
+        // Removes the inventory and the intent of files that were deleted, in one transaction
+        Task ForgetDeletedFilesAsync(List<string> deletedPaths)
+            => db.ExecuteInTransactionAsync(async txCt =>
+            {
+                foreach (var relPath in deletedPaths)
+                {
+                    await db.RemoveInventoryAsync(relPath, txCt).ConfigureAwait(false);
+                    await db.RemovePendingOperationAsync(relPath, txCt).ConfigureAwait(false);
+                }
+            }, ct);
+
         // Create any sub-folders that are missing on THIS backend. Under UseRemoteState
         // we know exactly which sub-folders already exist (from the listing); under
         // UseLocalState we treat a sub-folder as existing if the inventory has any file
@@ -915,11 +990,50 @@ internal class SyncHandler
 
             if (!existsRemotely)
             {
+                // The source can have a folder where the destination has a file from an earlier run
+                var fileInTheWay = remoteFileState.TryGetValue(subName, out var remoteFile)
+                    && TryBuildSafeRelativePath(folderRelPath, remoteFile.Name, out var remoteFilePath)
+                    && !localFiles.ContainsKey(remoteFilePath)
+                        ? remoteFilePath
+                        : null;
+
                 if (isDryRun)
                     Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would create folder: {0}", subRelPath);
                 else
                 {
-                    await backendManager.EnsureFolderAsync(subRelPath, ct).ConfigureAwait(false);
+                    try
+                    {
+                        await backendManager.EnsureFolderAsync(subRelPath, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (fileInTheWay != null && ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        // Only this error says that the file is the cause. With any other one the file is kept,
+                        // and if the folder that holds it cannot be read either, the whole destination has a problem.
+                        // The folder is read and not created again, as many destinations refuse to create a folder
+                        // that exists, such as WebDAV. With the remote state it was read just above.
+                        var isBlockedByFile = ExceptionExtensions.FlattenException(ex).Any(x => x is FolderIsAFileException);
+                        if (!isBlockedByFile && stateMode != SyncRemoteState.UseRemoteState)
+                            await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false);
+
+                        var deleted = false;
+                        if (isDelete && passesFilter(remoteFile!.Name))
+                        {
+                            // It is not deleted with the other files, further down
+                            remoteFileState.Remove(subName);
+                            deleted = isBlockedByFile && await DeleteFileAsync(fileInTheWay, remoteFile.Size).ConfigureAwait(false);
+                        }
+
+                        if (!deleted)
+                        {
+                            // Only this folder is affected, so the rest is still synchronized
+                            bs.SkippedFolders.Add(subRelPath);
+                            Logging.Log.WriteWarningMessage(LOGTAG, "FolderBlockedByFile", ex, "The folder {0} could not be created on {1}, which has a file with that name, so the folder is not synchronized: {2}", subRelPath, planSummary.DisplayName, ex.Message);
+                            continue;
+                        }
+
+                        await ForgetDeletedFilesAsync([fileInTheWay]).ConfigureAwait(false);
+                        await backendManager.EnsureFolderAsync(subRelPath, ct).ConfigureAwait(false);
+                    }
                 }
                 planSummary.FoldersCreated++;
             }
@@ -1090,35 +1204,8 @@ internal class SyncHandler
                     continue;
                 }
 
-                if (isDryRun)
-                {
-                    Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would delete: {0}", relPath);
-                    planSummary.Delete++;
-                    planSummary.SizeOfDeletedFiles += Math.Max(rc.Size, 0);
-                    continue;
-                }
-
-                Logging.Log.WriteInformationMessage(LOGTAG, "Deleting", "Deleting {0}", relPath);
-                // Record delete intent BEFORE the backend call so a crash mid-delete is
-                // recoverable; the row is cleared (in the batched commit below, or on the
-                // next run if this one crashes before the commit) at the start of the
-                // next run if leftover.
-                await db.UpsertPendingOperationAsync(relPath, SyncOperation.Delete, null, null, ct).ConfigureAwait(false);
-                try
-                {
-                    await backendManager.DeleteWithPathAsync(relPath, 0, true, ct).ConfigureAwait(false);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
-                {
-                    // One file that cannot be deleted does not stop the run; the intent
-                    // row stays and is reconciled on the next run.
-                    planSummary.DeleteFailures++;
-                    Logging.Log.WriteWarningMessage(LOGTAG, "DeleteFailed", ex, "Failed to delete file: {0}", relPath);
-                    continue;
-                }
-                deletedPaths.Add(relPath);
-                planSummary.Delete++;
-                planSummary.SizeOfDeletedFiles += Math.Max(rc.Size, 0);
+                if (await DeleteFileAsync(relPath, rc.Size).ConfigureAwait(false) && !isDryRun)
+                    deletedPaths.Add(relPath);
             }
 
             // Advance the processed-files counter by the files deleted in this folder
@@ -1132,16 +1219,7 @@ internal class SyncHandler
             // Under UseRemoteState (not maintaining inventory) the inventory removal is
             // a no-op on an empty table but keeps the code path uniform.
             if (deletedPaths.Count > 0)
-            {
-                await db.ExecuteInTransactionAsync(async txCt =>
-                {
-                    foreach (var relPath in deletedPaths)
-                    {
-                        await db.RemoveInventoryAsync(relPath, txCt).ConfigureAwait(false);
-                        await db.RemovePendingOperationAsync(relPath, txCt).ConfigureAwait(false);
-                    }
-                }, ct).ConfigureAwait(false);
-            }
+                await ForgetDeletedFilesAsync(deletedPaths).ConfigureAwait(false);
 
             // The files in a folder that is deleted file by file count as deleted files
             var deletedBeforeFolders = planSummary.Delete;
@@ -2023,7 +2101,13 @@ internal class SyncHandler
         SnapshotRunState? Snapshot,
         bool DryRun,
         SyncTargetSummary Summary
-    );
+    )
+    {
+        /// <summary>
+        /// The relative paths of the source folders that could not be created on the destination
+        /// </summary>
+        public HashSet<string> SkippedFolders { get; } = new(StringComparer.Ordinal);
+    }
 
     /// <summary>
     /// Per-backend state of a snapshot-style run (<see cref="Options.SyncSnapshotFolders"/>).

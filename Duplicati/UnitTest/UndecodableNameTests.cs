@@ -102,7 +102,7 @@ public class UndecodableNameTests : BasicSetupHelper
         CreateUndecodableEntries();
 
         IBackupResults results;
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             results = await c.BackupAsync([this.DATAFOLDER]);
 
         Assert.That(results.Warnings, Is.Empty, "Warnings: " + string.Join(Environment.NewLine, results.Warnings));
@@ -123,7 +123,7 @@ public class UndecodableNameTests : BasicSetupHelper
         var exclude = new Library.Utility.FilterExpression(["*ller.txt", "*/Fotos Sch*/"], false);
 
         IBackupResults results;
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             results = await c.BackupAsync([this.DATAFOLDER], exclude);
 
         Assert.That(results.Warnings.Where(w => w.Contains("UndecodableName")), Is.Empty, "Warnings: " + string.Join(Environment.NewLine, results.Warnings));

@@ -72,7 +72,7 @@ public class SpecialFileExclusionLogTests : BasicSetupHelper
                 var logfile = Path.Combine(BASEFOLDER, "special-files.log");
                 // The log file is appended to, and the base folder is not always cleared between runs
                 File.Delete(logfile);
-                var options = new Dictionary<string, string>(TestOptions)
+                var options = new Dictionary<string, string?>(TestOptions)
                 {
                     ["log-file"] = logfile,
                     ["log-file-log-level"] = "verbose",

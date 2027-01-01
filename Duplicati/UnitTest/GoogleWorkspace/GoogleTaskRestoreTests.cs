@@ -140,4 +140,19 @@ public class GoogleTaskRestoreTests
         await RestoreAsync(fake, false, TASKS);
         Assert.That(fake.Notes.Where(x => x != null), Is.EquivalentTo(new[] { "about the invoice", "about the contract" }));
     }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task OpenTaskIsRestoredWhenACompletedTaskHasTheSameTitle()
+    {
+        var fake = new FakeTasks();
+        // An earlier task with the same title, completed in a Google app
+        fake.Tasks.Add(new JsonObject { ["id"] = "earlier", ["title"] = "Call Alice", ["status"] = "completed", ["hidden"] = true });
+
+        await RestoreAsync(fake, false, TASKS);
+        Assert.That(fake.Notes.Where(x => x != null), Is.EquivalentTo(TASKS.Select(x => x.Item2)));
+
+        await RestoreAsync(fake, false, TASKS);
+        Assert.That(fake.Tasks, Has.Count.EqualTo(TASKS.Length + 1), "The open tasks from the first restore are not restored again");
+    }
 }

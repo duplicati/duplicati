@@ -80,7 +80,7 @@ public class RestoreLinkInPlaceOfEntryTests : BasicSetupHelper
     /// Restores to the original location, and returns the messages of what went wrong. The
     /// tests run in a mode where some failures end the restore and others are only reported.
     /// </summary>
-    private async Task<List<string>> RestoreToOriginalLocationAsync(Dictionary<string, string> options, string[]? paths)
+    private async Task<List<string>> RestoreToOriginalLocationAsync(Dictionary<string, string?> options, string[]? paths)
     {
         try
         {

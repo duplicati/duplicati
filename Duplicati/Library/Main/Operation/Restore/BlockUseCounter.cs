@@ -23,8 +23,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
     /// <summary>

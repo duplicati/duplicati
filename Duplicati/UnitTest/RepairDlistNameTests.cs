@@ -39,7 +39,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class RepairDlistNameTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private string[] DlistFiles
         => Directory.GetFiles(TARGETFOLDER, "*.dlist.*", SearchOption.TopDirectoryOnly)
@@ -64,7 +64,7 @@ public class RepairDlistNameTests : BasicSetupHelper
         TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
     }
 
-    private async Task RunRepairAsync(string target, Dictionary<string, string> options)
+    private async Task RunRepairAsync(string target, Dictionary<string, string?> options)
     {
         using var c = new Library.Main.Controller(target, options, null);
         TestUtils.AssertResults(await c.RepairAsync());
@@ -206,7 +206,7 @@ public class RepairDlistNameTests : BasicSetupHelper
 
         try
         {
-            var options = new Dictionary<string, string>(Options)
+            var options = new Dictionary<string, string?>(Options)
             {
                 ["number-of-retries"] = "2",
                 ["retry-delay"] = "0s",
@@ -221,7 +221,7 @@ public class RepairDlistNameTests : BasicSetupHelper
         Assert.That(failed, Is.True, "The upload under the original name was not attempted");
 
         // A failed upload is retried under a name one second later, as for any other upload
-        var renamed = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older).Time.AddSeconds(1));
+        var renamed = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older)!.Time.AddSeconds(1));
         Assert.That(DlistFiles, Is.EqualTo(new[] { renamed, namesBefore[1] }));
 
         // The rename leaves a placeholder for the name that failed, which the next

@@ -38,7 +38,7 @@ public class RemovedCompressionModuleTests : BasicSetupHelper
 {
     private string LogFile => Path.Combine(BASEFOLDER, "removed-compression.log");
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         log_file = LogFile,

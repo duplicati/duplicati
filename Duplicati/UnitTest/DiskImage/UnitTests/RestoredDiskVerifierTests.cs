@@ -35,6 +35,7 @@ using Duplicati.Library.SourceProvider.DiskImage;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
 using Duplicati.Library.SourceProvider.DiskImage.Partition;
+using Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
@@ -313,6 +314,44 @@ public class RestoredDiskVerifierTests
     }
 
     [Test]
+    public async Task Test_RestoredDiskVerifier_MbrBootArea_IsChecked_Async()
+    {
+        var metadata = CreateMetadata(PartitionTableType.MBR);
+        metadata.PartitionTable!.BootArea = Enumerable.Repeat((byte)0x5A, 3000).ToArray();
+        metadata.PartitionTable.BootAreaSize = 3000;
+        using var image = await CreateImageAsync(metadata);
+        Assert.AreEqual(string.Empty, Describe(await VerifyAsync(image, metadata, partial: true)));
+
+        await image.WriteBytesAsync(512 + 2999, new byte[1], CancellationToken.None);
+
+        AssertProblem(await VerifyAsync(image, metadata, partial: true), "partition table", "data before the first partition");
+    }
+
+    [TestCase(1, TestName = "MbrBootArea_OneByteOnAReusedDisk")]
+    [TestCase(0, TestName = "MbrBootArea_OnlyZerosOnAReusedDisk")]
+    public async Task Test_RestoredDiskVerifier_MbrBootArea_ReusedDisk_Async(int used)
+    {
+        var metadata = CreateMetadata(PartitionTableType.MBR);
+        var areaSize = (int)Math.Min(metadata.Partitions!.Min(p => p.StartOffset), 1024 * 1024) - 512;
+        metadata.PartitionTable!.BootArea = used == 0 ? null : Enumerable.Repeat((byte)0x5A, used).ToArray();
+        metadata.PartitionTable.BootAreaSize = areaSize;
+        using var image = await CreateImageAsync(metadata);
+
+        // Old data in the area is found, also after the recorded data
+        await image.WriteBytesAsync(512, Enumerable.Repeat((byte)0xEE, areaSize).ToArray(), CancellationToken.None);
+        await image.WriteBytesAsync(512, metadata.PartitionTable.BootArea ?? [], CancellationToken.None);
+        AssertProblem(await VerifyAsync(image, metadata, partial: true), "partition table", "data before the first partition");
+
+        // Writing the partition table again replaces all of it
+        await image.WriteBytesAsync(0, PartitionTableSynthesizer.SynthesizePartitionTable(metadata)!, CancellationToken.None);
+        Assert.AreEqual(string.Empty, Describe(await VerifyAsync(image, metadata, partial: true)));
+        using var stream = await image.ReadBytesAsync(512, areaSize, CancellationToken.None);
+        var restored = new byte[areaSize];
+        await stream.ReadExactlyAsync(restored);
+        Assert.IsTrue(restored.AsSpan(used).IndexOfAnyExcept((byte)0) < 0, "No old data may be left");
+    }
+
+    [Test]
     public async Task Test_RestoredDiskVerifier_MissingBootSectors_AreReported_Async()
     {
         var metadata = CreateMetadata(PartitionTableType.GPT);
@@ -469,5 +508,62 @@ public class RestoredDiskVerifierTests
     public void Test_RestoredDiskVerifier_PartialSelection(string path, bool expected)
     {
         Assert.AreEqual(expected, RestoredDiskVerifier.IsNeededForPartialVerification(path));
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_HybridMbr_IsRead_Async([Range(0, 3)] int protectiveEntry)
+    {
+        // A hybrid MBR also lists some of the GPT partitions, before or after the protective entry
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+        for (var i = 0; i < 4; i++)
+        {
+            var entry = new byte[16];
+            entry[4] = (byte)(i == protectiveEntry ? 0xEE : 0x0C);
+            BinaryPrimitives.WriteUInt32LittleEndian(entry.AsSpan(8), (uint)(1 + i * 8)); // Start sector
+            BinaryPrimitives.WriteUInt32LittleEndian(entry.AsSpan(12), 8); // Number of sectors
+            await image.WriteBytesAsync(446 + i * 16, entry, CancellationToken.None);
+        }
+
+        var problems = await VerifyAsync(image, metadata, partial: true);
+        Assert.AreEqual(0, problems.Count, Describe(problems));
+
+        using var table = await PartitionTableFactory.CreateAsync(image, CancellationToken.None);
+        Assert.AreEqual(PartitionTableType.GPT, table!.TableType);
+        var partitions = 0;
+        await foreach (var _ in table.EnumeratePartitions(CancellationToken.None))
+            partitions++;
+        Assert.AreEqual(2, partitions, "The GPT partitions are listed");
+
+        // A backup of one partition can have the path from when the disk was read as MBR
+        foreach (var (path, warnings) in new[] { ("part_GPT_1", 0), ("part_MBR_1", 1) })
+        {
+            var messages = new List<string?>();
+            using (Library.Logging.Log.StartScope(x => { lock (messages) messages.Add(x.Id); }))
+                await foreach (var _ in new DiskSourceEntry(new SourceProvider("diskimage://test", "", []), image, path).Enumerate(CancellationToken.None)) { }
+            Assert.AreEqual(warnings, messages.Count(x => x == "PartitionNotFound"), path);
+            Assert.AreEqual(1, messages.Count(x => x == "HybridMbrNotKept"), "The backup tells that the hybrid MBR is not kept");
+        }
+
+        // The provider fails for such a path, so the backup handles it as a missing source
+        await SourceProvider.VerifyPartitionExistsAsync(image, "part_GPT_1", CancellationToken.None);
+        await SourceProvider.VerifyPartitionExistsAsync(image, Path.Combine("part_GPT_1", "fs_FAT32"), CancellationToken.None);
+        await SourceProvider.VerifyPartitionExistsAsync(image, string.Empty, CancellationToken.None);
+        var mismatch = NUnit.Framework.Assert.ThrowsAsync<UserInformationException>(() => SourceProvider.VerifyPartitionExistsAsync(image, "part_MBR_1", CancellationToken.None));
+        Assert.AreEqual("DiskSourcePartitionTableMismatch", mismatch!.HelpID);
+        var missing = NUnit.Framework.Assert.ThrowsAsync<UserInformationException>(() => SourceProvider.VerifyPartitionExistsAsync(image, "part_GPT_9", CancellationToken.None));
+        Assert.AreEqual("DiskSourcePartitionNotFound", missing!.HelpID);
+    }
+
+    [Test]
+    public async Task Test_RestoredDiskVerifier_ProtectiveMbr_IsNotHybrid_Async()
+    {
+        var metadata = CreateMetadata(PartitionTableType.GPT);
+        using var image = await CreateImageAsync(metadata);
+
+        var messages = new List<string?>();
+        using (Library.Logging.Log.StartScope(x => { lock (messages) messages.Add(x.Id); }))
+            await foreach (var _ in new DiskSourceEntry(new SourceProvider("diskimage://test", "", []), image, string.Empty).Enumerate(CancellationToken.None)) { }
+        Assert.AreEqual(0, messages.Count(x => x == "HybridMbrNotKept"), "A normal protective MBR gives no warning");
     }
 }

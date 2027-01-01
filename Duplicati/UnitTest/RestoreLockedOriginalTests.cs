@@ -51,7 +51,7 @@ public class RestoreLockedOriginalTests : BasicSetupHelper
         new Random(1).NextBytes(data);
         File.WriteAllBytes(OriginalFile, data);
 
-        var options = new Dictionary<string, string>(TestOptions) { ["blocksize"] = "100KB" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["blocksize"] = "100KB" };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 

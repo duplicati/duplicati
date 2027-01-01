@@ -51,9 +51,9 @@ public class DisableFiletimeCheckForTests : BasicSetupHelper
         File.SetLastWriteTimeUtc(path, FixedTime);
     }
 
-    private async Task<IBackupResults> BackUpAsync(Dictionary<string, string> extraOptions)
+    private async Task<IBackupResults> BackUpAsync(Dictionary<string, string?> extraOptions)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions)
             options[option.Key] = option.Value;
 
@@ -65,7 +65,7 @@ public class DisableFiletimeCheckForTests : BasicSetupHelper
 
     private async Task<string> RestoreAsync(string path)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             ["overwrite"] = "true"
@@ -76,7 +76,7 @@ public class DisableFiletimeCheckForTests : BasicSetupHelper
         return File.ReadAllText(Path.Combine(RESTOREFOLDER, Path.GetFileName(path)));
     }
 
-    private async Task BackUpChangedFilesAsync(Dictionary<string, string> extraOptions)
+    private async Task BackUpChangedFilesAsync(Dictionary<string, string?> extraOptions)
     {
         WriteKeepingTimestamp(Container, "first");
         WriteKeepingTimestamp(Document, "first");

@@ -29,7 +29,8 @@ using Duplicati.Library.Localization.Short;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
 using Duplicati.StreamUtil;
-using Newtonsoft.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
 
@@ -682,14 +683,14 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
         {
             using (var req = await CreateRequest(JFS_ALLOCATE_URL, "", HttpMethod.Post, cancelToken).ConfigureAwait(false))
             {
-                req.Content = new StringContent(JsonConvert.SerializeObject(new AllocateFileRequest
+                req.Content = new StringContent(JsonSerializer.Serialize(new AllocateFileRequest
                 {
                     Bytes = fileSize,
                     Created = timestamp,
                     Modified = timestamp,
                     Md5 = md5,
                     Path = urls.AllocatePath + remotename
-                }), Encoding.UTF8, "application/json");
+                }, JsonWebHelperHttpClient.JsonOptions), Encoding.UTF8, "application/json");
 
                 using var response = await SendAsync(req, HttpCompletionOption.ResponseContentRead, m_timeouts.ShortTimeout, cancelToken).ConfigureAwait(false);
                 allocation = await ReadJsonAsync<AllocateFileResponse>(response, cancelToken).ConfigureAwait(false);
@@ -775,7 +776,7 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
         var body = await response.Content.ReadAsStringAsync(cancelToken).ConfigureAwait(false);
         try
         {
-            return JsonConvert.DeserializeObject<T>(body)
+            return JsonSerializer.Deserialize<T>(body, JsonWebHelperHttpClient.JsonOptions)
                 ?? throw new HttpRequestException(HttpRequestError.InvalidResponse, Strings.Jottacloud.FileUploadError, null, response.StatusCode);
         }
         catch (JsonException jex)
@@ -789,15 +790,15 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
     /// </summary>
     private sealed class AllocateFileRequest
     {
-        [JsonProperty("bytes")]
+        [JsonPropertyName("bytes")]
         public long Bytes { get; set; }
-        [JsonProperty("created")]
+        [JsonPropertyName("created")]
         public string? Created { get; set; }
-        [JsonProperty("md5")]
+        [JsonPropertyName("md5")]
         public string? Md5 { get; set; }
-        [JsonProperty("modified")]
+        [JsonPropertyName("modified")]
         public string? Modified { get; set; }
-        [JsonProperty("path")]
+        [JsonPropertyName("path")]
         public string? Path { get; set; }
     }
 
@@ -806,19 +807,19 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
     /// </summary>
     private sealed class AllocateFileResponse
     {
-        [JsonProperty("name")]
+        [JsonPropertyName("name")]
         public string? Name { get; set; }
-        [JsonProperty("path")]
+        [JsonPropertyName("path")]
         public string? Path { get; set; }
-        [JsonProperty("state")]
+        [JsonPropertyName("state")]
         public string? State { get; set; }
-        [JsonProperty("upload_id")]
+        [JsonPropertyName("upload_id")]
         public string? UploadId { get; set; }
-        [JsonProperty("upload_url")]
+        [JsonPropertyName("upload_url")]
         public string? UploadUrl { get; set; }
-        [JsonProperty("bytes")]
+        [JsonPropertyName("bytes")]
         public long Bytes { get; set; }
-        [JsonProperty("resume_pos")]
+        [JsonPropertyName("resume_pos")]
         public long ResumePos { get; set; }
     }
 
@@ -827,15 +828,15 @@ public class Jottacloud : IStreamingBackend, IRenameEnabledBackend
     /// </summary>
     private sealed class UploadResponse
     {
-        [JsonProperty("path")]
+        [JsonPropertyName("path")]
         public string? Path { get; set; }
-        [JsonProperty("content_id")]
+        [JsonPropertyName("content_id")]
         public string? ContentId { get; set; }
-        [JsonProperty("bytes")]
+        [JsonPropertyName("bytes")]
         public long Bytes { get; set; }
-        [JsonProperty("md5")]
+        [JsonPropertyName("md5")]
         public string? Md5 { get; set; }
-        [JsonProperty("modified")]
+        [JsonPropertyName("modified")]
         public long Modified { get; set; }
     }
 

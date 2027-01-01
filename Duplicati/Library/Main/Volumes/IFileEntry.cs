@@ -30,15 +30,15 @@ namespace Duplicati.Library.Main.Volumes
         FilelistEntryType Type { get; }
         string TypeString { get; }
         string Path { get; }
-        string Hash { get; }
+        string? Hash { get; }
         long Size { get; }
         DateTime Time { get; }
-        string Metahash { get; }
-        string Metablockhash { get; }
+        string? Metahash { get; }
+        string? Metablockhash { get; }
         long Metasize { get; }
-        string Blockhash { get; }
+        string? Blockhash { get; }
         long Blocksize { get; }
-        IEnumerable<string> BlocklistHashes { get; }
-        IEnumerable<string> MetaBlocklistHashes { get; }
+        IEnumerable<string>? BlocklistHashes { get; }
+        IEnumerable<string>? MetaBlocklistHashes { get; }
     }
 }
