@@ -54,8 +54,8 @@ namespace Duplicati.Library.Main.Operation
             yield return string.Format("Date/time strings: {0} - {1}", CultureInfo.CurrentCulture.DateTimeFormat.LongDatePattern, CultureInfo.CurrentCulture.DateTimeFormat.LongTimePattern);
             yield return string.Format("Tempdir: {0}", Library.Utility.TempFolder.SystemTempPath);
 
-            Type sqlite = null;
-            string sqliteversion = "";
+            Type? sqlite = null;
+            string? sqliteversion = "";
 
             try { sqlite = SQLiteHelper.SQLiteLoader.SQLiteConnectionType; }
             catch { }

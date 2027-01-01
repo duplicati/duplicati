@@ -67,7 +67,7 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="extraConfiguration">Further settings that decide which files are backed up. The journal
         /// is only used when they are the same as for the previous fileset. Nothing is added when this is empty,
         /// so the configuration of a backup without them is the same as before.</param>
-        public UsnJournalService(ISnapshotService snapshot, IFilter emitFilter, FileAttributes fileAttributeFilter,
+        public UsnJournalService(ISnapshotService snapshot, IFilter? emitFilter, FileAttributes fileAttributeFilter,
             long skipFilesLargerThan, IEnumerable<USNJournalDataEntry> prevJournalData, CancellationToken token,
             IEnumerable<string>? extraConfiguration = null)
         {
@@ -90,7 +90,7 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="prevJournalData"></param>
         /// <param name="extraConfiguration"></param>
         /// <returns></returns>
-        private Dictionary<string, VolumeData> Initialize(IFilter emitFilter, FileAttributes fileAttributeFilter, long skipFilesLargerThan,
+        private Dictionary<string, VolumeData> Initialize(IFilter? emitFilter, FileAttributes fileAttributeFilter, long skipFilesLargerThan,
             IEnumerable<USNJournalDataEntry> prevJournalData, IEnumerable<string>? extraConfiguration)
         {
             if (prevJournalData == null)

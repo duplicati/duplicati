@@ -79,11 +79,6 @@ public interface IImageBrowser
     long RootRecord { get; }
 
     /// <summary>
-    /// True if listing a folder reads from the backup, so it cannot run at the same time as another read.
-    /// </summary>
-    bool ReadsFoldersOnDemand { get; }
-
-    /// <summary>
     /// True if the file system was in use during the backup, so the latest changes to its files and
     /// folders can be missing, and a file that was changed can have the wrong content. Set by loading.
     /// </summary>
@@ -96,7 +91,7 @@ public interface IImageBrowser
     Task LoadAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Lists the content of a folder, folders first.
+    /// Lists the content of a folder, folders first. This can be called while a file is copied or another folder is listed.
     /// </summary>
     /// <param name="folderRecord">The number of the folder.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
@@ -137,11 +132,6 @@ internal sealed class CachedBlockSource : IImageBlockSource
         m_maxSize = maxSize;
     }
 
-    /// <summary>
-    /// True to keep the blocks that are read. Blocks with the content of a file are not worth keeping.
-    /// </summary>
-    public bool KeepBlocks { get; set; } = true;
-
     /// <inheritdoc />
     public async Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken)
     {
@@ -163,7 +153,7 @@ internal sealed class CachedBlockSource : IImageBlockSource
         var data = await m_source.ReadBlockAsync(blockAddress, cancellationToken).ConfigureAwait(false);
         // A kept block was left out of a fetch, so blocks are only removed when the fetched blocks are
         // released. Until then, a block is not kept if there is no room for it.
-        if (KeepBlocks && m_size + (data?.Length ?? 0) <= m_maxSize)
+        if (m_size + (data?.Length ?? 0) <= m_maxSize)
         {
             m_blocks[blockAddress] = m_order.AddFirst((blockAddress, data));
             m_size += data?.Length ?? 0;

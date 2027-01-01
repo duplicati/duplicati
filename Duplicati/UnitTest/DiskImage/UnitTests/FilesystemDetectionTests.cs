@@ -351,6 +351,41 @@ public class FilesystemDetectionTests
         Assert.AreEqual(FileSystemType.NTFS, partitions[0].FilesystemType, "NTFS should be detected from the boot sector");
     }
 
+    // An extended partition can start where a FAT32 partition was before
+    [TestCase((byte)0x05, true, FileSystemType.Unknown)]
+    [TestCase((byte)0x0F, true, FileSystemType.Unknown)]
+    [TestCase((byte)0x85, true, FileSystemType.Unknown)]
+    // Tools and cameras also use the FAT32 types for FAT16
+    [TestCase((byte)0x0B, false, FileSystemType.Unknown)]
+    [TestCase((byte)0x0C, false, FileSystemType.Unknown)]
+    [TestCase((byte)0x0B, true, FileSystemType.FAT32)]
+    [TestCase((byte)0x0C, true, FileSystemType.FAT32)]
+    [TestCase((byte)0x83, true, FileSystemType.FAT32)]
+    [TestCase((byte)0x0E, false, FileSystemType.FAT16)]
+    public async Task Test_MBR_Fat32_NeedsABootSectorAndAPartition_Async(byte typeByte, bool hasFat32BootSector, FileSystemType expected)
+    {
+        const long size = 100L * 1024 * 1024;
+        var bootSector = Fat32BootSector(size);
+        if (!hasFat32BootSector)
+        {
+            bootSector.AsSpan(0x52, 8).Clear();
+            Encoding.ASCII.GetBytes("FAT16   ").CopyTo(bootSector, 0x36);
+        }
+
+        var table = PartitionTableSynthesizer.SynthesizeMBR(Geometry(PartitionTableType.MBR, size));
+        table[446 + 4] = typeByte;
+        using var disk = new SparseRawDisk(PartitionStart + size + GiB, new() { [PartitionStart] = bootSector });
+        using var mbr = new MBR(disk);
+        Assert.IsTrue(await mbr.ParseAsync(table, SectorSize, CancellationToken.None));
+
+        var partitions = new List<IPartition>();
+        await foreach (var partition in mbr.EnumeratePartitions(CancellationToken.None))
+            partitions.Add(partition);
+
+        Assert.AreEqual(1, partitions.Count);
+        Assert.AreEqual(expected, partitions[0].FilesystemType);
+    }
+
     /// <summary>
     /// A read-only disk of the given size that is zero except for the given sectors.
     /// Like the platform disks, a read allocates a buffer of the requested length;

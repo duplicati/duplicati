@@ -67,7 +67,7 @@ namespace Duplicati.Library.Main.Operation
             return res;
         }
 
-        public async Task RunAsync(string baseVersion, string compareVersion, IBackendManager backendManager, IEnumerable<string> filterstrings, IFilter compositefilter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>> callback)
+        public async Task RunAsync(string? baseVersion, string? compareVersion, IBackendManager backendManager, IEnumerable<string>? filterstrings, IFilter? compositefilter, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback)
         {
             var filter = JoinedFilterExpression.Join(new FilterExpression(filterstrings), compositefilter);
 
@@ -82,7 +82,8 @@ namespace Duplicati.Library.Main.Operation
             DateTime compareVersionTime;
 
             using var tmpdb = useLocalDb ? null : new TempFile();
-            await using var db = await Database.Local.LocalListChangesDatabase.CreateAsync(useLocalDb ? m_options.Dbpath : (string)tmpdb, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+            // Set by the controller before the operation runs
+            await using var db = await Database.Local.LocalListChangesDatabase.CreateAsync(tmpdb == null ? m_options.Dbpath! : (string)tmpdb, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
             await using var storageKeeper = await db.CreateStorageHelperAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
             if (useLocalDb)
             {
@@ -115,7 +116,8 @@ namespace Duplicati.Library.Main.Operation
 
                 var parsedlist = (await backendManager.ListAsync(null, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                     .Select(n => Volumes.VolumeBase.ParseFilename(n))
-                    .Where(p => p != null && !p.IsParity && p.FileType == RemoteVolumeType.Files && p.Prefix == m_options.Prefix)
+                    .WhereNotNull()
+                    .Where(p => !p.IsParity && p.FileType == RemoteVolumeType.Files && p.Prefix == m_options.Prefix)
                     .OrderByDescending(p => p.Time)
                     .ToArray();
 
@@ -149,7 +151,8 @@ namespace Duplicati.Library.Main.Operation
                     return;
 
                 using (new Logging.Timer(LOGTAG, "InsertBaseFiles", "Inserting base files into database"))
-                using (var tmpfile = await backendManager.GetAsync(baseFile.File.Name, null, baseFile.File.Size, allowParityRepair: true, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                // Parsed from a listed file, so the file is set
+                using (var tmpfile = await backendManager.GetAsync(baseFile.File!.Name, null, baseFile.File!.Size, allowParityRepair: true, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                 using (var rd = new Volumes.FilesetVolumeReader(RestoreHandler.GetCompressionModule(baseFile.File.Name), tmpfile, m_options, baseFile.File.Name))
                     foreach (var f in rd.Files)
                         if (FilterExpression.Matches(filter, f.Path))
@@ -161,7 +164,8 @@ namespace Duplicati.Library.Main.Operation
                     return;
 
                 using (new Logging.Timer(LOGTAG, "InsertCompareFiles", "Inserting compare files into database"))
-                using (var tmpfile = await backendManager.GetAsync(compareFile.File.Name, null, compareFile.File.Size, allowParityRepair: true, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                // Parsed from a listed file, so the file is set
+                using (var tmpfile = await backendManager.GetAsync(compareFile.File!.Name, null, compareFile.File!.Size, allowParityRepair: true, m_result.TaskControl.ProgressToken).ConfigureAwait(false))
                 using (var rd = new Volumes.FilesetVolumeReader(RestoreHandler.GetCompressionModule(compareFile.File.Name), tmpfile, m_options, compareFile.File.Name))
                     foreach (var f in rd.Files)
                         if (FilterExpression.Matches(filter, f.Path))
@@ -191,8 +195,9 @@ namespace Duplicati.Library.Main.Operation
                 (lst == null || callback == null) ? null : await lst.ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken).ConfigureAwait(false)
             );
 
+            // The list is made when there is a callback
             if (callback != null)
-                callback(m_result, lst.ToBlockingEnumerable());
+                callback(m_result, lst!.ToBlockingEnumerable());
 
             return;
         }

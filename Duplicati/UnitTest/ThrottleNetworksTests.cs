@@ -149,7 +149,7 @@ public class ThrottleNetworksTests : BasicSetupHelper
         new Random(1).NextBytes(data);
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "a.bin"), data);
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["throttle-upload-networks"] = "00-AA-BB-CC-DD-EE=0; *=100KB",
             ["no-encryption"] = "true",
@@ -200,7 +200,7 @@ public class ThrottleNetworksTests : BasicSetupHelper
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "a.bin"), data);
 
         // Both networks have a limit, so the backup still runs when the slow check ends
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["throttle-upload-networks"] = "00-AA-BB-CC-DD-EE=60KB; *=100KB",
             ["no-encryption"] = "true",
@@ -244,7 +244,7 @@ public class ThrottleNetworksTests : BasicSetupHelper
     public async Task ANetworkThatCannotBeReadStopsTheOperationAsync()
     {
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
-        var options = new Dictionary<string, string>(TestOptions) { ["throttle-download-networks"] = "home=1MB" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["throttle-download-networks"] = "home=1MB" };
 
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         Assert.That(async () => await c.BackupAsync([DATAFOLDER]), Throws.InstanceOf<UserInformationException>()

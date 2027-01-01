@@ -36,7 +36,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class SyntheticFilelistNewFilesTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private async Task<string> DescribeVersionsAsync()
     {
@@ -82,7 +82,7 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
             => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(Options) { ["number-of-retries"] = "0" }, null);
             Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
         }
         finally
@@ -134,7 +134,7 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
             => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(Options) { ["number-of-retries"] = "0" }, null);
             Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
         }
         finally

@@ -302,12 +302,28 @@ public class ImageFileRestoreTests
     }
 
     [Test]
+    public async Task Test_ImageFile_NewImage_IsLimitedToItsOwner()
+    {
+        var path = Path.Combine(_folder, "disk.img.partial");
+        using var disk = new ImageFile(Path.Combine(_folder, "disk.img"), path, createNew: true, sparse: false, format: ImageFormat.Raw);
+        Assert.IsNull(await disk.InitializeAsync(true, CancellationToken.None));
+        Assert.IsTrue(disk.IsOwnerOnly);
+        Assert.IsTrue(FilePermissionHelper.IsLimitedToOwner(path), "The image holds restored data, so others should not be able to read it.");
+
+        // An image that is not sparse is created again with its space reserved
+        disk.ApplyGeometry(4 * MiB, 512);
+        Assert.IsTrue(FilePermissionHelper.IsLimitedToOwner(path), "Reserving the space should keep the permissions.");
+    }
+
+    [Test]
     public async Task Test_ImageFileRestore_FullDisk()
     {
         var imagePath = Path.Combine(_folder, "disk.img");
         await RestoreFullDiskAsync(imagePath, Options(overwrite: false), CreateGptGeometry());
 
         Assert.IsTrue(File.Exists(imagePath), "The image should be written.");
+
+        Assert.AreEqual(FilePermissionHelper.DescribeNewFileAccess(_folder), FilePermissionHelper.DescribeAccess(imagePath), "In its place, the image should have the permissions of a new file.");
         Assert.IsFalse(File.Exists(RestoreProvider.GetPartialImagePath(imagePath)), "The partial file should be renamed.");
         Assert.AreEqual(64 * MiB, new FileInfo(imagePath).Length, "The image should have the size of the source disk.");
 

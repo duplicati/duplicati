@@ -24,8 +24,6 @@ using System.Diagnostics;
 using System.IO;
 using StreamJsonRpc;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>

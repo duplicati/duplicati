@@ -247,6 +247,10 @@ internal class MBR : IPartitionTable
     {
         var typeByByte = MbrPartitionTypes.ToFilesystemType(typeByte);
 
+        // This is a container for other partitions. An old filesystem header can be left in its first sector.
+        if (typeByte == MbrPartitionTypes.LinuxExtended || MbrPartitionTypes.ToPartitionType(typeByte) == PartitionType.Extended)
+            return FileSystemType.Unknown;
+
         if (m_rawDisk != null)
         {
             // A removable drive with BitLocker looks like FAT32, but its FAT does not
@@ -266,13 +270,16 @@ internal class MBR : IPartitionTable
                 return FileSystemType.Unknown;
             }
 
-            if (typeByByte is FileSystemType.Unknown)
+            // The type for FAT32 is also used for FAT16
+            if (typeByByte is FileSystemType.Unknown or FileSystemType.FAT32)
             {
                 if (Fat32Filesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await())
                     return FileSystemType.FAT32;
 
                 if (typeByte == MbrPartitionTypes.Linux)
                     return ExtFilesystem.DetectAsync(m_rawDisk, offset, size, CancellationToken.None).Await();
+
+                return FileSystemType.Unknown;
             }
         }
 

@@ -234,7 +234,7 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
         Assert.That(options.ContainsKey(OPTION), Is.False);
     }
 
-    private async Task<string[]> ListAsync(Dictionary<string, string> options, string filter)
+    private async Task<string[]> ListAsync(Dictionary<string, string?> options, string filter)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options.Expand(new { version = 0 }), null);
         var r = await c.ListAsync(filter);
@@ -248,7 +248,7 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new CaseTwinProvider());
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
 
         // The backup makes the filters case-sensitive on its own, and keeps both files
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
@@ -260,8 +260,8 @@ public class FilterCaseSensitivityTests : BasicSetupHelper
         Assert.That(all, Has.Length.EqualTo(3));
 
         // The other operations have no source to read the setting from, so they are given the option
-        var sensitive = new Dictionary<string, string>(options) { [OPTION] = "sensitive" };
-        var insensitive = new Dictionary<string, string>(options) { [OPTION] = "insensitive" };
+        var sensitive = new Dictionary<string, string?>(options) { [OPTION] = "sensitive" };
+        var insensitive = new Dictionary<string, string?>(options) { [OPTION] = "insensitive" };
 
         // An exact path
         Assert.That(await ListAsync(sensitive, upper), Is.EqualTo(new[] { upper }));

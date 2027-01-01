@@ -157,11 +157,14 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// Sanitizes the settings from any fields in the PasswordFieldNames list.
+        /// Sanitizes the settings from any fields in the PasswordFieldNames list,
+        /// and from the secrets in a setting that holds a URL to report to.
         /// </summary>
         private void SanitizeSettings()
         {
             this.Settings = this.Settings.Where((setting) => !Connection.PasswordFieldNames.Contains(setting.Name)).ToArray();
+            foreach (var setting in this.Settings)
+                setting.Value = QuerystringMasking.RemoveFromUrlOption(setting.Name, setting.Value, Connection.PasswordFieldNames) ?? "";
         }
 
         /// <summary>

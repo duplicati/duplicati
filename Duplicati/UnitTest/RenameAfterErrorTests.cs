@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class RenameAfterErrorTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private string[] DlistFiles
         => Directory.GetFiles(TARGETFOLDER, "*.dlist.*", SearchOption.TopDirectoryOnly)
@@ -176,7 +176,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         Exception? operationError = null;
         try
         {
-            var options = new Dictionary<string, string>(Options)
+            var options = new Dictionary<string, string?>(Options)
             {
                 ["number-of-retries"] = "2",
                 ["retry-delay"] = "0s",
@@ -253,7 +253,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         // The purge rewrites the older version first, one second after its old name, which
         // is one second before the newer version's name. Fail that upload once.
         var older = DlistFiles[0];
-        var rewritten = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older).Time.AddSeconds(1));
+        var rewritten = WithTime(older, Library.Main.Volumes.VolumeBase.ParseFilename(older)!.Time.AddSeconds(1));
         await RunWithOneFailedUploadAsync(name => name == rewritten,
             async c => TestUtils.AssertResults(await c.PurgeFilesAsync(null, new Library.Utility.FilterExpression(file))),
             ["b.txt", "b.txt c.txt"]);
@@ -289,7 +289,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
         Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
         var target = new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER;
-        var options = new Dictionary<string, string>(Options)
+        var options = new Dictionary<string, string?>(Options)
         {
             ["number-of-retries"] = "1",
             ["retry-delay"] = "0s",
@@ -331,7 +331,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         Exception? backupError = null;
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(options) { ["number-of-retries"] = "2" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(options) { ["number-of-retries"] = "2" }, null);
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
         catch (Exception ex)
@@ -347,7 +347,7 @@ public class RenameAfterErrorTests : BasicSetupHelper
         // The test only reaches the clash if the retry one second after the synthetic dlist's
         // first name would be the interrupted backup's dlist name
         Assert.That(puts, Has.Count.GreaterThanOrEqualTo(2), report);
-        Assert.That(WithTime(puts[0], Library.Main.Volumes.VolumeBase.ParseFilename(puts[0]).Time.AddSeconds(1)), Is.EqualTo(interruptedName), report);
+        Assert.That(WithTime(puts[0], Library.Main.Volumes.VolumeBase.ParseFilename(puts[0])!.Time.AddSeconds(1)), Is.EqualTo(interruptedName), report);
 
         // Without the check, the rename of the volume after the failed upload hits the
         // interrupted backup's entry, and the backup fails its verification of the destination

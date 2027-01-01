@@ -75,11 +75,11 @@ public class RestoreSparseFilesTests : BasicSetupHelper
         return content;
     }
 
-    private Dictionary<string, string> BackupOptions()
-        => new Dictionary<string, string>(TestOptions) { ["blocksize"] = $"{BlockSize}b" };
+    private Dictionary<string, string?> BackupOptions()
+        => new Dictionary<string, string?>(TestOptions) { ["blocksize"] = $"{BlockSize}b" };
 
-    private Dictionary<string, string> RestoreOptions(bool sparse)
-        => new Dictionary<string, string>(BackupOptions())
+    private Dictionary<string, string?> RestoreOptions(bool sparse)
+        => new Dictionary<string, string?>(BackupOptions())
         {
             ["restore-path"] = RESTOREFOLDER,
             ["restore-with-local-blocks"] = "false",
@@ -95,7 +95,7 @@ public class RestoreSparseFilesTests : BasicSetupHelper
         return content;
     }
 
-    private async Task RestoreAsync(Dictionary<string, string> options, params string[] expectedWarnings)
+    private async Task RestoreAsync(Dictionary<string, string?> options, params string[] expectedWarnings)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.RestoreAsync(["*"]);

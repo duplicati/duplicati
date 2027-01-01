@@ -49,9 +49,9 @@ public class BackupModifiedTimeFilterTests : BasicSetupHelper
         File.SetLastWriteTimeUtc(NewFile, DateTime.UtcNow.AddHours(-1));
     }
 
-    private async Task<string[]> BackUpAsync(Dictionary<string, string> extraOptions)
+    private async Task<string[]> BackUpAsync(Dictionary<string, string?> extraOptions)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions)
             options[option.Key] = option.Value;
 
@@ -100,7 +100,7 @@ public class BackupModifiedTimeFilterTests : BasicSetupHelper
     {
         Assert.That(await BackUpAsync([]), Has.Member(OldFile));
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["skip-files-modified-after"] = limit,
             ["changed-files"] = NewFile

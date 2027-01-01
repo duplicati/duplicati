@@ -136,7 +136,7 @@ public class ProfilingCaptureSink : IMessageSink, IDisposable
     {
     }
 
-    void IMessageSink.BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+    void IMessageSink.BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
     {
         // Do nothing
     }
@@ -538,10 +538,11 @@ public class Program
         // Setup
         if (cfg.Verbose > 0)
             Console.WriteLine("Creating initial backup...");
-        using (var c = new Controller(cfg.Destination, options, sink))
+        // The paths are filled in before the run starts
+        using (var c = new Controller(cfg.Destination!, options, sink))
             try
             {
-                var res = await c.BackupAsync([cfg.SourceFolder]);
+                var res = await c.BackupAsync([cfg.SourceFolder!]);
                 if (cfg.Verbose > 0)
                     Console.WriteLine($"Backup ran in {res.Duration}");
             }
@@ -686,7 +687,8 @@ public class Program
         Console.WriteLine($" Speedup:           {(double)profile_baseline.Total / profile_best.Total:F2}x");
 
         // Cleanup
-        using (var c = new Controller(cfg.Destination, options, sink))
+        // The destination is filled in before the run starts
+        using (var c = new Controller(cfg.Destination!, options, sink))
             try
             {
                 await c.DeleteAsync();
@@ -817,7 +819,8 @@ public class Program
     {
         SetOptions(options, config_current);
         sink.Reset();
-        using var c = new Controller(cfg.Destination, options, sink);
+        // The destination is filled in before the run starts
+        using var c = new Controller(cfg.Destination!, options, sink);
 
         for (int i = 0; i < cfg.Warmup; i++)
         {

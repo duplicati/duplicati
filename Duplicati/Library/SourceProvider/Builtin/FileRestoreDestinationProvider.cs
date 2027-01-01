@@ -54,6 +54,12 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
     /// </summary>
     private readonly ConcurrentDictionary<string, RestoreEntryKind> m_linkEntryKinds = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// The files that only the current user can access because they were written under another
+    /// name, and that have not got the permissions they are to end with yet
+    /// </summary>
+    private readonly ConcurrentDictionary<string, bool> m_ownerOnlyFiles = new(StringComparer.Ordinal);
+
     /// <inheritdoc />
     public void SetBackupEntryLookup(RestoreEntryLookup lookup)
         => m_entryLookup = lookup;
@@ -88,6 +94,7 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         VerifyPath(path);
         await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         SystemIO.IO_OS.FileDelete(new PathString(path));
+        m_ownerOnlyFiles.TryRemove(path, out _);
     }
 
     /// <inheritdoc />
@@ -99,6 +106,68 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
         await VerifyNoLinkInPlaceOfEntry(sourcePath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         await VerifyNoLinkInPlaceOfEntry(targetPath, WrittenEntry.Replaced, cancel).ConfigureAwait(false);
         SystemIO.IO_OS.FileMove(new PathString(sourcePath), new PathString(targetPath));
+
+        // The file keeps its permissions under its new name
+        if (m_ownerOnlyFiles.TryRemove(sourcePath, out _))
+            m_ownerOnlyFiles[targetPath] = true;
+    }
+
+    /// <inheritdoc />
+    public async Task<Stream> OpenTemporaryFile(string path, CancellationToken cancel)
+    {
+        VerifyPath(path);
+        await VerifyNoLinkInPlaceOfEntry(path, WrittenEntry.File, cancel).ConfigureAwait(false);
+
+        // The data is written before the permissions from the backup are, and a new file can
+        // be read by whoever the folder or the umask lets in. A file that a restore left
+        // behind when it was stopped is limited in the same way before it is written again.
+        var stream = SystemIO.IO_OS.FileOpenReadWriteOwnerOnly(new PathString(path), false, out var limitError);
+        if (limitError == null)
+            m_ownerOnlyFiles[path] = true;
+        return stream;
+    }
+
+    /// <inheritdoc />
+    public Task ApplyDefaultPermissions(string path, CancellationToken cancel)
+    {
+        VerifyPath(path);
+        ReleaseOwnerOnlyFile(path);
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Stops tracking a file that only the current user can access, and gives it the
+    /// permissions of a new file
+    /// </summary>
+    /// <param name="path">The path of the file</param>
+    private void ReleaseOwnerOnlyFile(string path)
+    {
+        if (!m_ownerOnlyFiles.TryRemove(path, out _))
+            return;
+
+        try
+        {
+            SystemIO.IO_OS.FileSetPermissionDefault(new PathString(path));
+        }
+        catch (Exception ex)
+        {
+            Logging.Log.WriteWarningMessage(LOGTAG, "DefaultPermissionsNotSet", ex, "Failed to give \"{0}\" the permissions of a new file, so only the user that ran the restore can access it: {1}", path, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Whether the metadata holds permissions that are applied on this system
+    /// </summary>
+    /// <param name="metadata">The metadata of the entry</param>
+    /// <returns><c>true</c> if restoring the permissions sets who can access the entry</returns>
+    private static bool HasStoredPermissions(Dictionary<string, string?> metadata)
+    {
+        if (OperatingSystem.IsWindows())
+            return metadata.ContainsKey("win-ext:accessrules") || metadata.ContainsKey("win-ext:accessrulesprotected");
+
+        // A value that cannot be read is skipped when the metadata is applied
+        var parts = metadata.GetValueOrDefault("unix:uid-gid-perm")?.Split('-');
+        return parts != null && parts.Length == 3 && parts.All(x => long.TryParse(x, out _));
     }
 
     /// <inheritdoc />
@@ -424,6 +493,15 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             return Task.FromResult(wrote_something);
         }
 
+        // A file that was written under another name is still limited to the current user. With
+        // permissions in the backup it stays so until they are applied below, and is tracked
+        // until then, so it gets the permissions of a new file if they cannot be applied.
+        // Without them it gets those of a new file here, before the attributes, as the
+        // read-only attribute is a permission outside Windows.
+        var permissionsFollow = !isDirTarget && restorePermissions && HasStoredPermissions(metadata);
+        if (!isDirTarget && !permissionsFollow)
+            ReleaseOwnerOnlyFile(targetpath);
+
         // The read-only attribute prevents setting timestamps on files on Windows
         var clearedReadOnly = false;
         if (!isDirTarget && OperatingSystem.IsWindows())
@@ -456,6 +534,8 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             // The values are passed as they are, as before
             SystemIO.IO_OS.SetMetadata(new PathString(path), metadata!, restorePermissions);
             permissionsApplied = true;
+            if (permissionsFollow)
+                m_ownerOnlyFiles.TryRemove(targetpath, out _);
         }
 
         // Sets a timestamp, retrying once after applying the stored permissions if access is denied.

@@ -98,6 +98,27 @@ namespace Duplicati.Library.Common.IO
         /// <param name="path">The file to set permissions on.</param>
         void FileSetPermissionUserRWOnly(PathString path);
         /// <summary>
+        /// Opens a file for reading and writing, and creates it if it is not there, with access for the
+        /// current user only (on Windows also SYSTEM and Administrators). A file that is there already is
+        /// given the same permissions before it is returned. This is for a file that holds data before it
+        /// has the permissions it is to end with, and for temporary files.
+        /// On a filesystem without permissions the file is opened as it is.
+        /// </summary>
+        /// <param name="path">The file to open.</param>
+        /// <param name="mustCreate"><c>true</c> to fail if there is a file at the path, so a file that another user has put there is not used.</param>
+        /// <param name="limitError"><c>null</c> if the file has the limited permissions, otherwise why they could not be set.</param>
+        /// <returns>The stream, which is not shared.</returns>
+        FileStream FileOpenReadWriteOwnerOnly(PathString path, bool mustCreate, out Exception? limitError);
+        /// <summary>
+        /// Gives a file the permissions that a new file gets
+        /// (on Windows: the permissions inherited from its folder; on POSIX: 0666 less the umask,
+        /// which leaves out a default ACL on its folder).
+        /// This undoes <see cref="FileOpenReadWriteOwnerOnly"/> for a file that is complete.
+        /// A symbolic link is left as it is.
+        /// </summary>
+        /// <param name="path">The file to set permissions on.</param>
+        void FileSetPermissionDefault(PathString path);
+        /// <summary>
         /// Restricts access to the directory so only the current user and privileged system principals retain access
         /// (on Windows: full control for the current user, SYSTEM and Administrators with inheritance disabled;
         /// on POSIX: owner-only 0700 permissions).

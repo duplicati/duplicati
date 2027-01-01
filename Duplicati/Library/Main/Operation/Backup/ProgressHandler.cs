@@ -52,7 +52,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 var fileProgress = new Dictionary<string, long>();
                 long processedFileCount = 0;
                 long processedFileSize = 0;
-                string current = null;
+                string? current = null;
 
                 // Bytes actually read, which unlike the processed size leaves out skipped files.
                 // The bytes of open files are counted from their last progress update.
@@ -118,6 +118,13 @@ namespace Duplicati.Library.Main.Operation.Backup
                             case EventType.FileSkipped:
 
                                 processedFileCount += 1;
+                                processedFileSize += t.Length;
+
+                                stat.OperationProgressUpdater.UpdatefilesProcessed(processedFileCount, processedFileSize);
+                                break;
+                            case EventType.FilesSkipped:
+
+                                processedFileCount += t.Count;
                                 processedFileSize += t.Length;
 
                                 stat.OperationProgressUpdater.UpdatefilesProcessed(processedFileCount, processedFileSize);

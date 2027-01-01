@@ -103,7 +103,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The options used for the backup, using small volumes so the data spans several dblock files
         /// </summary>
-        private Dictionary<string, string> BackupOptions => new Dictionary<string, string>(TestOptions)
+        private Dictionary<string, string?> BackupOptions => new Dictionary<string, string?>(TestOptions)
         {
             ["dblock-size"] = "100kb"
         };
@@ -112,7 +112,7 @@ namespace Duplicati.UnitTest
         /// The options used for the restore test
         /// </summary>
         /// <param name="mode">The sampling mode</param>
-        private Dictionary<string, string> RestoreTestOptions(string mode = "Full") => new Dictionary<string, string>(BackupOptions)
+        private Dictionary<string, string?> RestoreTestOptions(string mode = "Full") => new Dictionary<string, string?>(BackupOptions)
         {
             ["restore-test-mode"] = mode,
             ["restore-test-temp-path"] = SCRATCHFOLDER,
@@ -128,7 +128,7 @@ namespace Duplicati.UnitTest
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        private async Task<IRestoreTestResults> RunRestoreTestAsync(Dictionary<string, string> options, Library.Utility.IFilter? filter = null)
+        private async Task<IRestoreTestResults> RunRestoreTestAsync(Dictionary<string, string?> options, Library.Utility.IFilter? filter = null)
         {
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
             return await c.RestoreTestAsync(filter);
@@ -140,7 +140,7 @@ namespace Duplicati.UnitTest
         /// <param name="options">The options to pass</param>
         /// <param name="output">The captured console output</param>
         /// <returns>The exit code</returns>
-        private int RunCli(Dictionary<string, string> options, out string output)
+        private int RunCli(Dictionary<string, string?> options, out string output)
         {
             var args = new List<string> { "restore-test", "file://" + TARGETFOLDER };
             args.AddRange(options.Select(kv => $"--{kv.Key}={kv.Value}"));
@@ -267,7 +267,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync([source]));
 
             var destination = Path.Combine(SCRATCHFOLDER, "restore");
-            var options = new Dictionary<string, string>(BackupOptions) { ["restore-path"] = destination };
+            var options = new Dictionary<string, string?>(BackupOptions) { ["restore-path"] = destination };
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.RestoreAsync(["*"]));
 
@@ -302,7 +302,7 @@ namespace Duplicati.UnitTest
             // A parent segment in a path from the backup does not lead out of the restore folder
             var traversal = Assert.Throws<UserInformationException>(() =>
                 Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}..{sep}outside{sep}file.txt"));
-            Assert.AreEqual("RestorePathTraversal", traversal.HelpID);
+            Assert.AreEqual("RestorePathTraversal", traversal?.HelpID);
 
             // A link below the restore folder does not lead out of it either
             try
@@ -316,7 +316,7 @@ namespace Duplicati.UnitTest
 
             var linked = Assert.Throws<UserInformationException>(() =>
                 Duplicati.Library.Main.Operation.RestoreTestHandler.MapTargetPath(restoreFolder, prefix, $"{prefix}link{sep}file.txt"));
-            Assert.AreEqual("RestorePathTraversal", linked.HelpID);
+            Assert.AreEqual("RestorePathTraversal", linked?.HelpID);
         }
 
         [Test]
@@ -418,6 +418,55 @@ namespace Duplicati.UnitTest
             }
 
             Assert.IsFalse(ScratchFolders().Any(), "The scratch folder should be removed after the run");
+        }
+
+        /// <summary>
+        /// Only the tested version is put in the temporary database, and the versions that are left out
+        /// must not make it look inconsistent, or make the restore read another version
+        /// </summary>
+        [Test]
+        [Category("RestoreTest")]
+        public async Task EachVersionIsTestedWithARecreatedDatabaseAsync([Values(0, 1, 2)] int version, [Values("restore-test-recreate-database", "no-local-db")] string option)
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                File.WriteAllText(Path.Combine(DATAFOLDER, "changed.txt"), $"content {i}");
+                File.WriteAllText(Path.Combine(DATAFOLDER, $"added-{i}.txt"), $"added {i}");
+                await RunBackupAsync();
+            }
+
+            var options = RestoreTestOptions();
+            options["restore-test-version"] = version.ToString();
+            options[option] = "true";
+            var results = await RunRestoreTestAsync(options);
+
+            Assert.AreEqual(ParsedResultType.Success, results.ParsedResult, string.Join(Environment.NewLine, results.Errors.Concat(results.Warnings)));
+            Assert.IsTrue(results.DatabaseRecreated);
+            // The oldest version has the changed file and one added file, and each later version one more
+            Assert.AreEqual(4 - version, results.FilesPassed);
+            Assert.AreEqual(0, results.FilesFailed);
+        }
+
+        /// <summary>
+        /// A repair can build a database with only the selected version, which a restore can then list
+        /// </summary>
+        [Test]
+        [Category("RestoreTest")]
+        public async Task RepairRecreatesOnlyTheSelectedVersionAsync()
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                File.WriteAllText(Path.Combine(DATAFOLDER, "changed.txt"), $"content {i}");
+                await RunBackupAsync();
+            }
+
+            File.Delete(DBFILE);
+            var options = new Dictionary<string, string>(BackupOptions) { ["version"] = "1" };
+            using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+                Assert.AreEqual(0, (await c.RepairAsync()).Errors.Count());
+
+            using (var c = new Controller("file://" + TARGETFOLDER, BackupOptions, null))
+                Assert.AreEqual(1, (await c.ListAsync()).Filesets.Count());
         }
 
         [Test]

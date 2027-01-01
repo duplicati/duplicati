@@ -43,7 +43,7 @@ public class PurgeInterruptedTests : BasicSetupHelper
     private static readonly string[] FirstVersion = ["keep.txt", "old.txt", "secret.txt"];
     private static readonly string[] SecondVersion = ["keep.txt", "new.txt", "secret.txt"];
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         number_of_retries = 1,

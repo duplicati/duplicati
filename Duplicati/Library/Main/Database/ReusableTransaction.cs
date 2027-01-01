@@ -26,8 +26,6 @@ using Duplicati.Library.Utility;
 using Microsoft.Data.Sqlite;
 using Duplicati.Library.Main.Database.Local;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Database;
 
 /// <summary>

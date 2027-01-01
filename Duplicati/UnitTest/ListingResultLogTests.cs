@@ -60,7 +60,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Makes a backup of a single file and returns the options it was made with.
         /// </summary>
-        private async Task<Dictionary<string, string>> BackupAsync()
+        private async Task<Dictionary<string, string?>> BackupAsync()
         {
             var testopts = TestOptions.Expand(new { no_encryption = true });
             File.WriteAllText(Path.Combine(DATAFOLDER, "file.txt"), "some data");

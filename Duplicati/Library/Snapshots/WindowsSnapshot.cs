@@ -377,9 +377,9 @@ namespace Duplicati.Library.Snapshots
             foreach (var folder in _sourceEntries)
             {
                 if (folder.EndsWith(Path.DirectorySeparatorChar) || DirectoryExists(folder))
-                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false);
+                    yield return new SnapshotSourceFileEntry(this, Util.AppendDirSeparator(folder), true, true, false, null);
                 else
-                    yield return new SnapshotSourceFileEntry(this, folder, false, true, IO_WIN.IsAlternateDataStream(folder));
+                    yield return new SnapshotSourceFileEntry(this, folder, false, true, IO_WIN.IsAlternateDataStream(folder), null);
             }
         }
 
@@ -472,7 +472,7 @@ namespace Duplicati.Library.Snapshots
             {
                 var entry = base.GetFilesystemEntry(path, false);
                 if (entry != null)
-                    entry = new SnapshotSourceFileEntry(this, entry.Path, false, entry.IsRootEntry, true);
+                    entry = new SnapshotSourceFileEntry(this, entry.Path, false, entry.IsRootEntry, true, null);
                 return entry;
             }
 
@@ -487,6 +487,27 @@ namespace Duplicati.Library.Snapshots
         public override Stream OpenRead(string localPath)
         {
             return IO_WIN.FileOpenRead(new PathString(ConvertToSnapshotPath(localPath)));
+        }
+
+        /// <inheritdoc />
+        public override SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder)
+        {
+            // Folders are few, so they are read value by value as before
+            if (isFolder)
+                return null;
+
+            try
+            {
+                var stat = SystemIOWindows.TryGetFileStat(new PathString(ConvertToSnapshotPath(localPath)));
+                return stat == null
+                    ? null
+                    : new SnapshotEntryStat(stat.Value.Attributes, stat.Value.Length, stat.Value.LastWriteTimeUtc, false);
+            }
+            catch (Exception)
+            {
+                // Reading the values one by one reports the problem where it is handled
+                return null;
+            }
         }
 
         /// <summary>
