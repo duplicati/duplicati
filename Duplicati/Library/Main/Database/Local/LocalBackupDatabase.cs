@@ -2511,8 +2511,8 @@ namespace Duplicati.Library.Main.Database.Local
 
         /// <summary>
         /// Moves the position in the NTFS change journal to the fileset before the given one. Used when
-        /// a fileset is dropped because nothing needed uploading. The previous fileset keeps its position
-        /// if a path failed, as it does not list that path as failed and the journal has to be read again.
+        /// a fileset is dropped because nothing needed uploading. The paths the dropped fileset failed on
+        /// are stored as source provider state, which is moved the same way, so they are still read again.
         /// </summary>
         /// <param name="fileSetId">The fileset being dropped.</param>
         /// <param name="token">The cancellation token to cancel the operation.</param>
@@ -2533,11 +2533,6 @@ namespace Duplicati.Library.Main.Database.Local
                     AND ""New"".""FilesetID"" = @FilesetId
                     AND ""New"".""VolumeName"" = ""ChangeJournalData"".""VolumeName""
                     AND ""New"".""JournalID"" = ""ChangeJournalData"".""JournalID""
-                    AND NOT EXISTS (
-                        SELECT 1
-                        FROM ""FilesetFailedPath""
-                        WHERE ""FilesetID"" = @FilesetId
-                    )
             ")
                 .SetParameterValue("@PreviousFilesetId", previousFilesetId)
                 .SetParameterValue("@FilesetId", fileSetId)

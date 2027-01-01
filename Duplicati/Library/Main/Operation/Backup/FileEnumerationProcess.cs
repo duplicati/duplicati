@@ -180,7 +180,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 // It should be possible to remove RecurseEntries from the GetModifiedSources()
                 // enumeration result.
                 // Such a change requires significant testing as there are many pitfalls with USN.
-                worklist = RecurseEntriesAsync(journalService.GetModifiedSources(FilterEntry, token),
+                worklist = RecurseEntriesAsync(journalService.GetModifiedSources(FilterEntry, path => FailedPathRecorder.Record(path, "UsnFilterError"), token),
                     FilterEntry,
                     token
                 )

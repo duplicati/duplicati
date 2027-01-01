@@ -309,9 +309,11 @@ namespace Duplicati.Library.Snapshots.USN
         /// change, as specified by <c>journalData</c>.
         /// </summary>
         /// <param name="filter">Filter callback to exclude filtered items</param>
+        /// <param name="onPathFailed">Called with a path that is left out because it could not be examined,
+        /// so the caller can have the next backup examine it again</param>
         /// <param name="token">Cancellation token</param>
         /// <returns>Filtered sources</returns>
-        public async IAsyncEnumerable<ISourceProviderEntry> GetModifiedSources(Func<ISourceProviderEntry, ValueTask<bool>> filter, [EnumeratorCancellation] CancellationToken token)
+        public async IAsyncEnumerable<ISourceProviderEntry> GetModifiedSources(Func<ISourceProviderEntry, ValueTask<bool>> filter, Action<string> onPathFailed, [EnumeratorCancellation] CancellationToken token)
         {
             foreach (var volumeData in m_volumeDataDict.Values.Where(x => !x.IsFullScan))
             {
@@ -333,7 +335,7 @@ namespace Duplicati.Library.Snapshots.USN
                 // FilterHandler.EnumerateFilesAndFolders() works top-down, and won't even enumerate child
                 // folders. 
                 // The sources are needed to stop evaluating parent folders above the specified source folders
-                await foreach (var folder in FilterExcludedFolders(volumeData.Folders, m_snapshot, filter, cache, token).ConfigureAwait(false))
+                await foreach (var folder in FilterExcludedFolders(volumeData.Folders, m_snapshot, filter, onPathFailed, cache, token).ConfigureAwait(false))
                 {
                     if (token.IsCancellationRequested)
                         yield break;
@@ -350,7 +352,7 @@ namespace Duplicati.Library.Snapshots.USN
                 // Note that the simplified file list may contain entries that have been deleted! They need to 
                 // be kept in the list (unless excluded by the filter) in order for the backup handler to record their 
                 // deletion.
-                await foreach (var files in FilterExcludedFiles(volumeData.Files, m_snapshot, filter, cache, token).ConfigureAwait(false))
+                await foreach (var files in FilterExcludedFiles(volumeData.Files, m_snapshot, filter, onPathFailed, cache, token).ConfigureAwait(false))
                 {
                     if (token.IsCancellationRequested)
                         yield break;
@@ -370,6 +372,7 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="files">Files to filter</param>
         /// <param name="snapshot">Snapshot service</param>
         /// <param name="filter">Exclusion filter</param>
+        /// <param name="onPathFailed">Called with a path that could not be examined</param>
         /// <param name="cache">Cache of included and excluded files / folders</param>
         /// <param name="token">Cancellation token</param>
         /// <returns>Filtered files</returns>
@@ -377,6 +380,7 @@ namespace Duplicati.Library.Snapshots.USN
             IEnumerable<string>? files,
             ISnapshotService snapshot,
             Func<ISourceProviderEntry, ValueTask<bool>> filter,
+            Action<string> onPathFailed,
             IDictionary<string, bool> cache,
             [EnumeratorCancellation] CancellationToken token)
         {
@@ -414,6 +418,8 @@ namespace Duplicati.Library.Snapshots.USN
                 catch (Exception ex)
                 {
                     Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "FilterExcludedFilesError", ex, "Error while filtering file: {0}", ex.Message);
+                    // The path is not examined further, and the journal will not list it again
+                    onPathFailed(filePath);
                     continue;
                 }
 
@@ -429,6 +435,7 @@ namespace Duplicati.Library.Snapshots.USN
         /// <param name="folders">Folder to filter</param>
         /// <param name="snapshot">Snapshot service</param>
         /// <param name="filter">Exclusion filter</param>
+        /// <param name="onPathFailed">Called with a path that could not be examined</param>
         /// <param name="cache">Cache of excluded folders</param>
         /// <param name="token">Cancellation token</param>
         /// <returns>Filtered folders</returns>
@@ -436,6 +443,7 @@ namespace Duplicati.Library.Snapshots.USN
             IEnumerable<string>? folders,
             ISnapshotService snapshot,
             Func<ISourceProviderEntry, ValueTask<bool>> filter,
+            Action<string> onPathFailed,
             IDictionary<string, bool> cache,
             [EnumeratorCancellation] CancellationToken token)
         {
@@ -456,6 +464,8 @@ namespace Duplicati.Library.Snapshots.USN
                 catch (Exception ex)
                 {
                     Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "FilterExcludedFoldersError", ex, "Error while filtering folder: {0}", ex.Message);
+                    // The path is not examined further, and the journal will not list it again
+                    onPathFailed(folderPath);
                     continue;
                 }
 

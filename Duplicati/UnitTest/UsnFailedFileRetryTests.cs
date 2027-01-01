@@ -30,6 +30,7 @@ using System.Security.Principal;
 using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main;
+using Microsoft.Data.Sqlite;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -131,6 +132,47 @@ public class UsnFailedFileRetryTests : BasicSetupHelper
         using (var c = new Controller(target, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         Assert.That(await FilesInNewestVersionAsync(), Is.SupersetOf(new[] { other, changed }));
+    }
+
+    /// <summary>
+    /// A file that stays locked must not hold the journal position back, or every backup reads a
+    /// longer part of the journal until it no longer reaches back to the position
+    /// </summary>
+    [Test]
+    [Category("USN")]
+    public async Task ALockedFileDoesNotHoldBackTheJournalPosition()
+    {
+        var other = Path.Combine(DATAFOLDER, "other.txt");
+        var locked = Path.Combine(DATAFOLDER, "locked.txt");
+        File.WriteAllText(other, "1");
+        TestUtils.AssertResults(await BackupAsync());
+        var position = JournalPosition();
+
+        // Nothing else is changed, so the version is not kept
+        File.WriteAllText(locked, "locked");
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.That((await BackupAsync()).Warnings, Is.Not.Empty);
+            Assert.That(JournalPosition(), Is.GreaterThan(position));
+
+            // The journal has nothing more to tell about the file, but it is still examined
+            Assert.That((await BackupAsync()).Warnings, Is.Not.Empty);
+        }
+
+        TestUtils.AssertResults(await BackupAsync());
+        Assert.That(await FilesInNewestVersionAsync(), Is.SupersetOf(new[] { other, locked }));
+    }
+
+    /// <summary>
+    /// Reads the journal position stored with the only version
+    /// </summary>
+    private long JournalPosition()
+    {
+        using var con = new SqliteConnection($"Data Source={DBFILE};Pooling=False");
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = @"SELECT ""NextUsn"" FROM ""ChangeJournalData""";
+        return Convert.ToInt64(cmd.ExecuteScalar());
     }
 
     [Test]
