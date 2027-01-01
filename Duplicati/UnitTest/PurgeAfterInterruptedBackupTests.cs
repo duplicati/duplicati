@@ -59,6 +59,9 @@ public class PurgeAfterInterruptedBackupTests : BasicSetupHelper
     private Controller CreateController()
         => new(m_target, TestOptions.Expand(new { disable_synthetic_filelist = true, number_of_retries = 0 }), null);
 
+    private Controller CreateDryRunController()
+        => new(m_target, TestOptions.Expand(new { disable_synthetic_filelist = true, number_of_retries = 0, dry_run = true }), null);
+
     private void WriteFile(string name, string contents)
         => File.WriteAllText(Path.Combine(DATAFOLDER, name), contents);
 
@@ -79,6 +82,17 @@ public class PurgeAfterInterruptedBackupTests : BasicSetupHelper
 
     private Task<long> CountOrphansAsync()
         => ExecuteAsync(@"SELECT COUNT(*) FROM ""FileLookup"" WHERE ""ID"" NOT IN (SELECT ""FileID"" FROM ""FilesetEntry"")");
+
+    /// <summary>
+    /// Adds what earlier versions left behind: a file that no fileset lists
+    /// </summary>
+    private async Task AddLeftBehindFileAsync()
+    {
+        await ExecuteAsync(@"
+            INSERT INTO ""FileLookup"" (""PrefixID"", ""Path"", ""BlocksetID"", ""MetadataID"")
+            SELECT ""PrefixID"", 'left-behind.txt', ""BlocksetID"", ""MetadataID"" FROM ""FileLookup"" WHERE ""Path"" = 'changed.txt'");
+        Assert.That(await CountOrphansAsync(), Is.EqualTo(1));
+    }
 
     private async Task PurgeAsync()
     {
@@ -127,13 +141,67 @@ public class PurgeAfterInterruptedBackupTests : BasicSetupHelper
         WriteFile("changed.txt", "1");
         await BackupAsync();
 
-        // What earlier versions left behind: a file that no fileset lists
-        await ExecuteAsync(@"
-            INSERT INTO ""FileLookup"" (""PrefixID"", ""Path"", ""BlocksetID"", ""MetadataID"")
-            SELECT ""PrefixID"", 'left-behind.txt', ""BlocksetID"", ""MetadataID"" FROM ""FileLookup"" WHERE ""Path"" = 'changed.txt'");
-        Assert.That(await CountOrphansAsync(), Is.EqualTo(1));
+        await AddLeftBehindFileAsync();
 
         await PurgeAsync();
         Assert.That(await CountOrphansAsync(), Is.Zero);
+    }
+
+    [Test]
+    [Category("Purge")]
+    public async Task PurgeRemovesLeftBehindFilesWhenTheOldestVersionIsNotChanged()
+    {
+        WriteFile("changed.txt", "1");
+        await BackupAsync();
+        WriteFile("purged.txt", "purged");
+        await BackupAsync();
+        await AddLeftBehindFileAsync();
+
+        // The purge rolls back what it did for a version that it does not change, and the oldest is first
+        await PurgeAsync();
+        Assert.That(await CountOrphansAsync(), Is.Zero);
+    }
+
+    [Test]
+    [Category("Purge")]
+    public async Task PurgeRemovesLeftBehindFilesWhenNoVersionIsChanged()
+    {
+        WriteFile("changed.txt", "1");
+        await BackupAsync();
+        await AddLeftBehindFileAsync();
+
+        using (var c = CreateController())
+        {
+            var res = await c.PurgeFilesAsync(null, new FilterExpression("*no-such-file.txt"));
+            TestUtils.AssertResults(res);
+            Assert.That(res.RemovedFileCount, Is.Zero);
+        }
+
+        Assert.That(await CountOrphansAsync(), Is.Zero);
+    }
+
+    [Test]
+    [Category("Purge")]
+    public async Task ADryRunPurgeKeepsTheLeftBehindFiles()
+    {
+        WriteFile("purged.txt", "purged");
+        WriteFile("changed.txt", "1");
+        await BackupAsync();
+        await AddLeftBehindFileAsync();
+
+        // One run that would change the version, and one that would not
+        foreach (var filter in new[] { "*purged.txt", "*no-such-file.txt" })
+        {
+            using (var c = CreateDryRunController())
+                await c.PurgeFilesAsync(null, new FilterExpression(filter));
+
+            Assert.That(await CountOrphansAsync(), Is.EqualTo(1), $"after a dry-run purge of {filter}");
+        }
+
+        using (var c = CreateController())
+        {
+            var names = (await c.ListAsync("*")).Files.Select(x => Path.GetFileName(x.Path)).ToArray();
+            Assert.That(names, Has.Member("purged.txt"));
+        }
     }
 }
