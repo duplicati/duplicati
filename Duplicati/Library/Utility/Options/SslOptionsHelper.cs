@@ -129,5 +129,19 @@ public static class SslOptionsHelper
             HttpClientHelper.ConfigureHandlerCertificateValidator(handler, AcceptAllCertificates, AcceptSpecificCertificateHashes, IgnoreRevocationFailure);
             return handler;
         }
+
+        /// <summary>
+        /// Configures an existing handler with the SSL certificate options.
+        /// This is for the handler that can open its connections itself.
+        /// </summary>
+        /// <param name="handler">The handler to configure</param>
+        /// <returns>The configured handler</returns>
+        public SocketsHttpHandler ConfigureHandler(SocketsHttpHandler handler)
+        {
+            // As for the other handler: without special handling, the OS validates
+            if (AcceptAllCertificates || AcceptSpecificCertificateHashes.Length > 0 || IgnoreRevocationFailure)
+                handler.SslOptions.RemoteCertificateValidationCallback = new SslCertificateValidator(AcceptAllCertificates, AcceptSpecificCertificateHashes, IgnoreRevocationFailure).ValidateServerCertificate;
+            return handler;
+        }
     }
 }
