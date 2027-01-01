@@ -71,7 +71,7 @@ public class RecreateContinueTests : BasicSetupHelper
 
     private string WorkFile => LocalRecreateProgress.GetPath(DBFILE);
 
-    private Dictionary<string, string> Options
+    private Dictionary<string, string?> Options
     {
         get
         {
@@ -88,7 +88,7 @@ public class RecreateContinueTests : BasicSetupHelper
     /// Makes three versions with files that need blocklists, and deletes the local database
     /// </summary>
     /// <returns>The contents of a database that was recreated without an interruption</returns>
-    private async Task<string> MakeBackupsAsync(bool removeIndexFiles = false, Dictionary<string, string>? options = null)
+    private async Task<string> MakeBackupsAsync(bool removeIndexFiles = false, Dictionary<string, string?>? options = null)
     {
         var rnd = new Random(42);
         for (var version = 0; version < 3; version++)
@@ -111,7 +111,7 @@ public class RecreateContinueTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string>(options ?? Options) { ["version"] = "0", ["version-name"] = "kept" }, null))
+        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string?>(options ?? Options) { ["version"] = "0", ["version-name"] = "kept" }, null))
             await c.SetVersionLabelAsync();
 
         if (removeIndexFiles)
@@ -129,7 +129,7 @@ public class RecreateContinueTests : BasicSetupHelper
     /// Runs the repair, and records what it downloads
     /// </summary>
     /// <param name="failAfter">The number of files to download before the destination fails</param>
-    private async Task RepairAsync(Dictionary<string, string>? options = null, int failAfter = int.MaxValue)
+    private async Task RepairAsync(Dictionary<string, string?>? options = null, int failAfter = int.MaxValue)
     {
         m_downloaded.Clear();
         DeterministicErrorBackend.ErrorGenerator = (action, name) =>
@@ -231,7 +231,7 @@ public class RecreateContinueTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(DATAFOLDER, "new"), "new");
         using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
-        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string>(Options) { ["restore-path"] = RESTOREFOLDER }, null))
+        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string?>(Options) { ["restore-path"] = RESTOREFOLDER }, null))
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
         TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, true, "Restore after the recreate");
     }
@@ -484,5 +484,84 @@ public class RecreateContinueTests : BasicSetupHelper
         }
 
         Assert.That(await DumpAsync(), Is.EqualTo(expected));
+    }
+
+    /// <summary>
+    /// Copies the database that is being recreated, as it would be found after a crash
+    /// </summary>
+    /// <param name="folder">The folder to copy it to</param>
+    private void CopyWorkFiles(string folder)
+    {
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(WorkFile)!, Path.GetFileName(WorkFile) + "*").Where(x => !x.EndsWith("-shm")))
+        {
+            using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var target = File.Create(Path.Combine(folder, Path.GetFileName(file)));
+            source.CopyTo(target);
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ACrashBetweenTwoFilelistsDoesNotDuplicateAVersionAsync()
+    {
+        LocalRecreateProgress.CommitInterval = TimeSpan.FromHours(1);
+        var expected = await MakeBackupsAsync();
+
+        // Take a copy when the last filelist is requested, which is after the first one was stored
+        var crashed = Path.Combine(BASEFOLDER, "crashed-recreate");
+        Directory.CreateDirectory(crashed);
+        try
+        {
+            var filelists = 0;
+            DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+            {
+                if (action == DeterministicErrorBackend.BackendAction.GetBefore && name.Contains(".dlist.") && Interlocked.Increment(ref filelists) == 3)
+                    CopyWorkFiles(crashed);
+                return false;
+            };
+            using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
+                await c.RepairAsync();
+            Assert.That(Directory.GetFiles(crashed), Is.Not.Empty);
+
+            File.Delete(DBFILE);
+            foreach (var file in Directory.GetFiles(crashed))
+                File.Move(file, Path.Combine(Path.GetDirectoryName(WorkFile)!, Path.GetFileName(file)));
+        }
+        finally
+        {
+            Directory.Delete(crashed, true);
+        }
+
+        await RepairAsync();
+        Assert.That(await DumpAsync(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ARecreateWithoutProgressCommitsEachFilelistAsync()
+    {
+        await MakeBackupsAsync();
+
+        // Another connection sees what is committed. The last filelist is requested after the first one was stored.
+        var filelists = 0;
+        var committed = -1L;
+        DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+        {
+            if (action == DeterministicErrorBackend.BackendAction.GetBefore && name.Contains(".dlist.") && Interlocked.Increment(ref filelists) == 3)
+            {
+                using var connection = SQLiteLoader.LoadConnectionAsync(DBFILE).GetAwaiter().GetResult();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"SELECT COUNT(*) FROM ""Fileset""";
+                committed = (long)cmd.ExecuteScalar()!;
+            }
+            return false;
+        };
+
+        // A recreate with a filter cannot be continued, so it keeps no progress
+        using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
+            await c.RepairAsync(new Library.Utility.FilterExpression("*", true));
+
+        Assert.That(File.Exists(WorkFile), Is.False);
+        Assert.That(committed, Is.GreaterThanOrEqualTo(1), "All the filelists were in one transaction");
     }
 }

@@ -95,6 +95,11 @@ internal static class OptionsHelper
     internal const string DISK_IMAGE_FILESYSTEM_PARSED_OPTION = "diskimage-filesystem-parsed";
 
     /// <summary>
+    /// Option to state that the source does not change during the backup, which allows optimizations that need this.
+    /// </summary>
+    internal const string DISK_IMAGE_SOURCE_IMMUTABLE_OPTION = "diskimage-source-immutable";
+
+    /// <summary>
     /// Option to skip the page file, hibernation file, swap file and VSS shadow copy storage on NTFS volumes.
     /// </summary>
     internal const string DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION = "diskimage-ntfs-skip-system-files";
@@ -110,6 +115,7 @@ internal static class OptionsHelper
         new CommandLineArgument(DISK_RESTORE_DISK_GUID_OPTION, CommandLineArgument.ArgumentType.String, Strings.DiskRestoreDiskGuidShort, Strings.DiskRestoreDiskGuidLong),
         new CommandLineArgument(DISK_RESTORE_SKIP_ZERO_BLOCKS_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskRestoreSkipZeroBlocksShort, Strings.DiskRestoreSkipZeroBlocksLong, "false"),
         //new CommandLineArgument(DISK_IMAGE_FILESYSTEM_UNKNOWN_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemUnknownShort, Strings.DiskImageFilesystemUnknownLong, "false"),
+        new CommandLineArgument(DISK_IMAGE_SOURCE_IMMUTABLE_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageSourceImmutableShort, Strings.DiskImageSourceImmutableLong, "false"),
         new CommandLineArgument(DISK_IMAGE_FILESYSTEM_PARSED_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageFilesystemParsedShort, Strings.DiskImageFilesystemParsedLong, "false"),
         new CommandLineArgument(DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION, CommandLineArgument.ArgumentType.Boolean, Strings.DiskImageNtfsSkipSystemFilesShort, Strings.DiskImageNtfsSkipSystemFilesLong, "false"),
     ];

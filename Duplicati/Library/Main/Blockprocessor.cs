@@ -25,6 +25,7 @@ namespace Duplicati.Library.Main
 {
     public class Blockprocessor : IDisposable
     {
+        // Cleared on dispose; a disposed processor is not used
         private Stream m_stream;
         private byte[] m_buffer;
         private bool m_depleted = false;
@@ -58,8 +59,8 @@ namespace Duplicati.Library.Main
         {
             if (m_stream != null)
                 m_stream.Dispose();
-            m_stream = null;
-            m_buffer = null;
+            m_stream = null!;
+            m_buffer = null!;
         }
     }
 }

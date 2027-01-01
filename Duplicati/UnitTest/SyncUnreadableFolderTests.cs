@@ -120,7 +120,7 @@ public class SyncUnreadableFolderTests : BasicSetupHelper
 
     private async Task<ISyncResults> SyncAsync(bool delete, bool excludeEmptyFolders, params (string Key, string Value)[] extra)
     {
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",

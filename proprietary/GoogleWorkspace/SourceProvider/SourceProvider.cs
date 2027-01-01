@@ -126,6 +126,15 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
     }
 
     /// <summary>
+    /// Creates the API helper of a provider, with the factory of the current asynchronous flow if one is set
+    /// </summary>
+    /// <param name="options">The parsed provider options</param>
+    /// <param name="isRestoreOperation">Whether the helper is used for a restore</param>
+    /// <returns>The API helper</returns>
+    internal static APIHelper CreateApiHelper(OptionsHelper.GoogleWorkspaceOptions options, bool isRestoreOperation)
+        => _apiHelperFactory.Value?.Invoke(options, isRestoreOperation) ?? new APIHelper(options, isRestoreOperation);
+
+    /// <summary>
     /// Restores the previous API helper factory when disposed
     /// </summary>
     /// <param name="previous">The factory to restore</param>
@@ -232,7 +241,7 @@ public sealed partial class SourceProvider : ISourceProviderModule, IChangeTrack
         _mountPoint = mountPoint;
         _options = OptionsHelper.ParseOptions(options);
 
-        _apiHelper = _apiHelperFactory.Value?.Invoke(_options, usedForRestoreOperation) ?? new APIHelper(_options, usedForRestoreOperation);
+        _apiHelper = CreateApiHelper(_options, usedForRestoreOperation);
         UsedForRestoreOperation = usedForRestoreOperation;
         AvoidCalendarAcl = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.GOOGLE_AVOID_CALENDAR_ACL_OPTION);
     }

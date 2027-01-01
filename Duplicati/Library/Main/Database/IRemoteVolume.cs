@@ -32,7 +32,7 @@ namespace Duplicati.Library.Main.Database
         /// <summary>
         /// Gets the hash of the remote volume.
         /// </summary>
-        string Hash { get; }
+        string? Hash { get; }
         /// <summary>
         /// Gets the size of the remote volume in bytes.
         /// </summary>

@@ -54,9 +54,9 @@ public class RestoreSkipExistingFilesTests : BasicSetupHelper
         TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
     }
 
-    private async Task RestoreAsync(Dictionary<string, string> extraOptions)
+    private async Task RestoreAsync(Dictionary<string, string?> extraOptions)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions)
             options[option.Key] = option.Value;
 
@@ -139,7 +139,7 @@ public class RestoreSkipExistingFilesTests : BasicSetupHelper
         File.WriteAllText(KeptFile, "changed since");
         File.Delete(MissingFile);
 
-        var options = new Dictionary<string, string>(TestOptions) { ["skip-existing-files"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["skip-existing-files"] = "true" };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var result = await c.RestoreAsync(["*"]);
         TestUtils.AssertResults(result);
@@ -164,7 +164,7 @@ public class RestoreSkipExistingFilesTests : BasicSetupHelper
             File.WriteAllText(Path.Combine(folder, $"f{i}.txt"), "changed since " + i);
         File.Delete(MissingFile);
 
-        var options = new Dictionary<string, string>(TestOptions) { ["skip-existing-files"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["skip-existing-files"] = "true" };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var result = await c.RestoreAsync(["*"]);
         TestUtils.AssertResults(result);

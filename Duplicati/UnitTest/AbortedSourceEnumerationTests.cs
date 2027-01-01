@@ -156,7 +156,7 @@ public class AbortedSourceEnumerationTests : BasicSetupHelper
         s_stuck = 0;
         s_stuckOn = stuckOn;
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
 
         try
         {
@@ -181,7 +181,7 @@ public class AbortedSourceEnumerationTests : BasicSetupHelper
             await Task.Delay(500);
 
             // The local database is closed once the backup has returned
-            using var fs = new FileStream(options["dbpath"], FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var fs = new FileStream(options["dbpath"]!, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
         finally
         {

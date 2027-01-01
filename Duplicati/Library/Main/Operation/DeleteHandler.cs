@@ -170,7 +170,7 @@ namespace Duplicati.Library.Main.Operation
                             "Skipping deletion of fileset version {0} ({1}) because the fileset volume has an active lock until {2:u}",
                             fileset.Version,
                             fileset.Time,
-                            filesetVolume.LockExpirationTime!.Value
+                            filesetVolume.LockExpirationTime!.Value.ToUniversalTime()
                         );
                         continue;
                     }
@@ -520,7 +520,7 @@ namespace Duplicati.Library.Main.Operation
                 Logging.Log.WriteProfilingMessage(LOGTAG_RETENTION, "BackupsInFrame", "Backups in this time frame: {0}", string.Join(", ", backupsInTimeFrame.Select(x => x.Time)));
 
                 // Run through backups in this time frame
-                IListResultFileset lastKept = null;
+                IListResultFileset? lastKept = null;
                 foreach (IListResultFileset fileset in backupsInTimeFrame)
                 {
                     bool isFullBackup = fileset.IsFullBackup == BackupType.FULL_BACKUP;

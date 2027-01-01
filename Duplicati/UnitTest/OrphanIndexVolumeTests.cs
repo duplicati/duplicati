@@ -56,7 +56,7 @@ public class OrphanIndexVolumeTests : BasicSetupHelper
     /// Makes two backups and removes the block volume and file list of the second,
     /// leaving its index file. Returns the name of that index file.
     /// </summary>
-    private async Task<string> LeaveOrphanIndexFileAsync(Dictionary<string, string> options)
+    private async Task<string> LeaveOrphanIndexFileAsync(Dictionary<string, string?> options)
     {
         WriteRandomFile("a", 1, 64 * 1024);
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
@@ -73,15 +73,15 @@ public class OrphanIndexVolumeTests : BasicSetupHelper
             File.Delete(Path.Combine(TARGETFOLDER, name));
 
         File.Delete(Path.Combine(DATAFOLDER, "b"));
-        File.Delete(options["dbpath"]);
+        File.Delete(options["dbpath"]!);
         var orphan = added.Single(x => x.Contains(".dindex."));
         Assert.Greater(new FileInfo(Path.Combine(TARGETFOLDER, orphan)).Length, 2048);
         return orphan;
     }
 
-    private async Task<string[]> RecreateWarningsAsync(Dictionary<string, string> options)
+    private async Task<string[]> RecreateWarningsAsync(Dictionary<string, string?> options)
     {
-        File.Delete(options["dbpath"]);
+        File.Delete(options["dbpath"]!);
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.RepairAsync();
         Assert.AreEqual(0, results.Errors.Count(), string.Join(Environment.NewLine, results.Errors));
@@ -94,7 +94,7 @@ public class OrphanIndexVolumeTests : BasicSetupHelper
     [TestCase("repair")]
     public async Task AnIndexFileForAMissingBlockVolumeIsRemovedAfterRecreate(string operation)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         var orphan = await LeaveOrphanIndexFileAsync(options);
 
         var warnings = await RecreateWarningsAsync(options);
@@ -120,11 +120,11 @@ public class OrphanIndexVolumeTests : BasicSetupHelper
     [Category("RepairHandler")]
     public async Task ADryRunKeepsTheIndexFile()
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         var orphan = await LeaveOrphanIndexFileAsync(options);
         await RecreateWarningsAsync(options);
 
-        var dryrun = new Dictionary<string, string>(options) { ["dry-run"] = "true" };
+        var dryrun = new Dictionary<string, string?>(options) { ["dry-run"] = "true" };
         using (var c = new Controller("file://" + TARGETFOLDER, dryrun, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
@@ -138,7 +138,7 @@ public class OrphanIndexVolumeTests : BasicSetupHelper
     [Category("RepairHandler")]
     public async Task OtherIndexFilesAreKept()
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         var orphan = await LeaveOrphanIndexFileAsync(options);
         var kept = TargetFiles().Where(x => x.Contains(".dindex.") && x != orphan).ToArray();
         Assert.IsNotEmpty(kept);

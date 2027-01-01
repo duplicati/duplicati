@@ -105,6 +105,71 @@ public static class QuerystringMasking
     }
 
     /// <summary>
+    /// The options that hold one or more URLs of a server to report to, by name without the leading dashes,
+    /// with the characters that separate the URLs. Such a URL can hold a user name and a password, which
+    /// makes a part of the value a secret while the option as a whole is not one.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, char[]> UrlListOptions = new Dictionary<string, char[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["send-mail-url"] = [';'],
+        ["send-http-url"] = [';'],
+        ["send-http-form-urls"] = [';'],
+        ["send-http-json-urls"] = [';'],
+        ["http-report-status-url"] = [';', ','],
+    };
+
+    /// <summary>
+    /// Removes the secrets from the value of an option that holds URLs, such as the address a report is sent to.
+    /// The value of any other option is returned as it is.
+    /// </summary>
+    /// <param name="name">The name of the option, with or without the leading dashes</param>
+    /// <param name="value">The value of the option</param>
+    /// <param name="protectedProperties">The names of the query parameters that hold a secret</param>
+    /// <returns>The value without the password in the user info and without the protected query parameters of each URL</returns>
+    public static string? RemoveFromUrlOption(string? name, string? value, IReadOnlySet<string> protectedProperties)
+    {
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value) || !UrlListOptions.TryGetValue(name.TrimStart('-'), out var separators))
+            return value;
+
+        IEnumerable<string> parts = [value];
+        foreach (var separator in separators)
+            parts = parts.SelectMany(x => InterleaveSeparator(x.Split(separator), separator.ToString())).ToList();
+
+        return string.Concat(parts.Select(x => separators.Any(s => x == s.ToString()) ? x : RemoveFromBareUrl(x, protectedProperties)));
+    }
+
+    /// <summary>
+    /// Puts the separator back between the parts of a text that was split, so the text can be joined as it was
+    /// </summary>
+    private static IEnumerable<string> InterleaveSeparator(string[] parts, string separator)
+    {
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i > 0)
+                yield return separator;
+            yield return parts[i];
+        }
+    }
+
+    /// <summary>
+    /// Removes the secrets from a URL that can be written without a scheme, as the address of a mail server can
+    /// </summary>
+    private static string RemoveFromBareUrl(string url, IReadOnlySet<string> protectedProperties)
+    {
+        var trimmed = url.Trim();
+        if (trimmed.Length == 0)
+            return url;
+
+        if (trimmed.Contains("://", StringComparison.Ordinal))
+            return Remove(trimmed, protectedProperties);
+
+        // The scheme is only added to read the URL
+        const string scheme = "none://";
+        var cleaned = Remove(scheme + trimmed, protectedProperties);
+        return cleaned.StartsWith(scheme, StringComparison.Ordinal) ? cleaned[scheme.Length..] : cleaned;
+    }
+
+    /// <summary>
     /// Unmasks sensitive properties in the <paramref name="newUrl"/> by copying values from the <paramref name="previousUrl"/>
     /// </summary>
     /// <param name="newUrl">The new URL which may contain masked properties.</param>

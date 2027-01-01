@@ -31,6 +31,7 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 using Duplicati.Library.SourceProvider.DiskImage.General;
+using Duplicati.Library.SourceProvider.DiskImage.Partition;
 using Duplicati.Library.SourceProvider.DiskImage.SourceItems;
 
 namespace Duplicati.Library.SourceProvider.DiskImage;
@@ -116,6 +117,7 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
 
         _treatFilesystemAsUnknown = !Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_FILESYSTEM_PARSED_OPTION);
         _skipNtfsSystemFiles = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_NTFS_SKIP_SYSTEM_FILES_OPTION);
+        SourceIsImmutable = Library.Utility.Utility.ParseBoolOption(options, OptionsHelper.DISK_IMAGE_SOURCE_IMMUTABLE_OPTION);
     }
 
     /// <inheritdoc />
@@ -148,6 +150,11 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
     /// </summary>
     internal bool SkipNtfsSystemFiles => _skipNtfsSystemFiles;
 
+    /// <summary>
+    /// Whether the caller guarantees that the source does not change during the backup.
+    /// </summary>
+    internal bool SourceIsImmutable { get; }
+
     /// <inheritdoc />
     public async Task<IEnumerable<string>> GetSnapshotPathsAsync(CancellationToken cancellationToken)
     {
@@ -173,7 +180,46 @@ public sealed class SourceProvider : ISourceProviderModule, ISnapshotAwareModule
         if (string.IsNullOrEmpty(_devicePath))
             return;
 
-        _disk = (IRawDisk)await GetDiskAsync(_devicePath, cancellationToken).ConfigureAwait(false);
+        var disk = (IRawDisk)await GetDiskAsync(_devicePath, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // Listing the disk gives no entries for a partition that is not on it, which is a
+            // backup without data. Failing here treats it as any other source that is missing.
+            await VerifyPartitionExistsAsync(disk, _subpath, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+            disk.Dispose();
+            throw;
+        }
+
+        _disk = disk;
+    }
+
+    /// <summary>
+    /// Checks that the partition a subpath points to is on the disk.
+    /// </summary>
+    /// <param name="disk">The disk to look at.</param>
+    /// <param name="subpath">The subpath within the disk, or empty for the whole disk.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <exception cref="UserInformationException">Thrown if the partition is not on the disk.</exception>
+    internal static async Task VerifyPartitionExistsAsync(IRawDisk disk, string subpath, CancellationToken cancellationToken)
+    {
+        var segment = subpath.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (string.IsNullOrEmpty(segment))
+            return;
+
+        using var table = await PartitionTableFactory.CreateAsync(disk, cancellationToken).ConfigureAwait(false);
+        if (table != null)
+            await foreach (var partition in table.EnumeratePartitions(cancellationToken).ConfigureAwait(false))
+                if (string.Equals(PartitionSegment.Format(partition.PartitionTable.TableType, partition.PartitionNumber), segment, Library.Utility.Utility.ClientFilenameStringComparison))
+                    return;
+
+        // A path such as part_MBR_1 can be from when a disk with a hybrid MBR was read as an MBR disk
+        if (table != null && PartitionSegment.TryParse(segment, out var tableType, out _) && tableType != table.TableType)
+            throw new UserInformationException(Strings.SourcePartitionTableMismatch(segment, disk.DevicePath, table.TableType.ToString()), "DiskSourcePartitionTableMismatch");
+
+        throw new UserInformationException(Strings.SourcePartitionNotFound(segment, disk.DevicePath), "DiskSourcePartitionNotFound");
     }
 
     // Note: The return type is object instead of IRawDisk because IRawDisk contains
