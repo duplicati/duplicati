@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 using System.Collections.Generic;
 
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -33,6 +34,28 @@ namespace Duplicati.Library.Interface;
 /// </summary>
 public interface IRestoreFileRenamer
 {
+    /// <summary>
+    /// Opens a file under its other name for reading and writing, and creates it if it is not there.
+    /// The file holds restored data before it has its permissions, so where the destination has
+    /// permissions, only the user that runs the restore can access it. It keeps that limit when it
+    /// is given its own name, until its metadata is written or <see cref="ApplyDefaultPermissions"/> is called.
+    /// </summary>
+    /// <param name="path">The path of the file under its other name</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>The stream to read and write the file with</returns>
+    Task<Stream> OpenTemporaryFile(string path, CancellationToken cancel);
+
+    /// <summary>
+    /// Gives a file that was opened with <see cref="OpenTemporaryFile"/> the permissions a new file
+    /// has in the destination, unless it has got its permissions since, from its metadata or from
+    /// an earlier call. It is called once the file has its own name and its metadata is restored
+    /// or skipped, so a file whose metadata gave it no permissions is not left limited.
+    /// </summary>
+    /// <param name="path">The path of the file under its own name</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>A task that completes when the file has its permissions</returns>
+    Task ApplyDefaultPermissions(string path, CancellationToken cancel);
+
     /// <summary>
     /// Gives a file another name
     /// </summary>

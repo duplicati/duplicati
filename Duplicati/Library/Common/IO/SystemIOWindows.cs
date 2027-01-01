@@ -1083,11 +1083,63 @@ namespace Duplicati.Library.Common.IO
                 throw new IOException(string.Format("Unable to create symlink, check account permissions: {0}", symlinkfile));
         }
 
+        /// <inheritdoc />
+        public FileStream FileOpenReadWriteOwnerOnly(PathString path, bool mustCreate, out Exception? limitError)
+        {
+            limitError = null;
+            // The stream is not shared, so nobody else can open the file before
+            // the permissions it inherited from the folder are replaced
+            var stream = mustCreate
+                ? new FileStream(ToWindowsPath(path), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None)
+                : FileOpenReadWrite(path);
+            try
+            {
+                // A file that is made here has the owner a new file gets, which it keeps, so it does
+                // not differ from other new files once it has its permissions. A file that was there
+                // can have an owner that is free to change the permissions back, and is taken over.
+                var file = new FileInfo(ToWindowsPath(path));
+                var owner = file.GetAccessControl(AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+                var trustedOwner = owner != null && (owner.Equals(CURRENT_USER_SID) || owner.Equals(LOCAL_SYSTEM_SID) || owner.Equals(ADMINISTRATORS_SID));
+                file.SetAccessControl(CreateUserRWOnlySecurity(!trustedOwner));
+            }
+            catch (Exception ex)
+            {
+                limitError = ex;
+                // A filesystem without permissions, such as FAT or exFAT, refuses the change
+                Duplicati.Library.Logging.Log.WriteVerboseMessage(Duplicati.Library.Logging.Log.LogTagFromType<SystemIOWindows>(), "OwnerOnlyPermissionsNotSet", ex, "Failed to limit \"{0}\" to the current user: {1}", path.Path, ex.Message);
+            }
+
+            return stream;
+        }
+
+        /// <inheritdoc />
+        public void FileSetPermissionDefault(PathString path)
+        {
+            var rules = (FileSecurity)GetAccessControlFile(path.Path);
+
+            // Without protection the file inherits from its folder again, and the rules of its own are
+            // removed, which leaves what a new file in the folder has
+            rules.SetAccessRuleProtection(false, false);
+            var own = rules.GetAccessRules(true, false, typeof(SecurityIdentifier));
+            for (var i = own.Count - 1; i >= 0; i--)
+                rules.RemoveAccessRuleSpecific((FileSystemAccessRule)own[i]!);
+
+            SetAccessControlFile(path.Path, rules);
+        }
+
         /// <summary>
         /// Restricts the file so only the current user, SYSTEM and Administrators have full control, with inheritance disabled.
         /// </summary>
         /// <param name="path">The file to set permissions on.</param>
         public void FileSetPermissionUserRWOnly(PathString path)
+            => new FileInfo(path.Path).SetAccessControl(CreateUserRWOnlySecurity(true));
+
+        /// <summary>
+        /// Creates the security settings of a file that only the current user, SYSTEM and Administrators have full control of, with inheritance disabled.
+        /// </summary>
+        /// <param name="setOwner"><c>true</c> to make the current user the owner, <c>false</c> to leave the owner as it is.</param>
+        /// <returns>The security settings to apply to the file.</returns>
+        private static FileSecurity CreateUserRWOnlySecurity(bool setOwner)
         {
             // Create directory security settings
             var security = new FileSecurity();
@@ -1113,10 +1165,10 @@ namespace Duplicati.Library.Common.IO
             // HasPermissionUserRWOnly verifies. Without this, the owner is whatever the
             // filesystem assigned at creation (e.g. the Administrators group or a different
             // account), which could cause the verification to reject a file we just locked down.
-            TrySetOwner(security, CURRENT_USER_SID);
+            if (setOwner)
+                TrySetOwner(security, CURRENT_USER_SID);
 
-            // Adjust with the new security settings
-            new FileInfo(path.Path).SetAccessControl(security);
+            return security;
         }
 
         /// <summary>
