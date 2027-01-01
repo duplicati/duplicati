@@ -485,4 +485,83 @@ public class RecreateContinueTests : BasicSetupHelper
 
         Assert.That(await DumpAsync(), Is.EqualTo(expected));
     }
+
+    /// <summary>
+    /// Copies the database that is being recreated, as it would be found after a crash
+    /// </summary>
+    /// <param name="folder">The folder to copy it to</param>
+    private void CopyWorkFiles(string folder)
+    {
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(WorkFile)!, Path.GetFileName(WorkFile) + "*").Where(x => !x.EndsWith("-shm")))
+        {
+            using var source = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var target = File.Create(Path.Combine(folder, Path.GetFileName(file)));
+            source.CopyTo(target);
+        }
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ACrashBetweenTwoFilelistsDoesNotDuplicateAVersionAsync()
+    {
+        LocalRecreateProgress.CommitInterval = TimeSpan.FromHours(1);
+        var expected = await MakeBackupsAsync();
+
+        // Take a copy when the last filelist is requested, which is after the first one was stored
+        var crashed = Path.Combine(BASEFOLDER, "crashed-recreate");
+        Directory.CreateDirectory(crashed);
+        try
+        {
+            var filelists = 0;
+            DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+            {
+                if (action == DeterministicErrorBackend.BackendAction.GetBefore && name.Contains(".dlist.") && Interlocked.Increment(ref filelists) == 3)
+                    CopyWorkFiles(crashed);
+                return false;
+            };
+            using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
+                await c.RepairAsync();
+            Assert.That(Directory.GetFiles(crashed), Is.Not.Empty);
+
+            File.Delete(DBFILE);
+            foreach (var file in Directory.GetFiles(crashed))
+                File.Move(file, Path.Combine(Path.GetDirectoryName(WorkFile)!, Path.GetFileName(file)));
+        }
+        finally
+        {
+            Directory.Delete(crashed, true);
+        }
+
+        await RepairAsync();
+        Assert.That(await DumpAsync(), Is.EqualTo(expected));
+    }
+
+    [Test]
+    [Category("Targeted")]
+    public async Task ARecreateWithoutProgressCommitsEachFilelistAsync()
+    {
+        await MakeBackupsAsync();
+
+        // Another connection sees what is committed. The last filelist is requested after the first one was stored.
+        var filelists = 0;
+        var committed = -1L;
+        DeterministicErrorBackend.ErrorGenerator = (action, name) =>
+        {
+            if (action == DeterministicErrorBackend.BackendAction.GetBefore && name.Contains(".dlist.") && Interlocked.Increment(ref filelists) == 3)
+            {
+                using var connection = SQLiteLoader.LoadConnectionAsync(DBFILE).GetAwaiter().GetResult();
+                using var cmd = connection.CreateCommand();
+                cmd.CommandText = @"SELECT COUNT(*) FROM ""Fileset""";
+                committed = (long)cmd.ExecuteScalar()!;
+            }
+            return false;
+        };
+
+        // A recreate with a filter cannot be continued, so it keeps no progress
+        using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
+            await c.RepairAsync(new Library.Utility.FilterExpression("*", true));
+
+        Assert.That(File.Exists(WorkFile), Is.False);
+        Assert.That(committed, Is.GreaterThanOrEqualTo(1), "All the filelists were in one transaction");
+    }
 }

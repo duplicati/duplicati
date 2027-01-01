@@ -470,7 +470,18 @@ namespace Duplicati.Library.Main.Operation
             // Stores what has been read so far, so that the recreate can continue from here
             async Task KeepProgressAsync(bool force)
             {
-                if (keptProgress == null || (!force && !keptProgress.IsCommitDue))
+                // Without progress there is no mark to keep the fileset together with, so each
+                // filelist is committed. One transaction for all of them would hold every
+                // path of every version in the write-ahead log.
+                if (keptProgress == null)
+                {
+                    await restoredb.Transaction
+                        .CommitAsync(m_result.TaskControl.ProgressToken)
+                        .ConfigureAwait(false);
+                    return;
+                }
+
+                if (!force && !keptProgress.IsCommitDue)
                     return;
 
                 // The options come from the first filelist, which is not read again
@@ -1370,7 +1381,8 @@ namespace Duplicati.Library.Main.Operation
         }
 
         /// <summary>
-        /// Recreate a fileset from the remote filelist.
+        /// Recreate a fileset from the remote filelist. The caller commits it, together with
+        /// what else must be stored with it.
         /// </summary>
         /// <param name="restoredb">The database to restore to.</param>
         /// <param name="compressor">The compression module to use.</param>
@@ -1531,8 +1543,6 @@ namespace Duplicati.Library.Main.Operation
                     }
                 }
             }
-
-            await restoredb.Transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
