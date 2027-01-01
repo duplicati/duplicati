@@ -50,11 +50,12 @@ public class CompressionLevelHelpTests
     public void TheHelpOfACompressionLevelNamesLevelsTheOptionTakes(ICompression module, string option)
     {
         var argument = module.SupportedCommands.Single(x => x.Name == option);
-        Assert.That(argument.ValidValues, Is.Not.Null.And.Not.Empty);
+        var levels = argument.ValidValues ?? [];
+        Assert.That(levels, Is.Not.Empty);
 
         var named = Regex.Matches(argument.LongDescription, @"\d+").Select(x => x.Value).ToList();
         Assert.That(named, Is.Not.Empty, argument.LongDescription);
-        Assert.That(named, Is.SubsetOf(argument.ValidValues), argument.LongDescription);
-        Assert.That(named, Does.Contain(argument.ValidValues?.Last()), "The highest level is named");
+        Assert.That(named, Is.SubsetOf(levels), argument.LongDescription);
+        Assert.That(named, Does.Contain(levels.Last()), "The highest level is named");
     }
 }
