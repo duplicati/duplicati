@@ -295,31 +295,94 @@ public class FilesystemDetectionTests
     // The size is not a multiple of 64 KiB, so each version of the metadata has its own place
     private const long RaidPartitionSize = 100L * 1024 * 1024 + 20 * 1024;
 
+    private const long RaidVersion10Position = RaidPartitionSize - 8 * 1024;
+    private const long RaidVersion090Position = RaidPartitionSize - 20 * 1024 - 64 * 1024;
+
     [TestCase((byte)0x83, 0L, FileSystemType.FAT32)]
     [TestCase((byte)0xFD, 0L, FileSystemType.FAT32)]
     [TestCase((byte)0x0C, 0L, FileSystemType.FAT32)]
     [TestCase((byte)0x0C, 4096L, FileSystemType.Unknown, Description = "Version 1.2, with the type of the old filesystem")]
     [TestCase((byte)0xFD, 4096L, FileSystemType.Unknown, Description = "Version 1.2")]
     [TestCase((byte)0x83, 4096L, FileSystemType.Unknown, Description = "Version 1.2")]
-    [TestCase((byte)0xFD, RaidPartitionSize - 8 * 1024, FileSystemType.Unknown, Description = "Version 1.0")]
-    [TestCase((byte)0xFD, RaidPartitionSize - 20 * 1024 - 64 * 1024, FileSystemType.Unknown, Description = "Version 0.90")]
-    [TestCase((byte)0xFD, 50L * 1024 * 1024, FileSystemType.FAT32, Description = "The data of a file")]
-    public async Task Test_MBR_Fat32_IsNotDetectedOnARaid_Async(byte typeByte, long signaturePosition, FileSystemType expected)
-        => Assert.AreEqual(expected, await DetectMbrFat32Async(typeByte, signaturePosition, [0xFC, 0x4E, 0x2B, 0xA9]));
+    [TestCase((byte)0xFD, RaidVersion10Position, FileSystemType.Unknown, Description = "Version 1.0")]
+    [TestCase((byte)0x0C, RaidVersion10Position, FileSystemType.Unknown, Description = "Version 1.0, with the type of the old filesystem")]
+    [TestCase((byte)0xFD, RaidVersion090Position, FileSystemType.Unknown, Description = "Version 0.90")]
+    public async Task Test_MBR_Fat32_IsNotDetectedOnARaid_Async(byte typeByte, long metadataPosition, FileSystemType expected)
+        => Assert.AreEqual(expected, await DetectMbrFat32Async(typeByte, metadataPosition,
+            metadataPosition == RaidVersion090Position ? RaidMetadata090(5, false) : RaidMetadata1(5, metadataPosition, 2048),
+            RaidPartitionSize, RaidPartitionSize));
 
     [Test]
     public async Task Test_MBR_Fat32_IsNotDetectedOnARaidFromABigEndianSystem_Async()
-        => Assert.AreEqual(FileSystemType.Unknown, await DetectMbrFat32Async(0xFD, RaidPartitionSize - 20 * 1024 - 64 * 1024, [0xA9, 0x2B, 0x4E, 0xFC]));
+        => Assert.AreEqual(FileSystemType.Unknown, await DetectMbrFat32Async(0xFD, RaidVersion090Position, RaidMetadata090(5, true), RaidPartitionSize, RaidPartitionSize));
 
-    private static async Task<FileSystemType> DetectMbrFat32Async(byte typeByte, long signaturePosition, byte[] signature)
+    [TestCase(50L * 1024 * 1024, Description = "A place where Linux does not look")]
+    [TestCase(RaidVersion10Position, Description = "Version 1.0")]
+    [TestCase(RaidVersion090Position, Description = "Version 0.90")]
+    public async Task Test_MBR_Fat32_IsDetectedWithOnlyTheRaidSignatureInTheData_Async(long signaturePosition)
+        => Assert.AreEqual(FileSystemType.FAT32, await DetectMbrFat32Async(0x0C, signaturePosition, [0xFC, 0x4E, 0x2B, 0xA9], RaidPartitionSize, RaidPartitionSize));
+
+    [Test]
+    public async Task Test_MBR_Fat32_IsDetectedWithRaidMetadataOfAnotherPlace_Async()
+        => Assert.AreEqual(FileSystemType.FAT32, await DetectMbrFat32Async(0x0C, RaidVersion10Position, RaidMetadata1(5, 4096, 2048), RaidPartitionSize, RaidPartitionSize));
+
+    [TestCase(RaidVersion10Position, false, FileSystemType.FAT32, Description = "Version 1.0, as used for an EFI system partition")]
+    [TestCase(RaidVersion090Position, false, FileSystemType.FAT32, Description = "Version 0.90")]
+    [TestCase(RaidVersion10Position, true, FileSystemType.Unknown, Description = "Version 1.0, with a filesystem from before the RAID")]
+    [TestCase(RaidVersion090Position, true, FileSystemType.Unknown, Description = "Version 0.90, with a filesystem from before the RAID")]
+    public async Task Test_MBR_Fat32_IsDetectedOnAMirrorOfTheFilesystem_Async(long metadataPosition, bool filesystemCoversMetadata, FileSystemType expected)
+        => Assert.AreEqual(expected, await DetectMbrFat32Async(0xFD, metadataPosition,
+            metadataPosition == RaidVersion090Position ? RaidMetadata090(1, false) : RaidMetadata1(1, metadataPosition, 0),
+            filesystemCoversMetadata ? RaidPartitionSize : metadataPosition, RaidPartitionSize));
+
+    [Test]
+    public async Task Test_MBR_Fat32_IsNotDetectedWhenTheRaidMetadataCannotBeRead_Async()
+        => Assert.AreEqual(FileSystemType.Unknown, await DetectMbrFat32Async(0x0C, 0, [], RaidPartitionSize, RaidPartitionSize / 2));
+
+    /// <summary>
+    /// Builds the start of RAID metadata version 1, which is little-endian.
+    /// </summary>
+    private static byte[] RaidMetadata1(uint level, long position, ulong dataOffset)
     {
-        var sectors = new Dictionary<long, byte[]> { [PartitionStart] = Fat32BootSector(RaidPartitionSize) };
-        if (signaturePosition > 0)
-            sectors[PartitionStart + signaturePosition] = signature;
+        var data = new byte[256];
+        BinaryPrimitives.WriteUInt32LittleEndian(data, 0xA92B4EFC);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), 1); // major version
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(72), level);
+        BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(128), dataOffset);
+        BinaryPrimitives.WriteUInt64LittleEndian(data.AsSpan(144), (ulong)(position / 512)); // the place of the metadata
+        return data;
+    }
+
+    /// <summary>
+    /// Builds the start of RAID metadata version 0.90, which has the byte order of the system that wrote it.
+    /// </summary>
+    private static byte[] RaidMetadata090(uint level, bool bigEndian)
+    {
+        var data = new byte[256];
+        void Write(int position, uint value)
+        {
+            if (bigEndian)
+                BinaryPrimitives.WriteUInt32BigEndian(data.AsSpan(position), value);
+            else
+                BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(position), value);
+        }
+
+        Write(0, 0xA92B4EFC);
+        Write(4, 0); // major version
+        Write(8, 90); // minor version
+        Write(28, level);
+        return data;
+    }
+
+    private static async Task<FileSystemType> DetectMbrFat32Async(byte typeByte, long metadataPosition, byte[] metadata, long filesystemSize, long readableSize)
+    {
+        var sectors = new Dictionary<long, byte[]> { [PartitionStart] = Fat32BootSector(filesystemSize) };
+        if (metadataPosition > 0)
+            sectors[PartitionStart + metadataPosition] = metadata;
 
         var table = PartitionTableSynthesizer.SynthesizeMBR(Geometry(PartitionTableType.MBR, RaidPartitionSize));
         table[446 + 4] = typeByte;
-        using var disk = new SparseRawDisk(PartitionStart + RaidPartitionSize, sectors);
+        using var disk = new SparseRawDisk(PartitionStart + readableSize, sectors);
         using var mbr = new MBR(disk);
         Assert.IsTrue(await mbr.ParseAsync(table, SectorSize, CancellationToken.None));
 

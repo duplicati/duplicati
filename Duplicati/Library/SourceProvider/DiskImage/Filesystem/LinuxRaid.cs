@@ -23,6 +23,7 @@ using System;
 using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.Disk;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem;
@@ -47,6 +48,16 @@ internal static class LinuxRaid
     /// The number of bytes that are read at each place the metadata can be.
     /// </summary>
     private const int ReadSize = 4096;
+
+    /// <summary>
+    /// The offset of metadata version 1.2 from the start of the partition.
+    /// </summary>
+    private const int Version12Offset = 4096;
+
+    /// <summary>
+    /// The log tag for this class.
+    /// </summary>
+    private static readonly string LOGTAG = Log.LogTagFromType(typeof(LinuxRaid));
 
     /// <summary>
     /// The level of a mirror (RAID 1).
@@ -97,43 +108,101 @@ internal static class LinuxRaid
     }
 
     /// <summary>
-    /// Checks if a partition has the metadata of a RAID that leaves the first sector of the partition as it was.
+    /// Checks if a partition is used for a RAID in a way that makes a filesystem header in its first
+    /// sector describe something else than the data of the partition. Version 1.1 is not checked, as
+    /// it is in the first sector and leaves no other header there.
     /// </summary>
     /// <param name="disk">The disk to read from.</param>
     /// <param name="offset">The offset on the disk where the partition starts.</param>
     /// <param name="size">The size of the partition.</param>
+    /// <param name="filesystemSize">The size of the filesystem, as given by the header in the first sector.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>True if the partition is a part of a RAID, otherwise false.</returns>
-    public static async Task<bool> DetectAsync(IRawDisk disk, long offset, long size, CancellationToken cancellationToken)
+    /// <returns>True if all of the partition must be read, otherwise false.</returns>
+    public static async Task<bool> ReplacesFilesystemAsync(IRawDisk disk, long offset, long size, long filesystemSize, CancellationToken cancellationToken)
     {
-        // Version 1.1 is in the first sector, so it does not leave another header there
-        long[] positions =
-        [
-            4096, // Version 1.2
-            (size - 8192) / 4096 * 4096, // Version 1.0
-            size / 65536 * 65536 - 65536 // Version 0.90
-        ];
-
-        foreach (var position in positions)
+        try
         {
-            if (position <= 0 || position + ReadSize > size)
-                continue;
+            // Version 1.2 has the data of the RAID after the metadata, so the first sector is never a part of it
+            if (size >= Version12Offset + ReadSize && IsMetadata(await ReadAsync(disk, offset + Version12Offset, cancellationToken).ConfigureAwait(false), Version12Offset))
+                return Report(offset);
 
-            try
+            // Version 0.90 is in the last full 64 KiB, and version 1.0 is 8 to 12 KiB from the end
+            foreach (var position in new[] { size / 65536 * 65536 - 65536, (size - 8192) / 4096 * 4096 })
             {
-                var data = new byte[ReadSize];
-                using var stream = await disk.ReadBytesAsync(offset + position, data.Length, cancellationToken).ConfigureAwait(false);
-                await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
-                if (data.AsSpan().StartsWith(Signature) || data.AsSpan().StartsWith(BigEndianSignature))
-                    return true;
+                if (position <= 0 || position > size - ReadSize)
+                    continue;
+
+                var data = await ReadAsync(disk, offset + position, cancellationToken).ConfigureAwait(false);
+                if (!IsMetadata(data, position))
+                    continue;
+
+                // A mirror has the filesystem where the partition starts, such as an EFI system partition
+                // that the firmware must be able to read. It is only that filesystem if it ends before the metadata.
+                if (!(IsMirror(data, data.AsSpan().StartsWith(BigEndianSignature)) && filesystemSize <= position))
+                    return Report(offset);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                // The partition cannot be read there, which is reported when its content is backed up
-            }
+
+            return false;
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Without the metadata it is not known if the header can be trusted, and reading too much is safe
+            Log.WriteWarningMessage(LOGTAG, "RaidMetadataReadFailed", ex, "Failed to check the partition at offset {0} for Linux RAID metadata, so all of it is read", offset);
+            return true;
+        }
+    }
 
-        return false;
+    /// <summary>
+    /// Logs why the filesystem header is not used, so a full read of a small filesystem can be understood.
+    /// </summary>
+    /// <param name="offset">The offset on the disk where the partition starts.</param>
+    /// <returns>Always true, which is the result for a partition that must be read in full.</returns>
+    private static bool Report(long offset)
+    {
+        Log.WriteInformationMessage(LOGTAG, "FilesystemOnRaidMember", "The filesystem header of the partition at offset {0} is not used, and all of the partition is read, because the partition is used for a Linux RAID that is not a mirror of the filesystem", offset);
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the place where metadata can be.
+    /// </summary>
+    /// <param name="disk">The disk to read from.</param>
+    /// <param name="offset">The offset on the disk.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The data.</returns>
+    private static async Task<byte[]> ReadAsync(IRawDisk disk, long offset, CancellationToken cancellationToken)
+    {
+        var data = new byte[ReadSize];
+        using var stream = await disk.ReadBytesAsync(offset, data.Length, cancellationToken).ConfigureAwait(false);
+        await stream.ReadExactlyAsync(data, cancellationToken).ConfigureAwait(false);
+        return data;
+    }
+
+    /// <summary>
+    /// Checks if the data is RAID metadata that Linux accepts at this place. The signature alone can
+    /// also be the data of a file, or be left from a RAID that was at another place.
+    /// </summary>
+    /// <param name="data">The data at the place where metadata can be.</param>
+    /// <param name="position">The offset of the data from the start of the partition.</param>
+    /// <returns>True if the data is RAID metadata.</returns>
+    private static bool IsMetadata(ReadOnlySpan<byte> data, long position)
+    {
+        var bigEndian = data.StartsWith(BigEndianSignature);
+        if (!bigEndian && !data.StartsWith(Signature))
+            return false;
+
+        var major = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(data[4..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
+        var minor = bigEndian ? BinaryPrimitives.ReadUInt32BigEndian(data[8..]) : BinaryPrimitives.ReadUInt32LittleEndian(data[8..]);
+        return major switch
+        {
+            // Version 0.90, where minor version 91 is a RAID that is being changed
+            0 => minor is 90 or 91,
+
+            // Version 1 is always little-endian, and records its own place in sectors of 512 bytes
+            1 => !bigEndian && BinaryPrimitives.ReadUInt64LittleEndian(data[144..]) == (ulong)(position / 512),
+
+            _ => false
+        };
     }
 
     /// <summary>
