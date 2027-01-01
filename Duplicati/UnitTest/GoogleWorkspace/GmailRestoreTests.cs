@@ -65,6 +65,21 @@ public class GmailRestoreTests
         /// </summary>
         public int Modifications;
 
+        /// <summary>
+        /// The number of times a message was imported with labels that Gmail accepts
+        /// </summary>
+        public int Imports;
+
+        /// <summary>
+        /// Whether an import of a message that is in the mailbox is answered with that message
+        /// </summary>
+        public bool DeduplicatesImports;
+
+        /// <summary>
+        /// The labels that Gmail manages
+        /// </summary>
+        private static readonly string[] SYSTEM_LABELS = ["INBOX", "SENT", "DRAFT", "TRASH", "SPAM", "UNREAD", "STARRED", "IMPORTANT", "CHAT"];
+
         private readonly List<string> _labels = ["Restored"];
 
         protected override HttpResponseMessage? Answer(GoogleRestoreRequest request)
@@ -73,7 +88,11 @@ public class GmailRestoreTests
             switch (request.Method, request.Path)
             {
                 case ("GET", $"{MAILBOX}/labels"):
-                    return Json(new { labels = _labels.Select(x => new { id = x, name = x }) });
+                    return Json(new
+                    {
+                        labels = SYSTEM_LABELS.Select(x => new { id = x, name = x, type = "system" })
+                            .Concat(_labels.Select(x => new { id = x, name = x, type = "user" }))
+                    });
 
                 case ("POST", $"{MAILBOX}/labels"):
                     var label = request.Json.GetProperty("name").GetString()!;
@@ -95,8 +114,13 @@ public class GmailRestoreTests
                         request.Json.GetProperty("raw").GetString()!.Replace('-', '+').Replace('_', '/') + "=="[..((4 - request.Json.GetProperty("raw").GetString()!.Length % 4) % 4)]));
                     var created = new SimMessage($"new{Messages.Count}", raw.Split("\r\n")[0],
                         request.Json.GetProperty("labelIds").EnumerateArray().Select(x => x.GetString()!).ToHashSet());
+                    if (created.Labels.Contains("CHAT"))
+                        return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "invalidArgument", "Invalid label");
+                    Imports++;
+                    if (DeduplicatesImports && created.Header != "" && Messages.FirstOrDefault(x => x.Header == created.Header) is { } duplicate)
+                        return Json(new { id = duplicate.Id, labelIds = duplicate.Labels });
                     Messages.Add(created);
-                    return Json(new { id = created.Id });
+                    return Json(new { id = created.Id, labelIds = created.Labels });
 
                 case ("GET", _) when messagePath.Success:
                     var message = Messages.Single(x => x.Id == messagePath.Groups[1].Value);
@@ -104,11 +128,13 @@ public class GmailRestoreTests
                     return Json(new { id = message.Id, labelIds = message.Labels, payload = new { headers } });
 
                 case ("POST", _) when messagePath.Groups[2].Success:
-                    var added = request.Json.GetProperty("addLabelIds").EnumerateArray().Select(x => x.GetString()!).ToList();
-                    if (added.Contains("SENT") || added.Contains("DRAFT"))
+                    var added = LabelIds(request, "addLabelIds");
+                    if (added.Contains("SENT") || added.Contains("DRAFT") || added.Contains("CHAT"))
                         return GoogleWorkspaceTestSupport.GoogleError(HttpStatusCode.BadRequest, "invalidArgument", "Invalid label");
-                    Modifications++;
+                    if (added.Count > 0)
+                        Modifications++;
                     Messages.Single(x => x.Id == messagePath.Groups[1].Value).Labels.UnionWith(added);
+                    Messages.Single(x => x.Id == messagePath.Groups[1].Value).Labels.ExceptWith(LabelIds(request, "removeLabelIds"));
                     return Json(new { id = messagePath.Groups[1].Value });
 
                 default:
@@ -117,12 +143,23 @@ public class GmailRestoreTests
         }
 
         private static string HeaderValue(SimMessage message) => message.Header.Split(": ")[1];
+
+        private static List<string> LabelIds(GoogleRestoreRequest request, string name)
+            => request.Json.TryGetProperty(name, out var ids) && ids.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? ids.EnumerateArray().Select(x => x.GetString()!).ToList()
+                : [];
     }
 
     /// <summary>
     /// Restores messages and checks that the restore has no problems
     /// </summary>
     private static async Task RestoreAsync(FakeMailbox mailbox, bool ignoreExisting, params SimMessage[] messages)
+        => Assert.That(await RestoreWithWarningsAsync(mailbox, ignoreExisting, messages), Is.Empty);
+
+    /// <summary>
+    /// Restores messages and returns the warnings and errors of the restore
+    /// </summary>
+    private static async Task<List<string>> RestoreWithWarningsAsync(FakeMailbox mailbox, bool ignoreExisting, params SimMessage[] messages)
     {
         var items = messages.SelectMany(x => x.Labels).Distinct()
             .Select(x => new GoogleRestoreTestSupport.Item($"Gmail/{x}/", "GmailLabel", null, new Dictionary<string, string?> { ["gsuite:Name"] = x }))
@@ -138,7 +175,7 @@ public class GmailRestoreTests
 
         var log = await GoogleRestoreTestSupport.RestoreAsync(mailbox, ignoreExisting, items);
         Assert.That(mailbox.UnexpectedRequests, Is.Empty);
-        Assert.That(log.Where(x => x.Level >= LogMessageType.Warning).Select(x => x.FormattedMessage), Is.Empty);
+        return log.Where(x => x.Level >= LogMessageType.Warning).Select(x => x.FormattedMessage).ToList();
     }
 
     [Test]
@@ -245,5 +282,78 @@ public class GmailRestoreTests
         await RestoreAsync(mailbox, false, messages);
         Assert.That(mailbox.Messages, Has.Count.EqualTo(4));
         Assert.That(mailbox.Modifications, Is.Zero);
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    [TestCase("Work,CHAT", "Work")]
+    [TestCase("CHAT,Work,SENT", "Work,SENT")]
+    public async Task MessageIsRestoredWithoutTheLabelsGmailRefuses(string labels, string expected)
+    {
+        var mailbox = new FakeMailbox();
+        var warnings = await RestoreWithWarningsAsync(mailbox, true, new SimMessage("one", "Message-ID: <one@example.com>", [.. labels.Split(',')]));
+
+        Assert.That(mailbox.Messages, Has.Count.EqualTo(1));
+        Assert.That(mailbox.Messages[0].Labels, Is.EquivalentTo(expected.Split(',')));
+        Assert.That(warnings, Has.Count.EqualTo(1));
+        Assert.That(warnings[0], Does.Contain("CHAT"));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task MessageThatGmailRefusesWithEveryLabelIsReported()
+    {
+        var mailbox = new FakeMailbox();
+        var warnings = await RestoreWithWarningsAsync(mailbox, true, new SimMessage("one", "Message-ID: <one@example.com>", ["CHAT"]));
+
+        Assert.That(mailbox.Messages, Is.Empty);
+        Assert.That(warnings, Is.Not.Empty);
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task ExistingMessageKeepsItsState()
+    {
+        // The message was read and archived after the backup
+        var mailbox = new FakeMailbox();
+        var existing = new SimMessage("existing", "Message-ID: <one@example.com>", ["STARRED"]);
+        mailbox.Messages.Add(existing);
+
+        await RestoreAsync(mailbox, false, new SimMessage("one", "Message-ID: <one@example.com>", ["Work", "INBOX", "UNREAD", "IMPORTANT"]));
+
+        Assert.That(mailbox.Messages, Has.Count.EqualTo(1));
+        Assert.That(existing.Labels, Is.EquivalentTo(new[] { "STARRED", "Work" }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task MessageIsTakenOutOfTheTrashWhenTheImportIsAnsweredWithThatCopy()
+    {
+        var mailbox = new FakeMailbox { DeduplicatesImports = true };
+        mailbox.Messages.Add(new("deleted", "Message-ID: <one@example.com>", ["TRASH", "Old"]));
+
+        await RestoreAsync(mailbox, false, new SimMessage("one", "Message-ID: <one@example.com>", ["Work", "Project"]));
+
+        Assert.That(mailbox.Messages, Has.Count.EqualTo(1));
+        Assert.That(mailbox.Messages[0].Labels, Is.EquivalentTo(new[] { "Old", "Work", "Project" }));
+    }
+
+    [Test]
+    [Category("GoogleWorkspace")]
+    public async Task DifferentMessagesWithTheSameMessageIdAreAllRestored()
+    {
+        var mailbox = new FakeMailbox();
+        await RestoreAsync(mailbox, false,
+            new SimMessage("one", "Message-ID: <one@example.com>", ["Work"]),
+            new SimMessage("two", "Message-ID: <one@example.com>", ["Work", "Project"]));
+
+        Assert.That(mailbox.Messages.Select(x => string.Join(",", x.Labels.Order())), Is.EquivalentTo(new[] { "Work", "Project,Work" }));
+        Assert.That(mailbox.Modifications, Is.Zero);
+
+        // A second restore finds both in the mailbox
+        await RestoreAsync(mailbox, false,
+            new SimMessage("one", "Message-ID: <one@example.com>", ["Work"]),
+            new SimMessage("two", "Message-ID: <one@example.com>", ["Work", "Project"]));
+        Assert.That(mailbox.Messages, Has.Count.EqualTo(2));
     }
 }
