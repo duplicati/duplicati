@@ -148,6 +148,7 @@ All command line options are also reported within %value%, e.g. %volsize%. Any u
         public static string SendxmppmessageShort { get { return LC.L(@"The message template"); } }
         public static string SendxmppusernameLong { get { return LC.L(@"Use this option to set a username for the account that will send the message, including the hostname, e.g. ""account@jabber.org/Home"""); } }
         public static string SendxmppusernameShort { get { return LC.L(@"The XMPP username"); } }
+        public static string EncryptionNotOffered(string server) => LC.L(@"The XMPP server {0} did not offer an encrypted connection, so the report was not sent. The password is only sent over an encrypted connection.", server);
         public static string SendxmpppasswordLong { get { return LC.L(@"Use this option to set a password for the account that will send the message."); } }
         public static string SendxmpppasswordShort { get { return LC.L(@"The XMPP password"); } }
         public static string SendxmpplevelLong(string success, string warning, string error, string fatal, string all) { return LC.L(@"You can specify one of ""{0}"", ""{1}"", ""{2}"", ""{3}"".
