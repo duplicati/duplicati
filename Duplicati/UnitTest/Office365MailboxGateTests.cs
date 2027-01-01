@@ -266,7 +266,7 @@ public class Office365MailboxGateTests
     public async Task ThrottlingDoesNotHoldBackOtherRequestsAsync()
     {
         // Long enough that a request held back by the throttling cannot get through during the test
-        var handler = ThrottleFirstRequest(TimeSpan.FromSeconds(60));
+        var handler = ThrottleFirstRequest(TimeSpan.FromSeconds(60), "/users/u1/messages/m1");
         using var api = CreateApi(handler);
         var throttleMessages = new List<string>();
         using var _ = CaptureThrottleMessages(throttleMessages);
