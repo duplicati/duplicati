@@ -127,6 +127,23 @@ internal static class PartitionTableFactory
     }
 
     /// <summary>
+    /// Checks for a hybrid MBR: a protective entry next to entries for some of the GPT partitions.
+    /// Systems that do not read the GPT use these entries, and they are not kept by a backup.
+    /// </summary>
+    /// <param name="mbrBytes">The first sector of the disk</param>
+    internal static bool IsHybridMbr(ReadOnlySpan<byte> mbrBytes)
+    {
+        if (!HasProtectiveEntry(mbrBytes))
+            return false;
+
+        for (var i = 0; i < PartitionConstants.MaxMbrPartitionEntries; i++)
+            if (mbrBytes[PartitionEntriesOffset + i * PartitionConstants.MbrPartitionEntrySize + 4] is not (0 or ProtectiveMbrType))
+                return true;
+
+        return false;
+    }
+
+    /// <summary>
     /// Detects the partition table type by examining the MBR. A disk with an unknown type is
     /// backed up as a whole, while the data outside the partitions of a wrongly detected MBR is
     /// lost, so any doubt ends in <see cref="PartitionTableType.Unknown"/>.
