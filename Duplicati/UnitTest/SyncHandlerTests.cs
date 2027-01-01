@@ -2793,6 +2793,35 @@ public class SnapshotSyncHandlerTests : BasicSetupHelper
         return same;
     }
 
+    [TestCase(nameof(SyncRemoteState.UseRemoteState), false)]
+    [TestCase(nameof(SyncRemoteState.UseLocalState), false)]
+    [TestCase(nameof(SyncRemoteState.UseRemoteState), true)]
+    [TestCase(nameof(SyncRemoteState.UseLocalState), true)]
+    public async Task TestEnableHashVerificationAfterFirstSyncAsync(string stateMode, bool snapshots)
+    {
+        var opts = SnapshotOptions(0, stateMode);
+        if (!snapshots)
+        {
+            opts.Remove(Options.SYNC_SNAPSHOT_FOLDERS_OPTION);
+            opts.Remove(Options.SYNC_KEEP_SNAPSHOTS_OPTION);
+        }
+
+        var source = Path.Combine(dataFolder, "file.txt");
+        File.WriteAllText(source, "one");
+        await SyncAsync(opts);
+
+        // Restore a same-size file with an older timestamp. The first sync stored no hash.
+        File.WriteAllText(source, "two");
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow.AddDays(-1));
+        opts["sync-verify-hash"] = "true";
+        await SyncAsync(opts);
+        var destination = snapshots ? Path.Combine(targetDir, Marker()) : targetDir;
+        Assert.AreEqual("two", File.ReadAllText(Path.Combine(destination, "file.txt")));
+
+        var next = await SyncAsync(opts);
+        Assert.AreEqual(1, next.UnchangedFiles, "The new hash lets the next sync reuse the file.");
+    }
+
     [Test]
     public async Task TestSnapshotFolderPerRunWithMarkerAsync()
     {

@@ -542,7 +542,7 @@ namespace Duplicati.Library.Main.Strings
         public static string SyncThenDeleteShort { get { return LC.L("Delete orphaned files and folders"); } }
         public static string SyncThenDeleteLong { get { return LC.L("Deletes files and folders on the remote that no longer exist locally. A folder is deleted with everything in it. Files and folders that a filter excludes are not deleted. Has no effect with --sync-remote-state=BlindlyUpload."); } }
         public static string SyncVerifyHashShort { get { return LC.L("Verify file hashes"); } }
-        public static string SyncVerifyHashLong { get { return LC.L("Verifies file content using SHA-256 hashes when size and time match"); } }
+        public static string SyncVerifyHashLong { get { return LC.L("Compares source files with stored SHA-256 hashes when size and modification time would otherwise allow reuse. Files without a stored hash are uploaded to establish one."); } }
         public static string SyncKeepModificationTimeShort { get { return LC.L("Keep file modification times"); } }
         public static string SyncKeepModificationTimeLong { get { return LC.L("Use this option to give the uploaded files the modification time of the local files, instead of the time of the upload. This works with destinations that can set the time: a local folder, and WebDAV servers that accept the X-OC-Mtime header, such as Nextcloud and ownCloud. Other destinations keep the time of the upload."); } }
         public static string SyncRemoteStateShort { get { return LC.L("Remote state source"); } }
