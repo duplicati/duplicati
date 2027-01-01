@@ -106,12 +106,6 @@ namespace Duplicati.Library.DynamicLoader
                 => item.Key;
 
             /// <summary>
-            /// Returns the subfolders searched for generic modules
-            /// </summary>
-            protected override string[] Subfolders
-                => ["modules"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<IGenericModule> BuiltInModules

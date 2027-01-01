@@ -46,11 +46,6 @@ public class SecretProviderLoader
             => item.Key;
 
         /// <summary>
-        /// Returns the subfolders searched for secret providers
-        /// </summary>
-        protected override string[] Subfolders => ["secretproviders"];
-
-        /// <summary>
         /// The built-in modules
         /// </summary>
         protected override IEnumerable<ISecretProvider> BuiltInModules => SecretProviderModules.Modules;
