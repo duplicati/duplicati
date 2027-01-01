@@ -281,7 +281,8 @@ namespace Duplicati.Library.Main.Operation
                                     updatedEntries = (int)bs.RecoverCount;
                                 }
 
-                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: replaceMetadata, m_result.TaskControl.ProgressToken);
+                                // Only a fileset that got the replacement keeps the files that needed it
+                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: recoverFiles, m_result.TaskControl.ProgressToken);
                                 return updatedEntries;
                             }).ConfigureAwait(false);
                         }

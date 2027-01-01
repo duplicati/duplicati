@@ -109,4 +109,52 @@ public class PurgeReplacementMetadataOrderTests : BasicSetupHelper
         using (var c = new Controller(Target, TestOptions.Expand(new { full_remote_verification = true }), null))
             TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
     }
+
+    /// <summary>
+    /// A dry run rolls back after each version, so the replacement is obtained again for every version
+    /// that needs it. The dry run must not change the destination, and the purge must work after it.
+    /// </summary>
+    [Test]
+    [Category("Purge")]
+    public async Task ADryRunWithTwoVersionsThatNeedTheReplacementChangesNothing()
+    {
+        var small = Path.Combine(DATAFOLDER, "small");
+        File.WriteAllText(small, "small");
+        await BackupAsync();
+        var first = DataFiles();
+
+        // Only the metadata of the small file changes, and each version stores it in its own data file.
+        // The versions are spaced out, as a rewritten version needs an unused second between its neighbours.
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        File.SetLastWriteTimeUtc(small, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await BackupAsync();
+        await Task.Delay(TimeSpan.FromSeconds(2));
+        File.SetLastWriteTimeUtc(small, new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        await BackupAsync();
+
+        var lost = DataFiles().Except(first).ToArray();
+        Assert.That(lost, Has.Length.EqualTo(2));
+        foreach (var file in lost)
+            File.Delete(file);
+
+        var before = Directory.GetFiles(TARGETFOLDER).Order().ToArray();
+        using (var c = new Controller(Target, TestOptions.Expand(new { dry_run = true }), null))
+        {
+            var res = await c.PurgeBrokenFilesAsync(null);
+            Assert.That(res.Errors, Is.Empty);
+            Assert.That(res.PurgeResults?.RewrittenFileLists, Is.EqualTo(2));
+        }
+        Assert.That(Directory.GetFiles(TARGETFOLDER).Order().ToArray(), Is.EqualTo(before));
+
+        using (var c = new Controller(Target, TestOptions, null))
+            Assert.That((await c.PurgeBrokenFilesAsync(null)).Errors, Is.Empty);
+
+        for (var version = 0; version < 3; version++)
+            using (var c = new Controller(Target, TestOptions.Expand(new { version }), null))
+                Assert.That((await c.ListAsync("*")).Files.Select(x => Path.GetFileName(x.Path)), Has.Member("small"));
+
+        await BackupAsync();
+        using (var c = new Controller(Target, TestOptions.Expand(new { full_remote_verification = true }), null))
+            TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
+    }
 }
