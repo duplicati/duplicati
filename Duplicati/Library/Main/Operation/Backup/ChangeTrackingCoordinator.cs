@@ -197,9 +197,9 @@ internal sealed class ChangeTrackingCoordinator
                 ? $"@{TryNormalizeMountpoint(remote.Mountpoint) ?? remote.Mountpoint}|{await StripSecretsAsync(remote.Url, cancellationToken).ConfigureAwait(false)}"
                 : x);
 
-        // The serialized form tells an include from an exclude, which ToString does not
+        // The identity tells an include from an exclude and has the case-sensitivity, which ToString does not
         return Library.Utility.Utility.ByteArrayAsHexString(MD5HashHelper.GetHash(
-            new[] { string.Join("\n", FilterExpression.Serialize(filter ?? new FilterExpression())) }.Concat(sanitizedSources.OrderBy(x => x, StringComparer.Ordinal))));
+            new[] { FilterExpression.GetSelectionIdentity(filter) }.Concat(sanitizedSources.OrderBy(x => x, StringComparer.Ordinal))));
     }
 
     /// <summary>

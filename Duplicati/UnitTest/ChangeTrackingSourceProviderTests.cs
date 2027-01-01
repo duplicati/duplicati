@@ -699,6 +699,15 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
             Is.Not.EqualTo(await Hash(JoinedFilterExpression.Join(Filter("*.txt", false), Filter("*", true)))),
             "A list of rules");
 
+        Assert.That(
+            await Hash(new FilterExpression("*.txt", false, true)),
+            Is.Not.EqualTo(await Hash(new FilterExpression("*.txt", false, false))),
+            "A rule that tells paths apart by their casing, and one that does not");
+        Assert.That(
+            await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), true)),
+            Is.Not.EqualTo(await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), false))),
+            "A list of rules with another case-sensitivity");
+
         Assert.That(await Hash(Filter("*.txt", false)), Is.EqualTo(await Hash(Filter("*.txt", false))), "The same rule");
         Assert.That(await Hash(new FilterExpression()), Is.EqualTo(await Hash(null)), "An empty filter is no filter");
     }
