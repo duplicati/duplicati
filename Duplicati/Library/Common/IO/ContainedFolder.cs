@@ -318,10 +318,12 @@ public sealed class ContainedFolder : IDisposable
     #region Windows
 
     /// <summary>
-    /// The path of an entry in the folder, with no links in the folders of it
+    /// The path of an entry in the folder, with no links in the folders of it. The path is in
+    /// text form, as <see cref="SystemIO.IO_OS"/> takes it, so the path Windows gave is encoded
+    /// and the name is left as it is: decoding the path a second time could change it.
     /// </summary>
     private string EntryPath(string name)
-        => Path.Combine(m_realPath ?? throw new InvalidOperationException("The folder has no path"), RawFileName.ToWindows(name));
+        => Path.Combine(RawFileName.FromWindows(m_realPath ?? throw new InvalidOperationException("The folder has no path")), name);
 
     [SupportedOSPlatform("windows")]
     private static ContainedFolder? TryOpenWindows(string folder, string root)
@@ -392,7 +394,7 @@ public sealed class ContainedFolder : IDisposable
     {
         // A handle that asks for no access is left out when the sharing of a folder is checked,
         // and the folder could then be renamed while the handle is open
-        var handle = CreateFileW(SystemIOWindows.AddExtendedDevicePathPrefix(Path.GetFullPath(RawFileName.ToWindows(path))), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
+        var handle = CreateFileW(ToExtendedPath(path), FILE_LIST_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, IntPtr.Zero, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, IntPtr.Zero);
         if (!handle.IsInvalid)
             return handle;
 
@@ -402,6 +404,19 @@ public sealed class ContainedFolder : IDisposable
             ? new DirectoryNotFoundException($"Could not find the folder \"{path}\"")
             : new IOException($"Failed to open the folder \"{path}\": {new Win32Exception(error).Message}", new Win32Exception(error));
     }
+
+    /// <summary>
+    /// Returns the full path to give Windows, with the extended device path prefix
+    /// </summary>
+    /// <remarks>
+    /// Without the prefix Windows, and <see cref="Path.GetFullPath(string)"/>, remove the dots and
+    /// spaces a name ends with, and the path is then that of another folder. The prefix is put on
+    /// first, so a path that is already a full one is not changed. A relative path cannot have the
+    /// prefix until it has been made a full one, and loses such dots and spaces as it always has.
+    /// </remarks>
+    [SupportedOSPlatform("windows")]
+    private static string ToExtendedPath(string path)
+        => SystemIOWindows.AddExtendedDevicePathPrefix(Path.GetFullPath(SystemIOWindows.AddExtendedDevicePathPrefix(RawFileName.ToWindows(path))));
 
     /// <summary>
     /// Returns the path of an open file or folder, where every link has been followed

@@ -311,7 +311,8 @@ public class FileRestoreDestinationProvider(string mountedPath, bool allowRestor
             var target = SystemIO.IO_OS.GetSymlinkTarget(new PathString(current));
             if (string.IsNullOrEmpty(target))
                 break;
-            current = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(current) ?? "", target));
+            // Not Path.GetFullPath, which on Windows removes the dots and spaces a name ends with
+            current = SystemIO.IO_OS.PathGetFullPath(Path.Combine(Path.GetDirectoryName(current) ?? "", target));
         }
 
         throw new UserInformationException($"Path traversal detected: {path} resolves outside {TargetDestination}", "RestorePathTraversal");
