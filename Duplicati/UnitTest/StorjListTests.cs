@@ -63,7 +63,7 @@ public class StorjListTests
         return service;
     }
 
-    private static uplink.NET.Models.Object CreateObject(string key, bool isPrefix = false)
+    private static uplink.NET.Models.Object CreateObject(string key, bool isPrefix)
         => new()
         {
             Key = key,
@@ -119,9 +119,9 @@ public class StorjListTests
     public async Task ASubfolderIsNotAFile()
     {
         var (names, _) = await ListAsync("backup",
-            CreateObject("backup/a.zip"),
+            CreateObject("backup/a.zip", false),
             CreateObject("backup/sub/", true),
-            CreateObject("backup/b.zip"));
+            CreateObject("backup/b.zip", false));
 
         Assert.That(names, Is.EqualTo(new[] { "a.zip", "b.zip" }));
     }
@@ -130,8 +130,8 @@ public class StorjListTests
     public async Task ANestedObjectIsNotAFileOfTheFolder()
     {
         var (names, _) = await ListAsync("backup",
-            CreateObject("backup/a.zip"),
-            CreateObject("backup/sub/c.zip"));
+            CreateObject("backup/a.zip", false),
+            CreateObject("backup/sub/c.zip", false));
 
         Assert.That(names, Is.EqualTo(new[] { "a.zip" }));
     }
@@ -140,8 +140,8 @@ public class StorjListTests
     public async Task TheFolderItselfIsNotAFile()
     {
         var (names, _) = await ListAsync("backup",
-            CreateObject("backup/"),
-            CreateObject("backup/a.zip"));
+            CreateObject("backup/", false),
+            CreateObject("backup/a.zip", false));
 
         Assert.That(names, Is.EqualTo(new[] { "a.zip" }));
     }
@@ -149,7 +149,7 @@ public class StorjListTests
     [Test]
     public async Task ThePrefixIsOnlyStrippedFromTheStart()
     {
-        var (names, _) = await ListAsync("backup", CreateObject("backup/backup/"), CreateObject("backup/my-backup/x"), CreateObject("backup/my-backup.zip"));
+        var (names, _) = await ListAsync("backup", CreateObject("backup/backup/", false), CreateObject("backup/my-backup/x", false), CreateObject("backup/my-backup.zip", false));
 
         Assert.That(names, Is.EqualTo(new[] { "my-backup.zip" }));
     }
@@ -158,9 +158,9 @@ public class StorjListTests
     public async Task TheBucketRootListsItsFiles()
     {
         var (names, options) = await ListAsync(null,
-            CreateObject("a.zip"),
+            CreateObject("a.zip", false),
             CreateObject("sub/", true),
-            CreateObject("sub/c.zip"));
+            CreateObject("sub/c.zip", false));
 
         Assert.That(options.Recursive, Is.False);
         Assert.That(names, Is.EqualTo(new[] { "a.zip" }));
