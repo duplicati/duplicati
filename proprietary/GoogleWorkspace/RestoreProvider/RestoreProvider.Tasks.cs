@@ -118,6 +118,14 @@ partial class RestoreProvider
             return existingTasks;
         }
 
+        /// <summary>
+        /// Checks if a task is completed
+        /// </summary>
+        /// <param name="task">The task to check</param>
+        /// <returns><c>true</c> if the task is completed, <c>false</c> if it is open</returns>
+        private static bool IsCompleted(Google.Apis.Tasks.v1.Data.Task task)
+            => string.Equals(task.Status, "completed", StringComparison.OrdinalIgnoreCase);
+
         public async Task<string?> CreateTask(string userId, string taskListId, Google.Apis.Tasks.v1.Data.Task task, CancellationToken cancel)
         {
             var tasksService = Provider._apiHelper.GetTasksService(userId);
@@ -126,8 +134,11 @@ partial class RestoreProvider
             if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(task.Title))
             {
                 var existingTasks = await GetExistingTasks(userId, taskListId, cancel);
+                // Completed tasks stay in the list for good, so a completed task
+                // must not keep an open task with the same title from being restored
                 var duplicate = existingTasks.FirstOrDefault(t =>
-                    t.Title?.Equals(task.Title, StringComparison.OrdinalIgnoreCase) == true);
+                    t.Title?.Equals(task.Title, StringComparison.OrdinalIgnoreCase) == true
+                    && IsCompleted(t) == IsCompleted(task));
 
                 if (duplicate != null)
                 {
