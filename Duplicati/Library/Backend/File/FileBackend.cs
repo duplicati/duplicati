@@ -659,6 +659,8 @@ namespace Duplicati.Library.Backend
         {
             if (systemIO.DirectoryExists(new PathString(m_path)))
                 throw new FolderAreadyExistedException();
+            if (systemIO.FileExists(new PathString(Path.TrimEndingDirectorySeparator(m_path))))
+                throw new FolderIsAFileException();
 
             await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, _
                 => systemIO.DirectoryCreate(new PathString(m_path))

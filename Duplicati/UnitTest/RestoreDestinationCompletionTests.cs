@@ -102,7 +102,7 @@ namespace Duplicati.UnitTest
             /// <summary>
             /// Constructor used when instantiating the provider for an operation.
             /// </summary>
-            public RecordingRestoreDestinationProvider(string url, Dictionary<string, string> options)
+            public RecordingRestoreDestinationProvider(string url, Dictionary<string, string?> options)
                 => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder, true, false, true);
 
             public string Key => ProviderKey;
@@ -208,14 +208,14 @@ namespace Duplicati.UnitTest
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        private Dictionary<string, string> BackupOptions()
+        private Dictionary<string, string?> BackupOptions()
             => new(TestOptions) { ["blocksize"] = "16kb", ["dblock-size"] = "64kb" };
 
         /// <summary>
         /// The restore runs one file processor, so a stop requested while the
         /// first file is written leaves files that are not restored.
         /// </summary>
-        private Dictionary<string, string> RestoreOptions()
+        private Dictionary<string, string?> RestoreOptions()
             => new(BackupOptions())
             {
                 ["restore-path"] = $"@{ProviderKey}://target",

@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class IndexForUnknownVolumeTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         blocksize = "10KB",

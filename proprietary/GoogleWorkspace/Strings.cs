@@ -96,8 +96,11 @@ internal static class Strings
     public static string DriveChangesTooMany(string driveName, int limit) => LC.L($"Drive {driveName} reports more than {limit} changes, listing the drive in full instead");
     public static string DriveChangesArrangeFailed(string driveName) => LC.L($"The changes reported for drive {driveName} could not be arranged for listing, listing the drive in full");
     public static string DriveChangesTokenMissing(string driveName) => LC.L($"The changes feed of drive {driveName} did not end with a new start page token, so the drive is listed in full next time");
+    public static string CalendarEventAlreadyExists(string summary) => LC.L($"The event {summary} was not restored, because the calendar reports that it already has an event with the same id");
     public static string CalendarSyncTokenExpired(string calendarId, string userId) => LC.L($"The stored sync token of calendar {calendarId} of user {userId} is no longer accepted, listing the calendar in full");
     public static string CalendarSyncTokenMissing(string calendarId, string userId) => LC.L($"The listing of calendar {calendarId} of user {userId} did not end with a sync token, so the calendar is listed in full next time");
+    public static string CalendarSeriesNotRestored(string summary) => LC.L($"The occurrence {summary} is skipped, because its series could not be restored");
+    public static string CalendarOccurrenceNotFound(string summary, string originalStart) => LC.L($"The changed occurrence {summary} could not be restored, because the restored series has no occurrence at {originalStart}");
     public static string ContactsSyncTokenExpired(string userId) => LC.L($"The stored sync token of the contacts of user {userId} is no longer accepted, listing the contacts in full");
     public static string ContactsSyncTokenMissing(string userId) => LC.L($"The listing of the contacts of user {userId} did not end with a sync token, so the contacts are listed in full next time");
     public static string ExistingContactsNotRead(string userId, string error) => LC.L($"The existing contacts of user {userId} could not be read, so contacts that are already there are restored again: {error}");

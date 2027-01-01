@@ -88,7 +88,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             var prevId = prevs.Length == 0 ? -1 : prevs.Last();
             DateTime? syntheticFilelistTime = null;
 
-            FilesetVolumeWriter fsw = null;
+            FilesetVolumeWriter? fsw = null;
             try
             {
                 var fileTime = await FilesetVolumeWriter.ProbeUnusedFilenameNameAsync(database, options, incompleteSet.Value, taskreader.ProgressToken).ConfigureAwait(false);

@@ -34,7 +34,7 @@ namespace Duplicati.Library.Main.Strings
         public static string UnknownGateway { get { return LC.L(@"not known"); } }
         public static string TemporarySpaceLowered(string folder, string free, string volumeSize, int compressors, int uploads, int newCompressors, int newUploads) { return LC.L(@"The temporary folder {0} has {1} free, which is too little for {3} compressors and {4} uploads of {2} volumes at once. This backup runs with {5} compressors and {6} uploads instead, which can be slower.", folder, free, volumeSize, compressors, uploads, newCompressors, newUploads); }
         public static string TemporarySpaceTooSmall(string folder, string free, string needed, int compressors, int uploads, string compressorsOption, string uploadsOption, string tempdirOption, string volumeSizeOption) { return LC.L(@"The temporary folder {0} has {1} free, but {3} compressors and {4} uploads can need {2}, so the backup may fail when the folder fills up. Lower --{5} or --{6}, choose a larger folder with --{7}, or use smaller volumes with --{8}.", folder, free, needed, compressors, uploads, compressorsOption, uploadsOption, tempdirOption, volumeSizeOption); }
-        public static string HashMismatchError(string filename, string recordedhash, string actualhash) { return LC.L(@"Hash mismatch on file ""{0}"", recorded hash: {1}, actual hash {2}", filename, recordedhash, actualhash); }
+        public static string HashMismatchError(string filename, string? recordedhash, string actualhash) { return LC.L(@"Hash mismatch on file ""{0}"", recorded hash: {1}, actual hash {2}", filename, recordedhash, actualhash); }
         public static string RemoteFileDamagedError(string filename, string details) { return LC.L(@"The remote file {0} is damaged: two downloads gave the same wrong content, so this is not a transfer error. {1}", filename, details); }
         public static string DownloadedFileSizeError(string filename, long actualsize, long expectedsize) { return LC.L(@"The file {0} was downloaded and had size {1} but the size was expected to be {2}", filename, actualsize, expectedsize); }
         public static string DeprecatedOptionUsedWarning(string optionname, string message) { return LC.L(@"The option --{0} has been deprecated: {1}", optionname, message); }
@@ -66,7 +66,7 @@ namespace Duplicati.Library.Main.Strings
         public static string SourceVolumeNameInvalidError(string filename) { return LC.L(@"The source {0} uses an invalid volume name, aborting backup", filename); }
         public static string SourceVolumeNameNotFoundError(string filename, Guid volumeGuid) { return LC.L(@"The source {0} is on volume {1}, which could not be found, aborting backup", filename, volumeGuid); }
         public static string BackendNotSupportedHttpError => LC.L(@"The backend url cannot start with {0} or {1}. If you intend to use a webdav backend, please use a url starting with {2}", "http://", "https://", "webdav://");
-        public static string BackendNotSupportedError(string protocol, string supported) { return LC.L(@"The backend protocol {0} is not supported. Please use one of the following protocols: {1}", protocol, supported); }
+        public static string BackendNotSupportedError(string? protocol, string supported) { return LC.L(@"The backend protocol {0} is not supported. Please use one of the following protocols: {1}", protocol, supported); }
     }
 
     internal static class Options
@@ -428,6 +428,8 @@ namespace Duplicati.Library.Main.Strings
         public static string ExcludeemptyfoldersShort { get { return LC.L("Exclude empty folders"); } }
         public static string OnefilesystemLong { get { return LC.L("Use this option to stay on the file systems of the source folders. A folder below a source folder where another file system or volume is mounted, such as a disk, a network share or a virtual file system like /proc, is left out together with its contents. A source folder is always included, even when it is a mount point itself. On Windows a volume mounted in a folder is otherwise stored as a link without its contents, unless --symlink-policy is set to Follow."); } }
         public static string OnefilesystemShort { get { return LC.L("Do not cross file system boundaries"); } }
+        public static string IncludekernelfilesystemsLong { get { return LC.L("On Linux, the kernel shows its state as files in folders such as /proc, /sys and /dev. When such a folder is found below a source folder, the folder is stored empty and the files in it are left out, as they cannot be restored. A source folder is always included, even when it is such a folder itself. Use this option to back up the files in these folders as well."); } }
+        public static string IncludekernelfilesystemsShort { get { return LC.L("Back up the files of the Linux kernel"); } }
         public static string IgnorefilenamesLong { get { return LC.L("Use this option to set a filename, or list of filenames, that indicate exclusion of a folder which contains it. A common use would be to have a file named something like \".nobackup\" and place this file into folders that should not be backed up."); } }
         public static string IgnorefilenamesShort { get { return LC.L("List of filenames that exclude folders"); } }
         public static string ExclusionfilenameLong { get { return LC.L(@"A file with this name in a source folder holds rules for what to leave out below that folder, written like a .gitignore file: one pattern per line, such as ""*.tmp"" or ""build/"". A line starting with ""!"" includes again what an earlier line excluded, a line ending with ""/"" only matches folders, and a line with a ""/"" at the start or in the middle is matched from the folder of the file. A file in a folder further down takes precedence. The file itself is backed up. Set this option to an empty value to not read such files."); } }
@@ -622,7 +624,7 @@ namespace Duplicati.Library.Main.Strings
     internal static class BackendMananger
     {
         public static string ThrottleNotSupported(string backend, string option) { return LC.L(@"The speed limits are not applied, as the destination type ""{0}"" does not support them with the current options. The files are transferred at full speed. To run without the limits and without this message, use --{1}", backend, option); }
-        public static string EncryptionModuleNotFound(string name) { return LC.L(@"The encryption module {0} was not found", name); }
+        public static string EncryptionModuleNotFound(string? name) { return LC.L(@"The encryption module {0} was not found", name); }
         public static string UnencryptedRemoteFile(string filename) { return LC.L(@"The remote file {0} is not encrypted, but the backup uses encryption. The file is not used, as anyone with access to the destination could have placed it there. If the destination is supposed to have unencrypted files, set --{1} to accept them.", filename, "allow-unencrypted-volumes"); }
     }
 

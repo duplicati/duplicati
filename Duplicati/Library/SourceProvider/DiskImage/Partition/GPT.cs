@@ -48,7 +48,6 @@ internal class GPT : IPartitionTable
     private const long GptSignature = PartitionConstants.GptSignature;
     private const int MbrSize = PartitionConstants.MbrSize;
     private const ushort MbrBootSignature = PartitionConstants.MbrBootSignature;
-    private const byte ProtectiveMbrType = PartitionConstants.ProtectiveMbrType;
 
     // Internal state
     private bool m_parsed = false;
@@ -156,12 +155,7 @@ internal class GPT : IPartitionTable
         if (bootSignature != MbrBootSignature)
             return false;
 
-        // Check if first partition entry has protective MBR type (0xEE)
-        byte partitionType = m_protectiveMbrBytes[450];
-        if (partitionType != ProtectiveMbrType)
-            return false;
-
-        return true;
+        return PartitionTableFactory.HasProtectiveEntry(m_protectiveMbrBytes);
     }
 
     /// <summary>

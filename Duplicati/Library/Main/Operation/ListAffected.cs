@@ -38,10 +38,13 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(string[] args, Action<IListAffectedResults> callback = null)
+        public async Task RunAsync(string[]? args, Action<IListAffectedResults>? callback = null)
         {
             if (!File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
+
+            // No paths given lists nothing
+            args ??= [];
 
             await using var db = await Database.Local.LocalListAffectedDatabase.CreateAsync(m_options.Dbpath, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
             if (callback == null)

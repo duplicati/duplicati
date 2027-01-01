@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class ReadAfterFailedBackupTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         blocksize = "10KB",
         dblock_size = "100KB",

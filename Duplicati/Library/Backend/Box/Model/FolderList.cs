@@ -1,9 +1,9 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
 public class FolderList
 {
-    [JsonProperty("total_count")] public long TotalCount { get; set; }
-    [JsonProperty("entries")] public MiniFolder[]? Entries { get; set; }
+    [JsonPropertyName("total_count")] public long TotalCount { get; set; }
+    [JsonPropertyName("entries")] public MiniFolder[]? Entries { get; set; }
 }

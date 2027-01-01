@@ -44,7 +44,7 @@ public class RestorePathWithoutValueTests : BasicSetupHelper
         var file = Path.Combine(DATAFOLDER, "f.txt");
         File.WriteAllText(file, "original");
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         // Changed after the backup, so a restore to the original location would put it back
@@ -71,7 +71,7 @@ public class RestorePathWithoutValueTests : BasicSetupHelper
         var file = Path.Combine(DATAFOLDER, "f.txt");
         File.WriteAllText(file, "original");
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         var args = new[] { "restore", "file://" + TARGETFOLDER, file, "--restore-path=" + RESTOREFOLDER }

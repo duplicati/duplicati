@@ -52,9 +52,9 @@ public class MaxBackupRuntimeTests : BasicSetupHelper
         }
     }
 
-    private async Task<IBackupResults> BackupAsync(string? maxRuntime, string? throttleUpload, Dictionary<string, string>? extraOptions = null)
+    private async Task<IBackupResults> BackupAsync(string? maxRuntime, string? throttleUpload, Dictionary<string, string?>? extraOptions = null)
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dblock-size"] = "100kb",
             ["blocksize"] = "4kb",
@@ -84,7 +84,7 @@ public class MaxBackupRuntimeTests : BasicSetupHelper
             Directory.Delete(this.RESTOREFOLDER, true);
         Directory.CreateDirectory(this.RESTOREFOLDER);
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["blocksize"] = "4kb",
@@ -153,7 +153,7 @@ public class MaxBackupRuntimeTests : BasicSetupHelper
         // The files are processed at full speed, well within the limit, while the verification
         // after the backup downloads its samples slowly, so the limit is reached during it
         const int Samples = 1;
-        var results = await BackupAsync("12s", null, new Dictionary<string, string>
+        var results = await BackupAsync("12s", null, new Dictionary<string, string?>
         {
             ["backup-test-samples"] = Samples.ToString(),
             ["throttle-download"] = "5kb",
@@ -165,7 +165,7 @@ public class MaxBackupRuntimeTests : BasicSetupHelper
         Assert.That(results.Warnings.Count(x => x.Contains("max-backup-runtime")), Is.Zero, string.Join("; ", results.Warnings));
 
         // Each sample is a block volume and an index file, and the one file list is checked too
-        var verifications = ((BackupResults)results).TestResults.Verifications.ToList();
+        var verifications = ((BackupResults)results).TestResults!.Verifications.ToList();
         Assert.That(verifications.Count, Is.EqualTo(Samples * 2 + 1), string.Join("; ", verifications.Select(x => x.Key)));
         Assert.That(await RestoredFileCountAsync(), Is.EqualTo(FileCount));
     }

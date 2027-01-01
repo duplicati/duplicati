@@ -33,7 +33,7 @@ namespace Duplicati.Library.Main.Operation.Backup
     {
         public static async Task RunAsync(
             ISourceProvider sources,
-            UsnJournalService journalService,
+            UsnJournalService? journalService,
             BackupResults result,
             Options options,
             IFilter filter,
@@ -68,23 +68,27 @@ namespace Duplicati.Library.Main.Operation.Backup
                     {
                         while (await taskreader.ProgressRendevouzAsync() && !token.IsCancellationRequested)
                         {
-                            var entry = await self.Input.ReadAsync();
-                            if (entry.IsFolder)
-                                continue;
-
-                            count++;
-
-                            try
+                            foreach (var entry in await self.Input.ReadAsync())
                             {
-                                // Reading the size is a synchronous call that can get stuck on a source
-                                // that stopped answering, so it is read on its own and not waited for
-                                // once the counting is stopped
-                                var entrySize = await Task.Run(() => entry.Size, CancellationToken.None).UntilCancelledAsync(token).ConfigureAwait(false);
-                                if (entrySize >= 0)
-                                    size += entrySize;
-                            }
-                            catch
-                            {
+                                if (entry.IsFolder)
+                                    continue;
+
+                                count++;
+
+                                try
+                                {
+                                    // Reading the size is a synchronous call that can get stuck on a source
+                                    // that stopped answering, so it is read on its own and not waited for
+                                    // once the counting is stopped. A size that is already read asks nothing.
+                                    var entrySize = entry is IReadAheadSizeEntry { IsSizeRead: true }
+                                        ? entry.Size
+                                        : await Task.Run(() => entry.Size, CancellationToken.None).UntilCancelledAsync(token).ConfigureAwait(false);
+                                    if (entrySize >= 0)
+                                        size += entrySize;
+                                }
+                                catch
+                                {
+                                }
                             }
 
                             result.OperationProgressUpdater.UpdatefileCount(count, size, false);

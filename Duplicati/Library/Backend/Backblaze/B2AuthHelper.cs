@@ -35,7 +35,7 @@ namespace Duplicati.Library.Backend.Backblaze;
 /// <param name="userid">Username</param>
 /// <param name="password">Password</param>
 /// <param name="httpClient">HttpClient instance to use and pass along to JsonWebHelperHttpClient</param>
-public class B2AuthHelper(string userid, string password, HttpClient httpClient, TimeoutOptionsHelper.Timeouts timeouts) : JsonWebHelperHttpClient(httpClient, JsonWebHelperHttpClient.DefaultJsonOptions)
+public class B2AuthHelper(string userid, string password, HttpClient httpClient, TimeoutOptionsHelper.Timeouts timeouts) : JsonWebHelperHttpClient(httpClient)
 {
     /// <summary>
     /// The configuration details after authorization
@@ -210,7 +210,7 @@ public class B2AuthHelper(string userid, string password, HttpClient httpClient,
         }).ConfigureAwait(false);
 
         // The body is empty for some errors
-        var errorResponse = (string.IsNullOrWhiteSpace(rawData) ? null : JsonSerializer.Deserialize<ErrorResponse>(rawData, DefaultJsonOptions))
+        var errorResponse = (string.IsNullOrWhiteSpace(rawData) ? null : JsonSerializer.Deserialize<ErrorResponse>(rawData, JsonOptions))
             ?? new ErrorResponse { Status = (int)responseContext.StatusCode, Message = responseContext.ReasonPhrase };
         throw new UserInformationException($"Backblaze ErrorResponse: {errorResponse.Status} - {errorResponse.Code}: {errorResponse.Message}", "BackblazeErrorResponse");
     }

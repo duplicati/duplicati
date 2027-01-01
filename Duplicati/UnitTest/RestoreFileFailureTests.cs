@@ -84,16 +84,16 @@ namespace Duplicati.UnitTest
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        private Dictionary<string, string> BackupOptions()
-            => new Dictionary<string, string>(TestOptions) { ["blocksize"] = $"{BlockSize}b" };
+        private Dictionary<string, string?> BackupOptions()
+            => new Dictionary<string, string?>(TestOptions) { ["blocksize"] = $"{BlockSize}b" };
 
         /// <summary>
         /// The restore runs one file processor, so a failure that ends the processor ends the
         /// restore. The blocks come from the backup rather than from the source files, and
         /// several requests are sent ahead of the one being written.
         /// </summary>
-        private Dictionary<string, string> RestoreOptions()
-            => new Dictionary<string, string>(BackupOptions())
+        private Dictionary<string, string?> RestoreOptions()
+            => new Dictionary<string, string?>(BackupOptions())
             {
                 ["restore-path"] = RESTOREFOLDER,
                 ["restore-legacy"] = "false",
@@ -106,7 +106,7 @@ namespace Duplicati.UnitTest
         /// Runs the restore and returns its results, the files it reported as not restored and
         /// the block and volume count errors it logged.
         /// </summary>
-        private async Task<(RestoreResults Results, List<string> CountErrors)> RestoreAsync(Dictionary<string, string> options)
+        private async Task<(RestoreResults Results, List<string> CountErrors)> RestoreAsync(Dictionary<string, string?> options)
         {
             var countErrors = new ConcurrentQueue<string>();
             RestoreResults? results = null;
