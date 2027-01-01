@@ -55,6 +55,13 @@ Examines all files found in localfolder and produces an index.txt file, which is
 The index file can be rather large. It defaults to being stored in <localfolder> but can be specified with --indexfile.
 Some files are created in the system temporary folder, use --tempdir to set an alternative temporary folder location.
 
+%RECOVERY_EXE% index <remoteurl> [options]
+
+Produces the same index from the index files (dindex) on <remoteurl>, so the block files (dblock) do not have to be downloaded to see where each block is.
+A block file that no index file describes is downloaded and examined, and an index file that describes a block file that is not on <remoteurl> is reported.
+The index file defaults to index.txt in the current folder but can be specified with --indexfile. Use --passphrase if the files are encrypted.
+The restore command still reads the block files from a local folder.
+
 
 
 Restore
