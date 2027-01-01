@@ -144,7 +144,7 @@ public class PurgeBrokenMissingVolumesTests : BasicSetupHelper
         File.Delete(dataFile);
 
         using (var c = new Controller(Target, TestOptions, null))
-            Assert.CatchAsync(async () => await c.PurgeBrokenFilesAsync(null));
+            Assert.ThrowsAsync<DatabaseInconsistencyException>(async () => await c.PurgeBrokenFilesAsync(null));
 
         await using (var db = await SQLiteLoader.LoadConnectionAsync(DBFILE))
         await using (var cmd = db.CreateCommand())
@@ -200,12 +200,14 @@ public class PurgeBrokenMissingVolumesTests : BasicSetupHelper
             TestUtils.AssertResults(await c.RepairAsync());
         await BackupAsync();
 
-        Assert.That(await VersionCountAsync(), Is.GreaterThanOrEqualTo(3));
-        Assert.That(RemoteFiles("*.dlist.*"), Has.Length.EqualTo(await VersionCountAsync()));
+        // Without its data file, the newest version no longer has the file, so the backup adds a version
+        var versions = dataFileMissing ? 4 : 3;
+        Assert.That(await VersionCountAsync(), Is.EqualTo(versions));
+        Assert.That(RemoteFiles("*.dlist.*"), Has.Length.EqualTo(versions));
 
         // The version whose filelist was made again can be restored
         File.Delete(Path.Combine(DATAFOLDER, "c"));
-        using (var c = new Controller(Target, TestOptions.Expand(new { restore_path = RESTOREFOLDER, version = (await VersionCountAsync()) - 2 }), null))
+        using (var c = new Controller(Target, TestOptions.Expand(new { restore_path = RESTOREFOLDER, version = versions - 2 }), null))
             TestUtils.AssertResults(await c.RestoreAsync(null));
         TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, true, "Restore");
     }

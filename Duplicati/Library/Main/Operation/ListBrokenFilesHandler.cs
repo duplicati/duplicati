@@ -87,7 +87,7 @@ namespace Duplicati.Library.Main.Operation
                 // still be restored, so leave it for the repair to upload again.
                 var missingFilelists = missing.RemoveAll(x => x.Type == RemoteVolumeType.Files);
                 if (missingFilelists > 0)
-                    Logging.Log.WriteWarningMessage(LOGTAG, "MissingFilelistsNotPurged", null, "{0} filelist(s) are missing from the remote storage. The versions are kept, run repair to upload the filelist(s) again", missingFilelists);
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MissingFilelistsNotPurged", null, "{0} filelist(s) are missing from the remote storage. No version is removed because of this. Run repair afterwards to upload the filelist(s) that are still missing", missingFilelists);
 
                 if (options.PurgeDamagedVolumes)
                     missing.AddRange(await FindDamagedBlockVolumesAsync(backendManager, db, options, missing, result.TaskControl.ProgressToken).ConfigureAwait(false));
