@@ -39,7 +39,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IEnumerable<string> filterstrings, IBackendManager backendManager, Library.Utility.IFilter compositefilter)
+        public async Task RunAsync(IEnumerable<string>? filterstrings, IBackendManager backendManager, Library.Utility.IFilter? compositefilter)
         {
             if (string.IsNullOrEmpty(m_options.Restorepath))
                 throw new Exception("Cannot restore control files without --restore-path");
@@ -73,7 +73,8 @@ namespace Duplicati.Library.Main.Operation
                             return;
                         }
 
-                        var file = fileversion.Value.File;
+                        // Parsed from a listed file, so the file is set
+                        var file = fileversion.Value.File!;
                         var entry = await db
                             .GetRemoteVolumeAsync(file.Name, m_result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);

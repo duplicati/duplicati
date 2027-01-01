@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -2137,7 +2135,7 @@ namespace Duplicati.Library.Main.Database.Local
             while (await rd.ReadAsync(token).ConfigureAwait(false))
             {
                 yield return new RemoteVolume(
-                    rd.ConvertValueToString(0),
+                    rd.ConvertValueToString(0) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(1),
                     rd.ConvertValueToInt64(2, -1)
                 );
@@ -2516,6 +2514,60 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Marks the files that the legacy restore has written as verified, by setting their
+        /// <c>DataVerified</c> flag to 1 in one statement, so that
+        /// <see cref="AddCurrentFilesToRestoredHashesAsync"/> records them. Call it after the
+        /// restore of a version is done, as the flag also selects the files to restore.
+        /// </summary>
+        /// <param name="failedFileIds">The IDs of the files that could not be restored, which are not marked.</param>
+        /// <param name="requireAllBlocksRestored">
+        /// <c>true</c> to leave out the files that do not have all of their data blocks, for a restore that
+        /// does not check the hash of the files. Requires the list of blocks to restore, which only the
+        /// legacy restore builds.
+        /// </param>
+        /// <param name="token">A cancellation token to monitor for cancellation requests.</param>
+        /// <returns>The number of files marked.</returns>
+        public async Task<long> MarkRestoredFilesDataVerifiedAsync(IEnumerable<long> failedFileIds, bool requireAllBlocksRestored, CancellationToken token)
+        {
+            if (m_tempfiletable == null)
+                return 0;
+
+            var failedList = failedFileIds as IList<long> ?? failedFileIds.ToList();
+
+            var failedClause = failedList.Count == 0
+                ? ""
+                : @"AND ""ID"" NOT IN (@IDs)";
+
+            var blocksClause = requireAllBlocksRestored
+                ? $@"AND ""ID"" NOT IN (
+                        SELECT ""FileID""
+                        FROM ""{m_tempblocktable}""
+                        WHERE
+                            ""Restored"" = 0
+                            AND ""Metadata"" = 0
+                    )"
+                : "";
+
+            // One statement for all the files; a long list goes through a temporary table
+            await using var tmptable = await TemporaryDbValueList.CreateAsync(m_connection, m_rtr, failedList, token)
+                .ConfigureAwait(false);
+            await using var cmd = m_connection.CreateCommand($@"
+                UPDATE ""{m_tempfiletable}""
+                SET ""DataVerified"" = 1
+                WHERE
+                    ""DataVerified"" = 0
+                    {failedClause}
+                    {blocksClause}
+            ")
+                .SetTransaction(m_rtr);
+            if (failedList.Count > 0)
+                await cmd.ExpandInClauseParameterMssqliteAsync("@IDs", tmptable, token)
+                    .ConfigureAwait(false);
+
+            return await cmd.ExecuteNonQueryAsync(writeLog: false, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
         /// Creates a persistent scratch table (a regular table in the database file, visible
         /// across connections) that records the file hashes already restored in previous
         /// versions during a <c>--restore-all-files=unique</c> run. The table is keyed by a
@@ -2559,8 +2611,8 @@ namespace Duplicati.Library.Main.Database.Local
         /// (<c>Restore.FileProcessor</c>) after a file's content has been successfully
         /// restored and its hash verified, so that <see cref="AddCurrentFilesToRestoredHashesAsync"/>
         /// can record only successfully restored files for de-duplication. The legacy restore
-        /// path sets this flag via the block marker; this method exposes the same update for
-        /// callers that do not have a block marker.
+        /// path sets this flag via the block marker for files that were already in the target,
+        /// and via <see cref="MarkRestoredFilesDataVerifiedAsync"/> for the files it has written.
         /// </summary>
         /// <param name="targetfileid">The ID of the file in the prepared restore file list.</param>
         /// <param name="token">A cancellation token to monitor for cancellation requests.</param>

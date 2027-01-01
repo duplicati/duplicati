@@ -46,6 +46,7 @@ namespace Duplicati.Library.Interface.Strings
     internal static class Common
     {
         public static string FolderAlreadyExistsError { get { return LC.L(@"The folder cannot be created because it already exists"); } }
+        public static string FolderIsAFileError { get { return LC.L(@"The folder cannot be created because there is a file with that name"); } }
         public static string FolderMissingError { get { return LC.L(@"The requested folder does not exist"); } }
         public static string ObjectLockNotSupportedError { get { return LC.L(@"Object locking is not supported or not enabled on this destination"); } }
         public static string HardLinkNotSupportedError { get { return LC.L(@"The destination cannot create hard links"); } }

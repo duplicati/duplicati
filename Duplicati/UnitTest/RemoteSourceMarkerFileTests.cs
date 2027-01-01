@@ -57,7 +57,7 @@ public class RemoteSourceMarkerFileTests : BasicSetupHelper
             ? $"@{root}|file://{DATAFOLDER.Replace('\\', '/')}?use-move-for-put=false"
             : root;
 
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([source]));
 

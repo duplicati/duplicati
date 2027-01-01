@@ -28,7 +28,6 @@ using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
-using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -159,10 +158,6 @@ internal static class GoogleRestoreTestSupport
         using (GoogleWorkspaceTestSupport.UseHandler(fake))
         using (var provider = new RestoreProvider($"googleworkspace://{Uri.EscapeDataString(target)}", options))
         {
-            // The provider builds the helper for its writes itself, so it has to be replaced
-            typeof(RestoreProvider).GetField("_apiHelper", BindingFlags.NonPublic | BindingFlags.Instance)!
-                .SetValue(provider, GoogleWorkspaceTestSupport.CreateApiHelper(fake, OptionsHelper.ParseOptions(options), true));
-
             await provider.Initialize(CancellationToken.None);
             foreach (var item in items)
             {

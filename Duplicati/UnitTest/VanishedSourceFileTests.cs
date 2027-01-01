@@ -138,7 +138,7 @@ public class VanishedSourceFileTests : BasicSetupHelper
     public async Task AFileThatIsGoneWhenItIsReadIsLeftOutWithAWarningAsync()
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new VanishingFileProvider());
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
 
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
         {

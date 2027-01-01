@@ -121,12 +121,14 @@ namespace Duplicati.Library.Main.Operation
             if (m_stream != null)
                 try { m_stream.Dispose(); }
                 catch (Exception ex) { Logging.Log.WriteWarningMessage(LOGTAG, "DisposeError", ex, "Failed to dispose stream"); }
-                finally { m_stream = null; }
+                // Cleared on dispose; a disposed storage is not used
+                finally { m_stream = null!; }
 
             if (m_temp != null)
                 try { m_temp.Dispose(); }
                 catch (Exception ex) { Logging.Log.WriteWarningMessage(LOGTAG, "DisposeError", ex, "Failed to temp file stream"); }
-                finally { m_temp = null; }
+                // Cleared on dispose; a disposed storage is not used
+                finally { m_temp = null!; }
 
         }
 

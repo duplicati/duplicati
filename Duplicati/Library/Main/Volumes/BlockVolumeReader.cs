@@ -45,7 +45,7 @@ namespace Duplicati.Library.Main.Volumes
         {
         }
 
-        public BlockVolumeReader(string compressor, string file, Options options, string remoteName = null)
+        public BlockVolumeReader(string compressor, string file, Options options, string? remoteName = null)
             : base(compressor, file, options, remoteName)
         {
         }
@@ -71,7 +71,12 @@ namespace Duplicati.Library.Main.Volumes
             return ReadBlocklistUnverified(m_compression, Library.Utility.Utility.Base64PlainToBase64Url(hash), hashsize);
         }
 
-        public Stream ReadBlocklistRaw(string hash)
+        /// <summary>
+        /// Opens the blocklist with the given hash without checking its contents
+        /// </summary>
+        /// <param name="hash">The hash of the blocklist</param>
+        /// <returns>The stream with the blocklist, or null if the volume does not hold it, which callers handle as a damaged volume</returns>
+        public Stream? ReadBlocklistRaw(string hash)
         {
             return m_compression.OpenRead(Library.Utility.Utility.Base64PlainToBase64Url(hash));
         }

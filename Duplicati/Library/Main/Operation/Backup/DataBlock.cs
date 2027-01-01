@@ -64,7 +64,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             if (Data != null)
             {
                 ArrayPool<byte>.Shared.Return(Data);
-                Data = null;
+                Data = null!;
             }
         }
     }

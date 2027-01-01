@@ -297,9 +297,42 @@ namespace Duplicati.Library.Modules.Builtin
 
             // Without a validation callback, the client accepts any server certificate
             var validator = new Utility.SslCertificateValidator(m_acceptAnyCertificate, m_acceptSpecificCertificates, m_ignoreRevocationFailure);
-            using (ArtalkXmppClient client = new ArtalkXmppClient(target.Host, target.Username, string.IsNullOrWhiteSpace(m_password) ? target.Password : m_password, target.Port, true, validator.ValidateServerCertificate))
+            var password = string.IsNullOrWhiteSpace(m_password) ? target.Password : m_password;
+
+            // The client signs in as soon as it has connected, also when the server does not offer
+            // encryption, or when someone on the network has removed the offer. It has no setting to
+            // prevent that, so it only gets the password when the certificate of the server has been
+            // accepted, which happens on the connection that is then encrypted. Without a password
+            // the client does not sign in at all.
+            ArtalkXmppClient? client = null;
+            var certificateSeen = false;
+            bool AcceptCertificate(object sender, System.Security.Cryptography.X509Certificates.X509Certificate? certificate, System.Security.Cryptography.X509Certificates.X509Chain? chain, System.Net.Security.SslPolicyErrors errors)
             {
-                client.Connect(resource);
+                certificateSeen = true;
+                if (!validator.ValidateServerCertificate(sender, certificate, chain, errors))
+                    return false;
+
+                if (client != null && password != null)
+                    client.Password = password;
+                return true;
+            }
+
+            using (client = new ArtalkXmppClient(target.Host, target.Port, true, AcceptCertificate, false))
+            {
+                // Setting the user name makes the client sign in when it connects
+                client.Username = target.Username;
+                try
+                {
+                    client.Connect(resource);
+                }
+                catch (System.Security.Authentication.AuthenticationException) when (!certificateSeen)
+                {
+                    throw new UserInformationException(Strings.SendJabberMessage.EncryptionNotOffered(target.Host), "XmppEncryptionNotOffered");
+                }
+
+                if (!client.IsEncrypted)
+                    throw new UserInformationException(Strings.SendJabberMessage.EncryptionNotOffered(target.Host), "XmppEncryptionNotOffered");
+
                 try
                 {
                     SendToRecipients(m_to, jid =>

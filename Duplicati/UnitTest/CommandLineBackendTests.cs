@@ -137,10 +137,10 @@ public class CommandLineBackendTests : BasicSetupHelper
     /// The options that make the fake tool keep the files in <see cref="Remote"/>. The folder is
     /// written in the commands, in quotes, as it has a space in it.
     /// </summary>
-    private Dictionary<string, string> ToolOptions(string tool, Dictionary<string, string>? options = null)
+    private Dictionary<string, string?> ToolOptions(string tool, Dictionary<string, string?>? options = null)
     {
         var remote = Remote + Path.DirectorySeparatorChar;
-        return new Dictionary<string, string>(options ?? [])
+        return new Dictionary<string, string?>(options ?? [])
         {
             [CommandLineBackend.OPTION_LIST] = $"\"{tool}\" list \"{Remote}\"",
             [CommandLineBackend.OPTION_GET] = $"\"{tool}\" get \"{remote}{{remotename}}\" {{localfile}}",
@@ -152,7 +152,7 @@ public class CommandLineBackendTests : BasicSetupHelper
     }
 
     /// <summary>Creates the backend through the loader, as an operation does</summary>
-    private static IBackend CreateBackend(string url, Dictionary<string, string> options)
+    private static IBackend CreateBackend(string url, Dictionary<string, string?> options)
         => BackendLoader.GetBackend(url, options.ToDictionary(x => x.Key, x => (string?)x.Value))
             ?? throw new InvalidOperationException($"No backend for {url}");
 

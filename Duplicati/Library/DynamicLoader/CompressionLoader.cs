@@ -49,11 +49,6 @@ namespace Duplicati.Library.DynamicLoader
             }
 
             /// <summary>
-            /// Returns the subfolders searched for compression modules
-            /// </summary>
-            protected override string[] Subfolders => ["compression"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<ICompression> BuiltInModules => CompressionModules.BuiltInCompressionModules;

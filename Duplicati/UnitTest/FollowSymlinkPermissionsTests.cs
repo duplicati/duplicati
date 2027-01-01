@@ -91,11 +91,11 @@ public class FollowSymlinkPermissionsTests : BasicSetupHelper
         CreateFile(linkTarget, isRoot);
         File.CreateSymbolicLink(Path.Combine(this.DATAFOLDER, "link.txt"), linkTarget);
 
-        var backupOptions = new Dictionary<string, string>(this.TestOptions) { ["symlink-policy"] = "follow" };
+        var backupOptions = new Dictionary<string, string?>(this.TestOptions) { ["symlink-policy"] = "follow" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
-        var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["restore-permissions"] = "true"
@@ -135,11 +135,11 @@ public class FollowSymlinkPermissionsTests : BasicSetupHelper
         }
         File.CreateSymbolicLink(Path.Combine(this.DATAFOLDER, "link"), linkTarget);
 
-        var backupOptions = new Dictionary<string, string>(this.TestOptions) { ["symlink-policy"] = "follow" };
+        var backupOptions = new Dictionary<string, string?>(this.TestOptions) { ["symlink-policy"] = "follow" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
-        var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["restore-permissions"] = "true"
