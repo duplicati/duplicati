@@ -118,21 +118,24 @@ public class GoogleDocsRestoreTests
         Assert.That(drive.Contents, Is.EqualTo(new[] { "exported" }));
     }
 
-    [Test]
     [Category("GoogleWorkspace")]
-    public async Task FileThatCannotBeConvertedIsRestoredAsExported()
+    [TestCase(HttpStatusCode.BadRequest, "conversionUnsupportedConversionPath")]
+    [TestCase(HttpStatusCode.RequestEntityTooLarge, "uploadTooLarge")]
+    // A 5xx is also taken for the conversion, but it is retried for minutes first, so it is not tried here
+    public async Task FileThatCannotBeConvertedIsRestoredAsExported(HttpStatusCode status, string reason)
     {
-        var drive = new FakeDrive { ConversionError = (HttpStatusCode.BadRequest, "conversionUnsupportedConversionPath") };
+        var drive = new FakeDrive { ConversionError = (status, reason) };
         Assert.That(await RestoreAsync(drive, GoogleMimeTypes.Document), Is.EqualTo(new[] { "ImportGoogleWorkspaceFileNotConverted" }));
         Assert.That(drive.CreatedTypes, Is.EqualTo(new[] { GoogleMimeTypes.Document, null }));
         Assert.That(drive.Contents, Is.EqualTo(new[] { "exported" }));
     }
 
-    [Test]
     [Category("GoogleWorkspace")]
-    public async Task AFullDriveIsNotTakenForAFailedConversion()
+    [TestCase(HttpStatusCode.Forbidden, "storageQuotaExceeded")]
+    [TestCase(HttpStatusCode.NotFound, "notFound")]
+    public async Task ErrorThatIsNotAboutTheConversionFailsTheFile(HttpStatusCode status, string reason)
     {
-        var drive = new FakeDrive { ConversionError = (HttpStatusCode.Forbidden, "storageQuotaExceeded") };
+        var drive = new FakeDrive { ConversionError = (status, reason) };
         Assert.That(await RestoreAsync(drive, GoogleMimeTypes.Document), Has.Member("RestoreDriveFilesFailed").And.No.Member("ImportGoogleWorkspaceFileNotConverted"));
         Assert.That(drive.CreatedTypes, Is.EqualTo(new[] { GoogleMimeTypes.Document }));
         Assert.That(drive.Contents, Is.Empty);
