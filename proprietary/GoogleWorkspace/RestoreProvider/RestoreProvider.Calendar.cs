@@ -26,6 +26,18 @@ partial class RestoreProvider
         /// </summary>
         private const string CONFIRMED_STATUS = "confirmed";
 
+        /// <summary>
+        /// The events found for an iCalendar id, with the events this restore has added since.
+        /// A series and its occurrences share the id, so the calendar is asked once for all of them.
+        /// </summary>
+        private readonly Dictionary<(string UserId, string CalendarId, string ICalUID), List<Event>> _eventsByICalUID = new();
+
+        /// <summary>
+        /// The ids of the events this restore has put in the calendar, as opposed to the
+        /// events it found there
+        /// </summary>
+        private readonly HashSet<string> _restoredEventIds = new();
+
         public async Task<(string? UserId, string? CalendarId)> GetUserIdAndCalendarTarget(CancellationToken cancel)
         {
             if (_hasLoadedTargetInfo)
@@ -108,6 +120,9 @@ partial class RestoreProvider
         /// <returns>The events</returns>
         private async Task<List<Event>> FindEventsByICalUID(string userId, string calendarId, string iCalUID, CancellationToken cancel)
         {
+            if (_eventsByICalUID.TryGetValue((userId, calendarId, iCalUID), out var known))
+                return known;
+
             var request = Provider._apiHelper.GetCalendarService(userId).Events.List(calendarId);
             request.ICalUID = iCalUID;
 
@@ -119,7 +134,50 @@ partial class RestoreProvider
                 request.PageToken = page.NextPageToken;
             } while (!string.IsNullOrEmpty(request.PageToken));
 
+            _eventsByICalUID[(userId, calendarId, iCalUID)] = result;
             return result;
+        }
+
+        /// <summary>
+        /// Adds an event this restore created or changed to the events known for its iCalendar id,
+        /// so that later lookups see it without asking the calendar again
+        /// </summary>
+        /// <param name="userId">The user the calendar is accessed as</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="calendarEvent">The event as the calendar returned it</param>
+        private void RememberEvent(string userId, string calendarId, Event calendarEvent)
+        {
+            if (string.IsNullOrWhiteSpace(calendarEvent.ICalUID) || !_eventsByICalUID.TryGetValue((userId, calendarId, calendarEvent.ICalUID), out var known))
+                return;
+
+            known.RemoveAll(x => x.Id == calendarEvent.Id);
+            known.Add(calendarEvent);
+        }
+
+        /// <summary>
+        /// Gets a series by its id. The id is only the same as in the backup when the
+        /// calendar is the one the backup was made from.
+        /// </summary>
+        /// <param name="userId">The user the calendar is accessed as</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="seriesId">The id of the series</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The series, or <c>null</c> if the calendar has no series with the id</returns>
+        private async Task<Event?> FindSeriesById(string userId, string calendarId, string seriesId, CancellationToken cancel)
+        {
+            try
+            {
+                var series = await Provider._apiHelper.GetCalendarService(userId).Events.Get(calendarId, seriesId).ExecuteAsync(cancel);
+
+                // A deleted event is still returned, as cancelled
+                return series.Recurrence == null || string.Equals(series.Status, CalendarSourceEntry.CANCELLED_STATUS, StringComparison.OrdinalIgnoreCase)
+                    ? null
+                    : series;
+            }
+            catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.NotFound)
+            {
+                return null;
+            }
         }
 
         public async Task<string?> CreateEvent(string userId, string calendarId, Event eventItem, CancellationToken cancel)
@@ -153,6 +211,8 @@ partial class RestoreProvider
             try
             {
                 var createdEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
+                RememberEvent(userId, calendarId, createdEvent);
+                _restoredEventIds.Add(createdEvent.Id);
                 return createdEvent.Id;
             }
             catch (GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.Conflict)
@@ -170,6 +230,8 @@ partial class RestoreProvider
                     // and the copy gets an id of its own when it has no iCalUID
                     eventItem.ICalUID = null;
                     var copiedEvent = await calendarService.Events.Insert(eventItem, calendarId).ExecuteAsync(cancel);
+                    RememberEvent(userId, calendarId, copiedEvent);
+                    _restoredEventIds.Add(copiedEvent.Id);
                     return copiedEvent.Id;
                 }
 
@@ -184,6 +246,8 @@ partial class RestoreProvider
                         eventItem.Status = CONFIRMED_STATUS;
 
                     var restoredEvent = await calendarService.Events.Update(eventItem, calendarId, deletedEvent.Id).ExecuteAsync(cancel);
+                    RememberEvent(userId, calendarId, restoredEvent);
+                    _restoredEventIds.Add(restoredEvent.Id);
                     Log.WriteInformationMessage(LOGTAG, "CreateEventRestoreDeleted", $"Event with ICalUID {eventItem.ICalUID} was deleted in the calendar, restoring it.");
                     return restoredEvent.Id;
                 }
@@ -224,6 +288,117 @@ partial class RestoreProvider
 
             return null;
         }
+
+        /// <summary>
+        /// Restores a changed or cancelled occurrence of a series by applying it to the
+        /// occurrence with the same original start in the restored series
+        /// </summary>
+        /// <param name="userId">The user the calendar is accessed as</param>
+        /// <param name="calendarId">The calendar</param>
+        /// <param name="seriesId">The id of the restored series, or <c>null</c> if the series is not part of the restore</param>
+        /// <param name="occurrence">The occurrence from the backup</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The id of the occurrence in the calendar, or <c>null</c> if there is nothing to restore it to</returns>
+        public async Task<string?> RestoreOccurrence(string userId, string calendarId, string? seriesId, Event occurrence, CancellationToken cancel)
+        {
+            // When existing items are ignored, nothing in the calendar is looked up, so an
+            // occurrence without its series in the restore is not applied to a series there
+            if (!Provider._ignoreExisting && seriesId == null && string.IsNullOrWhiteSpace(occurrence.ICalUID) && !string.IsNullOrEmpty(occurrence.RecurringEventId))
+            {
+                // A cancelled occurrence can come without an iCalUID, and without its series in
+                // the restore there is none to use instead, so the series is looked up by its id
+                var series = await FindSeriesById(userId, calendarId, occurrence.RecurringEventId, cancel);
+                seriesId = series?.Id;
+                occurrence.ICalUID = series?.ICalUID;
+            }
+
+            if (!Provider._ignoreExisting && !string.IsNullOrWhiteSpace(occurrence.ICalUID))
+            {
+                // A series this restore has put in the calendar has no changes of the user to
+                // keep. An occurrence that was in the calendar without the series is still
+                // listed as changed, but Google has put it back at its original start.
+                var seriesIsRestored = seriesId != null && _restoredEventIds.Contains(seriesId);
+
+                var existingEvents = await FindEventsByICalUID(userId, calendarId, occurrence.ICalUID, cancel);
+                var duplicate = seriesIsRestored ? null : existingEvents.FirstOrDefault(e => HasSameOriginalStart(e, occurrence));
+                if (duplicate != null)
+                {
+                    Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceSkipDuplicate", $"The occurrence {occurrence.Id} was already changed in the calendar, skipping.");
+                    return duplicate.Id;
+                }
+
+                seriesId ??= existingEvents.FirstOrDefault(e => e.Recurrence != null)?.Id;
+            }
+
+            var isCancelled = string.Equals(occurrence.Status, CalendarSourceEntry.CANCELLED_STATUS, StringComparison.OrdinalIgnoreCase);
+            if (seriesId == null)
+            {
+                if (isCancelled)
+                {
+                    Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceNoSeries", $"The cancelled occurrence {occurrence.Id} has no series in the calendar, skipping.");
+                    return null;
+                }
+
+                // Without its series the occurrence is restored on its own. Google makes the id
+                // from the iCalUID, and with the id of the occurrence it stores the event as an
+                // occurrence of the series the calendar does not have. If the id is in use, as
+                // it is when existing items are ignored and the series is there, CreateEvent
+                // makes a single event instead.
+                Log.WriteInformationMessage(LOGTAG, "RestoreOccurrenceAsSingleEvent", $"The occurrence {occurrence.Id} has no series in the restore or in the calendar, restoring it on its own.");
+                occurrence.ICalUID = $"{occurrence.Id}@google.com";
+                occurrence.RecurringEventId = null;
+                occurrence.OriginalStartTime = null;
+                return await CreateEvent(userId, calendarId, occurrence, cancel);
+            }
+
+            var calendarService = Provider._apiHelper.GetCalendarService(userId);
+            var originalStart = occurrence.OriginalStartTime?.DateTimeRaw ?? occurrence.OriginalStartTime?.Date;
+            var instancesRequest = calendarService.Events.Instances(calendarId, seriesId);
+            instancesRequest.OriginalStart = originalStart;
+            var instances = await instancesRequest.ExecuteAsync(cancel);
+            var instance = instances.Items?.FirstOrDefault(e => HasSameOriginalStart(e, occurrence));
+            if (instance == null)
+            {
+                if (!isCancelled)
+                    Log.WriteWarningMessage(LOGTAG, "RestoreOccurrenceNotFound", null, Strings.CalendarOccurrenceNotFound(occurrence.Summary ?? occurrence.Id, originalStart ?? ""));
+                return null;
+            }
+
+            if (isCancelled)
+            {
+                instance.Status = CalendarSourceEntry.CANCELLED_STATUS;
+                occurrence = instance;
+            }
+            else
+            {
+                // An update replaces the whole event, so it has to keep what identifies the occurrence
+                occurrence.Id = instance.Id;
+                occurrence.ICalUID = instance.ICalUID;
+                occurrence.RecurringEventId = instance.RecurringEventId;
+                occurrence.OriginalStartTime = instance.OriginalStartTime;
+                occurrence.Sequence = instance.Sequence;
+                occurrence.ETag = null;
+                occurrence.HtmlLink = null;
+                occurrence.CreatedRaw = null;
+                occurrence.UpdatedRaw = null;
+            }
+
+            var updatedEvent = await calendarService.Events.Update(occurrence, calendarId, instance.Id).ExecuteAsync(cancel);
+            RememberEvent(userId, calendarId, updatedEvent);
+            return updatedEvent.Id;
+        }
+
+        /// <summary>
+        /// Checks if two events are the same occurrence of a series. The original start stays
+        /// the same when an occurrence is moved.
+        /// </summary>
+        /// <param name="first">The first event</param>
+        /// <param name="second">The second event</param>
+        /// <returns><c>true</c> if both have the same original start; <c>false</c> otherwise</returns>
+        private static bool HasSameOriginalStart(Event first, Event second)
+            => first.OriginalStartTime != null && second.OriginalStartTime != null
+                && first.OriginalStartTime.Date == second.OriginalStartTime.Date
+                && first.OriginalStartTime.DateTimeDateTimeOffset == second.OriginalStartTime.DateTimeDateTimeOffset;
 
         public async Task AddAttachment(string userId, string calendarId, string eventId, string fileName, Stream contentStream, string mimeType, CancellationToken cancel)
         {
@@ -339,7 +514,18 @@ partial class RestoreProvider
             }
         }
 
-        // An occurrence is a duplicate of its series, so the series has to be there first
+        // The occurrences are applied to the restored series, so the series have to be there first
+        var restoredEventIds = new Dictionary<string, string>();
+
+        // The ids of all events in the restore, with the iCalUID if the event could be read
+        var iCalUIDs = new Dictionary<string, string?>();
+        foreach (var eventItem in events)
+            if (eventItem.Value.GetValueOrDefault("gsuite:Id") is { } id)
+                iCalUIDs[id] = null;
+        foreach (var (_, calendarEvent) in calendarEvents)
+            if (calendarEvent.Id != null)
+                iCalUIDs[calendarEvent.Id] = calendarEvent.ICalUID;
+
         foreach (var (originalPath, calendarEvent) in calendarEvents.OrderBy(x => !string.IsNullOrEmpty(x.Event.RecurringEventId)))
         {
             if (cancel.IsCancellationRequested)
@@ -350,7 +536,28 @@ partial class RestoreProvider
                 var contentPath = SystemIO.IO_OS.PathCombine(originalPath, "content.json");
                 var icsPath = SystemIO.IO_OS.PathCombine(originalPath, "event.ics");
 
-                var newEventId = await CalendarRestore.CreateEvent(userId, calendarId, calendarEvent, cancel);
+                var originalId = calendarEvent.Id;
+                string? newEventId;
+                if (string.IsNullOrEmpty(calendarEvent.RecurringEventId))
+                {
+                    newEventId = await CalendarRestore.CreateEvent(userId, calendarId, calendarEvent, cancel);
+                }
+                else
+                {
+                    var seriesId = restoredEventIds.GetValueOrDefault(calendarEvent.RecurringEventId);
+                    if (iCalUIDs.TryGetValue(calendarEvent.RecurringEventId, out var seriesICalUID) && seriesId == null)
+                    {
+                        Log.WriteWarningMessage(LOGTAG, "RestoreOccurrenceSeriesNotRestored", null, Strings.CalendarSeriesNotRestored(calendarEvent.Summary ?? calendarEvent.Id ?? originalPath));
+                        continue;
+                    }
+
+                    // Google does not promise an iCalUID for cancelled occurrences
+                    calendarEvent.ICalUID ??= seriesICalUID;
+                    newEventId = await CalendarRestore.RestoreOccurrence(userId, calendarId, seriesId, calendarEvent, cancel);
+                }
+
+                if (newEventId != null && originalId != null)
+                    restoredEventIds[originalId] = newEventId;
 
                 // Restore attachments if any
                 var eventPathWithSep = Util.AppendDirSeparator(originalPath);
