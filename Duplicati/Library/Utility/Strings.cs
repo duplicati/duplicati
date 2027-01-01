@@ -120,6 +120,10 @@ namespace Duplicati.Library.Utility.Strings
         public static string DescriptionAcceptHashShort { get { return LC.L(@"Optionally accept a known SSL certificate"); } }
         public static string DescriptionUseSSLLong { get { return LC.L(@"Use this option to communicate using Secure Socket Layer (SSL) over http (https)."); } }
         public static string DescriptionUseSSLShort { get { return LC.L(@"Instruct {AppName} to use an SSL (https) connection"); } }
+        public static string DescriptionDisableTlsShort { get { return LC.L(@"Connect without encryption"); } }
+        public static string DescriptionDisableTlsLong(string usessloption) { return LC.L(@"Use this option to connect without TLS, so that nothing sent to the server is encrypted in transit. This is meant for servers on a trusted network that do not offer TLS. If this option is set, --{0} is ignored.", usessloption); }
+        public static string UseSslAndDisableTlsWarning(string usessloption, string disabletlsoption) { return LC.L(@"Both --{0} and --{1} are set. --{1} is used, so the connection is not encrypted. Remove the one that is not wanted.", usessloption, disabletlsoption); }
+        public static string UseSslFalseDeprecatedWarning(string usessloption, string disabletlsoption) { return LC.L(@"Setting --{0}=false to connect without encryption is deprecated. Use --{1}=true instead.", usessloption, disabletlsoption); }
         public static string DescriptionIgnoreRevocationFailureLong { get { return LC.L(@"Use this option to ignore certificate revocation check failures, such as when the revocation server is offline or the revocation status is unknown."); } }
         public static string DescriptionIgnoreRevocationFailureShort { get { return LC.L(@"Ignore certificate revocation check failures"); } }
     }
