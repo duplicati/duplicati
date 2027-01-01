@@ -121,7 +121,7 @@ public class GoogleDocsRestoreTests
     [Category("GoogleWorkspace")]
     [TestCase(HttpStatusCode.BadRequest, "conversionUnsupportedConversionPath")]
     [TestCase(HttpStatusCode.RequestEntityTooLarge, "uploadTooLarge")]
-    // A 5xx is also taken for the conversion, but it is retried for minutes first, so it is not tried here
+    [TestCase(HttpStatusCode.BadRequest, "badRequest")]
     public async Task FileThatCannotBeConvertedIsRestoredAsExported(HttpStatusCode status, string reason)
     {
         var drive = new FakeDrive { ConversionError = (status, reason) };

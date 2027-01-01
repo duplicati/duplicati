@@ -136,20 +136,18 @@ internal static class GoogleServiceErrors
         => ex is GoogleApiException { HttpStatusCode: HttpStatusCode.BadRequest or HttpStatusCode.NotFound };
 
     /// <summary>
-    /// Whether an upload that asked Drive to convert the content to a Google file may have
-    /// failed because of the conversion. Drive does not document one status for this: a
-    /// file it cannot read is answered with 400, one over the size limit of the conversion
-    /// with 400 or 413, and a conversion that breaks down with a 5xx, which gets here when
-    /// the retries of <see cref="GoogleRetryHandler"/> are used up. These are all taken
-    /// for the conversion, as the upload that follows without it fails the same way if the
-    /// cause was another. A 401, 403, 404 or 429 is about access, quota, the target folder
-    /// or the request rate, and a failure without a response is about the connection;
-    /// none of them is helped by leaving the conversion out.
+    /// Whether an upload that asked Drive to convert the content to a Google file failed
+    /// because of the conversion. Drive answers content it cannot read as the uploaded
+    /// format with 400, with the reason <c>conversionUnsupportedConversionPath</c> or just
+    /// <c>badRequest</c>, and content that is too much for the Google format, such as a
+    /// document with more characters than Docs allows, with 413. A folder that is missing
+    /// is a 404 and a full drive a 403, and a server error says nothing about the
+    /// conversion, so none of them is helped by leaving the conversion out.
     /// </summary>
     /// <param name="ex">The exception the upload failed with</param>
     /// <returns><c>true</c> if the content should be uploaded again without conversion</returns>
     public static bool IsDriveConversionRefused(Exception? ex)
-        => ex is GoogleApiException { HttpStatusCode: HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge or >= HttpStatusCode.InternalServerError };
+        => ex is GoogleApiException { HttpStatusCode: HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge };
 
     /// <summary>
     /// Whether a Calendar events request refused the stored sync token, which Calendar
