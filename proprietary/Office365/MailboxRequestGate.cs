@@ -4,13 +4,17 @@ using System.Net;
 namespace Duplicati.Proprietary.Office365;
 
 /// <summary>
-/// Limits the requests sent to each mailbox. Graph throttles the Outlook service
+/// Limits the requests sent to each mailbox and each chat. Graph throttles the Outlook service
 /// per app and per mailbox: at most four requests may be in flight for one mailbox
 /// (the <c>MailboxConcurrency</c> limit), and once a mailbox answers with HTTP 429
-/// every request for it is refused until the Retry-After period is over. The gate
-/// keeps the number of concurrent requests under the limit, and makes all requests
-/// for a throttled mailbox wait for the same deadline, instead of each request
-/// finding out on its own and spending its retries on it.
+/// every request for it is refused until the Retry-After period is over. The hosted
+/// contents of a chat message are throttled per chat, at one request per second, so
+/// the messages of a chat are sent one at a time. The gate keeps the number of
+/// concurrent requests under the limit, and makes all requests for a throttled
+/// mailbox or chat wait for the same deadline, instead of each request finding out
+/// on its own and spending its retries on it. Without the shared wait, a throttled
+/// hosted contents listing exhausts its own retries and the contents drop out of
+/// the new backup version, even though they were in the previous one.
 /// </summary>
 internal sealed class MailboxRequestGate
 {
@@ -18,6 +22,11 @@ internal sealed class MailboxRequestGate
     /// The number of requests that may be in flight for one mailbox
     /// </summary>
     internal const int MAX_CONCURRENT_REQUESTS = 4;
+
+    /// <summary>
+    /// The number of requests that may be in flight for one chat
+    /// </summary>
+    internal const int MAX_CONCURRENT_CHAT_REQUESTS = 1;
 
     /// <summary>
     /// The path segments that follow the owner of a mailbox in a request for the Outlook service
@@ -37,7 +46,15 @@ internal sealed class MailboxRequestGate
         /// <summary>
         /// The slots for the requests in flight
         /// </summary>
-        public readonly SemaphoreSlim Slots = new(MAX_CONCURRENT_REQUESTS, MAX_CONCURRENT_REQUESTS);
+        public readonly SemaphoreSlim Slots;
+
+        /// <summary>
+        /// Creates the state for a mailbox or a chat
+        /// </summary>
+        /// <param name="maxConcurrentRequests">The number of requests that may be in flight</param>
+        public Mailbox(int maxConcurrentRequests)
+            => Slots = new SemaphoreSlim(maxConcurrentRequests, maxConcurrentRequests);
+
         /// <summary>
         /// The time, in UTC ticks, before which no request may be sent
         /// </summary>
@@ -71,10 +88,10 @@ internal sealed class MailboxRequestGate
     private readonly ConcurrentDictionary<string, Mailbox> _mailboxes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Finds the mailbox a request is for.
+    /// Finds the mailbox or chat a request is for.
     /// </summary>
     /// <param name="requestUri">The request URI</param>
-    /// <returns>The key of the mailbox, or <c>null</c> if the request is not for a mailbox</returns>
+    /// <returns>The key of the mailbox or chat, or <c>null</c> if the request is for neither</returns>
     internal static string? TryGetMailboxKey(Uri? requestUri)
     {
         if (requestUri == null || !requestUri.IsAbsoluteUri)
@@ -85,7 +102,8 @@ internal sealed class MailboxRequestGate
         for (var i = 1; i < segments.Length - 2; i++)
         {
             var kind = segments[i].TrimEnd('/');
-            if (!kind.Equals("users", StringComparison.OrdinalIgnoreCase) && !kind.Equals("groups", StringComparison.OrdinalIgnoreCase))
+            var isChat = kind.Equals("chats", StringComparison.OrdinalIgnoreCase);
+            if (!isChat && !kind.Equals("users", StringComparison.OrdinalIgnoreCase) && !kind.Equals("groups", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var owner = WebUtility.UrlDecode(segments[i + 1].TrimEnd('/'));
@@ -95,13 +113,29 @@ internal sealed class MailboxRequestGate
             if (paren >= 0)
                 resource = resource[..paren];
 
-            return owner.Length > 0 && MailboxSegments.Contains(resource)
+            // Only the messages of a chat are throttled per chat, as their hosted
+            // contents are limited to one request per second for the chat
+            var gated = isChat
+                ? resource.Equals("messages", StringComparison.OrdinalIgnoreCase)
+                : MailboxSegments.Contains(resource);
+
+            return owner.Length > 0 && gated
                 ? $"{kind.ToLowerInvariant()}/{owner}"
                 : null;
         }
 
         return null;
     }
+
+    /// <summary>
+    /// Creates the state for a mailbox or a chat, with the concurrency limit of its kind
+    /// </summary>
+    /// <param name="mailboxKey">The key of the mailbox or chat</param>
+    /// <returns>The state to keep for it</returns>
+    private static Mailbox CreateMailbox(string mailboxKey)
+        => new(mailboxKey.StartsWith("chats/", StringComparison.OrdinalIgnoreCase)
+            ? MAX_CONCURRENT_CHAT_REQUESTS
+            : MAX_CONCURRENT_REQUESTS);
 
     /// <summary>
     /// Waits until a request may be sent to the mailbox, and takes a slot for it.
@@ -111,7 +145,7 @@ internal sealed class MailboxRequestGate
     /// <returns>The slot, which must be disposed when the request has completed</returns>
     public async Task<Slot> EnterAsync(string mailboxKey, CancellationToken ct)
     {
-        var mailbox = _mailboxes.GetOrAdd(mailboxKey, _ => new Mailbox());
+        var mailbox = _mailboxes.GetOrAdd(mailboxKey, CreateMailbox);
 
         await mailbox.Slots.WaitAsync(ct).ConfigureAwait(false);
         var slot = new Slot(mailbox.Slots);
@@ -146,7 +180,7 @@ internal sealed class MailboxRequestGate
         if (delay <= TimeSpan.Zero)
             return;
 
-        var mailbox = _mailboxes.GetOrAdd(mailboxKey, _ => new Mailbox());
+        var mailbox = _mailboxes.GetOrAdd(mailboxKey, CreateMailbox);
         var until = DateTime.UtcNow.Ticks + delay.Ticks;
 
         // Only ever move the deadline forward
