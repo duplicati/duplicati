@@ -211,4 +211,38 @@ public class PurgeBrokenMissingVolumesTests : BasicSetupHelper
             TestUtils.AssertResults(await c.RestoreAsync(null));
         TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, true, "Restore");
     }
+
+    [Test]
+    [Category("Purge")]
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AMissingIndexFileIsLeftForTheRepair(bool dataFileMissing)
+    {
+        WriteFile("a", 1);
+        await BackupAsync();
+        var indexFiles = RemoteFiles("*.dindex.*");
+        WriteFile("b", 2);
+        var newest = (await BackupAsync()).Single();
+
+        File.Delete(RemoteFiles("*.dindex.*").Except(indexFiles).Single());
+        if (dataFileMissing)
+            File.Delete(newest);
+
+        // With its data file gone as well, the index file has nothing to describe, and is dropped with it
+        var result = await PurgeBrokenAsync(new { });
+        Assert.That(result.Warnings.Any(x => x.Contains("MissingIndexFilesNotPurged")), Is.EqualTo(!dataFileMissing), string.Join("\n", result.Warnings));
+
+        if (!dataFileMissing)
+        {
+            using var c = new Controller(Target, TestOptions, null);
+            TestUtils.AssertResults(await c.RepairAsync());
+            Assert.That(RemoteFiles("*.dindex.*"), Has.Length.EqualTo(RemoteFiles("*.dblock.*").Length));
+        }
+
+        await BackupAsync();
+
+        using (var c = new Controller(Target, TestOptions.Expand(new { restore_path = RESTOREFOLDER }), null))
+            TestUtils.AssertResults(await c.RestoreAsync(null));
+        TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, true, "Restore");
+    }
 }

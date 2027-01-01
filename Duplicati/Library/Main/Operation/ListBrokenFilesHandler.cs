@@ -89,12 +89,19 @@ namespace Duplicati.Library.Main.Operation
                 if (missingFilelists > 0)
                     Logging.Log.WriteWarningMessage(LOGTAG, "MissingFilelistsNotPurged", null, "{0} filelist(s) are missing from the remote storage. No version is removed because of this. Run repair afterwards to upload the filelist(s) that are still missing", missingFilelists);
 
+                // An index file is also made from the database. The repair only writes it again while it is
+                // registered, so dropping it here would leave its data files without an index file until the
+                // next backup. One that only describes missing data files is dropped as orphaned below.
+                var missingIndexFiles = missing.Where(x => x.Type == RemoteVolumeType.Index).Select(x => x.Name).ToHashSet();
+                missing.RemoveAll(x => x.Type == RemoteVolumeType.Index);
+
                 if (options.PurgeDamagedVolumes)
                     missing.AddRange(await FindDamagedBlockVolumesAsync(backendManager, db, options, missing, result.TaskControl.ProgressToken).ConfigureAwait(false));
 
                 if (missing.Count == 0)
                 {
-                    Logging.Log.WriteInformationMessage(LOGTAG, "NoMissingFilesFound", "Skipping operation because no data or index files were found to be missing, and no filesets were recorded as broken.");
+                    WarnAboutMissingIndexFiles(missingIndexFiles.Count);
+                    Logging.Log.WriteInformationMessage(LOGTAG, "NoMissingFilesFound", "Skipping operation because no data files were found to be missing, and no filesets were recorded as broken.");
                     return (null, missing);
                 }
 
@@ -113,9 +120,14 @@ namespace Duplicati.Library.Main.Operation
 
                 // Mark all orphaned index files as disposable after removing the missing block files
                 await foreach (var f in db.GetOrphanedIndexFilesAsync(result.TaskControl.ProgressToken).ConfigureAwait(false))
+                {
                     await db
                         .UpdateRemoteVolumeAsync(f.Name, RemoteVolumeState.Deleting, f.Size, f.Hash, result.TaskControl.ProgressToken)
                         .ConfigureAwait(false);
+                    missingIndexFiles.Remove(f.Name);
+                }
+
+                WarnAboutMissingIndexFiles(missingIndexFiles.Count);
 
                 brokensets = await db
                     .GetBrokenFilesetsAsync(options.Time, options.Version, ignoreReplaceableMetadata: false, result.TaskControl.ProgressToken)
@@ -124,6 +136,16 @@ namespace Duplicati.Library.Main.Operation
             }
 
             return (brokensets, missing);
+        }
+
+        /// <summary>
+        /// Warns that index files are missing and are left for the repair to upload again.
+        /// </summary>
+        /// <param name="count">The number of missing index files that are still needed</param>
+        private static void WarnAboutMissingIndexFiles(int count)
+        {
+            if (count > 0)
+                Logging.Log.WriteWarningMessage(LOGTAG, "MissingIndexFilesNotPurged", null, "{0} index file(s) are missing from the remote storage. They are not removed, as they can be made again. Run repair afterwards to upload the index file(s) that are still missing", count);
         }
 
         /// <summary>
