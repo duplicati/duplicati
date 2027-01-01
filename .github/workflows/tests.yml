@@ -43,8 +43,11 @@ jobs:
 
       - name: Run unit tests with coverage
         run: |
+          # The categories are matched with TestCategory, not Category. The NUnit adapter only keeps
+          # a filter that selects more than 2000 tests if it has a TestCategory clause; otherwise it
+          # runs every test in the assembly and throws away the results of the excluded ones.
           mkdir -p "${{ github.workspace }}/TestResults/unit"
-          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" --logger "trx;LogFilePrefix=unit" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/unit" Duplicati.slnx
+          dotnet test --no-build --verbosity minimal --filter "TestCategory!=Integration&TestCategory!=DiskImageLocal&TestCategory!=ExcludedFromCLI&TestCategory!=PrometheusContainer&FullyQualifiedName!~SecretProviderSetSecretTests" --logger "trx;LogFilePrefix=unit" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/unit" Duplicati.slnx
 
       - name: List the slowest unit tests
         if: ${{ !cancelled() }}
@@ -102,7 +105,7 @@ jobs:
       - name: Run integration tests with coverage
         run: |
           mkdir -p "${{ github.workspace }}/TestResults/integration"
-          dotnet test --no-build --verbosity minimal --filter "Category=Integration" --logger "trx;LogFilePrefix=integration" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/integration" Duplicati.slnx
+          dotnet test --no-build --verbosity minimal --filter "TestCategory=Integration" --logger "trx;LogFilePrefix=integration" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/integration" Duplicati.slnx
 
       - name: List the slowest integration tests
         if: ${{ !cancelled() }}
@@ -156,7 +159,7 @@ jobs:
         run: dotnet build --no-restore Duplicati.slnx
 
       - name: Run the Prometheus container tests
-        run: dotnet test --no-build --verbosity normal --filter "Category=PrometheusContainer" Duplicati.slnx
+        run: dotnet test --no-build --verbosity normal --filter "TestCategory=PrometheusContainer" Duplicati.slnx
 
   playwright_tests:
     name: Playwright UI tests
