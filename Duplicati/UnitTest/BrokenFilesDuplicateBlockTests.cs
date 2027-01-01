@@ -43,12 +43,14 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
     {
         no_encryption = true,
         no_auto_compact = true,
+        // Small blocks, so a file can have more than one block and a list of them
+        blocksize = "10kb",
         number_of_retries = 0
     });
 
-    private void WriteFile(string name, int seed)
+    private void WriteFile(string name, int seed, int size)
     {
-        var data = new byte[5 * 1024];
+        var data = new byte[size];
         new Random(seed).NextBytes(data);
         File.WriteAllBytes(Path.Combine(DATAFOLDER, name), data);
     }
@@ -73,8 +75,9 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
     /// <returns>The volume the blocks are read from, and the other one</returns>
     private async Task<(string First, string Second)> MakeBackupWithDuplicateBlocksAsync(bool ofBoth)
     {
-        WriteFile("both.bin", 1);
-        WriteFile("first.bin", 2);
+        // The file that is in both volumes has several blocks, so its list of blocks needs a copy too
+        WriteFile("both.bin", 1, 35 * 1024);
+        WriteFile("first.bin", 2, 5 * 1024);
         using (var c = new Controller(Target, Options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         var first = RemoteFile("dblock");
@@ -86,7 +89,7 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
             File.Move(file, Path.Combine(kept, Path.GetFileName(file)));
         File.Delete(DBFILE);
         if (!ofBoth)
-            WriteFile("first.bin", 3);
+            WriteFile("first.bin", 3, 5 * 1024);
         using (var c = new Controller(Target, Options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         var second = RemoteFile("dblock");
@@ -112,7 +115,27 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
     {
         using var c = new Controller(Target, Options, null);
         var result = await c.ListBrokenFilesAsync(null);
-        return (result.BrokenFiles ?? []).SelectMany(x => x.Item3).Select(x => Path.GetFileName(x.Item1)).Where(x => x.Length > 0).Order(StringComparer.Ordinal).ToArray();
+        // The path of a folder ends with a separator and has no file name. It is kept in the list,
+        // so a folder that is broken is not overlooked.
+        return (result.BrokenFiles ?? []).SelectMany(x => x.Item3).Select(x => Path.GetFileName(x.Item1)).Select(x => x.Length > 0 ? x : FOLDER).Order(StringComparer.Ordinal).ToArray();
+    }
+
+    /// <summary>
+    /// The name that <see cref="ListBrokenFilesAsync"/> gives a folder
+    /// </summary>
+    private const string FOLDER = "<folder>";
+
+    /// <summary>
+    /// Makes the database again from the files at the destination, and checks all of them against it.
+    /// This fails if the destination still has a file that depends on the lost volume.
+    /// </summary>
+    private async Task RecreateAndTestAsync()
+    {
+        File.Delete(DBFILE);
+        using (var c = new Controller(Target, Options, null))
+            TestUtils.AssertResults(await c.RepairAsync());
+        using (var c = new Controller(Target, Options, null))
+            TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
     }
 
     [Test]
@@ -142,6 +165,8 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         using (var c = new Controller(Target, Options, null))
             TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
+
+        await RecreateAndTestAsync();
     }
 
     /// <summary>
@@ -172,6 +197,8 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
         foreach (var name in new[] { "both.bin", "first.bin" })
             Assert.That(File.ReadAllBytes(Path.Combine(restore, name)), Is.EqualTo(File.ReadAllBytes(Path.Combine(DATAFOLDER, name))));
+
+        await RecreateAndTestAsync();
     }
 
     /// <summary>
@@ -187,6 +214,6 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
         if (uploading)
             Execute(@"UPDATE ""RemoteVolume"" SET ""State"" = 'Uploading' WHERE ""Name"" = @Volume0", second);
 
-        Assert.That(await ListBrokenFilesAsync(), Does.Contain("both.bin").And.Contain("first.bin"));
+        Assert.That(await ListBrokenFilesAsync(), Does.Contain("both.bin").And.Contain("first.bin").And.Contain(FOLDER));
     }
 }
