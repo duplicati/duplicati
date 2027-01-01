@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Buffers.Binary;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -42,6 +43,16 @@ internal static class LinuxRaid
     internal static readonly byte[] BigEndianSignature = [0xA9, 0x2B, 0x4E, 0xFC];
 
     /// <summary>
+    /// The level of a mirror (RAID 1).
+    /// </summary>
+    private const uint MirrorLevel = 1;
+
+    /// <summary>
+    /// The flag of metadata version 1 that tells that the layout of the RAID is being changed.
+    /// </summary>
+    private const uint FeatureReshapeActive = 4;
+
+    /// <summary>
     /// Checks for RAID metadata near the end, where versions 0.90 and 1.0 have it. The data of a RAID 1
     /// member of these versions starts where the partition starts, so an LVM label or a filesystem can
     /// be found there too.
@@ -51,6 +62,19 @@ internal static class LinuxRaid
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>True if there is RAID metadata.</returns>
     internal static async Task<bool> HasMetadataAtEndAsync(VolumeReader read, long size, CancellationToken cancellationToken)
+        => await FindMetadataAtEndAsync(read, size, cancellationToken).ConfigureAwait(false) != null;
+
+    /// <summary>
+    /// Finds RAID metadata near the end, where versions 0.90 and 1.0 have it.
+    /// </summary>
+    /// <param name="read">Reads the partition or volume.</param>
+    /// <param name="size">The size of the partition or volume.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>
+    /// The offset of the metadata, and if the member is a full copy of the data (RAID 1) that starts
+    /// where the partition starts. Null if there is no RAID metadata.
+    /// </returns>
+    internal static async Task<(long Offset, bool IsMirror)?> FindMetadataAtEndAsync(VolumeReader read, long size, CancellationToken cancellationToken)
     {
         // Version 0.90 is in the last full 64 KiB, and version 1.0 is 8 to 12 KiB from the end
         foreach (var offset in new[] { size / 65536 * 65536 - 65536, (size - 8192) / 4096 * 4096 })
@@ -58,9 +82,40 @@ internal static class LinuxRaid
             if (offset < 0 || offset > size - 4096)
                 continue;
             var data = await read(offset, 4096, cancellationToken).ConfigureAwait(false);
-            if (data.AsSpan().StartsWith(Signature) || data.AsSpan().StartsWith(BigEndianSignature))
-                return true;
+            if (data.AsSpan().StartsWith(Signature))
+                return (offset, IsMirror(data, false));
+            if (data.AsSpan().StartsWith(BigEndianSignature))
+                return (offset, IsMirror(data, true));
         }
-        return false;
+        return null;
+    }
+
+    /// <summary>
+    /// Checks if the metadata is of a RAID 1 whose data starts where the member starts. All other
+    /// values, also those that are not known, give false, so the space is read.
+    /// </summary>
+    /// <param name="data">The metadata.</param>
+    /// <param name="bigEndian">True if the signature has the byte order of a big-endian system.</param>
+    private static bool IsMirror(ReadOnlySpan<byte> data, bool bigEndian)
+    {
+        static uint Read(ReadOnlySpan<byte> data, int position, bool bigEndian) => bigEndian
+            ? BinaryPrimitives.ReadUInt32BigEndian(data[position..])
+            : BinaryPrimitives.ReadUInt32LittleEndian(data[position..]);
+
+        switch (Read(data, 4, bigEndian))
+        {
+            // Version 0.90, where a minor version above 90 is a RAID that is being changed
+            case 0:
+                return Read(data, 8, bigEndian) == 90 && Read(data, 28, bigEndian) == MirrorLevel;
+
+            // Version 1 is always little-endian. The feature flags, the level and the offset of the data
+            case 1 when !bigEndian:
+                return (Read(data, 8, bigEndian) & FeatureReshapeActive) == 0
+                    && Read(data, 72, bigEndian) == MirrorLevel
+                    && BinaryPrimitives.ReadUInt64LittleEndian(data[128..]) == 0;
+
+            default:
+                return false;
+        }
     }
 }

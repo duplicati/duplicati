@@ -113,9 +113,20 @@ internal class ExtFilesystem : UsedBlocksFilesystem
         {
             try
             {
-                var blocks = new bool[(partition.Size + blockSize - 1) / blockSize];
-                await FindUsedSpaceAsync(read, partition.Size, superblock!, $"partition {partition.PartitionNumber}", CreateMarker(blocks, blockSize), cancellationToken).ConfigureAwait(false);
-                used = blocks;
+                // The superblock can be left from before the partition was used for something else
+                if (partition.Size >= SwapFilesystem.ProbeSize && SwapFilesystem.HasOtherSignature(await read(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false)))
+                    reason = "the partition has the signature of another system, such as Linux RAID";
+                // A mirror has the filesystem where the partition starts, so its free space is known.
+                // The metadata is only in the backup if it is after the filesystem, where all is read.
+                else if (await LinuxRaid.FindMetadataAtEndAsync(read, partition.Size, cancellationToken).ConfigureAwait(false) is { } raid
+                    && !(raid.IsMirror && superblock!.TotalSize <= raid.Offset))
+                    reason = "the partition is used for a Linux RAID that is not a mirror of the filesystem";
+                else
+                {
+                    var blocks = new bool[(partition.Size + blockSize - 1) / blockSize];
+                    await FindUsedSpaceAsync(read, partition.Size, superblock!, $"partition {partition.PartitionNumber}", CreateMarker(blocks, blockSize), cancellationToken).ConfigureAwait(false);
+                    used = blocks;
+                }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
