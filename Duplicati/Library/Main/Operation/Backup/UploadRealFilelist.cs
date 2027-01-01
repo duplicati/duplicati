@@ -111,7 +111,13 @@ internal static class UploadRealFilelist
             await db.RemoveRemoteVolumeAsync(filesetvolume.RemoteFilename, taskreader.ProgressToken).ConfigureAwait(false);
         }
 
-        await db.CommitTransactionAsync("CommitUpdateRemoteVolume", true, taskreader.ProgressToken).ConfigureAwait(false);
+        // The changes are counted and the filelist is written, so a dry run has no more use for what it
+        // recorded; the steps that follow report what they would do with the backup as it is stored
+        if (options.Dryrun)
+            await db.RollbackTransactionAsync(taskreader.ProgressToken).ConfigureAwait(false);
+        else
+            await db.CommitTransactionAsync("CommitUpdateRemoteVolume", true, taskreader.ProgressToken).ConfigureAwait(false);
+
         return doUpload;
     }
 }
