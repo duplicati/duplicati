@@ -1117,6 +1117,30 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Removes the files that no fileset lists.
+        /// </summary>
+        /// <remarks>
+        /// The metadata, blocksets and blocks of the removed files are kept. Sweeping them is only safe when
+        /// nothing is being added, as a backup records them before the file that uses them, and the blocks
+        /// of an interrupted backup are kept so the next backup can use them. Deleting a version removes
+        /// what is still unused, and counts the blocks as wasted space.
+        /// </remarks>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that when awaited contains the number of files removed.</returns>
+        internal async Task<int> RemoveOrphanFilesAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            return await cmd.ExecuteNonQueryAsync(@"
+                DELETE FROM ""FileLookup""
+                WHERE ""ID"" NOT IN (
+                    SELECT ""FileID""
+                    FROM ""FilesetEntry""
+                )
+            ", token)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
         /// Removes a remote volume from the database.
         /// </summary>
         /// <param name="name">The name of the remote volume to remove.</param>
@@ -1479,7 +1503,7 @@ namespace Duplicati.Library.Main.Database.Local
                 .ExecuteNonQueryAsync(true, token)
                 .ConfigureAwait(false);
 
-            await deletecmd.ExecuteNonQueryAsync($@"
+            var removedFilesets = await deletecmd.ExecuteNonQueryAsync($@"
                 DELETE FROM ""Fileset""
                 WHERE ""ID"" IN (
                     SELECT ""ID""
@@ -1487,6 +1511,11 @@ namespace Duplicati.Library.Main.Database.Local
                 )
             ", token)
                 .ConfigureAwait(false);
+
+            // The files that only the removed filesets listed are not found through the volumes.
+            // This is one pass over the files, which is small next to writing the entries of a fileset.
+            if (removedFilesets > 0)
+                await RemoveOrphanFilesAsync(token).ConfigureAwait(false);
 
             // Clean up temp tables for subqueries. We truncate content and then try to delete.
             // Drop in try-block, as it fails in nested transactions (SQLite problem)
