@@ -42,7 +42,48 @@ namespace Duplicati.CommandLine.RecoveryTool
                 return 100;
             }
 
-            var folder = Path.GetFullPath(args[1]);
+            if (!RemoteVolumeSource.IsRemoteUrl(args[1]))
+                return Run(args, options, filter, null);
+
+            // The files are downloaded to a temporary folder, which cannot be deleted while it is the current directory
+            var currentDirectory = Directory.GetCurrentDirectory();
+            var source = RemoteVolumeSource.Create(args[1], options);
+            if (source == null)
+                return 100;
+
+            try
+            {
+                var result = Run(args, options, filter, source);
+                Console.WriteLine("Downloaded {0} times from the {1} block files on the remote storage", source.Downloads, source.BlockFileCount);
+                return result;
+            }
+            finally
+            {
+                Directory.SetCurrentDirectory(currentDirectory);
+                source.Dispose();
+            }
+        }
+
+        /// <summary>
+        /// Restores from a folder with the downloaded files, or from the remote storage
+        /// </summary>
+        /// <param name="args">The arguments</param>
+        /// <param name="options">The options</param>
+        /// <param name="filter">The filter</param>
+        /// <param name="source">The remote storage to download the files from as they are needed, or <c>null</c> to read them from the folder in the arguments</param>
+        /// <returns>The exit code</returns>
+        private static int Run(List<string> args, Dictionary<string, string?> options, Library.Utility.IFilter filter, RemoteVolumeSource? source)
+        {
+            options.TryGetValue("targetpath", out var targetpath);
+            options.TryGetValue("indexfile", out var ixfile);
+            if (string.IsNullOrWhiteSpace(ixfile))
+                ixfile = "index.txt";
+
+            // With the remote storage the index is not in the folder of the files, which is temporary
+            if (source != null)
+                ixfile = Path.GetFullPath(ixfile);
+
+            var folder = source?.Folder ?? Path.GetFullPath(args[1]);
 
             if (!Directory.Exists(folder))
             {
@@ -51,11 +92,6 @@ namespace Duplicati.CommandLine.RecoveryTool
             }
 
             Directory.SetCurrentDirectory(folder);
-
-            options.TryGetValue("targetpath", out var targetpath);
-            options.TryGetValue("indexfile", out var ixfile);
-            if (string.IsNullOrWhiteSpace(ixfile))
-                ixfile = "index.txt";
 
             ixfile = Path.GetFullPath(ixfile);
             if (!File.Exists(ixfile))
@@ -66,7 +102,11 @@ namespace Duplicati.CommandLine.RecoveryTool
 
 
             string filelist;
-            if (args.Count == 2)
+            if (source != null)
+            {
+                filelist = source.FetchListFile(args.Count == 2 ? null : args[2]);
+            }
+            else if (args.Count == 2)
             {
                 var time = List.GetListFiles(folder).First();
                 filelist = time.Value;
@@ -115,7 +155,7 @@ namespace Duplicati.CommandLine.RecoveryTool
 
             using (var blockhasher = HashFactory.CreateHasher(blockhash_str))
             using (var filehasher = HashFactory.CreateHasher(filehash_str))
-            using (var mru = new CompressedFileMRUCache(options))
+            using (var mru = new CompressedFileMRUCache(options, source))
             {
                 var hashesprblock = blocksize / (blockhasher.HashSize / 8);
 
@@ -693,6 +733,7 @@ namespace Duplicati.CommandLine.RecoveryTool
             private List<string> m_mru = new List<string>();
             private readonly Dictionary<string, string?> m_options;
             private readonly bool m_useWrappedZip;
+            private readonly RemoteVolumeSource? m_source;
 
             private int MAX_OPEN_ARCHIVES = 200;
 
@@ -701,8 +742,14 @@ namespace Duplicati.CommandLine.RecoveryTool
             /// </summary>
             public int MaxOpenArchives => MAX_OPEN_ARCHIVES;
 
-            public CompressedFileMRUCache(Dictionary<string, string?> options)
+            /// <summary>
+            /// Creates the cache
+            /// </summary>
+            /// <param name="options">The options</param>
+            /// <param name="source">The remote storage to download the archives from, or <c>null</c> if they are in the current directory</param>
+            public CompressedFileMRUCache(Dictionary<string, string?> options, RemoteVolumeSource? source)
             {
+                m_source = source;
                 m_options = options;
                 m_useWrappedZip = !Library.Utility.Utility.ParseBoolOption(options, "disable-wrapped-zip");
                 if (options.TryGetValue("max-open-archives", out var maxopenarchives))
@@ -713,7 +760,11 @@ namespace Duplicati.CommandLine.RecoveryTool
             {
                 if (!m_lookup.TryGetValue(filename, out var cf) || !m_streams.ContainsKey(filename))
                 {
-                    var stream = new FileStream(filename, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                    // The name is read from the index, so with the remote storage it is only used to look up a file that the storage lists
+                    var path = m_source == null
+                        ? filename
+                        : m_source.FetchBlockFile(filename) ?? throw new FileNotFoundException(string.Format("The index names {0}, which is not on the remote storage", filename), filename);
+                    var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                     var ext = Path.GetExtension(filename).Trim('.');
 
                     cf = null;
@@ -782,6 +833,8 @@ namespace Duplicati.CommandLine.RecoveryTool
                     m_streams[f].Dispose();
                     m_streams.Remove(f);
                     m_mru.Remove(f);
+                    // A downloaded archive only takes up space once it is closed, and it is downloaded again if it is needed again
+                    m_source?.Release(f);
                 }
             }
 

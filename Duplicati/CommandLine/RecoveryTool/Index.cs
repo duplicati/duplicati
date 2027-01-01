@@ -44,8 +44,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 return 100;
             }
 
-            // A folder wins, so that a folder that looks like a URL can still be indexed
-            if (!Directory.Exists(args[1]) && args[1].Contains("://", StringComparison.Ordinal))
+            if (RemoteVolumeSource.IsRemoteUrl(args[1]))
                 return RunRemote(args[1], options);
 
             var folder = Path.GetFullPath(args[1]);
@@ -206,7 +205,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 Console.Write("{0}: {1}", i++, remotename);
                 try
                 {
-                    using var tf = DownloadAndDecrypt(backend, remotename, p, passphrase, options);
+                    using var tf = DownloadAndDecrypt(backend, remotename, p, passphrase, options, false);
                     var parsedoptions = new Library.Main.Options(new Dictionary<string, string?>(options));
                     Library.Main.Volumes.VolumeReaderBase.UpdateOptionsFromManifest(p.CompressionModule, tf, parsedoptions, remotename);
 
@@ -246,7 +245,7 @@ namespace Duplicati.CommandLine.RecoveryTool
                 Console.Write("{0}: {1} - not described by an index file, downloading ({2})...", i++, remotename, Library.Utility.Utility.FormatSizeString(lst.First(x => x.Name == remotename).Size));
                 try
                 {
-                    using var tf = DownloadAndDecrypt(backend, remotename, p, passphrase, options);
+                    using var tf = DownloadAndDecrypt(backend, remotename, p, passphrase, options, false);
                     var blocks = 0L;
                     using (var stream = new FileStream(tf, FileMode.Open, FileAccess.Read, FileShare.Read))
                     using (var cp = ModuleHelper.GetCompressionModule(p.CompressionModule, stream, Library.Interface.ArchiveMode.Read, options))
@@ -290,7 +289,7 @@ namespace Duplicati.CommandLine.RecoveryTool
         /// <param name="remotename">The name of the remote file</param>
         /// <param name="parsed">The parsed name</param>
         /// <returns>The name without the extension of the encryption module</returns>
-        private static string DecryptedName(string remotename, Library.Main.Volumes.IParsedVolume parsed)
+        internal static string DecryptedName(string remotename, Library.Main.Volumes.IParsedVolume parsed)
             => parsed.EncryptionModule == null
                 ? remotename
                 : remotename.Substring(0, remotename.Length - parsed.EncryptionModule.Length - 1);
@@ -303,8 +302,9 @@ namespace Duplicati.CommandLine.RecoveryTool
         /// <param name="parsed">The parsed name</param>
         /// <param name="passphrase">The passphrase</param>
         /// <param name="options">The options</param>
+        /// <param name="keepPartial"><c>true</c> to return what could be decrypted of a damaged file, if that is anything</param>
         /// <returns>The temporary file</returns>
-        private static TempFile DownloadAndDecrypt(Library.Interface.IBackend backend, string remotename, Library.Main.Volumes.IParsedVolume parsed, string? passphrase, Dictionary<string, string?> options)
+        internal static TempFile DownloadAndDecrypt(Library.Interface.IBackend backend, string remotename, Library.Main.Volumes.IParsedVolume parsed, string? passphrase, Dictionary<string, string?> options, bool keepPartial)
         {
             var tf = new TempFile();
             try
@@ -318,6 +318,11 @@ namespace Duplicati.CommandLine.RecoveryTool
                 {
                     using (var m = ModuleHelper.GetEncryptionModule(parsed.EncryptionModule, passphrase, options))
                         m.Decrypt(tf, decrypted);
+                }
+                catch (Exception ex) when (keepPartial && new FileInfo(decrypted).Length > 0)
+                {
+                    // Nothing is decrypted with a wrong passphrase
+                    Console.Write(" the file is damaged ({0}), keeping the {1} that could be decrypted ...", ex.Message, Library.Utility.Utility.FormatSizeString(new FileInfo(decrypted).Length));
                 }
                 catch
                 {
