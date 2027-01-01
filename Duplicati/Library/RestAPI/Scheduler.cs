@@ -975,33 +975,66 @@ namespace Duplicati.Server
         {
             var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
             job.OnStarting = () => OnStartingWorkAsync(job);
-            job.OnFinished = (_) =>
-            {
-                // The next run can have come due and been passed over while this one was running
-                var nextRun = FindNextRun(entry.ID!); // A stored backup has an ID
-                lock (m_lock)
-                    if (m_updateTasks.TryGetValue(job, out var times) && nextRun.Key > times.Item2)
-                        m_updateTasks[job] = Tuple.Create(times.Item1, nextRun.Key, times.Item3);
-                return OnCompletedAsync(job);
-            };
-
-            var next = FindNextRun(entry.ID!); // A stored backup has an ID
-            if (next.Value != null)
-                lock (m_lock)
-                    m_updateTasks[job] = Tuple.Create(next.Value, next.Key, DateTime.UtcNow);
-
+            SaveNextRunWhenFinished(job, entry.ID!); // A stored backup has an ID
             return job;
         }
 
         /// <summary>
-        /// Finds the next run of a backup, as set by the last pass, in the schedule that is only for that backup
+        /// Makes a run that stands in for a scheduled run save the time of the next run when it has
+        /// finished. Until then the scheduled run is still due when the server restarts, as the queue
+        /// is not kept.
+        /// </summary>
+        /// <param name="job">The run</param>
+        /// <param name="backupId">The ID of the backup</param>
+        private void SaveNextRunWhenFinished(Runner.IRunnerData job, string backupId)
+        {
+            job.OnFinished = (_) => OnCompletedAsync(job);
+
+            // A slot that comes due while the run is queued or active moves this time on
+            var next = FindNextRun(backupId);
+            if (next != null)
+                lock (m_lock)
+                    m_updateTasks[job] = Tuple.Create(next.Value.Schedule, next.Value.Time, DateTime.UtcNow);
+        }
+
+        /// <summary>
+        /// Finds the next run of a backup in the schedule that is only for that backup
         /// </summary>
         /// <param name="backupId">The ID of the backup</param>
-        /// <returns>The time of the next run and the schedule, or the default value if there is none</returns>
-        private KeyValuePair<DateTime, ISchedule> FindNextRun(string backupId)
+        /// <returns>The schedule and the time of its next run, which is later than now, or <c>null</c> if there is none</returns>
+        private (ISchedule Schedule, DateTime Time)? FindNextRun(string backupId)
         {
-            var scheduleIds = m_dataConnection.GetScheduleIDsFromTags(["ID=" + backupId]);
-            return Schedule.FirstOrDefault(x => scheduleIds.Contains(x.Value.ID));
+            try
+            {
+                var scheduleIds = m_dataConnection.GetScheduleIDsFromTags(["ID=" + backupId]);
+                if (scheduleIds.Length == 0)
+                    return null;
+
+                // The proposed schedule is set at the end of a pass, so during the first pass it is empty
+                var cached = Schedule.Where(x => scheduleIds.Contains(x.Value.ID)).ToArray();
+                var schedule = cached.Length > 0 ? cached[0].Value : m_dataConnection.GetSchedule(scheduleIds[0]);
+                if (schedule == null || string.IsNullOrEmpty(schedule.Repeat))
+                    return null;
+
+                var time = cached.Length > 0 ? cached[0].Key : new DateTime(schedule.Time.Ticks, DateTimeKind.Utc);
+
+                // For a schedule that came due in the current pass, the time is still the one that has passed
+                var now = DateTime.UtcNow;
+                if (time <= now)
+                {
+                    var timeZoneInfo = m_dataConnection.ApplicationSettings.Timezone;
+                    time = GetNextValidTime(time,
+                        new DateTime(Math.Max(now.AddSeconds(1).Ticks, time.AddSeconds(1).Ticks), DateTimeKind.Utc),
+                        schedule.Repeat, schedule.AllowedDays, timeZoneInfo, ScheduleClock.GetSlot(schedule, timeZoneInfo));
+                }
+
+                return (schedule, time);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "FindNextRunFailed", ex, "Failed to find the next scheduled run of backup {0}", backupId);
+                return null;
+            }
         }
 
         /// <summary>
@@ -1019,7 +1052,28 @@ namespace Duplicati.Server
             }
             catch (Exception ex)
             {
-                Library.Logging.Log.WriteWarningMessage(LOGTAG, "SaveNextRunFailed", ex, "Failed to save the time of the next run after a skipped run");
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "SaveNextRunFailed", ex, "Failed to save the time of the next run after a scheduled run that did not take place");
+            }
+        }
+
+        /// <summary>
+        /// Moves the time that the queued and active runs of a schedule save when they finish, after a
+        /// slot of the schedule was passed over. They would otherwise save a time that has passed,
+        /// and the backup would run once more when the server restarts.
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="nextTime">The time of the next run</param>
+        /// <returns><c>true</c> if a run of the schedule will save the time</returns>
+        private bool MoveNextTimeOfQueuedRuns(ISchedule schedule, DateTime nextTime)
+        {
+            lock (m_lock)
+            {
+                var runs = m_updateTasks.Where(x => x.Value.Item1.ID == schedule.ID).ToArray();
+                foreach (var t in runs)
+                    if (nextTime > t.Value.Item2)
+                        m_updateTasks[t.Key] = Tuple.Create(t.Value.Item1, nextTime, t.Value.Item3);
+
+                return runs.Length > 0;
             }
         }
 
@@ -1034,8 +1088,8 @@ namespace Duplicati.Server
                 return;
 
             var next = FindNextRun(backupId);
-            if (next.Value != null && next.Key > DateTime.UtcNow)
-                SaveNextTime(next.Value, next.Key);
+            if (next != null)
+                SaveNextTime(next.Value.Schedule, next.Value.Time);
         }
 
         /// <summary>
@@ -1293,12 +1347,12 @@ namespace Duplicati.Server
                 if (job == null)
                     continue;
 
+                // This run replaces a scheduled run that was postponed until the destination is connected
+                if (m_postponedUntilConnected.Remove(entry.ID!) && !IsRunPostponed(entry.ID!)) // A stored backup has an ID
+                    SaveNextRunWhenFinished(job, entry.ID!);
+
                 m_queueRunnerService.AddTask(job);
                 queued.Add(entry.ID);
-
-                // This run replaces a scheduled run that was postponed until the destination is connected
-                if (m_postponedUntilConnected.Remove(entry.ID!)) // A stored backup has an ID
-                    OnPostponedRunDropped(entry.ID!);
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again
@@ -1480,9 +1534,14 @@ namespace Duplicati.Server
                                     }
                                 }
                             }
-                            else if (skippedIds.Count > 0 && !skippedIds.Any(IsRunPostponed) && !skippedIds.Intersect(GetQueuedBackupIDs()).Any())
+                            else if (skippedIds.Count > 0 && !skippedIds.Any(IsRunPostponed))
                             {
-                                SaveNextTime(sc, start);
+                                // The slot is passed over for good. A run of the schedule that is queued or active
+                                // saves the new time when it finishes, with the time it started. Without such a run,
+                                // as when the backup was started by hand, the time is saved now.
+                                var savedByRun = MoveNextTimeOfQueuedRuns(sc, start);
+                                if (!savedByRun || !skippedIds.Intersect(GetQueuedBackupIDs()).Any())
+                                    SaveNextTime(sc, start);
                             }
 
                             foreach (var job in jobsToRun)

@@ -26,7 +26,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.AutoUpdater;
@@ -53,6 +52,17 @@ public class SchedulerRestartAfterSkippedRunTests
     private string _tempDataFolder = null!;
     private Connection _connection = null!;
     private Scheduler _scheduler = null!;
+    private RecordingQueueRunnerService _queue = null!;
+
+    /// <summary>
+    /// The runs that are in the queue when the next server starts
+    /// </summary>
+    private readonly List<IQueuedTask> _queuedAtStart = new();
+
+    /// <summary>
+    /// Whether the local folder of the backup can be reached
+    /// </summary>
+    private volatile bool _destinationAvailable = true;
 
     /// <summary>
     /// Queue runner that records the tasks the scheduler adds
@@ -116,6 +126,15 @@ public class SchedulerRestartAfterSkippedRunTests
     /// Saves a backup with a daily schedule that was due an hour ago
     /// </summary>
     private Backup SaveDueBackup(bool enabled, params string[] options)
+        => SaveDueBackup(enabled, "1D", options);
+
+    /// <summary>
+    /// Saves a backup with a schedule that was due an hour ago
+    /// </summary>
+    /// <param name="enabled">Whether the backup is enabled</param>
+    /// <param name="repeat">The interval of the schedule</param>
+    /// <param name="options">The options that are set on the backup</param>
+    private Backup SaveDueBackup(bool enabled, string repeat, string[] options)
     {
         var backup = new Backup
         {
@@ -135,7 +154,7 @@ public class SchedulerRestartAfterSkippedRunTests
         {
             Tags = Array.Empty<string>(),
             Time = DateTime.UtcNow.AddHours(-1),
-            Repeat = "1D",
+            Repeat = repeat,
             LastRun = new DateTime(0, DateTimeKind.Utc),
             Rule = string.Empty,
         });
@@ -155,10 +174,12 @@ public class SchedulerRestartAfterSkippedRunTests
     /// <param name="powerInPasses">The power source in each pass</param>
     private IQueuedTask[] RunServer(Action<RecordingQueueRunnerService>? betweenPasses, PowerSupply.Source[] powerInPasses)
     {
-        var queue = new RecordingQueueRunnerService();
+        var queue = _queue = new RecordingQueueRunnerService();
+        queue.Current.AddRange(_queuedAtStart);
+        _queuedAtStart.Clear();
         var pass = 0;
         using var done = new ManualResetEventSlim(false);
-        var scheduler = _scheduler = new Scheduler(_connection, queue, () => powerInPasses[Math.Min(Volatile.Read(ref pass), powerInPasses.Length - 1)]);
+        var scheduler = _scheduler = new Scheduler(_connection, queue, () => powerInPasses[Math.Min(Volatile.Read(ref pass), powerInPasses.Length - 1)], (_, _) => _destinationAvailable);
         scheduler.AfterScheduleSet = () =>
         {
             if (Interlocked.Increment(ref pass) >= powerInPasses.Length)
@@ -224,23 +245,73 @@ public class SchedulerRestartAfterSkippedRunTests
     }
 
     /// <summary>
-    /// The next run comes due while the postponed run is running. It is passed over, and must not
-    /// be started when the postponed run finishes.
+    /// The next run comes due while a run of the schedule is queued or running. It is passed over,
+    /// and must not be started after a restart once that run has finished.
     /// </summary>
     [Test]
-    public async Task ARunPassedOverDuringAPostponedRunIsNotStartedAfterItAsync()
+    public async Task ARunPassedOverDuringARunIsNotStartedAfterItAsync([Values] bool postponed)
     {
-        SaveDueBackup(true, "--disable-on-battery", "--run-skipped-on-ac-power");
-        var run = RunServer(PowerSupply.Source.Battery, PowerSupply.Source.AC).Single();
+        // The interval is short, so the next run comes due during the test
+        SaveDueBackup(true, "5s", postponed ? ["--disable-on-battery", "--run-skipped-on-ac-power"] : []);
 
-        // As a pass does when the next run is due while the backup is running
-        var next = _scheduler.Schedule.Single();
-        typeof(Scheduler).GetField("m_schedule", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(_scheduler, new[] { new KeyValuePair<DateTime, ISchedule>(next.Key.AddDays(1), next.Value) });
+        var passedOver = DateTime.MaxValue;
+        var queued = RunServer(queue =>
+        {
+            // The run that was queued is now waiting in the queue, until the next run is due
+            if (queue.Added.IsEmpty || queue.Current.Count > 0)
+                return;
 
+            queue.Current.AddRange(queue.Added);
+            passedOver = _scheduler.Schedule.Single().Key;
+            while (DateTime.UtcNow <= passedOver)
+                Thread.Sleep(100);
+        }, postponed ? [PowerSupply.Source.Battery, PowerSupply.Source.AC, PowerSupply.Source.AC] : [PowerSupply.Source.AC, PowerSupply.Source.AC]);
+
+        var run = queued.Single();
         await run.OnStarting!();
         await run.OnFinished!(null);
-        Assert.That(_connection.Schedules.Single().Time, Is.EqualTo(next.Key.AddDays(1)).Within(TimeSpan.FromSeconds(1)));
+
+        Assert.That(passedOver, Is.LessThan(DateTime.UtcNow), "The next run came due while the run was queued");
+        Assert.That(_connection.Schedules.Single().Time, Is.GreaterThan(passedOver), "The run that was passed over is not due after a restart");
+    }
+
+    /// <summary>
+    /// The run comes due while a run of the backup that the schedule did not start is queued.
+    /// No run saves the next time, so it is saved when the scheduled run is passed over.
+    /// </summary>
+    [Test]
+    public void ARunPassedOverForARunStartedByHandIsNotRunAfterARestart()
+    {
+        var backup = SaveDueBackup(enabled: true);
+        _queuedAtStart.Add(Server.Runner.CreateTask(Server.Serialization.DuplicatiOperation.BackupOrSync, backup));
+        Assert.That(RunServer(PowerSupply.Source.AC), Is.Empty);
+
+        Assert.That(_connection.Schedules.Single().Time, Is.GreaterThan(DateTime.UtcNow));
+        Assert.That(RunServer(PowerSupply.Source.AC), Is.Empty);
+    }
+
+    /// <summary>
+    /// A run that is started because the destination was connected replaces the postponed run. The queue
+    /// is not kept over a restart, so the postponed run stays due until the run that replaces it has finished.
+    /// </summary>
+    [Test]
+    public async Task ARunThatReplacesAPostponedRunSavesTheNextRunWhenItHasFinishedAsync()
+    {
+        SaveDueBackup(true, "--postpone-until-destination-connected", "--run-when-destination-connected");
+        var before = _connection.Schedules.Single();
+
+        _destinationAvailable = false;
+        Assert.That(RunServer(PowerSupply.Source.AC), Is.Empty, "The run is postponed");
+
+        // The scheduler thread has stopped, so the check it makes can be made here
+        _destinationAvailable = true;
+        _scheduler.QueueRunsOnConnectedDestinations();
+        var run = _queue.Added.Single();
+        Assert.That(_connection.Schedules.Single().Time, Is.EqualTo(before.Time), "The run is still due if the server restarts before it has run");
+
+        await run.OnFinished!(null);
+        Assert.That(_connection.Schedules.Single().Time, Is.GreaterThan(DateTime.UtcNow));
+        Assert.That(RunServer(PowerSupply.Source.AC), Is.Empty);
     }
 
     /// <summary>
