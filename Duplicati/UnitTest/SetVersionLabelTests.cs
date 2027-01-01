@@ -23,6 +23,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Duplicati.Library.Logging;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
@@ -68,7 +69,7 @@ namespace Duplicati.UnitTest
 
         /// <summary>
         /// A backup that finds no changes creates no version, so the version it would be a copy of gets the
-        /// name. A name that version already has is kept, and a dry run changes nothing.
+        /// name. A name that version already has is kept, and a dry run changes nothing and says so.
         /// </summary>
         [Test]
         [Category("VersionLabel")]
@@ -77,8 +78,11 @@ namespace Duplicati.UnitTest
         public async Task ABackupWithoutChangesNamesTheLatestVersion_Async(bool dryrun)
         {
             var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var messages = new List<string>();
             async Task<string[]> BackupAsync(string name, bool dryrunBackup)
             {
+                messages.Clear();
+                using (Log.StartScope(x => { lock (messages) messages.Add(x.Id); }, x => x.Id != null && x.Id.Contains("VersionName")))
                 using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options)
                 {
                     ["version-name"] = name,
@@ -96,11 +100,14 @@ namespace Duplicati.UnitTest
             if (dryrun)
             {
                 Assert.That(labels.Last(), Is.Empty, "A dry run should not store the name");
+                Assert.That(messages, Has.No.Member("VersionNameSetOnLatestVersion"), "A dry run should not report the name as set");
                 return;
             }
 
             Assert.That(labels, Is.EqualTo(new[] { "before the upgrade" }));
+            Assert.That(messages, Is.EqualTo(new[] { "VersionNameSetOnLatestVersion" }));
             Assert.That(await BackupAsync("after the upgrade", false), Is.EqualTo(new[] { "before the upgrade" }), "The version keeps the name it has");
+            Assert.That(messages, Is.EqualTo(new[] { "VersionNameNotUsed" }));
         }
     }
 }
