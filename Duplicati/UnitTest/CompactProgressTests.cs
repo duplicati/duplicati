@@ -48,7 +48,7 @@ namespace Duplicati.UnitTest
 
             public ConcurrentQueue<(OperationPhase Phase, float Progress)> Samples { get; } = new();
 
-            public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+            public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
                 => Sample();
 
             public void SetBackendProgress(IBackendProgress progress) { }
@@ -65,7 +65,7 @@ namespace Duplicati.UnitTest
             }
         }
 
-        private System.Collections.Generic.Dictionary<string, string> m_options = null!;
+        private System.Collections.Generic.Dictionary<string, string?> m_options = null!;
 
         /// <summary>
         /// Makes a backup, then removes every other file so each volume is left half used

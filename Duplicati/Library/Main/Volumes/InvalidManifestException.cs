@@ -26,7 +26,7 @@ namespace Duplicati.Library.Main.Volumes
     [Serializable]
     public class InvalidManifestException : UserInformationException
     {
-        private static string GetMessage(string fieldname, string value, string expected)
+        private static string GetMessage(string fieldname, string? value, string expected)
         {
             // Make a custom message if this is a version mismatch
             if (string.Equals(fieldname, "version", StringComparison.OrdinalIgnoreCase) || string.Equals(fieldname, "encoding", StringComparison.OrdinalIgnoreCase))
@@ -34,7 +34,7 @@ namespace Duplicati.Library.Main.Volumes
 
             return $"Invalid manifest detected, the field {fieldname} has value {value} but the value {expected} was expected. This could be a configuration issue, or be caused by mixing files from different backups.";
         }
-        public InvalidManifestException(string fieldname, string value, string expected)
+        public InvalidManifestException(string fieldname, string? value, string expected)
             : base(GetMessage(fieldname, value, expected), "InvalidManifest")
         {
         }

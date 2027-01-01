@@ -40,7 +40,7 @@ public class StopWhileRetryingTests : BasicSetupHelper
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         blocksize = "10KB",
         dblock_size = "100KB",

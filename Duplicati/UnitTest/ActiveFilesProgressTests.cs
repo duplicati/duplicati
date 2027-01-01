@@ -47,7 +47,7 @@ public class ActiveFilesProgressTests : BasicSetupHelper
     {
         public volatile IOperationProgress? Progress;
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) => Progress = progress;
         public void WriteMessage(LogEntry entry) { }
@@ -70,7 +70,7 @@ public class ActiveFilesProgressTests : BasicSetupHelper
             sourceFiles.Add(path);
         }
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["concurrency-block-hashers"] = "4",
             ["concurrency-fileprocessors"] = "4",
@@ -145,7 +145,7 @@ public class ActiveFilesProgressTests : BasicSetupHelper
         async Task<(long Processed, long? Read)> BackupAsync()
         {
             var sink = new ProgressSink();
-            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), sink))
+            using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), sink))
                 TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
             sink.Progress!.UpdateOverall(out _, out _, out _, out var processed, out _, out _, out _);
             return (processed, sink.Progress.GetSourceBytesRead());

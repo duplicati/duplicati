@@ -989,7 +989,7 @@ namespace Duplicati.Server
             public Task PhaseChangedAsync { get { return m_phaseChangeTcs.Task; } }
 
             #region IMessageSink implementation
-            public void BackendEvent(Duplicati.Library.Main.BackendActionType action, Duplicati.Library.Main.BackendEventType type, string path, long size)
+            public void BackendEvent(Duplicati.Library.Main.BackendActionType action, Duplicati.Library.Main.BackendEventType type, string? path, long size)
             {
                 lock (m_lock)
                 {

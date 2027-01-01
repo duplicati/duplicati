@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -2137,7 +2135,7 @@ namespace Duplicati.Library.Main.Database.Local
             while (await rd.ReadAsync(token).ConfigureAwait(false))
             {
                 yield return new RemoteVolume(
-                    rd.ConvertValueToString(0),
+                    rd.ConvertValueToString(0) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(1),
                     rd.ConvertValueToInt64(2, -1)
                 );

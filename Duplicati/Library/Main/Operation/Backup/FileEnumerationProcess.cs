@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using CoCoL;
 using System.Threading.Tasks;
@@ -59,7 +57,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             ISourceProvider sourceProvider,
             UsnJournalService? journalService,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -255,7 +253,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         internal static async IAsyncEnumerable<ISourceProviderEntry> EnumerateFolderAsync(
             ISourceProviderEntry folder,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -307,7 +305,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             ISourceProvider sourceProvider,
             UsnJournalService? journalService,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -595,7 +593,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// </summary>
         /// <param name="emitfilter">The emit filter</param>
         /// <returns>The enumeration filter</returns>
-        internal static Library.Utility.IFilter GetEnumerateFilter(Library.Utility.IFilter emitfilter)
+        internal static Library.Utility.IFilter? GetEnumerateFilter(Library.Utility.IFilter? emitfilter)
         {
             Library.Utility.FilterExpression.AnalyzeFilters(emitfilter, out var includes, out var excludes);
             if (includes && !excludes)
@@ -1185,7 +1183,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="mixinqueue">The mix in queue.</param>
         /// <param name="emitfilter">The emitfilter.</param>
         /// <param name="enumeratefilter">The enumeratefilter.</param>
-        private static async IAsyncEnumerable<ISourceProviderEntry> ExpandWorkListAsync(IAsyncEnumerable<ISourceProviderEntry> worklist, Queue<ISourceProviderEntry> mixinqueue, Library.Utility.IFilter emitfilter, Library.Utility.IFilter? enumeratefilter, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<ISourceProviderEntry> ExpandWorkListAsync(IAsyncEnumerable<ISourceProviderEntry> worklist, Queue<ISourceProviderEntry> mixinqueue, Library.Utility.IFilter? emitfilter, Library.Utility.IFilter? enumeratefilter, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             // Process each path, and dequeue the mixins with symlinks as we go
             await foreach (var s in worklist.WithCancellation(cancellationToken).ConfigureAwait(false))
@@ -1337,7 +1335,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="enumeratefilter">The enumerate filter</param>
         /// <param name="exclusionFiles">The exclusion files read so far, or null if they are not used</param>
         /// <returns>True if the filters include the entry</returns>
-        private static bool FiltersIncludeUnreadableEntry(ISourceProviderEntry entry, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter enumeratefilter, ExclusionFileTracker? exclusionFiles)
+        private static bool FiltersIncludeUnreadableEntry(ISourceProviderEntry entry, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter? enumeratefilter, ExclusionFileTracker? exclusionFiles)
             => (fileAttributeFilter & entry.Attributes) == 0
                 && (exclusionFiles == null || !exclusionFiles.IsExcluded(entry))
                 && Library.Utility.FilterExpression.Matches(enumeratefilter, entry.Path, out _);
@@ -1403,7 +1401,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="inaccessibleWarnings">The warnings given for entries that cannot be examined</param>
         /// <param name="mixinqueue">The mixin queue.</param>
         /// <returns>True if the path should be returned, false otherwise.</returns>
-        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter enumeratefilter, string[]? ignorenames, ExclusionFileTracker? exclusionFiles, InaccessibleEntryWarnings inaccessibleWarnings, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
+        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter? enumeratefilter, string[]? ignorenames, ExclusionFileTracker? exclusionFiles, InaccessibleEntryWarnings inaccessibleWarnings, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
         {
             // Do the course pre-filtering first
             if (!PreFilterSourceEntry(entry, blacklistPaths))

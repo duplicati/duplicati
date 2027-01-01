@@ -39,7 +39,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IBackendManager backendManager, IEnumerable<string> filterstrings, IFilter compositefilter)
+        public async Task RunAsync(IBackendManager backendManager, IEnumerable<string>? filterstrings, IFilter? compositefilter)
         {
             var cancellationToken = CancellationToken.None;
             using var tmpdb = new TempFile();
@@ -52,7 +52,7 @@ namespace Duplicati.Library.Main.Operation
                 if (filteredList.Count == 0)
                     throw new Exception("No filesets found on remote target");
 
-                Exception lastEx = new Exception("No suitable files found on remote target");
+                Exception? lastEx = new Exception("No suitable files found on remote target");
 
                 foreach (var fileversion in filteredList)
                     try
@@ -60,7 +60,8 @@ namespace Duplicati.Library.Main.Operation
                         if (!await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
                             return;
 
-                        var file = fileversion.Value.File;
+                        // Parsed from a listed file, so the file is set
+                        var file = fileversion.Value.File!;
                         var entry = await db
                             .GetRemoteVolumeAsync(file.Name, m_result.TaskControl.ProgressToken)
                             .ConfigureAwait(false);
@@ -70,7 +71,8 @@ namespace Duplicati.Library.Main.Operation
                         using (var tmp = new Volumes.FilesetVolumeReader(RestoreHandler.GetCompressionModule(file.Name), tmpfile, m_options, file.Name))
                             foreach (var cf in tmp.ControlFiles)
                                 if (Library.Utility.FilterExpression.Matches(filter, cf.Key))
-                                    files.Add(new ListResultFile(cf.Key, null));
+                                    // A control file has no sizes; the result sent over IPC has an empty list then
+                                    files.Add(new ListResultFile(cf.Key, null!));
 
                         m_result.SetResult(new Library.Interface.IListResultFileset[] { new ListResultFileset(fileversion.Key, BackupType.PARTIAL_BACKUP, fileversion.Value.Time, -1, -1) }, files);
                         lastEx = null;

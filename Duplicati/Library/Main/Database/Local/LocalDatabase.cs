@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -986,7 +984,7 @@ namespace Duplicati.Library.Main.Database.Local
                 if (await rd.ReadAsync(token).ConfigureAwait(false))
                     return new RemoteVolumeEntry(
                         rd.ConvertValueToInt64(0),
-                        rd.ConvertValueToString(1),
+                        rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                         rd.ConvertValueToString(4),
                         rd.ConvertValueToInt64(3, -1),
                         (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),
@@ -1035,7 +1033,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 yield return new RemoteVolumeEntry(
                     rd.ConvertValueToInt64(0),
-                    rd.ConvertValueToString(1),
+                    rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(4),
                     rd.ConvertValueToInt64(3, -1),
                     (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),
@@ -2984,7 +2982,7 @@ namespace Duplicati.Library.Main.Database.Local
                 while (await rd.ReadAsync(token).ConfigureAwait(false))
                 {
                     var blocksetID = rd.ConvertValueToInt64(0, -1);
-                    var path = rd.ConvertValueToString(2);
+                    var path = rd.ConvertValueToString(2) ?? throw new Exception("Unexpected null value for path");
                     var metalength = rd.ConvertValueToInt64(3, -1);
                     var metahash = rd.ConvertValueToString(4);
                     var metablockhash = rd.ConvertValueToString(6);
@@ -3013,7 +3011,7 @@ namespace Duplicati.Library.Main.Database.Local
                     var more = false;
                     do
                     {
-                        var path = rd.ConvertValueToString(0);
+                        var path = rd.ConvertValueToString(0) ?? throw new Exception("Unexpected null value for path");
                         var filehash = rd.ConvertValueToString(3);
                         var size = rd.ConvertValueToInt64(2);
                         var lastmodified = new DateTime(rd.ConvertValueToInt64(1, 0), DateTimeKind.Utc);
@@ -3935,7 +3933,7 @@ namespace Duplicati.Library.Main.Database.Local
             if (await rd.ReadAsync(token).ConfigureAwait(false))
                 return new RemoteVolumeEntry(
                     rd.ConvertValueToInt64(0, -1),
-                    rd.ConvertValueToString(1),
+                    rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(4),
                     rd.ConvertValueToInt64(3, -1),
                     (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),

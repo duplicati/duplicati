@@ -50,11 +50,11 @@ public class RestoreMissingFolderTests : BasicSetupHelper
         File.WriteAllText(g, "g");
         File.WriteAllText(Path.Combine(a, "b", "not-restored.txt"), "x");
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         // Only the two files: their folders b and c are not in the restore set
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             ["restore-legacy"] = legacy ? "true" : "false"

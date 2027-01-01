@@ -46,14 +46,14 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="options">The options for the operation</param>
         /// <param name="token">The token that aborts the operation</param>
         /// <returns>The metadata</returns>
-        public static Task<Dictionary<string, string>> GenerateMetadataUnlessAbortedAsync(ISourceProviderEntry entry, System.IO.FileAttributes attributes, Options options, CancellationToken token)
+        public static Task<Dictionary<string, string?>> GenerateMetadataUnlessAbortedAsync(ISourceProviderEntry entry, System.IO.FileAttributes attributes, Options options, CancellationToken token)
             => Task.Run(() => GenerateMetadataAsync(entry, attributes, options, token), CancellationToken.None).UntilCancelledAsync(token);
 
-        public static async Task<Dictionary<string, string>> GenerateMetadataAsync(ISourceProviderEntry entry, System.IO.FileAttributes attributes, Options options, CancellationToken token)
+        public static async Task<Dictionary<string, string?>> GenerateMetadataAsync(ISourceProviderEntry entry, System.IO.FileAttributes attributes, Options options, CancellationToken token)
         {
             try
             {
-                Dictionary<string, string> metadata;
+                Dictionary<string, string?>? metadata;
 
                 if (!options.SkipMetadata)
                 {
@@ -70,7 +70,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                     }
 
                     if (metadata == null)
-                        metadata = new Dictionary<string, string>();
+                        metadata = new Dictionary<string, string?>();
 
                     if (!metadata.ContainsKey("CoreAttributes"))
                         metadata["CoreAttributes"] = attributes.ToString();
@@ -101,7 +101,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 }
                 else
                 {
-                    metadata = new Dictionary<string, string>();
+                    metadata = new Dictionary<string, string?>();
                 }
 
                 return metadata;
@@ -109,7 +109,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             catch (Exception ex)
             {
                 LogExceptionHelper.LogCommonWarning(ex, METALOGTAG, "MetadataProcessFailed", entry.Path, "Failed to process metadata on \"{0}\", storing empty metadata");
-                return new Dictionary<string, string>();
+                return new Dictionary<string, string?>();
             }
         }
     }

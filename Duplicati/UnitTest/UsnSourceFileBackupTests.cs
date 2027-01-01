@@ -64,7 +64,7 @@ public class UsnSourceFileBackupTests : BasicSetupHelper
         var file = Path.Combine(folder, "A.txt");
         File.WriteAllText(file, "A");
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["usn-policy"] = "required",
             ["snapshot-policy"] = "off",
@@ -115,7 +115,7 @@ public class UsnSourceFileBackupTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(folder, "other.txt"), "other");
         var folderPath = Library.Common.IO.Util.AppendDirSeparator(folder);
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["usn-policy"] = "required",
             ["snapshot-policy"] = "off"

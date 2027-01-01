@@ -31,8 +31,6 @@ using Duplicati.Library.Logging;
 
 namespace Duplicati.Library.Main.Operation.RemoteSynchronization;
 
-#nullable enable
-
 /// <summary>
 /// The arguments of the remote synchronization tool.
 /// </summary>

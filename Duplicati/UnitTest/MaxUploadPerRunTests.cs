@@ -56,7 +56,7 @@ public class MaxUploadPerRunTests : BasicSetupHelper
 
     private async Task<IBackupResults> BackupAsync(string? maxUpload)
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dblock-size"] = "100kb",
             ["blocksize"] = "4kb",
@@ -72,7 +72,7 @@ public class MaxUploadPerRunTests : BasicSetupHelper
 
     private async Task<int> RestoredFileCountAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["blocksize"] = "4kb",

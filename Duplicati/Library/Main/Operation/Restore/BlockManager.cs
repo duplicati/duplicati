@@ -32,8 +32,6 @@ using CoCoL;
 using Duplicati.Library.Main.Database.Local;
 using Microsoft.Extensions.Caching.Memory;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 

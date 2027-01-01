@@ -46,9 +46,9 @@ public class Raid5BackendTests : BasicSetupHelper
     private string Folder(int destination) => Path.Combine(TARGETFOLDER, "disk" + destination);
 
     /// <summary>The options that make a RAID 5 of the folders</summary>
-    private Dictionary<string, string> RaidOptions(Dictionary<string, string> options, int count = 3)
+    private Dictionary<string, string?> RaidOptions(Dictionary<string, string?> options, int count = 3)
     {
-        var result = new Dictionary<string, string>(options);
+        var result = new Dictionary<string, string?>(options);
         for (var i = 0; i < count; i++)
             result[Raid5Backend.DESTINATION_OPTION_PREFIX + (i + 1)] = "file://" + Folder(i);
         return result;
@@ -57,7 +57,7 @@ public class Raid5BackendTests : BasicSetupHelper
     /// <summary>Creates the backend through the loader, as an operation does</summary>
     private IBackend CreateBackend(int count = 3, params string[] flags)
     {
-        var options = RaidOptions(flags.ToDictionary(x => x, x => "true"), count);
+        var options = RaidOptions(flags.ToDictionary(x => x, x => (string?)"true"), count);
         return BackendLoader.GetBackend("raid5://", options.ToDictionary(x => x.Key, x => (string?)x.Value))!;
     }
 
@@ -551,7 +551,7 @@ public class Raid5BackendTests : BasicSetupHelper
     [Test]
     public async Task TheRemoteNameSuffixIsAddedOnceAsync()
     {
-        var options = RaidOptions(new Dictionary<string, string> { ["remote-filename-suffix"] = ".bin" });
+        var options = RaidOptions(new Dictionary<string, string?> { ["remote-filename-suffix"] = ".bin" });
         using var backend = BackendLoader.GetBackend("raid5://", options.ToDictionary(x => x.Key, x => (string?)x.Value))!;
         await backend.CreateFolderAsync(CancellationToken.None);
         await backend.PutAsync("x", WriteSource([1]), CancellationToken.None);
@@ -584,7 +584,7 @@ public class Raid5BackendTests : BasicSetupHelper
         }
 
         public void SetOperationProgress(IOperationProgress progress) { }
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void WriteMessage(Library.Logging.LogEntry entry) { }
     }
 

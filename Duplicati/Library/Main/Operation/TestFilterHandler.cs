@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.IO;
 using CoCoL;
@@ -44,7 +42,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = results;
         }
 
-        public async Task RunAsync(string[] sources, Library.Utility.IFilter filter)
+        public async Task RunAsync(string[] sources, Library.Utility.IFilter? filter)
         {
             var stopToken = m_result.TaskControl.ProgressToken;
             var skipModifiedBefore = m_options.SkipFilesModifiedBefore;

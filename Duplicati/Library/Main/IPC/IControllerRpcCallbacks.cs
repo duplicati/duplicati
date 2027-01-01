@@ -26,8 +26,6 @@ using Duplicati.Library.Main.IPC.Dto;
 using PolyType;
 using StreamJsonRpc;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>
@@ -42,7 +40,7 @@ public partial interface IControllerRpcCallbacks
     Task OnLogMessageAsync(LogEntryDto? entry);
 
     // Progress updates
-    Task OnBackendEventAsync(BackendActionType action, BackendEventType type, string path, long size);
+    Task OnBackendEventAsync(BackendActionType action, BackendEventType type, string? path, long size);
     Task OnBackendProgressAsync(BackendProgressDto? progress);
     Task OnOperationProgressAsync(OperationProgressDto? progress);
     Task OnPhaseChangedAsync(OperationPhase phase, OperationPhase previousPhase);

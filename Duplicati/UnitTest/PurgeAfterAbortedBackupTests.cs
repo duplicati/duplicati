@@ -46,7 +46,7 @@ public class PurgeAfterAbortedBackupTests : BasicSetupHelper
 {
     private string Url => "file://" + TARGETFOLDER;
 
-    private Dictionary<string, string> With(params (string Name, string Value)[] extra)
+    private Dictionary<string, string?> With(params (string Name, string Value)[] extra)
     {
         var options = TestOptions;
         foreach (var (name, value) in extra)

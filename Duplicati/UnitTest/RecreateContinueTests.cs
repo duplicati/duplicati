@@ -71,7 +71,7 @@ public class RecreateContinueTests : BasicSetupHelper
 
     private string WorkFile => LocalRecreateProgress.GetPath(DBFILE);
 
-    private Dictionary<string, string> Options
+    private Dictionary<string, string?> Options
     {
         get
         {
@@ -88,7 +88,7 @@ public class RecreateContinueTests : BasicSetupHelper
     /// Makes three versions with files that need blocklists, and deletes the local database
     /// </summary>
     /// <returns>The contents of a database that was recreated without an interruption</returns>
-    private async Task<string> MakeBackupsAsync(bool removeIndexFiles = false, Dictionary<string, string>? options = null)
+    private async Task<string> MakeBackupsAsync(bool removeIndexFiles = false, Dictionary<string, string?>? options = null)
     {
         var rnd = new Random(42);
         for (var version = 0; version < 3; version++)
@@ -111,7 +111,7 @@ public class RecreateContinueTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string>(options ?? Options) { ["version"] = "0", ["version-name"] = "kept" }, null))
+        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string?>(options ?? Options) { ["version"] = "0", ["version-name"] = "kept" }, null))
             await c.SetVersionLabelAsync();
 
         if (removeIndexFiles)
@@ -129,7 +129,7 @@ public class RecreateContinueTests : BasicSetupHelper
     /// Runs the repair, and records what it downloads
     /// </summary>
     /// <param name="failAfter">The number of files to download before the destination fails</param>
-    private async Task RepairAsync(Dictionary<string, string>? options = null, int failAfter = int.MaxValue)
+    private async Task RepairAsync(Dictionary<string, string?>? options = null, int failAfter = int.MaxValue)
     {
         m_downloaded.Clear();
         DeterministicErrorBackend.ErrorGenerator = (action, name) =>
@@ -231,7 +231,7 @@ public class RecreateContinueTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(DATAFOLDER, "new"), "new");
         using (var c = new Controller(TARGET + TARGETFOLDER, Options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
-        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string>(Options) { ["restore-path"] = RESTOREFOLDER }, null))
+        using (var c = new Controller(TARGET + TARGETFOLDER, new Dictionary<string, string?>(Options) { ["restore-path"] = RESTOREFOLDER }, null))
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
         TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, true, "Restore after the recreate");
     }

@@ -39,9 +39,9 @@ public class RestoreToTemporaryNameTests : BasicSetupHelper
 {
     private const string Suffix = ".duplicati-restoring";
 
-    private Dictionary<string, string> Options(Dictionary<string, string>? extra = null)
+    private Dictionary<string, string?> Options(Dictionary<string, string?>? extra = null)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             // Small volumes, so the two files are in volumes of their own
             ["dblock-size"] = "100kb",

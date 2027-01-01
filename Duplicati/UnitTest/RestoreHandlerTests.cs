@@ -44,11 +44,11 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(this.DATAFOLDER, "file");
             File.WriteAllBytes(filePath, new byte[] { 0 });
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 await c.BackupAsync(new[] { this.DATAFOLDER });
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
             // This is now the default behavior, so we cannot explicitly disable it
             //restoreOptions["disable-piped-streaming"] = "true";
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
@@ -82,7 +82,7 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(this.DATAFOLDER, "file");
             File.WriteAllBytes(filePath, data);
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = blocksizeArg,
                 ["restore-legacy"] = "false"
@@ -90,7 +90,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = blocksizeArg,
                 ["restore-path"] = this.RESTOREFOLDER,
@@ -141,7 +141,7 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(folderPath, "empty_file");
             File.WriteAllBytes(filePath, new byte[] { });
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var backupResults = await c.BackupAsync(new[] { this.DATAFOLDER });
@@ -150,7 +150,7 @@ namespace Duplicati.UnitTest
             }
 
             // Issue #4148 described a situation where the folders containing the empty file were not recreated properly.
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["dont-compress-restore-paths"] = "true"
@@ -175,7 +175,7 @@ namespace Duplicati.UnitTest
                 newPathPart = Path.Combine(rootString.Substring(0, 1), filePath.Substring(rootString.Length));
             }
 
-            var restoredFilePath = Path.Combine(restoreOptions["restore-path"], newPathPart);
+            var restoredFilePath = Path.Combine(restoreOptions["restore-path"]!, newPathPart);
             Assert.IsTrue(File.Exists(restoredFilePath));
         }
 
@@ -193,7 +193,7 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(this.DATAFOLDER, "file");
             File.WriteAllBytes(filePath, [0]);
 
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
             File.WriteAllBytes(filePath, [1, 2]);
@@ -201,7 +201,7 @@ namespace Duplicati.UnitTest
             fileSecurity.SetAccessRuleProtection(true, true);
             new FileInfo(filePath).SetAccessControl(fileSecurity);
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["overwrite"] = "true", ["restore-permissions"] = "true" };
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["overwrite"] = "true", ["restore-permissions"] = "true" };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
                 TestUtils.AssertResults(await c.RestoreAsync([filePath]));
 
@@ -230,12 +230,12 @@ namespace Duplicati.UnitTest
             fileSecurity.SetAccessRuleProtection(true, true);
             new FileInfo(filePath).SetAccessControl(fileSecurity);
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // First, restore without restoring permissions.
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             {
                 TestUtils.AssertResults(await c.RestoreAsync(new[] { filePath }));
@@ -365,7 +365,7 @@ namespace Duplicati.UnitTest
             var sourceFilePath = Path.Combine(this.DATAFOLDER, "profiled-restore.bin");
             File.WriteAllBytes(sourceFilePath, new byte[256 * 1024]);
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "100kb",
                 ["blocksize"] = "10kb"
@@ -374,7 +374,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(backupOptions)
+            var restoreOptions = new Dictionary<string, string?>(backupOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = "false",
@@ -404,10 +404,10 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(folderPath);
             systemIO.FileCopy(new PathString(file1Path), new PathString(Path.Combine(folderPath, "file1 copy")), true);
 
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["no-local-db"] = noLocalDb,
@@ -431,18 +431,18 @@ namespace Duplicati.UnitTest
             // Version 0 (oldest): Create initial files
             File.WriteAllText(file1Path, "version 0 content");
             File.WriteAllText(file2Path, "version 0 file2");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Version 1: Modify file1, keep file2
             File.WriteAllText(file1Path, "version 1 content");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Version 2 (newest): Modify both files
             File.WriteAllText(file1Path, "version 2 content");
             File.WriteAllText(file2Path, "version 2 file2");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Prepare expected content based on version being restored
@@ -468,7 +468,7 @@ namespace Duplicati.UnitTest
             }
 
             // Restore with --version and --no-local-db
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["version"] = version.ToString(),
@@ -496,7 +496,7 @@ namespace Duplicati.UnitTest
             byte[] original_contents = [1, 2, 3];
             File.WriteAllBytes(file1Path, original_contents);
 
-            var opts = new Dictionary<string, string>(this.TestOptions);
+            var opts = new Dictionary<string, string?>(this.TestOptions);
             opts["overwrite"] = "true";
 
             using var c = new Controller("file://" + this.TARGETFOLDER, opts, null);
@@ -592,7 +592,7 @@ namespace Duplicati.UnitTest
             var largeFilePath = Path.Combine(this.DATAFOLDER, "large");
             File.WriteAllBytes(largeFilePath, new byte[100 * 1024]); // 100 KB
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "1mb",
                 ["blocksize"] = "10kb"
@@ -602,7 +602,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Skip files larger than 10 KB: the small file (1 KB) is restored, the large file (100 KB) is not.
-            var restoreOptions = new Dictionary<string, string>(backupOptions)
+            var restoreOptions = new Dictionary<string, string?>(backupOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = restoreLegacy,
@@ -635,12 +635,12 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(subfolderPath);
             Directory.SetLastWriteTimeUtc(subfolderPath, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions);
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Only the file modified after 2024-01-01 is restored; the folder is restored even though it is older.
-            var restoreOptions = new Dictionary<string, string>(backupOptions)
+            var restoreOptions = new Dictionary<string, string?>(backupOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = restoreLegacy,
@@ -666,7 +666,7 @@ namespace Duplicati.UnitTest
         {
             const int volumesBeforeAbort = 3;
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "200kb",
                 ["blocksize"] = "4kb"
@@ -720,7 +720,7 @@ namespace Duplicati.UnitTest
 
             try
             {
-                var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+                var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
                 {
                     ["dblock-size"] = "200kb",
                     ["blocksize"] = "4kb",
@@ -835,7 +835,7 @@ namespace Duplicati.UnitTest
             const int fileCount = 40;
             const int volumesBeforeStop = 3;
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "200kb",
                 ["blocksize"] = "4kb"
@@ -876,7 +876,7 @@ namespace Duplicati.UnitTest
 
             try
             {
-                var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+                var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
                 {
                     ["dblock-size"] = "200kb",
                     ["blocksize"] = "4kb",
@@ -959,7 +959,7 @@ namespace Duplicati.UnitTest
             const int fileCount = 40;
             const int volumesBeforeAbort = 3;
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "200kb",
                 ["blocksize"] = "4kb"
@@ -976,7 +976,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "200kb",
                 ["blocksize"] = "4kb",

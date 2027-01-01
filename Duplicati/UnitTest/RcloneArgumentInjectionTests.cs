@@ -199,7 +199,7 @@ public class RcloneArgumentInjectionTests
     {
         var parsed = VolumeBase.ParseFilename(name);
         Assert.That(parsed, Is.Not.Null);
-        Assert.That(parsed.CompressionModule, Is.EqualTo(compression));
+        Assert.That(parsed!.CompressionModule, Is.EqualTo(compression));
         Assert.That(parsed.EncryptionModule, Is.EqualTo(encryption));
     }
 }

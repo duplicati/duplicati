@@ -520,7 +520,7 @@ namespace Duplicati.Library.Main.Operation
                 Logging.Log.WriteProfilingMessage(LOGTAG_RETENTION, "BackupsInFrame", "Backups in this time frame: {0}", string.Join(", ", backupsInTimeFrame.Select(x => x.Time)));
 
                 // Run through backups in this time frame
-                IListResultFileset lastKept = null;
+                IListResultFileset? lastKept = null;
                 foreach (IListResultFileset fileset in backupsInTimeFrame)
                 {
                     bool isFullBackup = fileset.IsFullBackup == BackupType.FULL_BACKUP;

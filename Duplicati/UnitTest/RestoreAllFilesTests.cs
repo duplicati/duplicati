@@ -59,14 +59,14 @@ namespace Duplicati.UnitTest
             // Version 2 (oldest): file1 and file2 with initial content.
             File.WriteAllText(file1Path, "v0-file1");
             File.WriteAllText(file2Path, "v0-file2");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             versions.Add((DateTime.Now, "v0-file1", "v0-file2"));
             await Task.Delay(1100);
 
             // Version 1: only file1 changes (file2 content unchanged => same hash as v0).
             File.WriteAllText(file1Path, "v1-file1");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             versions.Add((DateTime.Now, "v1-file1", "v0-file2"));
             await Task.Delay(1100);
@@ -74,7 +74,7 @@ namespace Duplicati.UnitTest
             // Version 0 (newest): both files change.
             File.WriteAllText(file1Path, "v2-file1");
             File.WriteAllText(file2Path, "v2-file2");
-            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+            using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             versions.Add((DateTime.Now, "v2-file1", "v2-file2"));
 
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(withOptionFolder);
             Directory.CreateDirectory(withoutOptionFolder);
 
-            var withOption = new Dictionary<string, string>(this.TestOptions)
+            var withOption = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = withOptionFolder,
                 ["restore-all-files"] = "false"
@@ -107,7 +107,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, withOption, null))
                 TestUtils.AssertResults(await c.RestoreAsync(new[] { "*" }));
 
-            var withoutOption = new Dictionary<string, string>(this.TestOptions)
+            var withoutOption = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = withoutOptionFolder
             };
@@ -164,7 +164,7 @@ namespace Duplicati.UnitTest
         {
             var versions = await CreateThreeVersionsAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "true"
@@ -201,7 +201,7 @@ namespace Duplicati.UnitTest
         {
             var versions = await CreateThreeVersionsAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "unique"
@@ -286,7 +286,7 @@ namespace Duplicati.UnitTest
         {
             async Task BackupAsync()
             {
-                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
                 await Task.Delay(1100);
             }
@@ -300,7 +300,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(this.DATAFOLDER, "other.txt"), "other");
             await BackupAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = mode
@@ -330,7 +330,7 @@ namespace Duplicati.UnitTest
         {
             async Task BackupAsync()
             {
-                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             }
 
@@ -344,7 +344,7 @@ namespace Duplicati.UnitTest
 
             async Task<Library.Interface.IRestoreResults> RestoreAsync(string mode)
             {
-                var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+                var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
                 {
                     ["restore-path"] = this.RESTOREFOLDER,
                     ["restore-all-files"] = mode,
@@ -394,7 +394,7 @@ namespace Duplicati.UnitTest
         {
             async Task BackupAsync()
             {
-                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             }
 
@@ -405,7 +405,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(this.DATAFOLDER, "changed.txt"), "two");
             await BackupAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "unique",
@@ -427,7 +427,7 @@ namespace Duplicati.UnitTest
         [Category("RestoreHandler")]
         public async Task RestoreAllFilesUniqueWithLegacyRestoreRetriesPartialFileAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 // The large file is spread over several volumes
                 ["dblock-size"] = "50kb",
@@ -438,7 +438,7 @@ namespace Duplicati.UnitTest
 
             async Task BackupAsync()
             {
-                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(options), null);
+                using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(options), null);
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
             }
 
@@ -456,7 +456,7 @@ namespace Duplicati.UnitTest
             Assert.That(volumes.Length, Is.GreaterThan(3));
             File.WriteAllBytes(volumes[0], new byte[new FileInfo(volumes[0]).Length]);
 
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "unique",
@@ -482,7 +482,7 @@ namespace Duplicati.UnitTest
         {
             await CreateThreeVersionsAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "true"
@@ -501,7 +501,7 @@ namespace Duplicati.UnitTest
             // No --restore-path set. The restore should fail because --restore-all-files
             // requires a definitive target. In unittest mode the UserInformationException is
             // propagated, so assert that the expected exception is thrown.
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-all-files"] = "true"
             };
@@ -523,7 +523,7 @@ namespace Duplicati.UnitTest
             var versions = await CreateThreeVersionsAsync();
 
             // Target only versions 0 and 2 (newest and oldest) via --version=0,2.
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "true",
@@ -569,7 +569,7 @@ namespace Duplicati.UnitTest
             var middleTime = versions[1].Time;
             var timeSpec = middleTime.ToString("s", System.Globalization.CultureInfo.InvariantCulture);
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "true",
@@ -615,7 +615,7 @@ namespace Duplicati.UnitTest
             // HarvestRestoredHashesAsync wiring. Ensure the multi-version restore works there too.
             var versions = await CreateThreeVersionsAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "true",
@@ -653,7 +653,7 @@ namespace Duplicati.UnitTest
             // leak into the database file.
             await CreateThreeVersionsAsync();
 
-            var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-all-files"] = "unique"

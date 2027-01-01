@@ -48,7 +48,7 @@ public class IPCTests : BasicSetupHelper
     private class RecordingMessageSink : IMessageSink
     {
         public List<Duplicati.Library.Logging.LogEntry> LogMessages { get; } = new();
-        public List<(BackendActionType action, BackendEventType type, string path, long size)> BackendEvents { get; } = new();
+        public List<(BackendActionType action, BackendEventType type, string? path, long size)> BackendEvents { get; } = new();
         public List<IBackendProgress> BackendProgressUpdates { get; } = new();
         public List<IOperationProgress> OperationProgressUpdates { get; } = new();
         public List<(OperationPhase phase, OperationPhase previousPhase)> PhaseChanges { get; } = new();
@@ -59,7 +59,7 @@ public class IPCTests : BasicSetupHelper
                 LogMessages.Add(entry);
         }
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
         {
             BackendEvents.Add((action, type, path, size));
         }
