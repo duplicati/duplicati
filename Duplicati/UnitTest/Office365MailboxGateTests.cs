@@ -353,4 +353,26 @@ public class Office365MailboxGateTests
         Assert.That(handler.Requests.Count(x => x.Url.Contains("/chats/c1/messages/m2/hostedContents", StringComparison.Ordinal)), Is.EqualTo(1), "The held back request is not throttled itself");
         Assert.That(At("/chats/c2/messages/m1/hostedContents", 0), Is.LessThan(earliest), "Another chat is not held back");
     }
+
+    [Test]
+    [Category("Office365")]
+    public async Task RequestsForOneChatArePacedAsync()
+    {
+        // Answers at once, so only the pacing can space the requests out
+        var handler = new RecordingHandler((_, _) => Ok());
+        using var api = CreateApi(handler);
+
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m1/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c2/messages/m1/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m2/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m3/hostedContents")) { }
+
+        TimeSpan At(string fragment) => handler.Requests.Single(x => x.Url.Contains(fragment, StringComparison.Ordinal)).At;
+
+        // Timers may fire a little early, so leave some slack. A slow machine only makes the requests later.
+        var interval = MailboxRequestGate.CHAT_REQUEST_INTERVAL - TimeSpan.FromMilliseconds(50);
+        Assert.That(At("/chats/c2/messages/m1/hostedContents") - At("/chats/c1/messages/m1/hostedContents"), Is.LessThan(interval), "Another chat is not paced by the first chat");
+        Assert.That(At("/chats/c1/messages/m2/hostedContents") - At("/chats/c1/messages/m1/hostedContents"), Is.GreaterThanOrEqualTo(interval), "The second request for the chat starts at least a second after the first, even though the first was answered at once");
+        Assert.That(At("/chats/c1/messages/m3/hostedContents") - At("/chats/c1/messages/m2/hostedContents"), Is.GreaterThanOrEqualTo(interval), "The third request for the chat is paced from the second");
+    }
 }

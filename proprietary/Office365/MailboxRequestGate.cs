@@ -9,7 +9,7 @@ namespace Duplicati.Proprietary.Office365;
 /// (the <c>MailboxConcurrency</c> limit), and once a mailbox answers with HTTP 429
 /// every request for it is refused until the Retry-After period is over. The hosted
 /// contents of a chat message are throttled per chat, at one request per second, so
-/// the messages of a chat are sent one at a time. The gate keeps the number of
+/// the messages of a chat are sent one at a time, paced at that rate. The gate keeps the number of
 /// concurrent requests under the limit, and makes all requests for a throttled
 /// mailbox or chat wait for the same deadline, instead of each request finding out
 /// on its own and spending its retries on it. Without the shared wait, a throttled
@@ -27,6 +27,12 @@ internal sealed class MailboxRequestGate
     /// The number of requests that may be in flight for one chat
     /// </summary>
     internal const int MAX_CONCURRENT_CHAT_REQUESTS = 1;
+
+    /// <summary>
+    /// The shortest time between the starts of two requests for one chat, as Graph
+    /// allows one hosted contents request per second and chat
+    /// </summary>
+    internal static readonly TimeSpan CHAT_REQUEST_INTERVAL = TimeSpan.FromSeconds(1);
 
     /// <summary>
     /// The path segments that follow the owner of a mailbox in a request for the Outlook service
@@ -49,16 +55,33 @@ internal sealed class MailboxRequestGate
         public readonly SemaphoreSlim Slots;
 
         /// <summary>
+        /// The shortest time, in ticks, between the starts of two requests,
+        /// or zero if the requests are not paced
+        /// </summary>
+        public readonly long MinIntervalTicks;
+
+        /// <summary>
         /// Creates the state for a mailbox or a chat
         /// </summary>
         /// <param name="maxConcurrentRequests">The number of requests that may be in flight</param>
-        public Mailbox(int maxConcurrentRequests)
-            => Slots = new SemaphoreSlim(maxConcurrentRequests, maxConcurrentRequests);
+        /// <param name="minInterval">The shortest time between the starts of two requests</param>
+        public Mailbox(int maxConcurrentRequests, TimeSpan minInterval)
+        {
+            Slots = new SemaphoreSlim(maxConcurrentRequests, maxConcurrentRequests);
+            MinIntervalTicks = minInterval.Ticks;
+        }
 
         /// <summary>
         /// The time, in UTC ticks, before which no request may be sent
         /// </summary>
         public long BlockedUntilTicks;
+
+        /// <summary>
+        /// The time, in UTC ticks, before which the next paced request may not start.
+        /// Only read and written while holding a slot, which for a paced chat is the
+        /// only slot, so no two requests update it at the same time.
+        /// </summary>
+        public long NextRequestTicks;
     }
 
     /// <summary>
@@ -133,9 +156,9 @@ internal sealed class MailboxRequestGate
     /// <param name="mailboxKey">The key of the mailbox or chat</param>
     /// <returns>The state to keep for it</returns>
     private static Mailbox CreateMailbox(string mailboxKey)
-        => new(mailboxKey.StartsWith("chats/", StringComparison.OrdinalIgnoreCase)
-            ? MAX_CONCURRENT_CHAT_REQUESTS
-            : MAX_CONCURRENT_REQUESTS);
+        => mailboxKey.StartsWith("chats/", StringComparison.OrdinalIgnoreCase)
+            ? new Mailbox(MAX_CONCURRENT_CHAT_REQUESTS, CHAT_REQUEST_INTERVAL)
+            : new Mailbox(MAX_CONCURRENT_REQUESTS, TimeSpan.Zero);
 
     /// <summary>
     /// Waits until a request may be sent to the mailbox, and takes a slot for it.
@@ -156,9 +179,17 @@ internal sealed class MailboxRequestGate
             // The deadline is read again after each wait, as it may have been moved.
             while (true)
             {
-                var remaining = new TimeSpan(Interlocked.Read(ref mailbox.BlockedUntilTicks) - DateTime.UtcNow.Ticks);
+                var now = DateTime.UtcNow.Ticks;
+                var earliest = Math.Max(Interlocked.Read(ref mailbox.BlockedUntilTicks), mailbox.NextRequestTicks);
+                var remaining = new TimeSpan(earliest - now);
                 if (remaining <= TimeSpan.Zero)
+                {
+                    // Pace the next request for this chat from the start of this one,
+                    // so a burst of fast answers still stays within one request per second
+                    if (mailbox.MinIntervalTicks > 0)
+                        mailbox.NextRequestTicks = now + mailbox.MinIntervalTicks;
                     return slot;
+                }
 
                 await Task.Delay(remaining, ct).ConfigureAwait(false);
             }
