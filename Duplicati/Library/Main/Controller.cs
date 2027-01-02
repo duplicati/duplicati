@@ -1895,6 +1895,17 @@ namespace Duplicati.Library.Main
                     }
             }
 
+            // Only a destination that has the option for turning TLS off is told about it,
+            // so the hint never names an option the destination would then reject
+            if (backendCommands != null && backendCommands.Any(x => string.Equals(x.Name, Library.Utility.Options.SslOptionsHelper.DisableTlsOption, StringComparison.OrdinalIgnoreCase)))
+            {
+                var useSslGiven = ropts.TryGetValue(Library.Utility.Options.SslOptionsHelper.UseSSLOption, out var useSslValue);
+                var disableTlsGiven = ropts.TryGetValue(Library.Utility.Options.SslOptionsHelper.DisableTlsOption, out var disableTlsValue);
+                var tlsWarning = Library.Utility.Options.SslOptionsHelper.GetTlsOptionWarning(useSslGiven, useSslValue, disableTlsGiven, disableTlsValue);
+                if (tlsWarning != null)
+                    Logging.Log.WriteWarningMessage(LOGTAG, tlsWarning.Id, null, tlsWarning.Message);
+            }
+
             // Added last, so a name that Duplicati also declares is not reported as a duplicate
             foreach (var s in OptionsHandledByCaller ?? new HashSet<string>())
                 supportedOptions.TryAdd(s, null);
