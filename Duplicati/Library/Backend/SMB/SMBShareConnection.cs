@@ -706,6 +706,8 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                         throw new UserInformationException($"{LC.L("Failed to close file handle on PutAsync")} {filename} with status {status.ToString()}", "HandleCloseError");
                 }
             }
+            else if (status == NTStatus.STATUS_OBJECT_PATH_NOT_FOUND)
+                throw new FolderMissingException();
             else
             {
                 throw new UserInformationException($"{LC.L("Failed to create file for writing")} {filename} with status {status.ToString()}", "FileCreateError");
