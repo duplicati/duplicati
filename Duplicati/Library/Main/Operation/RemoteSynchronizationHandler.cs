@@ -306,6 +306,43 @@ internal class RemoteSynchronizationHandler : IDisposable
     }
 
     /// <summary>
+    /// Gets a text that tells destinations apart: the url without credentials and options, and the port, which
+    /// the displayed url leaves out.
+    /// </summary>
+    /// <param name="destination">The destination.</param>
+    /// <returns>The text.</returns>
+    private static string GetIdentity(RemoteSyncDestinationConfig destination)
+    {
+        try
+        {
+            return $"{destination.DisplayDestination}|{new Library.Utility.RelaxedUri(destination.Target.Url).Port}";
+        }
+        catch (Exception)
+        {
+            // A url that cannot be parsed, as the one of an entry that is not usable. The parser reports
+            // this in more than one way, such as an overflow for a port that is not a number it can hold,
+            // and the identity of an entry is also read for the entries after it, so a url that
+            // cannot be parsed must not stop the other destinations.
+            return destination.DisplayDestination;
+        }
+    }
+
+    /// <summary>
+    /// Gets the description of the rows in the Operation table for a destination. It follows from the destination
+    /// and not from its place in the list, so the list can be changed without giving a destination the state of another.
+    /// </summary>
+    /// <param name="index">The index of the destination in the list.</param>
+    /// <returns>The description.</returns>
+    private string GetOperationDescription(int index)
+    {
+        var name = GetIdentity(m_destinations[index]);
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)), 0, 8).ToLowerInvariant();
+        // Two destinations can differ only in what is not in the name, such as the credentials
+        var earlier = m_destinations.Take(index).Count(x => GetIdentity(x) == name);
+        return $"{OperationDescriptionPrefix}{hash}{(earlier == 0 ? "" : $" {earlier + 1}")}";
+    }
+
+    /// <summary>
     /// Checks if remote synchronization should be triggered for the specified destination based on the configured mode.
     /// </summary>
     /// <param name="index">The index of the destination in the list.</param>
@@ -314,8 +351,6 @@ internal class RemoteSynchronizationHandler : IDisposable
     {
         if (index < 0 || index >= m_destinations.Count)
             return false;
-
-        var description = $"{OperationDescriptionPrefix}{index}";
 
         switch (dest.Mode)
         {
@@ -326,6 +361,8 @@ internal class RemoteSynchronizationHandler : IDisposable
                 return true;
             case RemoteSyncTriggerMode.Interval:
                 {
+                    // Only the modes that look at an earlier synchronization need the description
+                    var description = GetOperationDescription(index);
                     using var db = SQLiteLoader.LoadConnection(m_dbpath!);
                     using var cmd = db.CreateCommand();
 
@@ -347,6 +384,7 @@ internal class RemoteSynchronizationHandler : IDisposable
                 }
             case RemoteSyncTriggerMode.Counting:
                 {
+                    var description = GetOperationDescription(index);
                     using var db = SQLiteLoader.LoadConnection(m_dbpath!);
                     using var cmd = db.CreateCommand();
                     cmd.CommandText = @"
@@ -411,7 +449,7 @@ internal class RemoteSynchronizationHandler : IDisposable
                 @timestamp
             )";
         cmd.SetTransaction(transaction);
-        cmd.AddNamedParameter("@description", $"{OperationDescriptionPrefix}{index}");
+        cmd.AddNamedParameter("@description", GetOperationDescription(index));
         cmd.AddNamedParameter("@timestamp", Duplicati.Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow));
         cmd.ExecuteNonQuery();
         transaction.Commit();

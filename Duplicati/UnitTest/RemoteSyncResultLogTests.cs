@@ -57,7 +57,7 @@ namespace Duplicati.UnitTest
             using var connection = await SQLiteLoader.LoadConnectionAsync(DBFILE).ConfigureAwait(false);
             using var command = connection.CreateCommand();
 
-            command.CommandText = @"SELECT COUNT(*) FROM ""Operation"" WHERE ""Description"" = 'Rsync 0'";
+            command.CommandText = @"SELECT COUNT(*) FROM ""Operation"" WHERE ""Description"" LIKE 'Rsync %'";
             Assert.That(Convert.ToInt64(await command.ExecuteScalarAsync().ConfigureAwait(false)), Is.EqualTo(1), "The synchronization should be recorded");
 
             // The result is the last log entry of the run

@@ -224,8 +224,8 @@ public sealed record RemoteSyncConfig(bool SyncOnWarnings, IReadOnlyList<RemoteS
         var destinations = new List<RemoteSyncDestinationConfig>();
         foreach (var destination in toplevel.Destinations ?? [])
         {
-            // A destination that cannot be read still takes its place in the list: the
-            // index is what the trigger state of the other destinations is stored under.
+            // A destination that cannot be read still takes its place in the list, so the
+            // progress shows the number of the others as they are configured.
             try
             {
                 destinations.Add(ParseDestination(destination, sourceUrl));
