@@ -105,8 +105,7 @@ public class BackupListService(Connection connection) : IBackupListService
             string assignedId;
             if (temporary)
             {
-                using (var tf = new Library.Utility.TempFile())
-                    backup.SetDBPath(tf);
+                backup.SetDBPath(TemporaryBackupDatabase.CreatePath());
 
                 assignedId = connection.RegisterTemporaryBackup(backup, schedule);
             }

@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Duplicati.Library.Common.IO;
 
 namespace Duplicati.Library.Utility
@@ -131,6 +132,25 @@ namespace Duplicati.Library.Utility
                     {
                         System.IO.File.Delete(e);
                     }
+                }
+                catch (Exception ex)
+                {
+                    errorcallback?.Invoke(e, ex);
+                }
+            }
+
+            // The folders made by TempFolder.CreateApplicationFolder, which are as old as the newest file in them
+            foreach (var e in System.IO.Directory.GetDirectories(TempFolder.SystemTempPath, APPLICATION_PREFIX + "*"))
+            {
+                try
+                {
+                    if (!TempFolder.IsApplicationFolder(e))
+                        continue;
+
+                    var newest = System.IO.Directory.GetFiles(e).Select(System.IO.File.GetLastWriteTimeUtc)
+                        .Append(System.IO.Directory.GetLastWriteTimeUtc(e)).Max();
+                    if (DateTime.UtcNow > newest + expires)
+                        TempFolder.DeleteApplicationFolder(e);
                 }
                 catch (Exception ex)
                 {

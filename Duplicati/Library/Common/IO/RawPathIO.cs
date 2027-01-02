@@ -529,7 +529,7 @@ public static class RawPathIO
     /// <summary>
     /// Returns the exception for the last libc error
     /// </summary>
-    private static Exception Error(string path)
+    internal static Exception Error(string path)
     {
         var errno = Stdlib.GetLastError();
         if (errno is Errno.ENOENT or Errno.ENOTDIR)
