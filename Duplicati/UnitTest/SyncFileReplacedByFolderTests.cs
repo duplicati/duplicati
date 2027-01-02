@@ -146,6 +146,8 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
         await ReplaceFileAsync(options);
 
         var dryRun = await SyncAsync([.. options, ("dry-run", "true")]);
+        Assert.That(dryRun.Warnings, Is.Empty);
+        Assert.That(dryRun.Errors, Is.Empty);
         Assert.That(dryRun.FilesDeleted, Is.EqualTo(1), "The file is counted once");
         Assert.That(TargetFiles, Is.EquivalentTo(new[] { "item", "z/old.txt" }));
 
@@ -157,6 +159,26 @@ public class SyncFileReplacedByFolderTests : BasicSetupHelper
 
         var last = await SyncAsync(options);
         Assert.That(last.FilesUploaded + last.FilesDeleted, Is.Zero, "The next run has nothing to do");
+    }
+
+    /// <summary>
+    /// A dry run cannot try to create the folder. When the file is kept, it says that the file may be in the way,
+    /// as the run itself then skips the folder on a destination that cannot have both.
+    /// </summary>
+    [Test]
+    public async Task ADryRunWarnsAboutAFileThatIsKeptAsync([Values("UseRemoteState", "UseLocalState")] string stateMode)
+    {
+        (string, string)[] options = [("sync-remote-state", stateMode)];
+        await ReplaceFileAsync(options);
+
+        var dryRun = await SyncAsync([.. options, ("dry-run", "true")]);
+        Assert.That(dryRun.Errors, Is.Empty);
+        Assert.That(dryRun.Warnings.Count(), Is.EqualTo(1), string.Join(Environment.NewLine, dryRun.Warnings));
+        Assert.That(dryRun.Warnings.Count(x => x.Contains("FolderMayBeBlockedByFile") && x.Contains("item")), Is.EqualTo(1));
+        Assert.That(TargetFiles, Is.EquivalentTo(new[] { "item", "z/old.txt" }));
+
+        var result = await SyncAsync(options);
+        Assert.That(result.Warnings.Count(x => x.Contains("FolderBlockedByFile")), Is.EqualTo(1));
     }
 
     /// <summary>
