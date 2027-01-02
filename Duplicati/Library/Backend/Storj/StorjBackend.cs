@@ -165,7 +165,16 @@ namespace Duplicati.Library.Backend.Storj
         /// Creates a backend on the given services, without loading the native library; for tests
         /// </summary>
         internal Storj(IBucketService bucketService, IObjectService objectService, TimeoutOptionsHelper.Timeouts timeouts)
+            : this(bucketService, objectService, timeouts, null)
         {
+        }
+
+        /// <summary>
+        /// Creates a backend on the given services and folder, without loading the native library; for tests
+        /// </summary>
+        internal Storj(IBucketService bucketService, IObjectService objectService, TimeoutOptionsHelper.Timeouts timeouts, string? folder)
+        {
+            _folder = folder;
             _bucket = STORJ_DEFAULT_BUCKET;
             _access = null!;
             _bucketService = bucketService;
@@ -282,15 +291,26 @@ namespace Duplicati.Library.Backend.Storj
         {
             var bucket = await GetBucketAsync(cancelToken).ConfigureAwait(false);
             var prefix = GetBasePath();
-            var objects = await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, _ => _objectService.ListObjectsAsync(bucket, new ListObjectsOptions { Recursive = true, System = true, Custom = true, Prefix = prefix })).ConfigureAwait(false);
+            var objects = await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken, _ => _objectService.ListObjectsAsync(bucket, new ListObjectsOptions { Recursive = false, System = true, Custom = true, Prefix = prefix })).ConfigureAwait(false);
 
             foreach (var obj in objects.Items)
             {
+                // A subfolder is not a file of this folder, and a nested key is not either,
+                // even when the service returns it anyway
+                if (obj.IsPrefix || string.IsNullOrEmpty(obj.Key))
+                    continue;
+
                 var file = new StorjFile(obj);
-                if (prefix != "")
+                if (prefix.Length > 0)
                 {
-                    file.Name = file.Name.Replace(prefix, "");
+                    if (!file.Name.StartsWith(prefix, StringComparison.Ordinal))
+                        continue;
+                    file.Name = file.Name.Substring(prefix.Length);
                 }
+
+                if (file.Name.Length == 0 || file.Name.IndexOf('/') >= 0)
+                    continue;
+
                 yield return file;
             }
         }
