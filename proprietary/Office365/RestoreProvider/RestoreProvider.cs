@@ -1479,8 +1479,9 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         }
 
         // Restore singles
+        var createdEvents = new Dictionary<string, string?>(); // NewId -> iCalUId in the backup
         foreach (var item in singles)
-            await RestoreSingleEvent(userId, calendarId, item.Path, item.Event, attachments, cancel);
+            await RestoreSingleEvent(userId, calendarId, item.Path, item.Event, createdEvents, attachments, cancel);
 
         // Restore masters
         var masterMap = new Dictionary<string, string>(); // OldId -> NewId
@@ -1527,14 +1528,17 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         }
     }
 
-    private async Task RestoreSingleEvent(string userId, string calendarId, string path, GraphEvent eventItem, Dictionary<string, List<KeyValuePair<string, Dictionary<string, string?>>>> attachments, CancellationToken cancel)
+    private async Task RestoreSingleEvent(string userId, string calendarId, string path, GraphEvent eventItem, Dictionary<string, string?> createdEvents, Dictionary<string, List<KeyValuePair<string, Dictionary<string, string?>>>> attachments, CancellationToken cancel)
     {
         try
         {
             if (!_ignoreExisting && !string.IsNullOrWhiteSpace(eventItem.ICalUId))
             {
                 var existing = await CalendarApi.FindEventsAsync(userId, calendarId, eventItem, cancel);
-                if (existing.Count > 0)
+
+                // Events created by this restore are other events of the backup, unless the
+                // backup has the same event in more than one calendar
+                if (existing.Any(x => !createdEvents.TryGetValue(x.Id, out var iCalUId) || iCalUId == eventItem.ICalUId))
                 {
                     Log.WriteInformationMessage(LOGTAG, "RestoreSingleEventSkipDuplicate", $"Skipping duplicate event {path} (Subject: {eventItem.Subject})");
                     _metadata.TryRemove(path, out _);
@@ -1549,6 +1553,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
             eventItem.OriginalStart = null;
 
             var created = await CalendarApi.CreateCalendarEventAsync(userId, calendarId, eventItem, cancel);
+            createdEvents[created.Id] = eventItem.ICalUId;
             await RestoreCalendarEventAttachments(userId, calendarId, created.Id, path, attachments, cancel);
             _metadata.TryRemove(path, out _);
         }
@@ -1731,6 +1736,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(defaultFolderId))
             return; // A warning has already been logged
 
+        var createdContactIds = new HashSet<string>();
         foreach (var contact in contacts)
         {
             if (cancel.IsCancellationRequested)
@@ -1773,7 +1779,9 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
                             if (!string.IsNullOrWhiteSpace(email) || !string.IsNullOrWhiteSpace(displayName))
                             {
                                 var existing = await ContactApi.FindContactsAsync(userId, targetFolderId, email, displayName, cancel);
-                                if (existing.Count > 0)
+
+                                // Contacts created by this restore are other contacts of the backup
+                                if (existing.Any(x => !createdContactIds.Contains(x.Id)))
                                 {
                                     Log.WriteInformationMessage(LOGTAG, "RestoreContactsSkipDuplicate", $"Skipping duplicate contact {originalPath} (Name: {displayName}, Email: {email})");
                                     _metadata.TryRemove(originalPath, out _);
@@ -1791,6 +1799,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
                 {
                     restoredContact = await ContactApi.RestoreContactToFolderAsync(userId, targetFolderId, contentStream, cancel);
                 }
+                createdContactIds.Add(restoredContact.Id);
 
                 _metadata.TryRemove(originalPath, out _);
                 _temporaryFiles.TryRemove(originalPath, out var contentFile);
@@ -2048,6 +2057,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
             return;
 
         string? targetPlanId = await PlannerRestore.GetTargetPlanId(cancel);
+        // The tasks that were there before the restore. Tasks created by this restore are other tasks of the backup
         var existingTasksByPlan = new Dictionary<string, List<GraphPlannerTask>>();
 
         foreach (var task in tasks)
@@ -2145,11 +2155,6 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
                     taskData?.Assignments,
                     taskData?.AppliedCategories,
                     cancel);
-
-                if (!_ignoreExisting && existingTasksByPlan.TryGetValue(planId, out var currentTasks))
-                {
-                    currentTasks.Add(newTask);
-                }
 
                 // Restore details
                 var contentPath = SystemIO.IO_OS.PathCombine(originalPath, "content.json");

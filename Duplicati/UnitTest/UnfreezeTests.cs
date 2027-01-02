@@ -116,7 +116,7 @@ public class UnfreezeTests : BasicSetupHelper
         }
     }
 
-    private Dictionary<string, string> Options => new(TestOptions)
+    private Dictionary<string, string?> Options => new(TestOptions)
     {
         ["no-encryption"] = "true",
         ["dblock-size"] = "100kb",
@@ -208,7 +208,7 @@ public class UnfreezeTests : BasicSetupHelper
     {
         var needed = await BackupAndArchiveEverythingAsync();
 
-        using var c = new Controller(ArchiveTarget, new Dictionary<string, string>(Options) { ["dry-run"] = "true" }, null);
+        using var c = new Controller(ArchiveTarget, new Dictionary<string, string?>(Options) { ["dry-run"] = "true" }, null);
         var res = await c.UnfreezeAsync([FirstFolder]);
         Assert.That(ArchiveFolderBackend.Requests, Is.Empty);
         Assert.That(res.Volumes.Select(x => x.Name), Is.EquivalentTo(needed));
@@ -223,7 +223,7 @@ public class UnfreezeTests : BasicSetupHelper
     public async Task AVolumeIsAskedForWithTheRemoteFilenameSuffixAsync()
     {
         const string suffix = ".bin";
-        var options = new Dictionary<string, string>(Options) { ["remote-filename-suffix"] = suffix };
+        var options = new Dictionary<string, string?>(Options) { ["remote-filename-suffix"] = suffix };
         CreateSourceData("first", 1);
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
@@ -252,7 +252,7 @@ public class UnfreezeTests : BasicSetupHelper
         Assert.That(ex!.HelpID, Is.EqualTo("ArchiveRestoreNotSupported"));
     }
 
-    private Dictionary<string, string> RestoreOptions(bool unfreeze) => new(Options)
+    private Dictionary<string, string?> RestoreOptions(bool unfreeze) => new(Options)
     {
         ["restore-path"] = RESTOREFOLDER,
         ["unfreeze"] = unfreeze ? "true" : "false",
@@ -277,7 +277,7 @@ public class UnfreezeTests : BasicSetupHelper
     {
         await BackupAndArchiveEverythingAsync();
 
-        using var c = new Controller(ArchiveTarget, new Dictionary<string, string>(RestoreOptions(false)) { ["number-of-retries"] = "0" }, null);
+        using var c = new Controller(ArchiveTarget, new Dictionary<string, string?>(RestoreOptions(false)) { ["number-of-retries"] = "0" }, null);
         try
         {
             var res = await c.RestoreAsync([FirstFolder]);
@@ -375,7 +375,7 @@ public class UnfreezeTests : BasicSetupHelper
     {
         await BackupAndArchiveEverythingAsync();
 
-        using var c = new Controller(ArchiveTarget, new Dictionary<string, string>(RestoreOptions(true)) { ["dry-run"] = "true" }, null);
+        using var c = new Controller(ArchiveTarget, new Dictionary<string, string?>(RestoreOptions(true)) { ["dry-run"] = "true" }, null);
         var restore = c.RestoreAsync([FirstFolder]);
         try
         {

@@ -39,11 +39,11 @@ namespace Duplicati.UnitTest
     /// </summary>
     public class DeprecatedUploadOptionTests : BasicSetupHelper
     {
-        private async Task<IBackupResults> BackupWith(Dictionary<string, string> extra)
+        private async Task<IBackupResults> BackupWith(Dictionary<string, string?> extra)
         {
             File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file"), new byte[] { 0, 1, 2 });
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             foreach (var (key, value) in extra)
                 options[key] = value;
 
@@ -55,7 +55,7 @@ namespace Duplicati.UnitTest
         [Category("Options")]
         public async Task SettingSynchronousUploadSaysItDoesNothingAsync()
         {
-            var results = await BackupWith(new Dictionary<string, string> { ["synchronous-upload"] = "true" });
+            var results = await BackupWith(new Dictionary<string, string?> { ["synchronous-upload"] = "true" });
 
             Assert.AreEqual(0, results.Errors.Count());
 
@@ -76,7 +76,7 @@ namespace Duplicati.UnitTest
             Assert.IsNotNull(argument, "the option must remain, so old configurations still load");
             Assert.IsTrue(argument!.Deprecated);
 
-            var results = await BackupWith(new Dictionary<string, string> { ["synchronous-upload"] = "true" });
+            var results = await BackupWith(new Dictionary<string, string?> { ["synchronous-upload"] = "true" });
             Assert.AreEqual(0, results.Errors.Count());
         }
 
@@ -86,7 +86,7 @@ namespace Duplicati.UnitTest
         {
             // asynchronous-upload-limit reads the same way and is still used, by
             // BackendManager.Handler, so it must not be caught by this
-            var results = await BackupWith(new Dictionary<string, string> { ["asynchronous-upload-limit"] = "2" });
+            var results = await BackupWith(new Dictionary<string, string?> { ["asynchronous-upload-limit"] = "2" });
 
             Assert.AreEqual(0, results.Errors.Count());
             Assert.AreEqual(0, results.Warnings.Count(x => x.Contains("no longer used")),

@@ -19,9 +19,9 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
+using System.Text.Json.Serialization;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
-using Newtonsoft.Json;
 
 namespace Duplicati.Library.Backend;
 
@@ -113,23 +113,23 @@ public class JottacloudAuthHelper : OAuthHelperHttpClient, IDisposable
 
     private class UserInfo
     {
-        [JsonProperty("sub")]
+        [JsonPropertyName("sub")]
         public string? Subject { get; set; }
-        [JsonProperty("email_verified")]
+        [JsonPropertyName("email_verified")]
         public bool EmailVerified { get; set; }
-        [JsonProperty("name")]
+        [JsonPropertyName("name")]
         public string? Name { get; set; }
-        [JsonProperty("realm")]
+        [JsonPropertyName("realm")]
         public string? Realm { get; set; }
-        [JsonProperty("preferred_username")]
+        [JsonPropertyName("preferred_username")]
         public string? PreferredUsername { get; set; } // The numeric internal username, same as Username
-        [JsonProperty("given_name")]
+        [JsonPropertyName("given_name")]
         public string? GivenName { get; set; }
-        [JsonProperty("family_name")]
+        [JsonPropertyName("family_name")]
         public string? FamilyName { get; set; }
-        [JsonProperty("email")]
+        [JsonPropertyName("email")]
         public string? Email { get; set; }
-        [JsonProperty("username")]
+        [JsonPropertyName("username")]
         public string? Username { get; set; } // The numeric internal username, same as PreferredUsername
     }
 

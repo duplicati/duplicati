@@ -48,7 +48,7 @@ public class IPCTests : BasicSetupHelper
     private class RecordingMessageSink : IMessageSink
     {
         public List<Duplicati.Library.Logging.LogEntry> LogMessages { get; } = new();
-        public List<(BackendActionType action, BackendEventType type, string path, long size)> BackendEvents { get; } = new();
+        public List<(BackendActionType action, BackendEventType type, string? path, long size)> BackendEvents { get; } = new();
         public List<IBackendProgress> BackendProgressUpdates { get; } = new();
         public List<IOperationProgress> OperationProgressUpdates { get; } = new();
         public List<(OperationPhase phase, OperationPhase previousPhase)> PhaseChanges { get; } = new();
@@ -59,7 +59,7 @@ public class IPCTests : BasicSetupHelper
                 LogMessages.Add(entry);
         }
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
         {
             BackendEvents.Add((action, type, path, size));
         }
@@ -238,6 +238,24 @@ public class IPCTests : BasicSetupHelper
         TestContext.Progress.WriteLine($"Processed file counts seen while processing: {string.Join(", ", counts)}");
         Assert.That(counts.Count(x => x > 0 && x < fileCount), NUnit.Framework.Is.GreaterThan(0), "the processed file count was not updated while the files were processed");
         Assert.That(maxBytesRead, NUnit.Framework.Is.GreaterThan(0), "the bytes read were not passed on from the controller process");
+    }
+
+    /// <summary>
+    /// Every number of a restore must be the same when the restore runs in the controller process
+    /// </summary>
+    [Test]
+    [Category("IPC")]
+    public void TheRestoreStatisticsArePassedOnFromTheControllerProcess()
+    {
+        var numbers = typeof(Duplicati.Library.Interface.IRestoreResults).GetProperties().Where(x => x.PropertyType == typeof(long)).ToArray();
+        var results = new RestoreResults { RestorePath = "restore-path" };
+        foreach (var (property, i) in numbers.Select((x, i) => (x, i)))
+            typeof(RestoreResults).GetProperty(property.Name)!.SetValue(results, i + 1L);
+
+        var received = new RestoreResultsWrapper(Library.Main.IPC.Dto.RestoreResultsDto.FromResults(results));
+
+        Assert.AreEqual("restore-path", received.RestorePath);
+        Assert.That(numbers.Select(x => $"{x.Name}={x.GetValue(received)}"), NUnit.Framework.Is.EqualTo(numbers.Select((x, i) => $"{x.Name}={i + 1}")));
     }
 
     /// <summary>

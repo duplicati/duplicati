@@ -39,9 +39,9 @@ public class AutoRecreateMissingDbTests : BasicSetupHelper
 {
     private string Target => "file://" + TARGETFOLDER;
 
-    private Dictionary<string, string> Options(bool autoRecreate)
+    private Dictionary<string, string?> Options(bool autoRecreate)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         if (autoRecreate)
             options["auto-recreate-missing-db"] = "true";
         return options;

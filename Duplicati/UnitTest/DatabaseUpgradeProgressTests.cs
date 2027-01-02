@@ -54,7 +54,7 @@ public class DatabaseUpgradeProgressTests : BasicSetupHelper
         public volatile IOperationProgress? Progress;
         public readonly ConcurrentQueue<float> AtEachVersion = new();
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) => Progress = progress;
 

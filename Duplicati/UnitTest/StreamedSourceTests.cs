@@ -177,7 +177,7 @@ public class StreamedSourceTests : BasicSetupHelper
         return data;
     }
 
-    private Dictionary<string, string> Options => new(TestOptions)
+    private Dictionary<string, string?> Options => new(TestOptions)
     {
         ["no-encryption"] = "true",
         ["blocksize"] = "10kb",
@@ -198,7 +198,7 @@ public class StreamedSourceTests : BasicSetupHelper
 
     private async Task<Dictionary<string, long>> ListLatestAsync()
     {
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(Options) { ["version"] = "0" }, null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(Options) { ["version"] = "0" }, null);
         var listed = await c.ListAsync("*");
         return listed.Files
             .Where(x => !x.Path.EndsWith(Path.DirectorySeparatorChar))
@@ -211,7 +211,7 @@ public class StreamedSourceTests : BasicSetupHelper
             Directory.Delete(RESTOREFOLDER, true);
         Directory.CreateDirectory(RESTOREFOLDER);
 
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(Options) { ["restore-path"] = RESTOREFOLDER, ["version"] = "0" }, null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(Options) { ["restore-path"] = RESTOREFOLDER, ["version"] = "0" }, null);
         await c.RestoreAsync(["*"]);
         return File.ReadAllBytes(Directory.GetFiles(RESTOREFOLDER, name, SearchOption.AllDirectories).Single());
     }

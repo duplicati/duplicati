@@ -35,6 +35,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
 using Duplicati.Library.Main;
 using Duplicati.Library.SQLiteHelper;
+using Duplicati.Library.Utility;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -87,7 +88,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
     {
         public IOperationProgress? Progress { get; private set; }
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) => Progress = progress;
         public void WriteMessage(LogEntry entry) { }
@@ -234,11 +235,11 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
     private string P(string relative) => Path.Combine(Mount, relative);
     private string D(string relative) => Util.AppendDirSeparator(Path.Combine(Mount, relative));
 
-    private Dictionary<string, string> Prepare()
+    private Dictionary<string, string?> Prepare()
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new TrackingProvider());
         Scenario.Current = new Scenario();
-        return new Dictionary<string, string>(TestOptions)
+        return new Dictionary<string, string?>(TestOptions)
         {
             ["no-encryption"] = "true",
             ["disable-file-scanner"] = "true",
@@ -248,7 +249,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
     private static FakeEntry[] InitialTree(string m)
         => [File(m, "a.txt", "A"), Folder(m, "sub", File(m, Path.Combine("sub", "b.txt"), "B"), File(m, Path.Combine("sub", "c.txt"), "C"))];
 
-    private async Task RunBackupAsync(Dictionary<string, string> options, Library.Utility.IFilter? filter = null)
+    private async Task RunBackupAsync(Dictionary<string, string?> options, Library.Utility.IFilter? filter = null)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var r = await c.BackupAsync([Source], filter);
@@ -265,7 +266,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
     /// <param name="atPath">The enumerated path to read the totals at</param>
     /// <param name="expected">Whether the totals are the ones waited for</param>
     /// <returns>The totals</returns>
-    private async Task<(long Count, long Size)> RunBackupAndReadTotalsAsync(Dictionary<string, string> options, string atPath, Func<(long Count, long Size), bool> expected)
+    private async Task<(long Count, long Size)> RunBackupAndReadTotalsAsync(Dictionary<string, string?> options, string atPath, Func<(long Count, long Size), bool> expected)
     {
         var sink = new ProgressSink();
         (long Count, long Size)? totals = null;
@@ -301,7 +302,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         return totals!.Value;
     }
 
-    private async Task<HashSet<string>> ListPathsAsync(Dictionary<string, string> options)
+    private async Task<HashSet<string>> ListPathsAsync(Dictionary<string, string?> options)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options.Expand(new { version = 0 }), null);
         var r = await c.ListAsync("*");
@@ -309,7 +310,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         return r.Files.Select(x => x.Path).ToHashSet(StringComparer.Ordinal);
     }
 
-    private async Task<Dictionary<string, string>> RestoreAsync(Dictionary<string, string> options)
+    private async Task<Dictionary<string, string>> RestoreAsync(Dictionary<string, string?> options)
     {
         if (Directory.Exists(RESTOREFOLDER))
             Directory.Delete(RESTOREFOLDER, true);
@@ -346,7 +347,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         return ids;
     }
 
-    private async Task FirstRunAsync(Dictionary<string, string> options)
+    private async Task FirstRunAsync(Dictionary<string, string?> options)
     {
         Scenario.Current = new Scenario { Children = InitialTree, Export = { ["k"] = "v1" } };
         await RunBackupAsync(options);
@@ -405,7 +406,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         };
         await RunBackupAsync(options);
 
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }), "The second run should see the state of the first");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }), "The second run should see the state of the first");
 
         var paths = await ListPathsAsync(options);
         Assert.That(paths, Is.SupersetOf(new[] { P("a.txt"), D("sub"), P(Path.Combine("sub", "b.txt")), P(Path.Combine("sub", "c.txt")) }));
@@ -415,8 +416,8 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Assert.That(restored["b.txt"], Is.EqualTo("B2"), "A changed file has its new content");
         Assert.That(restored["c.txt"], Is.EqualTo("C"), "An unchanged file in a yielded folder keeps its content");
 
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(2));
         Assert.That(rows.Where(x => x.FilesetId == filesets[1]).Select(x => (x.Key, x.Value)), Is.EqualTo(new[] { ("k", "v2") }), "The new fileset stores the exported state");
         Assert.That(rows.Where(x => x.FilesetId == filesets[0]).Select(x => (x.Key, x.Value)), Is.EqualTo(new[] { ("k", "v1") }), "The previous fileset keeps the state its own run ended with");
@@ -587,17 +588,58 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         // state and does not ask the provider for any. Nothing was uploaded before the stop, so the new
         // fileset is dropped again, and the previous fileset keeps the state that describes its content
         Assert.That(Scenario.Current.ExportCalls, Is.EqualTo(0), "A partial backup does not export state");
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(1));
         Assert.That(rows.Select(x => (x.FilesetId, x.Key, x.Value)), Is.EqualTo(new[] { (filesets[0], "k", "v1") }), "The previous fileset keeps its state");
 
         Scenario.Current = new Scenario { Children = m => [File(m, "d.txt", "D")], Enumerated = _ => false, Export = { ["k"] = "v3" } };
         await RunBackupAsync(options);
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }), "The run after a dropped partial backup continues from the kept fileset");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }), "The run after a dropped partial backup continues from the kept fileset");
 
         var paths = await ListPathsAsync(options);
         Assert.That(paths, Is.SupersetOf(new[] { P("a.txt"), D("sub"), P(Path.Combine("sub", "b.txt")), P(Path.Combine("sub", "c.txt")), P("d.txt") }));
+    }
+
+    /// <summary>
+    /// A stopped run carries what it did not reach over from the previous fileset, so it can end without
+    /// changes although the source has some. The kept fileset must not get the name of such a run.
+    /// </summary>
+    [Test]
+    [Category("ChangeTracking")]
+    public async Task PartialBackupWithoutChangesDoesNotNameTheKeptFilesetAsync()
+    {
+        var options = Prepare();
+        await FirstRunAsync(options);
+
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["version-name"] = "before the upgrade" }, null))
+        {
+            var stopped = false;
+            Scenario.Current = new Scenario
+            {
+                Children = m => [File(m, "d.txt", "D")],
+                Enumerated = _ => false,
+                Export = { ["k"] = "v2" },
+                OnEnumerate = () =>
+                {
+                    if (!stopped)
+                    {
+                        stopped = true;
+                        c.StopAsync().GetAwaiter().GetResult();
+                    }
+                }
+            };
+
+            var r = await c.BackupAsync([Source]);
+            Assert.That(r.PartialBackup, Is.True, "Stopping during enumeration makes a partial backup");
+        }
+
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var filesets = (await c.ListAsync()).Filesets.ToArray();
+            Assert.That(filesets.Length, Is.EqualTo(1), "Nothing was uploaded before the stop, so the new fileset is dropped");
+            Assert.That(filesets[0].Label, Is.Null.Or.Empty, "The stopped run did not see d.txt, so the kept fileset is not the state that was named");
+        }
     }
 
     [Test]
@@ -641,8 +683,8 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         // fileset, not the entries the stop left out of this one, and the provider may not have
         // reached everything its exported state would claim
         Assert.That(Scenario.Current.ExportCalls, Is.EqualTo(0), "A partial backup does not export state");
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(2), "The partial fileset is kept, as it lacks the paths the stop left out");
         Assert.That(rows.Select(x => (x.FilesetId, x.Key, x.Value)), Is.EqualTo(new[] { (filesets[0], "k", "v1") }), "Only the complete fileset carries state");
 
@@ -657,8 +699,8 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Assert.That(paths, Does.Not.Contain(P("a.txt")), "The provider listed everything it has, so what it did not list is gone");
         Assert.That(paths, Does.Not.Contain(P("d.txt")));
 
-        rows = await ReadStateRowsAsync(options["dbpath"]);
-        filesets = await ReadFilesetIdsAsync(options["dbpath"]);
+        rows = await ReadStateRowsAsync(options["dbpath"]!);
+        filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
         Assert.That(rows.Where(x => x.FilesetId == filesets[^1]).Select(x => (x.Key, x.Value)), Is.EqualTo(new[] { ("k", "v3") }), "The complete run stores its state again");
     }
 
@@ -678,11 +720,37 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
 
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A3")], Export = { ["k"] = "v3" } };
         await RunBackupAsync(options, filter);
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v2" }), "State recorded under the same filter is loaded");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v2" }), "State recorded under the same filter is loaded");
 
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 4, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A4")], Export = { ["k"] = "v4" } };
         await RunBackupAsync(options);
         Assert.That(Scenario.Current.Loaded, Is.Empty, "Going back to the original filter discards the state again");
+    }
+
+    [Test]
+    [Category("ChangeTracking")]
+    public async Task ConfigHashTellsAnIncludeFromAnExcludeAsync()
+    {
+        Task<string> Hash(IFilter? filter) => Library.Main.Operation.Backup.ChangeTrackingCoordinator.ComputeConfigHashAsync(filter, [Path.Combine(BASEFOLDER, "local")], CancellationToken.None);
+        FilterExpression Filter(string expression, bool include) => new FilterExpression(expression, include);
+
+        Assert.That(await Hash(Filter("*.txt", true)), Is.Not.EqualTo(await Hash(Filter("*.txt", false))), "A single rule");
+        Assert.That(
+            await Hash(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false))),
+            Is.Not.EqualTo(await Hash(JoinedFilterExpression.Join(Filter("*.txt", false), Filter("*", true)))),
+            "A list of rules");
+
+        Assert.That(
+            await Hash(new FilterExpression("*.txt", false, true)),
+            Is.Not.EqualTo(await Hash(new FilterExpression("*.txt", false, false))),
+            "A rule that tells paths apart by their casing, and one that does not");
+        Assert.That(
+            await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), true)),
+            Is.Not.EqualTo(await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), false))),
+            "A list of rules with another case-sensitivity");
+
+        Assert.That(await Hash(Filter("*.txt", false)), Is.EqualTo(await Hash(Filter("*.txt", false))), "The same rule");
+        Assert.That(await Hash(new FilterExpression()), Is.EqualTo(await Hash(null)), "An empty filter is no filter");
     }
 
     [Test]
@@ -738,7 +806,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([Source, local]));
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }), "Adding a source mounted elsewhere keeps the state");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }), "Adding a source mounted elsewhere keeps the state");
 
         var paths = await ListPathsAsync(options);
         Assert.That(paths, Does.Contain(Path.Combine(local, "l.txt")), "The added source is backed up");
@@ -758,7 +826,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 2, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A2")], Export = { ["k"] = "v2" } };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([Source + "?test-option=1&test-secret=s2"]));
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }), "A rotated secret keeps the state");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }), "A rotated secret keeps the state");
 
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A3")], Export = { ["k"] = "v3" } };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
@@ -776,14 +844,14 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 2, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A2")], Export = { ["k"] = "v2" } };
         await RunBackupAsync(options);
 
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(2));
-        Assert.That((await ReadStateRowsAsync(options["dbpath"])).Select(x => x.FilesetId).Distinct(), Is.EquivalentTo(filesets));
+        Assert.That((await ReadStateRowsAsync(options["dbpath"]!)).Select(x => x.FilesetId).Distinct(), Is.EquivalentTo(filesets));
 
         using (var c = new Controller("file://" + TARGETFOLDER, options.Expand(new { version = 1 }), null))
             TestUtils.AssertResults(await c.DeleteAsync());
 
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(rows.Select(x => x.FilesetId).Distinct(), Is.EqualTo(new[] { filesets[1] }), "The deleted fileset's state is gone, the other fileset's state remains");
     }
 
@@ -799,14 +867,14 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Children = InitialTree, Export = { ["k"] = "v2", ["extra"] = "e2" } };
         await RunBackupAsync(options);
 
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(1), "A run without changes leaves no new fileset");
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(rows.Select(x => (x.FilesetId, x.Key, x.Value)), Is.EquivalentTo(new[] { (filesets[0], "extra", "e2"), (filesets[0], "k", "v2") }), "The dropped fileset's state replaces the kept fileset's state");
 
         Scenario.Current = new Scenario { Children = InitialTree, Export = { ["k"] = "v3" } };
         await RunBackupAsync(options);
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v2", ["extra"] = "e2" }), "The next run continues from the moved state");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v2", ["extra"] = "e2" }), "The next run continues from the moved state");
     }
 
     [Test]
@@ -824,7 +892,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
 
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 3, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A3")], Export = { ["k"] = "v3" } };
         await RunBackupAsync(options);
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }), "After deleting the newest version the backup resumes from the version before it");
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }), "After deleting the newest version the backup resumes from the version before it");
     }
 
     [Test]
@@ -839,13 +907,13 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
             var content = "A" + run;
             Scenario.Current = new Scenario { Timestamp = new DateTime(2024, run, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", content)], Export = { ["k"] = "v" + run } };
             await RunBackupAsync(options);
-            Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v" + (run - 1) }));
+            Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v" + (run - 1) }));
         }
 
-        var filesets = await ReadFilesetIdsAsync(options["dbpath"]);
+        var filesets = await ReadFilesetIdsAsync(options["dbpath"]!);
         Assert.That(filesets.Count, Is.EqualTo(5));
 
-        var rows = await ReadStateRowsAsync(options["dbpath"]);
+        var rows = await ReadStateRowsAsync(options["dbpath"]!);
         Assert.That(rows.Select(x => x.FilesetId).Distinct(), Is.EquivalentTo(filesets.Skip(2)), "Only the newest filesets keep their state");
         Assert.That(rows.Single(x => x.FilesetId == filesets[4]).Value, Is.EqualTo("v5"));
         Assert.That(rows.Single(x => x.FilesetId == filesets[3]).Value, Is.EqualTo("v4"));
@@ -951,7 +1019,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Children = InitialTree, Export = { ["k"] = "v2" }, OnEnumerate = () => Interlocked.Increment(ref enumerations) };
         await RunBackupAsync(options);
         Assert.That(enumerations, Is.EqualTo(1));
-        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string> { ["k"] = "v1" }));
+        Assert.That(Scenario.Current.Loaded, Is.EqualTo(new Dictionary<string, string?> { ["k"] = "v1" }));
     }
 
     [Test]
@@ -962,12 +1030,12 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Children = InitialTree };
         await RunBackupAsync(options);
         Assert.That(Scenario.Current.LoadCalls, Is.EqualTo(1));
-        Assert.That(await ReadStateRowsAsync(options["dbpath"]), Is.Empty, "A provider that exports nothing and loaded nothing stores no rows");
+        Assert.That(await ReadStateRowsAsync(options["dbpath"]!), Is.Empty, "A provider that exports nothing and loaded nothing stores no rows");
 
         Scenario.Current = new Scenario { Children = InitialTree };
         await RunBackupAsync(options);
         Assert.That(Scenario.Current.Loaded, Is.Empty);
-        Assert.That(await ReadStateRowsAsync(options["dbpath"]), Is.Empty);
+        Assert.That(await ReadStateRowsAsync(options["dbpath"]!), Is.Empty);
     }
 
     [Test]

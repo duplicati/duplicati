@@ -185,9 +185,9 @@ public class RestoreToBackendTests : BasicSetupHelper
     public void TearDownBackend()
         => BackendLoader.RemoveBackend(RecordingBackend.Scheme);
 
-    private Dictionary<string, string> Options(string? restorePath = null, params (string Key, string Value)[] extra)
+    private Dictionary<string, string?> Options(string? restorePath = null, params (string Key, string Value)[] extra)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["blocksize"] = "10kb",
             ["restore-with-local-blocks"] = "false",

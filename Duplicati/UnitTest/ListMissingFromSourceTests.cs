@@ -49,9 +49,9 @@ public class ListMissingFromSourceTests : BasicSetupHelper
         TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
     }
 
-    private async Task<string[]> ListAsync(Dictionary<string, string> extra)
+    private async Task<string[]> ListAsync(Dictionary<string, string?> extra)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extra)
             options[option.Key] = option.Value;
 

@@ -43,8 +43,37 @@ jobs:
 
       - name: Run unit tests with coverage
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/TestResults/unit"
-          dotnet test --no-build --verbosity minimal --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/unit" Duplicati.slnx
+          # The categories are matched with TestCategory, not Category. The NUnit adapter only keeps
+          # a filter that selects more than 2000 tests if it has a TestCategory clause; otherwise it
+          # runs every test in the assembly and throws away the results of the excluded ones.
+          mkdir -p "${{ github.workspace }}/TestResults/unit"
+          dotnet test --no-build --verbosity minimal --filter "TestCategory!=Integration&TestCategory!=DiskImageLocal&TestCategory!=ExcludedFromCLI&TestCategory!=PrometheusContainer&FullyQualifiedName!~SecretProviderSetSecretTests" --logger "trx;LogFilePrefix=unit" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/unit" Duplicati.slnx
+
+      - name: List the slowest unit tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # The test log only has the time of the tests that fail or are skipped, so the
+          # slowest tests are listed on the summary page of the run
+          $results = Get-ChildItem "$env:GITHUB_WORKSPACE/TestResults/unit" -Recurse -Filter *.trx -ErrorAction SilentlyContinue |
+            ForEach-Object { ([xml](Get-Content $_.FullName -Raw)).TestRun.Results.UnitTestResult } |
+            Where-Object { $_.duration }
+          if (-not $results) { Write-Host "No test results were written"; exit 0 }
+          $slowest = $results | Sort-Object { [TimeSpan]::Parse($_.duration) } -Descending | Select-Object -First 100
+          $lines = @("### Slowest unit tests (${{ matrix.os }})", "", "| Test | Outcome | Seconds |", "| --- | --- | ---: |")
+          foreach ($r in $slowest) {
+            $lines += "| $($r.testName.Replace('|', '\|')) | $($r.outcome) | $([TimeSpan]::Parse($r.duration).TotalSeconds.ToString('F1')) |"
+          }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload the unit test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: unit-test-results-${{ matrix.os }}
+          path: TestResults/unit/**/*.trx
+          if-no-files-found: warn
+          retention-days: 14
 
   integration_tests:
     name: Integration tests
@@ -75,8 +104,34 @@ jobs:
 
       - name: Run integration tests with coverage
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/TestResults/integration"
-          dotnet test --no-build --verbosity minimal --filter "Category=Integration" --collect:"XPlat Code Coverage" --results-directory "$GITHUB_WORKSPACE/TestResults/integration" Duplicati.slnx
+          mkdir -p "${{ github.workspace }}/TestResults/integration"
+          dotnet test --no-build --verbosity minimal --filter "TestCategory=Integration" --logger "trx;LogFilePrefix=integration" --collect:"XPlat Code Coverage" --results-directory "${{ github.workspace }}/TestResults/integration" Duplicati.slnx
+
+      - name: List the slowest integration tests
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          # The test log only has the time of the tests that fail or are skipped, so the
+          # slowest tests are listed on the summary page of the run
+          $results = Get-ChildItem "$env:GITHUB_WORKSPACE/TestResults/integration" -Recurse -Filter *.trx -ErrorAction SilentlyContinue |
+            ForEach-Object { ([xml](Get-Content $_.FullName -Raw)).TestRun.Results.UnitTestResult } |
+            Where-Object { $_.duration }
+          if (-not $results) { Write-Host "No test results were written"; exit 0 }
+          $slowest = $results | Sort-Object { [TimeSpan]::Parse($_.duration) } -Descending | Select-Object -First 100
+          $lines = @("### Slowest integration tests (${{ matrix.os }})", "", "| Test | Outcome | Seconds |", "| --- | --- | ---: |")
+          foreach ($r in $slowest) {
+            $lines += "| $($r.testName.Replace('|', '\|')) | $($r.outcome) | $([TimeSpan]::Parse($r.duration).TotalSeconds.ToString('F1')) |"
+          }
+          $lines | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload the integration test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: integration-test-results-${{ matrix.os }}
+          path: TestResults/integration/**/*.trx
+          if-no-files-found: warn
+          retention-days: 14
 
   prometheus_tests:
     # A backup reports to a real Prometheus, through a Pushgateway and the textfile collector of the
@@ -104,7 +159,53 @@ jobs:
         run: dotnet build --no-restore Duplicati.slnx
 
       - name: Run the Prometheus container tests
-        run: dotnet test --no-build --verbosity normal --filter "Category=PrometheusContainer" Duplicati.slnx
+        run: dotnet test --no-build --verbosity normal --filter "TestCategory=PrometheusContainer" Duplicati.slnx
+
+  source_database_tests:
+    # The database sources back up a real server in a Linux container and restore into it, with the
+    # client programs of the maker of the server; the GitHub Ubuntu runners have Docker
+    name: Source database tests (${{ matrix.client }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The packages of the two makers cannot be installed together
+          - client: mysql
+            package: mysql-client
+            tests: MySQLSourceContainerTests
+          - client: mariadb
+            package: mariadb-client
+            tests: MySQLSourceContainerTests
+    env:
+      DUPLICATI__AES_V3_ITERATIONS: 10000
+      # The tests that need these client programs run, and fail if they cannot
+      UNITTEST_SOURCE_CLIENTS: ${{ matrix.client }}
+
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install the client programs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.package }}
+
+      - name: Restore NuGet dependencies
+        run: dotnet restore Duplicati.slnx
+
+      - name: Build Duplicati
+        run: dotnet build --no-restore Duplicati.slnx
+
+      - name: Run the source database tests
+        run: dotnet test --no-build --verbosity normal --filter "FullyQualifiedName~${{ matrix.tests }}" Duplicati.slnx
 
   playwright_tests:
     name: Playwright UI tests

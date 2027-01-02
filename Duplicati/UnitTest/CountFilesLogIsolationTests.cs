@@ -48,7 +48,7 @@ public class CountFilesLogIsolationTests : BasicSetupHelper
 
         var messages = new List<string>();
         using (Log.StartScope(e => { lock (messages) messages.Add(e.FormattedMessage); }, e => e.Id == "IncludingPath"))
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["disable-file-scanner"] = "false" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["disable-file-scanner"] = "false" }, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         foreach (var f in files)
@@ -64,7 +64,7 @@ public class CountFilesLogIsolationTests : BasicSetupHelper
 
         var messages = new List<string>();
         using (Log.StartScope(e => { lock (messages) messages.Add(e.FormattedMessage); }, e => e.Id == "IncludingPath"))
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["disable-file-scanner"] = "true" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["disable-file-scanner"] = "true" }, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         Assert.That(messages.Count(m => m.EndsWith(file)), Is.EqualTo(1));

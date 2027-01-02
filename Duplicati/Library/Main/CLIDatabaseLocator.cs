@@ -25,8 +25,6 @@ using System.Collections.Generic;
 using Duplicati.Library.Common.IO;
 using System.Text.RegularExpressions;
 
-#nullable enable
-
 namespace Duplicati.Library.Main
 {
     public static class CLIDatabaseLocator

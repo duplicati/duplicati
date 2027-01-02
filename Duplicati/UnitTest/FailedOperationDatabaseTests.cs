@@ -86,7 +86,7 @@ namespace Duplicati.UnitTest
 
             // The destination is missing and not created, so the backup fails before it records
             // anything, and without retries so it fails at once
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["disable-autocreate-folder"] = "true",
                 ["number-of-retries"] = "0",

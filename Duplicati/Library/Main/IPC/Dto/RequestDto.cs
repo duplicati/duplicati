@@ -25,8 +25,6 @@ using System.Linq;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC.Dto;
 
 /// <summary>

@@ -9,8 +9,6 @@ using Duplicati.StreamUtil;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 partial class BackendManager
 {
     /// <summary>
