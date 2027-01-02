@@ -30,8 +30,6 @@ using Duplicati.Library.Main;
 using Duplicati.Library.Modules.Builtin;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

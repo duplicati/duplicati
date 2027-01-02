@@ -30,8 +30,8 @@ namespace Duplicati.UnitTest
 {
     public class BasicSetupHelperTests
     {
-        private string testFolder;
-        private string logFile;
+        private string testFolder = null!; // Set in SetUp
+        private string logFile = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -70,7 +70,7 @@ namespace Duplicati.UnitTest
 
             Assert.IsFalse(File.Exists(logFile));
             Assert.IsTrue(File.Exists(archivePath));
-            using var source = File.OpenRead(archivePath);
+            using var source = File.OpenRead(archivePath!); // Asserted to exist above
             using var gzip = new GZipStream(source, CompressionMode.Decompress);
             using var reader = new StreamReader(gzip);
             Assert.AreEqual(contents, reader.ReadToEnd());
@@ -83,7 +83,7 @@ namespace Duplicati.UnitTest
             for (var i = 0; i < 12; i++)
             {
                 File.WriteAllText(logFile, $"failed test log {i}");
-                archivePaths.Add(BasicSetupHelper.CleanupLogFile(logFile, true, 10));
+                archivePaths.Add(BasicSetupHelper.CleanupLogFile(logFile, true, 10)!); // retain is true, so an archive path is returned
             }
 
             Assert.AreEqual(10, Directory.GetFiles(testFolder, "logfile.log.*.gz").Length);

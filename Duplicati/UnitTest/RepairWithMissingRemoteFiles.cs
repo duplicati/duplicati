@@ -761,8 +761,8 @@ namespace Duplicati.UnitTest
             public override IEnumerable<string> SourceEntries => m_files.Keys;
             public override IEnumerable<ISourceProviderEntry> EnumerateFilesystemEntries() => [];
             public override Stream OpenRead(string localPath) => new MemoryStream(m_files[localPath], false);
-            public override string GetSymlinkTarget(string localPath) => null;
-            public override Dictionary<string, string> GetMetadata(string localPath, bool isSymlink) => [];
+            public override string? GetSymlinkTarget(string localPath) => null;
+            public override Dictionary<string, string?> GetMetadata(string localPath, bool isSymlink) => [];
             public override string ConvertToLocalPath(string snapshotPath) => snapshotPath;
             public override string ConvertToSnapshotPath(string localPath) => localPath;
         }

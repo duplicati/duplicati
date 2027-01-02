@@ -27,8 +27,6 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using WindowsDisk = Duplicati.Library.SourceProvider.DiskImage.Disk.Windows;
 
-#nullable enable
-
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
 /// <summary>

@@ -27,8 +27,6 @@ using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Endpoints.V1;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

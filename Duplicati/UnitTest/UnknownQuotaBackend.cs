@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -41,7 +39,7 @@ namespace Duplicati.UnitTest
         {
         }
 
-        public UnknownQuotaBackend(string url, Dictionary<string, string> options)
+        public UnknownQuotaBackend(string url, Dictionary<string, string?> options)
             : base(url, options)
         {
         }

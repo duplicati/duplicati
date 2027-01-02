@@ -30,8 +30,6 @@ using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Services;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

@@ -11,8 +11,6 @@ using NUnit.Framework;
 
 namespace Duplicati.UnitTest.DiskImage.IntegrationTests;
 
-#nullable enable
-
 public class ParsingTests : DiskImageTests
 {
     [Test]

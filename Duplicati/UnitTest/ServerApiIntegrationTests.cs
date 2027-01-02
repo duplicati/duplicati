@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -434,7 +432,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         {
             Assert.That(await GetApiExtensionsAsync(httpClient).ConfigureAwait(false), Does.Contain(SystemInfoProvider.ExportGlobalSettingsExtension));
 
-            var globals = new Dictionary<string, string>
+            var globals = new Dictionary<string, string?>
             {
                 ["--send-mail-to"] = "global@example.com",
                 ["--send-mail-password"] = "global-mail-secret",
@@ -476,8 +474,8 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 return stored.Backup.Settings!.ToDictionary(x => x.Name, x => (string?)x.Value);
             }
 
-            async Task<Dictionary<string, string>> ServerGlobalsAsync()
-                => await httpClient.GetFromJsonAsync<Dictionary<string, string>>("/api/v1/serversettings", JsonOptions).ConfigureAwait(false)
+            async Task<Dictionary<string, string?>> ServerGlobalsAsync()
+                => await httpClient.GetFromJsonAsync<Dictionary<string, string?>>("/api/v1/serversettings", JsonOptions).ConfigureAwait(false)
                    ?? throw new InvalidOperationException("Server settings response was empty");
 
             // Import, the default: the global options are ignored
@@ -901,7 +899,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 ["Sources"] = new[] { this.DATAFOLDER },
                 ["Settings"] = new[] { new { Name = "passphrase", Value = passphrase, Filter = "" } },
                 ["Filters"] = Array.Empty<object>(),
-                ["Metadata"] = new Dictionary<string, string>()
+                ["Metadata"] = new Dictionary<string, string?>()
             };
             foreach (var kvp in extra)
                 backup[kvp.Key] = kvp.Value;
@@ -1062,9 +1060,9 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
             var script = Path.Combine(this.DATAFOLDER, "post-queue-script");
             Directory.CreateDirectory(this.DATAFOLDER);
             File.WriteAllText(script, "");
-            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { [Duplicati.Server.Database.ServerSettings.CONST.POST_QUEUE_PROCESSING_SCRIPT] = script }, JsonOptions).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { [Duplicati.Server.Database.ServerSettings.CONST.POST_QUEUE_PROCESSING_SCRIPT] = script }, JsonOptions).ConfigureAwait(false)).EnsureSuccessStatusCode();
 
-            var settings = await httpClient.GetFromJsonAsync<Dictionary<string, string>>("/api/v1/serversettings", JsonOptions).ConfigureAwait(false);
+            var settings = await httpClient.GetFromJsonAsync<Dictionary<string, string?>>("/api/v1/serversettings", JsonOptions).ConfigureAwait(false);
             Assert.That(settings?[Duplicati.Server.Database.ServerSettings.CONST.POST_QUEUE_PROCESSING_SCRIPT], Is.EqualTo(script));
 
             capabilities = await httpClient.GetFromJsonAsync<JsonElement>("/api/v1/serverstate/queue-completion-action", JsonOptions).ConfigureAwait(false);
@@ -1104,7 +1102,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 ["Sources"] = new[] { this.DATAFOLDER },
                 ["Settings"] = new[] { new { Name = "--no-encryption", Value = "true", Filter = "" } },
                 ["Filters"] = Array.Empty<object>(),
-                ["Metadata"] = new Dictionary<string, string>()
+                ["Metadata"] = new Dictionary<string, string?>()
             };
             if (operationType != null)
                 backup["OperationType"] = operationType;
@@ -2835,7 +2833,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
             using var oldSocket = await ConnectAuthenticatedWebsocketAsync(httpClient.BaseAddress!, tokens!.AccessToken!).ConfigureAwait(false);
 
-            var change = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string> { ["server-passphrase"] = "new-integration-test-password" }).ConfigureAwait(false);
+            var change = await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?> { ["server-passphrase"] = "new-integration-test-password" }).ConfigureAwait(false);
             change.EnsureSuccessStatusCode();
 
             Assert.That(connection.ApplicationSettings.JWTConfig, Is.Not.Null.And.Not.EqualTo(oldJwtConfig), "The JWT config should be replaced");
@@ -3294,7 +3292,7 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
         return new Uri(normalized).AbsoluteUri;
     }
 
-    private async Task<string> CreateBackupAsync(HttpClient httpClient, string passphrase, string? backupName = null, string? targetFolder = null, IEnumerable<BackupAndScheduleInputDto.SettingInputDto>? extraSettings = null, Dictionary<string, string>? metadata = null, string[]? sources = null)
+    private async Task<string> CreateBackupAsync(HttpClient httpClient, string passphrase, string? backupName = null, string? targetFolder = null, IEnumerable<BackupAndScheduleInputDto.SettingInputDto>? extraSettings = null, Dictionary<string, string?>? metadata = null, string[]? sources = null)
     {
         var backupTarget = targetFolder ?? this.TARGETFOLDER;
         Directory.CreateDirectory(backupTarget);
@@ -3320,7 +3318,8 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
                 Sources = sources ?? new[] { this.DATAFOLDER },
                 Settings = settings,
                 Filters = Array.Empty<BackupAndScheduleInputDto.FilterInputDto>(),
-                Metadata = metadata ?? new Dictionary<string, string>()
+                // The metadata values the tests pass are never null
+                Metadata = metadata?.ToDictionary(x => x.Key, x => x.Value!) ?? new Dictionary<string, string>()
             }
         };
 

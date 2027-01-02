@@ -81,8 +81,8 @@ namespace Duplicati.UnitTest
             // Note: The controller will modify the options dictionary,
             // so we need to create a new one to emulate command line
             // behavior where the options are not modified.            
-            var opts1 = new Dictionary<string, string>(testopts);
-            var opts2 = new Dictionary<string, string>(testopts);
+            var opts1 = new Dictionary<string, string?>(testopts);
+            var opts2 = new Dictionary<string, string?>(testopts);
 
             // 7. Recreate and expect an error due to missing data
             File.Delete(DBFILE);

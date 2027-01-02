@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -39,7 +38,7 @@ public class BrokenFilesDuplicateBlockTests : BasicSetupHelper
 {
     private string Target => "file://" + TARGETFOLDER;
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         no_auto_compact = true,

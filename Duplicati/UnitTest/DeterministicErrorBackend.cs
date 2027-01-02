@@ -50,23 +50,25 @@ namespace Duplicati.UnitTest
         static DeterministicErrorBackend() { WrappedBackend = "file"; }
 
         // return true to throw exception, parameters: (action, remotename)
-        public static Func<BackendAction, string, bool> ErrorGenerator = null;
+        public static Func<BackendAction, string, bool>? ErrorGenerator = null;
 
         // return true to leave the file out of a listing, parameters: (remotename)
-        public static Func<string, bool> ListingFilter = null;
+        public static Func<string, bool>? ListingFilter = null;
 
         public static string WrappedBackend { get; set; }
 
-        private IStreamingBackend m_backend;
+        // Null only in the parameterless (metadata) instance and after Dispose
+        private IStreamingBackend m_backend = null!;
         public DeterministicErrorBackend()
         {
         }
 
         // ReSharper disable once UnusedMember.Global
-        public DeterministicErrorBackend(string url, Dictionary<string, string> options)
+        public DeterministicErrorBackend(string url, Dictionary<string, string?> options)
         {
             var u = new Library.Utility.RelaxedUri(url).SetScheme(WrappedBackend).ToString();
-            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options);
+            // The wrapped backend is a built-in module, so the loader finds it
+            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(u, options)!;
         }
 
         private void ThrowError(BackendAction action, string remotename)
@@ -135,10 +137,12 @@ namespace Duplicati.UnitTest
             get
             {
                 if (m_backend == null)
-                    try { return Duplicati.Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://").ToList(); }
+                    // A null result throws in ToList and falls through to the catch, as before
+                    try { return Duplicati.Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://")!.ToList(); }
                     catch { }
 
-                return m_backend.SupportedCommands;
+                // Throws as before when there is no wrapped backend and the lookup failed
+                return m_backend!.SupportedCommands;
             }
         }
         public string Description => "A testing backend that randomly fails";
@@ -150,7 +154,7 @@ namespace Duplicati.UnitTest
         {
             if (m_backend != null)
                 try { m_backend.Dispose(); }
-                finally { m_backend = null; }
+                finally { m_backend = null!; } // Disposed: the field is not used again
         }
         #endregion
     }

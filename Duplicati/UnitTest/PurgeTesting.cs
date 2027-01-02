@@ -183,7 +183,8 @@ namespace Duplicati.UnitTest
                 Console.WriteLine("Versions:");
                 Console.WriteLine("  " + string.Join(Environment.NewLine + "  ", filesets.Select(x => $"{x.Version}: {x.Time}, {x.FileCount} {x.FileSizes}")));
                 Console.WriteLine("Files:");
-                Console.WriteLine("  " + string.Join(Environment.NewLine + "  ", files.Select(x => $"{x.Path}: {string.Join(" - ", x.Sizes.Select(y => y.ToString()))}")));
+                // A listing over all versions reports the sizes of every file
+                Console.WriteLine("  " + string.Join(Environment.NewLine + "  ", files.Select(x => $"{x.Path}: {string.Join(" - ", x.Sizes!.Select(y => y.ToString()))}")));
 
                 Assert.AreEqual(4, filesets.Length, "Incorrect number of filesets after final backup");
                 Assert.AreEqual(filenames.Count + 1, filecount, "Incorrect number of files after final backup");
@@ -198,7 +199,7 @@ namespace Duplicati.UnitTest
         [Category("Purge")]
         public async Task PurgeWithASelectionThatMatchesNothingPurgesNothingAsync()
         {
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -240,7 +241,8 @@ namespace Duplicati.UnitTest
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { version = 5 }), null))
             {
                 var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(null, filter), "A version that does not exist should not purge anything");
-                Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex.HelpID);
+                // ThrowsAsync fails the test if nothing was thrown
+                Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex!.HelpID);
             }
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(0), "Version 0 should be untouched after a purge of a version that does not exist");
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(1), "Version 1 should be untouched after a purge of a version that does not exist");
@@ -249,7 +251,8 @@ namespace Duplicati.UnitTest
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, testopts.Expand(new { time = Library.Utility.Utility.SerializeDateTime(oldest.AddDays(-1).ToUniversalTime()) }), null))
             {
                 var ex = Assert.ThrowsAsync<Library.Interface.UserInformationException>(async () => await c.PurgeFilesAsync(null, filter), "A time before every backup should not purge anything");
-                Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex.HelpID);
+                // ThrowsAsync fails the test if nothing was thrown
+                Assert.AreEqual("NoFilesetFoundForTimeOrVersion", ex!.HelpID);
             }
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(0), "Version 0 should be untouched after a purge at a time before every backup");
             CollectionAssert.AreEqual(new[] { "a.txt", "b.txt" }, await NamesInVersionAsync(1), "Version 1 should be untouched after a purge at a time before every backup");
@@ -340,7 +343,7 @@ namespace Duplicati.UnitTest
                 }
 
             // A dry-run should run without exceptions (see issue #4379).
-            Dictionary<string, string> dryRunOptions = new Dictionary<string, string>(testopts) { ["dry-run"] = "true" };
+            Dictionary<string, string?> dryRunOptions = new Dictionary<string, string?>(testopts) { ["dry-run"] = "true" };
             using (var c = new Controller("file://" + this.TARGETFOLDER, dryRunOptions, null))
             {
                 var purgeResults = await c.PurgeBrokenFilesAsync(null);
@@ -360,7 +363,8 @@ namespace Duplicati.UnitTest
 
                 var modFilesets = 0L;
                 if (brk.DeleteResults != null)
-                    modFilesets += brk.DeleteResults.DeletedSets.Count();
+                    // A delete result always lists the sets it deleted
+                    modFilesets += brk.DeleteResults.DeletedSets!.Count();
                 if (brk.PurgeResults != null)
                     modFilesets += brk.PurgeResults.RewrittenFileLists;
 

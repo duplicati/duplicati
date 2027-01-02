@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -56,7 +54,7 @@ namespace Duplicati.UnitTest
         {
         }
 
-        public NoFreeSpaceBackend(string url, Dictionary<string, string> options)
+        public NoFreeSpaceBackend(string url, Dictionary<string, string?> options)
         {
             if (!string.IsNullOrEmpty(m_folder) && !Directory.Exists(m_folder))
                 Directory.CreateDirectory(m_folder);

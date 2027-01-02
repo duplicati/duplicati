@@ -37,8 +37,6 @@ using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
 
-#nullable enable
-
 /// <summary>
 /// Restores to a storage destination, given as --restore-path=@url (#7206)
 /// </summary>

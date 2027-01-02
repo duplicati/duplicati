@@ -83,7 +83,7 @@ public class EmptyMetadataTests : BasicSetupHelper
         }
 
         var opts = new Options(testopts);
-        var emptyMeta = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string>(), opts);
+        var emptyMeta = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string?>(), opts);
 
         Assert.ThrowsAsync<DatabaseInconsistencyException>(async () =>
         {
@@ -211,7 +211,7 @@ public class EmptyMetadataTests : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
         var opts = new Options(testopts);
-        var emptyMeta = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string>(), opts);
+        var emptyMeta = Duplicati.Library.Main.Utility.WrapMetadata(new Dictionary<string, string?>(), opts);
         var emptyFileHash = Duplicati.Library.Main.Utility.CalculateEmptyFileHash(opts);
 
         long sharedEmptyBlocksetId;

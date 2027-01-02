@@ -32,8 +32,6 @@ using Duplicati.Library.SourceProvider.Builtin.MySQL;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

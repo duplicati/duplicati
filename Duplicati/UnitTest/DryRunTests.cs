@@ -24,7 +24,7 @@ namespace Duplicati.UnitTest
             // Create some test files
             File.WriteAllText(Path.Combine(sourceFolder, "test.txt"), "test content");
 
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dry-run"] = "true"
             };
@@ -56,7 +56,7 @@ namespace Duplicati.UnitTest
             Assert.Greater(filesBefore, 0, "Should have files in backend after backup");
 
             // Run delete-all-remote-files with dry-run
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dry-run"] = "true"
             };
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
             }
 
             // Run a backup with dry-run (which triggers VerifyLocalList)
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dry-run"] = "true"
             };
@@ -144,7 +144,7 @@ namespace Duplicati.UnitTest
             }
 
             // Now run recovery with dry-run
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dry-run"] = "true"
             };
@@ -189,7 +189,7 @@ namespace Duplicati.UnitTest
         [TestCase(true, true)]
         public async Task TestBackupDryRunReportsTheChangesOfARealBackupAsync(bool change, bool changedFiles)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             var target = "file://" + TARGETFOLDER;
             var modified = Path.Combine(DATAFOLDER, "modified.txt");
             var added = Path.Combine(DATAFOLDER, "added.txt");
@@ -208,11 +208,11 @@ namespace Duplicati.UnitTest
             var backendBefore = Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray();
             var volumesBefore = await ReadRemoteVolumeStatesAsync();
 
-            var runoptions = new Dictionary<string, string>(options);
+            var runoptions = new Dictionary<string, string?>(options);
             if (changedFiles)
                 runoptions["changed-files"] = change ? string.Join(Path.PathSeparator, modified, added) : modified;
 
-            using (var c = new Controller(target, new Dictionary<string, string>(runoptions) { ["dry-run"] = "true" }, null))
+            using (var c = new Controller(target, new Dictionary<string, string?>(runoptions) { ["dry-run"] = "true" }, null))
             {
                 var res = await c.BackupAsync(new[] { DATAFOLDER });
                 TestUtils.AssertResults(res);
@@ -306,7 +306,7 @@ namespace Duplicati.UnitTest
             Assert.Greater(backendBefore.Length, 0, "Should have files in backend after backup");
             Assert.IsFalse(volumesBefore.Any(x => x.EndsWith(": Temporary") || x.EndsWith(": Uploading") || x.EndsWith(": Deleting")), "No volume should be in a transient state before the dry-run");
 
-            var purgeopts = new Dictionary<string, string>(testopts)
+            var purgeopts = new Dictionary<string, string?>(testopts)
             {
                 ["dry-run"] = "true"
             };
@@ -318,7 +318,8 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(res);
                 Assert.AreEqual(1, res.RewrittenFileLists, "The dry-run should report the fileset it would rewrite");
                 Assert.IsNotNull(res.CompactResults, "The dry-run should report the compaction it would do");
-                Assert.IsTrue(res.CompactResults.Dryrun, "The compaction should be reported as a dry-run");
+                // Asserted not null above
+                Assert.IsTrue(res.CompactResults!.Dryrun, "The compaction should be reported as a dry-run");
                 Assert.Greater(res.CompactResults.DeletedFileCount + res.CompactResults.UploadedFileCount, 0, "The dry-run compaction should have reported volumes it would delete or upload");
             }
 
@@ -329,7 +330,7 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEqual(volumesBefore, volumesAfter, "The remote volume table should not be changed during dry-run");
 
             // The next real operations must work on the untouched state
-            var realopts = new Dictionary<string, string>(testopts);
+            var realopts = new Dictionary<string, string?>(testopts);
             realopts.Remove("no-auto-compact");
             using (var c = new Controller(target, realopts, null))
                 TestUtils.AssertResults(await c.CompactAsync());
@@ -377,7 +378,7 @@ namespace Duplicati.UnitTest
 
             // Keeping one version makes the dry-run delete the oldest fileset, and the
             // wasted space that leaves behind makes it run the compact step
-            var dryrunopts = new Dictionary<string, string>(testopts)
+            var dryrunopts = new Dictionary<string, string?>(testopts)
             {
                 ["dry-run"] = "true",
                 ["keep-versions"] = "1"
@@ -388,9 +389,11 @@ namespace Duplicati.UnitTest
                 var res = await c.BackupAsync(new[] { DATAFOLDER });
                 TestUtils.AssertResults(res);
                 Assert.IsNotNull(res.DeleteResults, "The dry-run should report the versions it would delete");
-                Assert.AreEqual(1, res.DeleteResults.DeletedSets.Count(), "The dry-run should report the version it would delete");
+                // DeleteResults is asserted not null above; a delete run always sets DeletedSets
+                Assert.AreEqual(1, res.DeleteResults!.DeletedSets!.Count(), "The dry-run should report the version it would delete");
                 Assert.IsNotNull(res.DeleteResults.CompactResults, "The dry-run should report the compaction it would do");
-                Assert.IsTrue(res.DeleteResults.CompactResults.Dryrun, "The compaction should be reported as a dry-run");
+                // Asserted not null above
+                Assert.IsTrue(res.DeleteResults.CompactResults!.Dryrun, "The compaction should be reported as a dry-run");
                 Assert.Greater(res.DeleteResults.CompactResults.DeletedFileCount + res.DeleteResults.CompactResults.UploadedFileCount, 0, "The dry-run compaction should have reported volumes it would delete or upload");
             }
 

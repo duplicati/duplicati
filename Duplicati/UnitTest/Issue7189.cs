@@ -82,7 +82,7 @@ namespace Duplicati.UnitTest
                 "A genuine subfolder source should still be pruned from the source list");
 
             // Restore everything and verify the subfolder contents were backed up via the parent
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -139,7 +139,7 @@ namespace Duplicati.UnitTest
                 "The file should not be processed twice, which previously caused a duplicate FilesetEntry warning");
 
             // Restore everything and verify both files are present exactly once
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -194,7 +194,7 @@ namespace Duplicati.UnitTest
                     && x.FormattedMessage.Contains("include filter")), Is.True,
                 "The pruned file source should be re-added as an include filter when exclude filters are present");
 
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };
@@ -248,7 +248,7 @@ namespace Duplicati.UnitTest
             }
 
             // Restore everything and verify both the file and the folder contents are present
-            var restoreOptions = new Dictionary<string, string>(TestOptions)
+            var restoreOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-path"] = RESTOREFOLDER
             };

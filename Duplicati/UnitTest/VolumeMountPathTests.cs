@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest
         [TestCase(null, @"\\?\Volume{76ccfb3c-0000-0000-0000-010000000000}\", ExpectedResult = null)]
         [TestCase(null, null, ExpectedResult = null)]
         [TestCase(null, "", ExpectedResult = null)]
-        public string SelectVolumeMountPathPrefersTheDriveLetterThenAFolder(string driveLetter, string name)
+        public string? SelectVolumeMountPathPrefersTheDriveLetterThenAFolder(string? driveLetter, string? name)
             => Utility.SelectVolumeMountPath(driveLetter, name);
 
         [Test]

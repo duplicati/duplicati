@@ -35,7 +35,7 @@ namespace Duplicati.UnitTest
     [TestFixture]
     public class RecoveryToolTests : BasicSetupHelper
     {
-        private string originalCurrentDirectory;
+        private string originalCurrentDirectory = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -372,7 +372,7 @@ namespace Duplicati.UnitTest
             }
 
             // Delete the local database.
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!); // dbpath is set by the test setup
 
             // Recompress remote files from zip to tzstd and reupload.
             var recompressFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
@@ -404,7 +404,8 @@ namespace Duplicati.UnitTest
 
             // The recreated database should have compression-module set to tzstd,
             // because that is the actual compression format now used on the remote.
-            using (var db = await Library.Main.Database.Local.LocalDatabase.CreateLocalDatabaseAsync(options["dbpath"], "Test", true, null, System.Threading.CancellationToken.None))
+            // dbpath is set by the test setup
+            using (var db = await Library.Main.Database.Local.LocalDatabase.CreateLocalDatabaseAsync(options["dbpath"]!, "Test", true, null, System.Threading.CancellationToken.None))
             {
                 var dbOptions = await db.GetDbOptionsAsync(System.Threading.CancellationToken.None);
                 Assert.That(dbOptions.ContainsKey("compression-module"), Is.True, "Database should contain compression-module option.");
@@ -435,7 +436,7 @@ namespace Duplicati.UnitTest
             }
 
             var remoteFilesBefore = Directory.GetFiles(this.TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray();
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!); // dbpath is set by the test setup
 
             // Recompressing zip to zip (and re-encrypting with the same module) yields the same remote names,
             // so the reuploaded files must not be deleted afterwards.
@@ -520,7 +521,7 @@ namespace Duplicati.UnitTest
             }
 
             var remoteFilesBefore = Directory.GetFiles(this.TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray();
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!); // dbpath is set by the test setup
 
             var recompressFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
             Directory.CreateDirectory(recompressFolder);
@@ -568,10 +569,10 @@ namespace Duplicati.UnitTest
         [TestCase("list")]
         [TestCase("restore")]
         [TestCase("restore", "0")]
-        public void TheCommandsSayThatThereIsNoListFile(string command, string version = null)
+        public void TheCommandsSayThatThereIsNoListFile(string command, string? version = null)
         {
             File.WriteAllText(Path.Combine(this.TARGETFOLDER, "index.txt"), "");
-            var args = new[] { command, this.TARGETFOLDER, version }.Where(x => x != null).ToArray();
+            var args = new[] { command, this.TARGETFOLDER, version }.OfType<string>().ToArray();
 
             var output = new StringWriter();
             var original = Console.Out;
@@ -603,7 +604,7 @@ namespace Duplicati.UnitTest
             var backendURL = "file://" + this.TARGETFOLDER;
             using (var c = new Controller(backendURL, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             // The run ended after the dblock file was made, and before it was uploaded
             var workFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
@@ -641,7 +642,7 @@ namespace Duplicati.UnitTest
             var backendURL = "file://" + this.TARGETFOLDER;
             using (var c = new Controller(backendURL, options, null))
                 TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             var workFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
             var dblock = Directory.GetFiles(this.TARGETFOLDER, "*.dblock.*").Single();

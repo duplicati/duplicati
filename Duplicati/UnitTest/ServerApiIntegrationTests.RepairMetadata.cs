@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -59,7 +57,7 @@ public partial class ServerApiIntegrationTests
             Assert.That((await MetadataAsync(httpClient, firstId).ConfigureAwait(false)).GetValueOrDefault("BackupListCount"), Is.EqualTo("3"));
 
             // The same destination in a job with the metadata of an export made after the first version, and no local database yet
-            var stale = new Dictionary<string, string> { ["BackupListCount"] = "1", ["TargetFilesetsCount"] = "1" };
+            var stale = new Dictionary<string, string?> { ["BackupListCount"] = "1", ["TargetFilesetsCount"] = "1" };
             var importedId = await CreateBackupAsync(httpClient, passphrase, metadata: stale).ConfigureAwait(false);
             Assert.That((await MetadataAsync(httpClient, importedId).ConfigureAwait(false)).GetValueOrDefault("BackupListCount"), Is.EqualTo("1"));
 

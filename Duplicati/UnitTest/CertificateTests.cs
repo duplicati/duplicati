@@ -481,7 +481,8 @@ public class CertificateTests
 
         // Assert
         Assert.IsNotNull(installer);
-        Assert.IsTrue(installer.CanInstall());
+        // Asserted not null above
+        Assert.IsTrue(installer!.CanInstall());
     }
 
     [Test]

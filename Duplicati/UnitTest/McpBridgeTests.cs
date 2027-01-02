@@ -32,8 +32,6 @@ using System.Threading.Tasks;
 using Duplicati.CommandLine.ServerUtil;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

@@ -43,7 +43,7 @@ namespace Duplicati.UnitTest
 
         private string Item(string name) => Path.Combine(Source, name);
 
-        private async Task BackUpThreeVersionsAsync(Dictionary<string, string> options)
+        private async Task BackUpThreeVersionsAsync(Dictionary<string, string?> options)
         {
             // a.txt is 10, 25 and then 40 bytes; gone.txt is only in the oldest version and new.txt only in the newest
             File.WriteAllBytes(Item("a.txt"), new byte[10]);
@@ -78,7 +78,8 @@ namespace Duplicati.UnitTest
 
             return result.Files.ToDictionary(
                 x => x.Path,
-                x => filesets.Zip(x.Sizes).ToDictionary(v => v.First.Version, v => v.Second));
+                // A listing over all versions reports the sizes of every file
+                x => filesets.Zip(x.Sizes!).ToDictionary(v => v.First.Version, v => v.Second));
         }
 
         private void AssertSizes(Dictionary<string, Dictionary<long, long>> sizes)
@@ -92,7 +93,7 @@ namespace Duplicati.UnitTest
         public async Task TheSizesOfAFileFollowTheListedVersions()
         {
             Directory.CreateDirectory(Source);
-            var options = new Dictionary<string, string>(TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["all-versions"] = "true" };
             await BackUpThreeVersionsAsync(options);
 
             using var c = new Controller("file://" + TARGETFOLDER, options, null);
@@ -103,7 +104,7 @@ namespace Duplicati.UnitTest
         public async Task TheSizesInAFolderFollowTheListedVersions()
         {
             Directory.CreateDirectory(Source);
-            var options = new Dictionary<string, string>(TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["all-versions"] = "true" };
             await BackUpThreeVersionsAsync(options);
 
             options["list-folder-contents"] = "true";

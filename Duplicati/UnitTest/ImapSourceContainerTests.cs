@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -139,13 +137,13 @@ public class ImapSourceContainerTests : BasicSetupHelper
     /// <summary>
     /// Restores a version into an empty folder and returns its files
     /// </summary>
-    private async Task<Dictionary<string, byte[]>> RestoreAsync(Dictionary<string, string> options, int version)
+    private async Task<Dictionary<string, byte[]>> RestoreAsync(Dictionary<string, string?> options, int version)
     {
         if (Directory.Exists(RESTOREFOLDER))
             Directory.Delete(RESTOREFOLDER, true);
         Directory.CreateDirectory(RESTOREFOLDER);
 
-        var restoreOptions = new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER, ["version"] = version.ToString() };
+        var restoreOptions = new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER, ["version"] = version.ToString() };
         using (var c = new Controller("file://" + TARGETFOLDER, restoreOptions, null))
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
 

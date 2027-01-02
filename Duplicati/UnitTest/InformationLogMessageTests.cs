@@ -62,7 +62,8 @@ namespace Duplicati.UnitTest
 
             var entry = sink.Entries.SingleOrDefault(x => x.Id == "NoFilesNeededRestore");
             Assert.IsNotNull(entry, "The restore should have found nothing to restore");
-            Assert.AreEqual("Restore completed but all files were already present", entry.FormattedMessage);
+            // Asserted not null above
+            Assert.AreEqual("Restore completed but all files were already present", entry!.FormattedMessage);
         }
     }
 }

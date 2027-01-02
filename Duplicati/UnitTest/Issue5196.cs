@@ -50,7 +50,8 @@ public class Issue5196 : BasicSetupHelper
             Assert.AreEqual(0, r.Errors.Count());
             Assert.AreEqual(0, r.Warnings.Count());
             Assert.AreEqual(1, r.AddedFiles);
-            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            // A completed backup always reports backend statistics
+            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!;
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 
@@ -59,7 +60,8 @@ public class Issue5196 : BasicSetupHelper
             r = await c.BackupAsync(new string[] { DATAFOLDER });
             Assert.AreEqual(0, r.Errors.Count());
             Assert.AreEqual(0, r.Warnings.Count());
-            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            // A completed backup always reports backend statistics
+            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!;
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 4 || pr.BackupListCount != 2)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 

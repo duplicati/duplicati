@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 extern alias Helper;
 
 using System;

@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;

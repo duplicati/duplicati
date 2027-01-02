@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest
             var filePath = Path.Combine(this.DATAFOLDER, "file");
             File.WriteAllBytes(filePath, new byte[] { 0, 1, 2 });
 
-            var firstOptions = new Dictionary<string, string>(this.TestOptions);
+            var firstOptions = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, firstOptions, null))
             {
                 var backupResults = await c.BackupAsync(new[] { this.DATAFOLDER });
@@ -52,7 +52,7 @@ namespace Duplicati.UnitTest
             var firstBackupFiles = Directory.GetFiles(this.TARGETFOLDER);
             Assert.Greater(firstBackupFiles.Length, 0);
 
-            Dictionary<string, string> secondOptions = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> secondOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dbpath"] = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())
             };
@@ -80,7 +80,8 @@ namespace Duplicati.UnitTest
             }
 
             // Configure and run a second backup with a different prefix. This should run without error.
-            File.Delete(secondOptions["dbpath"]);
+            // dbpath is set above by the test
+            File.Delete(secondOptions["dbpath"]!);
             secondOptions["prefix"] = new Options(firstOptions).Prefix + "2";
             secondOptions["dbpath"] = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             using (var c = new Controller("file://" + this.TARGETFOLDER, secondOptions, null))
@@ -92,7 +93,8 @@ namespace Duplicati.UnitTest
 
             // Even without a local database, we should be able to safely remove backend files from
             // the second backup due to the prefix.
-            File.Delete(secondOptions["dbpath"]);
+            // dbpath is set above by the test
+            File.Delete(secondOptions["dbpath"]!);
             using (var c = new Controller("file://" + this.TARGETFOLDER, secondOptions, null))
             {
                 var listResults = await c.DeleteAllRemoteFilesAsync();

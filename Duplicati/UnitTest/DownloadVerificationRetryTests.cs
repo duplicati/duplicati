@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -64,7 +63,7 @@ public class DownloadVerificationRetryTests : BasicSetupHelper
         {
         }
 
-        public WrongContentBackend(string url, Dictionary<string, string> options)
+        public WrongContentBackend(string url, Dictionary<string, string?> options)
             : base(url, options)
         {
         }

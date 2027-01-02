@@ -32,8 +32,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.SourceProvider.Builtin.IMAP;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

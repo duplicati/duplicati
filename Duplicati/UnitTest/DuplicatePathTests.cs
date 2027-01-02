@@ -216,7 +216,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(testFile1, "Modified content 1");
 
             // Step 3: Do backup with --changed-files
-            var changedFilesOptions = new Dictionary<string, string>(TestOptions)
+            var changedFilesOptions = new Dictionary<string, string?>(TestOptions)
             {
                 ["changed-files"] = testFile1
             };
@@ -538,7 +538,7 @@ namespace Duplicati.UnitTest
         [Category("Targeted")]
         public async Task TestRepairKeepsNewestEntryAndLeavesOtherVersionsAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "content 1");
             File.WriteAllText(Path.Combine(DATAFOLDER, "file2.txt"), "content 2");
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, options, null))
@@ -601,7 +601,7 @@ namespace Duplicati.UnitTest
         [Category("Targeted")]
         public async Task TestRepairFindsDuplicateStoredUnderAnotherSplitAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "content 1");
             File.WriteAllText(Path.Combine(DATAFOLDER, "file2.txt"), "content 2");
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, options, null))
@@ -687,7 +687,7 @@ namespace Duplicati.UnitTest
         [Category("Targeted")]
         public async Task TestSplitCheckAgreesWithSplitIntoPrefixAndNameAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "content 1");
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, options, null))
                 Assert.AreEqual(0, (await c.BackupAsync([DATAFOLDER])).Errors.Count());
@@ -773,7 +773,7 @@ namespace Duplicati.UnitTest
         [TestCase(@"C:\Users\alice\", "report.docx", "", @"C:\Users\alice\report.docx", true)]
         public async Task TestRepairRemovesDuplicateWindowsPathAsync(string prefix, string name, string otherPrefix, string otherName, bool splitDiffers)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             File.WriteAllText(Path.Combine(DATAFOLDER, "file1.txt"), "content 1");
             File.WriteAllText(Path.Combine(DATAFOLDER, "file2.txt"), "content 2");
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, options, null))

@@ -18,7 +18,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFilesetsAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -46,7 +46,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(DATAFOLDER, "folder", "b.txt"), "de");
             File.WriteAllText(Path.Combine(DATAFOLDER, "folder", "no-content.txt"), "");
 
-            using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null);
+            using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null);
             TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
 
             var fileset = (await c.ListFilesetsAsync()).Filesets.Single();
@@ -59,7 +59,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolderContentsAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -164,7 +164,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolder_NoTimeOrVersion_ListsTheLatestFilesetAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -206,7 +206,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolder_FolderWithoutTrailingSeparator_ListsItsEntriesAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var folder = Path.Combine(this.DATAFOLDER, "f1");
             var sub = Path.Combine(folder, "sub");
             Directory.CreateDirectory(sub);
@@ -237,7 +237,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolder_BackupFromAnotherOperatingSystem_ListsTheEntriesOfAFolderAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true"
             };
@@ -271,7 +271,7 @@ namespace Duplicati.UnitTest
 
             // A direct restore rebuilds the paths only, from the remote files, as the repairupdate endpoint does
             File.Delete(this.DBFILE);
-            var repairOptions = new Dictionary<string, string>(options)
+            var repairOptions = new Dictionary<string, string?>(options)
             {
                 ["repair-only-paths"] = "true"
             };
@@ -300,7 +300,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFileVersions_LifecycleTestAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -315,7 +315,8 @@ namespace Duplicati.UnitTest
                 foreach (var f in files)
                 {
                     var path = Path.Combine(this.DATAFOLDER, f.Replace("/", Path.DirectorySeparatorChar.ToString()));
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
+                    // The path is inside DATAFOLDER, so it has a parent folder
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                     File.WriteAllText(path, f + "-contents");
                 }
             }
@@ -388,7 +389,7 @@ namespace Duplicati.UnitTest
         /// files changed in between, so each path is in two versions.
         /// </summary>
         /// <returns>The paths of the two report files</returns>
-        private async Task<(string InA, string InB)> BackUpTwoVersionsOfTwoReportsAsync(Dictionary<string, string> options)
+        private async Task<(string InA, string InB)> BackUpTwoVersionsOfTwoReportsAsync(Dictionary<string, string?> options)
         {
             var inA = Path.Combine(this.DATAFOLDER, "a", "report.txt");
             var inB = Path.Combine(this.DATAFOLDER, "b", "report.txt");
@@ -418,7 +419,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task SearchEntries_TimeIsTheTimeOfTheVersionAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["all-versions"] = "true" };
             var (inA, _) = await BackUpTwoVersionsOfTwoReportsAsync(options);
 
             using var c = new Controller("file://" + this.TARGETFOLDER, options, null);
@@ -453,7 +454,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(aero, "aero");
             File.WriteAllText(odos, "odos");
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
@@ -561,7 +562,7 @@ namespace Duplicati.UnitTest
         [TestCase(5, 4, 1)]
         public async Task SearchEntries_FirstPageReportsTheTotalAsync(int pageSize, long expectedTotal, int expectedPages)
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["all-versions"] = "true" };
             await BackUpTwoVersionsOfTwoReportsAsync(options);
             var filter = new FilterExpression("*report.txt", true);
 
@@ -599,7 +600,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task SearchEntries_FirstPageTotalUsesTheFilterFolderAndVersionsAsync()
         {
-            var allVersions = new Dictionary<string, string>(this.TestOptions) { ["all-versions"] = "true" };
+            var allVersions = new Dictionary<string, string?>(this.TestOptions) { ["all-versions"] = "true" };
             var (inA, _) = await BackUpTwoVersionsOfTwoReportsAsync(allVersions);
             var reports = new FilterExpression("*report.txt", true);
 
@@ -618,7 +619,7 @@ namespace Duplicati.UnitTest
                 Assert.That(none.Items, Is.Empty);
             }
 
-            var latestOnly = new Dictionary<string, string>(this.TestOptions) { ["version"] = "0" };
+            var latestOnly = new Dictionary<string, string?>(this.TestOptions) { ["version"] = "0" };
             using (var c = new Controller("file://" + this.TARGETFOLDER, latestOnly, null))
             {
                 var latest = (await c.SearchEntriesAsync(null, reports, false, 0, 1, false, false)).FileVersions;
@@ -633,7 +634,7 @@ namespace Duplicati.UnitTest
         /// so the folder lists four entries and each file is in two versions.
         /// </summary>
         /// <returns>The folder and the four files, in path order</returns>
-        private async Task<(string Folder, string[] Files)> BackUpFourFilesTwiceAsync(Dictionary<string, string> options)
+        private async Task<(string Folder, string[] Files)> BackUpFourFilesTwiceAsync(Dictionary<string, string?> options)
         {
             var folder = Path.Combine(this.DATAFOLDER, "paged");
             Directory.CreateDirectory(folder);
@@ -690,7 +691,7 @@ namespace Duplicati.UnitTest
         [TestCase(5, 1)]
         public async Task ListFolder_FirstPageReportsTheTotalAsync(int pageSize, int expectedPages)
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var (folder, files) = await BackUpFourFilesTwiceAsync(options);
 
             using var c = new Controller("file://" + this.TARGETFOLDER, options, null);
@@ -711,7 +712,7 @@ namespace Duplicati.UnitTest
         [TestCase(5, 1)]
         public async Task ListFileVersions_FirstPageReportsTheTotalAsync(int pageSize, int expectedPages)
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["all-versions"] = "true" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["all-versions"] = "true" };
             var (_, files) = await BackUpFourFilesTwiceAsync(options);
             var paths = files.Take(2).ToArray();
 
@@ -732,11 +733,11 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFileVersions_FirstPageTotalUsesTheVersionsAsync()
         {
-            var allVersions = new Dictionary<string, string>(this.TestOptions) { ["all-versions"] = "true" };
+            var allVersions = new Dictionary<string, string?>(this.TestOptions) { ["all-versions"] = "true" };
             var (_, files) = await BackUpFourFilesTwiceAsync(allVersions);
             var paths = files.Take(2).ToArray();
 
-            var latestOnly = new Dictionary<string, string>(this.TestOptions) { ["version"] = "0" };
+            var latestOnly = new Dictionary<string, string?>(this.TestOptions) { ["version"] = "0" };
             using var c = new Controller("file://" + this.TARGETFOLDER, latestOnly, null);
             var latest = (await c.ListFileVersionsAsync(paths, 0, 1)).FileVersions;
             Assert.That(latest.TotalCount, Is.EqualTo(2), "Two files in the latest version");
@@ -751,7 +752,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task SearchEntries_FolderScopeIncludesSubfoldersAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var f1 = Path.Combine(this.DATAFOLDER, "f1");
             var sub = Path.Combine(f1, "sub");
             var f10 = Path.Combine(this.DATAFOLDER, "f10");
@@ -789,7 +790,7 @@ namespace Duplicati.UnitTest
         [Category("ListFolder")]
         public async Task SearchEntries_ReturnsParentMetadataAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["store-metadata-content-in-database"] = "true"
             };
@@ -809,7 +810,7 @@ namespace Duplicati.UnitTest
             {
                 var extended = await c.SearchEntriesAsync(null, filter, false, 0, 0, true, false);
                 Assert.That(extended.FileVersions.Items.Select(x => x.Path), Is.EqualTo(new[] { Path.Combine(sub, "match.txt") }));
-                Assert.That(extended.ParentMetadata.Keys, Is.EquivalentTo(new[] { Duplicati.Library.Common.IO.Util.AppendDirSeparator(this.DATAFOLDER), Duplicati.Library.Common.IO.Util.AppendDirSeparator(f1), Duplicati.Library.Common.IO.Util.AppendDirSeparator(sub) }), "Only the folders above a match should be returned");
+                Assert.That(extended.ParentMetadata!.Keys, Is.EquivalentTo(new[] { Duplicati.Library.Common.IO.Util.AppendDirSeparator(this.DATAFOLDER), Duplicati.Library.Common.IO.Util.AppendDirSeparator(f1), Duplicati.Library.Common.IO.Util.AppendDirSeparator(sub) }), "Only the folders above a match should be returned");
                 Assert.That(extended.ParentMetadata.Values, Has.All.Not.Empty);
 
                 var plain = await c.SearchEntriesAsync(null, filter, false, 0, 0, false, false);
@@ -820,7 +821,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task SearchFilesTestAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };
@@ -849,8 +850,9 @@ namespace Duplicati.UnitTest
                 }
             }
 
+            // Combining two non-null filters never gives null
             IFilter ParseFilters(string args)
-                => args.Split(";").Select(x => (IFilter)new FilterExpression(x.Substring(1), x.StartsWith("+"))).Aggregate((x, y) => FilterExpression.Combine(x, y));
+                => args.Split(";").Select(x => (IFilter)new FilterExpression(x.Substring(1), x.StartsWith("+"))).Aggregate((x, y) => FilterExpression.Combine(x, y)!);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -1116,7 +1118,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolder_RootsIncludeASourceThatExtendsAnotherSourcesNameAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var notes = Path.Combine(this.DATAFOLDER, "notes.txt");
             var notesOld = Path.Combine(this.DATAFOLDER, "notes.txt.old");
             var folder = Path.Combine(this.DATAFOLDER, "f1");
@@ -1415,7 +1417,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFileVersions_ReturnsFullPathsForFilesAndFoldersAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             var sub = Path.Combine(this.DATAFOLDER, "sub");
             Directory.CreateDirectory(sub);
             var fileA = Path.Combine(this.DATAFOLDER, "a.txt");
@@ -1458,7 +1460,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFileVersions_ReportsContentAndMetadataHashesAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["upload-unchanged-backups"] = "true" };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["upload-unchanged-backups"] = "true" };
             var file = Path.Combine(this.DATAFOLDER, "a.txt");
             var folder = Library.Common.IO.Util.AppendDirSeparator(this.DATAFOLDER);
             var firstTime = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -1830,7 +1832,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ListFolder_TimeThatMatchesNoFileset_IsAnErrorAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["upload-unchanged-backups"] = "true"
             };

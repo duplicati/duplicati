@@ -256,7 +256,7 @@ namespace Duplicati.UnitTest
             var reduced = ReducedResultView.Create(result) as Dictionary<string, object>;
             Assert.That(reduced, Is.Not.Null);
 
-            Assert.That(reduced["MainOperation"], Is.EqualTo("Backup"));
+            Assert.That(reduced!["MainOperation"], Is.EqualTo("Backup")); // Asserted not null above
             Assert.That(reduced["ParsedResult"], Is.EqualTo("Warning"));
             Assert.That(reduced["Version"], Is.EqualTo("2.3.1.1 (2.3.1.1_canary)"));
             Assert.That(reduced["ExaminedFiles"], Is.EqualTo(1200L));
@@ -267,17 +267,19 @@ namespace Duplicati.UnitTest
             Assert.That(ReducedResultView.IsDateOrDurationValue(reduced["BeginTime"] as string), Is.True, $"{reduced["BeginTime"]}");
             Assert.That(ReducedResultView.IsDateOrDurationValue(reduced["Duration"] as string), Is.True, $"{reduced["Duration"]}");
 
+            // The reduced view turns nested objects into dictionaries and arrays into lists;
+            // a different shape fails the test as before
             var stats = reduced["BackendStatistics"] as Dictionary<string, object>;
-            Assert.That(stats["KnownFileSize"], Is.EqualTo(123L));
+            Assert.That(stats!["KnownFileSize"], Is.EqualTo(123L));
             Assert.That(stats.ContainsKey("LastErrorMessage"), Is.False);
 
             var tests = reduced["TestResults"] as Dictionary<string, object>;
-            Assert.That(tests["MainOperation"], Is.EqualTo("Test"));
+            Assert.That(tests!["MainOperation"], Is.EqualTo("Test"));
             var verifications = tests["Verifications"] as List<object>;
-            var verification = verifications.Single() as Dictionary<string, object>;
-            Assert.That(verification.ContainsKey("Key"), Is.False, "volume names are dropped");
+            var verification = verifications!.Single() as Dictionary<string, object>;
+            Assert.That(verification!.ContainsKey("Key"), Is.False, "volume names are dropped");
             var changes = verification["Value"] as List<object>;
-            var change = changes.Single() as Dictionary<string, object>;
+            var change = changes!.Single() as Dictionary<string, object>;
             Assert.That(change, Is.Empty, "both the status name and the path are dropped");
 
             var json = Newtonsoft.Json.JsonConvert.SerializeObject(reduced);
@@ -312,32 +314,34 @@ namespace Duplicati.UnitTest
 
             var reduced = ReducedResultView.Create(result) as Dictionary<string, object>;
             Assert.That(reduced, Is.Not.Null);
-            Assert.That(reduced["MainOperation"], Is.EqualTo("RestoreTest"));
+            Assert.That(reduced!["MainOperation"], Is.EqualTo("RestoreTest")); // Asserted not null above
             Assert.That(reduced["Mode"], Is.EqualTo("RandomFiles"));
             Assert.That(reduced["FilesFailed"], Is.EqualTo(2L));
 
+            // The reduced view turns nested objects into dictionaries and arrays into lists;
+            // a different shape fails the test as before
             var failures = reduced["Failures"] as List<object>;
             Assert.That(failures, Has.Count.EqualTo(2), "the failure count is preserved");
-            foreach (var entry in failures.Cast<Dictionary<string, object>>())
+            foreach (var entry in failures!.Cast<Dictionary<string, object>>())
             {
                 Assert.That(entry.Keys, Is.EquivalentTo(new[] { "Reason" }), "only the reason survives");
                 Assert.That(entry["Reason"], Is.AnyOf("HashMismatch", "RestoreError"));
             }
 
             var budget = reduced["Budget"] as Dictionary<string, object>;
-            Assert.That(budget["Exceeded"], Is.EqualTo(true));
+            Assert.That(budget!["Exceeded"], Is.EqualTo(true));
             Assert.That(budget["Reason"], Is.EqualTo("DownloadSize"));
 
             var differences = reduced["SourceDifferences"] as List<object>;
-            var difference = differences.Single() as Dictionary<string, object>;
+            var difference = differences!.Single() as Dictionary<string, object>;
             Assert.That(difference, Is.Empty, "the source path and the free-text reason are both dropped");
 
             var stats = reduced["BackendStatistics"] as Dictionary<string, object>;
-            Assert.That(stats["RetryAttempts"], Is.EqualTo(1L));
+            Assert.That(stats!["RetryAttempts"], Is.EqualTo(1L));
             Assert.That(stats.ContainsKey("Reason"), Is.False, "a Reason holding a sentence or a path is not an enum name");
 
             var restore = reduced["RestoreResults"] as Dictionary<string, object>;
-            Assert.That(restore["RestoredFiles"], Is.EqualTo(3L));
+            Assert.That(restore!["RestoredFiles"], Is.EqualTo(3L));
             Assert.That(restore["Errors"], Is.Empty, "nested error lists are emptied");
 
             var json = Newtonsoft.Json.JsonConvert.SerializeObject(reduced);
@@ -387,12 +391,13 @@ namespace Duplicati.UnitTest
             var body = serializer.Serialize(result, null, new[] { "2026-09-26 10:00:00 +02 - [Warning-Tag-Id]" }, new Dictionary<string, string> { ["report-mode"] = "reduced" });
 
             var json = Newtonsoft.Json.Linq.JObject.Parse(body);
-            Assert.That(json["Data"]["MainOperation"].ToString(), Is.EqualTo("Backup"));
-            Assert.That(json["Data"]["Messages"], Is.Empty);
-            Assert.That((int)json["Data"]["ExaminedFiles"], Is.EqualTo(3));
-            Assert.That(json["Extra"]["report-mode"].ToString(), Is.EqualTo("reduced"));
-            Assert.That(json["LogLines"].Single().ToString(), Does.Match(LogLineRule));
-            Assert.That(json["Exception"].Type, Is.EqualTo(Newtonsoft.Json.Linq.JTokenType.Null));
+            // The report always has these members; a missing one fails the test as before
+            Assert.That(json["Data"]!["MainOperation"]!.ToString(), Is.EqualTo("Backup"));
+            Assert.That(json["Data"]!["Messages"], Is.Empty);
+            Assert.That((int)json["Data"]!["ExaminedFiles"]!, Is.EqualTo(3));
+            Assert.That(json["Extra"]!["report-mode"]!.ToString(), Is.EqualTo("reduced"));
+            Assert.That(json["LogLines"]!.Single().ToString(), Does.Match(LogLineRule));
+            Assert.That(json["Exception"]!.Type, Is.EqualTo(Newtonsoft.Json.Linq.JTokenType.Null));
         }
     }
 }

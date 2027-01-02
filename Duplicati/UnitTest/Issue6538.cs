@@ -15,8 +15,8 @@ namespace Duplicati.UnitTest
     {
         private class LogEntry
         {
-            public string Type { get; set; }
-            public string Message { get; set; }
+            public required string Type { get; set; }
+            public required string Message { get; set; }
         }
 
         [Test]
@@ -44,7 +44,7 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + TARGETFOLDER, testopts, null))
             {
                 // Act - This should fail because the source doesn't exist
-                IBackupResults backupResults = null;
+                IBackupResults? backupResults = null;
                 try
                 {
                     backupResults = await c.BackupAsync(new[] { invalidSourcePath });

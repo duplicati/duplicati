@@ -28,8 +28,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 /// <summary>
 /// Looking up the volumes on a disk asks PowerShell for them. A disk with no
 /// partitions is an ordinary thing to meet - a raw disk, or one waiting to be

@@ -49,12 +49,12 @@ public class RestoreTruncatedFileCountTests : BasicSetupHelper
     private async Task<IRestoreResults> BackupChangeAndRestoreAsync(System.Action change)
     {
         File.WriteAllText(SourceFile, Content);
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
         change();
 
-        var options = new Dictionary<string, string>(this.TestOptions) { ["restore-legacy"] = "false", ["overwrite"] = "true" };
+        var options = new Dictionary<string, string?>(this.TestOptions) { ["restore-legacy"] = "false", ["overwrite"] = "true" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
         {
             var r = await c.RestoreAsync([SourceFile]);

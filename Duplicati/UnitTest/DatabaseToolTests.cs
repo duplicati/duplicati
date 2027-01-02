@@ -665,12 +665,12 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
         /// <param name="version">The version of the row</param>
         /// <param name="script">The script, or <c>null</c> for none</param>
         /// <param name="writerVersion">The writer version to record</param>
-        private static async Task SetStoredDowngradeScriptAsync(string dbfile, int version, string script, int writerVersion)
+        private static async Task SetStoredDowngradeScriptAsync(string dbfile, int version, string? script, int writerVersion)
         {
             using var db = await SQLiteLoader.LoadConnectionAsync(dbfile);
             using var cmd = db.CreateCommand();
             cmd.CommandText = @"UPDATE ""SchemaScript"" SET ""DowngradeScript"" = @script, ""WriterVersion"" = @writer WHERE ""Version"" = @version";
-            cmd.Parameters.AddWithValue("@script", (object)script ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@script", (object?)script ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@writer", writerVersion);
             cmd.Parameters.AddWithValue("@version", version);
             Assert.AreEqual(1, await cmd.ExecuteNonQueryAsync());
@@ -1310,27 +1310,27 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
             {
                 // The encrypted TargetURL should now be empty
                 cmd.CommandText = @"SELECT ""TargetURL"" FROM ""Backup"" WHERE ""Name"" = 'EncryptedBackup'";
-                Assert.AreEqual("", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("", (string?)cmd.ExecuteScalar());
 
                 // The plain TargetURL should be untouched
                 cmd.CommandText = @"SELECT ""TargetURL"" FROM ""Backup"" WHERE ""Name"" = 'PlainBackup'";
-                Assert.AreEqual("file:///plain", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("file:///plain", (string?)cmd.ExecuteScalar());
 
                 // The encrypted passphrase option should be empty
                 cmd.CommandText = @"SELECT ""Value"" FROM ""Option"" WHERE ""BackupID"" = 1 AND ""Name"" = 'passphrase'";
-                Assert.AreEqual("", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("", (string?)cmd.ExecuteScalar());
 
                 // The non-sensitive dblock-size option should be untouched
                 cmd.CommandText = @"SELECT ""Value"" FROM ""Option"" WHERE ""BackupID"" = 1 AND ""Name"" = 'dblock-size'";
-                Assert.AreEqual("50MB", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("50MB", (string?)cmd.ExecuteScalar());
 
                 // The encrypted source path should be empty
                 cmd.CommandText = @"SELECT ""Path"" FROM ""Source"" WHERE ""BackupID"" = 1";
-                Assert.AreEqual("", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("", (string?)cmd.ExecuteScalar());
 
                 // The encrypted-fields server setting should be reset to False
                 cmd.CommandText = @"SELECT ""Value"" FROM ""Option"" WHERE ""BackupID"" = -2 AND ""Name"" = 'encrypted-fields'";
-                Assert.AreEqual("False", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("False", (string?)cmd.ExecuteScalar());
             }
 
             // Clean up the backup file
@@ -1379,7 +1379,7 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
                 Assert.AreEqual(2, Convert.ToInt64(cmd.ExecuteScalar()));
 
                 cmd.CommandText = @"SELECT ""Value"" FROM ""Configuration"" WHERE ""Key"" = 'passphrase'";
-                Assert.AreEqual("abc123hashed", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("abc123hashed", (string?)cmd.ExecuteScalar());
             }
         }
 
@@ -1429,12 +1429,12 @@ INSERT INTO ""Version"" (""Version"") VALUES (12);
             {
                 // The encrypted TargetURL should still be present
                 cmd.CommandText = @"SELECT ""TargetURL"" FROM ""Backup"" WHERE ""Name"" = 'EncryptedBackup'";
-                var targetUrl = (string)cmd.ExecuteScalar();
+                var targetUrl = (string?)cmd.ExecuteScalar() ?? throw new InvalidOperationException("TargetURL row is missing");
                 Assert.IsTrue(targetUrl.StartsWith("enc-v1:"), "Encrypted TargetURL should be unchanged during a dry run");
 
                 // The encrypted-fields server setting should still be True
                 cmd.CommandText = @"SELECT ""Value"" FROM ""Option"" WHERE ""BackupID"" = -2 AND ""Name"" = 'encrypted-fields'";
-                Assert.AreEqual("True", (string)cmd.ExecuteScalar());
+                Assert.AreEqual("True", (string?)cmd.ExecuteScalar());
             }
         }
 

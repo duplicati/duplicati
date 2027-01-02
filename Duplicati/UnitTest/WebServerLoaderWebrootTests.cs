@@ -40,13 +40,13 @@ public class WebServerLoaderWebrootTests
 {
     private sealed class TestApplicationSettings(string dataFolder) : IApplicationSettings
     {
-        public Action StartOrStopUsageReporter { get; set; }
+        public Action? StartOrStopUsageReporter { get; set; }
         public string DataFolder => dataFolder;
         public string Origin { get; set; } = "UnitTest";
         public CancellationToken ApplicationExit => CancellationToken.None;
         public void SignalApplicationExit() { }
-        public ISecretProvider SecretProvider { get; set; }
-        public ISecretProvider DefaultSecretProvider { get; set; }
+        public ISecretProvider? SecretProvider { get; set; }
+        public ISecretProvider? DefaultSecretProvider { get; set; }
         public bool SettingsEncryptionKeyProvidedExternally { get; set; }
     }
 
@@ -82,7 +82,7 @@ public class WebServerLoaderWebrootTests
         var webroot = Path.Combine(this.dataFolder, "custom-webroot");
         Directory.CreateDirectory(webroot);
 
-        var options = new Dictionary<string, string>
+        var options = new Dictionary<string, string?>
         {
             // Prevent interference from a default secret provider on the test machine
             { "disable-default-secret-provider", "true" },
@@ -92,7 +92,7 @@ public class WebServerLoaderWebrootTests
         using var connection = Program.GetDatabaseConnection(new TestApplicationSettings(this.dataFolder), options, true, false);
 
         // The callback stands in for the server, so nothing listens on the port
-        WebServerLoader.ParsedWebserverSettings settings = null;
+        WebServerLoader.ParsedWebserverSettings? settings = null;
         await WebServerLoader.TryRunServerAsync(options, connection, s =>
         {
             settings = s;

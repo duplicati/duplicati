@@ -63,9 +63,9 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The options for a backup with several block volumes, and therefore several index files
         /// </summary>
-        private Dictionary<string, string> BackupOptions(bool encrypted)
+        private Dictionary<string, string?> BackupOptions(bool encrypted)
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "1mb"
             };
@@ -99,7 +99,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Restores without a local database, and returns the IDs of the direct restore log messages.
         /// </summary>
-        private Task<(IRestoreResults Results, List<string> Messages)> RestoreAsync(Dictionary<string, string> options, string[] paths)
+        private Task<(IRestoreResults Results, List<string> Messages)> RestoreAsync(Dictionary<string, string?> options, string[] paths)
             => RestoreAsync(options, paths, [], (_, _) => { });
 
         /// <summary>
@@ -109,9 +109,9 @@ namespace Duplicati.UnitTest
         /// <param name="paths">The paths to restore.</param>
         /// <param name="otherMessages">The IDs of the log messages to return, besides those of the outcome.</param>
         /// <param name="onMessage">Called with the controller and the ID for each returned message, as it is logged.</param>
-        private async Task<(IRestoreResults Results, List<string> Messages)> RestoreAsync(Dictionary<string, string> options, string[] paths, string[] otherMessages, Action<Controller, string> onMessage)
+        private async Task<(IRestoreResults Results, List<string> Messages)> RestoreAsync(Dictionary<string, string?> options, string[] paths, string[] otherMessages, Action<Controller, string> onMessage)
         {
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["no-local-db"] = "true"
@@ -121,9 +121,10 @@ namespace Duplicati.UnitTest
             using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             using (Log.StartScope(e =>
             {
+                // The filter below only passes entries with a known, non-null ID
                 lock (messages)
-                    messages.Add(e.Id);
-                onMessage(c, e.Id);
+                    messages.Add(e.Id!);
+                onMessage(c, e.Id!);
             }, e => e.Id is Completed or Started || otherMessages.Contains(e.Id)))
                 return (await c.RestoreAsync(paths), messages);
         }
@@ -131,7 +132,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Backs up the source files without encryption, so the remote files can be changed.
         /// </summary>
-        private async Task<Dictionary<string, string>> BackupUnencryptedAsync()
+        private async Task<Dictionary<string, string?>> BackupUnencryptedAsync()
         {
             var options = BackupOptions(false);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -146,7 +147,8 @@ namespace Duplicati.UnitTest
         private static void ReplaceEntry(string volume, string name, byte[] content)
         {
             using var zip = ZipFile.Open(volume, ZipArchiveMode.Update);
-            zip.GetEntry(name).Delete();
+            // The tests only replace entries that exist in the volume
+            zip.GetEntry(name)!.Delete();
             using var stream = zip.CreateEntry(name).Open();
             stream.Write(content);
         }
@@ -157,7 +159,8 @@ namespace Duplicati.UnitTest
         private static byte[] ReadEntry(string volume, string name)
         {
             using var zip = ZipFile.OpenRead(volume);
-            using var stream = zip.GetEntry(name).Open();
+            // The tests only read entries that exist in the volume
+            using var stream = zip.GetEntry(name)!.Open();
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
             return ms.ToArray();
@@ -215,7 +218,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             File.Delete(this.DBFILE);
-            var (results, messages) = await RestoreAsync(new Dictionary<string, string>(options) { ["version"] = "1" }, new[] { target });
+            var (results, messages) = await RestoreAsync(new Dictionary<string, string?>(options) { ["version"] = "1" }, new[] { target });
             TestUtils.AssertResults(results);
 
             Assert.That(messages, Is.EqualTo(new[] { Started, Completed }));
@@ -337,7 +340,7 @@ namespace Duplicati.UnitTest
 
             // The index files are kept between the two passes within the size of the volume cache
             File.Delete(this.DBFILE);
-            var (results, messages) = await RestoreAsync(new Dictionary<string, string>(options) { ["restore-volume-cache-hint"] = "0b" }, new[] { "*" });
+            var (results, messages) = await RestoreAsync(new Dictionary<string, string?>(options) { ["restore-volume-cache-hint"] = "0b" }, new[] { "*" });
             TestUtils.AssertResults(results);
 
             Assert.That(messages, Is.EqualTo(new[] { Started, Completed }));
@@ -409,7 +412,7 @@ namespace Duplicati.UnitTest
 
             File.Delete(this.DBFILE);
             var messages = new List<string>();
-            Exception failure = null;
+            Exception? failure = null;
             try
             {
                 await RestoreAsync(options, new[] { "*" }, ["RestoreStopped", UsingRecreateAfterFailure], (c, id) =>
@@ -491,7 +494,7 @@ namespace Duplicati.UnitTest
             File.WriteAllBytes(indexfile, Enumerable.Range(0, 1000).Select(x => (byte)x).ToArray());
 
             File.Delete(this.DBFILE);
-            var (results, messages) = await RestoreAsync(new Dictionary<string, string>(options) { ["number-of-retries"] = "0" }, new[] { "*" }, [UsingRecreateAfterFailure], (_, _) => { });
+            var (results, messages) = await RestoreAsync(new Dictionary<string, string?>(options) { ["number-of-retries"] = "0" }, new[] { "*" }, [UsingRecreateAfterFailure], (_, _) => { });
 
             Assert.That(messages, Is.EqualTo(new[] { Started, Completed }));
             Assert.That(results.Errors, Is.Empty);
@@ -569,7 +572,8 @@ namespace Duplicati.UnitTest
             // The block is taken out of its volume, and the index file that lists it there is removed,
             // so the volume is read for what it holds
             using (var zip = ZipFile.Open(Path.Combine(this.TARGETFOLDER, volume), ZipArchiveMode.Update))
-                zip.GetEntry(Library.Utility.Utility.Base64PlainToBase64Url(hash)).Delete();
+                // The query above found the block in this volume
+                zip.GetEntry(Library.Utility.Utility.Base64PlainToBase64Url(hash))!.Delete();
             var indexfile = Directory.GetFiles(this.TARGETFOLDER, "*.dindex.*").Single(x => ListEntries(x).Contains("vol/" + volume));
             File.Delete(indexfile);
 
@@ -599,7 +603,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             File.Delete(this.DBFILE);
-            var (results, messages) = await RestoreAsync(new Dictionary<string, string>(options) { [option] = "true" }, new[] { "*" });
+            var (results, messages) = await RestoreAsync(new Dictionary<string, string?>(options) { [option] = "true" }, new[] { "*" });
             TestUtils.AssertResults(results);
 
             Assert.That(messages, Is.Empty);

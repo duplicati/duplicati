@@ -26,8 +26,6 @@ using Duplicati.CommandLine.BackendTester;
 using Duplicati.Library.Interface;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>

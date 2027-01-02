@@ -68,7 +68,7 @@ namespace Duplicati.UnitTest
             }
 
             // Delete the database to force recreate
-            File.Delete(testopts["dbpath"]);
+            File.Delete(testopts["dbpath"] ?? throw new InvalidOperationException("dbpath is not set"));
 
             // Add the old dindex file back (which references a dblock that may not exist)
             File.Copy(savedDindexPath, Path.Combine(TARGETFOLDER, Path.GetFileName(savedDindexPath)), true);
@@ -101,7 +101,8 @@ namespace Duplicati.UnitTest
                     WHERE VolumeID NOT IN (SELECT ID FROM RemoteVolume)
                 ";
 
-                var invalidCount = (long)await command.ExecuteScalarAsync();
+                // COUNT(*) always returns a value
+                var invalidCount = (long)(await command.ExecuteScalarAsync())!;
 
                 // This assertion will fail with the current bug
                 Assert.AreEqual(0, invalidCount,

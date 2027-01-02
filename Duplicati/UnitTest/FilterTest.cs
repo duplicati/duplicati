@@ -295,7 +295,8 @@ namespace Duplicati.UnitTest
             FilterExpression f2 = new FilterExpression(@"[/a/c/]");
             FilterExpression f3 = new FilterExpression(@"/b/c/");
             FilterExpression f4 = new FilterExpression(@"[/b/c/d/]");
-            FilterExpression combined = FilterExpression.Combine(f1, FilterExpression.Combine(f2, FilterExpression.Combine(f3, f4)));
+            // Combining non-null filters never gives null
+            FilterExpression combined = FilterExpression.Combine(f1, FilterExpression.Combine(f2, FilterExpression.Combine(f3, f4)))!;
 
             List<string> shouldMatch = new List<string>()
             {
@@ -545,7 +546,8 @@ namespace Duplicati.UnitTest
 
             Assert.IsTrue(filter.Matches("/x/a.mp4", out var result, out var match));
             Assert.IsFalse(result);
-            Assert.AreEqual("(*.mp4)", match.ToString());
+            // A matching filter always reports the entry that matched
+            Assert.AreEqual("(*.mp4)", match!.ToString());
 
             // The filter that is named works like the entry it stands for
             Assert.IsTrue(match.Matches("/x/b.mp4", out var again, out var same));
@@ -558,7 +560,7 @@ namespace Duplicati.UnitTest
             Assert.AreSame(match, next);
 
             Assert.IsTrue(filter.Matches("/x/tmp/", out _, out var folder));
-            Assert.AreEqual("(*/tmp/)", folder.ToString());
+            Assert.AreEqual("(*/tmp/)", folder!.ToString()); // Set, as the filter matched
         }
 
         [Test]

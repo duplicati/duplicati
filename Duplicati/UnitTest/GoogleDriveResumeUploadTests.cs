@@ -33,8 +33,6 @@ using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

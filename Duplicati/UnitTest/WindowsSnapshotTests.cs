@@ -42,7 +42,7 @@ namespace Duplicati.UnitTest
 
         private sealed class FakeSnapshotProvider : ISnapshotProvider
         {
-            public Exception DoSnapshotSetException { get; set; }
+            public Exception? DoSnapshotSetException { get; set; }
             public string SnapshotDeviceObject { get; set; } = @"\\?\GLOBALROOT\Device\HarddiskVolumeShadowCopy1";
             public bool FailWithNestedVolumes { get; set; }
             public List<string> Volumes { get; } = [];
@@ -90,7 +90,7 @@ namespace Duplicati.UnitTest
             var provider = new FakeSnapshotProvider { DoSnapshotSetException = expected };
 
             var actual = Assert.Throws<InvalidOperationException>(() =>
-                new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string>(), false, (_, _, _) => provider));
+                new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string?>(), false, (_, _, _) => provider));
 
             Assert.AreSame(expected, actual);
             Assert.AreEqual(1, provider.BackupCompleteCalls);
@@ -111,7 +111,7 @@ namespace Duplicati.UnitTest
                 return fake;
             }
 
-            using (new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string>(), false, Factory))
+            using (new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string?>(), false, Factory))
             {
                 Assert.AreEqual(2, providers.Count);
                 Assert.AreEqual(WindowsSnapshot.MS_SOFTWARE_PROVIDER_ID, providers[1].ProviderId);
@@ -139,7 +139,7 @@ namespace Duplicati.UnitTest
                 return fake;
             }
 
-            using (var snapshot = new WindowsSnapshot([@"C:\data\", @"V:\", @"c:\more\"], Array.Empty<string>(), new Dictionary<string, string>(), false, Factory))
+            using (var snapshot = new WindowsSnapshot([@"C:\data\", @"V:\", @"c:\more\"], Array.Empty<string>(), new Dictionary<string, string?>(), false, Factory))
             {
                 Assert.AreEqual(3, providers.Count);
                 Assert.AreEqual(1, providers[0].DisposeCalls, "The snapshot that failed should be released");
@@ -177,7 +177,7 @@ namespace Duplicati.UnitTest
             }
 
             Assert.Throws<InvalidOperationException>(() =>
-                new WindowsSnapshot([@"C:\data\", @"V:\"], Array.Empty<string>(), new Dictionary<string, string>(), false, Factory));
+                new WindowsSnapshot([@"C:\data\", @"V:\"], Array.Empty<string>(), new Dictionary<string, string?>(), false, Factory));
 
             Assert.AreEqual(3, providers.Count);
             foreach (var provider in providers)
@@ -224,7 +224,7 @@ namespace Duplicati.UnitTest
                     return fake;
                 }
 
-                using (new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string>(), false, Factory))
+                using (new WindowsSnapshot(Sources, Array.Empty<string>(), new Dictionary<string, string?>(), false, Factory))
                 {
                     Assert.AreEqual(3, providers.Count);
                     Assert.AreEqual(1, providers[0].DisposeCalls);
@@ -250,11 +250,12 @@ namespace Duplicati.UnitTest
                     return fake;
                 }
 
-                var options = new Dictionary<string, string> { ["vss-timeout"] = "1s" };
+                var options = new Dictionary<string, string?> { ["vss-timeout"] = "1s" };
                 var ex = Assert.Throws<System.Runtime.InteropServices.COMException>(() =>
                     new WindowsSnapshot(Sources, Array.Empty<string>(), options, false, Factory));
 
-                Assert.AreEqual(unchecked((int)0x80042316), ex.HResult);
+                // Assert.Throws fails the test when nothing is thrown, so ex is set
+                Assert.AreEqual(unchecked((int)0x80042316), ex!.HResult);
                 Assert.Greater(providers.Count, 1, "the snapshot was not retried");
                 foreach (var provider in providers)
                     Assert.AreEqual(1, provider.DisposeCalls);
@@ -265,7 +266,7 @@ namespace Duplicati.UnitTest
         public void ExcludeWritersOptionWithoutAValueIsAccepted()
         {
             var provider = new FakeSnapshotProvider();
-            var options = new Dictionary<string, string> { ["vss-exclude-writers"] = null };
+            var options = new Dictionary<string, string?> { ["vss-exclude-writers"] = null };
 
             Assert.DoesNotThrow(() =>
             {

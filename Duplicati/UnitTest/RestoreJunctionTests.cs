@@ -146,7 +146,7 @@ public class RestoreJunctionTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(LinkTarget, "target.txt"), "target");
         MakeJunction(Junction, LinkTarget);
 
-        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
     }
 
@@ -155,7 +155,7 @@ public class RestoreJunctionTests : BasicSetupHelper
     /// </summary>
     private async Task RestoreAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions) { ["overwrite"] = "true" };
+        var options = new Dictionary<string, string?>(this.TestOptions) { ["overwrite"] = "true" };
         using var c = new Controller("file://" + this.TARGETFOLDER, options, null);
         TestUtils.AssertResults(await c.RestoreAsync(null));
     }
@@ -219,7 +219,7 @@ public class RestoreJunctionTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
         new DirectoryInfo(FolderLink).Delete();
 
@@ -247,12 +247,12 @@ public class RestoreJunctionTests : BasicSetupHelper
         Icacls($"\"{Junction}\" /L /deny *S-1-1-0:(RD)");
         Assert.That(Icacls($"\"{Junction}\" /L"), Does.Contain("(DENY)(RD)"), "the test could not deny listing the junction");
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
         Icacls($"\"{Junction}\" /L /remove:d *S-1-1-0");
         new DirectoryInfo(Junction).Delete();
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["overwrite"] = "true",
             ["restore-symlink-metadata"] = "true",
@@ -299,7 +299,7 @@ public class RestoreJunctionTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(LinkTarget, "sub", "b.txt"), "b");
         MakeJunction(Junction, LinkTarget);
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([Junction + Path.DirectorySeparatorChar]));
 
         new DirectoryInfo(Junction).Delete();

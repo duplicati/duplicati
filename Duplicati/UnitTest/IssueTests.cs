@@ -51,7 +51,7 @@ namespace Duplicati.UnitTest
             // Error during repair: "Remote file referenced as x by y, but not found in list, registering a missing remote file"
             // Can be caused by interrupted index upload followed by compact before the repair
 
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["number-of-retries"] = "0",
                 ["dblock-size"] = "20KB",
@@ -150,7 +150,7 @@ namespace Duplicati.UnitTest
             // It appears the new restore flow is not correctly doing the same.
             // See forum thread: https://forum.duplicati.com/t/save-different-versions-with-timestamp-in-file-name-broken/19805
 
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-legacy"] = legacy.ToString().ToLower(),
                 ["restore-with-local-blocks"] = local_blocks.ToString().ToLower()
@@ -233,7 +233,8 @@ namespace Duplicati.UnitTest
             // Verify that there exists a new file with a timestamp
             var files = Directory.GetFiles(RESTOREFOLDER, "*", SearchOption.TopDirectoryOnly);
             Assert.That(files.Length, Is.EqualTo(2), "There should be two files in the folder");
-            var f2 = files.FirstOrDefault(v => v != f1);
+            // Two files were asserted above, so one of them is not f1
+            var f2 = files.FirstOrDefault(v => v != f1)!;
 
             // Modify the new restored file as well
             TestUtils.WriteTestFile(f2, test_filesize);
@@ -255,7 +256,8 @@ namespace Duplicati.UnitTest
             Assert.That(files.Length, Is.EqualTo(3), "There should be three files in the folder");
 
             // Verify that the files are equal
-            var f3 = files.FirstOrDefault(v => v != f1 && v != f2);
+            // Three files were asserted above, so one of them is neither f1 nor f2
+            var f3 = files.FirstOrDefault(v => v != f1 && v != f2)!;
             Assert.That(File.ReadAllBytes(f0), Is.EqualTo(File.ReadAllBytes(f3)), "Restored file should be equal to original file");
 
             // Modify the second file to match the original file - should not restore any files
@@ -277,7 +279,7 @@ namespace Duplicati.UnitTest
         [Category("Restore"), Category("Bug")]
         public async Task Issue3340PreserveSelectedFolderAsync([Values] bool restoreLegacy)
         {
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-legacy"] = restoreLegacy.ToString().ToLower()
             };
@@ -309,7 +311,7 @@ namespace Duplicati.UnitTest
             // With the new restore engine, it looks like a file will not be restored if the folder is not selected for restore.
             // See forum issue for details: https://forum.duplicati.com/t/could-not-find-a-part-of-the-path/19775
 
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["dont-compress-restore-paths"] = (!compressRestorePaths).ToString().ToLower(),
                 ["restore-legacy"] = restoreLegacy.ToString().ToLower()
@@ -342,7 +344,7 @@ namespace Duplicati.UnitTest
         {
             var blocksize = 1024;
             var n_blocks = 5;
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["blocksize"] = $"{blocksize}b",
                 ["overwrite"] = "true"
@@ -403,7 +405,7 @@ namespace Duplicati.UnitTest
         public async Task Issue5957RestoreModifiedBlockUseLocalBlocksAsync([Values] bool use_local, [Values] bool overwrite)
         {
             var blocksize = 1024;
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["blocksize"] = $"{blocksize}b",
                 ["restore-with-local-blocks"] = use_local.ToString().ToLower(),
@@ -452,7 +454,8 @@ namespace Duplicati.UnitTest
             {
                 var files = Directory.GetFiles(original_dir, "*", SearchOption.TopDirectoryOnly);
                 Assert.That(files.Length, Is.EqualTo(2), "There should be two files in the folder");
-                var f2 = files.FirstOrDefault(v => v != f);
+                // Two files were asserted above, so one of them is not f
+                var f2 = files.FirstOrDefault(v => v != f)!;
                 restored_contents = File.ReadAllBytes(f2);
             }
             Assert.That(restored_contents, Is.EqualTo(original_contents), "Restored file should be equal to original file");
@@ -466,7 +469,7 @@ namespace Duplicati.UnitTest
             // Reproduction of Issue #6068
             // The folder metadata is not restored
 
-            var testopts = new Dictionary<string, string>(TestOptions);
+            var testopts = new Dictionary<string, string?>(TestOptions);
 
             var original_dir_name = "some_original_dir";
             var original_dir = Path.Combine(DATAFOLDER, original_dir_name);
@@ -504,7 +507,7 @@ namespace Duplicati.UnitTest
         {
             // Reproduction of the issue outlined in https://forum.duplicati.com/t/value-cannot-be-null-parameter-hash-cannot-be-null/20958
             // This test is to ensure that a null hash in the database does not cause issues during backup and repair operations.
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["full-remote-verification"] = "true"
             };
@@ -548,7 +551,7 @@ namespace Duplicati.UnitTest
                 await con.OpenAsync();
                 using var cmd = con.CreateCommand();
                 cmd.CommandText = @"SELECT COUNT(*) FROM Remotevolume WHERE Hash IS NULL";
-                var count = (long)await cmd.ExecuteScalarAsync();
+                var count = (long)(await cmd.ExecuteScalarAsync())!; // COUNT(*) always returns a row
                 Assert.That(count, Is.EqualTo(0), "There should be no null hashes in the database.");
             }
 
@@ -572,7 +575,7 @@ namespace Duplicati.UnitTest
             // related PR #6079
 
             // Set the options according to the test parameters
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["restore-permissions"] = restorePermissions.ToString().ToLower(),
                 ["restore-legacy"] = restoreLegacy.ToString().ToLower(),
@@ -826,7 +829,7 @@ namespace Duplicati.UnitTest
         public async Task TestSystematicErrors5023Async()
         {
             // Attempt to recreate other bugs from #5023, but not successful
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["number-of-retries"] = "0",
                 ["dblock-size"] = "20KB",
@@ -924,7 +927,7 @@ namespace Duplicati.UnitTest
         {
             // Backup containing the blocklist of a file BEFORE the file causes a dindex with missing blocklist entry
             // This is not critical, because it only requires extra block volume downloads
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["no-encryption"] = "true"
             };
@@ -979,7 +982,7 @@ namespace Duplicati.UnitTest
             // that is stored as a block in another volume stays in the Block table.
             // When the file is backed up again, the blocklist is a known block, so it is not uploaded again,
             // and the blocklist must still be written to an index file, or recreate has to download block volumes
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["no-encryption"] = "true"
             };
@@ -1005,7 +1008,8 @@ namespace Duplicati.UnitTest
                 await con.OpenAsync();
                 using var cmd = con.CreateCommand();
                 cmd.CommandText = sql;
-                return (T)await cmd.ExecuteScalarAsync();
+                // The queries all select a row that the test has just created
+                return (T)(await cmd.ExecuteScalarAsync())!;
             }
 
             // Store the blocklist as a block in its own volume, by backing it up as a file
@@ -1105,7 +1109,7 @@ namespace Duplicati.UnitTest
             // macOS user-immutable file flag (UF_IMMUTABLE), set by "chflags uchg"
             const uint UF_IMMUTABLE = 0x00000002;
 
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["restore-permissions"] = "true"
@@ -1143,7 +1147,8 @@ namespace Duplicati.UnitTest
                 // Verify the flags and ACL are set on the source
                 var originalFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(new PathString(sourceFile), false, true);
                 Assert.That(originalFlags.HasValue, Is.True, "Source file should have flags set");
-                Assert.That(originalFlags.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Source file should have uchg flag set");
+                // HasValue asserted above
+                Assert.That(originalFlags!.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Source file should have uchg flag set");
 
                 var originalAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(new PathString(sourceFile), false, true);
                 Assert.That(originalAcl, Is.Not.Null, "Source file should have ACL set");
@@ -1154,7 +1159,7 @@ namespace Duplicati.UnitTest
                     TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
                 // Restore
-                var restoreOpts = new Dictionary<string, string>(testopts)
+                var restoreOpts = new Dictionary<string, string?>(testopts)
                 {
                     ["restore-path"] = RESTOREFOLDER
                 };
@@ -1169,7 +1174,8 @@ namespace Duplicati.UnitTest
                 // Verify flags are restored
                 var restoredFlags = Duplicati.Library.Common.IO.PosixFile.GetFileFlags(new PathString(restoredFile), false, true);
                 Assert.That(restoredFlags.HasValue, Is.True, "Restored file should have flags");
-                Assert.That(restoredFlags.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Restored file should have uchg flag set");
+                // HasValue asserted above
+                Assert.That(restoredFlags!.Value & UF_IMMUTABLE, Is.Not.EqualTo(0), "Restored file should have uchg flag set");
 
                 // Verify ACL is restored
                 var restoredAcl = Duplicati.Library.Common.IO.PosixFile.GetAcl(new PathString(restoredFile), false, true);

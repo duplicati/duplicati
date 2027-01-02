@@ -63,9 +63,9 @@ public class FilelistConsistencyCheckTests : BasicSetupHelper
     /// different in each backup, so one path has three versions and the rest have one.
     /// </summary>
     /// <returns>The options the backups ran with.</returns>
-    private async Task<Dictionary<string, string>> BackupVersionsAsync()
+    private async Task<Dictionary<string, string?>> BackupVersionsAsync()
     {
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
 
         Directory.CreateDirectory(Path.Combine(this.DATAFOLDER, Folder));
         File.WriteAllText(Path.Combine(this.DATAFOLDER, Folder, KeptFile), "kept");
@@ -87,7 +87,7 @@ public class FilelistConsistencyCheckTests : BasicSetupHelper
     /// </summary>
     /// <param name="options">The options the backups ran with.</param>
     /// <param name="verifyFilelists">Whether the filesets are compared with their lists.</param>
-    private async Task VerifyAsync(Dictionary<string, string> options, bool verifyFilelists)
+    private async Task VerifyAsync(Dictionary<string, string?> options, bool verifyFilelists)
     {
         var opts = new Options(options);
         await using var db = await LocalDatabase.CreateLocalDatabaseAsync(this.DBFILE, "verify", true, null, CancellationToken.None);
@@ -106,9 +106,9 @@ public class FilelistConsistencyCheckTests : BasicSetupHelper
     /// <summary>
     /// Changes the database with what <paramref name="damage"/> does.
     /// </summary>
-    private static async Task ChangeDatabaseAsync(Dictionary<string, string> options, System.Action<SqliteCommand> damage)
+    private static async Task ChangeDatabaseAsync(Dictionary<string, string?> options, System.Action<SqliteCommand> damage)
     {
-        await using var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]);
+        await using var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"] ?? throw new System.InvalidOperationException("dbpath is not set"));
         await using var cmd = con.CreateCommand();
         damage(cmd);
     }
@@ -173,7 +173,7 @@ public class FilelistConsistencyCheckTests : BasicSetupHelper
     /// Asserts that the filesets are reported as different from their lists, and that it is
     /// the comparison of the lists that reports it and not a check that runs before it.
     /// </summary>
-    private async Task AssertFilelistsDifferAsync(Dictionary<string, string> options)
+    private async Task AssertFilelistsDifferAsync(Dictionary<string, string?> options)
     {
         Assert.DoesNotThrowAsync(async () => await VerifyAsync(options, false), "The damage is found without comparing the lists, so the test says nothing about them");
         Assert.That(await EveryFilesetListsItsEntriesAsync(), Is.False);

@@ -36,9 +36,9 @@ namespace Duplicati.UnitTest
     /// </summary>
     public class RepairStatisticsTests : BasicSetupHelper
     {
-        private async Task<Dictionary<string, string>> MakeThreeVersionsAsync()
+        private async Task<Dictionary<string, string?>> MakeThreeVersionsAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             for (var i = 0; i < 3; i++)
             {
                 File.WriteAllText(Path.Combine(DATAFOLDER, $"file{i}.txt"), $"version {i}");
@@ -48,7 +48,7 @@ namespace Duplicati.UnitTest
             return options;
         }
 
-        private static IParsedBackendStatistics Statistics(IRepairResults results)
+        private static IParsedBackendStatistics? Statistics(IRepairResults results)
             => (results as IBackendStatsticsReporter)?.BackendStatistics as IParsedBackendStatistics;
 
         [Test]
@@ -68,7 +68,8 @@ namespace Duplicati.UnitTest
 
             var statistics = Statistics(results);
             Assert.That(statistics, Is.Not.Null, "The repair should report the state of the destination");
-            Assert.That(statistics.BackupListCount, Is.EqualTo(3));
+            // Asserted not null above
+            Assert.That(statistics!.BackupListCount, Is.EqualTo(3));
             Assert.That(statistics.KnownFilesets, Is.EqualTo(3));
             Assert.That(statistics.KnownFileCount, Is.EqualTo(Directory.GetFiles(TARGETFOLDER).Length));
             Assert.That(statistics.RemoteCalls, Is.GreaterThan(0));

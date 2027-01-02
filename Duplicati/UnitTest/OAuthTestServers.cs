@@ -20,8 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
-
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 

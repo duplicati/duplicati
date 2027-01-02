@@ -11,8 +11,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 /// <summary>
 /// Tests for the partition subpath filtering in <see cref="DiskSourceEntry"/>,
 /// used when a backup source points to a single partition on a disk

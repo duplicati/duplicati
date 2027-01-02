@@ -33,8 +33,6 @@ using Duplicati.Server.Serialization.Interface;
 using Duplicati.WebserverCore.Endpoints.V1;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

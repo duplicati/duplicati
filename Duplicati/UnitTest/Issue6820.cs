@@ -140,7 +140,7 @@ namespace Duplicati.UnitTest
                     SELECT last_insert_rowid();";
                 cmd.Parameters.AddWithValue("@OperationID", operationId);
                 cmd.Parameters.AddWithValue("@Name", newName);
-                newVolumeId = (long)cmd.ExecuteScalar();
+                newVolumeId = (long)cmd.ExecuteScalar()!; // last_insert_rowid() always returns a row
             }
 
             long newFilesetId;
@@ -154,7 +154,7 @@ namespace Duplicati.UnitTest
                 cmd.Parameters.AddWithValue("@Timestamp", newTs);
                 cmd.Parameters.AddWithValue("@VolumeID", newVolumeId);
                 cmd.Parameters.AddWithValue("@IsFullBackup", isFullBackup);
-                newFilesetId = (long)cmd.ExecuteScalar();
+                newFilesetId = (long)cmd.ExecuteScalar()!; // last_insert_rowid() always returns a row
             }
 
             return newName;
@@ -183,7 +183,7 @@ namespace Duplicati.UnitTest
         [Category("ExcludedFromCLI")]
         public async Task StuckCompletingPreviousBackupWithTwoTemporaryDlists_Async()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "10mb",
                 ["disable-file-scanner"] = "true",
@@ -251,7 +251,7 @@ namespace Duplicati.UnitTest
             var recoveryLogPath = Path.Combine(BASEFOLDER, "recovery.log");
             if (File.Exists(recoveryLogPath))
                 File.Delete(recoveryLogPath);
-            var recoveryOptions = new Dictionary<string, string>(options)
+            var recoveryOptions = new Dictionary<string, string?>(options)
             {
                 ["log-file"] = recoveryLogPath,
                 ["log-file-log-level"] = nameof(Duplicati.Library.Logging.LogMessageType.Profiling),
@@ -261,8 +261,8 @@ namespace Duplicati.UnitTest
             };
 
             var timeout = TimeSpan.FromMinutes(3);
-            IBackupResults backupResults = null;
-            Exception backupException = null;
+            IBackupResults? backupResults = null;
+            Exception? backupException = null;
 
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var backupTask = Task.Run(async () =>
@@ -305,7 +305,7 @@ namespace Duplicati.UnitTest
                 // start of each line, and find the largest gap between consecutive
                 // timestamped lines. Only applicable after PreviousBackupFilelistUpload.
                 DateTime? lastTs = null;
-                string lastLine = null;
+                string? lastLine = null;
                 bool seenSyntheticMarker = false;
                 foreach (var line in lines)
                 {
@@ -381,7 +381,8 @@ namespace Duplicati.UnitTest
                 throw backupException;
 
             Assert.IsNotNull(backupResults, "Backup results should not be null after completion");
-            Assert.AreEqual(0, backupResults.Errors.Count(),
+            // Asserted not null above
+            Assert.AreEqual(0, backupResults!.Errors.Count(),
                 "Backup should not report errors after recovering from two Temporary dlists");
 
             // Final state: no dlist should remain Temporary. The recovery code should

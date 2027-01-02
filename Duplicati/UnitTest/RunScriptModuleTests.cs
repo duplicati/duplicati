@@ -28,8 +28,6 @@ using Duplicati.Library.Modules.Builtin;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

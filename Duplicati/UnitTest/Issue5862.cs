@@ -48,9 +48,10 @@ namespace Duplicati.UnitTest
                 backend = (IStreamingBackend)BackendLoader.Backends.First(x => x.ProtocolKey == RealKey);
             }
 
-            public PreventingBackend(string url, Dictionary<string, string> opts)
+            public PreventingBackend(string url, Dictionary<string, string?> opts)
             {
-                backend = (IStreamingBackend)BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts);
+                backend = (IStreamingBackend)(BackendLoader.GetBackend(RealKey + url.Substring(ProtocolKey.Length), opts)
+                    ?? throw new System.InvalidOperationException("The wrapped backend could not be loaded"));
             }
 
             public Task CreateFolderAsync(CancellationToken cancellationToken)

@@ -19,7 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -53,7 +52,7 @@ public class QuotaRetryTests : BasicSetupHelper
         {
         }
 
-        public FlakyQuotaBackend(string url, Dictionary<string, string> options)
+        public FlakyQuotaBackend(string url, Dictionary<string, string?> options)
             : base(url, options)
         {
         }

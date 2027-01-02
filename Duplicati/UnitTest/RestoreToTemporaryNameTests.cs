@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -230,7 +228,7 @@ public class RestoreToTemporaryNameTests : BasicSetupHelper
             using (var c = new Controller("file://" + TARGETFOLDER, Options(), null))
                 TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
-            var extra = new Dictionary<string, string> { ["restore-permissions"] = restorePermissions.ToString() };
+            var extra = new Dictionary<string, string?> { ["restore-permissions"] = restorePermissions.ToString() };
             using (var c = new Controller("file://" + TARGETFOLDER, Options(extra), null))
                 TestUtils.AssertResults(await c.RestoreAsync(["*"]));
 

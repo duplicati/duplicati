@@ -28,8 +28,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Backend.Duplicati;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

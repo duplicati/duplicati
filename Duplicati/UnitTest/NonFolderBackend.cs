@@ -45,14 +45,15 @@ namespace Duplicati.UnitTest
         /// </summary>
         public static string WrappedBackend { get; set; }
 
-        private IStreamingBackend m_backend;
+        // Set by the URL constructor; the parameterless one is only used to read metadata
+        private IStreamingBackend m_backend = null!;
 
         public NonFolderBackend()
         {
         }
 
         // ReSharper disable once UnusedMember.Global
-        public NonFolderBackend(string url, Dictionary<string, string> options)
+        public NonFolderBackend(string url, Dictionary<string, string?> options)
         {
             // Re-create the wrapped backend bound to the exact URL we were given. The
             // backend manager constructs us with a sub-folder URL for non-folder
@@ -63,7 +64,8 @@ namespace Duplicati.UnitTest
             // folderless backend would behave (folders are created explicitly via
             // CreateFolderAsync, not implicitly on construction).
             var wrappedUrl = new Library.Utility.RelaxedUri(url).SetScheme(WrappedBackend).ToString();
-            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options);
+            // The wrapped backend is a registered built-in one
+            m_backend = (IStreamingBackend)Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options)!;
         }
 
         #region IStreamingBackend implementation
@@ -103,10 +105,12 @@ namespace Duplicati.UnitTest
             get
             {
                 if (m_backend == null)
-                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://").ToList(); }
+                    // A null result throws in ToList and falls through, as before
+                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands(WrappedBackend + "://")!.ToList(); }
                     catch { }
 
-                return m_backend.SupportedCommands;
+                // Reached with no backend only when the lookup above failed; the exception is intended
+                return m_backend!.SupportedCommands;
             }
         }
 
@@ -119,7 +123,7 @@ namespace Duplicati.UnitTest
         {
             if (m_backend != null)
                 try { m_backend.Dispose(); }
-                finally { m_backend = null; }
+                finally { m_backend = null!; } // Cleared on dispose
         }
         #endregion
     }

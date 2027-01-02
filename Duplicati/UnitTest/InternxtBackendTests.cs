@@ -40,8 +40,6 @@ using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 using StringAssert = NUnit.Framework.Legacy.StringAssert;
 using Vectors = Duplicati.UnitTest.InternxtCryptoTests.Vectors;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

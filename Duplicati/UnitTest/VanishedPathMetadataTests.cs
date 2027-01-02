@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -125,6 +123,6 @@ public class VanishedPathMetadataTests
         var gone = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString("N"), "gone");
         var failure = Assert.Catch(() => PosixFile.GetSymlinkTarget(new PathString(gone)));
 
-        Assert.That(failure.IsPathNotFoundException(), Is.True, failure.ToString());
+        Assert.That(failure.IsPathNotFoundException(), Is.True, failure?.ToString());
     }
 }

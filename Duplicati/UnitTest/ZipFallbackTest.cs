@@ -271,7 +271,7 @@ namespace Duplicati.UnitTest
             using (Library.Logging.Log.StartIsolatingScope(true))
             using (Library.Logging.Log.StartScope(messages.Enqueue))
             using (var stream = new MemoryStream(bytes))
-            using (var reader = new Library.Compression.ZipCompression.FileArchiveZip(stream, Library.Interface.ArchiveMode.Read, new System.Collections.Generic.Dictionary<string, string>()))
+            using (var reader = new Library.Compression.ZipCompression.FileArchiveZip(stream, Library.Interface.ArchiveMode.Read, new System.Collections.Generic.Dictionary<string, string?>()))
                 files = reader.ListFiles(null);
 
             Assert.That(files, Is.EquivalentTo(new[] { "a.txt", "b.txt" }), "SharpCompress should read the archive");
@@ -287,7 +287,7 @@ namespace Duplicati.UnitTest
         [Category("Targeted")]
         public void TheCompleteEntriesOfACutOffArchiveAreRead()
         {
-            var options = new Dictionary<string, string>();
+            var options = new Dictionary<string, string?>();
             var contents = Enumerable.Range(0, 5).ToDictionary(i => $"{i}.bin", i =>
             {
                 var data = new byte[10 * 1024];
@@ -311,7 +311,7 @@ namespace Duplicati.UnitTest
                 // In another order than they are stored in
                 foreach (var name in new[] { "2.bin", "0.bin", "1.bin" })
                 {
-                    using var entry = archive.OpenRead(name);
+                    using var entry = archive.OpenRead(name)!;
                     using var data = new MemoryStream();
                     entry.CopyTo(data);
                     Assert.That(data.ToArray(), Is.EqualTo(contents[name]), name);

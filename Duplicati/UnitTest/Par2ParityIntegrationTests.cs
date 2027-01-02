@@ -49,10 +49,10 @@ namespace Duplicati.UnitTest
         /// environment variable (used by the Docker-based test run) as an explicit path.
         /// </summary>
         /// <returns>The explicit par2 program path, or null to search the system path</returns>
-        private static string RequirePar2()
+        private static string? RequirePar2()
         {
             var programPath = Environment.GetEnvironmentVariable("PAR2_PROGRAM_PATH");
-            var opts = new Dictionary<string, string> { { "parity-redundancy-level", Redundancy.ToString() } };
+            var opts = new Dictionary<string, string?> { { "parity-redundancy-level", Redundancy.ToString() } };
             if (!string.IsNullOrWhiteSpace(programPath))
                 opts["par2-program-path"] = programPath;
 
@@ -65,7 +65,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Builds a set of options with the par2 parity module enabled.
         /// </summary>
-        private Dictionary<string, string> ParityTestOptions(string programPath)
+        private Dictionary<string, string?> ParityTestOptions(string? programPath)
         {
             var opts = TestOptions.Expand(new
             {
@@ -210,7 +210,7 @@ namespace Duplicati.UnitTest
 
             // Delete the oldest version. This removes its dlist and, through compact, the
             // dblock that only it referenced.
-            var deleteOpts = new Dictionary<string, string>(opts) { ["version"] = "1" };
+            var deleteOpts = new Dictionary<string, string?>(opts) { ["version"] = "1" };
             using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, deleteOpts, null))
                 TestUtils.AssertResults(await c.DeleteAsync());
 

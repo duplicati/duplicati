@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -96,7 +94,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         private sealed class RecordingS3Server : IDisposable
         {
-            public sealed record Request(string Method, Dictionary<string, string> Headers, byte[] Body);
+            public sealed record Request(string Method, Dictionary<string, string?> Headers, byte[] Body);
 
             private readonly TcpListener m_listener = new TcpListener(IPAddress.Loopback, 0);
             private readonly CancellationTokenSource m_cancel = new CancellationTokenSource();
@@ -138,7 +136,7 @@ namespace Duplicati.UnitTest
                         return;
 
                     var lines = head.Split("\r\n");
-                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    var headers = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var line in lines.Skip(1))
                     {
                         var sep = line.IndexOf(':');

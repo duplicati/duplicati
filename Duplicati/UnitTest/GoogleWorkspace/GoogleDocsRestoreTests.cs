@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -90,7 +88,7 @@ public class GoogleDocsRestoreTests
     /// Restores one file
     /// </summary>
     /// <returns>The ids of the warnings and errors written during the restore</returns>
-    private static async Task<IEnumerable<string>> RestoreAsync(FakeDrive drive, string originalType)
+    private static async Task<IEnumerable<string?>> RestoreAsync(FakeDrive drive, string originalType)
     {
         var messages = await GoogleRestoreTestSupport.RestoreAsync(drive, false,
         [

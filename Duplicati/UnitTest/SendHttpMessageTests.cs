@@ -44,7 +44,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         /// <param name="url">The report URL, with the server address written as {0}</param>
         /// <param name="extra">More options for the module</param>
-        private static async Task<string[]> SendReportAsync(string url, Dictionary<string, string> extra = null)
+        private static async Task<string[]> SendReportAsync(string url, Dictionary<string, string?>? extra = null)
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
@@ -75,7 +75,7 @@ namespace Duplicati.UnitTest
                 });
 
                 var module = new SendHttpMessage();
-                var options = new Dictionary<string, string>
+                var options = new Dictionary<string, string?>
                 {
                     ["send-http-url"] = string.Format(url, address),
                     ["send-http-any-operation"] = "true",
@@ -150,7 +150,7 @@ namespace Duplicati.UnitTest
         public void HeaderNamesAreChecked()
         {
             Assert.That(SendHttpMessage.ParseHeaders("{\"Bad Name\": \"x\"}"), Is.Empty);
-            Assert.That(SendHttpMessage.ParseHeaders("{\"X-Ok\": \"x\"}"), Is.EqualTo(new Dictionary<string, string> { ["X-Ok"] = "x" }));
+            Assert.That(SendHttpMessage.ParseHeaders("{\"X-Ok\": \"x\"}"), Is.EqualTo(new Dictionary<string, string?> { ["X-Ok"] = "x" }));
             Assert.That(SendHttpMessage.ParseHeaders(""), Is.Empty);
         }
 

@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -66,7 +64,7 @@ public class RetentionPolicyValidationTests : BasicSetupHelper
     [Category("Utility")]
     public async Task AnIntervalAsLongAsItsTimeframeKeepsOneVersionInItAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         for (var i = 0; i < 3; i++)
         {
             File.WriteAllText(Path.Combine(DATAFOLDER, $"file{i}.txt"), new string((char)('a' + i), 10000));
@@ -77,7 +75,7 @@ public class RetentionPolicyValidationTests : BasicSetupHelper
             await Task.Delay(1500).ConfigureAwait(false);
         }
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["retention-policy"] = "1h:1h" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["retention-policy"] = "1h:1h" }, null))
             Assert.That((await c.DeleteAsync().ConfigureAwait(false)).Errors, Is.Empty);
 
         // The oldest version is the one kept for the hour, the middle one is closer to it than an hour

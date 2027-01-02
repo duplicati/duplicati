@@ -34,7 +34,7 @@ namespace Duplicati.UnitTest
     /// </summary>
     public class BackendLoaderSchemeTests : BasicSetupHelper
     {
-        private static string CommandNames(IReadOnlyList<Library.Interface.ICommandLineArgument> commands)
+        private static string CommandNames(IReadOnlyList<Library.Interface.ICommandLineArgument>? commands)
             => commands == null ? "<null>" : string.Join(",", commands.Select(x => x.Name).OrderBy(x => x));
 
         // 'file' is deliberately not used here: the relaxed parser has a dedicated
@@ -50,7 +50,8 @@ namespace Duplicati.UnitTest
         {
             var lower = BackendLoader.GetSupportedCommands(HOST_URL);
             Assert.IsNotNull(lower, "The ssh backend must be resolvable");
-            Assert.Greater(lower.Count, 0, "The ssh backend must report commands");
+            // Asserted not null above
+            Assert.Greater(lower!.Count, 0, "The ssh backend must report commands");
 
             var mixed = BackendLoader.GetSupportedCommands(scheme + "://example.com/folder");
             Assert.AreEqual(CommandNames(lower), CommandNames(mixed),
@@ -61,12 +62,13 @@ namespace Duplicati.UnitTest
         [Category("Utility")]
         public void GetBackendIgnoresTheSchemeCase()
         {
-            var lower = BackendLoader.GetBackend(HOST_URL_WITH_CREDENTIALS, new Dictionary<string, string>());
+            var lower = BackendLoader.GetBackend(HOST_URL_WITH_CREDENTIALS, new Dictionary<string, string?>());
             Assert.IsNotNull(lower, "The ssh backend must be resolvable");
 
-            var upper = BackendLoader.GetBackend("SSH://user:pw@example.com/folder", new Dictionary<string, string>());
+            var upper = BackendLoader.GetBackend("SSH://user:pw@example.com/folder", new Dictionary<string, string?>());
             Assert.IsNotNull(upper, "'SSH://' must resolve to a backend");
-            Assert.AreEqual(lower.GetType(), upper.GetType());
+            // Both asserted not null above
+            Assert.AreEqual(lower!.GetType(), upper!.GetType());
         }
 
         [Test]
@@ -77,7 +79,8 @@ namespace Duplicati.UnitTest
             // turns on use-ssl. That fallback has to work for an uppercase scheme too.
             var lower = BackendLoader.GetSupportedCommands("ftps://example.com/folder");
             Assert.IsNotNull(lower, "'ftps://' must resolve through the trailing-s fallback");
-            Assert.Greater(lower.Count, 0);
+            // Asserted not null above
+            Assert.Greater(lower!.Count, 0);
 
             var upper = BackendLoader.GetSupportedCommands("FTPS://example.com/folder");
             Assert.AreEqual(CommandNames(lower), CommandNames(upper),

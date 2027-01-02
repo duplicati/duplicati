@@ -34,8 +34,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using static Duplicati.UnitTest.DuplicatiBackendTestServer;
 using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

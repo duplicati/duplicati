@@ -85,14 +85,14 @@ namespace Duplicati.UnitTest
         }
 
         private string RunListCommand(
-            Func<TextWriter, Action<Library.Main.Controller>, List<string>, Dictionary<string, string>, Library.Utility.IFilter, int> command,
+            Func<TextWriter, Action<Library.Main.Controller>, List<string>, Dictionary<string, string?>, Library.Utility.IFilter?, int> command,
             string filename,
-            Dictionary<string, string> baseopts)
+            Dictionary<string, string?> baseopts)
         {
             using var sw = new StringWriter();
             // The list/find commands mutate the args and options, so hand each invocation its own copies.
             var args = new List<string> { "file://" + TARGETFOLDER, filename };
-            var opts = new Dictionary<string, string>(baseopts);
+            var opts = new Dictionary<string, string?>(baseopts);
             command(sw, _ => { }, args, opts, null);
             return sw.ToString();
         }

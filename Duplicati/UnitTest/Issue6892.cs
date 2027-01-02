@@ -223,7 +223,7 @@ public class Issue6892 : BasicSetupHelper
         {
             // Manually create an index file with the old broken format: {"blocks":[]}
             using (var fs = new FileStream(tmpfile, FileMode.Create, FileAccess.Write))
-            using (var compression = Library.DynamicLoader.CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Write, opts.RawOptions))
+            using (var compression = Library.DynamicLoader.CompressionLoader.GetModule(opts.CompressionModule, fs, ArchiveMode.Write, opts.RawOptions) ?? throw new InvalidOperationException("Compression module not found"))
             {
                 // Write manifest file required by the reader
                 using (var sr = new StreamWriter(compression.CreateFile("manifest", CompressionHint.Compressible, DateTime.UtcNow)))

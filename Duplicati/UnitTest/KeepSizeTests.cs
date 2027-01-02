@@ -35,7 +35,7 @@ namespace Duplicati.UnitTest
 {
     public class KeepSizeTests : BasicSetupHelper
     {
-        private sealed record Fileset(long Version, int IsFullBackup, DateTime Time, long FileCount, long FileSizes, string Label) : IListResultFileset;
+        private sealed record Fileset(long Version, int IsFullBackup, DateTime Time, long FileCount, long FileSizes, string? Label) : IListResultFileset;
 
         private static readonly DateTime Start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
@@ -171,15 +171,15 @@ namespace Duplicati.UnitTest
             Assert.That(KeepSizeRemover.GetBlockVolumeSizeTarget(estimate, left, 15), Is.EqualTo(1), "A limit below the filelists still compacts what it can");
         }
 
-        private Dictionary<string, string> Options(string keepSize = null)
+        private Dictionary<string, string?> Options(string? keepSize = null)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             if (keepSize != null)
                 options["keep-size"] = keepSize;
             return options;
         }
 
-        private async Task BackUpAsync(int seed, Dictionary<string, string> options, bool changeLargeFile = true, bool withSharedFile = false)
+        private async Task BackUpAsync(int seed, Dictionary<string, string?> options, bool changeLargeFile = true, bool withSharedFile = false)
         {
             Directory.CreateDirectory(DATAFOLDER);
             if (withSharedFile)

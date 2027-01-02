@@ -33,8 +33,6 @@ using Duplicati.Library.Backend;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

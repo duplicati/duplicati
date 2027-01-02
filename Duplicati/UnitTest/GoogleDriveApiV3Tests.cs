@@ -33,8 +33,6 @@ using Duplicati.Library.Backend.GoogleDrive;
 using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

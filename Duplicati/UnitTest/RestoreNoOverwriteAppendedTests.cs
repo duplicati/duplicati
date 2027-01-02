@@ -62,11 +62,11 @@ public class RestoreNoOverwriteAppendedTests : BasicSetupHelper
     /// <param name="atRestore">The content at restore time</param>
     /// <param name="extraOptions">Options to set for the restore, on top of the test options</param>
     /// <returns>The content of every file in the data folder after the restore, by name.</returns>
-    private async Task<Dictionary<string, byte[]>> BackupChangeAndRestoreAsync(byte[] backedUp, byte[] atRestore, Dictionary<string, string> extraOptions)
+    private async Task<Dictionary<string, byte[]>> BackupChangeAndRestoreAsync(byte[] backedUp, byte[] atRestore, Dictionary<string, string?> extraOptions)
     {
         File.WriteAllBytes(TargetFile, backedUp);
 
-        var options = new Dictionary<string, string>(this.TestOptions);
+        var options = new Dictionary<string, string?>(this.TestOptions);
         using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
@@ -176,7 +176,7 @@ public class RestoreNoOverwriteAppendedTests : BasicSetupHelper
     {
         var backedUp = Bytes(length, 1);
         byte[] atRestore = [.. appended ? backedUp : [], .. "written after the backup"u8];
-        var options = new Dictionary<string, string> { ["overwrite"] = "false" };
+        var options = new Dictionary<string, string?> { ["overwrite"] = "false" };
 
         AssertKeptAndRestoredBeside(await BackupChangeAndRestoreAsync(backedUp, atRestore, options), backedUp, atRestore);
 

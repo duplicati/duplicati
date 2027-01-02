@@ -54,7 +54,7 @@ namespace Duplicati.UnitTest
         /// <param name="Uri">The request URL</param>
         /// <param name="ContentType">The media type of the body, if any</param>
         /// <param name="Form">The fields of the form in the body</param>
-        private sealed record ReceivedRequest(HttpMethod Method, Uri Uri, string ContentType, Dictionary<string, string> Form);
+        private sealed record ReceivedRequest(HttpMethod Method, Uri Uri, string? ContentType, Dictionary<string, string> Form);
 
         /// <summary>
         /// Accepts every request without a network and keeps each request and the text of each message
@@ -95,9 +95,9 @@ namespace Duplicati.UnitTest
         /// </summary>
         private sealed class TestableTelegramModule : SendTelegramMessage
         {
-            public TestableTelegramModule(string topicId = null)
+            public TestableTelegramModule(string? topicId = null)
             {
-                var options = new Dictionary<string, string>
+                var options = new Dictionary<string, string?>
                 {
                     ["send-telegram-channel-id"] = "1",
                     ["send-telegram-bot-id"] = "1",
@@ -111,7 +111,7 @@ namespace Duplicati.UnitTest
             public void Send(string body) => SendMessage(string.Empty, body);
         }
 
-        private StubTelegram m_telegram;
+        private StubTelegram m_telegram = null!; // Set in SetUp
 
         [SetUp]
         public void SetUp()
@@ -261,7 +261,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ATestMessageFailsWithTheReasonTelegramGives()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["send-telegram-channel-id"] = "-100123",
                 ["send-telegram-bot-id"] = "123456",
@@ -277,12 +277,12 @@ namespace Duplicati.UnitTest
             m_telegram.Response = "{\"ok\":false,\"error_code\":401,\"description\":\"Unauthorized\"}";
             var ex = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(
                 () => new SendTelegramMessage().SendTestMessageAsync(options, CancellationToken.None));
-            NUnit.Framework.Legacy.StringAssert.Contains("Unauthorized", ex.Message);
+            NUnit.Framework.Legacy.StringAssert.Contains("Unauthorized", ex!.Message);
 
             options.Remove("send-telegram-api-key");
             var missing = Assert.ThrowsAsync<Duplicati.Library.Interface.UserInformationException>(
                 () => new SendTelegramMessage().SendTestMessageAsync(options, CancellationToken.None));
-            NUnit.Framework.Legacy.StringAssert.Contains("send-telegram-api-key", missing.Message);
+            NUnit.Framework.Legacy.StringAssert.Contains("send-telegram-api-key", missing!.Message);
             Assert.AreEqual(2, m_telegram.Attempts, "A message without an API key should not be sent");
         }
 
@@ -295,7 +295,7 @@ namespace Duplicati.UnitTest
             m_telegram.Delay = TimeSpan.FromSeconds(30);
             var module = new SendTelegramMessage { RequestTimeout = TimeSpan.FromMilliseconds(200) };
 
-            Assert.ThrowsAsync<TimeoutException>(() => module.SendTestMessageAsync(new Dictionary<string, string>
+            Assert.ThrowsAsync<TimeoutException>(() => module.SendTestMessageAsync(new Dictionary<string, string?>
             {
                 ["send-telegram-channel-id"] = "1",
                 ["send-telegram-bot-id"] = "1",

@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// The tables that describe the backup, by content rather than by row ids, which a recreate may number differently.
         /// </summary>
-        private static readonly Dictionary<string, string> Contents = new()
+        private static readonly Dictionary<string, string?> Contents = new()
         {
             ["Block"] = @"SELECT ""B"".""Hash"", ""B"".""Size"", ""V"".""Name"" FROM ""Block"" ""B"" LEFT JOIN ""RemoteVolume"" ""V"" ON ""V"".""ID"" = ""B"".""VolumeID""",
             ["Blockset"] = @"SELECT ""FullHash"", ""Length"" FROM ""Blockset""",
@@ -76,7 +76,7 @@ namespace Duplicati.UnitTest
         {
             // 1 KB blocks give 32 hashes per blocklist, so a file of a few hundred KB has many blocklists,
             // and 1 MB volumes spread the blocks and blocklists of a file over several volumes.
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["blocksize"] = "1KB",
                 ["dblock-size"] = "1MB",

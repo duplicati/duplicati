@@ -44,7 +44,7 @@ namespace Duplicati.UnitTest
             const string noTrailingSlash = @"/a\b/c";
             string hasTrailingSlash = noTrailingSlash + Util.DirectorySeparatorString;
 
-            string alternateSeparator = null;
+            string? alternateSeparator = null;
             if (String.Equals(Util.DirectorySeparatorString, "/", StringComparison.Ordinal))
             {
                 alternateSeparator = @"\";
@@ -59,9 +59,10 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(hasTrailingSlash, Util.AppendDirSeparator(noTrailingSlash), Util.DirectorySeparatorString);
             Assert.AreEqual(hasTrailingSlash, Util.AppendDirSeparator(hasTrailingSlash), Util.DirectorySeparatorString);
 
-            Assert.AreEqual(noTrailingSlash + alternateSeparator, Util.AppendDirSeparator(noTrailingSlash, alternateSeparator));
-            Assert.AreEqual(noTrailingSlash + alternateSeparator, Util.AppendDirSeparator(noTrailingSlash + alternateSeparator, alternateSeparator));
-            Assert.AreEqual(hasTrailingSlash + alternateSeparator, Util.AppendDirSeparator(hasTrailingSlash, alternateSeparator));
+            // The separator is either / or \, so one of the branches above set it
+            Assert.AreEqual(noTrailingSlash + alternateSeparator, Util.AppendDirSeparator(noTrailingSlash, alternateSeparator!));
+            Assert.AreEqual(noTrailingSlash + alternateSeparator, Util.AppendDirSeparator(noTrailingSlash + alternateSeparator, alternateSeparator!));
+            Assert.AreEqual(hasTrailingSlash + alternateSeparator, Util.AppendDirSeparator(hasTrailingSlash, alternateSeparator!));
         }
 
         [Test]
@@ -450,7 +451,7 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEqual(@default, Utility.ParseEnums("Delta,Epsilon", @default));
             CollectionAssert.AreEqual(@default, Utility.ParseEnums("Alpha;Gamma", @default), "Only commas separate values");
 
-            var options = new Dictionary<string, string> { ["test"] = "alpha,beta" };
+            var options = new Dictionary<string, string?> { ["test"] = "alpha,beta" };
             CollectionAssert.AreEqual(new[] { TestFlags.Alpha, TestFlags.Beta }, Utility.ParseEnumsOption(options, "test", @default));
             CollectionAssert.AreEqual(@default, Utility.ParseEnumsOption(options, "missing", @default));
         }
@@ -467,7 +468,7 @@ namespace Duplicati.UnitTest
 
             Assert.AreEqual(TestLongFlags.Low | TestLongFlags.High, Utility.ParseFlags("low,high", TestLongFlags.Low), "Enums that are not backed by an int should work");
 
-            var options = new Dictionary<string, string> { ["test"] = "beta,gamma" };
+            var options = new Dictionary<string, string?> { ["test"] = "beta,gamma" };
             Assert.AreEqual(TestFlags.Beta | TestFlags.Gamma, Utility.ParseFlagsOption(options, "test", TestFlags.Alpha));
             Assert.AreEqual(TestFlags.Alpha, Utility.ParseFlagsOption(options, "missing", TestFlags.Alpha));
         }
@@ -478,7 +479,7 @@ namespace Duplicati.UnitTest
         {
             string[] expectTrue = { "1", "on", "true", "yes" };
             string[] expectFalse = { "0", "off", "false", "no" };
-            string[] expectDefault = { null, "", "maybe" };
+            string?[] expectDefault = { null, "", "maybe" };
             Func<bool> returnsTrue = () => true;
             Func<bool> returnsFalse = () => false;
 
@@ -500,7 +501,7 @@ namespace Duplicati.UnitTest
                 Assert.IsFalse(Utility.ParseBool($" {value} ", true), message);
             }
 
-            foreach (string value in expectDefault)
+            foreach (string? value in expectDefault)
             {
                 Assert.IsTrue(Utility.ParseBool(value, true));
                 Assert.IsTrue(Utility.ParseBool(value, returnsTrue));
@@ -514,12 +515,12 @@ namespace Duplicati.UnitTest
         public void ExpandEnvironmentVariablesRegexp()
         {
             // Values with regex metacharacters, to prove the substituted value is Regex.Escape'd
-            var env = new Dictionary<string, string>(StringComparer.Ordinal)
+            var env = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["FOO"] = "a.b",
                 ["BAR"] = "a+b(c)",
             };
-            Func<string, string> lookup = k => (k != null && env.TryGetValue(k, out var v)) ? v : null;
+            Func<string?, string?> lookup = k => (k != null && env.TryGetValue(k, out var v)) ? v : null;
 
             // %VAR% behaves identically whether or not native syntax is enabled
             foreach (var native in new[] { true, false })
@@ -551,11 +552,11 @@ namespace Duplicati.UnitTest
         public void ExpandEnvironmentVariablesNative()
         {
             // Space in the value proves the result is NOT regex-escaped
-            var env = new Dictionary<string, string>(StringComparer.Ordinal)
+            var env = new Dictionary<string, string?>(StringComparer.Ordinal)
             {
                 ["FOO"] = "a b",
             };
-            Func<string, string> lookup = k => (k != null && env.TryGetValue(k, out var v)) ? v : null;
+            Func<string?, string?> lookup = k => (k != null && env.TryGetValue(k, out var v)) ? v : null;
 
             // Native ON: expands, unescaped
             Assert.AreEqual("a b/x", Utility.ExpandEnvironmentVariablesNative("$FOO/x", lookup, true));
@@ -741,7 +742,7 @@ namespace Duplicati.UnitTest
             StringAssert.Contains("backup@daily", decoded);
 
             // Null and blank inputs pass through
-            Assert.IsNull(Utility.GetUrlWithoutCredentials(null));
+            Assert.IsNull(Utility.GetUrlWithoutCredentials(null!)); // The test passes null on purpose
             Assert.AreEqual("", Utility.GetUrlWithoutCredentials(""));
             Assert.AreEqual("   ", Utility.GetUrlWithoutCredentials("   "));
         }
@@ -753,10 +754,10 @@ namespace Duplicati.UnitTest
             // The parse error for an invalid url is shown to the user, so it
             // must not echo an embedded password
             var parseEx = Assert.Throws<ArgumentException>(() => new RelaxedUri("user:hunter2@ex\0ample/x"));
-            StringAssert.DoesNotContain("hunter2", parseEx.Message);
+            StringAssert.DoesNotContain("hunter2", parseEx!.Message); // Assert.Throws returns the exception or fails
 
             var hostEx = Assert.Throws<ArgumentException>(() => new RelaxedUri("ftp://user:hunter2@/path").RequireHost());
-            StringAssert.DoesNotContain("hunter2", hostEx.Message);
+            StringAssert.DoesNotContain("hunter2", hostEx!.Message); // Assert.Throws returns the exception or fails
         }
 
         [Test]

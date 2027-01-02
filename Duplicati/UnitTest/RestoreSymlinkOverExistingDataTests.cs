@@ -80,7 +80,7 @@ public class RestoreSymlinkOverExistingDataTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
     }
 
@@ -98,9 +98,9 @@ public class RestoreSymlinkOverExistingDataTests : BasicSetupHelper
     /// <param name="overwrite">The value of --overwrite</param>
     /// <param name="restorePath">The folder to restore into, or <c>null</c> for the original location</param>
     /// <returns>The results of the restore.</returns>
-    private async Task<Library.Interface.IRestoreResults> RestoreWithResultsAsync(bool overwrite, string restorePath)
+    private async Task<Library.Interface.IRestoreResults> RestoreWithResultsAsync(bool overwrite, string? restorePath)
     {
-        var options = new Dictionary<string, string>(this.TestOptions) { ["overwrite"] = overwrite ? "true" : "false" };
+        var options = new Dictionary<string, string?>(this.TestOptions) { ["overwrite"] = overwrite ? "true" : "false" };
         if (restorePath != null)
             options["restore-path"] = restorePath;
         using var c = new Controller("file://" + this.TARGETFOLDER, options, null);
@@ -276,7 +276,7 @@ public class RestoreSymlinkOverExistingDataTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([FolderLink + Path.DirectorySeparatorChar]));
     }
 
@@ -348,7 +348,7 @@ public class RestoreSymlinkOverExistingDataTests : BasicSetupHelper
         var timestamp = new DateTime(2010, 1, 2, 3, 4, 5, DateTimeKind.Utc);
         Directory.SetLastWriteTimeUtc(folder, timestamp);
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
         var r = await RestoreWithResultsAsync(overwrite: false, restorePath: this.RESTOREFOLDER);

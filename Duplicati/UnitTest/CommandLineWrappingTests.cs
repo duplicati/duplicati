@@ -277,7 +277,8 @@ namespace Duplicati.UnitTest
             {
                 var result = new string[count];
                 for (var i = 0; i < count; i++)
-                    result[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(block, i * IntPtr.Size));
+                    // CommandLineToArgvW returns non-null pointers for each of the count entries
+                    result[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(block, i * IntPtr.Size))!;
 
                 return result;
             }

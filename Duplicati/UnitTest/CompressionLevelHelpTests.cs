@@ -26,8 +26,6 @@ using Duplicati.Library.Compression.ZipCompression;
 using Duplicati.Library.Interface;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

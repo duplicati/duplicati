@@ -32,8 +32,6 @@ using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>
@@ -461,7 +459,7 @@ namespace Duplicati.UnitTest
             }
 
             File.Delete(DBFILE);
-            var options = new Dictionary<string, string>(BackupOptions) { ["version"] = "1" };
+            var options = new Dictionary<string, string?>(BackupOptions) { ["version"] = "1" };
             using (var c = new Controller("file://" + TARGETFOLDER, options, null))
                 Assert.AreEqual(0, (await c.RepairAsync()).Errors.Count());
 

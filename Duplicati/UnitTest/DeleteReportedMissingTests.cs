@@ -56,7 +56,7 @@ namespace Duplicati.UnitTest
             {
             }
 
-            public MissingOnDeleteBackend(string url, Dictionary<string, string> options)
+            public MissingOnDeleteBackend(string url, Dictionary<string, string?> options)
                 : base(url, options)
             {
             }
@@ -75,7 +75,7 @@ namespace Duplicati.UnitTest
         /// Runs two backups with one version kept, so the second one deletes the first dlist, and
         /// returns what the second one logged
         /// </summary>
-        private async Task<(IBackupResults Result, Exception Error, LogEntry[] Messages)> BackUpTwiceAsync(Dictionary<string, string> options)
+        private async Task<(IBackupResults? Result, Exception? Error, LogEntry[] Messages)> BackUpTwiceAsync(Dictionary<string, string?> options)
         {
             Directory.CreateDirectory(DATAFOLDER);
             var file = Path.Combine(DATAFOLDER, "a.txt");
@@ -87,8 +87,8 @@ namespace Duplicati.UnitTest
             File.WriteAllText(file, "second version, which is longer");
 
             var messages = new ConcurrentQueue<LogEntry>();
-            IBackupResults result = null;
-            Exception error = null;
+            IBackupResults? result = null;
+            Exception? error = null;
             using (Log.StartIsolatingScope(true))
             using (Log.StartScope(messages.Enqueue))
             using (var c2 = new Controller("missingondelete://" + TARGETFOLDER, options, null))
@@ -115,14 +115,15 @@ namespace Duplicati.UnitTest
         {
             Library.DynamicLoader.BackendLoader.AddBackend(new MissingOnDeleteBackend());
             s_deleteBeforeReporting = true;
-            var options = new Dictionary<string, string>(TestOptions) { ["keep-versions"] = "1" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["keep-versions"] = "1" };
 
             var (result, error, messages) = await BackUpTwiceAsync(options);
 
             Assert.That(error, Is.Null, error?.ToString());
             Assert.That(messages.Any(x => x.Id == "DeleteRemoteFileSuccess"), Is.True, "The delete should be confirmed by the listing");
             Assert.That(messages.Where(IsNotDeletedWarning), Is.Empty, "A file that is gone should give no warning");
-            TestUtils.AssertResults(result);
+            // No error was asserted above, so the backup returned a result
+            TestUtils.AssertResults(result!);
             Assert.That(Directory.GetFiles(TARGETFOLDER, "*.dlist.*").Length, Is.EqualTo(1), "The first dlist should be deleted");
         }
 
@@ -132,7 +133,7 @@ namespace Duplicati.UnitTest
         {
             Library.DynamicLoader.BackendLoader.AddBackend(new MissingOnDeleteBackend());
             s_deleteBeforeReporting = false;
-            var options = new Dictionary<string, string>(TestOptions) { ["keep-versions"] = "1", ["number-of-retries"] = "0" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["keep-versions"] = "1", ["number-of-retries"] = "0" };
 
             var (_, error, messages) = await BackUpTwiceAsync(options);
 

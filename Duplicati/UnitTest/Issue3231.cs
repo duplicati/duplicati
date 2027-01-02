@@ -69,7 +69,7 @@ namespace Duplicati.UnitTest
 
             try
             {
-                var restoreopts = new Dictionary<string, string>(testopts)
+                var restoreopts = new Dictionary<string, string?>(testopts)
                 {
                     ["no-local-db"] = "true",
                     ["restore-path"] = RESTOREFOLDER,

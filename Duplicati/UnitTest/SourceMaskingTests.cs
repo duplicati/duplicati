@@ -52,7 +52,7 @@ namespace Duplicati.UnitTest
             Assert.That(SourceMasking.IsSpecialSource("url://test"), Is.False);
             Assert.That(SourceMasking.IsSpecialSource("@/path/no/separator"), Is.False);
             Assert.That(SourceMasking.IsSpecialSource("no/at/prefix|url://test"), Is.False);
-            Assert.That(SourceMasking.IsSpecialSource(null), Is.False);
+            Assert.That(SourceMasking.IsSpecialSource(null!), Is.False); // The test passes null on purpose
             Assert.That(SourceMasking.IsSpecialSource(""), Is.False);
         }
 

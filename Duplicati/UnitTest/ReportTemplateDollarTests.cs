@@ -1,4 +1,3 @@
-#nullable enable
 // Copyright (C) 2026, The Duplicati Team
 // https://duplicati.com, hello@duplicati.com
 //

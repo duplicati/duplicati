@@ -48,7 +48,7 @@ namespace Duplicati.UnitTest
             }
 
             // Run a backup.
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             var backendURL = "file://" + this.TARGETFOLDER;
             using (var c = new Controller(backendURL, options, null))
             {

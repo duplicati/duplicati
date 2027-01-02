@@ -43,7 +43,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task RoomIsMadeBeforeAVolumeIsDownloadedAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "100kb",
@@ -89,7 +89,7 @@ namespace Duplicati.UnitTest
             // The disk reports just above the minimum free space, so adding a decrypted volume to
             // the cache never needs room, but downloading the next one does
             const long free = 100L * 1024 * 1024;
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-volume-cache-min-free"] = $"{free - 1024}b",
@@ -122,7 +122,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task ADownloadWaitsWhileThereIsNoRoomForItAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true",
                 ["dblock-size"] = "100kb",
@@ -142,7 +142,7 @@ namespace Duplicati.UnitTest
             // The disk never has room for more than the minimum free space, and evicting does
             // not help, so only one volume at a time can be in flight and the rest must wait
             const long free = 100L * 1024 * 1024;
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-volume-cache-min-free"] = $"{free - 1024}b",

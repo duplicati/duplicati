@@ -17,8 +17,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 public partial class DiskImageUnitTests : BasicSetupHelper
 {
 

@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -106,7 +104,7 @@ public class GoogleDriveRevisionRestoreTests
     /// <param name="content">The current content</param>
     /// <param name="revisions">The ids and contents of the revisions, from oldest to newest</param>
     /// <returns>The ids of the warnings and errors written during the restore</returns>
-    private static async Task<IEnumerable<string>> RestoreAsync(FakeDrive drive, string content, params (string Id, string Content)[] revisions)
+    private static async Task<IEnumerable<string?>> RestoreAsync(FakeDrive drive, string content, params (string Id, string Content)[] revisions)
     {
         var items = new List<GoogleRestoreTestSupport.Item>
         {

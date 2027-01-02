@@ -26,8 +26,6 @@ using Duplicati.Library.Logging;
 using Duplicati.Library.Modules.Builtin;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>

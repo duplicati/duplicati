@@ -31,8 +31,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Backend.GoogleCloudStorage;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

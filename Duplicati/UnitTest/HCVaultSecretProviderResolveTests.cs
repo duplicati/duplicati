@@ -53,7 +53,7 @@ public class HCVaultSecretProviderResolveTests
     /// <param name="Token">The Authorization header, or the X-Vault-Token header if there is none</param>
     /// <param name="Namespace">The X-Vault-Namespace header</param>
     /// <param name="Body">The body; empty if there is none</param>
-    private sealed record VaultRequest(string Method, string Path, string Token, string Namespace, string Body);
+    private sealed record VaultRequest(string Method, string Path, string? Token, string? Namespace, string Body);
 
     /// <summary>
     /// Serves the given KV v2 secrets (path to key/value pairs) until disposed
@@ -61,7 +61,7 @@ public class HCVaultSecretProviderResolveTests
     private sealed class FakeVault : IDisposable
     {
         private readonly HttpListener _listener = new();
-        private readonly Dictionary<string, Dictionary<string, string>> _secrets;
+        private readonly Dictionary<string, Dictionary<string, string?>> _secrets;
         private readonly Task _loop;
 
         /// <summary>
@@ -71,7 +71,7 @@ public class HCVaultSecretProviderResolveTests
 
         public int Port { get; }
 
-        public FakeVault(Dictionary<string, Dictionary<string, string>> secrets)
+        public FakeVault(Dictionary<string, Dictionary<string, string?>> secrets)
         {
             _secrets = secrets;
             var probe = new TcpListener(IPAddress.Loopback, 0);

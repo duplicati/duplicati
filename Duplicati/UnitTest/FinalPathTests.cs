@@ -24,8 +24,6 @@ using System.IO;
 using Duplicati.Library.Common.IO;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

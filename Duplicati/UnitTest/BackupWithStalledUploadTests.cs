@@ -30,8 +30,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>
@@ -123,7 +121,7 @@ public class BackupWithStalledUploadTests : BasicSetupHelper
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "data.bin"), data);
 
         using var server = new StallingWebDav();
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["read-write-timeout"] = "2s",
             ["number-of-retries"] = "1",

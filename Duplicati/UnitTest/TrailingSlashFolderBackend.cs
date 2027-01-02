@@ -37,17 +37,19 @@ namespace Duplicati.UnitTest
     /// </summary>
     public class TrailingSlashFolderBackend : IBackend, IStreamingBackend, IFolderEnabledBackend
     {
-        private IFolderEnabledBackend m_backend;
+        // Set by the URL constructor; the parameterless one is only used to read metadata
+        private IFolderEnabledBackend m_backend = null!;
 
         public TrailingSlashFolderBackend()
         {
         }
 
         // ReSharper disable once UnusedMember.Global
-        public TrailingSlashFolderBackend(string url, Dictionary<string, string> options)
+        public TrailingSlashFolderBackend(string url, Dictionary<string, string?> options)
         {
             var wrappedUrl = new Library.Utility.RelaxedUri(url).SetScheme("file").ToString();
-            m_backend = (IFolderEnabledBackend)Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options);
+            m_backend = (IFolderEnabledBackend)(Library.DynamicLoader.BackendLoader.GetBackend(wrappedUrl, options)
+                ?? throw new System.InvalidOperationException("The file backend could not be loaded"));
         }
 
         /// <summary>
@@ -66,7 +68,7 @@ namespace Duplicati.UnitTest
         #endregion
 
         #region IFolderEnabledBackend implementation
-        public async IAsyncEnumerable<IFileEntry> ListAsync(string path, [EnumeratorCancellation] CancellationToken cancellationToken)
+        public async IAsyncEnumerable<IFileEntry> ListAsync(string? path, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             // Some destinations include the current-folder and parent-folder markers
             // in a listing, with or without the trailing slash.
@@ -77,7 +79,7 @@ namespace Duplicati.UnitTest
                 yield return WithTrailingSlash(entry);
         }
 
-        public async Task<IFileEntry> GetEntryAsync(string path, CancellationToken cancellationToken)
+        public async Task<IFileEntry?> GetEntryAsync(string path, CancellationToken cancellationToken)
         {
             var entry = await m_backend.GetEntryAsync(path, cancellationToken).ConfigureAwait(false);
             return entry == null ? null : WithTrailingSlash(entry);
@@ -118,10 +120,11 @@ namespace Duplicati.UnitTest
             get
             {
                 if (m_backend == null)
-                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList(); }
+                    try { return Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://")!.ToList(); } // The file backend is built in
                     catch { }
 
-                return m_backend.SupportedCommands;
+                // Null only if the lookup above failed; that throws here as before
+                return m_backend!.SupportedCommands;
             }
         }
 
@@ -134,7 +137,7 @@ namespace Duplicati.UnitTest
         {
             if (m_backend != null)
                 try { m_backend.Dispose(); }
-                finally { m_backend = null; }
+                finally { m_backend = null!; } // Cleared on dispose; checked against null above
         }
         #endregion
     }

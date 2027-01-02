@@ -42,7 +42,7 @@ namespace Duplicati.UnitTest
         [TestCase(true)]
         public async Task AFolderIsRestoredWithADatabaseRebuiltWithThePathsOnlyAsync(bool legacyRestore)
         {
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["no-encryption"] = "true"
             };
@@ -56,14 +56,14 @@ namespace Duplicati.UnitTest
 
             // As the select-files page of ngclient does for a temporary job
             File.Delete(this.DBFILE);
-            var pathsOnly = new Dictionary<string, string>(options)
+            var pathsOnly = new Dictionary<string, string?>(options)
             {
                 ["repair-only-paths"] = "true"
             };
             using (var c = new Controller("file://" + this.TARGETFOLDER, pathsOnly, null))
                 TestUtils.AssertResults(await c.UpdateDatabaseWithVersionsAsync());
 
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER,
                 ["restore-legacy"] = legacyRestore.ToString()

@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -389,7 +387,7 @@ public class Raid0BackendTests : BasicSetupHelper
     {
         public BackendWithoutMarker() { }
 
-        public BackendWithoutMarker(string url, Dictionary<string, string> options)
+        public BackendWithoutMarker(string url, Dictionary<string, string?> options)
             : base(url, options.Where(x => x.Key != "alternate-destination-marker").ToDictionary()) { }
 
         string IBackend.ProtocolKey => "raidtestnomarker";

@@ -92,7 +92,7 @@ public class Issue3594 : BasicSetupHelper
     [TestCase("A", "MISSING", Description = "A block is added before the one that is not found")]
     public async Task AFileThatCannotBeAddedLeavesNoBlocksetAsync(string firstHash, string secondHash)
     {
-        var options = new Options(new Dictionary<string, string>(TestOptions) { ["blocksize"] = "1kb" });
+        var options = new Options(new Dictionary<string, string?>(TestOptions) { ["blocksize"] = "1kb" });
         await using (var db = await LocalBackupDatabase.CreateAsync(DBFILE, options, CancellationToken.None))
         {
             var volume = await db.RegisterRemoteVolumeAsync("duplicati-b1.dblock.zip", RemoteVolumeType.Blocks, RemoteVolumeState.Temporary, CancellationToken.None);
@@ -104,7 +104,8 @@ public class Issue3594 : BasicSetupHelper
                 await db.AddBlocksetAsync("F1", 1034, 1024, [firstHash, secondHash], ["BL"], CancellationToken.None));
 
             // The next file commits the transaction that the files share
-            var (added, _) = await db.AddBlocksetAsync("F2", 10, 1024, ["B"], null, CancellationToken.None);
+            // A single-block file has no blocklist; the library documents null for that but its signature is not annotated
+            var (added, _) = await db.AddBlocksetAsync("F2", 10, 1024, ["B"], null!, CancellationToken.None);
             Assert.That(added, Is.True);
         }
 
@@ -116,7 +117,7 @@ public class Issue3594 : BasicSetupHelper
     [Category("Targeted")]
     public async Task RepairRemovesABlocksetThatNoFileUsesAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         var path = Path.Combine(DATAFOLDER, "a.txt");
         File.WriteAllText(path, "some data");
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
@@ -140,7 +141,7 @@ public class Issue3594 : BasicSetupHelper
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
         }
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER }, null))
             TestUtils.AssertResults(await c.RestoreAsync([path]));
         Assert.That(File.ReadAllText(Path.Combine(RESTOREFOLDER, "a.txt")), Is.EqualTo("other data"));
     }
@@ -149,7 +150,7 @@ public class Issue3594 : BasicSetupHelper
     [Category("Targeted")]
     public async Task RepairKeepsABlocksetWithoutBlocksThatIsUsedAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "some data");
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));

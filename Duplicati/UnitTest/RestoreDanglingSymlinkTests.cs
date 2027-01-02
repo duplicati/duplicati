@@ -67,7 +67,7 @@ public class RestoreDanglingSymlinkTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
     }
 
@@ -78,7 +78,7 @@ public class RestoreDanglingSymlinkTests : BasicSetupHelper
     /// <param name="legacy">The value of --restore-legacy</param>
     private async Task RestoreAsync(bool overwrite, bool legacy = false)
     {
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["overwrite"] = overwrite ? "true" : "false",
             ["restore-legacy"] = legacy ? "true" : "false"

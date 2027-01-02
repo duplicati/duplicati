@@ -70,7 +70,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_SingleDestination()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -79,7 +79,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
             Assert.AreEqual(1, destinations.Count);
             // Convert the escaped backslashes to single backslashes for comparison on Windows
             Assert.AreEqual($"file://{dest1.Replace("\\\\", "\\")}", destinations[0].Target.Url);
@@ -91,7 +92,7 @@ namespace Duplicati.UnitTest
         {
             const string password = "s3cret-destination-password";
             const string passphrase = "s3cret-backup-passphrase";
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["passphrase"] = passphrase,
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
@@ -101,7 +102,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
             Assert.AreEqual(1, destinations.Count);
 
             // The raw config still carries everything it needs to run
@@ -122,7 +124,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_MultipleDestinations()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}},
@@ -132,7 +134,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             // Convert the escaped backslashes to single backslashes for comparison on Windows
@@ -144,7 +147,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_Modes()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""inline""}},
@@ -154,7 +157,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(RemoteSyncTriggerMode.Inline, destinations[0].Mode);
@@ -165,7 +169,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_Schedules()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""interval"": ""1h""}},
@@ -175,7 +179,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(TimeSpan.FromHours(1), destinations[0].Interval);
@@ -186,7 +191,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_Counts()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""count"": 5}},
@@ -196,7 +201,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(5, destinations[0].Count);
@@ -207,7 +213,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_SetsSource()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -217,7 +223,8 @@ namespace Duplicati.UnitTest
             var remoteurl = $"file://{source}";
             var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), new BackupResults(), null, null);
 
-            var stored_source = handler.GetType().GetField("m_source", BINDING_FLAGS).GetValue(handler) as string;
+            // The private member exists
+            var stored_source = handler.GetType().GetField("m_source", BINDING_FLAGS)!.GetValue(handler) as string;
 
             Assert.AreEqual(remoteurl, stored_source);
         }
@@ -226,7 +233,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Inline()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""inline""}}
@@ -236,8 +243,10 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -246,7 +255,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Scheduled_FirstTime()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""interval"", ""interval"": ""1h""}}
@@ -261,8 +270,10 @@ namespace Duplicati.UnitTest
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -271,7 +282,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Counting_FirstTime()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""counting"", ""count"": 2}}
@@ -297,8 +308,10 @@ namespace Duplicati.UnitTest
             cmd.ExecuteNonQuery();
             cmd.ExecuteNonQuery();
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -328,7 +341,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_ModeWithoutItsParameter_WarnsAndDefaultsToInline(string mode, string warningId)
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""{mode}""}}
@@ -341,7 +354,8 @@ namespace Duplicati.UnitTest
             using (Duplicati.Library.Logging.Log.StartScope(sink, Duplicati.Library.Logging.LogMessageType.Warning))
                 handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
             Assert.AreEqual(1, destinations.Count);
             Assert.AreEqual(RemoteSyncTriggerMode.Inline, destinations[0].Mode, $"A {mode} destination without its parameter should run inline.");
             Assert.AreEqual(1, sink.Entries.Count(x => x.Id == warningId), $"Expected one {warningId} warning, got: {string.Join(" | ", sink.Entries.Select(x => x.Id + ": " + x.FormattedMessage))}");
@@ -357,7 +371,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_ModeWithoutItsParameter_StillTriggersAfterAFirstSync(string mode)
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""{mode}""}}
@@ -371,10 +385,13 @@ namespace Duplicati.UnitTest
             using var db = SQLiteLoader.LoadConnection(DBFILE);
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
-            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]);
+            // The private member exists
+            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS)!.Invoke(handler, [0]);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger, $"A {mode} destination without its parameter was not triggered again after its first sync.");
         }
@@ -383,7 +400,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestRecordSyncOperation()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -399,14 +416,16 @@ namespace Duplicati.UnitTest
             EnsureOperationTableCreated(cmd);
             cmd.ExecuteNonQuery();
 
-            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]);
+            // The private member exists
+            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS)!.Invoke(handler, [0]);
 
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)cmd.ExecuteScalar();
+            // COUNT(*) always returns a value
+            var count = (long)cmd.ExecuteScalar()!;
             Assert.AreEqual(1, count);
         }
 
@@ -484,7 +503,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" LIKE 'Rsync %'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(1, count);
         }
@@ -493,7 +513,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_FailedBackup_SkipsSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [{{""url"": ""file://{dest1}""}}]}}",
                 ["dbpath"] = DBFILE
@@ -516,7 +536,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -525,7 +546,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_InvalidMode_DefaultsToInline()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""inline""}},
@@ -535,7 +556,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(RemoteSyncTriggerMode.Inline, destinations[0].Mode);
@@ -546,7 +568,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_InvalidSchedule_DefaultsToNull()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""interval"": ""1h""}},
@@ -556,7 +578,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(TimeSpan.FromHours(1), destinations[0].Interval);
@@ -567,7 +590,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_InvalidCount_Fails()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""count"": 5}},
@@ -577,7 +600,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             // Deserializing the json should fail for the invalid count, resulting in no destinations being configured
             Assert.AreEqual(0, destinations.Count);
@@ -587,7 +611,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_SyncOnWarnings()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""sync-on-warnings"": false, ""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -596,15 +620,17 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var syncOnWarnings = handler.GetType().GetField("m_syncOnWarnings", BINDING_FLAGS).GetValue(handler);
-            Assert.IsFalse((bool)syncOnWarnings);
+            // The private member exists
+            var syncOnWarnings = handler.GetType().GetField("m_syncOnWarnings", BINDING_FLAGS)!.GetValue(handler);
+            // The field is a bool
+            Assert.IsFalse((bool)syncOnWarnings!);
         }
 
         [Test]
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Scheduled_Initial()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""interval"", ""interval"": ""1h""}}
@@ -619,8 +645,10 @@ namespace Duplicati.UnitTest
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -629,7 +657,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Scheduled_NotDue()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""interval"", ""interval"": ""1h""}}
@@ -654,8 +682,10 @@ namespace Duplicati.UnitTest
             cmd.AddNamedParameter("@ts", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow));
             cmd.ExecuteNonQuery();
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsFalse(shouldTrigger);
         }
@@ -664,7 +694,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Scheduled_Due()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""interval"", ""interval"": ""1h""}}
@@ -689,8 +719,10 @@ namespace Duplicati.UnitTest
             cmd.AddNamedParameter("@ts", Library.Utility.Utility.NormalizeDateTimeToEpochSeconds(DateTime.UtcNow - TimeSpan.FromHours(2)));
             cmd.ExecuteNonQuery();
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -699,7 +731,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Counting_Initial()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""counting"", ""count"": 5}}
@@ -714,8 +746,10 @@ namespace Duplicati.UnitTest
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -724,7 +758,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Counting_NotReached()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""counting"", ""count"": 5}}
@@ -770,8 +804,10 @@ namespace Duplicati.UnitTest
             cmd_backup.SetParameterValue("@ts", curtime - 2);
             cmd_backup.ExecuteNonQuery();
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsFalse(shouldTrigger);
         }
@@ -780,7 +816,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_Counting_Reached()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""counting"", ""count"": 2}}
@@ -826,8 +862,10 @@ namespace Duplicati.UnitTest
             cmd_backup.SetParameterValue("@ts", curtime - 2);
             cmd_backup.ExecuteNonQuery();
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -840,7 +878,7 @@ namespace Duplicati.UnitTest
             // always have an associated database. However, if such a state
             // should occur, we want to ensure the handler doesn't trigger a
             // sync, as the state is likely errornous.
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""inline""}}
@@ -849,8 +887,10 @@ namespace Duplicati.UnitTest
             };
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger); // Inline always returns true
         }
@@ -859,7 +899,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_NonBackupOperation_SkipsSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -883,7 +923,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -892,7 +933,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_FatalResult_SkipsSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -914,7 +955,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -924,7 +966,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestRecordSyncOperation_MissingDbPath_NoCrash()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -935,7 +977,8 @@ namespace Duplicati.UnitTest
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
             // Should not throw exception
-            Assert.DoesNotThrow(() => handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]));
+            // The private member exists
+            Assert.DoesNotThrow(() => handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS)!.Invoke(handler, [0]));
         }
 
         /// <summary>
@@ -948,7 +991,7 @@ namespace Duplicati.UnitTest
         [TestCase(@"""mode"": ""counting"", ""count"": 2")]
         public void TestShouldTriggerSync_MissingDbPath_Triggers(string mode)
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", {mode}}}
@@ -958,8 +1001,10 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [0, destinations[0]]);
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [0, destinations[0]])!;
 
             Assert.IsTrue(shouldTrigger);
         }
@@ -968,7 +1013,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_DefaultMode()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}},
@@ -978,7 +1023,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             Assert.AreEqual(RemoteSyncTriggerMode.Inline, destinations[0].Mode); // Default
@@ -989,7 +1035,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_WithEmptyDestinations_SkipsSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}},
@@ -1021,7 +1067,8 @@ namespace Duplicati.UnitTest
                 WHERE ""Description""
                 LIKE 'Rsync %'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(2, count); // Two valid destinations, empty skipped
         }
@@ -1030,7 +1077,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestShouldTriggerSync_OutOfRangeIndex_ReturnsFalse()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""interval""}}
@@ -1045,8 +1092,10 @@ namespace Duplicati.UnitTest
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
-            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [1, destinations[0]]); // Index 1, but only 1 destination
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
+            // The private member exists; the method returns a bool
+            var shouldTrigger = (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS)!.Invoke(handler, [1, destinations[0]])!; // Index 1, but only 1 destination
 
             Assert.IsFalse(shouldTrigger); // Out of range
         }
@@ -1055,7 +1104,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_WithMultipleDestinations_SelectiveSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""mode"": ""inline""}},
@@ -1094,7 +1143,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" LIKE 'Rsync %'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(2, count); // Initial 1 + 1 new = 2
         }
@@ -1103,7 +1153,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_WithWarningResult_TriggersSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -1132,7 +1182,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(1, count);
         }
@@ -1141,7 +1192,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_WithWarningResult_SkipsSync_WhenDisabled_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""sync-on-warnings"": false, ""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -1165,7 +1216,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -1176,7 +1228,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_WithWhitespaceInDestinations_PreservesWhitespace()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""  file://{dest1}  ""}},
@@ -1186,7 +1238,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(2, destinations.Count);
             // Convert the escaped backslashes to single backslashes for comparison on Windows
@@ -1198,7 +1251,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_WithEmptyDestinationsInList_Skips()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}},
@@ -1209,7 +1262,8 @@ namespace Duplicati.UnitTest
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
 
             Assert.AreEqual(3, destinations.Count); // All are included, empty ones skipped in RunAsync
             // Convert the escaped backslashes to single backslashes for comparison on Windows
@@ -1223,7 +1277,7 @@ namespace Duplicati.UnitTest
         public void TestRecordSyncOperation_WithDifferentIndex()
         {
             // Incorrect index should not record, but throw a warning.
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -1238,14 +1292,16 @@ namespace Duplicati.UnitTest
             using var cmd = db.CreateCommand();
             EnsureOperationTableCreated(cmd);
 
-            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [2]);
+            // The private member exists
+            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS)!.Invoke(handler, [2]);
 
             cmd.CommandText = @"
                 SELECT COUNT(*)
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 2'
             ";
-            var count = (long)cmd.ExecuteScalar();
+            // COUNT(*) always returns a value
+            var count = (long)cmd.ExecuteScalar()!;
             Assert.AreEqual(0, count);
         }
 
@@ -1253,7 +1309,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestRecordSyncOperation_WithMissingTable_ThrowsException()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [{{""url"": ""file://{dest1}""}}]}}",
                 ["dbpath"] = DBFILE
@@ -1264,29 +1320,32 @@ namespace Duplicati.UnitTest
             // Do not create Operation table
 
             Assert.Throws<System.Reflection.TargetInvocationException>(() =>
-                handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [0]));
+                // The private member exists
+                handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS)!.Invoke(handler, [0]));
         }
 
         [Test]
         [Category("RemoteSync")]
         public void TestConfigure_InvalidJson_DoesNotActivate()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @"invalid json"
             };
 
             var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(options), new BackupResults(), null, null);
 
-            var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS).GetValue(handler);
-            Assert.IsFalse((bool)enabled);
+            // The private member exists
+            var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS)!.GetValue(handler);
+            // The field is a bool
+            Assert.IsFalse((bool)enabled!);
         }
 
         [Test]
         [Category("RemoteSync")]
         public async Task TestRunAsync_WithNoDestinations_DoesNotActivate_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 // No remote-sync-json-config
                 ["dbpath"] = DBFILE
@@ -1296,8 +1355,10 @@ namespace Duplicati.UnitTest
             var results = new BasicBackupResults(ParsedResultType.Success);
             var handler = new RemoteSynchronizationHandler(remoteurl, new Options(options), results, null, null);
 
-            var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS).GetValue(handler);
-            Assert.IsFalse((bool)enabled);
+            // The private member exists
+            var enabled = handler.GetType().GetField("m_enabled", BINDING_FLAGS)!.GetValue(handler);
+            // The field is a bool
+            Assert.IsFalse((bool)enabled!);
 
             // Create Operation table
             using var db = await SQLiteLoader.LoadConnectionAsync(DBFILE);
@@ -1313,7 +1374,8 @@ namespace Duplicati.UnitTest
                 WHERE ""Description""
                 LIKE 'Rsync %'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -1323,7 +1385,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public async Task TestRunAsync_ForNonBackupOperations_SkipsSync_Async()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = $@"{{""destinations"": [
                     {{""url"": ""file://{dest1}""}}
@@ -1347,7 +1409,8 @@ namespace Duplicati.UnitTest
                 FROM ""Operation""
                 WHERE ""Description"" = 'Rsync 0'
             ";
-            var count = (long)await cmd.ExecuteScalarAsync();
+            // COUNT(*) always returns a value
+            var count = (long)(await cmd.ExecuteScalarAsync())!;
 
             Assert.AreEqual(0, count);
         }
@@ -1503,7 +1566,7 @@ namespace Duplicati.UnitTest
                     var dataFolder = System.IO.Path.Combine(restoreFolder, "data");
                     System.IO.Directory.CreateDirectory(dataFolder);
 
-                    var restoreOptions = new Dictionary<string, string>(TestOptions)
+                    var restoreOptions = new Dictionary<string, string?>(TestOptions)
                     {
                         ["dbpath"] = System.IO.Path.Combine(restoreFolder, "db.sqlite"),
                         ["restore-path"] = dataFolder
@@ -1560,7 +1623,7 @@ namespace Duplicati.UnitTest
             DeterministicErrorBackend.ErrorGenerator = (action, _) => action == DeterministicErrorBackend.BackendAction.DeleteBefore;
             try
             {
-                var options = new Dictionary<string, string>
+                var options = new Dictionary<string, string?>
                 {
                     ["remote-sync-json-config"] = @$"{{""destinations"": [
                         {{""url"": ""deterror://{dest1}"", ""backend-retries"": 1, ""backend-retry-delay"": 0}}
@@ -1583,7 +1646,8 @@ namespace Duplicati.UnitTest
                     FROM ""Operation""
                     WHERE ""Description"" LIKE 'Rsync %'
                 ";
-                var count = (long)await cmd.ExecuteScalarAsync();
+                // COUNT(*) always returns a value
+                var count = (long)(await cmd.ExecuteScalarAsync())!;
 
                 Assert.AreEqual(0, count, "A sync that could not delete anything was recorded as done.");
                 Assert.AreEqual(3, Directory.EnumerateFiles(Path.Combine(TARGETFOLDER, "dest1")).Count(), "A file went missing although its delete failed.");
@@ -1604,7 +1668,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_DestinationInheritsBackupOptions()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""dst-options"": [""auth-password=other=password"", ""number-of-retries=7""], ""backend-retries"": 2, ""backend-retry-delay"": 1500, ""auto-create-folders"": false}}
@@ -1619,7 +1683,8 @@ namespace Duplicati.UnitTest
 
             var parsed = new Options(options);
             var handler = new RemoteSynchronizationHandler($"file://{source}", parsed, new BackupResults(), null, null);
-            var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+            // The private member exists; the constructor sets the field
+            var destinations = (handler.GetType().GetField("m_destinations", BINDING_FLAGS)!.GetValue(handler) as List<RemoteSyncDestinationConfig>)!;
             Assert.AreEqual(1, destinations.Count);
 
             var targetOptions = RemoteSyncConfig.BuildTargetOptions(parsed.RawOptions, destinations[0].Target);
@@ -1642,7 +1707,7 @@ namespace Duplicati.UnitTest
         [Category("RemoteSync")]
         public void TestConfigure_RemovedAndUnknownKeysWarn()
         {
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{dest1}"", ""retention"": true, ""verify-contents"": true, ""retry"": 3, ""no-such-key"": 1}}
@@ -1650,12 +1715,13 @@ namespace Duplicati.UnitTest
             };
 
             var log = new LogCollector();
-            RemoteSyncConfig config;
+            RemoteSyncConfig? config;
             using (Library.Logging.Log.StartScope(log, Library.Logging.LogMessageType.Information))
                 config = RemoteSyncConfig.Parse(new Options(options), $"file://{source}", problemsAreErrors: true);
 
             Assert.IsNotNull(config);
-            Assert.AreEqual(1, config.Destinations.Count);
+            // Asserted not null above
+            Assert.AreEqual(1, config!.Destinations.Count);
             Assert.IsTrue(config.Destinations[0].IsUsable);
 
             var unsupported = log.Entries.Single(x => x.Id == "RemoteSyncUnsupportedOption");
@@ -1679,7 +1745,7 @@ namespace Duplicati.UnitTest
         public void TestConfigure_DestinationEqualToSourceIsNotUsable()
         {
             var sourceUrl = $"file://{source.Replace("\\\\", "\\")}";
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [
                     {{""url"": ""file://{source}""}},
@@ -1689,7 +1755,8 @@ namespace Duplicati.UnitTest
 
             var config = RemoteSyncConfig.Parse(new Options(options), sourceUrl, problemsAreErrors: false);
 
-            Assert.AreEqual(2, config.Destinations.Count);
+            // The configuration has destinations, so Parse returns a config
+            Assert.AreEqual(2, config!.Destinations.Count);
             Assert.IsFalse(config.Destinations[0].IsUsable);
             Assert.IsTrue(config.Destinations[1].IsUsable);
             Assert.AreEqual("some.sqlite", config.Destinations[1].Target.SyncDatabasePath);
@@ -1701,7 +1768,7 @@ namespace Duplicati.UnitTest
         /// Backs up twice to a primary with a secondary destination, and returns the result of
         /// the second backup. The folders and the test data are prepared by the caller.
         /// </summary>
-        private async Task<IBackupResults> BackupWithDestinationsAsync(string json, Action<Dictionary<string, string>> configure = null)
+        private async Task<IBackupResults> BackupWithDestinationsAsync(string json, Action<Dictionary<string, string?>>? configure = null)
         {
             var options = TestOptions;
             options["remote-sync-json-config"] = json;
@@ -1713,7 +1780,7 @@ namespace Duplicati.UnitTest
         }
 
         private static string[] VolumeNames(string folder)
-            => [.. Directory.EnumerateFiles(folder).Select(Path.GetFileName).Where(x => x.StartsWith("duplicati-", StringComparison.Ordinal)).Order()];
+            => [.. Directory.EnumerateFiles(folder).Select(x => Path.GetFileName(x)).Where(x => x.StartsWith("duplicati-", StringComparison.Ordinal)).Order()];
 
         /// <summary>
         /// The destination gets exactly the volumes of the backup: a stray file and a stray folder
@@ -1758,7 +1825,8 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(primary.Sum(x => new FileInfo(Path.Combine(TARGETFOLDER, x)).Length), syncResults[0].CopiedFileSize);
             Assert.AreEqual(0, syncResults[0].DeletedFileCount);
             Assert.AreEqual(primary.Length, ((BasicResults)syncResults[0]).BackendStatistics.FilesUploaded, "The destination did not count its own uploads.");
-            Assert.AreEqual(primary.Length, result.BackendStatistics.FilesUploaded, "The backup counted the uploads of the synchronization as its own.");
+            // A backup always reports backend statistics
+            Assert.AreEqual(primary.Length, result.BackendStatistics!.FilesUploaded, "The backup counted the uploads of the synchronization as its own.");
 
             // A second backup adds volumes and replaces none; nothing is copied twice
             File.WriteAllText(Path.Combine(DATAFOLDER, "b.txt"), "content b");
@@ -1878,7 +1946,7 @@ namespace Duplicati.UnitTest
             Directory.CreateDirectory(Path.Combine(TARGETFOLDER, "source"));
             await ToolTests.GenerateTestVolumesAsync(Path.Combine(TARGETFOLDER, "source"), 3, 1024);
 
-            var options = new Dictionary<string, string>
+            var options = new Dictionary<string, string?>
             {
                 ["remote-sync-json-config"] = @$"{{""destinations"": [{{""url"": ""file://{dest1}""}}]}}",
                 ["dbpath"] = DBFILE
@@ -1894,8 +1962,9 @@ namespace Duplicati.UnitTest
             result.TaskControl.Stop();
             await handler.RunAsync();
 
+            // COUNT(*) always returns a value
             cmd.CommandText = @"SELECT COUNT(*) FROM ""Operation"" WHERE ""Description"" LIKE 'Rsync %'";
-            Assert.AreEqual(0, (long)await cmd.ExecuteScalarAsync());
+            Assert.AreEqual(0, (long)(await cmd.ExecuteScalarAsync())!);
             Assert.IsFalse(Directory.Exists(Path.Combine(TARGETFOLDER, "dest1")) && Directory.EnumerateFiles(Path.Combine(TARGETFOLDER, "dest1")).Any(), "Volumes were copied after the stop request.");
         }
 

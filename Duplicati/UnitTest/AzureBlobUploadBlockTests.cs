@@ -32,8 +32,6 @@ using Duplicati.Library.Backend.AzureBlob;
 using Duplicati.Library.Utility.Options;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

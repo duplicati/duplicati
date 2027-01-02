@@ -86,7 +86,7 @@ namespace Duplicati.UnitTest
         public async Task FirstBackupInterruptedAndResumedAsync()
         {
             // Use a small dblock size so multiple volumes are created.
-            Dictionary<string, string> options = new Dictionary<string, string>(this.TestOptions)
+            Dictionary<string, string?> options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["dblock-size"] = "5mb",
                 ["no-encryption"] = "true",
@@ -198,7 +198,7 @@ namespace Duplicati.UnitTest
             }
 
             // --- Step 4: Restore and verify all files ---
-            var restoreOptions = new Dictionary<string, string>(options)
+            var restoreOptions = new Dictionary<string, string?>(options)
             {
                 ["restore-path"] = this.RESTOREFOLDER
             };
@@ -219,7 +219,7 @@ namespace Duplicati.UnitTest
                     string filename = Path.GetFileName(filepath);
                     string originalPath = filepath; // path inside DATAFOLDER
                     string restoredPath = Path.Combine(this.RESTOREFOLDER, filename ?? string.Empty);
-                    TestUtils.AssertFilesAreEqual(originalPath, restoredPath, false, filename);
+                    TestUtils.AssertFilesAreEqual(originalPath, restoredPath, false, filename ?? string.Empty);
                 }
             }
 

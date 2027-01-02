@@ -12,8 +12,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using NUnit.Framework.Legacy;
 using TempFile = Duplicati.Library.Utility.TempFile;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     [TestFixture]

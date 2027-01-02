@@ -33,8 +33,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.SecretProvider;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

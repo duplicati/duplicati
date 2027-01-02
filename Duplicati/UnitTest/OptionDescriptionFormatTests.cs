@@ -28,8 +28,6 @@ using Duplicati.Library.Main;
 using NUnit.Framework;
 using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>

@@ -20,7 +20,6 @@
 // DEALINGS IN THE SOFTWARE.
 
 
-#nullable enable
 using System;
 using System.Globalization;
 using System.Threading;

@@ -42,8 +42,6 @@ using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
 namespace Duplicati.UnitTest.DiskImage.UnitTests;
 
-#nullable enable
-
 [TestFixture]
 [Category("DiskImageUnit")]
 public class NbdExportTests

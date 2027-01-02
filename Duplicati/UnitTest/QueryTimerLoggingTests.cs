@@ -98,7 +98,7 @@ namespace Duplicati.UnitTest
             using (Log.StartScope(sink, LogMessageType.Information))
             {
                 var ex = Assert.CatchAsync(() => cmd.ExecuteNonQueryAsync(true, CancellationToken.None));
-                Assert.IsNotInstanceOf<NotSupportedException>(ex, ex?.ToString());
+                Assert.IsNotInstanceOf<NotSupportedException>(ex, ex?.ToString() ?? string.Empty);
             }
 
             Assert.AreEqual(0, sink.Entries.Count);

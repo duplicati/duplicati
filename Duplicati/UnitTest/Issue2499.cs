@@ -27,8 +27,6 @@ using Duplicati.Library.DynamicLoader;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>

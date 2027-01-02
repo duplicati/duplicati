@@ -51,11 +51,11 @@ namespace Duplicati.UnitTest
         /// The options the user runs with: outside of unittest mode a filelist that cannot be
         /// read is logged and skipped, rather than aborting the recreate right away.
         /// </summary>
-        private Dictionary<string, string> UserOptions
+        private Dictionary<string, string?> UserOptions
         {
             get
             {
-                var opts = new Dictionary<string, string>(TestOptions);
+                var opts = new Dictionary<string, string?>(TestOptions);
 #if DEBUG
                 // The option only exists in DEBUG builds.
                 opts["unittest-mode"] = "false";
@@ -66,7 +66,7 @@ namespace Duplicati.UnitTest
 
         private string[] RemoteFilelists()
             => Directory.GetFiles(TARGETFOLDER)
-                .Select(Path.GetFileName)
+                .Select(x => Path.GetFileName(x))
                 .Where(x => x.Contains(".dlist."))
                 .OrderBy(x => x)
                 .ToArray();
@@ -102,7 +102,8 @@ namespace Duplicati.UnitTest
             Assert.That(good.Length, Is.EqualTo(1), "Expected the backup to write a single filelist");
 
             // Same name as the good filelist, but with another timestamp
-            var time = VolumeBase.ParseFilename(good[0]).Time.AddHours(newest ? 1 : -1);
+            // The backup wrote this filelist, so its name parses
+            var time = VolumeBase.ParseFilename(good[0])!.Time.AddHours(newest ? 1 : -1);
             var addedname = Regex.Replace(good[0], @"\d{8}T\d{6}Z", Library.Utility.Utility.SerializeDateTime(time)) + suffix;
             Assert.That(addedname, Is.Not.EqualTo(good[0]));
             File.WriteAllBytes(Path.Combine(TARGETFOLDER, addedname), contents(Path.Combine(TARGETFOLDER, good[0])));
@@ -117,7 +118,8 @@ namespace Duplicati.UnitTest
         /// </summary>
         private byte[] Encrypt(byte[] data)
         {
-            using var aes = new AESEncryption(TestOptions["passphrase"], new Dictionary<string, string>());
+            // The test options always set a passphrase
+            using var aes = new AESEncryption(TestOptions["passphrase"]!, new Dictionary<string, string>());
             using var output = new MemoryStream();
             aes.Encrypt(new MemoryStream(data), output);
             return output.ToArray();
@@ -129,7 +131,8 @@ namespace Duplicati.UnitTest
         /// </summary>
         private byte[] WithAFilelistThatEndsEarly(string goodpath)
         {
-            using var aes = new AESEncryption(TestOptions["passphrase"], new Dictionary<string, string>());
+            // The test options always set a passphrase
+            using var aes = new AESEncryption(TestOptions["passphrase"]!, new Dictionary<string, string>());
             using var decrypted = new MemoryStream();
             using (var fs = File.OpenRead(goodpath))
                 aes.Decrypt(fs, decrypted);
@@ -165,7 +168,7 @@ namespace Duplicati.UnitTest
         /// Recreates the database and checks that the good version is there and usable.
         /// </summary>
         /// <param name="unreadable">The name of the filelist that the recreate has to skip, or null if it is not seen as a filelist</param>
-        private async Task AssertRecreateRecoversTheGoodVersionAsync(string unreadable)
+        private async Task AssertRecreateRecoversTheGoodVersionAsync(string? unreadable)
         {
             using (var c = new Controller(Target, UserOptions, null))
             {
@@ -338,7 +341,8 @@ namespace Duplicati.UnitTest
         {
             var parsed = VolumeBase.ParseFilename(filename);
             Assert.That(parsed, Is.Not.Null);
-            Assert.That(parsed.CompressionModule, Is.EqualTo("zip"));
+            // Asserted not null on the line above
+            Assert.That(parsed!.CompressionModule, Is.EqualTo("zip"));
             Assert.That(parsed.EncryptionModule, Is.EqualTo(encryption));
         }
     }

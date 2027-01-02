@@ -48,7 +48,7 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.Errors.Count());
             Assert.AreEqual(0, r.Warnings.Count());
             Assert.AreEqual(1, r.AddedFiles);
-            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 
@@ -59,7 +59,7 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.Warnings.Count());
             Assert.AreEqual(0, r.AddedFiles);
             Assert.AreEqual(0, r.ModifiedFiles);
-            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 
@@ -73,7 +73,7 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.Warnings.Count());
             Assert.AreEqual(0, r.AddedFiles);
             Assert.AreEqual(1, r.ModifiedFiles);
-            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 6 || pr.BackupListCount != 2)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
         }
@@ -96,12 +96,13 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.Errors.Count());
             Assert.AreEqual(0, r.Warnings.Count());
             Assert.AreEqual(1, r.AddedFiles);
-            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            var pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 
             // Remove the database
-            File.Delete(testopts["dbpath"]);
+            // TestOptions always sets dbpath
+            File.Delete(testopts["dbpath"]!);
 
             // Get a second between the two backups
             Thread.Sleep(2000);
@@ -119,7 +120,7 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.AddedFiles);
             Assert.AreEqual(0, r.ModifiedFiles);
             Assert.AreEqual(1, r.OpenedFiles);
-            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Looks like the metadata scan failed: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
 
@@ -130,7 +131,7 @@ public class Issue4312 : BasicSetupHelper
             Assert.AreEqual(0, r.AddedFiles);
             Assert.AreEqual(0, r.ModifiedFiles);
             Assert.AreEqual(0, r.OpenedFiles);
-            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics;
+            pr = (Library.Interface.IParsedBackendStatistics)r.BackendStatistics!; // A backup always reports backend statistics
             if (pr.KnownFileSize == 0 || pr.KnownFileCount != 3 || pr.BackupListCount != 1)
                 throw new Exception(string.Format("Failed to get stats from remote backend: {0}, {1}, {2}", pr.KnownFileSize, pr.KnownFileCount, pr.BackupListCount));
         }

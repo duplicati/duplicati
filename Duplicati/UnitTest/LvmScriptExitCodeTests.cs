@@ -26,8 +26,6 @@ using System.IO;
 using System.Runtime.Versioning;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>

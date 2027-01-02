@@ -140,7 +140,7 @@ namespace Duplicati.UnitTest
             // Verify preconditions: metadata is shared across filesets, and the Uploading
             // dblock contains data blocks for a file that shares that metadata
             Console.WriteLine("=== Database state after interruption ===");
-            using (var db = await LocalDatabase.CreateLocalDatabaseAsync(testopts["dbpath"], "test", true, null, CancellationToken.None))
+            using (var db = await LocalDatabase.CreateLocalDatabaseAsync(testopts["dbpath"]!, "test", true, null, CancellationToken.None)) // TestOptions always sets dbpath
             {
                 Console.WriteLine(TestUtils.DumpTable(db.Connection.CreateCommand(), "Remotevolume", null));
 
@@ -299,7 +299,7 @@ namespace Duplicati.UnitTest
             DeterministicErrorBackend.ErrorGenerator = null;
         }
 
-        private static void UnwrapAggregateException(ref Exception ex)
+        private static void UnwrapAggregateException(ref Exception? ex)
         {
             while (ex is AggregateException ae && ae.InnerException != null)
                 ex = ae.InnerException;

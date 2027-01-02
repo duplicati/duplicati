@@ -32,8 +32,6 @@ using Duplicati.Library.Main.Operation;
 using Duplicati.Library.Utility;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     public class LockingDeleteAndCompactTests : BasicSetupHelper

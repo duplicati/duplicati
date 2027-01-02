@@ -67,10 +67,11 @@ namespace Duplicati.UnitTest
         /// Running the unit test confirms the correctness of duplicati
         /// </summary>
         /// <param name="folders">The folders to backup. Folder at index 0 is the base, all others are incrementals</param>
-        /// <param name="target">The target destination for the backups</param>
-        public static async Task RunTestAsync(string[] folders, Dictionary<string, string> options, string target)
+        /// <param name="target">The target destination for the backups, or null for a local folder</param>
+        public static async Task RunTestAsync(string[] folders, Dictionary<string, string?> options, string? target)
         {
-            string tempdir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location), "tempdir");
+            // The test assembly is always loaded from a file in a folder
+            string tempdir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location)!, "tempdir");
             string logfilename = System.IO.Path.Combine(tempdir, string.Format("unittest-{0}.log", Library.Utility.Utility.SerializeDateTime(DateTime.Now)));
 
             try
@@ -156,7 +157,8 @@ namespace Duplicati.UnitTest
                 {
                     options["dbpath"] = System.IO.Path.Combine(tempdir, "unittest.sqlite");
                     if (System.IO.File.Exists(options["dbpath"]))
-                        System.IO.File.Delete(options["dbpath"]);
+                        // Set just above
+                        System.IO.File.Delete(options["dbpath"]!);
 
                     if (string.IsNullOrEmpty(target))
                     {
@@ -165,7 +167,7 @@ namespace Duplicati.UnitTest
                     else
                     {
                         BasicSetupHelper.ProgressWriteLine("Removing old backups");
-                        Dictionary<string, string> tmp = new Dictionary<string, string>(options);
+                        Dictionary<string, string?> tmp = new Dictionary<string, string?>(options);
                         tmp["keep-versions"] = "0";
                         tmp["force"] = "";
                         tmp["allow-full-removal"] = "";
@@ -173,7 +175,8 @@ namespace Duplicati.UnitTest
                         using (new Timer(LOGTAG, "CleanupExisting", "Cleaning up any existing backups"))
                             try
                             {
-                                using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, options))
+                                // The backups were made with this target, so its backend exists
+                                using (var bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, options)!)
                                     foreach (var f in bk.ListAsync(System.Threading.CancellationToken.None).ToBlockingEnumerable())
                                         if (!f.IsFolder)
                                             await bk.DeleteAsync(f.Name, System.Threading.CancellationToken.None);
@@ -183,7 +186,7 @@ namespace Duplicati.UnitTest
                             }
                     }
 
-                    string fhtempsource = null;
+                    string? fhtempsource = null;
 
                     bool usingFHWithRestore = (!skipfullrestore || !skippartialrestore);
 
@@ -191,11 +194,13 @@ namespace Duplicati.UnitTest
                     {
                         if (usingFHWithRestore)
                         {
-                            fhtempsource = fhsourcefolder;
-                            TestUtils.CopyDirectoryRecursive(folders[0], fhsourcefolder);
+                            // The folder is made when usingFHWithRestore is set
+                            fhtempsource = fhsourcefolder!;
+                            TestUtils.CopyDirectoryRecursive(folders[0], fhsourcefolder!);
                         }
 
-                        await RunBackupAsync(usingFHWithRestore ? (string)fhsourcefolder : folders[0], target, options, folders[0]);
+                        // The folder is made when usingFHWithRestore is set
+                        await RunBackupAsync(usingFHWithRestore ? (string)fhsourcefolder! : folders[0], target, options, folders[0]);
 
                         for (int i = 1; i < folders.Length; i++)
                         {
@@ -205,17 +210,20 @@ namespace Duplicati.UnitTest
 
                             if (usingFHWithRestore)
                             {
-                                System.IO.Directory.Delete(fhsourcefolder, true);
-                                TestUtils.CopyDirectoryRecursive(folders[i], fhsourcefolder);
+                                // The folder is made when usingFHWithRestore is set
+                                System.IO.Directory.Delete(fhsourcefolder!, true);
+                                TestUtils.CopyDirectoryRecursive(folders[i], fhsourcefolder!);
                             }
 
                             //Call function to simplify profiling
-                            await RunBackupAsync(usingFHWithRestore ? (string)fhsourcefolder : folders[i], target, options, folders[i]);
+                            // The folder is made when usingFHWithRestore is set
+                            await RunBackupAsync(usingFHWithRestore ? (string)fhsourcefolder! : folders[i], target, options, folders[i]);
                         }
                     }
 
                     Duplicati.Library.Main.Options opts = new Duplicati.Library.Main.Options(options);
-                    using (Duplicati.Library.Interface.IBackend bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, options))
+                    // The backups were made with this target, so its backend exists
+                    using (Duplicati.Library.Interface.IBackend bk = Duplicati.Library.DynamicLoader.BackendLoader.GetBackend(target, options)!)
                         foreach (Duplicati.Library.Interface.IFileEntry fe in bk.ListAsync(System.Threading.CancellationToken.None).ToBlockingEnumerable())
                             if (fe.Size > opts.VolumeSize)
                             {
@@ -284,20 +292,23 @@ namespace Duplicati.UnitTest
 
                                         //Add all folders to avoid warnings in restore log
                                         int c = testfiles.Count;
-                                        Dictionary<string, string> partialFolders = new Dictionary<string, string>(Utility.ClientFilenameStringComparer);
+                                        Dictionary<string, string?> partialFolders = new Dictionary<string, string?>(Utility.ClientFilenameStringComparer);
 
                                         for (int j = 0; j < c; j++)
                                         {
                                             string f = testfiles[j];
 
-                                            if (!f.StartsWith(usingFHWithRestore ? fhtempsource : folders[i], Utility.ClientFilenameStringComparison))
+                                            // fhtempsource is set when usingFHWithRestore is set
+                                            if (!f.StartsWith(usingFHWithRestore ? fhtempsource! : folders[i], Utility.ClientFilenameStringComparison))
                                                 throw new Exception(string.Format("Unexpected file found: {0}, path is not a subfolder for {1}", f, folders[i]));
 
-                                            f = f.Substring(Util.AppendDirSeparator(usingFHWithRestore ? fhtempsource : folders[i]).Length);
+                                            // fhtempsource is set when usingFHWithRestore is set
+                                            f = f.Substring(Util.AppendDirSeparator(usingFHWithRestore ? fhtempsource! : folders[i]).Length);
 
                                             do
                                             {
-                                                f = System.IO.Path.GetDirectoryName(f);
+                                                // f is a relative path, never a root, so it has a folder part (possibly empty)
+                                                f = System.IO.Path.GetDirectoryName(f)!;
                                                 partialFolders[Util.AppendDirSeparator(f)] = null;
                                             } while (f.IndexOf(System.IO.Path.DirectorySeparatorChar) > 0);
                                         }
@@ -309,7 +320,8 @@ namespace Duplicati.UnitTest
 
                                         List<string> filterlist;
 
-                                        var tfe = Util.AppendDirSeparator(usingFHWithRestore ? fhtempsource : folders[i]);
+                                        // fhtempsource is set when usingFHWithRestore is set
+                                        var tfe = Util.AppendDirSeparator(usingFHWithRestore ? fhtempsource! : folders[i]);
 
                                         filterlist = (from n in partialFolders.Keys
                                                       where !string.IsNullOrWhiteSpace(n) && n != Util.DirectorySeparatorString
@@ -435,33 +447,36 @@ namespace Duplicati.UnitTest
             }
         }
 
-        private static async Task RunBackupAsync(string source, string target, Dictionary<string, string> options, string sourcename)
+        private static async Task RunBackupAsync(string source, string target, Dictionary<string, string?> options, string sourcename)
         {
             BasicSetupHelper.ProgressWriteLine("Backing up the copy: " + sourcename);
             using (new Timer(LOGTAG, "BackupRun", "Backup of " + sourcename))
             using (var console = new CommandLine.ConsoleOutput(Console.Out, options))
             using (var i = new Duplicati.Library.Main.Controller(target, options, console))
-                Log.WriteInformationMessage(LOGTAG, "BackupOutput", (await i.BackupAsync(source.Split(System.IO.Path.PathSeparator))).ToString());
+                // The results always format themselves as text
+                Log.WriteInformationMessage(LOGTAG, "BackupOutput", (await i.BackupAsync(source.Split(System.IO.Path.PathSeparator))).ToString()!);
         }
 
-        private static async Task RunRestoreAsync(string source, string target, string tempfolder, Dictionary<string, string> options)
+        private static async Task RunRestoreAsync(string source, string target, string tempfolder, Dictionary<string, string?> options)
         {
-            var tops = new Dictionary<string, string>(options);
+            var tops = new Dictionary<string, string?>(options);
             tops["restore-path"] = tempfolder;
             using (new Timer(LOGTAG, "RestoreRun", "Restore of " + source))
             using (var console = new CommandLine.ConsoleOutput(Console.Out, options))
             using (var i = new Duplicati.Library.Main.Controller(target, tops, console))
-                Log.WriteInformationMessage(LOGTAG, "RestoreOutput", (await i.RestoreAsync(null)).ToString());
+                // The results always format themselves as text
+                Log.WriteInformationMessage(LOGTAG, "RestoreOutput", (await i.RestoreAsync(null)).ToString()!);
         }
 
-        private static async Task RunPartialRestoreAsync(string source, string target, string tempfolder, Dictionary<string, string> options, string[] files)
+        private static async Task RunPartialRestoreAsync(string source, string target, string tempfolder, Dictionary<string, string?> options, string[] files)
         {
-            var tops = new Dictionary<string, string>(options);
+            var tops = new Dictionary<string, string?>(options);
             tops["restore-path"] = tempfolder;
             using (new Timer(LOGTAG, "PartialRestore", "Partial restore of " + source))
             using (var console = new CommandLine.ConsoleOutput(Console.Out, options))
             using (var i = new Duplicati.Library.Main.Controller(target, tops, console))
-                Log.WriteInformationMessage(LOGTAG, "PartialRestoreOutput", (await i.RestoreAsync(files)).ToString());
+                // The results always format themselves as text
+                Log.WriteInformationMessage(LOGTAG, "PartialRestoreOutput", (await i.RestoreAsync(files)).ToString()!);
         }
     }
 }

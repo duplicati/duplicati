@@ -148,7 +148,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void RedactPathArguments_LeavesNonPathArgumentsAlone()
         {
-            var args = new object[] { "duplicati-b1.dblock.zip", 42, null, "Backup_ProcessingFiles" };
+            var args = new object?[] { "duplicati-b1.dblock.zip", 42, null, "Backup_ProcessingFiles" };
             var result = SensitiveDataFilter.RedactPathArguments(args);
             Assert.That(result, Is.SameAs(args), "Arguments without paths are returned unchanged");
             Assert.That(args[0], Is.EqualTo("duplicati-b1.dblock.zip"));
@@ -175,7 +175,7 @@ namespace Duplicati.UnitTest
         [Test]
         public void LooksLikePath_Detection()
         {
-            Assert.That(SensitiveDataFilter.LooksLikePath(null), Is.False);
+            Assert.That(SensitiveDataFilter.LooksLikePath(null!), Is.False); // The test passes null on purpose
             Assert.That(SensitiveDataFilter.LooksLikePath(""), Is.False);
             Assert.That(SensitiveDataFilter.LooksLikePath("file.txt"), Is.False);
             Assert.That(SensitiveDataFilter.LooksLikePath("folder/"), Is.True);

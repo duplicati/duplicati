@@ -112,7 +112,7 @@ namespace Duplicati.UnitTest
         {
             var ci = LocalizationService.ParseCulture("zh_CN");
             Assert.IsNotNull(ci);
-            Assert.AreEqual("zh-CN", ci.Name);
+            Assert.AreEqual("zh-CN", ci!.Name); // Asserted not null above
 
             Assert.Contains("localization-zh_CN.mo", MoLocalizationService.GetCandidateFilenames(ci).ToList(),
                 "The underscored legacy filename must remain a candidate");

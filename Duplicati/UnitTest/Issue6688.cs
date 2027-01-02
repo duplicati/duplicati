@@ -74,7 +74,7 @@ namespace Duplicati.UnitTest
             Assert.IsTrue(dindexFiles.Length > 0, "Should have at least one dindex file");
 
             // Step 2: Delete the local database to force recreate
-            File.Delete(testopts["dbpath"]);
+            File.Delete(testopts["dbpath"]!); // dbpath is set by the test setup
 
             // Step 3: Delete the dblock file (simulate corruption/missing file)
             // Keep the dindex file which now references a missing dblock
@@ -101,7 +101,7 @@ namespace Duplicati.UnitTest
             }
 
             // Step 5: Verify the database does not contain invalid references
-            VerifyNoInvalidDeletedBlockReferences(testopts["dbpath"]);
+            VerifyNoInvalidDeletedBlockReferences(testopts["dbpath"]!); // dbpath is set by the test setup
         }
 
         [Test]
@@ -155,7 +155,7 @@ namespace Duplicati.UnitTest
             }
 
             // Step 3: Delete the database and prepare for recreate
-            File.Delete(testopts["dbpath"]);
+            File.Delete(testopts["dbpath"]!); // dbpath is set by the test setup
 
             // Delete the first dblock file (simulating missing dblock)
             File.Delete(firstDblock);
@@ -183,7 +183,7 @@ namespace Duplicati.UnitTest
             }
 
             // Step 5: Verify the database does not contain invalid references
-            VerifyNoInvalidDeletedBlockReferences(testopts["dbpath"]);
+            VerifyNoInvalidDeletedBlockReferences(testopts["dbpath"]!); // dbpath is set by the test setup
         }
 
         private void VerifyNoInvalidDeletedBlockReferences(string dbPath)
@@ -198,7 +198,7 @@ namespace Duplicati.UnitTest
                 FROM DeletedBlock
                 WHERE VolumeID IN (SELECT ID FROM RemoteVolume WHERE State = 'Temporary')
             ";
-            var tempCount = (long)command.ExecuteScalar();
+            var tempCount = (long)command.ExecuteScalar()!; // COUNT(*) always returns a value
 
             // Check for DeletedBlock entries with orphaned VolumeID references
             command.CommandText = @"
@@ -206,7 +206,7 @@ namespace Duplicati.UnitTest
                 FROM DeletedBlock
                 WHERE VolumeID NOT IN (SELECT ID FROM RemoteVolume)
             ";
-            var orphanedCount = (long)command.ExecuteScalar();
+            var orphanedCount = (long)command.ExecuteScalar()!; // COUNT(*) always returns a value
 
             // Log diagnostic information
             TestContext.Progress.WriteLine($"DeletedBlock entries referencing Temporary volumes: {tempCount}");

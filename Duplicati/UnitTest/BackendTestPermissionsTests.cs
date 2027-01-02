@@ -32,8 +32,6 @@ using NUnit.Framework;
 using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest
 {
     /// <summary>
@@ -52,7 +50,7 @@ namespace Duplicati.UnitTest
         /// </summary>
         private sealed class ProbeFileBackend : IBackend
         {
-            private readonly Dictionary<string, string> _stored = new();
+            private readonly Dictionary<string, string?> _stored = new();
 
             /// <summary>
             /// The names to report from the listing

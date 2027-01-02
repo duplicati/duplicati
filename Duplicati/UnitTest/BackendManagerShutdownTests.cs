@@ -46,7 +46,7 @@ namespace Duplicati.UnitTest
             {
             }
 
-            public SlowDisposeBackend(string url, Dictionary<string, string> options)
+            public SlowDisposeBackend(string url, Dictionary<string, string?> options)
                 : base(url, options)
             {
             }

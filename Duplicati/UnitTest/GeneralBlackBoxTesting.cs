@@ -47,7 +47,7 @@ namespace Duplicati.UnitTest
             }
         }
 
-        protected override Dictionary<string, string> TestOptions
+        protected override Dictionary<string, string?> TestOptions
         {
             get
             {
@@ -55,7 +55,7 @@ namespace Duplicati.UnitTest
             }
         }
 
-        protected string TestTarget
+        protected string? TestTarget
         {
             get
             {
@@ -96,7 +96,7 @@ namespace Duplicati.UnitTest
         [Category("SVNData")]
         public async Task TestSyncWithSVNShortAsync()
         {
-            var opts = new Dictionary<string, string>(TestOptions);
+            var opts = new Dictionary<string, string?>(TestOptions);
             await SyncCheckoutTest.RunTestAsync(TestFolders.Take(5).ToArray(), opts, TestTarget);
         }
 
@@ -114,7 +114,7 @@ namespace Duplicati.UnitTest
         [Category("SVNDataLong")]
         public async Task TestSyncWithSVNLongAsync()
         {
-            var opts = new Dictionary<string, string>(TestOptions);
+            var opts = new Dictionary<string, string?>(TestOptions);
             await SyncCheckoutTest.RunTestAsync(TestFolders.ToArray(), opts, TestTarget);
         }
 

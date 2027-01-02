@@ -35,8 +35,6 @@ using Assert = NUnit.Framework.Legacy.ClassicAssert;
 using CollectionAssert = NUnit.Framework.Legacy.CollectionAssert;
 using StringAssert = NUnit.Framework.Legacy.StringAssert;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 [TestFixture]
