@@ -55,6 +55,12 @@ Examines all files found in localfolder and produces an index.txt file, which is
 The index file can be rather large. It defaults to being stored in <localfolder> but can be specified with --indexfile.
 Some files are created in the system temporary folder, use --tempdir to set an alternative temporary folder location.
 
+%RECOVERY_EXE% index <remoteurl> [options]
+
+Produces the same index from the index files (dindex) on <remoteurl>, so the block files (dblock) do not have to be downloaded to see where each block is.
+A block file that no index file describes is downloaded and examined, and an index file that describes a block file that is not on <remoteurl> is reported.
+The index file defaults to index.txt in the current folder but can be specified with --indexfile. Use --passphrase if the files are encrypted.
+
 
 
 Restore
@@ -65,6 +71,14 @@ Restores all files to their respective destinations. Use --targetpath to choose 
 Use the filters, --include and --exclude, to perform a partial restore.
 Files get the modification time they had, and empty folders are restored. Permissions, other attributes and symbolic links are not restored.
 Version can be either a number, a filename or a date. If omitted the most recent backup is used.
+
+%RECOVERY_EXE% restore <remoteurl> [version] --indexfile=<indexfile> [options]
+
+Restores from <remoteurl> without the download command. The index file is the one that `index <remoteurl>` produces.
+Only the block files (dblock) that the restored files need are downloaded, so a partial restore with the filters does not download the whole backup.
+The downloaded block files are kept in the system temporary folder while they are in use, use --tempdir to set an alternative temporary folder location.
+At most --max-open-archives (default 200) of them are kept at a time. One that is needed again after that is downloaded again.
+Use --passphrase if the files are encrypted.
 
 The restore process requires a fast lookup, which is optimal if all the hashes can be kept in memory.
 Use the option to --reduce-memory-use=true to toggle a slower low-memory restore.
