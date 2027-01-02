@@ -105,6 +105,71 @@ public static class QuerystringMasking
     }
 
     /// <summary>
+    /// The options that hold one or more URLs of a server to report to, by name without the leading dashes,
+    /// with the characters that separate the URLs. Such a URL can hold a user name and a password, which
+    /// makes a part of the value a secret while the option as a whole is not one.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, char[]> UrlListOptions = new Dictionary<string, char[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["send-mail-url"] = [';'],
+        ["send-http-url"] = [';'],
+        ["send-http-form-urls"] = [';'],
+        ["send-http-json-urls"] = [';'],
+        ["http-report-status-url"] = [';', ','],
+    };
+
+    /// <summary>
+    /// Removes the secrets from the value of an option that holds URLs, such as the address a report is sent to.
+    /// The value of any other option is returned as it is.
+    /// </summary>
+    /// <param name="name">The name of the option, with or without the leading dashes</param>
+    /// <param name="value">The value of the option</param>
+    /// <param name="protectedProperties">The names of the query parameters that hold a secret</param>
+    /// <returns>The value without the password in the user info and without the protected query parameters of each URL</returns>
+    public static string? RemoveFromUrlOption(string? name, string? value, IReadOnlySet<string> protectedProperties)
+    {
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value) || !UrlListOptions.TryGetValue(name.TrimStart('-'), out var separators))
+            return value;
+
+        IEnumerable<string> parts = [value];
+        foreach (var separator in separators)
+            parts = parts.SelectMany(x => InterleaveSeparator(x.Split(separator), separator.ToString())).ToList();
+
+        return string.Concat(parts.Select(x => separators.Any(s => x == s.ToString()) ? x : RemoveFromBareUrl(x, protectedProperties)));
+    }
+
+    /// <summary>
+    /// Puts the separator back between the parts of a text that was split, so the text can be joined as it was
+    /// </summary>
+    private static IEnumerable<string> InterleaveSeparator(string[] parts, string separator)
+    {
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i > 0)
+                yield return separator;
+            yield return parts[i];
+        }
+    }
+
+    /// <summary>
+    /// Removes the secrets from a URL that can be written without a scheme, as the address of a mail server can
+    /// </summary>
+    private static string RemoveFromBareUrl(string url, IReadOnlySet<string> protectedProperties)
+    {
+        var trimmed = url.Trim();
+        if (trimmed.Length == 0)
+            return url;
+
+        if (trimmed.Contains("://", StringComparison.Ordinal))
+            return Remove(trimmed, protectedProperties);
+
+        // The scheme is only added to read the URL
+        const string scheme = "none://";
+        var cleaned = Remove(scheme + trimmed, protectedProperties);
+        return cleaned.StartsWith(scheme, StringComparison.Ordinal) ? cleaned[scheme.Length..] : cleaned;
+    }
+
+    /// <summary>
     /// Unmasks sensitive properties in the <paramref name="newUrl"/> by copying values from the <paramref name="previousUrl"/>
     /// </summary>
     /// <param name="newUrl">The new URL which may contain masked properties.</param>
@@ -218,7 +283,54 @@ public static class QuerystringMasking
         "oauth-url",
         // Rclone
         "rclone-executable",
+        // Azure blob storage, where the account is the first part of the name of the server
+        "azure-account-name",
+        "azure-blob-endpoint",
+        // Tencent COS, where the region is a part of the name of the server
+        "cos-region",
+        // Office 365
+        "office365-graph-base-url",
     };
+
+    /// <summary>
+    /// The options that select the server for one backend only, by the scheme of the backend.
+    /// For other backends the option has another meaning, and a change of it does not change the server.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> SchemeDestinationOptions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase)
+    {
+        // The user name is another name for the account
+        ["azure"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "auth-username" },
+    };
+
+    /// <summary>
+    /// The schemes of the backends that read the user name of the URL as a part of the name of the server
+    /// </summary>
+    private static readonly IReadOnlySet<string> SchemesWithUsernameAsServer = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "azure" };
+
+    /// <summary>
+    /// The names of the options that select a server for any backend
+    /// </summary>
+    public static IReadOnlySet<string> DestinationOptionNames => DestinationOptions;
+
+    /// <summary>
+    /// Gets the scheme of a URL
+    /// </summary>
+    /// <param name="url">The URL</param>
+    /// <returns>The scheme, or an empty string if there is none</returns>
+    private static string GetScheme(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return "";
+
+        var ix = url.IndexOf("://", StringComparison.Ordinal);
+        return ix <= 0 ? "" : url.Substring(0, ix);
+    }
+
+    /// <summary>
+    /// Checks if an option selects the server for the backend with a scheme
+    /// </summary>
+    private static bool IsDestinationOptionForScheme(string name, string scheme)
+        => DestinationOptions.Contains(name) || (SchemeDestinationOptions.TryGetValue(scheme, out var options) && options.Contains(name));
 
     /// <summary>
     /// The schemes of the backends that connect to a fixed service, or to a server selected by one of the
@@ -276,6 +388,9 @@ public static class QuerystringMasking
                 return false;
         }
 
+        if (SchemesWithUsernameAsServer.Contains(uri.Scheme ?? "") && !string.Equals(uri.Username ?? "", otherUri.Username ?? "", StringComparison.OrdinalIgnoreCase))
+            return false;
+
         return GetDestinationOptions(url).SequenceEqual(GetDestinationOptions(otherUrl), StringComparer.Ordinal);
     }
 
@@ -289,10 +404,12 @@ public static class QuerystringMasking
         if (!TrySplitQuery(url, out _, out var parameters))
             return [];
 
+        var scheme = GetScheme(url);
+
         // The order of the entries of a repeated key is kept, as it decides which entry a backend reads
         return parameters
             .Select(x => (Key: GetKey(x).TrimStart('-').ToLowerInvariant(), Value: Library.Utility.UrlEncoding.UrlDecode(GetEncodedValue(x))))
-            .Where(x => DestinationOptions.Contains(x.Key))
+            .Where(x => IsDestinationOptionForScheme(x.Key, scheme))
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x => x.Key + "=" + x.Value)
             .ToList();
@@ -330,9 +447,10 @@ public static class QuerystringMasking
     /// Such an option can be in the URL, but also among the settings of a backup or the options of a secondary destination.
     /// </summary>
     /// <param name="name">The name of the option, with or without the leading dashes</param>
+    /// <param name="url">The URL of the destination the option is used with, as some options select the server for one backend only</param>
     /// <returns><c>true</c> if the option selects the server; <c>false</c> otherwise</returns>
-    public static bool IsDestinationOption(string? name)
-        => !string.IsNullOrEmpty(name) && DestinationOptions.Contains(name.TrimStart('-'));
+    public static bool IsDestinationOption(string? name, string? url)
+        => !string.IsNullOrEmpty(name) && IsDestinationOptionForScheme(name.TrimStart('-'), GetScheme(url));
 
     /// <summary>
     /// Counts the entries for a key in the query parameters.

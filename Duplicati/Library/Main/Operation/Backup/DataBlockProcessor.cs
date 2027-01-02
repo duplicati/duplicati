@@ -51,15 +51,15 @@ namespace Duplicati.Library.Main.Operation.Backup
                 var fullIndexFiles = options.IndexfilePolicy == Options.IndexFileStrategy.Full;
                 var blocklistHashesAdded = 0L;
 
-                BlockVolumeWriter blockvolume = null;
-                TemporaryIndexVolume indexvolume = null;
+                BlockVolumeWriter? blockvolume = null;
+                TemporaryIndexVolume? indexvolume = null;
 
                 System.Diagnostics.Stopwatch sw_workload = new();
                 long allowed_workload_ms = options.CPUIntensity * 100;
 
                 // The sender of the current block waits for its answer, so it must get one
                 // even if this process stops before answering
-                TaskCompletionSource<bool> unanswered = null;
+                TaskCompletionSource<bool>? unanswered = null;
 
                 try
                 {
@@ -135,7 +135,7 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                                 blockvolume.Close();
 
-                                IndexVolumeWriter indexVolumeCopy = null;
+                                IndexVolumeWriter? indexVolumeCopy = null;
                                 if (indexvolume != null)
                                 {
                                     // TODO: It is much easier to let the BackendManager deal with index files,

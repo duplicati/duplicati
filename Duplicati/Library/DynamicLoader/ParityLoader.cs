@@ -48,11 +48,6 @@ namespace Duplicati.Library.DynamicLoader
             }
 
             /// <summary>
-            /// Returns the subfolders searched for parity modules
-            /// </summary>
-            protected override string[] Subfolders => ["parity"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<IParity> BuiltInModules => ParityModules.BuiltInParityModules;

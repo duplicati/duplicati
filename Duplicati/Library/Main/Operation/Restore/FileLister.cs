@@ -32,8 +32,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Common.IO;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 
@@ -52,6 +50,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// and sends them to the <see cref="FileProcessor"/>.
         /// </summary>
         /// <param name="channels">The named channels for the restore operation.</param>
+        /// <param name="fileProcessor">The file processor shared by this restore operation.</param>
         /// <param name="db">The restore database, which is queried for the file list.</param>
         /// <param name="options">The restore options</param>
         /// <param name="result">The restore results</param>
@@ -59,7 +58,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="version">The 0-based backup version index being restored (0 = newest), reported to restore callback modules.</param>
         /// <param name="backupTimestamp">The timestamp of the backup version being restored, in UTC, reported to restore callback modules.</param>
         /// <param name="modules">The loaded generic modules, used to dispatch the bulk-restore-start callback. May be null.</param>
-        public static Task RunAsync(Channels channels, LocalRestoreDatabase db, Options options, RestoreResults result, IList<string> priorityFiles, long version, DateTime backupTimestamp, IEnumerable<IGenericModule>? modules)
+        public static Task RunAsync(Channels channels, FileProcessor fileProcessor, LocalRestoreDatabase db, Options options, RestoreResults result, IList<string> priorityFiles, long version, DateTime backupTimestamp, IEnumerable<IGenericModule>? modules)
         {
             return AutomationExtensions.RunTask(
             new
@@ -159,11 +158,10 @@ namespace Duplicati.Library.Main.Operation.Restore
 
                     // The priority-file counter must reflect the number of priority
                     // FileRequests actually emitted below, not the size of the (module-mutable)
-                    // priority-files list. Resetting the completion source here (the producer)
-                    // is safe: the FileProcessors only await it for non-priority files, which are
-                    // emitted afterwards, and they cannot read a file until it has been written.
-                    FileProcessor.priority_files_remaining = priorityFileList.Count;
-                    FileProcessor.priority_files_completed = new TaskCompletionSource();
+                    // priority-files list. Setting the count here (the producer) is safe:
+                    // the FileProcessors only read it once they have a file, and they cannot
+                    // read a file until it has been written.
+                    fileProcessor.SetPriorityFileCount(priorityFileList.Count);
 
                     // When no priority files will be processed, the bulk restore starts
                     // immediately; notify restore callback modules now. When priority files

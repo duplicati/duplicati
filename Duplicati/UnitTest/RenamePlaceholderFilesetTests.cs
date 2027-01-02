@@ -36,7 +36,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class RenamePlaceholderFilesetTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true, number_of_retries = 2, retry_delay = "0s", no_auto_compact = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true, number_of_retries = 2, retry_delay = "0s", no_auto_compact = true });
 
     private static string Describe(IEnumerable<Library.Interface.IListResultFileset> filesets)
         => string.Join(" | ", filesets.OrderBy(x => x.Version).Select(x => $"v{x.Version} {x.Time:O} full={x.IsFullBackup} files={x.FileCount}"));

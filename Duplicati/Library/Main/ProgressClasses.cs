@@ -38,7 +38,7 @@ namespace Duplicati.Library.Main
         /// <param name="type">The event type.</param>
         /// <param name="path">The target path.</param>
         /// <param name="size">The size of the element.</param>
-        void BackendEvent(BackendActionType action, BackendEventType type, string path, long size);
+        void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size);
 
         /// <summary>
         /// Sets the backend progress update object
@@ -67,9 +67,9 @@ namespace Duplicati.Library.Main
         /// Initializes a new instance of the <see cref="T:Duplicati.Library.Main.MultiMessageSink"/> class.
         /// </summary>
         /// <param name="sinks">The sinks to use.</param>
-        public MultiMessageSink(params IMessageSink[] sinks)
+        public MultiMessageSink(params IMessageSink?[]? sinks)
         {
-            m_sinks = (sinks ?? new IMessageSink[0]).Where(x => x != null).ToArray();
+            m_sinks = (sinks ?? []).OfType<IMessageSink>().ToArray();
         }
 
         /// <summary>
@@ -99,7 +99,7 @@ namespace Duplicati.Library.Main
                 s.SetOperationProgress(progress);
         }
 
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
         {
             foreach (var s in m_sinks)
                 s.BackendEvent(action, type, path, size);
@@ -370,7 +370,7 @@ namespace Duplicati.Library.Main
         /// <param name="filename">Filename.</param>
         /// <param name="filesize">Filesize.</param>
         /// <param name="fileoffset">Fileoffset.</param>
-        void UpdateFile(out string filename, out long filesize, out long fileoffset, out bool filecomplete);
+        void UpdateFile(out string? filename, out long filesize, out long fileoffset, out bool filecomplete);
 
         /// <summary>
         /// Gets the files that are being processed in parallel, largest first.
@@ -454,11 +454,11 @@ namespace Duplicati.Library.Main
 
         private OperationPhase m_phase;
         private float m_progress;
-        private string m_curfilename;
+        private string? m_curfilename;
         private long m_curfilesize;
         private long m_curfileoffset;
         private bool m_curfilecomplete;
-        private Func<ActiveFileProgress[]> m_activeFilesProvider;
+        private Func<ActiveFileProgress[]>? m_activeFilesProvider;
         private long? m_sourceBytesRead;
 
         private long m_filesprocessed;
@@ -498,7 +498,7 @@ namespace Duplicati.Library.Main
         /// </summary>
         private const double MinimumBytesPerSecondForEstimate = 1024;
 
-        public event PhaseChangedDelegate PhaseChanged;
+        public event PhaseChangedDelegate? PhaseChanged;
 
         public void UpdatePhase(OperationPhase phase)
         {
@@ -566,7 +566,7 @@ namespace Duplicati.Library.Main
 
         public ActiveFileProgress[] GetActiveFiles()
         {
-            Func<ActiveFileProgress[]> provider;
+            Func<ActiveFileProgress[]>? provider;
             lock (m_lock)
                 provider = m_activeFilesProvider;
 
@@ -703,7 +703,7 @@ namespace Duplicati.Library.Main
         /// <param name="filename">Filename.</param>
         /// <param name="filesize">Filesize.</param>
         /// <param name="fileoffset">Fileoffset.</param>
-        public void UpdateFile(out string filename, out long filesize, out long fileoffset, out bool filecomplete)
+        public void UpdateFile(out string? filename, out long filesize, out long fileoffset, out bool filecomplete)
         {
             lock (m_lock)
             {

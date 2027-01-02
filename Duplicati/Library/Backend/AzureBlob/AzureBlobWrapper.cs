@@ -134,6 +134,11 @@ namespace Duplicati.Library.Backend.AzureBlob
                 Transport = new HttpClientTransport(httpClient)
             };
 
+            // The account name is the first part of the name of the server, so a name with anything
+            // but letters and digits in it could lead to another server, with the credentials
+            if (endpoint == null && !System.Text.RegularExpressions.Regex.IsMatch(accountName ?? "", "^[A-Za-z0-9]{3,24}$"))
+                throw new UserInformationException(Strings.AzureBlobBackend.InvalidAccountName, "AzureInvalidAccountName");
+
             if (sasToken != null)
             {
                 var sasUri = endpoint == null

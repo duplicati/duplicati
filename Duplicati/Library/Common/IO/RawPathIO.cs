@@ -354,7 +354,7 @@ public static class RawPathIO
     /// <param name="path">The path</param>
     /// <returns>The stream</returns>
     public static FileStream OpenRead(string path)
-        => Open(path, OpenFlags.O_RDONLY, FileAccess.Read);
+        => Open(path, OpenFlags.O_RDONLY, FileAccess.Read, FilePermissions.DEFFILEMODE);
 
     /// <summary>
     /// Opens or creates a file for writing, as <see cref="File.OpenWrite(string)"/> does
@@ -362,7 +362,7 @@ public static class RawPathIO
     /// <param name="path">The path</param>
     /// <returns>The stream</returns>
     public static FileStream OpenWrite(string path)
-        => Open(path, OpenFlags.O_WRONLY | OpenFlags.O_CREAT, FileAccess.Write);
+        => Open(path, OpenFlags.O_WRONLY | OpenFlags.O_CREAT, FileAccess.Write, FilePermissions.DEFFILEMODE);
 
     /// <summary>
     /// Opens or creates a file for reading and writing
@@ -370,7 +370,16 @@ public static class RawPathIO
     /// <param name="path">The path</param>
     /// <returns>The stream</returns>
     public static FileStream OpenReadWrite(string path)
-        => Open(path, OpenFlags.O_RDWR | OpenFlags.O_CREAT, FileAccess.ReadWrite);
+        => Open(path, OpenFlags.O_RDWR | OpenFlags.O_CREAT, FileAccess.ReadWrite, FilePermissions.DEFFILEMODE);
+
+    /// <summary>
+    /// Opens or creates a file for reading and writing. A file that is created can only be accessed by its owner.
+    /// </summary>
+    /// <param name="path">The path</param>
+    /// <param name="mustCreate"><c>true</c> to fail if there is a file at the path</param>
+    /// <returns>The stream</returns>
+    public static FileStream OpenReadWriteOwnerOnly(string path, bool mustCreate)
+        => Open(path, OpenFlags.O_RDWR | OpenFlags.O_CREAT | (mustCreate ? OpenFlags.O_EXCL : 0), FileAccess.ReadWrite, FilePermissions.S_IRUSR | FilePermissions.S_IWUSR);
 
     /// <summary>
     /// Creates or truncates a file, as <see cref="File.Create(string)"/> does
@@ -378,7 +387,7 @@ public static class RawPathIO
     /// <param name="path">The path</param>
     /// <returns>The stream</returns>
     public static FileStream Create(string path)
-        => Open(path, OpenFlags.O_RDWR | OpenFlags.O_CREAT | OpenFlags.O_TRUNC, FileAccess.ReadWrite);
+        => Open(path, OpenFlags.O_RDWR | OpenFlags.O_CREAT | OpenFlags.O_TRUNC, FileAccess.ReadWrite, FilePermissions.DEFFILEMODE);
 
     /// <summary>
     /// Creates a folder and the folders above it that are missing
@@ -449,9 +458,9 @@ public static class RawPathIO
     /// <summary>
     /// Opens a file with libc and wraps the descriptor in a <see cref="FileStream"/>
     /// </summary>
-    private static FileStream Open(string path, OpenFlags flags, FileAccess access)
+    private static FileStream Open(string path, OpenFlags flags, FileAccess access, FilePermissions createMode)
     {
-        var fd = Syscall.open(RawFileName.ToMonoForm(path), flags | OpenFlags.O_CLOEXEC, FilePermissions.DEFFILEMODE);
+        var fd = Syscall.open(RawFileName.ToMonoForm(path), flags | OpenFlags.O_CLOEXEC, createMode);
         if (fd < 0)
             throw Error(path);
         return new FileStream(new SafeFileHandle(fd, true), access);

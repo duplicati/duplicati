@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -166,7 +164,7 @@ namespace Duplicati.Library.Main.Operation
             return (filelist) => FilterNumberedFilelist(filelist, time, versions, singleTimeMatch);
         }
 
-        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[] versions, bool singleTimeMatch = false)
+        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[]? versions, bool singleTimeMatch = false)
         {
             if (time.Kind == DateTimeKind.Unspecified)
                 throw new Exception("Unspecified datetime instance, must be either local or UTC");
@@ -200,7 +198,7 @@ namespace Duplicati.Library.Main.Operation
                 return numbers;
         }
 
-        public async Task RunAsync(string[] paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
+        public async Task RunAsync(string[]? paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_Begin);
             m_backendUrl = backendUrl;
@@ -1094,21 +1092,9 @@ namespace Duplicati.Library.Main.Operation
             // Set the deadlock timer threshold to 1 minute per 10 MB of volume size
             var volsize = await database.GetLargestVolumeAsync(cancellationToken).ConfigureAwait(false);
             volsize = volsize > 0 ? volsize : m_options.VolumeSize;
-            Restore.DeadlockTimer.initial_threshold = (int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L)));
-            Restore.FileProcessor.file_processors_restoring_files = m_options.RestoreFileProcessors;
-            Restore.FileProcessor.file_processors_before_folder_links = m_options.RestoreFileProcessors;
-            // Reset the restore synchronization barriers for this operation. These are process-wide
-            // static fields: the counters are reset per run, but the TaskCompletionSources were only
-            // created once at field initialization and were never reset. Without resetting them here
-            // (before any FileLister/FileProcessor tasks are started below, so there is no race),
-            // they stay in the completed state from a previous restore in the same process. On the
-            // second and later restores the barriers then no longer wait - both the priority-files
-            // barrier and the folder-metadata rendezvous return immediately - so folder metadata
-            // (including Windows ACLs) can be applied before all file content is restored. That lost
-            // ordering guarantee causes intermittent metadata/permission restore failures.
-            Restore.FileProcessor.file_processor_continue = new();
-            Restore.FileProcessor.folder_links_continue = new();
-            Restore.FileProcessor.priority_files_completed = new();
+            var deadlockTimer = new Restore.DeadlockTimer((int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L))));
+            // Each concurrent restore owns its own file-processing barriers.
+            var fileProcessor = new Restore.FileProcessor(m_options.RestoreFileProcessors);
 
             // Initialize priority files synchronization.
             // Wrap in a List<> so restore callback modules can freely modify the list
@@ -1119,9 +1105,9 @@ namespace Duplicati.Library.Main.Operation
             await InvokePreparePriorityFilesAsync(m_options.LoadedModules, priorityFiles, restoreVersion, restoreBackupTimestamp, cancellationToken).ConfigureAwait(false);
 
             // Create the process network
-            var filelister = Restore.FileLister.RunAsync(channels, database, m_options, m_result, priorityFiles, restoreVersion, restoreBackupTimestamp, m_options.LoadedModules);
-            var fileprocessors = Enumerable.Range(0, m_options.RestoreFileProcessors).Select(i => Restore.FileProcessor.RunAsync(channels, database, fileprocessor_requests[i], fileprocessor_responses[i], restoreDestination, m_options, m_result, m_options.LoadedModules)).ToArray();
-            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result);
+            var filelister = Restore.FileLister.RunAsync(channels, fileProcessor, database, m_options, m_result, priorityFiles, restoreVersion, restoreBackupTimestamp, m_options.LoadedModules);
+            var fileprocessors = Enumerable.Range(0, m_options.RestoreFileProcessors).Select(i => fileProcessor.RunAsync(channels, database, fileprocessor_requests[i], fileprocessor_responses[i], restoreDestination, m_options, m_result, m_options.LoadedModules)).ToArray();
+            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result, deadlockTimer);
             var volumecache = Restore.VolumeManager.RunAsync(channels, m_options, m_result);
             var volumedownloaders = Enumerable.Range(0, volumeDownloaderCount).Select(i => Restore.VolumeDownloader.RunAsync(channels, database, backendManager, m_options, m_result)).ToArray();
             var volumedecryptors = Enumerable.Range(0, m_options.RestoreVolumeDecryptors).Select(i => Restore.VolumeDecryptor.RunAsync(channels, backendManager, m_options)).ToArray();

@@ -40,6 +40,23 @@ internal static class Strings
         "Expose disks, partitions, and filesystems as a virtual folder structure.");
 
     /// <summary>
+    /// Error message when the partition to back up is not on the disk.
+    /// </summary>
+    /// <param name="partition">The path segment of the partition, such as part_GPT_1.</param>
+    /// <param name="devicePath">The path of the disk.</param>
+    public static string SourcePartitionNotFound(string partition, string devicePath) => LC.L(
+        "The partition {0} is not on the disk {1}. Select the partition to back up again.", partition, devicePath);
+
+    /// <summary>
+    /// Error message when the partition to back up is named for another kind of partition table than the disk has.
+    /// </summary>
+    /// <param name="partition">The path segment of the partition, such as part_MBR_1.</param>
+    /// <param name="devicePath">The path of the disk.</param>
+    /// <param name="tableType">The kind of partition table that the disk has.</param>
+    public static string SourcePartitionTableMismatch(string partition, string devicePath, string tableType) => LC.L(
+        "The partition {0} is not on the disk {1}, which has a {2} partition table. The disk was changed, or this version reads its partition table in another way. Select the partition to back up again.", partition, devicePath, tableType);
+
+    /// <summary>
     /// Display name for the restore provider.
     /// </summary>
     public static string RestoreProviderDisplayName => LC.L("Disk Image Restore Provider");

@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -99,6 +97,11 @@ internal sealed record ChangeList(string FilePath, IReadOnlyList<string> FileSou
             var path = NormalizePath(line.Substring(1));
             if (string.IsNullOrWhiteSpace(path))
                 throw new UserInformationException($"Line {lineNumber} of the change list \"{filePath}\" has no path", "InvalidChangeListEntry");
+
+            // A path that is not a full one is in no source, so it would be left out without a word,
+            // and the change it names would be missing from the backup. A space after the marker gives such a path.
+            if (!Path.IsPathFullyQualified(path))
+                throw new UserInformationException($"Line {lineNumber} of the change list \"{filePath}\" has the path \"{path}\", which is not a full path. The path follows the marker directly, with nothing in between", "InvalidChangeListEntry");
 
             yield return new ChangeListEntry(path, marker == RECURSE_MARKER);
         }

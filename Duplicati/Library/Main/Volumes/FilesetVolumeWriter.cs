@@ -35,6 +35,7 @@ namespace Duplicati.Library.Main.Volumes
     {
         private readonly Library.Utility.TempFile m_tempFile;
         private readonly Stream m_tempStream;
+        // Cleared when the volume is closed; nothing is written after that
         private StreamWriter m_streamwriter;
         private readonly JsonWriter m_writer;
         private long m_filecount;
@@ -47,7 +48,7 @@ namespace Duplicati.Library.Main.Volumes
         /// name, and a dlist name is only a time, so the new name has to be checked against the
         /// names that are taken.
         /// </summary>
-        public Func<string, CancellationToken, Task<bool>> IsRemoteNameTaken { get; set; }
+        public Func<string, CancellationToken, Task<bool>>? IsRemoteNameTaken { get; set; }
 
         /// <summary>
         /// Creates a dlist file
@@ -65,7 +66,7 @@ namespace Duplicati.Library.Main.Volumes
             m_writer.WriteStartArray();
         }
 
-        private void WriteMetaProperties(string metahash, long metasize, string metablockhash, IEnumerable<string> metablocklisthashes)
+        private void WriteMetaProperties(string? metahash, long metasize, string? metablockhash, IEnumerable<string>? metablocklisthashes)
         {
             if (string.IsNullOrWhiteSpace(metahash))
                 throw new ArgumentNullException(nameof(metahash));
@@ -97,13 +98,13 @@ namespace Duplicati.Library.Main.Volumes
             }
         }
 
-        public Task AddFileAsync(string name, string filehash, long size, DateTime lastmodified, string metahash, long metasize, string metablockhash, string blockhash, long blocksize, IAsyncEnumerable<string> blocklisthashes, IEnumerable<string> metablocklisthashes)
+        public Task AddFileAsync(string name, string? filehash, long size, DateTime lastmodified, string? metahash, long metasize, string? metablockhash, string? blockhash, long blocksize, IAsyncEnumerable<string>? blocklisthashes, IEnumerable<string>? metablocklisthashes)
             => AddFileEntryAsync(FilelistEntryType.File, name, filehash, size, lastmodified, metahash, metasize, metablockhash, blockhash, blocksize, blocklisthashes, metablocklisthashes);
 
-        public Task AddAlternateStreamAsync(string name, string filehash, long size, DateTime lastmodified, string metahash, string metablockhash, long metasize, string blockhash, long blocksize, IAsyncEnumerable<string> blocklisthashes, IEnumerable<string> metablocklisthashes)
+        public Task AddAlternateStreamAsync(string name, string? filehash, long size, DateTime lastmodified, string? metahash, string? metablockhash, long metasize, string? blockhash, long blocksize, IAsyncEnumerable<string>? blocklisthashes, IEnumerable<string>? metablocklisthashes)
             => AddFileEntryAsync(FilelistEntryType.AlternateStream, name, filehash, size, lastmodified, metahash, metasize, metablockhash, blockhash, blocksize, blocklisthashes, metablocklisthashes);
 
-        private async Task AddFileEntryAsync(FilelistEntryType type, string name, string filehash, long size, DateTime lastmodified, string metahash, long metasize, string metablockhash, string blockhash, long blocksize, IAsyncEnumerable<string> blocklisthashes, IEnumerable<string> metablocklisthashes)
+        private async Task AddFileEntryAsync(FilelistEntryType type, string name, string? filehash, long size, DateTime lastmodified, string? metahash, long metasize, string? metablockhash, string? blockhash, long blocksize, IAsyncEnumerable<string>? blocklisthashes, IEnumerable<string>? metablocklisthashes)
         {
             m_filecount++;
             m_writer.WriteStartObject();
@@ -146,12 +147,12 @@ namespace Duplicati.Library.Main.Volumes
             m_writer.WriteEndObject();
         }
 
-        public void AddDirectory(string name, string metahash, long metasize, string metablockhash, IEnumerable<string> metablocklisthashes)
+        public void AddDirectory(string name, string? metahash, long metasize, string? metablockhash, IEnumerable<string>? metablocklisthashes)
         {
             AddMetaEntry(FilelistEntryType.Folder, name, metahash, metasize, metablockhash, metablocklisthashes);
         }
 
-        public void AddMetaEntry(FilelistEntryType type, string name, string metahash, long metasize, string metablockhash, IEnumerable<string> metablocklisthashes)
+        public void AddMetaEntry(FilelistEntryType type, string name, string? metahash, long metasize, string? metablockhash, IEnumerable<string>? metablocklisthashes)
         {
             m_foldercount++;
             m_writer.WriteStartObject();
@@ -203,11 +204,11 @@ namespace Duplicati.Library.Main.Volumes
             {
                 m_writer.Close();
                 m_streamwriter.Dispose();
-                m_streamwriter = null;
+                m_streamwriter = null!;
             }
         }
 
-        public void AddControlFile(string localfile, CompressionHint hint, string filename = null)
+        public void AddControlFile(string localfile, CompressionHint hint, string? filename = null)
         {
             filename = filename ?? System.IO.Path.GetFileName(localfile);
             using (var t = m_compression.CreateFile(CONTROL_FILES_FOLDER + filename, hint, DateTime.UtcNow))
@@ -224,7 +225,7 @@ namespace Duplicati.Library.Main.Volumes
         public long FileCount { get { return m_filecount; } }
         public long FolderCount { get { return m_foldercount; } }
 
-        public void AddSymlink(string name, string metahash, long metasize, string metablockhash, IEnumerable<string> metablocklisthashes)
+        public void AddSymlink(string name, string? metahash, long metasize, string? metablockhash, IEnumerable<string>? metablocklisthashes)
         {
             AddMetaEntry(FilelistEntryType.Symlink, name, metahash, metasize, metablockhash, metablocklisthashes);
         }
@@ -245,7 +246,8 @@ namespace Duplicati.Library.Main.Volumes
             // is retried under a later name, and a recreate would otherwise take that time.
             using (var sr = new StreamWriter(this.m_compression.CreateFile(FILESET_FILENAME, CompressionHint.Compressible, DateTime.UtcNow), ENCODING))
             {
-                sr.Write(FilesetData.GetFilesetInstance(isFullBackup, filesetTime ?? ParseFilename(RemoteFilename).Time, pathCounts));
+                // The name was made by this writer, so it parses
+                sr.Write(FilesetData.GetFilesetInstance(isFullBackup, filesetTime ?? ParseFilename(RemoteFilename)!.Time, pathCounts));
             }
         }
 
@@ -284,12 +286,18 @@ namespace Duplicati.Library.Main.Volumes
         /// </summary>
         /// <param name="database">The database to read the labels from</param>
         /// <param name="replaced">The time of a fileset that this volume replaces under another time, or null</param>
+        /// <param name="replacement">The time that the label of the replaced fileset is recorded under, or null</param>
         /// <param name="cancellationToken">The cancellation token to use for the operation</param>
         /// <returns>A task that completes when the labels are added</returns>
-        internal async Task AddLabelsFileAsync(LocalDatabase database, DateTime? replaced, CancellationToken cancellationToken)
+        internal async Task AddLabelsFileAsync(LocalDatabase database, DateTime? replaced, DateTime? replacement, CancellationToken cancellationToken)
         {
+            // The replaced fileset has the label in the database until it is removed, and it is gone
+            // when this volume is the one that is read
             var labels = await database.GetFilesetLabelsAsync(cancellationToken)
-                .Where(x => x.Key.ToUniversalTime() != replaced?.ToUniversalTime())
+                .Where(x => replacement == null || x.Key.ToUniversalTime() != replacement.Value.ToUniversalTime())
+                .Select(x => replaced != null && replacement != null && x.Key.ToUniversalTime() == replaced.Value.ToUniversalTime()
+                    ? new KeyValuePair<DateTime, string>(replacement.Value, x.Value)
+                    : x)
                 .ToArrayAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (labels.Length > 0)

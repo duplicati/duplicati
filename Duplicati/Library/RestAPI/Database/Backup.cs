@@ -157,11 +157,14 @@ namespace Duplicati.Server.Database
         }
 
         /// <summary>
-        /// Sanitizes the settings from any fields in the PasswordFieldNames list.
+        /// Sanitizes the settings from any fields in the PasswordFieldNames list,
+        /// and from the secrets in a setting that holds a URL to report to.
         /// </summary>
         private void SanitizeSettings()
         {
             this.Settings = this.Settings.Where((setting) => !Connection.PasswordFieldNames.Contains(setting.Name)).ToArray();
+            foreach (var setting in this.Settings)
+                setting.Value = QuerystringMasking.RemoveFromUrlOption(setting.Name, setting.Value, Connection.PasswordFieldNames) ?? "";
         }
 
         /// <summary>
@@ -402,13 +405,13 @@ namespace Duplicati.Server.Database
             var result = new List<string>();
             foreach (var option in target.Options ?? [])
             {
-                if (QuerystringMasking.IsDestinationOption(option.Key))
+                if (QuerystringMasking.IsDestinationOption(option.Key, target.TargetUrl))
                     result.Add(option.Key.TrimStart('-').ToLowerInvariant() + "=" + TargetOptionText(option.Value));
 
                 foreach (var entry in TargetOptionList(option.Value)?.OfType<string>() ?? [])
                 {
                     var (_, ix) = SplitTargetOptionEntry(entry);
-                    if (QuerystringMasking.IsDestinationOption(TargetOptionEntryKey(entry)))
+                    if (QuerystringMasking.IsDestinationOption(TargetOptionEntryKey(entry), target.TargetUrl))
                         result.Add(option.Key.ToLowerInvariant() + ":" + TargetOptionEntryKey(entry).ToLowerInvariant() + "=" + (ix < 0 ? "" : entry[(ix + 1)..].Trim()));
                 }
             }
@@ -421,10 +424,11 @@ namespace Duplicati.Server.Database
         /// Gets the settings of a backup that select the server of the destination
         /// </summary>
         /// <param name="settings">The settings of the backup</param>
+        /// <param name="url">The URL of the destination of the backup</param>
         /// <returns>The settings in an order that does not depend on where they are</returns>
-        private static List<string> DestinationSettings(IEnumerable<ISetting>? settings)
+        private static List<string> DestinationSettings(IEnumerable<ISetting>? settings, string? url)
             => (settings ?? [])
-                .Where(x => x != null && QuerystringMasking.IsDestinationOption(x.Name))
+                .Where(x => x != null && QuerystringMasking.IsDestinationOption(x.Name, url))
                 .Select(x => x.Name.TrimStart('-').ToLowerInvariant() + "=" + x.Value)
                 .Order(StringComparer.Ordinal)
                 .ToList();
@@ -513,7 +517,7 @@ namespace Duplicati.Server.Database
 
             // The server can also be chosen by a setting, so a masked value is not restored when such a setting was changed
             string?[] previousUrls = [newConstr, constr, previous.TargetURL];
-            var destinationSettingsChanged = !DestinationSettings(Settings).SequenceEqual(DestinationSettings(previous.Settings), StringComparer.Ordinal);
+            var destinationSettingsChanged = !DestinationSettings(Settings, TargetURL).SequenceEqual(DestinationSettings(previous.Settings, previous.TargetURL), StringComparer.Ordinal);
 
             // An empty target is left for the validation to report, rather than failing here
             if (!string.IsNullOrEmpty(TargetURL))

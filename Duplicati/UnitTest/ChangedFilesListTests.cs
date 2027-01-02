@@ -76,10 +76,10 @@ public class ChangedFilesListTests : BasicSetupHelper
     private string Sub => Path.Combine(DATAFOLDER, "sub");
     private string ListFile => Path.Combine(BASEFOLDER, "changes.txt");
 
-    private Dictionary<string, string> Options()
+    private Dictionary<string, string?> Options()
         => new(TestOptions) { ["no-encryption"] = "true" };
 
-    private Dictionary<string, string> OptionsWithList()
+    private Dictionary<string, string?> OptionsWithList()
         => new(Options()) { ["changed-files-list"] = ListFile };
 
     private void CreateTree()
@@ -104,7 +104,7 @@ public class ChangedFilesListTests : BasicSetupHelper
         return ListFile;
     }
 
-    private async Task<IBackupResults> BackupAsync(Dictionary<string, string> options, IChangeListProvider? provider, Library.Utility.IFilter? filter)
+    private async Task<IBackupResults> BackupAsync(Dictionary<string, string?> options, IChangeListProvider? provider, Library.Utility.IFilter? filter)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         if (provider != null)
@@ -306,12 +306,38 @@ public class ChangedFilesListTests : BasicSetupHelper
         });
     }
 
+    /// <summary>
+    /// A path that is not a full one, as a space after the marker gives, was taken as a path outside
+    /// the sources and left out without a word, so the change it names was missing from the backup
+    /// </summary>
+    [Test]
+    [Category("ChangeList")]
+    [TestCase("E ")]
+    [TestCase("R ")]
+    [TestCase("E\t")]
+    [TestCase("E./")]
+    public async Task PathThatIsNotFull_FailsRunAsync(string prefix)
+    {
+        CreateTree();
+        TestUtils.AssertResults(await BackupAsync(Options(), null, null));
+
+        Modify(Path.Combine(DATAFOLDER, "a.txt"), "A2");
+        WriteList(prefix + Path.Combine(DATAFOLDER, "a.txt"));
+        var ex = Assert.CatchAsync<Exception>(async () =>
+        {
+            var r = await BackupAsync(OptionsWithList(), null, null);
+            if (r.Errors.Any())
+                throw new Exception(string.Join("; ", r.Errors));
+        });
+        Assert.That(ex?.ToString(), Does.Contain("not a full path"));
+    }
+
     [Test]
     [Category("ChangeList")]
     public async Task MissingListFile_FailsRunAsync()
     {
         CreateTree();
-        var options = new Dictionary<string, string>(Options()) { ["changed-files-list"] = Path.Combine(BASEFOLDER, "does-not-exist.txt") };
+        var options = new Dictionary<string, string?>(Options()) { ["changed-files-list"] = Path.Combine(BASEFOLDER, "does-not-exist.txt") };
         var ex = Assert.ThrowsAsync<UserInformationException>(async () => await BackupAsync(options, null, null));
         Assert.That(ex!.HelpID, Is.EqualTo("ChangeListFileMissing"));
     }
@@ -322,7 +348,7 @@ public class ChangedFilesListTests : BasicSetupHelper
     {
         CreateTree();
         WriteList("E" + Path.Combine(DATAFOLDER, "a.txt"));
-        var options = new Dictionary<string, string>(OptionsWithList()) { ["usn-policy"] = "on" };
+        var options = new Dictionary<string, string?>(OptionsWithList()) { ["usn-policy"] = "on" };
         var ex = Assert.ThrowsAsync<UserInformationException>(async () => await BackupAsync(options, null, null));
         Assert.That(ex!.HelpID, Is.EqualTo("ChangeListWithUsn"));
     }
@@ -333,7 +359,7 @@ public class ChangedFilesListTests : BasicSetupHelper
     {
         CreateTree();
         WriteList("E" + Path.Combine(DATAFOLDER, "a.txt"));
-        var options = new Dictionary<string, string>(OptionsWithList()) { ["changed-files"] = Path.Combine(DATAFOLDER, "a.txt") };
+        var options = new Dictionary<string, string?>(OptionsWithList()) { ["changed-files"] = Path.Combine(DATAFOLDER, "a.txt") };
         var ex = Assert.ThrowsAsync<UserInformationException>(async () => await BackupAsync(options, null, null));
         Assert.That(ex!.HelpID, Is.EqualTo("ChangedFilesListWithChangedFiles"));
     }
@@ -688,7 +714,7 @@ public class ChangedFilesListTests : BasicSetupHelper
     {
         CreateTree();
         WriteList("E" + Path.Combine(DATAFOLDER, "a.txt"));
-        var options = new Dictionary<string, string>(OptionsWithList()) { ["exclude-empty-folders"] = "true" };
+        var options = new Dictionary<string, string?>(OptionsWithList()) { ["exclude-empty-folders"] = "true" };
         var ex = Assert.ThrowsAsync<UserInformationException>(async () => await BackupAsync(options, null, null));
         Assert.That(ex!.HelpID, Is.EqualTo("ChangeListNotSupported"));
     }
@@ -736,7 +762,7 @@ public class ChangedFilesListTests : BasicSetupHelper
     {
         CreateTree();
         WriteList("E" + Path.Combine(DATAFOLDER, "a.txt"));
-        var options = new Dictionary<string, string>(OptionsWithList()) { ["symlink-policy"] = "follow" };
+        var options = new Dictionary<string, string?>(OptionsWithList()) { ["symlink-policy"] = "follow" };
         var ex = Assert.ThrowsAsync<UserInformationException>(async () => await BackupAsync(options, null, null));
         Assert.That(ex!.HelpID, Is.EqualTo("ChangeListNotSupported"));
     }

@@ -192,14 +192,14 @@ public class AbortedSourceMetadataTests : BasicSetupHelper
 
     private const string Source = "@/stuck|test-stuck-metadata://source";
 
-    private Dictionary<string, string> Prepare(StuckAt stuckAt, bool countFiles)
+    private Dictionary<string, string?> Prepare(StuckAt stuckAt, bool countFiles)
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new StuckMetadataProvider());
         Release.Reset();
         s_stuckAt = stuckAt;
         s_stuck = 0;
 
-        return new Dictionary<string, string>(TestOptions)
+        return new Dictionary<string, string?>(TestOptions)
         {
             ["no-encryption"] = "true",
             ["disable-file-scanner"] = countFiles ? "false" : "true",
@@ -238,7 +238,7 @@ public class AbortedSourceMetadataTests : BasicSetupHelper
                 "An aborted backup should end with the cancellation");
 
             // The local database is closed once the backup has returned
-            using var fs = new FileStream(options["dbpath"], FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            using var fs = new FileStream(options["dbpath"]!, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         }
         finally
         {

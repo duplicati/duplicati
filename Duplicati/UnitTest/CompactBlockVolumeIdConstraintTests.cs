@@ -41,7 +41,7 @@ namespace Duplicati.UnitTest
         [Category("Disruption"), Category("Bug")]
         public async Task CompactWithControllerSequence_ShouldNotCrash_Async()
         {
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["backup-test-samples"] = "0",
                 ["number-of-retries"] = "0",
@@ -96,7 +96,7 @@ namespace Duplicati.UnitTest
         [Category("Disruption"), Category("Bug")]
         public async Task CompactWithControllerSequence_AddBackFile_TriggersNotNullConstraint_Async()
         {
-            var testopts = new Dictionary<string, string>(TestOptions)
+            var testopts = new Dictionary<string, string?>(TestOptions)
             {
                 ["backup-test-samples"] = "0",
                 ["number-of-retries"] = "0",

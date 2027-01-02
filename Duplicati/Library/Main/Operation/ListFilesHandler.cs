@@ -53,7 +53,7 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         /// <param name="filesets">The listed versions</param>
         /// <param name="files">The listed files, or null</param>
-        private void SetResult(IEnumerable<IListResultFileset> filesets, IEnumerable<IListResultFile> files)
+        private void SetResult(IEnumerable<IListResultFileset> filesets, IEnumerable<IListResultFile>? files)
             => m_result.SetResult(filesets, OnlyMissingFromSource(files));
 
         /// <summary>
@@ -63,7 +63,7 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         /// <param name="files">The listed files, or null</param>
         /// <returns>The files to list</returns>
-        private IEnumerable<IListResultFile> OnlyMissingFromSource(IEnumerable<IListResultFile> files)
+        private IEnumerable<IListResultFile>? OnlyMissingFromSource(IEnumerable<IListResultFile>? files)
         {
             if (files == null || !m_options.ListMissingFromSource || m_options.ListFolderContents || m_options.ListPrefixOnly)
                 return files;
@@ -74,7 +74,7 @@ namespace Duplicati.Library.Main.Operation
                 .ToArray();
         }
 
-        public async Task RunAsync(IBackendManager backendManager, IEnumerable<string> filterstrings, IFilter compositefilter)
+        public async Task RunAsync(IBackendManager backendManager, IEnumerable<string>? filterstrings, IFilter? compositefilter)
         {
             var cancellationToken = m_result.TaskControl.ProgressToken;
             var parsedfilter = new FilterExpression(filterstrings);
@@ -96,7 +96,7 @@ namespace Duplicati.Library.Main.Operation
                         }
                     }
 
-                    IAsyncEnumerable<LocalListDatabase.IFileversion> files;
+                    IAsyncEnumerable<LocalListDatabase.IFileversion>? files;
                     if (m_options.ListFolderContents)
                     {
                         files = filesets.SelectFolderContentsAsync(filter, m_result.TaskControl.ProgressToken);
@@ -138,7 +138,7 @@ namespace Duplicati.Library.Main.Operation
                                 :
                                 await files.Select(async n =>
                                     new ListResultFile(
-                                        n.Path,
+                                        n.Path ?? throw new System.Exception("Unexpected null value for path"),
                                         await n
                                             .SizesAsync(m_result.TaskControl.ProgressToken)
                                             .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
@@ -187,7 +187,8 @@ namespace Duplicati.Library.Main.Operation
                 if (!await m_result.TaskControl.ProgressRendevouzAsync().ConfigureAwait(false))
                     return;
 
-                using (var tmpfile = await backendManager.GetAsync(firstEntry.File.Name, null, firstEntry.File.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false))
+                // Parsed from a listed file, so the file is set
+                using (var tmpfile = await backendManager.GetAsync(firstEntry.File!.Name, null, firstEntry.File!.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false))
                 {
                     VolumeReaderBase.UpdateOptionsFromManifest(RestoreHandler.GetCompressionModule(firstEntry.File.Name), tmpfile, m_options, firstEntry.File.Name);
                     using (var rd = new FilesetVolumeReader(RestoreHandler.GetCompressionModule(firstEntry.File.Name), tmpfile, m_options, firstEntry.File.Name))
@@ -223,7 +224,8 @@ namespace Duplicati.Library.Main.Operation
                 }
 
                 long flindex = 1;
-                var filteredListMap = filteredList.ToDictionary(x => x.Value.File.Name, x => x.Value);
+                // Parsed from a listed file, so the file is set
+                var filteredListMap = filteredList.ToDictionary(x => x.Value.File!.Name, x => x.Value);
                 await foreach (var (tmpfile, hash, size, name) in backendManager.GetFilesOverlappedAsync(filteredList.Select(x => new RemoteVolumeMapper(x.Value)), allowParityRepair: true, cancellationToken).ConfigureAwait(false))
                 {
                     var flentry = filteredListMap[name];
@@ -235,8 +237,7 @@ namespace Duplicati.Library.Main.Operation
 
                         foreach (var p in from n in rd.Files where Library.Utility.FilterExpression.Matches(filter, n.Path) select n)
                         {
-                            List<long> lst;
-                            if (!res.TryGetValue(p.Path, out lst))
+                            if (!res.TryGetValue(p.Path, out var lst))
                             {
                                 lst = new List<long>();
                                 res[p.Path] = lst;
@@ -275,15 +276,18 @@ namespace Duplicati.Library.Main.Operation
 
         private class RemoteVolumeMapper(IParsedVolume Volume) : IRemoteVolume
         {
-            public string Name => Volume.File.Name;
-            public string Hash => null;
-            public long Size => Volume.File.Size;
+            // Parsed from a listed file, so the file is set
+            public string Name => Volume.File!.Name;
+            public string? Hash => null;
+            // Parsed from a listed file, so the file is set
+            public long Size => Volume.File!.Size;
         }
 
         private static async Task<IEnumerable<IListResultFileset>> CreateResultSequenceAsync(IEnumerable<KeyValuePair<long, IParsedVolume>> filteredList, IBackendManager backendManager, Options options, CancellationToken cancelToken)
         {
             var list = new List<IListResultFileset>();
-            var map = filteredList.ToDictionary(x => x.Value.File.Name, x => x);
+            // Parsed from a listed file, so the file is set
+            var map = filteredList.ToDictionary(x => x.Value.File!.Name, x => x);
             await foreach (var (file, hash, size, name) in backendManager.GetFilesOverlappedAsync(filteredList.Select(x => new RemoteVolumeMapper(x.Value)), allowParityRepair: true, cancelToken).ConfigureAwait(false))
             {
                 // We must obtain the partial/full status from the fileset file in the dlist files.
