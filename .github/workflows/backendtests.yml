@@ -285,7 +285,7 @@ jobs:
       - name: Run the container tests
         run: >-
           dotnet test --no-build
-          --filter="ClassName~FtpTests|ClassName~WebDavTests|ClassName~SshTests|ClassName~SMBTests|ClassName~S3RustfsTests|ClassName~AzuriteTests"
+          --filter="ClassName~FtpTests|ClassName~WebDavTests|ClassName~SshTests|ClassName~SMBTests|ClassName~S3RustfsTests|ClassName~AzuriteTests|ClassName~GCSEmulatorTests"
           --logger:"console;verbosity=detailed"
           LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
   test_ftp:
@@ -533,6 +533,47 @@ jobs:
           TC_CLOUD_TOKEN: "${{ secrets.TC_CLOUD_TOKEN }}"
         run: >-
           dotnet test --no-build --filter="ClassName~AzuriteTests"
+          --logger:"console;verbosity=detailed"
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
+  test_gcs_emulator:
+    needs: check_secrets
+    if: needs.check_secrets.outputs.testcontainers_secrets_available == 'true'
+    name: GCS Tests (fake-gcs-server)
+    runs-on: "${{ matrix.os }}"
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore NuGet dependencies
+        run: >-
+          dotnet restore
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
+      - name: Build project
+        run: >-
+          dotnet build --no-restore
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
+      - name: Setup Testcontainers Cloud Client
+        uses: atomicjar/testcontainers-cloud-setup-action@7d1bab3fdfe0027c91936deca6b924d8a8a7a04d # v1.4.0
+        with:
+          token: "${{ secrets.TC_CLOUD_TOKEN }}"
+      - name: Run GCS tests against fake-gcs-server
+        env:
+          TC_CLOUD_TOKEN: "${{ secrets.TC_CLOUD_TOKEN }}"
+        run: >-
+          dotnet test --no-build --filter="ClassName~GCSEmulatorTests"
           --logger:"console;verbosity=detailed"
           LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
   test_webdav:

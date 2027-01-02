@@ -45,6 +45,9 @@ namespace Duplicati.Library.Backend.Strings
         public static string ServiceAccountFileDescriptionLong { get { return LC.L(@"Path to a file with JSON credentials for a Google Cloud service account. When set, AuthID is not required."); } }
         public static string AccessTokenDescriptionShort { get { return LC.L(@"OAuth access token"); } }
         public static string AccessTokenDescriptionLong { get { return LC.L(@"An OAuth access token for Google Cloud Storage that was obtained elsewhere. The token is used as it is and is not renewed, so the backend stops working when the token expires. When set, AuthID and the service account options are not used."); } }
+        public static string EndpointDescriptionShort { get { return LC.L(@"Address of the storage service"); } }
+        public static string EndpointDescriptionLong { get { return LC.L(@"The address to send the requests to instead of Google Cloud Storage, such as ""http://localhost:4443"". Use this for a service or an emulator that offers the JSON API of Google Cloud Storage. The credentials are sent to this address, so only set it to a service you trust."); } }
+        public static string InvalidEndpointError(string optionname) { return LC.L(@"The option --{0} must be an http or https address without a query string, a fragment or a user name.", optionname); }
         public static string RetentionPolicyModeDescriptionShort { get { return LC.L(@"Specify retention policy mode"); } }
         public static string RetentionPolicyModeDescriptionLong { get { return LC.L(@"This option specifies the retention policy mode to use when setting object lock. Possible values are 'Locked' and 'Unlocked'."); } }
     }
