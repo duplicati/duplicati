@@ -77,13 +77,13 @@ namespace Duplicati.UnitTest
         [TestCase(false)]
         public async Task ABackupWithoutChangesNamesTheLatestVersion_Async(bool dryrun)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             var messages = new List<string>();
             async Task<string[]> BackupAsync(string name, bool dryrunBackup)
             {
                 messages.Clear();
-                using (Log.StartScope(x => { lock (messages) messages.Add(x.Id); }, x => x.Id != null && x.Id.Contains("VersionName")))
-                using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options)
+                using (Log.StartScope(x => { if (x.Id is { } id) lock (messages) messages.Add(id); }, x => x.Id != null && x.Id.Contains("VersionName")))
+                using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options)
                 {
                     ["version-name"] = name,
                     ["dry-run"] = dryrunBackup ? "true" : "false"

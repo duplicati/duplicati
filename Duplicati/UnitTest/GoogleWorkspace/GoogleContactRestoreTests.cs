@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -155,7 +153,7 @@ public class GoogleContactRestoreTests
     /// <param name="ignoreExisting">Whether the option to ignore existing items is set</param>
     /// <param name="people">The contacts in the backup</param>
     /// <returns>The ids of the warnings and errors written during the restore</returns>
-    private static async Task<IEnumerable<string>> RestoreAsync(FakeContacts contacts, bool ignoreExisting, IReadOnlyList<Person> people)
+    private static async Task<IEnumerable<string?>> RestoreAsync(FakeContacts contacts, bool ignoreExisting, IReadOnlyList<Person> people)
     {
         var items = people.SelectMany((x, i) => new GoogleRestoreTestSupport.Item[]
         {

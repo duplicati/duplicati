@@ -189,7 +189,7 @@ namespace Duplicati.UnitTest
         [TestCase(true, true)]
         public async Task TestBackupDryRunReportsTheChangesOfARealBackupAsync(bool change, bool changedFiles)
         {
-            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
             var target = "file://" + TARGETFOLDER;
             var modified = Path.Combine(DATAFOLDER, "modified.txt");
             var added = Path.Combine(DATAFOLDER, "added.txt");
@@ -208,11 +208,11 @@ namespace Duplicati.UnitTest
             var backendBefore = Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray();
             var volumesBefore = await ReadRemoteVolumeStatesAsync();
 
-            var runoptions = new Dictionary<string, string>(options);
+            var runoptions = new Dictionary<string, string?>(options);
             if (changedFiles)
                 runoptions["changed-files"] = change ? string.Join(Path.PathSeparator, modified, added) : modified;
 
-            using (var c = new Controller(target, new Dictionary<string, string>(runoptions) { ["dry-run"] = "true" }, null))
+            using (var c = new Controller(target, new Dictionary<string, string?>(runoptions) { ["dry-run"] = "true" }, null))
             {
                 var res = await c.BackupAsync(new[] { DATAFOLDER });
                 TestUtils.AssertResults(res);

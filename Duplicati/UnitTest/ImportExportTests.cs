@@ -143,7 +143,12 @@ namespace Duplicati.UnitTest
             managed.ExternalID = externalId;
             connection.AddOrUpdateBackupAndSchedule(managed, null);
 
-            var stored = connection.GetBackup(managed.ID);
+            // Fails the test with a clear message if a backup has no ID or is not in the database
+            IBackup Stored(string? id)
+                => connection.GetBackup(id ?? throw new InvalidOperationException("The backup has no ID"))
+                    ?? throw new InvalidOperationException($"The backup {id} was not found");
+
+            var stored = Stored(managed.ID);
             Assert.AreEqual(externalId, stored.ExternalID);
             Assert.AreEqual(externalId, connection.Backups[0].ExternalID);
 
@@ -154,11 +159,11 @@ namespace Duplicati.UnitTest
             exported.Backup.ExternalID = externalId;
             exported.Backup.Name = "copy";
             var file = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
-            File.WriteAllBytes(file, BackupImportExportHandler.ExportToJSON(exported, null));
-            BackupImportExportHandler.ImportBackup(connection, file, false, () => null);
+            File.WriteAllBytes(file, BackupImportExportHandler.ExportToJSON(exported, null!)); // No passphrase on purpose: an unencrypted export
+            BackupImportExportHandler.ImportBackup(connection, file, false, () => null!); // An unencrypted file asks for no password
             Assert.AreEqual(2, connection.Backups.Length);
-            Assert.IsNull(connection.GetBackup(connection.Backups[1].ID).ExternalID, "The copy does not have an ID");
-            Assert.AreEqual(externalId, connection.GetBackup(managed.ID).ExternalID, "The existing backup keeps the ID");
+            Assert.IsNull(Stored(connection.Backups[1].ID).ExternalID, "The copy does not have an ID");
+            Assert.AreEqual(externalId, Stored(managed.ID).ExternalID, "The existing backup keeps the ID");
         }
 
         [Test]

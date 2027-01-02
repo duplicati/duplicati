@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -45,9 +43,9 @@ public class RestoreWithLostBlocksTests : BasicSetupHelper
     /// </summary>
     /// <param name="allBlocks">Whether all data of the larger file is lost, or only a part of it</param>
     /// <returns>The options to restore with, and the contents of the larger file</returns>
-    private async Task<(Dictionary<string, string> Options, byte[] Lost)> BackupAndLoseDataAsync(bool allBlocks)
+    private async Task<(Dictionary<string, string?> Options, byte[] Lost)> BackupAndLoseDataAsync(bool allBlocks)
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true", ["dblock-size"] = "1mb", ["blocksize"] = "100kb" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true", ["dblock-size"] = "1mb", ["blocksize"] = "100kb" };
 
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "kept"), new byte[50000]);
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))

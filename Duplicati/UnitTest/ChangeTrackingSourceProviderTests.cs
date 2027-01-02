@@ -610,7 +610,7 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         var options = Prepare();
         await FirstRunAsync(options);
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["version-name"] = "before the upgrade" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["version-name"] = "before the upgrade" }, null))
         {
             var stopped = false;
             Scenario.Current = new Scenario

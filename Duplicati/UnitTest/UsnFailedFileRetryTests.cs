@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -42,7 +40,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class UsnFailedFileRetryTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => new(TestOptions)
+    private Dictionary<string, string?> Options => new(TestOptions)
     {
         ["usn-policy"] = "required",
         ["snapshot-policy"] = "off"

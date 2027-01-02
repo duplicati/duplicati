@@ -454,7 +454,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(aero, "aero");
             File.WriteAllText(odos, "odos");
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 

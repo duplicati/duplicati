@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -57,7 +55,7 @@ public class UsnChangedFilterTests : BasicSetupHelper
         var document = Path.Combine(DATAFOLDER, "document.docx");
         File.WriteAllText(document, "document");
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["usn-policy"] = "required",
             ["snapshot-policy"] = "off"

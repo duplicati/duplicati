@@ -31,8 +31,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Main;
 using NUnit.Framework;
 
-#nullable enable
-
 namespace Duplicati.UnitTest;
 
 /// <summary>
@@ -139,11 +137,11 @@ public class BackupWithStalledDownloadTests : BasicSetupHelper
         File.WriteAllBytes(Path.Combine(DATAFOLDER, "data.bin"), data);
 
         // The files are made by a backup to the folder that the server then lists
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions) { ["backup-test-samples"] = "0" }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions) { ["backup-test-samples"] = "0" }, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
         using var server = new StallingWebDav(TARGETFOLDER, answer);
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["backup-test-samples"] = "1",
             ["read-write-timeout"] = "2s",
