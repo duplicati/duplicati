@@ -442,14 +442,18 @@ public static class PreloadSettingsLoader
     }
 
     /// <summary>
-    /// Applies loaded environment variables, but does not overwrite existing ones
+    /// Applies loaded environment variables, but does not overwrite existing ones.
+    /// A variable that is set with another casing of the name counts as existing.
     /// </summary>
     /// <param name="env">The environment variables to apply</param>
-    private static void ApplyEnvironmentVariables(Dictionary<string, string> env)
+    internal static void ApplyEnvironmentVariables(Dictionary<string, string> env)
     {
-        var current = Environment.GetEnvironmentVariables();
+        // The names are case sensitive on Linux and macOS, but the variables with the application name
+        // in them are read in either casing, with the upper case name first. A preload value in one
+        // casing would then replace a value that is set in the environment with the other casing.
+        var current = new HashSet<string>(Environment.GetEnvironmentVariables().Keys.OfType<string>(), StringComparer.OrdinalIgnoreCase);
         foreach (var kvp in env)
-            if (!current.Contains(kvp.Key))
+            if (current.Add(kvp.Key))
                 Environment.SetEnvironmentVariable(kvp.Key, kvp.Value ?? "");
     }
 

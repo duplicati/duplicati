@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
 using Duplicati.Library.AutoUpdater;
 using Duplicati.Library.UsageReporter;
 using NUnit.Framework;
@@ -113,6 +114,36 @@ public class AppEnvironmentVariableTests
     public void NothingIsReadWhenNeitherNameIsSet()
     {
         Assert.That(AutoUpdateSettings.GetAppEnvironmentVariable(m_template), Is.Null);
+    }
+
+    [Test]
+    public void APreloadValueInUpperCaseDoesNotReplaceTheOtherName()
+    {
+        // The preload settings do not overwrite a variable that is set, and the name in upper case is read first
+        Environment.SetEnvironmentVariable(m_mixedCaseName, "environment");
+
+        PreloadSettingsLoader.ApplyEnvironmentVariables(new Dictionary<string, string> { [m_upperCaseName] = "preload" });
+
+        Assert.That(AutoUpdateSettings.GetAppEnvironmentVariable(m_template), Is.EqualTo("environment"));
+    }
+
+    [Test]
+    public void APreloadValueWithTheCasingOfTheApplicationNameDoesNotReplaceTheOtherName()
+    {
+        Environment.SetEnvironmentVariable(m_upperCaseName, "environment");
+
+        PreloadSettingsLoader.ApplyEnvironmentVariables(new Dictionary<string, string> { [m_mixedCaseName] = "preload" });
+
+        Assert.That(AutoUpdateSettings.GetAppEnvironmentVariable(m_template), Is.EqualTo("environment"));
+        Assert.That(Environment.GetEnvironmentVariable(m_mixedCaseName), Is.Not.EqualTo("preload"));
+    }
+
+    [Test]
+    public void APreloadValueIsAppliedWhenNeitherNameIsSet()
+    {
+        PreloadSettingsLoader.ApplyEnvironmentVariables(new Dictionary<string, string> { [m_upperCaseName] = "preload" });
+
+        Assert.That(AutoUpdateSettings.GetAppEnvironmentVariable(m_template), Is.EqualTo("preload"));
     }
 
     [Test]
