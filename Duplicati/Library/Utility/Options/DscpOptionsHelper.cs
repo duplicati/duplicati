@@ -23,6 +23,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Threading;
@@ -132,7 +133,7 @@ public static class DscpOptionsHelper
             {
                 // A socket for both address families sends IPv4 packets with the IPv4 setting
                 // and IPv6 packets with the IPv6 setting, so such a socket gets both
-                if (socket.AddressFamily == AddressFamily.InterNetwork || socket.DualMode)
+                if (socket.AddressFamily == AddressFamily.InterNetwork || (socket.DualMode && !OperatingSystem.IsMacOS()))
                     socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, trafficClass);
 
                 if (socket.AddressFamily == AddressFamily.InterNetworkV6)
@@ -151,12 +152,37 @@ public static class DscpOptionsHelper
         /// <param name="endPoint">The host and port to connect to</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>The connected socket</returns>
-        internal async ValueTask<Socket> ConnectAsync(System.Net.EndPoint endPoint, CancellationToken cancellationToken)
+        internal async ValueTask<Socket> ConnectAsync(EndPoint endPoint, CancellationToken cancellationToken)
         {
-            // As the handler does when it opens the connection itself
-            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            // Darwin rejects IP_TOS on IPv6 TCP sockets, including dual-mode sockets.
+            // Resolve first so IPv4 connections get a native IPv4 socket before the SYN.
+            if (OperatingSystem.IsMacOS() && endPoint is DnsEndPoint dns)
+            {
+                var addresses = await Dns.GetHostAddressesAsync(dns.Host, dns.AddressFamily, cancellationToken).ConfigureAwait(false);
+                for (var i = 0; i < addresses.Length; i++)
+                {
+                    try
+                    {
+                        var address = addresses[i];
+                        if (address.IsIPv4MappedToIPv6)
+                            address = address.MapToIPv4();
+                        return await ConnectAsync(new IPEndPoint(address, dns.Port), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (SocketException) when (i + 1 < addresses.Length && !cancellationToken.IsCancellationRequested)
+                    {
+                        // Try the next address, preserving the last connection error.
+                    }
+                }
+
+                throw new SocketException((int)SocketError.HostNotFound);
+            }
+
+            var socket = endPoint is IPEndPoint ip
+                ? new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
+                : new Socket(SocketType.Stream, ProtocolType.Tcp);
             try
             {
+                socket.NoDelay = true;
                 ApplyTo(socket);
                 await socket.ConnectAsync(endPoint, cancellationToken).ConfigureAwait(false);
                 return socket;

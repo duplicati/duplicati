@@ -100,8 +100,29 @@ public class DscpOptionTests
         new DscpOptionsHelper.DscpOptions(8).ApplyTo(marked);
         new DscpOptionsHelper.DscpOptions(null).ApplyTo(plain);
 
-        Assert.That(marked.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
+        if (OperatingSystem.IsMacOS() && marked.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            // Darwin only accepts IPV6_TCLASS on an IPv6 TCP socket, even in dual mode.
+            var trafficClass = new byte[sizeof(int)];
+            marked.GetRawSocketOption(41, 36, trafficClass);
+            Assert.That(BitConverter.ToInt32(trafficClass), Is.EqualTo(8 << 2));
+        }
+        else
+            Assert.That(marked.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
         Assert.That(plain.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task AResolvedIPv4DestinationUsesAnIPv4SocketForTheMark()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ip = (IPEndPoint)listener.LocalEndpoint;
+        EndPoint destination = OperatingSystem.IsMacOS() ? new DnsEndPoint("127.0.0.1", ip.Port) : ip;
+        using var socket = await new DscpOptionsHelper.DscpOptions(8).ConnectAsync(destination, cts.Token);
+        Assert.That(socket.AddressFamily, Is.EqualTo(AddressFamily.InterNetwork));
+        Assert.That(socket.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
     }
 
     /// <summary>
