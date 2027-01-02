@@ -246,8 +246,9 @@ namespace Duplicati.Library.Backend
             }
             catch (DropboxException de)
             {
-
-                if (de.errorJSON?["error"]?[".tag"]?.ToString() == "path" && de.errorJSON["error"]?["path"]?[".tag"]?.ToString() == "conflict")
+                // A file with the name of the folder is a conflict too, and is not the folder
+                if (de.errorJSON?["error"]?[".tag"]?.ToString() == "path" && de.errorJSON["error"]?["path"]?[".tag"]?.ToString() == "conflict"
+                    && de.errorJSON["error"]?["path"]?["conflict"]?[".tag"]?.ToString() == "folder")
                     throw new FolderAreadyExistedException();
                 throw;
             }

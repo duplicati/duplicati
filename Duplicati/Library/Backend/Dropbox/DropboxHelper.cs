@@ -228,20 +228,12 @@ namespace Duplicati.Library.Backend
             await Utility.Utility.WithTimeout(m_timeouts.ListTimeout, cancelToken, async ct =>
             {
                 using var req = await CreateRequestAsync(WebApi.Dropbox.DeleteUrl(), HttpMethod.Post, ct).ConfigureAwait(false);
-                req.Options.Set(FolderDeleteRequestOption, true);
                 req.Content = JsonContent.Create(new PathArg { path = path });
                 using var response = await GetResponseAsync(req, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
 
         private static readonly HttpRequestOptionsKey<bool> FileRequestOption = new HttpRequestOptionsKey<bool>("FileRequestOption");
-
-        /// <summary>
-        /// Marks a folder delete. Dropbox answers every error of a delete with 409, and only
-        /// a missing path means the folder is gone; any other error, such as a folder with
-        /// too many files to delete in one call, is kept as the Dropbox error it is.
-        /// </summary>
-        private static readonly HttpRequestOptionsKey<bool> FolderDeleteRequestOption = new HttpRequestOptionsKey<bool>("FolderDeleteRequestOption");
 
         /// <summary>
         /// Reads the error summary of a Dropbox error response
@@ -260,9 +252,20 @@ namespace Duplicati.Library.Backend
             }
         }
 
+        /// <summary>
+        /// Checks if a Dropbox error response says that the path of the request is not there.
+        /// Dropbox answers every error of a call with 409, so the status alone does not tell.
+        /// </summary>
+        /// <param name="errJson">The parsed error response</param>
+        /// <returns>True if the path is missing</returns>
+        private static bool IsPathMissing(JsonNode? errJson)
+            => GetErrorSummary(errJson) is string summary
+                && new[] { "path/not_found", "path_lookup/not_found", "from_lookup/not_found" }.Any(x => summary.StartsWith(x, StringComparison.Ordinal));
+
         public override async Task AttemptParseAndThrowExceptionAsync(Exception ex, HttpResponseMessage? response, CancellationToken cancellationToken)
         {
             string json = string.Empty;
+            JsonNode? errJson = null;
 
             if (response != null)
             {
@@ -275,34 +278,23 @@ namespace Duplicati.Library.Backend
                     // If reading fails, continue with empty string
                 }
 
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(json))
+                        errJson = JsonNode.Parse(json);
+                }
+                catch
+                {
+                    // Parsing failed
+                }
+
                 var isFileRequest = response.RequestMessage?.Options.TryGetValue(FileRequestOption, out var fileRequest) == true && fileRequest;
-                var isFolderDeleteRequest = response.RequestMessage?.Options.TryGetValue(FolderDeleteRequestOption, out var folderDeleteRequest) == true && folderDeleteRequest;
 
                 // Map HTTP status codes
                 switch (response.StatusCode)
                 {
                     case HttpStatusCode.NotFound:
-                    case HttpStatusCode.Conflict:
-                        if (isFolderDeleteRequest)
-                        {
-                            JsonNode? deleteError = null;
-                            try
-                            {
-                                if (!string.IsNullOrWhiteSpace(json))
-                                    deleteError = JsonNode.Parse(json);
-                            }
-                            catch (System.Text.Json.JsonException)
-                            {
-                                // Not a Dropbox error response
-                            }
-
-                            if (response.StatusCode == HttpStatusCode.NotFound || (GetErrorSummary(deleteError)?.StartsWith("path_lookup/not_found", StringComparison.Ordinal) ?? false))
-                                throw new Interface.FolderMissingException(json);
-
-                            // Any other error is reported as the Dropbox error below
-                            break;
-                        }
-
+                    case HttpStatusCode.Conflict when IsPathMissing(errJson):
                         if (isFileRequest)
                             throw new Interface.FileMissingException(json);
                         else
@@ -321,17 +313,6 @@ namespace Duplicati.Library.Backend
                             "DropboxOverQuotaError",
                             ex);
                 }
-            }
-
-            JsonNode? errJson = null;
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(json))
-                    errJson = JsonNode.Parse(json);
-            }
-            catch
-            {
-                // Parsing failed
             }
 
             if (errJson != null)
