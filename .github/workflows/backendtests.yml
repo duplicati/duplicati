@@ -285,7 +285,7 @@ jobs:
       - name: Run the container tests
         run: >-
           dotnet test --no-build
-          --filter="ClassName~FtpTests|ClassName~WebDavTests|ClassName~SshTests|ClassName~SMBTests|ClassName~S3RustfsTests|ClassName~AzuriteTests"
+          --filter="ClassName~FtpTests|ClassName~WebDavTests|ClassName~SshTests|ClassName~SMBTests|ClassName~S3RustfsTests|ClassName~AzuriteTests|ClassName~OpenStackSwiftTests"
           --logger:"console;verbosity=detailed"
           LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
   test_ftp:
