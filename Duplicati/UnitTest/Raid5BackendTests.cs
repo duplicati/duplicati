@@ -46,9 +46,9 @@ public class Raid5BackendTests : BasicSetupHelper
     private string Folder(int destination) => Path.Combine(TARGETFOLDER, "disk" + destination);
 
     /// <summary>The options that make a RAID 5 of the folders</summary>
-    private Dictionary<string, string> RaidOptions(Dictionary<string, string> options, int count = 3)
+    private Dictionary<string, string?> RaidOptions(Dictionary<string, string?> options, int count = 3)
     {
-        var result = new Dictionary<string, string>(options);
+        var result = new Dictionary<string, string?>(options);
         for (var i = 0; i < count; i++)
             result[Raid5Backend.DESTINATION_OPTION_PREFIX + (i + 1)] = "file://" + Folder(i);
         return result;
@@ -57,7 +57,7 @@ public class Raid5BackendTests : BasicSetupHelper
     /// <summary>Creates the backend through the loader, as an operation does</summary>
     private IBackend CreateBackend(int count = 3, params string[] flags)
     {
-        var options = RaidOptions(flags.ToDictionary(x => x, x => "true"), count);
+        var options = RaidOptions(flags.ToDictionary(x => x, x => (string?)"true"), count);
         return BackendLoader.GetBackend("raid5://", options.ToDictionary(x => x.Key, x => (string?)x.Value))!;
     }
 
@@ -232,6 +232,66 @@ public class Raid5BackendTests : BasicSetupHelper
     }
 
     [Test]
+    public async Task ADamagedPartIsUploadedAgainWithTheRebuildOptionAsync()
+    {
+        var data = RandomData(100_000);
+        using (var backend = CreateBackend())
+        {
+            await backend.CreateFolderAsync(CancellationToken.None);
+            await backend.PutAsync("a", WriteSource(data), CancellationToken.None);
+        }
+
+        for (var index = 0; index < 2; index++)
+        {
+            var path = PartPath("a", index);
+            var good = File.ReadAllBytes(path);
+            var bad = (byte[])good.Clone();
+            bad[1234] ^= 1;
+            File.WriteAllBytes(path, bad);
+
+            foreach (var flags in new[] { [], new[] { "raid5-rebuild", "dry-run" } })
+            {
+                using var backend = CreateBackend(3, flags);
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(bad), "Nothing is uploaded without the option or in a dry run");
+            }
+
+            using (var backend = CreateBackend(3, "raid5-rebuild"))
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(good), $"Part {index} is the same as before");
+        }
+
+        Assert.That(AllParts(), Has.Length.EqualTo(3));
+
+        // Any destination can be lost again
+        for (var lost = 0; lost < 3; lost++)
+        {
+            MoveAway(lost);
+            using (var backend = CreateBackend())
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+            MoveBack(lost);
+        }
+    }
+
+    [Test]
+    public async Task AFileIsReadWhenItsDamagedPartCannotBeReplacedAsync()
+    {
+        var destinations = CreateFaultyDestinations();
+        using var backend = new Raid5Backend(destinations, true);
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.PutAsync("a", WriteSource(RandomData(100_000)), CancellationToken.None);
+        var path = PartPath("a", 0);
+        var bytes = File.ReadAllBytes(path);
+        bytes[1234] ^= 1;
+        File.WriteAllBytes(path, bytes);
+
+        foreach (var destination in destinations)
+            destination.FailAfterPut = true;
+
+        Assert.That(await GetAsync(backend, "a"), Is.EqualTo(RandomData(100_000)));
+    }
+
+    [Test]
     public async Task AReplacedDestinationIsFilledAgainAsync()
     {
         var lengths = new[] { 0, 1, 50_000, 70_001 };
@@ -382,12 +442,16 @@ public class Raid5BackendTests : BasicSetupHelper
             => FailDelete ? throw new IOException("The destination is away") : inner.DeleteAsync(remotename, cancellationToken);
     }
 
+    /// <summary>Creates three folders that can be made to fail</summary>
+    private FaultyDestination[] CreateFaultyDestinations()
+        => Enumerable.Range(0, 3)
+            .Select(x => new FaultyDestination(BackendLoader.GetBackend("file://" + Folder(x), new Dictionary<string, string?>())!))
+            .ToArray();
+
     /// <summary>Creates the backend on three folders that can be made to fail</summary>
     private (Raid5Backend Backend, FaultyDestination[] Destinations) CreateFaultyBackend()
     {
-        var destinations = Enumerable.Range(0, 3)
-            .Select(x => new FaultyDestination(BackendLoader.GetBackend("file://" + Folder(x), new Dictionary<string, string?>())!))
-            .ToArray();
+        var destinations = CreateFaultyDestinations();
         return (new Raid5Backend(destinations, false), destinations);
     }
 
@@ -551,7 +615,7 @@ public class Raid5BackendTests : BasicSetupHelper
     [Test]
     public async Task TheRemoteNameSuffixIsAddedOnceAsync()
     {
-        var options = RaidOptions(new Dictionary<string, string> { ["remote-filename-suffix"] = ".bin" });
+        var options = RaidOptions(new Dictionary<string, string?> { ["remote-filename-suffix"] = ".bin" });
         using var backend = BackendLoader.GetBackend("raid5://", options.ToDictionary(x => x.Key, x => (string?)x.Value))!;
         await backend.CreateFolderAsync(CancellationToken.None);
         await backend.PutAsync("x", WriteSource([1]), CancellationToken.None);
@@ -584,7 +648,7 @@ public class Raid5BackendTests : BasicSetupHelper
         }
 
         public void SetOperationProgress(IOperationProgress progress) { }
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void WriteMessage(Library.Logging.LogEntry entry) { }
     }
 
@@ -689,5 +753,147 @@ public class Raid5BackendTests : BasicSetupHelper
         // The urls hold credentials, so the server encrypts them and leaves them out of exports
         for (var i = 1; i <= Raid5Backend.MAX_DESTINATIONS; i++)
             Assert.That(Connection.PasswordFieldNames, Does.Contain(Raid5Backend.DESTINATION_OPTION_PREFIX + i));
+    }
+
+    [Test]
+    public async Task ADestinationWithoutItsMarkerFileIsReadFromTheOthersAsync()
+    {
+        // The file backend fails when it is created, before anything is listed
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        for (var i = 0; i < 3; i++)
+        {
+            Directory.CreateDirectory(Folder(i));
+            File.WriteAllText(Path.Combine(Folder(i), "disk.txt"), "");
+            options[Raid5Backend.DESTINATION_OPTION_PREFIX + (i + 1)] += "?alternate-destination-marker=disk.txt";
+        }
+
+        var data = RandomData(1000);
+        using (var backend = BackendLoader.GetBackend("raid5://", options)!)
+            await backend.PutAsync("a", WriteSource(data), CancellationToken.None);
+
+        for (var lost = 0; lost < 3; lost++)
+        {
+            MoveAway(lost);
+            using (var backend = BackendLoader.GetBackend("raid5://", options)!)
+            {
+                Assert.That(await ListAsync(backend), Is.EqualTo(new Dictionary<string, long> { ["a"] = data.Length }));
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+
+                // The error of the destination is the one that is reported
+                foreach (var action in new Func<Task>[]
+                {
+                    () => backend.PutAsync("b", WriteSource(data), CancellationToken.None),
+                    () => backend.TestAsync(false, CancellationToken.None),
+                    () => backend.CreateFolderAsync(CancellationToken.None),
+                })
+                    Assert.That((await CatchAsync(action) as UserInformationException)?.HelpID, Is.EqualTo("NoDestinationWithMarker"));
+                Assert.That((await CatchAsync(() => backend.DeleteAsync("a", CancellationToken.None)) as UserInformationException)?.HelpID, Is.EqualTo("Raid5DeleteNeedsAllDestinations"));
+                Assert.That(await ListAsync(backend), Has.Count.EqualTo(1), "The failed upload left nothing");
+            }
+            MoveBack(lost);
+        }
+
+        // Two missing destinations are one too many. The engine would create the folder of the first one
+        // if it only got the error for a missing folder.
+        MoveAway(0);
+        MoveAway(1);
+        options[Raid5Backend.DESTINATION_OPTION_PREFIX + 1] = "file://" + Folder(0);
+        using (var backend = BackendLoader.GetBackend("raid5://", options)!)
+            Assert.That((await CatchAsync(() => ListAsync(backend)) as UserInformationException)?.HelpID, Is.EqualTo("NoDestinationWithMarker"));
+    }
+
+    [Test]
+    public void ADestinationWithAnUnknownSchemeIsAnError()
+    {
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        options[Raid5Backend.DESTINATION_OPTION_PREFIX + 2] = "nosuchbackend://folder";
+        var ex = Assert.Throws<UserInformationException>(() => BackendLoader.GetBackend("raid5://", options));
+        Assert.That(ex!.HelpID, Is.EqualTo("Raid5UnsupportedDestination"));
+    }
+
+    [Test]
+    public async Task ADestinationThatComesBackIsUsedFromTheNextListingAsync()
+    {
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        for (var i = 0; i < 3; i++)
+        {
+            Directory.CreateDirectory(Folder(i));
+            File.WriteAllText(Path.Combine(Folder(i), "disk.txt"), "");
+            options[Raid5Backend.DESTINATION_OPTION_PREFIX + (i + 1)] += "?alternate-destination-marker=disk.txt";
+        }
+
+        var data = RandomData(1000);
+        using (var backend = BackendLoader.GetBackend("raid5://", options)!)
+            await backend.PutAsync("a", WriteSource(data), CancellationToken.None);
+
+        for (var lost = 0; lost < 3; lost++)
+        {
+            // The same instance is used for a whole operation, so it has to find the destination again
+            MoveAway(lost);
+            using var backend = BackendLoader.GetBackend("raid5://", options)!;
+            Assert.That(await ListAsync(backend), Has.Count.EqualTo(1));
+            Assert.That((await CatchAsync(() => backend.PutAsync("b", WriteSource(data), CancellationToken.None)) as UserInformationException)?.HelpID, Is.EqualTo("NoDestinationWithMarker"));
+
+            MoveBack(lost);
+            await backend.PutAsync("b", WriteSource(data), CancellationToken.None);
+            await backend.TestAsync(false, CancellationToken.None);
+            Assert.That(await ListAsync(backend), Has.Count.EqualTo(2));
+            Assert.That(Directory.GetFiles(Folder(lost)), Has.Length.EqualTo(3), "The marker and a part of each file");
+            Assert.That(await GetAsync(backend, "b"), Is.EqualTo(data));
+            await backend.DeleteAsync("b", CancellationToken.None);
+            Assert.That(Directory.GetFiles(Folder(lost)), Has.Length.EqualTo(2));
+        }
+    }
+
+    [Test]
+    public void ADestinationWithAMistakeInItsSetupIsAnError()
+    {
+        // Only a destination that may be away is left out, so the mistake is reported at once
+        BackendLoader.AddBackend(new SetupErrorBackend());
+        try
+        {
+            var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+            options[Raid5Backend.DESTINATION_OPTION_PREFIX + 2] = SetupErrorBackend.PROTOCOL_KEY + "://folder";
+            Assert.Throws<ArgumentException>(() => BackendLoader.GetBackend("raid5://", options));
+        }
+        finally
+        {
+            BackendLoader.RemoveBackend(SetupErrorBackend.PROTOCOL_KEY);
+        }
+    }
+
+    [Test]
+    public void ARaidThatCannotBeCreatedIsNotLeftOut()
+    {
+        var options = RaidOptions([]).ToDictionary(x => x.Key, x => (string?)x.Value);
+        options[Raid5Backend.DESTINATION_OPTION_PREFIX + 3] = "raid0://";
+        var ex = Assert.Throws<UserInformationException>(() => BackendLoader.GetBackend("raid5://", options));
+        Assert.That(ex!.HelpID, Is.EqualTo("Raid0TooFewDestinations"));
+    }
+
+    /// <summary>A backend that cannot be created, with an error that is not from a destination that is away</summary>
+    private sealed class SetupErrorBackend : IBackend
+    {
+        public const string PROTOCOL_KEY = "raid5setuperror";
+
+        public SetupErrorBackend()
+        {
+        }
+
+        public SetupErrorBackend(string url, Dictionary<string, string?> options)
+            => throw new ArgumentException("The setup is wrong");
+
+        public string DisplayName => PROTOCOL_KEY;
+        public string ProtocolKey => PROTOCOL_KEY;
+        public string Description => PROTOCOL_KEY;
+        public IList<ICommandLineArgument> SupportedCommands => [];
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task PutAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task GetAsync(string remotename, string filename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteAsync(string remotename, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task TestAsync(bool alsoWrite, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task CreateFolderAsync(CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => throw new NotSupportedException();
+        public void Dispose() { }
     }
 }

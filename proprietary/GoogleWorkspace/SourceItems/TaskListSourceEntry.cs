@@ -15,6 +15,10 @@ internal class TaskListSourceEntry(string parentPath, string userId, TaskList ta
     public override async IAsyncEnumerable<ISourceProviderEntry> Enumerate([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var request = tasksService.Tasks.List(taskList.Id);
+        // The largest page the API allows, as the hidden tasks make the lists long
+        request.MaxResults = 100;
+        // Tasks that were completed in the Google apps are hidden
+        request.ShowHidden = true;
 
         string? nextPageToken = null;
         do

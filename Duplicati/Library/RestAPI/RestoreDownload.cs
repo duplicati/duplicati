@@ -24,6 +24,7 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Utility;
 
 namespace Duplicati.Server;
@@ -34,6 +35,11 @@ namespace Duplicati.Server;
 /// </summary>
 public static class RestoreDownload
 {
+    /// <summary>
+    /// The tag used for logging
+    /// </summary>
+    private static readonly string LOGTAG = Library.Logging.Log.LogTagFromType(typeof(RestoreDownload));
+
     /// <summary>
     /// The origin of a registered download, followed by the name to download it as
     /// </summary>
@@ -73,15 +79,49 @@ public static class RestoreDownload
         using var target = new TempFile();
         if (files.Count == 1)
         {
+            // A moved file keeps its own permissions, which are those of a new file and not those
+            // of the temporary file it replaces. They are set while the file is still in the
+            // restore folder, where no other user can reach it.
+            SetOwnerOnly(files[0]);
             File.Move(files[0], target, true);
             target.Protected = true;
             return (target, Path.GetFileName(files[0]));
         }
 
-        File.Delete(target);
-        ZipFile.CreateFromDirectory(folder, target, CompressionLevel.Optimal, false);
+        // The zip file is written into the temporary file, which only the current user can access.
+        // A file that is deleted and created again gets the permissions of a new file.
+        using (var stream = new FileStream(target, FileMode.Truncate, FileAccess.Write, FileShare.None))
+            ZipFile.CreateFromDirectory(folder, stream, CompressionLevel.Optimal, false);
         target.Protected = true;
         return (target, ZipName);
+    }
+
+    /// <summary>
+    /// Limits a restored file to the current user. A link is left as it is, as the permissions
+    /// would be set on what it points to.
+    /// </summary>
+    /// <param name="path">The path of the file</param>
+    private static void SetOwnerOnly(string path)
+    {
+        if (new FileInfo(path).LinkTarget != null)
+            return;
+
+        if (!OperatingSystem.IsWindows())
+        {
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            return;
+        }
+
+        try
+        {
+            SystemIO.IO_OS.FileSetPermissionUserRWOnly(new PathString(path));
+        }
+        catch (Exception ex)
+        {
+            // The temporary folder can be on a filesystem without permissions. The file has the
+            // permissions it inherited from the restore folder, which is limited to the current user.
+            Library.Logging.Log.WriteWarningMessage(LOGTAG, "RestoreDownloadPermissions", ex, "Failed to limit the restored file to the current user: {0}", ex.Message);
+        }
     }
 
     /// <summary>

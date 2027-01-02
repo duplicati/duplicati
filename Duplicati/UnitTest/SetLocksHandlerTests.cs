@@ -103,9 +103,9 @@ namespace Duplicati.UnitTest
             public Task DeleteAsync(string remotename, long size, bool waitForComplete, CancellationToken cancelToken) => throw new NotImplementedException();
             public Task DeleteWithPathAsync(string remotename, long size, bool waitForComplete, CancellationToken cancelToken) => throw new NotImplementedException();
             public Task<IQuotaInfo?> GetQuotaInfoAsync(CancellationToken cancelToken) => throw new NotImplementedException();
-            public Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
-            public Task<TempFile> GetAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
-            public Task<TempFile> GetDirectAsync(string remotename, string hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
+            public Task<(TempFile File, string Hash, long Size)> GetWithInfoAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
+            public Task<TempFile> GetAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
+            public Task<TempFile> GetDirectAsync(string remotename, string? hash, long size, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
             public IAsyncEnumerable<(TempFile File, string Hash, long Size, string Name)> GetFilesOverlappedAsync(IEnumerable<IRemoteVolume> volumes, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
             public IAsyncEnumerable<(TempFile File, string Name)> GetFilesOverlappedDirectAsync(IEnumerable<IRemoteVolume> volumes, bool allowParityRepair, CancellationToken cancelToken) => throw new NotImplementedException();
             public Task FlushPendingMessagesAsync(IBackendManagerDatabase database, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -123,14 +123,14 @@ namespace Duplicati.UnitTest
         [Category("LockHandler")]
         public async Task AppliesLocksForVolumesInFilesetAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
             {
                 await controller.BackupAsync([DATAFOLDER]);
             }
 
             var lockDbPath = Path.Combine(BASEFOLDER, $"locktest-{Guid.NewGuid():N}.sqlite");
-            File.Copy(options["dbpath"], lockDbPath, true);
+            File.Copy(options["dbpath"]!, lockDbPath, true);
 
             await using var db = await LocalLockDatabase.CreateAsync(lockDbPath, null, CancellationToken.None).ConfigureAwait(false);
 
@@ -166,7 +166,7 @@ namespace Duplicati.UnitTest
         public async Task FindsVolumesThatOnlyHaveBlocklistsAsync()
         {
             const string blocklistVolume = "duplicati-bblocklists.dblock.zip";
-            var options = new Dictionary<string, string>(TestOptions) { ["blocksize"] = "1kb" };
+            var options = new Dictionary<string, string?>(TestOptions) { ["blocksize"] = "1kb" };
             var data = new byte[10 * 1024];
             new Random(42).NextBytes(data);
             File.WriteAllBytes(Path.Combine(DATAFOLDER, "large.bin"), data);
@@ -174,7 +174,7 @@ namespace Duplicati.UnitTest
                 await controller.BackupAsync([DATAFOLDER]);
 
             // Which blocks share a volume depends on timing, so the blocklists are moved to a volume of their own
-            await using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            await using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             await using (var cmd = connection.CreateCommand())
             {
                 cmd.CommandText = $@"
@@ -186,7 +186,7 @@ namespace Duplicati.UnitTest
                 Assert.That(await cmd.ExecuteNonQueryAsync(), Is.GreaterThan(1));
             }
 
-            await using var db = await LocalLockDatabase.CreateAsync(options["dbpath"], null, CancellationToken.None).ConfigureAwait(false);
+            await using var db = await LocalLockDatabase.CreateAsync(options["dbpath"]!, null, CancellationToken.None).ConfigureAwait(false);
             var filesets = new List<long>();
             await foreach (var entry in db.FilesetTimesAsync(CancellationToken.None).ConfigureAwait(false))
                 filesets.Add(entry.Key);
@@ -205,14 +205,14 @@ namespace Duplicati.UnitTest
         [Category("LockHandler")]
         public async Task DoesNotLockAnythingForASelectionThatMatchesNothingAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
             {
                 await controller.BackupAsync([DATAFOLDER]);
             }
 
             var lockDbPath = Path.Combine(BASEFOLDER, $"locktest-{Guid.NewGuid():N}.sqlite");
-            File.Copy(options["dbpath"], lockDbPath, true);
+            File.Copy(options["dbpath"]!, lockDbPath, true);
 
             await using var db = await LocalLockDatabase.CreateAsync(lockDbPath, null, CancellationToken.None).ConfigureAwait(false);
 
@@ -246,14 +246,14 @@ namespace Duplicati.UnitTest
         [Category("LockHandler")]
         public async Task ContinuesWhenLockingFailsAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
             {
                 await controller.BackupAsync([DATAFOLDER]);
             }
 
             var lockDbPath = Path.Combine(BASEFOLDER, $"locktest-{Guid.NewGuid():N}.sqlite");
-            File.Copy(options["dbpath"], lockDbPath, true);
+            File.Copy(options["dbpath"]!, lockDbPath, true);
 
             await using var db = await LocalLockDatabase.CreateAsync(lockDbPath, null, CancellationToken.None).ConfigureAwait(false);
 
@@ -289,14 +289,14 @@ namespace Duplicati.UnitTest
         [Category("LockHandler")]
         public async Task DoesNotLockAnythingForAVersionThatMatchesNoFilesetAsync()
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             using (var controller = new Controller("file://" + TARGETFOLDER, options, null))
             {
                 await controller.BackupAsync([DATAFOLDER]);
             }
 
             var lockDbPath = Path.Combine(BASEFOLDER, $"locktest-{Guid.NewGuid():N}.sqlite");
-            File.Copy(options["dbpath"], lockDbPath, true);
+            File.Copy(options["dbpath"]!, lockDbPath, true);
 
             await using var db = await LocalLockDatabase.CreateAsync(lockDbPath, null, CancellationToken.None).ConfigureAwait(false);
 

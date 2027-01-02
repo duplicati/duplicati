@@ -318,11 +318,12 @@ public class TahoeBackend : IStreamingBackend, IRenameEnabledBackend
     /// <inheritdoc />
     public async Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken)
     {
+        // Only the wait for the response has this timeout, the content is read below with its own
         using var resp = await Utility.Utility.WithTimeout(_timeouts.ListTimeout, cancelToken,
             innerCancelToken =>
             {
                 using var request = CreateRequest(remotename, string.Empty, HttpMethod.Get);
-                return GetHttpClient().SendAsync(request, innerCancelToken);
+                return GetHttpClient().SendAsync(request, HttpCompletionOption.ResponseHeadersRead, innerCancelToken);
             }).ConfigureAwait(false);
 
         resp.EnsureSuccessStatusCode();

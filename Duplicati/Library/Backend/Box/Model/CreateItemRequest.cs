@@ -1,9 +1,9 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
 public class CreateItemRequest
 {
-    [JsonProperty("name")] public string? Name { get; set; }
-    [JsonProperty("parent")] public IDReference? Parent { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("parent")] public IDReference? Parent { get; set; }
 }

@@ -59,7 +59,7 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Runs a backup and returns the most memory that was in use during it, above what was in use before
         /// </summary>
-        private async Task<long> PeakMemoryOfBackupAsync(Dictionary<string, string> options)
+        private async Task<long> PeakMemoryOfBackupAsync(Dictionary<string, string?> options)
         {
             var before = LiveMemory();
             var peak = before;
@@ -105,7 +105,7 @@ namespace Duplicati.UnitTest
                 }
             }
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["blocksize"] = "1mb",
                 ["dblock-size"] = $"{VolumeSizeMiB}mb",

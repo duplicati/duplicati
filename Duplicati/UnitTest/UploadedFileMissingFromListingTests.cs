@@ -38,7 +38,7 @@ public class UploadedFileMissingFromListingTests : BasicSetupHelper
 {
     private string Target => new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER;
 
-    private Dictionary<string, string> Options(int retries) => new(TestOptions)
+    private Dictionary<string, string?> Options(int retries) => new(TestOptions)
     {
         ["number-of-retries"] = retries.ToString(),
         ["retry-delay"] = "0s",

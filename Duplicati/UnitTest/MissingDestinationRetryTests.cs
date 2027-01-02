@@ -43,8 +43,8 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Retries with a short delay, so that a test that retries does not take long.
         /// </summary>
-        private Dictionary<string, string> RetryOptions()
-            => new Dictionary<string, string>(TestOptions)
+        private Dictionary<string, string?> RetryOptions()
+            => new Dictionary<string, string?>(TestOptions)
             {
                 ["number-of-retries"] = "3",
                 ["retry-delay"] = "1s",

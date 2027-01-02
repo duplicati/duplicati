@@ -40,6 +40,23 @@ internal static class Strings
         "Expose disks, partitions, and filesystems as a virtual folder structure.");
 
     /// <summary>
+    /// Error message when the partition to back up is not on the disk.
+    /// </summary>
+    /// <param name="partition">The path segment of the partition, such as part_GPT_1.</param>
+    /// <param name="devicePath">The path of the disk.</param>
+    public static string SourcePartitionNotFound(string partition, string devicePath) => LC.L(
+        "The partition {0} is not on the disk {1}. Select the partition to back up again.", partition, devicePath);
+
+    /// <summary>
+    /// Error message when the partition to back up is named for another kind of partition table than the disk has.
+    /// </summary>
+    /// <param name="partition">The path segment of the partition, such as part_MBR_1.</param>
+    /// <param name="devicePath">The path of the disk.</param>
+    /// <param name="tableType">The kind of partition table that the disk has.</param>
+    public static string SourcePartitionTableMismatch(string partition, string devicePath, string tableType) => LC.L(
+        "The partition {0} is not on the disk {1}, which has a {2} partition table. The disk was changed, or this version reads its partition table in another way. Select the partition to back up again.", partition, devicePath, tableType);
+
+    /// <summary>
     /// Display name for the restore provider.
     /// </summary>
     public static string RestoreProviderDisplayName => LC.L("Disk Image Restore Provider");
@@ -215,6 +232,12 @@ internal static class Strings
     /// Short description for the filesystem parsed option.
     /// </summary>
     public static string DiskImageFilesystemParsedShort => LC.L("Enable filesystem-aware backup.");
+
+    /// <summary>Short description for the immutable source option.</summary>
+    public static string DiskImageSourceImmutableShort => LC.L("The source does not change during the backup.");
+
+    /// <summary>Long description for the immutable source option.</summary>
+    public static string DiskImageSourceImmutableLong => LC.L("Set this only if every source disk is an immutable, point-in-time copy for the entire backup. It allows optimizations that can lose data if the source changes during the backup. Currently, it enables skipping the unused space of supported LVM volumes when diskimage-filesystem-parsed is also set. This option does not create a snapshot or freeze the source. Do not set it for a live disk.");
 
     /// <summary>
     /// Long description for the filesystem parsed option.

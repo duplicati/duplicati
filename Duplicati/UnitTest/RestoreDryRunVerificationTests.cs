@@ -54,7 +54,7 @@ public class RestoreDryRunVerificationTests : BasicSetupHelper
         }
 
         Directory.CreateDirectory(this.RESTOREFOLDER);
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dry-run"] = "true",
             ["restore-legacy"] = legacy ? "true" : "false",
@@ -92,7 +92,7 @@ public class RestoreDryRunVerificationTests : BasicSetupHelper
         }
 
         Directory.CreateDirectory(this.RESTOREFOLDER);
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["skip-restore-verification"] = "true",
             ["restore-legacy"] = legacy ? "true" : "false",

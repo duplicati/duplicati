@@ -119,7 +119,7 @@ public class RestoreFilterTests : BasicSetupHelper
         using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             ["restore-legacy"] = legacy.ToString(),

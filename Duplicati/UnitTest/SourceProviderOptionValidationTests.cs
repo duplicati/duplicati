@@ -190,7 +190,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
         /// <summary>
         /// Constructor used when instantiating the provider for an operation
         /// </summary>
-        public FlagsOptionRestoreDestinationProvider(string url, Dictionary<string, string> options)
+        public FlagsOptionRestoreDestinationProvider(string url, Dictionary<string, string?> options)
             => _inner = new Library.SourceProvider.FileRestoreDestinationProvider(TargetFolder ?? string.Empty, true, false, false);
 
         public string Key => "test-restore-destination";
@@ -230,7 +230,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new FlagsOptionSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             [FlagsOptionSourceProvider.FlagsOptionName] = "Typo"
@@ -255,7 +255,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new FlagsOptionSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             [FlagsOptionSourceProvider.FlagsOptionName] = "Alpha,Beta"
@@ -283,7 +283,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new FlagsOptionSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             [FlagsOptionSourceProvider.FlagsOptionName] = "Alpha"
@@ -310,7 +310,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new FlagsOptionSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -334,7 +334,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new FlagsOptionSourceProvider());
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -361,10 +361,10 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
 
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions) { ["no-encryption"] = "true" }, null))
+        using (var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions) { ["no-encryption"] = "true" }, null))
             await c.BackupAsync([this.DATAFOLDER]);
 
-        var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             ["restore-path"] = "@test-restore-destination://target?unsupported-option=1",
@@ -392,7 +392,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -418,7 +418,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
         Library.DynamicLoader.RestoreDestinationProviderLoader.AddSourceProvider(new FlagsOptionRestoreDestinationProvider());
         FlagsOptionRestoreDestinationProvider.TargetFolder = this.RESTOREFOLDER;
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             ["restore-path"] = "@test-restore-destination://target",
@@ -454,7 +454,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -490,7 +490,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -523,7 +523,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         // The prefix-based providers declare their options too; only the option
         // check is under test here, as the backup itself needs Hyper-V
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             [Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION] = "true"
@@ -558,7 +558,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        var backupOptions = new Dictionary<string, string>(this.TestOptions)
+        var backupOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true"
         };
@@ -569,7 +569,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
             Assert.That(results.Errors.Count(), Is.EqualTo(0), "Backup should succeed");
         }
 
-        var options = new Dictionary<string, string>(backupOptions)
+        var options = new Dictionary<string, string?>(backupOptions)
         {
             [Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION] = "true"
         };
@@ -602,7 +602,7 @@ public class SourceProviderOptionValidationTests : BasicSetupHelper
     {
         File.WriteAllText(Path.Combine(this.DATAFOLDER, "file.txt"), "data");
 
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["no-encryption"] = "true",
             [Library.SourceProvider.Builtin.HyperV.HyperVSourceProvider.IGNORE_CLIENT_WARNING_OPTION] = "true"

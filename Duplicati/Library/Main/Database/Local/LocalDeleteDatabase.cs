@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -1363,7 +1361,7 @@ namespace Duplicati.Library.Main.Database.Local
                     }
 
                     var v = new RemoteVolume(
-                        rd.ConvertValueToString(1),
+                        rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                         rd.ConvertValueToString(2),
                         rd.ConvertValueToInt64(3)
                     );

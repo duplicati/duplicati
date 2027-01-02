@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -166,7 +164,7 @@ namespace Duplicati.Library.Main.Operation
             return (filelist) => FilterNumberedFilelist(filelist, time, versions, singleTimeMatch);
         }
 
-        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[] versions, bool singleTimeMatch = false)
+        public static IEnumerable<KeyValuePair<long, IParsedVolume>> FilterNumberedFilelist(IEnumerable<IParsedVolume> filelist, DateTime time, long[]? versions, bool singleTimeMatch = false)
         {
             if (time.Kind == DateTimeKind.Unspecified)
                 throw new Exception("Unspecified datetime instance, must be either local or UTC");
@@ -200,7 +198,7 @@ namespace Duplicati.Library.Main.Operation
                 return numbers;
         }
 
-        public async Task RunAsync(string[] paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
+        public async Task RunAsync(string[]? paths, IBackendManager backendManager, Library.Utility.IFilter? filter, IRestoreDestinationProvider restoreDestination, string? backendUrl = null)
         {
             m_result.OperationProgressUpdater.UpdatePhase(OperationPhase.Restore_Begin);
             m_backendUrl = backendUrl;
@@ -1094,21 +1092,9 @@ namespace Duplicati.Library.Main.Operation
             // Set the deadlock timer threshold to 1 minute per 10 MB of volume size
             var volsize = await database.GetLargestVolumeAsync(cancellationToken).ConfigureAwait(false);
             volsize = volsize > 0 ? volsize : m_options.VolumeSize;
-            Restore.DeadlockTimer.initial_threshold = (int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L)));
-            Restore.FileProcessor.file_processors_restoring_files = m_options.RestoreFileProcessors;
-            Restore.FileProcessor.file_processors_before_folder_links = m_options.RestoreFileProcessors;
-            // Reset the restore synchronization barriers for this operation. These are process-wide
-            // static fields: the counters are reset per run, but the TaskCompletionSources were only
-            // created once at field initialization and were never reset. Without resetting them here
-            // (before any FileLister/FileProcessor tasks are started below, so there is no race),
-            // they stay in the completed state from a previous restore in the same process. On the
-            // second and later restores the barriers then no longer wait - both the priority-files
-            // barrier and the folder-metadata rendezvous return immediately - so folder metadata
-            // (including Windows ACLs) can be applied before all file content is restored. That lost
-            // ordering guarantee causes intermittent metadata/permission restore failures.
-            Restore.FileProcessor.file_processor_continue = new();
-            Restore.FileProcessor.folder_links_continue = new();
-            Restore.FileProcessor.priority_files_completed = new();
+            var deadlockTimer = new Restore.DeadlockTimer((int)TimeSpan.FromMinutes(1).TotalMilliseconds * Math.Max(1, (int)(volsize / (10L * 1024L * 1024L))));
+            // Each concurrent restore owns its own file-processing barriers.
+            var fileProcessor = new Restore.FileProcessor(m_options.RestoreFileProcessors);
 
             // Initialize priority files synchronization.
             // Wrap in a List<> so restore callback modules can freely modify the list
@@ -1119,9 +1105,9 @@ namespace Duplicati.Library.Main.Operation
             await InvokePreparePriorityFilesAsync(m_options.LoadedModules, priorityFiles, restoreVersion, restoreBackupTimestamp, cancellationToken).ConfigureAwait(false);
 
             // Create the process network
-            var filelister = Restore.FileLister.RunAsync(channels, database, m_options, m_result, priorityFiles, restoreVersion, restoreBackupTimestamp, m_options.LoadedModules);
-            var fileprocessors = Enumerable.Range(0, m_options.RestoreFileProcessors).Select(i => Restore.FileProcessor.RunAsync(channels, database, fileprocessor_requests[i], fileprocessor_responses[i], restoreDestination, m_options, m_result, m_options.LoadedModules)).ToArray();
-            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result);
+            var filelister = Restore.FileLister.RunAsync(channels, fileProcessor, database, m_options, m_result, priorityFiles, restoreVersion, restoreBackupTimestamp, m_options.LoadedModules);
+            var fileprocessors = Enumerable.Range(0, m_options.RestoreFileProcessors).Select(i => fileProcessor.RunAsync(channels, database, fileprocessor_requests[i], fileprocessor_responses[i], restoreDestination, m_options, m_result, m_options.LoadedModules)).ToArray();
+            var blockmanager = Restore.BlockManager.RunAsync(channels, database, fileprocessor_requests, fileprocessor_responses, m_options, m_result, deadlockTimer);
             var volumecache = Restore.VolumeManager.RunAsync(channels, m_options, m_result);
             var volumedownloaders = Enumerable.Range(0, volumeDownloaderCount).Select(i => Restore.VolumeDownloader.RunAsync(channels, database, backendManager, m_options, m_result)).ToArray();
             var volumedecryptors = Enumerable.Range(0, m_options.RestoreVolumeDecryptors).Select(i => Restore.VolumeDecryptor.RunAsync(channels, backendManager, m_options)).ToArray();
@@ -1460,6 +1446,12 @@ namespace Duplicati.Library.Main.Operation
 
             var fileErrors = 0L;
 
+            // The files that could not be restored, which --restore-all-files=unique
+            // must not skip in the next versions
+            var recordRestoredFiles = !string.IsNullOrEmpty(m_restoredHashesTable);
+            var failedEmptyFileIds = new HashSet<long>();
+            var failedVerificationFileIds = new HashSet<long>();
+
             // Restore empty files. They might not have any blocks so don't appear in any volume.
             await foreach (var file in database.GetFilesToRestoreAsync(true, cancellationToken).Where(item => item.Length == 0).ConfigureAwait(false))
             {
@@ -1504,6 +1496,8 @@ namespace Duplicati.Library.Main.Operation
                 catch (Exception ex)
                 {
                     fileErrors++;
+                    if (recordRestoredFiles)
+                        failedEmptyFileIds.Add(file.ID);
                     Logging.Log.WriteErrorMessage(LOGTAG, "RestoreFileFailed", ex, "Failed to restore empty file: \"{0}\". Error message was: {1}", file.Path, ex.Message);
                     if (ex.IsAbortException())
                         throw;
@@ -1570,6 +1564,8 @@ namespace Duplicati.Library.Main.Operation
                         catch (Exception ex)
                         {
                             fileErrors++;
+                            if (recordRestoredFiles)
+                                failedVerificationFileIds.Add(file.ID);
                             Logging.Log.WriteErrorMessage(LOGTAG, "RestoreFileFailed", ex, "Failed to restore file: \"{0}\". Error message was: {1}", file.Path, ex.Message);
                             if (ex.IsAbortException())
                                 throw;
@@ -1586,6 +1582,26 @@ namespace Duplicati.Library.Main.Operation
 
             // Harvest restored file hashes for --restore-all-files=unique before the temp
             // tables are dropped, so subsequent versions can skip files with the same content.
+            if (recordRestoredFiles)
+            {
+                try
+                {
+                    // With the check of the hash, a file is restored if the check passed. Without it,
+                    // a file is restored if all of its blocks were written, which trusts that the
+                    // destination has stored what it accepted: a destination that only fails when
+                    // the file is closed is not noticed. A dry run writes nothing, so nothing fails.
+                    var hashesChecked = !m_options.Dryrun && m_options.PerformRestoredFileVerification;
+                    await database
+                        .MarkRestoredFilesDataVerifiedAsync(hashesChecked ? failedVerificationFileIds : failedEmptyFileIds, !m_options.Dryrun && !hashesChecked, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!ex.IsAbortException())
+                {
+                    // Not fatal: the files are restored, the next versions only restore them again
+                    Logging.Log.WriteWarningMessage(LOGTAG, "MarkRestoredFilesFailed", ex, "Failed to mark the restored files for de-duplication: {0}", ex.Message);
+                }
+            }
+
             await HarvestRestoredHashesAsync(database, cancellationToken).ConfigureAwait(false);
 
             // Drop the temp tables
