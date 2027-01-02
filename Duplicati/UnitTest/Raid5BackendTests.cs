@@ -232,6 +232,66 @@ public class Raid5BackendTests : BasicSetupHelper
     }
 
     [Test]
+    public async Task ADamagedPartIsUploadedAgainWithTheRebuildOptionAsync()
+    {
+        var data = RandomData(100_000);
+        using (var backend = CreateBackend())
+        {
+            await backend.CreateFolderAsync(CancellationToken.None);
+            await backend.PutAsync("a", WriteSource(data), CancellationToken.None);
+        }
+
+        for (var index = 0; index < 2; index++)
+        {
+            var path = PartPath("a", index);
+            var good = File.ReadAllBytes(path);
+            var bad = (byte[])good.Clone();
+            bad[1234] ^= 1;
+            File.WriteAllBytes(path, bad);
+
+            foreach (var flags in new[] { [], new[] { "raid5-rebuild", "dry-run" } })
+            {
+                using var backend = CreateBackend(3, flags);
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+                Assert.That(File.ReadAllBytes(path), Is.EqualTo(bad), "Nothing is uploaded without the option or in a dry run");
+            }
+
+            using (var backend = CreateBackend(3, "raid5-rebuild"))
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(good), $"Part {index} is the same as before");
+        }
+
+        Assert.That(AllParts(), Has.Length.EqualTo(3));
+
+        // Any destination can be lost again
+        for (var lost = 0; lost < 3; lost++)
+        {
+            MoveAway(lost);
+            using (var backend = CreateBackend())
+                Assert.That(await GetAsync(backend, "a"), Is.EqualTo(data));
+            MoveBack(lost);
+        }
+    }
+
+    [Test]
+    public async Task AFileIsReadWhenItsDamagedPartCannotBeReplacedAsync()
+    {
+        var destinations = CreateFaultyDestinations();
+        using var backend = new Raid5Backend(destinations, true);
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.PutAsync("a", WriteSource(RandomData(100_000)), CancellationToken.None);
+        var path = PartPath("a", 0);
+        var bytes = File.ReadAllBytes(path);
+        bytes[1234] ^= 1;
+        File.WriteAllBytes(path, bytes);
+
+        foreach (var destination in destinations)
+            destination.FailAfterPut = true;
+
+        Assert.That(await GetAsync(backend, "a"), Is.EqualTo(RandomData(100_000)));
+    }
+
+    [Test]
     public async Task AReplacedDestinationIsFilledAgainAsync()
     {
         var lengths = new[] { 0, 1, 50_000, 70_001 };
@@ -382,12 +442,16 @@ public class Raid5BackendTests : BasicSetupHelper
             => FailDelete ? throw new IOException("The destination is away") : inner.DeleteAsync(remotename, cancellationToken);
     }
 
+    /// <summary>Creates three folders that can be made to fail</summary>
+    private FaultyDestination[] CreateFaultyDestinations()
+        => Enumerable.Range(0, 3)
+            .Select(x => new FaultyDestination(BackendLoader.GetBackend("file://" + Folder(x), new Dictionary<string, string?>())!))
+            .ToArray();
+
     /// <summary>Creates the backend on three folders that can be made to fail</summary>
     private (Raid5Backend Backend, FaultyDestination[] Destinations) CreateFaultyBackend()
     {
-        var destinations = Enumerable.Range(0, 3)
-            .Select(x => new FaultyDestination(BackendLoader.GetBackend("file://" + Folder(x), new Dictionary<string, string?>())!))
-            .ToArray();
+        var destinations = CreateFaultyDestinations();
         return (new Raid5Backend(destinations, false), destinations);
     }
 

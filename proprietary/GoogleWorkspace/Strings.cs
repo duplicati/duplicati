@@ -95,6 +95,7 @@ internal static class Strings
     public static string DriveStateUnreadable(string driveName) => LC.L($"The stored change tracking state of drive {driveName} cannot be read, listing the drive in full");
     public static string DriveChangesTooMany(string driveName, int limit) => LC.L($"Drive {driveName} reports more than {limit} changes, listing the drive in full instead");
     public static string DriveChangesArrangeFailed(string driveName) => LC.L($"The changes reported for drive {driveName} could not be arranged for listing, listing the drive in full");
+    public static string DriveFileNotConverted(string name, string error) => LC.L($"Google Drive did not convert {name} to a Google file, so it is restored in the format it was exported to: {error}");
     public static string DriveChangesTokenMissing(string driveName) => LC.L($"The changes feed of drive {driveName} did not end with a new start page token, so the drive is listed in full next time");
     public static string CalendarEventAlreadyExists(string summary) => LC.L($"The event {summary} was not restored, because the calendar reports that it already has an event with the same id");
     public static string CalendarSyncTokenExpired(string calendarId, string userId) => LC.L($"The stored sync token of calendar {calendarId} of user {userId} is no longer accepted, listing the calendar in full");
@@ -103,6 +104,7 @@ internal static class Strings
     public static string CalendarOccurrenceNotFound(string summary, string originalStart) => LC.L($"The changed occurrence {summary} could not be restored, because the restored series has no occurrence at {originalStart}");
     public static string ContactsSyncTokenExpired(string userId) => LC.L($"The stored sync token of the contacts of user {userId} is no longer accepted, listing the contacts in full");
     public static string ContactsSyncTokenMissing(string userId) => LC.L($"The listing of the contacts of user {userId} did not end with a sync token, so the contacts are listed in full next time");
+    public static string ExistingContactsNotRead(string userId, string error) => LC.L($"The existing contacts of user {userId} could not be read, so contacts that are already there are restored again: {error}");
     public static string ContentNotDownloadable(string description, string error) => LC.L($"Google does not hand out {description} to the account used for the backup, skipping it: {error}");
     public static string CannotDownloadFileReason(string reason) => LC.L($"{reason}, the account used for the backup is only a viewer or commenter, and downloading is turned off for those on the file or its shared drive; give the account editor access, or allow viewers and commenters to download");
     public static string CannotDownloadAbusiveFileReason(string reason) => LC.L($"{reason}, Google flagged the file as malware or spam, and only its owner can download it");

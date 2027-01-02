@@ -80,13 +80,9 @@ namespace Duplicati.Library.Main.Operation.Common
         {
             return RunOnMainAsync(async () =>
             {
-                if (m_options.Dryrun)
-                {
-                    await m_db.Transaction
-                        .RollBackAsync(cancellationToken)
-                        .ConfigureAwait(false);
-                }
-                else
+                // A dry run keeps what it has recorded in the open transaction, as the steps that follow
+                // read it; rolling back here would make them see a backup without any files
+                if (!m_options.Dryrun)
                 {
                     using (new Logging.Timer(LOGTAG, "CommitTransactionAsync", message))
                         await m_db.Transaction

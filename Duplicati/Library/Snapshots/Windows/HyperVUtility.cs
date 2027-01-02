@@ -24,10 +24,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Management;
 using System.Runtime.Versioning;
 using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
-using Microsoft.Management.Infrastructure;
 
 namespace Duplicati.Library.Snapshots.Windows
 {
@@ -118,7 +118,7 @@ namespace Duplicati.Library.Snapshots.Windows
     }
 
     [SupportedOSPlatform("windows")]
-    public class HyperVUtility : IHyperVUtility, IDisposable
+    public class HyperVUtility : IHyperVUtility
     {
         /// <summary>
         /// The tag used for logging
@@ -130,10 +130,6 @@ namespace Duplicati.Library.Snapshots.Windows
         /// </summary>
         private static readonly ISystemIO IO_WIN = SystemIO.IO_OS;
 
-        /// <summary>
-        /// The CIM session used for all WMI queries
-        /// </summary>
-        private readonly CimSession _cimSession = null!;
         /// <summary>
         /// The WMI namespace used for Hyper-V queries
         /// </summary>
@@ -176,7 +172,6 @@ namespace Duplicati.Library.Snapshots.Windows
             //Set the namespace depending off host OS
             _wmiv2Namespace = OperatingSystem.IsWindowsVersionAtLeast(6, 2);
 
-            _cimSession = CimSession.Create(null);
             //Set the namespace to use in WMI. V2 for Server 2012 or newer.
             _wmiNamespace = _wmiv2Namespace
                 ? @"root\virtualization\v2"
@@ -186,14 +181,13 @@ namespace Duplicati.Library.Snapshots.Windows
 
             Logging.Log.WriteProfilingMessage(LOGTAG, "WMISelect", "Using WMI provider {0}", _wmiNamespace);
 
-            IsVSSWriterSupported = _cimSession.QueryInstances(@"root\cimv2", "WQL", "SELECT ProductType FROM Win32_OperatingSystem")
-                    .Select(o => Convert.ToUInt32(o.CimInstanceProperties["ProductType"]?.Value))
+            IsVSSWriterSupported = WmiHelper.Query(@"root\cimv2", "SELECT ProductType FROM Win32_OperatingSystem")
+                    .Select(o => Convert.ToUInt32(o.GetValue("ProductType")))
                     .First() != 1;
 
             try
             {
-                IsHyperVInstalled = _cimSession.EnumerateClasses(_wmiNamespace)
-                    .Any(c => c.CimSystemProperties.ClassName.StartsWith("Msvm_", StringComparison.Ordinal));
+                IsHyperVInstalled = WmiHelper.Query(_wmiNamespace, "SELECT * FROM meta_class WHERE __CLASS = 'Msvm_ComputerSystem'").Count > 0;
             }
             catch { IsHyperVInstalled = false; }
 
@@ -201,20 +195,14 @@ namespace Duplicati.Library.Snapshots.Windows
                 Logging.Log.WriteInformationMessage(LOGTAG, "NoHyperVFound", "Cannot open WMI provider {0}. Hyper-V is probably not installed.", _wmiNamespace);
         }
 
-        /// <inheritdoc/>
-        public void Dispose()
-        {
-            _cimSession?.Dispose();
-        }
-
         /// <summary>
-        /// Safely gets a string value from a CIM instance property
+        /// Safely gets a string value from a WMI object
         /// </summary>
-        /// <param name="instance">The CIM instance</param>
+        /// <param name="instance">The WMI object</param>
         /// <param name="propertyName">The property name</param>
         /// <returns>The string value, or null if the property is missing or not a string</returns>
-        private static string? GetStringProperty(CimInstance instance, string propertyName)
-            => instance.CimInstanceProperties[propertyName]?.Value as string;
+        private static string? GetStringProperty(ManagementBaseObject instance, string propertyName)
+            => instance.GetValue(propertyName) as string;
 
         /// <summary>
         /// Query Hyper-V for all Virtual Machines info
@@ -233,7 +221,7 @@ namespace Duplicati.Library.Snapshots.Windows
                 ? "SELECT * FROM Msvm_VirtualSystemSettingData WHERE VirtualSystemType = 'Microsoft:Hyper-V:System:Realized'"
                 : "SELECT * FROM Msvm_VirtualSystemSettingData WHERE SettingType = 3";
 
-            var vmSettings = _cimSession.QueryInstances(_wmiNamespace, "WQL", wmiQuery).ToList();
+            var vmSettings = WmiHelper.Query(_wmiNamespace, wmiQuery).ToList();
 
             if (IsVSSWriterSupported)
             {
@@ -309,12 +297,12 @@ namespace Duplicati.Library.Snapshots.Windows
                 ? string.Format("select * from Msvm_VirtualSystemSettingData where {0}='{1}'", _vmIdField, vmID)
                 : string.Format("select * from Msvm_VirtualSystemGlobalSettingData where {0}='{1}'", _vmIdField, vmID);
 
-            var mObject1 = _cimSession.QueryInstances(_wmiNamespace, "WQL", wmiQuery).First();
+            var mObject1 = WmiHelper.Query(_wmiNamespace, wmiQuery).First();
             if (_wmiv2Namespace)
             {
                 result.AddRange(GetConfigurationFiles(mObject1));
 
-                var snaps = _cimSession.QueryInstances(_wmiNamespace, "WQL", string.Format(
+                var snaps = WmiHelper.Query(_wmiNamespace, string.Format(
                     "SELECT * FROM Msvm_VirtualSystemSettingData where VirtualSystemType='Microsoft:Hyper-V:Snapshot:Realized' and {0}='{1}'",
                     _vmIdField, vmID));
 
@@ -335,7 +323,7 @@ namespace Duplicati.Library.Snapshots.Windows
                 if (Directory.Exists(path))
                     result.Add(path);
 
-                var snapsIDs = _cimSession.QueryInstances(_wmiNamespace, "WQL", string.Format(
+                var snapsIDs = WmiHelper.Query(_wmiNamespace, string.Format(
                     "SELECT InstanceID FROM Msvm_VirtualSystemSettingData where SettingType=5 and {0}='{1}'",
                     _vmIdField, vmID)).Select(o => GetStringProperty(o, "InstanceID")).OfType<string>().ToList();
 
@@ -360,7 +348,7 @@ namespace Duplicati.Library.Snapshots.Windows
         /// </summary>
         /// <param name="settings">The <c>Msvm_VirtualSystemSettingData</c> of the machine or the checkpoint</param>
         /// <returns>The paths of the files that exist</returns>
-        private static IEnumerable<string> GetConfigurationFiles(CimInstance settings)
+        private static IEnumerable<string> GetConfigurationFiles(ManagementBaseObject settings)
         {
             var configurationRoot = GetStringProperty(settings, "ConfigurationDataRoot")!;
             var configuration = IO_WIN.PathCombine(configurationRoot, GetStringProperty(settings, "ConfigurationFile")!);
@@ -386,25 +374,25 @@ namespace Duplicati.Library.Snapshots.Windows
         private List<string> GetVMVhdPathsWMI(string vmID)
         {
             var result = new List<string>();
-            var vm = _cimSession.QueryInstances(_wmiNamespace, "WQL", string.Format("select * from Msvm_ComputerSystem where Name = '{0}'", vmID)).First();
+            var vm = WmiHelper.Query(_wmiNamespace, string.Format("select * from Msvm_ComputerSystem where Name = '{0}'", vmID)).First();
 
-            foreach (var sysSettings in _cimSession.EnumerateAssociatedInstances(_wmiNamespace, vm, null, "MsVM_VirtualSystemSettingData", null, null))
+            foreach (var sysSettings in vm.GetAssociated("MsVM_VirtualSystemSettingData"))
             {
                 var resourceClassName = _wmiv2Namespace ? "MsVM_StorageAllocationSettingData" : "MsVM_ResourceAllocationSettingData";
-                var systemObjCollection = _cimSession.EnumerateAssociatedInstances(_wmiNamespace, sysSettings, null, resourceClassName, null, null);
+                var systemObjCollection = sysSettings.GetAssociated(resourceClassName);
 
                 List<string> tempvhd;
 
                 if (_wmiv2Namespace)
                     tempvhd = (from systemBaseObj in systemObjCollection
-                               where ((UInt16)systemBaseObj.CimInstanceProperties["ResourceType"]?.Value! == 31
+                               where ((UInt16)systemBaseObj.GetValue("ResourceType")! == 31
                                        && GetStringProperty(systemBaseObj, "ResourceSubType") == "Microsoft:Hyper-V:Virtual Hard Disk")
-                               select ((string[])systemBaseObj.CimInstanceProperties["HostResource"]?.Value!)[0]).ToList();
+                               select ((string[])systemBaseObj.GetValue("HostResource")!)[0]).ToList();
                 else
                     tempvhd = (from systemBaseObj in systemObjCollection
-                               where ((UInt16)systemBaseObj.CimInstanceProperties["ResourceType"]?.Value! == 21
+                               where ((UInt16)systemBaseObj.GetValue("ResourceType")! == 21
                                        && GetStringProperty(systemBaseObj, "ResourceSubType") == "Microsoft Virtual Hard Disk")
-                               select ((string[])systemBaseObj.CimInstanceProperties["Connection"]?.Value!)[0]).ToList();
+                               select ((string[])systemBaseObj.GetValue("Connection")!)[0]).ToList();
 
                 foreach (var vhd in tempvhd)
                 {
@@ -419,7 +407,7 @@ namespace Duplicati.Library.Snapshots.Windows
                 }
             }
 
-            var imgMan = _cimSession.EnumerateInstances(_wmiNamespace, "MsVM_ImageManagementService").First();
+            using var imgMan = WmiHelper.Query(_wmiNamespace, "SELECT * FROM MsVM_ImageManagementService").First();
 
             // The parent of a differencing disk can be a differencing disk as well,
             // so the parents are added to the list that is being processed
@@ -427,13 +415,12 @@ namespace Duplicati.Library.Snapshots.Windows
             for (var i = 0; i < result.Count; i++)
             {
                 var vhdPath = result[i];
-                var inParams = new CimMethodParametersCollection
-                {
-                    CimMethodParameter.Create("Path", vhdPath, CimType.String, CimFlags.In)
-                };
+                var methodName = _wmiv2Namespace ? "GetVirtualHardDiskSettingData" : "GetVirtualHardDiskInfo";
+                using var inParams = imgMan.GetMethodParameters(methodName);
+                inParams["Path"] = vhdPath;
 
-                using var outParams = _cimSession.InvokeMethod(imgMan, _wmiv2Namespace ? "GetVirtualHardDiskSettingData" : "GetVirtualHardDiskInfo", inParams);
-                var propertyValue = outParams?.OutParameters[_wmiv2Namespace ? "SettingData" : "Info"]?.Value as string;
+                using var outParams = imgMan.InvokeMethod(methodName, inParams, null);
+                var propertyValue = outParams?.GetValue(_wmiv2Namespace ? "SettingData" : "Info") as string;
 
                 if (propertyValue != null)
                 {

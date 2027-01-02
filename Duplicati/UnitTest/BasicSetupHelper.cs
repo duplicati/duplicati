@@ -111,12 +111,13 @@ namespace Duplicati.UnitTest
             timer.Interval = 2000;
             timer.Elapsed += delegate (object obj, ElapsedEventArgs e)
             {
-                var nogc = GC.GetTotalMemory(false) / 1000 / 1000;
-                var yesgc = GC.GetTotalMemory(true) / 1000 / 1000;
+                // The size is read without collecting first. A forced collection every two seconds
+                // slows the test that is running, more so the larger the heap of the test process is.
+                var managed = GC.GetTotalMemory(false) / 1000 / 1000;
 
                 var me = Process.GetCurrentProcess();
                 var process = me.WorkingSet64 / 1000 / 1000;
-                TestContext.Progress.WriteLine("Memory: {0}MB -> {1}MB ({2}MB)", nogc, yesgc, process);
+                TestContext.Progress.WriteLine("Memory: {0}MB ({1}MB)", managed, process);
             };
             timer.AutoReset = true;
             return timer;
@@ -141,7 +142,8 @@ namespace Duplicati.UnitTest
             savedTempEnvironment = TempEnvironmentVariables.ToDictionary(x => x, Environment.GetEnvironmentVariable);
             memoryTimer.Enabled = true;
             var me = Process.GetCurrentProcess();
-            TestContext.Progress.WriteLine("Setup {0} {1}MB {2}MB", TestContext.CurrentContext.Test.Name, GC.GetTotalMemory(true) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
+            // No collection here: the teardown of the previous test has just made one
+            TestContext.Progress.WriteLine("Setup {0} {1}MB {2}MB", TestContext.CurrentContext.Test.Name, GC.GetTotalMemory(false) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
             systemIO.DirectoryCreate(new PathString(this.DATAFOLDER));
             systemIO.DirectoryCreate(new PathString(this.TARGETFOLDER));
             systemIO.DirectoryCreate(new PathString(this.RESTOREFOLDER));
@@ -208,8 +210,14 @@ namespace Duplicati.UnitTest
             }
             if (TestContext.CurrentContext.Test.MethodName != null)
             {
+                // One collection with its finalizers, so a database connection or file handle that the
+                // test did not dispose is closed before its files are deleted below.
+                // GC.GetTotalMemory(true) is not used for this: it collects until the size is stable,
+                // up to 20 times, which took more than a second for every test late in a run.
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
                 var me = Process.GetCurrentProcess();
-                TestContext.Progress.WriteLine("TearDown {0} {1}MB {2}MB", TestContext.CurrentContext.Test.MethodName, GC.GetTotalMemory(true) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
+                TestContext.Progress.WriteLine("TearDown {0} {1}MB {2}MB", TestContext.CurrentContext.Test.MethodName, GC.GetTotalMemory(false) / 1000 / 1000, me.WorkingSet64 / 1000 / 1000);
             }
             if (systemIO.DirectoryExists(new PathString(this.DATAFOLDER)))
             {

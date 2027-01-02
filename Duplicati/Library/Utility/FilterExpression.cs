@@ -981,6 +981,47 @@ namespace Duplicati.Library.Utility
         }
 
         /// <summary>
+        /// Gets a text that is the same for two filters only if they select the same entries:
+        /// the rules in the order they are evaluated, each with whether it includes or excludes
+        /// and whether it tells paths apart by their casing. <see cref="ToString"/> and
+        /// <see cref="GetFilterHash"/> leave both out, so they cannot be used to detect that
+        /// a filter has changed.
+        /// </summary>
+        /// <param name="filter">The filter to describe, if any</param>
+        /// <returns>The text, which is empty for no filter and for an empty filter</returns>
+        public static string GetSelectionIdentity(IFilter? filter)
+        {
+            if (filter == null || filter.Empty)
+                return string.Empty;
+
+            var res = new List<string>();
+            var work = new Stack<IFilter>();
+            work.Push(filter);
+
+            while (work.Count > 0)
+            {
+                var f = work.Pop();
+
+                if (f is FilterExpression expression)
+                {
+                    // The markers have a fixed width and come first, so they cannot be mistaken for the rule text
+                    if (expression.m_filters != null)
+                        res.AddRange(expression.m_filters.Select(n => $"{(expression.CaseSensitive ? "=" : "~")}{(expression.Result ? "+" : "-")}{n.ToString()}"));
+                }
+                else if (f is JoinedFilterExpression joined)
+                {
+                    work.Push(joined.Second);
+                    work.Push(joined.First);
+                }
+                else
+                    // Other filters have no rules to list, and this is the only description they give
+                    res.Add($"#{f.GetType().FullName}:{f.GetFilterHash()}");
+            }
+
+            return string.Join("\n", res);
+        }
+
+        /// <summary>
         /// Builds a filter expression from a list of strings
         /// prefixed with either minus or plus
         /// </summary>

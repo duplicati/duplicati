@@ -220,7 +220,7 @@ namespace Duplicati.Library.SourceProvider.Builtin.HyperV
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         private void PrepareOptionsWindows(IDictionary<string, string?> options)
         {
-            using var hypervUtility = new Snapshots.Windows.HyperVUtility();
+            var hypervUtility = new Snapshots.Windows.HyperVUtility();
             PrepareOptions(options, hypervUtility);
         }
 
@@ -298,7 +298,7 @@ namespace Duplicati.Library.SourceProvider.Builtin.HyperV
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         private List<HyperVGuest> QueryGuestsWindows()
         {
-            using var hypervUtility = new Snapshots.Windows.HyperVUtility();
+            var hypervUtility = new Snapshots.Windows.HyperVUtility();
             if (!hypervUtility.IsHyperVInstalled)
             {
                 Logging.Log.WriteWarningMessage(LOGTAG, "HyperVNotInstalled", null, "Hyper-V is not installed, no virtual machines will be backed up");
@@ -438,7 +438,7 @@ namespace Duplicati.Library.SourceProvider.Builtin.HyperV
         [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         private void TestWindows()
         {
-            using var hypervUtility = new Snapshots.Windows.HyperVUtility();
+            var hypervUtility = new Snapshots.Windows.HyperVUtility();
             if (!hypervUtility.IsHyperVInstalled)
                 throw new UserInformationException("Hyper-V is not installed", "HyperVNotInstalled");
         }
@@ -511,7 +511,7 @@ namespace Duplicati.Library.SourceProvider.Builtin.HyperV
                 .Where(x => x.OriginalPath != null)
                 .GroupBy(x => GetMachineFolderName(x.Path), StringComparer.OrdinalIgnoreCase);
 
-            using var registration = new HyperVRestoreRegistration();
+            var registration = new HyperVRestoreRegistration();
             foreach (var machine in machines)
             {
                 cancellationToken.ThrowIfCancellationRequested();

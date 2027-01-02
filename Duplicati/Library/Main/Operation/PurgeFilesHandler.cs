@@ -285,14 +285,13 @@ namespace Duplicati.Library.Main.Operation
                                 .ConfigureAwait(false);
                             await db.CopyFilesetFailedPathsAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false);
-                            await db.CopyFilesetLabelAsync(versionid, newids.Item2, m_result.TaskControl.ProgressToken)
-                                .ConfigureAwait(false);
                             vol.CreateFilesetFile(isOriginalFilesetFullBackup, pathCounts: pathCounts);
                             vol.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(newids.Item2, m_result.TaskControl.ProgressToken)
                                 .ToListAsync(m_result.TaskControl.ProgressToken)
                                 .ConfigureAwait(false));
-                            // The original fileset is still in the database, but is removed after the upload
-                            await vol.AddLabelsFileAsync(db, tsOriginal, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                            // The original fileset keeps its label in the database until it is removed after the
+                            // upload, so a purge that is stopped does not leave two versions with the same name
+                            await vol.AddLabelsFileAsync(db, tsOriginal, ts, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
 
                             Logging.Log.WriteInformationMessage(LOGTAG, "ReplacingFileset", "Replacing fileset {0} with {1} which has with {2} fewer file(s) ({3} reduction)", prevfilename, vol.RemoteFilename, tempset.RemovedFileCount, Library.Utility.Utility.FormatSizeString(tempset.RemovedFileSize));
 
@@ -367,6 +366,7 @@ namespace Duplicati.Library.Main.Operation
 
                                 // Not cancelled, as the version would be in the backup twice
                                 await backendManager.FlushPendingMessagesAsync(db, CancellationToken.None).ConfigureAwait(false);
+                                await db.CopyFilesetLabelAsync(versionid, newids.Item2, CancellationToken.None).ConfigureAwait(false);
                                 await DropFilesetAsync(db, tsOriginal, CancellationToken.None).ConfigureAwait(false);
                                 await backendManager.DeleteAsync(prevfilename, -1, true, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                                 await backendManager.WaitForEmptyAsync(db, m_result.TaskControl.ProgressToken).ConfigureAwait(false);

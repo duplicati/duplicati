@@ -21,6 +21,7 @@
 
 using System;
 using System.Linq;
+using System.Management;
 using System.Runtime.Versioning;
 
 namespace Duplicati.Library.Utility.Power
@@ -33,14 +34,15 @@ namespace Duplicati.Library.Utility.Power
         {
             try
             {
-                using var session = Microsoft.Management.Infrastructure.CimSession.Create(null);
-                var batteries = session.QueryInstances(@"root\cimv2", "WQL", "SELECT BatteryStatus FROM Win32_Battery").ToList();
+                using var searcher = new ManagementObjectSearcher(@"root\cimv2", "SELECT BatteryStatus FROM Win32_Battery");
+                using var result = searcher.Get();
+                var batteries = result.Cast<ManagementBaseObject>().ToList();
 
                 if (batteries.Count == 0)
                     return PowerSupply.Source.AC;
 
                 foreach (var battery in batteries)
-                    if (Convert.ToUInt16(battery.CimInstanceProperties["BatteryStatus"]?.Value) == 2)
+                    if (Convert.ToUInt16(battery["BatteryStatus"]) == 2)
                         return PowerSupply.Source.AC;
                     else
                         return PowerSupply.Source.Battery;

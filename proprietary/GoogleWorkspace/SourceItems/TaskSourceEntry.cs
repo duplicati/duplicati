@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Duplicati Inc. All rights reserved.
 
 using Duplicati.Library.Common.IO;
+using System.Globalization;
 using System.Text.Json;
 using GTask = Google.Apis.Tasks.v1.Data.Task;
 using Task = System.Threading.Tasks.Task;
@@ -9,9 +10,19 @@ namespace Duplicati.Proprietary.GoogleWorkspace.SourceItems;
 
 internal class TaskSourceEntry(string parentPath, GTask task)
     : StreamResourceEntryBase(SystemIO.IO_OS.PathCombine(parentPath, task.Id + ".json"),
-        !string.IsNullOrEmpty(task.Updated) ? DateTime.Parse(task.Updated!) : DateTime.UnixEpoch,
-        !string.IsNullOrEmpty(task.Updated) ? DateTime.Parse(task.Updated!) : DateTime.UnixEpoch)
+        ParseUtc(task.Updated),
+        ParseUtc(task.Updated))
 {
+    /// <summary>
+    /// Parses a timestamp from the Tasks API, which sends them as text, unlike the other Google APIs
+    /// </summary>
+    /// <param name="value">The RFC 3339 timestamp, or null if the task has none</param>
+    /// <returns>The time in UTC, or the Unix epoch if there is no timestamp</returns>
+    private static DateTime ParseUtc(string? value)
+        => string.IsNullOrEmpty(value)
+            ? DateTime.UnixEpoch
+            : DateTime.Parse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+
     public override long Size => -1;
 
     public override Task<Stream> OpenRead(CancellationToken cancellationToken)

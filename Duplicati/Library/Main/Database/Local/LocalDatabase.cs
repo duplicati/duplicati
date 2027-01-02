@@ -165,6 +165,24 @@ namespace Duplicati.Library.Main.Database.Local
         internal SqliteConnection Connection { get { return m_connection; } }
 
         /// <summary>
+        /// Registers the <c>duplicati_upper_unicode</c> SQLite function on the connection.
+        /// SQLite's built-in <c>LOWER()</c> only folds ASCII letters, so a case-insensitive
+        /// search for <c>*ZOË*</c> does not find <c>Zoë</c>. This function applies the
+        /// invariant simple uppercase mapping instead, and returns null for null, like
+        /// <c>LOWER()</c>. That is not full Unicode case folding: mappings that change
+        /// the length of a string do not happen, so "ß" stays "ß" and <c>*STRASSE*</c>
+        /// still does not find <c>Straße</c>. Uppercase rather than lowercase also folds
+        /// the Greek final sigma: "ΟΔΟΣ" lowercases to "οδοσ", which does not equal
+        /// "οδος", while both uppercase to "ΟΔΟΣ". Registering it again on the same
+        /// connection replaces the previous registration.
+        /// </summary>
+        protected static void RegisterUpperUnicodeFunction(SqliteConnection connection)
+            => connection.CreateFunction<string?, string?>(
+                "duplicati_upper_unicode",
+                static value => value?.ToUpperInvariant(),
+                isDeterministic: true);
+
+        /// <summary>
         /// Indicates whether the database has been disposed.
         /// </summary>
         public bool IsDisposed { get; private set; }

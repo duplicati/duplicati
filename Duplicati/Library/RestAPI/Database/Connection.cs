@@ -353,6 +353,8 @@ namespace Duplicati.Server.Database
             exportBackup.SetDBPath(GetRelativeDbPath(backup.DBPath));
             // Backup IDs only have a meaning on this server, so the reference is not exported
             exportBackup.RunAfterBackupID = null;
+            // The ID ties the backup to the console that manages it here, and a copy is not managed by it
+            exportBackup.ExternalID = null;
             return new Serializable.ImportExportStructure()
             {
                 CreatedByVersion = UpdaterManager.SelfVersion.Version ?? "Unknown",
@@ -370,6 +372,9 @@ namespace Duplicati.Server.Database
                     throw new ArgumentNullException(nameof(backup));
                 if (backup.ID != null)
                     throw new ArgumentException("Backup is already active, cannot make temporary");
+
+                // A temporary backup gets the options of the server as well
+                SecretDestinations.RequireSameForNewBackup(Settings, backup.Settings);
 
                 // Detach from input
                 var bk = ((Backup)backup).Clone();
@@ -609,15 +614,24 @@ namespace Duplicati.Server.Database
             var provider = ServiceProvider;
             if (provider != null)
             {
-                provider?.GetRequiredService<INotificationUpdateService>()?.IncrementLastDataUpdateId();
-                provider?.GetRequiredService<EventPollNotify>()?.SignalNewEvent();
-                provider?.GetRequiredService<EventPollNotify>()?.SignalServerSettingsUpdated();
-                // If throttle options were changed, update now
-                foreach (var task in provider?.GetRequiredService<IQueueRunnerService>()?.GetActiveTasks() ?? [])
-                    _ = task.UpdateThrottleSpeedsAsync(ApplicationSettings.UploadSpeedLimit, ApplicationSettings.DownloadSpeedLimit);
-                // If more tasks may run at a time, start them now
-                provider?.GetRequiredService<IQueueRunnerService>()?.StartWaitingTasks();
-                provider?.GetRequiredService<LiveControls>()?.UpdatePowerModeProvider();
+                try
+                {
+                    provider?.GetRequiredService<INotificationUpdateService>()?.IncrementLastDataUpdateId();
+                    provider?.GetRequiredService<EventPollNotify>()?.SignalNewEvent();
+                    provider?.GetRequiredService<EventPollNotify>()?.SignalServerSettingsUpdated();
+                    // If throttle options were changed, update now
+                    foreach (var task in provider?.GetRequiredService<IQueueRunnerService>()?.GetActiveTasks() ?? [])
+                        _ = task.UpdateThrottleSpeedsAsync(ApplicationSettings.UploadSpeedLimit, ApplicationSettings.DownloadSpeedLimit);
+                    // If more tasks may run at a time, start them now
+                    provider?.GetRequiredService<IQueueRunnerService>()?.StartWaitingTasks();
+                    provider?.GetRequiredService<LiveControls>()?.UpdatePowerModeProvider();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The server is stopping and its services are gone, so there is nobody left to tell.
+                    // The setting is saved. A thread that is still on its way out, like the update check,
+                    // must not take the process down with an unhandled exception here.
+                }
             }
 
             // In case the usage reporter is enabled or disabled, refresh now
@@ -739,8 +753,9 @@ namespace Duplicati.Server.Database
                         RunAfterBackupID = ConvertToString(rd, 8),
                         RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 9), Serialization.RunAfterCondition.Success),
                         ConnectionStringID = ConvertToInt64(rd, 10),
+                        ExternalID = ConvertToString(rd, 11) is { Length: > 0 } externalId ? externalId : null, // Stored as an empty string if there is none
                     },
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" WHERE ID = @Id")
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"", ""ExternalID"" FROM ""Backup"" WHERE ID = @Id")
                         .SetParameterValue("@Id", id))
                     .FirstOrDefault();
 
@@ -825,6 +840,11 @@ namespace Duplicati.Server.Database
         {
             // Checked here as well as in ValidateBackup, as not every caller validates first
             Library.Utility.OAuthServerAllowList.RequireAllowed(FindDisallowedOAuthServer(item));
+
+            // A new backup gets the options of the server, and must not send the secrets in them elsewhere.
+            // A change to a backup is checked where it is made, as only there it is known what was entered.
+            if (item.ID == null)
+                SecretDestinations.RequireSameForNewBackup(Settings, item.Settings);
             AddOrUpdateBackup(item, true, schedule);
         }
 
