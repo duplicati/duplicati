@@ -52,7 +52,7 @@ namespace Duplicati.Library.AutoUpdater
             var cmd = args[0].ToLowerInvariant().Trim();
             if ((cmd == "check" || cmd == "download") && UpdaterManager.DISABLE_UPDATE_CHECK)
             {
-                Console.WriteLine("Update checks are disabled (default for debug builds, controlled by the environment variable {0})", string.Format(UpdaterManager.SKIPUPDATE_ENVNAME_TEMPLATE, AutoUpdateSettings.AppName));
+                Console.WriteLine("Update checks are disabled (default for debug builds, controlled by the environment variable {0})", AutoUpdateSettings.GetAppEnvironmentVariableName(UpdaterManager.SKIPUPDATE_ENVNAME_TEMPLATE));
                 return 0;
             }
 
@@ -263,9 +263,9 @@ namespace Duplicati.Library.AutoUpdater
             Console.WriteLine();
             Console.WriteLine("Environment variables:");
             Console.WriteLine();
-            Console.WriteLine("{0} - Disables updates completely", string.Format(UpdaterManager.SKIPUPDATE_ENVNAME_TEMPLATE, AutoUpdateSettings.AppName));
-            Console.WriteLine("{0} - Use alternate updates urls", string.Format(AutoUpdateSettings.UPDATEURL_ENVNAME_TEMPLATE, AutoUpdateSettings.AppName));
-            Console.WriteLine("{0} - Choose different channel than the default {1}, valid settings: {2}", string.Format(AutoUpdateSettings.UPDATECHANNEL_ENVNAME_TEMPLATE, AutoUpdateSettings.AppName), AutoUpdater.AutoUpdateSettings.DefaultUpdateChannel, string.Join(",", Enum.GetNames(typeof(ReleaseType)).Where(x => x != ReleaseType.Unknown.ToString())));
+            Console.WriteLine("{0} - Disables updates completely", AutoUpdateSettings.GetAppEnvironmentVariableName(UpdaterManager.SKIPUPDATE_ENVNAME_TEMPLATE));
+            Console.WriteLine("{0} - Use alternate updates urls", AutoUpdateSettings.GetAppEnvironmentVariableName(AutoUpdateSettings.UPDATEURL_ENVNAME_TEMPLATE));
+            Console.WriteLine("{0} - Choose different channel than the default {1}, valid settings: {2}", AutoUpdateSettings.GetAppEnvironmentVariableName(AutoUpdateSettings.UPDATECHANNEL_ENVNAME_TEMPLATE), AutoUpdater.AutoUpdateSettings.DefaultUpdateChannel, string.Join(",", Enum.GetNames(typeof(ReleaseType)).Where(x => x != ReleaseType.Unknown.ToString())));
             Console.WriteLine();
             Console.WriteLine("Updates are downloaded from: {0}", string.Join(";", AutoUpdateSettings.URLs));
             Console.WriteLine("Settings and configuration files are placed in: {0}", DataFolderManager.GetDataFolder(DataFolderManager.AccessMode.ProbeOnly));

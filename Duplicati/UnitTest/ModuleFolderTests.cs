@@ -207,4 +207,11 @@ public class ModuleFolderTests
 
         Assert.That(ModuleFolder.Assemblies, Is.Empty);
     }
+
+    [Test]
+    public void TheEnvironmentVariableHasTheDocumentedName()
+    {
+        // The name is case sensitive on Linux and macOS, so it must be written as it is documented
+        Assert.That(ModuleFolder.MODULE_PATH_ENVNAME, Is.EqualTo("DUPLICATI_MODULE_PATH"));
+    }
 }

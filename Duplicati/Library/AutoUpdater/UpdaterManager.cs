@@ -75,7 +75,7 @@ namespace Duplicati.Library.AutoUpdater
         /// Defaults to disabled for debug builds and enabled for release builds,
         /// and can be overridden with the environment variable <see cref="SKIPUPDATE_ENVNAME_TEMPLATE"/>.
         /// </summary>
-        public static readonly bool DISABLE_UPDATE_CHECK = Utility.Utility.ParseBool(Environment.GetEnvironmentVariable(string.Format(SKIPUPDATE_ENVNAME_TEMPLATE, APPNAME)), DISABLE_UPDATE_CHECK_DEFAULT);
+        public static readonly bool DISABLE_UPDATE_CHECK = Utility.Utility.ParseBool(AutoUpdateSettings.GetAppEnvironmentVariable(SKIPUPDATE_ENVNAME_TEMPLATE), DISABLE_UPDATE_CHECK_DEFAULT);
         /// <summary>
         /// The operating system display name
         /// </summary>
