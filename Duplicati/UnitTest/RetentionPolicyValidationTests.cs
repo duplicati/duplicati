@@ -43,7 +43,7 @@ public class RetentionPolicyValidationTests : BasicSetupHelper
     public void ABackupWithAnInvalidRetentionPolicyNamesTheOptionAndTheCause(string retentionPolicy, string? causeHelpId)
     {
         Directory.CreateDirectory(TARGETFOLDER);
-        var options = new Dictionary<string, string>(TestOptions) { ["retention-policy"] = retentionPolicy };
+        var options = new Dictionary<string, string?>(TestOptions) { ["retention-policy"] = retentionPolicy };
 
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var ex = Assert.ThrowsAsync<UserInformationException>(() => c.BackupAsync(new[] { DATAFOLDER }));

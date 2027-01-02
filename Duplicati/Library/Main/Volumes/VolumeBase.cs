@@ -39,7 +39,7 @@ namespace Duplicati.Library.Main.Volumes
             /// takes the time from the filename. Absent means: use the filename.
             /// </summary>
             [JsonProperty("Timestamp", NullValueHandling = NullValueHandling.Ignore)]
-            public string Timestamp { get; set; }
+            public string? Timestamp { get; set; }
 
             /// <summary>
             /// The number of source paths the backup could not read and left out of this version.
@@ -99,12 +99,12 @@ namespace Duplicati.Library.Main.Volumes
             public const long RAW_PATH_ENCODING = 1;
 
             public long Version;
-            public string Created;
-            public string Encoding;
+            public string? Created;
+            public string? Encoding;
             public long Blocksize;
-            public string BlockHash;
-            public string FileHash;
-            public string AppVersion;
+            public string? BlockHash;
+            public string? FileHash;
+            public string? AppVersion;
 
             /// <summary>
             /// The form of the paths in the volume. <see cref="RAW_PATH_ENCODING"/> when a byte of a
@@ -134,7 +134,7 @@ namespace Duplicati.Library.Main.Volumes
                     Created = Library.Utility.Utility.SerializeDateTime(DateTime.UtcNow),
                     BlockHash = blockhash,
                     FileHash = filehash,
-                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(),
+                    AppVersion = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(),
                     PathEncoding = rawFileNames ? RAW_PATH_ENCODING : null
                 });
             }
@@ -151,7 +151,7 @@ namespace Duplicati.Library.Main.Volumes
             /// <param name="manifest">The manifest as JSON</param>
             /// <returns>The manifest</returns>
             public static ManifestData Parse(string manifest)
-                => JsonConvert.DeserializeObject<ManifestData>(manifest);
+                => JsonConvert.DeserializeObject<ManifestData>(manifest) ?? throw new InvalidManifestException("The manifest file holds no data");
 
             public static void VerifyManifest(string manifest, long blocksize, string blockhash, string filehash)
                 => VerifyManifest(Parse(manifest), blocksize, blockhash, filehash);
@@ -181,14 +181,14 @@ namespace Duplicati.Library.Main.Volumes
         private class ParsedVolume : IParsedVolume
         {
             public RemoteVolumeType FileType { get; private set; }
-            public string Prefix { get; private set; }
-            public string Guid { get; private set; }
+            public string Prefix { get; private set; } = null!;
+            public string? Guid { get; private set; }
             public DateTime Time { get; private set; }
-            public string CompressionModule { get; private set; }
-            public string EncryptionModule { get; private set; }
-            public Library.Interface.IFileEntry File { get; private set; }
+            public string CompressionModule { get; private set; } = null!;
+            public string? EncryptionModule { get; private set; }
+            public Library.Interface.IFileEntry? File { get; private set; }
             public bool IsParity { get; private set; }
-            public string ParityModule { get; private set; }
+            public string? ParityModule { get; private set; }
 
             internal static readonly IDictionary<RemoteVolumeType, string> REMOTE_TYPENAME_MAP;
             internal static readonly IDictionary<string, RemoteVolumeType> REVERSE_REMOTE_TYPENAME_MAP;
@@ -220,7 +220,7 @@ namespace Duplicati.Library.Main.Volumes
 
             private ParsedVolume() { }
 
-            public static IParsedVolume Parse(string filename, Library.Interface.IFileEntry file = null, bool caseInsensitive = false)
+            public static IParsedVolume? Parse(string filename, Library.Interface.IFileEntry? file = null, bool caseInsensitive = false)
             {
                 // A parity companion file is named "<data volume name>.<parityextension>".
                 // Because the main filename regex has a greedy encryption group, it would
@@ -257,7 +257,7 @@ namespace Duplicati.Library.Main.Volumes
             /// module extension, otherwise null.
             /// </summary>
             /// <param name="filename">The filename to inspect</param>
-            private static string MatchParitySuffix(string filename)
+            private static string? MatchParitySuffix(string filename)
             {
                 var idx = filename.LastIndexOf('.');
                 if (idx < 0 || idx == filename.Length - 1)
@@ -272,12 +272,12 @@ namespace Duplicati.Library.Main.Volumes
             }
         }
 
-        public static string GenerateFilename(RemoteVolumeType filetype, Options options, string guid, DateTime timestamp)
+        public static string GenerateFilename(RemoteVolumeType filetype, Options options, string? guid, DateTime timestamp)
         {
             return GenerateFilename(filetype, options.Prefix, guid, timestamp, options.CompressionModule, options.NoEncryption ? null : options.EncryptionModule);
         }
 
-        public static string GenerateFilename(RemoteVolumeType filetype, string prefix, string guid, DateTime timestamp, string compressionmodule, string encryptionmodule)
+        public static string GenerateFilename(RemoteVolumeType filetype, string prefix, string? guid, DateTime timestamp, string compressionmodule, string? encryptionmodule)
         {
             string volumename;
 
@@ -303,22 +303,22 @@ namespace Duplicati.Library.Main.Volumes
             return dataVolumeName + "." + parityExtension;
         }
 
-        public static IParsedVolume ParseFilename(Library.Interface.IFileEntry file)
+        public static IParsedVolume? ParseFilename(Library.Interface.IFileEntry file)
         {
             return ParsedVolume.Parse(file.Name, file);
         }
 
-        public static IParsedVolume ParseFilename(Library.Interface.IFileEntry file, bool caseInsensitive)
+        public static IParsedVolume? ParseFilename(Library.Interface.IFileEntry file, bool caseInsensitive)
         {
             return ParsedVolume.Parse(file.Name, file, caseInsensitive);
         }
 
-        public static IParsedVolume ParseFilename(string filename)
+        public static IParsedVolume? ParseFilename(string filename)
         {
             return ParsedVolume.Parse(filename);
         }
 
-        public static IParsedVolume ParseFilename(string filename, bool caseInsensitive)
+        public static IParsedVolume? ParseFilename(string filename, bool caseInsensitive)
         {
             return ParsedVolume.Parse(filename, caseInsensitive: caseInsensitive);
         }

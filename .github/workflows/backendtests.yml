@@ -257,6 +257,37 @@ jobs:
           echo "GCS Available: ${{ steps.check_gcs.outputs.available }}"
           echo "CloudStack Available: ${{ steps.check_cloudstack.outputs.available }}"
           echo "Drime Available: ${{ steps.check_drime.outputs.available }}"
+  test_containers_runner_docker:
+    needs: check_secrets
+    # Pull requests from forks get no Testcontainers Cloud token, so the container jobs below are
+    # skipped for them. The Linux runner has Docker of its own, so the same tests run there, in one
+    # job with one build. With the token, the jobs below run them on all three systems instead.
+    if: needs.check_secrets.outputs.testcontainers_secrets_available != 'true'
+    name: Container Backend Tests (runner Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.x
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Restore NuGet dependencies
+        run: >-
+          dotnet restore
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
+      - name: Build project
+        run: >-
+          dotnet build --no-restore
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
+      - name: Run the container tests
+        run: >-
+          dotnet test --no-build
+          --filter="ClassName~FtpTests|ClassName~WebDavTests|ClassName~SshTests|ClassName~SMBTests|ClassName~S3RustfsTests|ClassName~AzuriteTests"
+          --logger:"console;verbosity=detailed"
+          LiveTests/Duplicati.Backend.Tests/Duplicati.Backend.Tests.slnx
   test_ftp:
     needs: check_secrets
     if: needs.check_secrets.outputs.testcontainers_secrets_available == 'true'

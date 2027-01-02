@@ -27,8 +27,6 @@ using System.Threading.Tasks;
 using CoCoL;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 

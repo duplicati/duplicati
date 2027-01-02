@@ -593,8 +593,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
                 var res = await resp.Content.ReadFromJsonAsync<RewriteResponse>(ct).ConfigureAwait(false);
                 while (res != null && res.done == false)
                 {
-                    var token = res.rewriteToken;
-                    var nextUrl = url + "?rewriteToken=" + token;
+                    var nextUrl = url + "?rewriteToken=" + Uri.EscapeDataString(res.rewriteToken ?? "");
                     using var nextReq = await m_oauth.CreateRequestAsync(nextUrl, HttpMethod.Post, ct).ConfigureAwait(false);
                     nextReq.Content = new StringContent("", Encoding.UTF8, "application/json");
                     using var nextResp = await m_oauth.GetResponseAsync(nextReq, HttpCompletionOption.ResponseContentRead, ct).ConfigureAwait(false);

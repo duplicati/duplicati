@@ -49,11 +49,6 @@ namespace Duplicati.Library.DynamicLoader
             }
 
             /// <summary>
-            /// Returns the subfolders searched for backends
-            /// </summary>
-            protected override string[] Subfolders => ["backends"];
-
-            /// <summary>
             /// The built-in modules
             /// </summary>
             protected override IEnumerable<IBackend> BuiltInModules => BackendModules.BuiltInBackendModules;

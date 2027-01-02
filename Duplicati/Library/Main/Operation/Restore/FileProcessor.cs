@@ -32,8 +32,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Database.Local;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation.Restore
 {
 
@@ -45,9 +43,19 @@ namespace Duplicati.Library.Main.Operation.Restore
     /// by downloading the missing blocks and writing them to the target file.
     /// It also verifies the file hash and truncates the file if necessary.
     /// If enabled, it also restores the metadata for the file.
+    ///
+    /// One instance belongs to one restore operation and is shared by all of its
+    /// file processor processes: it holds the barriers they synchronize on, and
+    /// <see cref="RunAsync"/> is called once for each of them.
     /// </summary>
-    internal class FileProcessor
+    /// <param name="fileProcessorCount">The number of file processor processes in this restore operation, which is the number of times <see cref="RunAsync"/> must be called.</param>
+    internal class FileProcessor(int fileProcessorCount)
     {
+        /// <summary>
+        /// The number of file processor processes the barriers are counting on.
+        /// </summary>
+        private readonly int m_file_processor_count = fileProcessorCount;
+
         /// <summary>
         /// The log tag for this class.
         /// </summary>
@@ -93,33 +101,44 @@ namespace Duplicati.Library.Main.Operation.Restore
             return folder + keep + tail;
         }
         /// <summary>
-        /// The number of file processors that are still restoring files. It is set by the <see cref="RestoreHandler"/>.
+        /// The number of file processors that are still restoring files. It is local to one restore operation.
         /// </summary>
-        public static int file_processors_restoring_files;
-        public static object file_processor_continue_lock = new object();
-        public static TaskCompletionSource file_processor_continue = new();
+        private int file_processors_restoring_files = fileProcessorCount;
+        private readonly object file_processor_continue_lock = new();
+        private readonly TaskCompletionSource file_processor_continue = new();
 
         /// <summary>
         /// The number of file processors that have not yet reached the symbolic links to folders
-        /// with entries restored below them, which are sent last. It is set by the <see cref="RestoreHandler"/>.
+        /// with entries restored below them, which are sent last. It is local to one restore operation.
         /// </summary>
-        public static int file_processors_before_folder_links;
-        public static object folder_links_continue_lock = new object();
-        public static TaskCompletionSource folder_links_continue = new();
+        private int file_processors_before_folder_links = fileProcessorCount;
+        private readonly object folder_links_continue_lock = new();
+        private readonly TaskCompletionSource folder_links_continue = new();
         /// <summary>
         /// Makes the symbolic links to folders with entries restored below them one at a time.
         /// Such a link may lie below another, and making one while the other is replaced would
         /// find its path missing.
         /// </summary>
-        private static readonly SemaphoreSlim folder_links_one_at_a_time = new(1, 1);
+        private readonly SemaphoreSlim folder_links_one_at_a_time = new(1, 1);
 
         /// <summary>
         /// Synchronization for priority files processing.
         /// FileProcessors wait until all priority files have been processed.
         /// </summary>
-        public static int priority_files_remaining;
-        public static object priority_files_lock = new object();
-        public static TaskCompletionSource priority_files_completed = new();
+        private int priority_files_remaining;
+        private readonly object priority_files_lock = new();
+        private readonly TaskCompletionSource priority_files_completed = new();
+
+        /// <summary>
+        /// Sets the number of priority files the file lister will emit. It must be called
+        /// before the file lister emits any requests.
+        /// </summary>
+        /// <param name="count">The number of priority files that will be emitted.</param>
+        public void SetPriorityFileCount(int count)
+        {
+            lock (priority_files_lock)
+                priority_files_remaining = count;
+        }
 
         /// <summary>
         /// Faults the priority-file barrier if the given file is a priority file.
@@ -132,7 +151,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// </summary>
         /// <param name="file">The file that failed.</param>
         /// <param name="ex">The error that caused the failure.</param>
-        private static void FaultPriorityBarrierIfPriorityFile(FileRequest file, Exception ex)
+        private void FaultPriorityBarrierIfPriorityFile(FileRequest file, Exception ex)
         {
             if (!file.IsPriorityFile)
                 return;
@@ -148,7 +167,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <summary>
         /// The current file processor ID. Used for debugging.
         /// </summary>
-        private static int processor_id = -1;
+        private int processor_id = -1;
 
         /// <summary>
         /// Runs the file processor process that restores the files that need to be restored.
@@ -160,8 +179,15 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="options">The restore options.</param>
         /// <param name="results">The restore results.</param>
         /// <param name="modules">The loaded generic modules, used to dispatch restore callbacks. May be null.</param>
-        public static Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest> block_request, IChannel<Task<DataBlock>> block_response, IRestoreDestinationProvider restoreDestination, Options options, RestoreResults results, IEnumerable<IGenericModule>? modules)
+        public Task RunAsync(Channels channels, LocalRestoreDatabase db, IChannel<BlockRequest> block_request, IChannel<Task<DataBlock>> block_response, IRestoreDestinationProvider restoreDestination, Options options, RestoreResults results, IEnumerable<IGenericModule>? modules)
         {
+            // ID for this file processor, used for debugging. The barriers count on exactly as
+            // many processes as they were created for: with more, the barriers would open
+            // while a process is still restoring files.
+            var my_id = Interlocked.Increment(ref processor_id);
+            if (my_id >= m_file_processor_count)
+                throw new InvalidOperationException($"More than the {m_file_processor_count} file processors this restore was set up for were started");
+
             return AutomationExtensions.RunTask(
             new
             {
@@ -193,9 +219,6 @@ namespace Duplicati.Library.Main.Operation.Restore
                 var reached_folder_links = false;
                 // Indicates whether this FileProcessor is holding the turn to make such a link
                 var making_folder_link = false;
-                // ID for this file processor, used for debugging.
-                var my_id = Interlocked.Increment(ref processor_id);
-
                 // The file currently being restored, tracked so a terminal failure
                 // of a priority file can fault the priority barrier
                 FileRequest? current_file = null;
@@ -495,7 +518,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                         if (missing_blocks.Count > 0 && options.UseLocalBlocks)
                         {
                             // Verify the local blocks at the original restore path that may be used to restore the file.
-                            (bytes_written, missing_blocks) = await VerifyLocalBlocksAsync(writeFile, restoreDestination, missing_blocks, blocks.Length, filehasher, blockhasher, buffer, options, results, block_request, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            (bytes_written, missing_blocks) = await VerifyLocalBlocksAsync(writeFile, restoringPath != null, restoreDestination, missing_blocks, blocks.Length, filehasher, blockhasher, buffer, options, results, block_request, results.TaskControl.ProgressToken).ConfigureAwait(false);
                         }
                         sw_work_verify_local?.Stop();
 
@@ -613,7 +636,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                                         Logging.Log.WriteErrorMessage(LOGTAG, "CreateMissingFolder", ex, @$"Error when trying to create missing folder ""{foldername}"" for file ""{file.TargetPath}""");
                                     }
 
-                                    fs = await restoreDestination.OpenReadWrite(writeFile.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                                    fs = await OpenReadWriteAsync(restoreDestination, writeFile.TargetPath, restoringPath != null, results.TaskControl.ProgressToken).ConfigureAwait(false);
                                     // A preallocated file has its full length from the start, so it has no part to leave holes in
                                     sparse = new SparseBlockWriter(fs, writeFile.TargetPath, options.RestoreSparseFiles && !options.RestorePreAllocate);
                                 }
@@ -852,6 +875,22 @@ namespace Duplicati.Library.Main.Operation.Restore
                             sw_work_meta?.Stop();
                         }
 
+                        // A file written under another name can only be accessed by the user that runs the
+                        // restore. Metadata that was skipped, could not be restored or holds no permissions
+                        // leaves it so, and it then gets the permissions of a new file, as a file that is
+                        // written under its own name has.
+                        if (restoringPath != null)
+                        {
+                            try
+                            {
+                                await renamer!.ApplyDefaultPermissions(file.TargetPath, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            }
+                            catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
+                            {
+                                Logging.Log.WriteWarningMessage(LOGTAG, "FailedToSetDefaultPermissions", ex, "Failed to give the restored file {0} the permissions of a new file: {1}", file.TargetPath, ex.Message);
+                            }
+                        }
+
                         // The file has its content and its metadata, so it can be put at the destination.
                         // Nothing is left to release, as the blocks of both are used.
                         if (committer != null && !options.Dryrun)
@@ -1078,7 +1117,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// Rendezvous with the other FileProcessor's before processing folder metadata.
         /// </summary>
         /// <returns>An awaitable task that completes once all of the FileProcessor's have rendezvoused.</returns>
-        private static async Task RendezvousBeforeProcessingFolderMetadataAsync()
+        private async Task RendezvousBeforeProcessingFolderMetadataAsync()
         {
             var should_wait = false;
             lock (file_processor_continue_lock)
@@ -1100,7 +1139,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// restored below them, or as done.
         /// </summary>
         /// <returns><c>true</c> if other FileProcessor's have not reached them yet.</returns>
-        private static bool ArriveAtFolderLinks()
+        private bool ArriveAtFolderLinks()
         {
             lock (folder_links_continue_lock)
             {
@@ -1118,7 +1157,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// removes its path for a moment, and anything restored below it at that moment would fail.
         /// </summary>
         /// <returns>An awaitable task that completes once all of the FileProcessor's have rendezvoused.</returns>
-        private static async Task RendezvousBeforeFolderLinksAsync()
+        private async Task RendezvousBeforeFolderLinksAsync()
         {
             if (ArriveAtFolderLinks())
                 await folder_links_continue.Task.ConfigureAwait(false);
@@ -1135,7 +1174,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="modules">The loaded generic modules, used to dispatch the bulk-restore-start callback. May be null.</param>
         /// <param name="taskReader">The task reader, used to abandon the wait if a shutdown is requested.</param>
         /// <returns><c>true</c> if the caller should carry on with the file; <c>false</c> if the wait was abandoned because the restore is stopping.</returns>
-        private static async Task SignalIfPriorityFilesAreDone(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
+        private async Task SignalIfPriorityFilesAreDone(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
         {
             if (!file.IsPriorityFile)
                 return;
@@ -1179,7 +1218,7 @@ namespace Duplicati.Library.Main.Operation.Restore
         /// <param name="modules">The loaded generic modules, used to dispatch the bulk-restore-start callback. May be null.</param>
         /// <param name="taskReader">The task reader, used to abandon the wait if a shutdown is requested.</param>
         /// <returns><c>true</c> if the caller should carry on with the file; <c>false</c> if the wait was abandoned because the restore is stopping.</returns>
-        private static async Task<bool> WaitForPriorityFilesIfNeededAsync(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
+        private async Task<bool> WaitForPriorityFilesIfNeededAsync(FileRequest file, IEnumerable<IGenericModule>? modules, Common.ITaskReader taskReader)
         {
             if (file.IsPriorityFile)
                 return true;
@@ -1506,20 +1545,19 @@ namespace Duplicati.Library.Main.Operation.Restore
         }
 
         /// <summary>
-        /// Verifies the local blocks at the original restore path that may be used to restore the file.
+        /// Opens a file in the destination for reading and writing. A file that is written under
+        /// another name is opened so that only the user that runs the restore can access it.
         /// </summary>
-        /// <param name="file">The file to restore. Contains both the target and original paths.</param>
-        /// <param name="restoreDestination">The restore destination provider.</param>
-        /// <param name="blocks">The collection of blocks that are currently missing.</param>
-        /// <param name="total_blocks">The total number of blocks for the file.</param>
-        /// <param name="filehasher">A hasher for the file.</param>
-        /// <param name="blockhasher">A hasher for the data block.</param>
-        /// <param name="buffer">A buffer to read and write data blocks.</param>
-        /// <param name="options">The Duplicati configuration options.</param>
-        /// <param name="results">The restoration results.</param>
-        /// <param name="block_request">The channel to request blocks from the block manager. Used to inform the block manager which blocks are already present.</param>
-        /// <param name="cancellationToken">The cancellation token.</param>
-        /// <returns>An awaitable `Task`, which returns a collection of data blocks that are missing.</returns>
+        /// <param name="restoreDestination">The destination</param>
+        /// <param name="path">The path to open</param>
+        /// <param name="temporaryName"><c>true</c> if the path is the other name of a file that is not in the destination yet</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The stream</returns>
+        private static Task<Stream> OpenReadWriteAsync(IRestoreDestinationProvider restoreDestination, string path, bool temporaryName, CancellationToken cancellationToken)
+            => temporaryName && RestoreHandler.AsFileRenamer(restoreDestination) is { } renamer
+                ? renamer.OpenTemporaryFile(path, cancellationToken)
+                : restoreDestination.OpenReadWrite(path, cancellationToken);
+
         /// <summary>
         /// Deletes what was written under another name for a file that failed to restore
         /// </summary>
@@ -1539,7 +1577,23 @@ namespace Duplicati.Library.Main.Operation.Restore
             }
         }
 
-        private static async Task<(long, List<BlockRequest>)> VerifyLocalBlocksAsync(FileRequest file, IRestoreDestinationProvider restoreDestination, List<BlockRequest> blocks, long total_blocks, System.Security.Cryptography.HashAlgorithm filehasher, System.Security.Cryptography.HashAlgorithm blockhasher, byte[] buffer, Options options, RestoreResults results, IChannel<BlockRequest> block_request, CancellationToken cancellationToken)
+        /// <summary>
+        /// Verifies the local blocks at the original restore path that may be used to restore the file.
+        /// </summary>
+        /// <param name="file">The file to restore. Contains both the target and original paths.</param>
+        /// <param name="temporaryName"><c>true</c> if the target path is the other name of a file that is not in the destination yet.</param>
+        /// <param name="restoreDestination">The restore destination provider.</param>
+        /// <param name="blocks">The collection of blocks that are currently missing.</param>
+        /// <param name="total_blocks">The total number of blocks for the file.</param>
+        /// <param name="filehasher">A hasher for the file.</param>
+        /// <param name="blockhasher">A hasher for the data block.</param>
+        /// <param name="buffer">A buffer to read and write data blocks.</param>
+        /// <param name="options">The Duplicati configuration options.</param>
+        /// <param name="results">The restoration results.</param>
+        /// <param name="block_request">The channel to request blocks from the block manager. Used to inform the block manager which blocks are already present.</param>
+        /// <param name="cancellationToken">The cancellation token.</param>
+        /// <returns>An awaitable `Task`, which returns a collection of data blocks that are missing.</returns>
+        private static async Task<(long, List<BlockRequest>)> VerifyLocalBlocksAsync(FileRequest file, bool temporaryName, IRestoreDestinationProvider restoreDestination, List<BlockRequest> blocks, long total_blocks, System.Security.Cryptography.HashAlgorithm filehasher, System.Security.Cryptography.HashAlgorithm blockhasher, byte[] buffer, Options options, RestoreResults results, IChannel<BlockRequest> block_request, CancellationToken cancellationToken)
         {
             if (file.TargetPath == file.OriginalPath)
             {
@@ -1578,7 +1632,7 @@ namespace Duplicati.Library.Main.Operation.Restore
                         (await restoreDestination.FileExists(file.TargetPath, cancellationToken).ConfigureAwait(false) ?
                             await restoreDestination.OpenRead(file.TargetPath, cancellationToken).ConfigureAwait(false) :
                             null) :
-                        await restoreDestination.OpenReadWrite(file.TargetPath, cancellationToken).ConfigureAwait(false);
+                        await OpenReadWriteAsync(restoreDestination, file.TargetPath, temporaryName, cancellationToken).ConfigureAwait(false);
                 }
                 catch (Exception ex) when (!RestoreCancellation.IsShutdownRequested(results.TaskControl))
                 {

@@ -151,7 +151,7 @@ public class Issue7271Tests : BasicSetupHelper
         Library.DynamicLoader.BackendLoader.AddBackend(new FlatMemoryBackend());
     }
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         prefix = "myjob/duplicati"

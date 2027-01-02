@@ -26,8 +26,6 @@ using Duplicati.Library.Utility;
 using Duplicati.Library.Interface;
 using Duplicati.StreamUtil;
 
-#nullable enable
-
 namespace Duplicati.Library.Main;
 
 /// <summary>
@@ -164,7 +162,7 @@ public interface IController : IDisposable
     /// <param name="filter">Optional filter to apply</param>
     /// <param name="callback">Optional callback for progress updates</param>
     /// <returns>The list changes results</returns>
-    Task<IListChangesResults> ListChangesAsync(string baseVersion, string targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null);
+    Task<IListChangesResults> ListChangesAsync(string? baseVersion, string? targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null);
 
     /// <summary>
     /// Lists the changes between a version and the current content of the source

@@ -204,6 +204,86 @@ public class GlobalPasswordOptionMaskingTests : BasicSetupHelper
         }
     }
 
+    /// <summary>
+    /// The address a report is sent to is not a secret, but it can hold a user name and a password
+    /// </summary>
+    [Test]
+    public async Task AnExportWithoutPasswordsHasNoPasswordsInReportAddresses()
+    {
+        const string httpPassword = "http-report-password-value";
+        const string secondHttpPassword = "second-http-password-value";
+        const string mailPassword = "mail-url-password-value";
+        const string statusPassword = "status-url-password-value";
+        const string bareMailPassword = "bare-mail-password-value";
+
+        using var connection = await CreateConnectionAsync().ConfigureAwait(false);
+        connection.Settings = connection.Settings.Concat(
+        [
+            new Setting { Name = "--send-http-url", Value = $"https://reporter:{httpPassword}@report.example.com/hook;https://other:{secondHttpPassword}@second.example.com/hook?id=7" },
+            new Setting { Name = "--http-report-status-url", Value = $"https://status:{statusPassword}@status.example.com/a, https://plain.example.com/b" }
+        ]).ToArray();
+
+        Backup CreateWithAddresses()
+        {
+            var backup = CreateBackup();
+            backup.Settings =
+            [
+                new Setting { Name = "dblock-size", Value = "1mb" },
+                new Setting { Name = "--send-mail-url", Value = $"smtps://mailuser:{mailPassword}@mail.example.com:465;mailuser:{bareMailPassword}@fallback.example.com" },
+                new Setting { Name = "--send-http-json-urls", Value = $"https://reporter:{httpPassword}@json.example.com/hook" }
+            ];
+            return backup;
+        }
+
+        var task = Runner.CreateTask(DuplicatiOperation.BackupOrSync, CreateWithAddresses());
+        var sanitized = CreateWithAddresses();
+        sanitized.RemoveSensitiveInformation();
+
+        string[] exports =
+        [
+            Runner.GetCommandLine(connection, task, false),
+            string.Join("\n", Runner.GetCommandLineParts(connection, task, false)),
+            string.Join("\n", sanitized.Settings.Select(x => $"{x.Name}={x.Value}"))
+        ];
+
+        foreach (var export in exports)
+        {
+            foreach (var secret in new[] { httpPassword, secondHttpPassword, mailPassword, statusPassword, bareMailPassword })
+                Assert.That(export, Does.Not.Contain(secret));
+
+            // The addresses are still exported
+            Assert.That(export, Does.Contain("mailuser@mail.example.com:465"));
+            Assert.That(export, Does.Contain("mailuser@fallback.example.com"));
+            Assert.That(export, Does.Contain("reporter@json.example.com/hook"));
+        }
+
+        // The options of the server are a part of the command line only
+        foreach (var export in exports.Take(2))
+        {
+            Assert.That(export, Does.Contain("reporter@report.example.com/hook;https://other@second.example.com/hook?id=7"));
+            Assert.That(export, Does.Contain("status@status.example.com/a"));
+            Assert.That(export, Does.Contain("https://plain.example.com/b"));
+        }
+
+        // With passwords, the addresses are exported as they are stored
+        Assert.That(Runner.GetCommandLine(connection, task, true), Does.Contain(httpPassword).And.Contain(mailPassword).And.Contain(statusPassword));
+    }
+
+    [Test]
+    public void OnlyTheSecretsAreRemovedFromAReportAddress()
+    {
+        var names = Connection.PasswordFieldNames;
+        Assert.Multiple(() =>
+        {
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("--send-http-url", "https://user:secret@host.example.com/path?a=b", names), Is.EqualTo("https://user@host.example.com/path?a=b"));
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("send-http-form-urls", "https://host.example.com/a;https://u:secret@host.example.com/b", names), Is.EqualTo("https://host.example.com/a;https://u@host.example.com/b"));
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("--send-http-url", "https://host.example.com/path?token=kept", names), Is.EqualTo("https://host.example.com/path?token=kept"), "a value without a password is not changed");
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("--send-mail-url", "smtp://host.example.com:25", names), Is.EqualTo("smtp://host.example.com:25"));
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("--send-mail-url", "", names), Is.Empty);
+            Assert.That(QuerystringMasking.RemoveFromUrlOption("--send-mail-to", "a:b@example.com", names), Is.EqualTo("a:b@example.com"), "other options are left as they are");
+        });
+    }
+
     private const string URL_PASSWORD = "url-user-password-value";
     private const string URL_QUERY_PASSWORD = "url-query-password-value";
     private const string TARGET_OPTION_PASSWORD = "target-option-password-value";

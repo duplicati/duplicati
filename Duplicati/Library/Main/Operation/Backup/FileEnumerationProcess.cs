@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using CoCoL;
 using System.Threading.Tasks;
@@ -59,7 +57,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             ISourceProvider sourceProvider,
             UsnJournalService? journalService,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -111,9 +109,12 @@ namespace Duplicati.Library.Main.Operation.Backup
             // The exclusion files in the folders are read as the folders are listed (#5934)
             var exclusionFiles = string.IsNullOrWhiteSpace(exclusionFileName) ? null : new ExclusionFileTracker(sourceProvider, exclusionFileName);
 
+            // The entries that cannot be examined are warned about once for each folder
+            var inaccessibleWarnings = new InaccessibleEntryWarnings();
+
             // Shared filter function with bound variables
             ValueTask<bool> FilterEntry(ISourceProviderEntry entry)
-                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, mixinqueue, disableBackupExclusionXattr, token);
+                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, inaccessibleWarnings, mixinqueue, disableBackupExclusionXattr, token);
 
             // Prepare the work list
             IAsyncEnumerable<ISourceProviderEntry> worklist;
@@ -123,7 +124,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             {
                 // Ancestor checks must not mark hardlinks as seen or queue symlinks for the enumeration
                 ValueTask<bool> CheckEntry(ISourceProviderEntry entry)
-                    => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
+                    => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, exclusionFiles, inaccessibleWarnings, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
 
                 worklist = ExpandChangeListAsync(changeList, sourceProvider, FilterEntry, CheckEntry, examinedFolders!, token);
 
@@ -180,7 +181,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                 // It should be possible to remove RecurseEntries from the GetModifiedSources()
                 // enumeration result.
                 // Such a change requires significant testing as there are many pitfalls with USN.
-                worklist = RecurseEntriesAsync(journalService.GetModifiedSources(FilterEntry, token),
+                worklist = RecurseEntriesAsync(journalService.GetModifiedSources(FilterEntry, path => FailedPathRecorder.Record(path, "UsnFilterError"), token),
                     FilterEntry,
                     token
                 )
@@ -252,7 +253,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         internal static async IAsyncEnumerable<ISourceProviderEntry> EnumerateFolderAsync(
             ISourceProviderEntry folder,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -284,9 +285,11 @@ namespace Duplicati.Library.Main.Operation.Backup
             if (ignorenames != null && ignorenames.Length == 0)
                 ignorenames = null;
 
+            var inaccessibleWarnings = new InaccessibleEntryWarnings();
+
             await foreach (var entry in folder.Enumerate(token).WithCancellation(token).ConfigureAwait(false))
             {
-                if (await SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, null, mixinqueue, disableBackupExclusionXattr, token).ConfigureAwait(false))
+                if (await SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, hardlinkmap, fileAttributeFilter, enumeratefilter, ignorenames, null, inaccessibleWarnings, mixinqueue, disableBackupExclusionXattr, token).ConfigureAwait(false))
                     yield return entry;
 
                 // "Store" symlinks were enqueued by the filter instead of being yielded.
@@ -302,7 +305,7 @@ namespace Duplicati.Library.Main.Operation.Backup
             ISourceProvider sourceProvider,
             UsnJournalService? journalService,
             FileAttributes fileAttributeFilter,
-            Library.Utility.IFilter emitfilter,
+            Library.Utility.IFilter? emitfilter,
             Options.SymlinkStrategy symlinkPolicy,
             Options.HardlinkStrategy hardlinkPolicy,
             bool disableBackupExclusionXattr,
@@ -551,15 +554,26 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                         // We only filter new items, as we assume the input is already filtered
                         await foreach (var r in e.Enumerate(cancellationToken).ConfigureAwait(false))
+                        {
+                            // The path is checked before the filter, as the filter does more than
+                            // decide: it puts a symbolic link that is stored in a queue of its own
+                            // and returns false, so a link that is listed twice would be stored twice.
+                            // A name that is not valid UTF-8 is left to the filter: different names
+                            // can be listed with the same path, and the filter never includes them
+                            if (r is not Snapshots.UndecodableNameEntry && !known.Add(r.Path))
+                            {
+                                Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "DuplicatePath", null, "Duplicate path found: {0}", r.Path);
+                                continue;
+                            }
+
                             if (await filter(r).ConfigureAwait(false))
                             {
-                                if (!known.Add(r.Path))
-                                    Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "DuplicatePath", null, "Duplicate path found: {0}", r.Path);
-                                else if (ordered != null)
+                                if (ordered != null)
                                     ordered.Add(r);
                                 else
                                     work.Push(r);
                             }
+                        }
 
                         if (ordered != null)
                             for (var i = ordered.Count - 1; i >= 0; i--)
@@ -579,7 +593,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// </summary>
         /// <param name="emitfilter">The emit filter</param>
         /// <returns>The enumeration filter</returns>
-        internal static Library.Utility.IFilter GetEnumerateFilter(Library.Utility.IFilter emitfilter)
+        internal static Library.Utility.IFilter? GetEnumerateFilter(Library.Utility.IFilter? emitfilter)
         {
             Library.Utility.FilterExpression.AnalyzeFilters(emitfilter, out var includes, out var excludes);
             if (includes && !excludes)
@@ -750,10 +764,12 @@ namespace Duplicati.Library.Main.Operation.Backup
             if (ignorenames != null && ignorenames.Length == 0)
                 ignorenames = null;
 
+            var inaccessibleWarnings = new InaccessibleEntryWarnings();
+
             // A filter with throwaway state, so a decision here does not mark a hardlink as
             // seen or queue a symlink for the enumeration
             ValueTask<bool> Check(ISourceProviderEntry entry)
-                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, null, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
+                => SourceFileEntryFilterAsync(entry, blacklistPaths, hardlinkPolicy, symlinkPolicy, new Dictionary<string, string>(), fileAttributeFilter, enumeratefilter, ignorenames, null, inaccessibleWarnings, new Queue<ISourceProviderEntry>(), disableBackupExclusionXattr, token);
 
             // Path (as the file system compares names) -> spelling, whether the spelling is
             // in doubt, and whether the subtree must be rescanned
@@ -1167,7 +1183,7 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="mixinqueue">The mix in queue.</param>
         /// <param name="emitfilter">The emitfilter.</param>
         /// <param name="enumeratefilter">The enumeratefilter.</param>
-        private static async IAsyncEnumerable<ISourceProviderEntry> ExpandWorkListAsync(IAsyncEnumerable<ISourceProviderEntry> worklist, Queue<ISourceProviderEntry> mixinqueue, Library.Utility.IFilter emitfilter, Library.Utility.IFilter? enumeratefilter, [EnumeratorCancellation] CancellationToken cancellationToken)
+        private static async IAsyncEnumerable<ISourceProviderEntry> ExpandWorkListAsync(IAsyncEnumerable<ISourceProviderEntry> worklist, Queue<ISourceProviderEntry> mixinqueue, Library.Utility.IFilter? emitfilter, Library.Utility.IFilter? enumeratefilter, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             // Process each path, and dequeue the mixins with symlinks as we go
             await foreach (var s in worklist.WithCancellation(cancellationToken).ConfigureAwait(false))
@@ -1311,6 +1327,66 @@ namespace Duplicati.Library.Main.Operation.Backup
         }
 
         /// <summary>
+        /// Checks if the filters include an entry that cannot be read, from what is known of it:
+        /// its path, its kind, and the attributes that follow from them
+        /// </summary>
+        /// <param name="entry">The entry that cannot be read</param>
+        /// <param name="fileAttributeFilter">The file attributes to exclude</param>
+        /// <param name="enumeratefilter">The enumerate filter</param>
+        /// <param name="exclusionFiles">The exclusion files read so far, or null if they are not used</param>
+        /// <returns>True if the filters include the entry</returns>
+        private static bool FiltersIncludeUnreadableEntry(ISourceProviderEntry entry, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter? enumeratefilter, ExclusionFileTracker? exclusionFiles)
+            => (fileAttributeFilter & entry.Attributes) == 0
+                && (exclusionFiles == null || !exclusionFiles.IsExcluded(entry))
+                && Library.Utility.FilterExpression.Matches(enumeratefilter, entry.Path, out _);
+
+        /// <summary>
+        /// Warns about the entries that cannot be examined. A folder that may be listed but not
+        /// entered fails for each of its entries, so the first entry of a folder is warned about
+        /// with its failure, the second with a message for the rest of the folder, and the others
+        /// are only written to the verbose log. Each path is still recorded as failed.
+        /// The entries of a folder are filtered one after the other, so the folder of the last
+        /// entry is all that is kept.
+        /// </summary>
+        private sealed class InaccessibleEntryWarnings
+        {
+            /// <summary>
+            /// The folder of the last entry that was warned about
+            /// </summary>
+            private string? m_folder;
+            /// <summary>
+            /// The number of entries in the folder that were warned about
+            /// </summary>
+            private long m_count;
+
+            /// <summary>
+            /// Warns about an entry that the filters include
+            /// </summary>
+            /// <param name="entry">The entry that cannot be examined</param>
+            public void Warn(Snapshots.InaccessibleEntry entry)
+            {
+                var folder = ParentFolder(entry.Path);
+                if (folder == null || !string.Equals(folder, m_folder, StringComparison.Ordinal))
+                {
+                    m_folder = folder;
+                    m_count = 0;
+                }
+
+                m_count++;
+                if (m_count == 1 || folder == null)
+                {
+                    LogExceptionHelper.LogCommonWarning(entry.Failure, FILTER_LOGTAG, "PathNotExamined", entry.Path, "Cannot back up {0}, it cannot be examined");
+                    return;
+                }
+
+                FailedPathRecorder.Record(entry.Path, "PathNotExamined");
+                if (m_count == 2)
+                    Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "FolderEntriesNotExamined", null, "More entries of {0} cannot be examined and are not backed up, they are listed in the verbose log", folder);
+                Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingInaccessiblePath", "Excluding path that cannot be examined: {0}", entry.Path);
+            }
+        }
+
+        /// <summary>
         /// Evaluates a single entry for inclusion in the backup
         /// </summary>
         /// <param name="entry">The current entry.</param>
@@ -1322,9 +1398,10 @@ namespace Duplicati.Library.Main.Operation.Backup
         /// <param name="enumeratefilter">The enumerate filter.</param>
         /// <param name="ignorenames">The ignore names.</param>
         /// <param name="exclusionFiles">The exclusion files read so far, or null if they are not used</param>
+        /// <param name="inaccessibleWarnings">The warnings given for entries that cannot be examined</param>
         /// <param name="mixinqueue">The mixin queue.</param>
         /// <returns>True if the path should be returned, false otherwise.</returns>
-        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter enumeratefilter, string[]? ignorenames, ExclusionFileTracker? exclusionFiles, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
+        private static async ValueTask<bool> SourceFileEntryFilterAsync(ISourceProviderEntry entry, HashSet<string> blacklistPaths, Options.HardlinkStrategy hardlinkPolicy, Options.SymlinkStrategy symlinkPolicy, Dictionary<string, string> hardlinkmap, FileAttributes fileAttributeFilter, Duplicati.Library.Utility.IFilter? enumeratefilter, string[]? ignorenames, ExclusionFileTracker? exclusionFiles, InaccessibleEntryWarnings inaccessibleWarnings, Queue<ISourceProviderEntry> mixinqueue, bool disableBackupExclusionXattr, CancellationToken cancellationToken)
         {
             // Do the course pre-filtering first
             if (!PreFilterSourceEntry(entry, blacklistPaths))
@@ -1334,12 +1411,22 @@ namespace Duplicati.Library.Main.Operation.Backup
             // Warn about it only if the filters would have included it
             if (entry is Snapshots.UndecodableNameEntry)
             {
-                if ((fileAttributeFilter & entry.Attributes) == 0
-                    && (exclusionFiles == null || !exclusionFiles.IsExcluded(entry))
-                    && Library.Utility.FilterExpression.Matches(enumeratefilter, entry.Path, out _))
+                if (FiltersIncludeUnreadableEntry(entry, fileAttributeFilter, enumeratefilter, exclusionFiles))
                     Logging.Log.WriteWarningMessage(FILTER_LOGTAG, "UndecodableName", null, "Cannot back up {0}, its name is probably not valid UTF-8", entry.Path);
                 else
                     Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingUndecodableName", "Excluding path with a name that is probably not valid UTF-8: {0}", entry.Path);
+
+                return false;
+            }
+
+            // An entry that cannot be examined cannot be read, so it is never backed up.
+            // Warn about it only if the filters would have included it
+            if (entry is Snapshots.InaccessibleEntry inaccessible)
+            {
+                if (FiltersIncludeUnreadableEntry(entry, fileAttributeFilter, enumeratefilter, exclusionFiles))
+                    inaccessibleWarnings.Warn(inaccessible);
+                else
+                    Logging.Log.WriteVerboseMessage(FILTER_LOGTAG, "ExcludingInaccessiblePath", "Excluding path that cannot be examined: {0}", entry.Path);
 
                 return false;
             }

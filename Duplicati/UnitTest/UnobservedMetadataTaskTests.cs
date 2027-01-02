@@ -94,7 +94,7 @@ public class UnobservedMetadataTaskTests
         {
             Entry = file,
             OldId = -1,
-            MetaHashAndSize = Library.Main.Utility.WrapMetadata(new Dictionary<string, string>(), options),
+            MetaHashAndSize = Library.Main.Utility.WrapMetadata(new Dictionary<string, string?>(), options),
             MetadataChanged = true
         });
         await channels.AcceptedChangedFile.RetireAsync(false);

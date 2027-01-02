@@ -41,7 +41,7 @@ public class DatabaseInconsistencyMessageTests : BasicSetupHelper
     [Category("Targeted")]
     public async Task ABackupStoppedByAnInconsistencyReportsWhatIsWrongAsync()
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         var file = Path.Combine(DATAFOLDER, "file.bin");
         File.WriteAllBytes(file, new byte[2900]);
 

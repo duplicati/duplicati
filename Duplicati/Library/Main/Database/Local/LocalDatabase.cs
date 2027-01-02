@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -986,7 +984,7 @@ namespace Duplicati.Library.Main.Database.Local
                 if (await rd.ReadAsync(token).ConfigureAwait(false))
                     return new RemoteVolumeEntry(
                         rd.ConvertValueToInt64(0),
-                        rd.ConvertValueToString(1),
+                        rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                         rd.ConvertValueToString(4),
                         rd.ConvertValueToInt64(3, -1),
                         (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),
@@ -1035,7 +1033,7 @@ namespace Duplicati.Library.Main.Database.Local
             {
                 yield return new RemoteVolumeEntry(
                     rd.ConvertValueToInt64(0),
-                    rd.ConvertValueToString(1),
+                    rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(4),
                     rd.ConvertValueToInt64(3, -1),
                     (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),
@@ -1116,6 +1114,30 @@ namespace Duplicati.Library.Main.Database.Local
 
             if (c != 1)
                 throw new Exception($"Unexpected number of remote volumes deleted: {c}, expected {1}");
+        }
+
+        /// <summary>
+        /// Removes the files that no fileset lists.
+        /// </summary>
+        /// <remarks>
+        /// The metadata, blocksets and blocks of the removed files are kept. Sweeping them is only safe when
+        /// nothing is being added, as a backup records them before the file that uses them, and the blocks
+        /// of an interrupted backup are kept so the next backup can use them. Deleting a version removes
+        /// what is still unused, and counts the blocks as wasted space.
+        /// </remarks>
+        /// <param name="token">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that when awaited contains the number of files removed.</returns>
+        internal async Task<int> RemoveOrphanFilesAsync(CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            return await cmd.ExecuteNonQueryAsync(@"
+                DELETE FROM ""FileLookup""
+                WHERE ""ID"" NOT IN (
+                    SELECT ""FileID""
+                    FROM ""FilesetEntry""
+                )
+            ", token)
+                .ConfigureAwait(false);
         }
 
         /// <summary>
@@ -1481,7 +1503,7 @@ namespace Duplicati.Library.Main.Database.Local
                 .ExecuteNonQueryAsync(true, token)
                 .ConfigureAwait(false);
 
-            await deletecmd.ExecuteNonQueryAsync($@"
+            var removedFilesets = await deletecmd.ExecuteNonQueryAsync($@"
                 DELETE FROM ""Fileset""
                 WHERE ""ID"" IN (
                     SELECT ""ID""
@@ -1489,6 +1511,11 @@ namespace Duplicati.Library.Main.Database.Local
                 )
             ", token)
                 .ConfigureAwait(false);
+
+            // The files that only the removed filesets listed are not found through the volumes.
+            // This is one pass over the files, which is small next to writing the entries of a fileset.
+            if (removedFilesets > 0)
+                await RemoveOrphanFilesAsync(token).ConfigureAwait(false);
 
             // Clean up temp tables for subqueries. We truncate content and then try to delete.
             // Drop in try-block, as it fails in nested transactions (SQLite problem)
@@ -2984,7 +3011,7 @@ namespace Duplicati.Library.Main.Database.Local
                 while (await rd.ReadAsync(token).ConfigureAwait(false))
                 {
                     var blocksetID = rd.ConvertValueToInt64(0, -1);
-                    var path = rd.ConvertValueToString(2);
+                    var path = rd.ConvertValueToString(2) ?? throw new Exception("Unexpected null value for path");
                     var metalength = rd.ConvertValueToInt64(3, -1);
                     var metahash = rd.ConvertValueToString(4);
                     var metablockhash = rd.ConvertValueToString(6);
@@ -3013,7 +3040,7 @@ namespace Duplicati.Library.Main.Database.Local
                     var more = false;
                     do
                     {
-                        var path = rd.ConvertValueToString(0);
+                        var path = rd.ConvertValueToString(0) ?? throw new Exception("Unexpected null value for path");
                         var filehash = rd.ConvertValueToString(3);
                         var size = rd.ConvertValueToInt64(2);
                         var lastmodified = new DateTime(rd.ConvertValueToInt64(1, 0), DateTimeKind.Utc);
@@ -3935,7 +3962,7 @@ namespace Duplicati.Library.Main.Database.Local
             if (await rd.ReadAsync(token).ConfigureAwait(false))
                 return new RemoteVolumeEntry(
                     rd.ConvertValueToInt64(0, -1),
-                    rd.ConvertValueToString(1),
+                    rd.ConvertValueToString(1) ?? throw new Exception("Unexpected null value for volume name"),
                     rd.ConvertValueToString(4),
                     rd.ConvertValueToInt64(3, -1),
                     (RemoteVolumeType)Enum.Parse(typeof(RemoteVolumeType), rd.ConvertValueToString(2) ?? ""),

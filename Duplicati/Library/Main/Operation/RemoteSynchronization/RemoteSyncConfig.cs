@@ -31,8 +31,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Main.Operation.RemoteSynchronization;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Operation;
 
 /// <summary>

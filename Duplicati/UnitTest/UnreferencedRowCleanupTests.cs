@@ -198,7 +198,7 @@ namespace Duplicati.UnitTest
 
         [Test]
         [Category("Database")]
-        public async Task AFileNoFilesetListsIsCountedAsAnOrphan()
+        public async Task AFileNoFilesetListsIsRemovedAsAnOrphan()
         {
             using var dbfile = await CreateTwoFilesetDatabaseAsync();
 
@@ -213,7 +213,24 @@ namespace Duplicati.UnitTest
             }
 
             await using var db = await LocalPurgeDatabase.CreateAsync(dbfile, null, CancellationToken.None);
-            Assert.AreEqual(1, await db.CountOrphanFilesAsync(CancellationToken.None));
+            Assert.AreEqual(1, await db.RemoveOrphanFilesAsync(CancellationToken.None));
+            await db.CommitAsync(CancellationToken.None);
+            Assert.AreEqual(0, await CountAsync(dbfile, "FileLookup", "ID", 2000), "the file nothing lists any more");
+            Assert.AreEqual(1, await CountAsync(dbfile, "FileLookup", "ID", 1000), "the file a fileset still lists");
+        }
+
+        [Test]
+        [Category("Database")]
+        public async Task RemovingTheVolumeOfAFilesetRemovesTheFilesOnlyItLists()
+        {
+            using var dbfile = await CreateTwoFilesetDatabaseAsync();
+
+            await using var db = await LocalPurgeDatabase.CreateAsync(dbfile, null, CancellationToken.None);
+            await db.RemoveRemoteVolumesAsync(["dropped.dlist.zip"], CancellationToken.None);
+            await db.CommitAsync(CancellationToken.None);
+
+            Assert.AreEqual(0, await CountAsync(dbfile, "FileLookup", "ID", 2000), "the file nothing lists any more");
+            Assert.AreEqual(1, await CountAsync(dbfile, "FileLookup", "ID", 1000), "the file the kept fileset still lists");
         }
 
         [Test]
@@ -223,7 +240,7 @@ namespace Duplicati.UnitTest
             using var dbfile = await CreateTwoFilesetDatabaseAsync();
 
             await using var db = await LocalPurgeDatabase.CreateAsync(dbfile, null, CancellationToken.None);
-            Assert.AreEqual(0, await db.CountOrphanFilesAsync(CancellationToken.None),
+            Assert.AreEqual(0, await db.RemoveOrphanFilesAsync(CancellationToken.None),
                 "every file here is listed by at least one fileset");
         }
     }

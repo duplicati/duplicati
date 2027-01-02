@@ -1,9 +1,9 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
 public class OrderEntry
 {
-    [JsonProperty("by")] public string? By { get; set; }
-    [JsonProperty("direction")] public string? Direction { get; set; }
+    [JsonPropertyName("by")] public string? By { get; set; }
+    [JsonPropertyName("direction")] public string? Direction { get; set; }
 }

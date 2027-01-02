@@ -1,9 +1,6 @@
 name: ShellCheck
 
 on:
-  push:
-    branches:
-      - master
   pull_request:
     paths:
       - "**.sh"
