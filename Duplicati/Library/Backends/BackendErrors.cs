@@ -52,14 +52,14 @@ public static class BackendErrors
 
     /// <summary>
     /// Checks if a server cannot be connected to with the settings that are used, as it refuses the
-    /// login or is not the trusted one, so trying again gives the same error
+    /// login or the folder, or is not the trusted one, so trying again gives the same error
     /// </summary>
     /// <param name="exception">The error of the backend</param>
     /// <returns><c>true</c> if the settings must be changed</returns>
     public static bool IsConnectionRefusal(Exception exception)
     {
         for (var ex = exception; ex != null; ex = ex.InnerException)
-            if (ex is SshAuthenticationException or HostKeyException or SslCertificateValidator.InvalidCertificateException
+            if (ex is SshAuthenticationException or HostKeyException or SslCertificateValidator.InvalidCertificateException or FolderAccessDeniedException
                 || ex is HttpRequestException { StatusCode: HttpStatusCode.Unauthorized }
                 || (ex is AmazonServiceException s3Ex && LOGIN_S3_CODES.Contains(s3Ex.ErrorCode))
                 || (ex is UserInformationException userEx && LOGIN_HELP_IDS.Contains(userEx.HelpID)))

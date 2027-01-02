@@ -76,6 +76,22 @@ namespace Duplicati.Library.Interface
     }
 
     /// <summary>
+    /// An exception indicating that the destination refused the access to the requested folder
+    /// </summary>
+    [Serializable]
+    public class FolderAccessDeniedException : UserInformationException
+    {
+        /// <summary>
+        /// Creates a new exception
+        /// </summary>
+        /// <param name="message">The message to show, with the name of the folder</param>
+        /// <param name="innerException">The error of the destination</param>
+        public FolderAccessDeniedException(string message, Exception innerException)
+            : base(message, "FolderAccessDenied", innerException)
+        { }
+    }
+
+    /// <summary>
     /// An exception indicating that the requested folder is missing
     /// </summary>
     [Serializable]
