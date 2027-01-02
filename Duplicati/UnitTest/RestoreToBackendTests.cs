@@ -407,6 +407,19 @@ public class RestoreToBackendTests : BasicSetupHelper
     }
 
     [Test]
+    public async Task ARefusedFolderIsNotTriedAgainAsync()
+    {
+        WriteSource("a.bin", 10, 1);
+        await BackUpAsync();
+
+        foreach (var _ in Enumerable.Range(0, 3))
+            RecordingBackend.ListFailures.Enqueue(new FolderAccessDeniedException("The folder is refused", new Exception("Permission denied")));
+        var ex = Assert.CatchAsync<FolderAccessDeniedException>(() => RestoreAsync(RecorderUrl(), ("number-of-retries", "2")));
+        Assert.That(ex!.Message, Is.EqualTo("The folder is refused"));
+        Assert.That(RecordingBackend.Calls, Is.EqualTo(new[] { "failed list" }));
+    }
+
+    [Test]
     public async Task AFailedConnectionIsTriedAgainAsync()
     {
         WriteSource("a.bin", 10, 1);
@@ -426,6 +439,8 @@ public class RestoreToBackendTests : BasicSetupHelper
         new object[] { new Amazon.S3.AmazonS3Exception("Busy") { ErrorCode = "SlowDown" }, false },
         new object[] { new UserInformationException("Wrong password", "SMBLoginFailed"), true },
         new object[] { new UserInformationException("Cannot connect", "ConnectionError"), false },
+        new object[] { new FolderAccessDeniedException("The folder is refused", new Exception("Permission denied")), true },
+        new object[] { new FolderMissingException("The folder is missing"), false },
         new object[] { new Exception("Outer", new HttpRequestException("Wrong password", null, HttpStatusCode.Unauthorized)), true },
         new object[] { new HttpRequestException("Gateway", null, HttpStatusCode.BadGateway), false },
         new object[] { new TimeoutException(), false },
