@@ -21,28 +21,38 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 
 /// <summary>
-/// Gives access to a part of a backed up partition as if it was a partition of its own.
-/// The part does not need to start at a block boundary: a block of it is put together
-/// from the one or two blocks of the partition that hold it.
+/// A range of a backed up partition, in bytes.
+/// </summary>
+/// <param name="Offset">The offset in the partition.</param>
+/// <param name="Length">The length.</param>
+public readonly record struct PartitionRange(long Offset, long Length);
+
+/// <summary>
+/// Gives access to parts of a backed up partition as if they were a partition of their own.
+/// The parts do not need to start at a block boundary: a block is put together
+/// from the blocks of the partition that hold it.
 /// </summary>
 /// <param name="source">Reads the blocks of the partition.</param>
-/// <param name="blockSize">The block size the partition was backed up with, which is also the block size of the part.</param>
-/// <param name="offset">The byte offset of the part in the partition.</param>
-/// <param name="size">The size of the part in bytes.</param>
-public sealed class PartitionSliceBlockSource(IImageBlockSource source, int blockSize, long offset, long size) : IImageBlockSource
+/// <param name="blockSize">The block size the partition was backed up with, which is also the block size of the result.</param>
+/// <param name="ranges">The parts of the partition, in the order of the content.</param>
+public sealed class PartitionSliceBlockSource(IImageBlockSource source, int blockSize, IReadOnlyList<PartitionRange> ranges) : IImageBlockSource
 {
+    private readonly long m_size = ranges.Sum(x => x.Length);
+
     /// <inheritdoc />
     public Task FetchAsync(IReadOnlyCollection<long> blockAddresses, CancellationToken cancellationToken)
     {
         var addresses = new SortedSet<long>();
         foreach (var address in blockAddresses)
-            addresses.UnionWith(SourceBlocks(address));
+            foreach (var piece in GetPieces(address))
+                addresses.Add(piece.SourceBlock);
         return source.FetchAsync(addresses, cancellationToken);
     }
 
@@ -50,19 +60,23 @@ public sealed class PartitionSliceBlockSource(IImageBlockSource source, int bloc
     public async Task<byte[]?> ReadBlockAsync(long blockAddress, CancellationToken cancellationToken)
     {
         byte[]? result = null;
-        var start = offset + blockAddress;
-        var end = offset + Math.Min(blockAddress + blockSize, size);
-        foreach (var address in SourceBlocks(blockAddress))
+        byte[]? data = null;
+        var dataAddress = -1L;
+        foreach (var piece in GetPieces(blockAddress))
         {
-            var data = await source.ReadBlockAsync(address, cancellationToken).ConfigureAwait(false);
+            // Small ranges can be in the same block
+            if (piece.SourceBlock != dataAddress)
+            {
+                data = await source.ReadBlockAsync(piece.SourceBlock, cancellationToken).ConfigureAwait(false);
+                dataAddress = piece.SourceBlock;
+            }
             if (data == null)
                 continue;
 
-            var from = Math.Max(start, address);
-            var length = Math.Min(end, address + data.Length) - from;
-            result ??= new byte[end - start];
+            result ??= new byte[Math.Min(blockSize, m_size - blockAddress)];
+            var length = Math.Min(piece.Length, data.Length - piece.SourceOffset);
             if (length > 0)
-                Array.Copy(data, from - address, result, from - start, length);
+                Array.Copy(data, piece.SourceOffset, result, piece.Position, length);
         }
 
         return result;
@@ -72,13 +86,23 @@ public sealed class PartitionSliceBlockSource(IImageBlockSource source, int bloc
     public void Release() => source.Release();
 
     /// <summary>
-    /// Returns the addresses of the blocks of the partition that hold a block of the part.
+    /// Finds the pieces that a block is made of. Each is in one block of the partition.
     /// </summary>
-    private IEnumerable<long> SourceBlocks(long blockAddress)
+    private IEnumerable<(long SourceBlock, int SourceOffset, int Position, int Length)> GetPieces(long blockAddress)
     {
-        var start = offset + blockAddress;
-        var end = offset + Math.Min(blockAddress + blockSize, size);
-        for (var address = start - start % blockSize; address < end; address += blockSize)
-            yield return address;
+        var rangeStart = 0L;
+        foreach (var range in ranges)
+        {
+            var end = Math.Min(blockAddress + blockSize, rangeStart + range.Length);
+            for (var position = Math.Max(blockAddress, rangeStart); position < end;)
+            {
+                var offset = range.Offset + position - rangeStart;
+                var inBlock = (int)(offset % blockSize);
+                var length = (int)Math.Min(blockSize - inBlock, end - position);
+                yield return (offset - inBlock, inBlock, (int)(position - blockAddress), length);
+                position += length;
+            }
+            rangeStart += range.Length;
+        }
     }
 }

@@ -1502,6 +1502,168 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task ServerDiskImageBrowsesLvmVolumes_Async()
+    {
+        if (!DiskImage.UnitTests.ExtImageBrowserTests.ToolsExist)
+            Assert.Ignore("The test needs mke2fs and debugfs");
+
+        const int blockSize = 1024 * 1024;
+        void WritePartition(string name, string geometry, byte[] data)
+        {
+            var partition = Path.Combine(DATAFOLDER, "disk", name);
+            var blocks = Path.Combine(partition, "fs_Unknown");
+            Directory.CreateDirectory(blocks);
+            for (var offset = 0; offset < data.Length; offset += blockSize)
+                File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016", System.Globalization.CultureInfo.InvariantCulture)), data.AsSpan(offset, Math.Min(blockSize, data.Length - offset)).ToArray());
+            File.WriteAllText(Path.Combine(partition, "partitioninfo.json"),
+                $$$"""{"Version":1,"Partition":{{{{geometry}}},"Size":{{{data.Length}}}},"Filesystem":{"Type":"Unknown","BlockSize":{{{blockSize}}}}}""");
+        }
+
+        using var source = new Library.Utility.TempFolder();
+        File.WriteAllText(Path.Combine(source, "hostname"), "in lvm");
+        var physical = DiskImage.UnitTests.LvmVolumeReaderTests.BuildPhysicalVolume(source);
+        WritePartition("part_GPT_3", "\"Number\":3", physical);
+        WritePartition("part_GPT_4", "\"Number\":4", new byte[2 * blockSize]);
+
+        // Debian puts LVM in a logical partition of MBR disks
+        const int gap = DiskImage.UnitTests.LogicalPartitionReaderTests.Gap;
+        var extended = new byte[gap + physical.Length];
+        DiskImage.UnitTests.LogicalPartitionReaderTests.WriteRecord(extended, 0, 0x8E, gap, physical.Length, 0, 0);
+        physical.CopyTo(extended, gap);
+        WritePartition("part_MBR_2", "\"Number\":2,\"MbrTypeByte\":5", extended);
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var partitions = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(partitions, Has.Length.EqualTo(2), "The swap volumes and the empty partition are not listed");
+            Assert.That(partitions.Select(x => x.Id), Is.Unique);
+            foreach (var partition in partitions)
+            {
+                Assert.That(partition.Label, Does.StartWith("vg-0/root (LVM, "));
+                using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partition.Id), JsonOptions).ConfigureAwait(false);
+                root.EnsureSuccessStatusCode();
+                var file = (await root.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!.Single(x => x.Name == "hostname");
+                using var download = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, partition.Id, file.ParentRecord, file.Record, file.Name), JsonOptions).ConfigureAwait(false);
+                download.EnsureSuccessStatusCode();
+                Assert.That(await download.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("in lvm"));
+            }
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
+    public async Task ServerDiskImageBrowsesXfs_Async()
+    {
+        if (!DiskImage.UnitTests.XfsImageBrowserTests.ToolsExist || !DiskImage.UnitTests.ExtImageBrowserTests.ToolsExist)
+            Assert.Ignore("The test needs mkfs.xfs, mke2fs and debugfs");
+
+        const int blockSize = 1024 * 1024;
+        void WritePartition(string name, string geometry, byte[] data)
+        {
+            var partition = Path.Combine(DATAFOLDER, "disk", name);
+            var blocks = Path.Combine(partition, "fs_Unknown");
+            Directory.CreateDirectory(blocks);
+            // Blocks that are not in the backup read as zeros
+            for (var offset = 0; offset < data.Length; offset += blockSize)
+                if (data.AsSpan(offset, Math.Min(blockSize, data.Length - offset)).ContainsAnyExcept((byte)0))
+                    File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016", System.Globalization.CultureInfo.InvariantCulture)), data.AsSpan(offset, Math.Min(blockSize, data.Length - offset)).ToArray());
+            File.WriteAllText(Path.Combine(partition, "partitioninfo.json"),
+                $$$"""{"Version":1,"Partition":{{{{geometry}}},"Size":{{{data.Length}}}},"Filesystem":{"Type":"Unknown","BlockSize":{{{blockSize}}}}}""");
+        }
+
+        using var source = new Library.Utility.TempFolder();
+        using var image = new Library.Utility.TempFile();
+        File.WriteAllText(Path.Combine(source, "hostname"), "content");
+        DiskImage.UnitTests.XfsImageBrowserTests.CreateFilesystem(image, source, "");
+        WritePartition("part_GPT_2", "\"Number\":2", File.ReadAllBytes(image));
+
+        // An ext4 filesystem in a logical partition is also in raw blocks
+        DiskImage.UnitTests.ExtImageBrowserTests.CreateFilesystem(image, source, "-t ext4", 16 * blockSize);
+        var ext = File.ReadAllBytes(image);
+        const int gap = DiskImage.UnitTests.LogicalPartitionReaderTests.Gap;
+        var extended = new byte[gap + ext.Length];
+        DiskImage.UnitTests.LogicalPartitionReaderTests.WriteRecord(extended, 0, 0x83, gap, ext.Length, 0, 0);
+        ext.CopyTo(extended, gap);
+        WritePartition("part_MBR_4", "\"Number\":4,\"MbrTypeByte\":5", extended);
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var partitions = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!;
+            Assert.That(partitions, Has.Length.EqualTo(2));
+            Assert.That(partitions[0].Label, Does.StartWith("GPT partition 2"));
+            Assert.That(partitions[1].Label, Does.StartWith("Partition 5 (Logical, "));
+            foreach (var partition in partitions)
+            {
+                using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partition.Id), JsonOptions).ConfigureAwait(false);
+                root.EnsureSuccessStatusCode();
+                var file = (await root.Content.ReadFromJsonAsync<PagedResponseEnvelope<DiskImageEntryDto>>(JsonOptions).ConfigureAwait(false))!.Data!.Single(x => x.Name == "hostname");
+                using var download = await client.PostAsJsonAsync(route + "/files/download", new DiskImageFileRequestDto(backupId, time, partition.Id, file.ParentRecord, file.Record, file.Name), JsonOptions).ConfigureAwait(false);
+                download.EnsureSuccessStatusCode();
+                Assert.That(await download.Content.ReadAsStringAsync().ConfigureAwait(false), Is.EqualTo("content"));
+            }
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
+    public async Task ServerDiskImageTellsWhyAPartitionCannotBeBrowsed_Async()
+    {
+        const int blockSize = 1024 * 1024;
+        // The filesystem is found by its superblock, and refused when it is opened, as it is marked as in need of a repair
+        var data = new byte[2 * blockSize];
+        DiskImage.UnitTests.RawFilesystemDetectorTests.CreateXfsStart(256, DiskImage.UnitTests.RawFilesystemDetectorTests.XfsNeedsRepair).CopyTo(data, 0);
+
+        var folder = Path.Combine(DATAFOLDER, "disk", "part_GPT_2");
+        var blocks = Path.Combine(folder, "fs_Unknown");
+        Directory.CreateDirectory(blocks);
+        for (var offset = 0; offset < data.Length; offset += blockSize)
+            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016", System.Globalization.CultureInfo.InvariantCulture)), data.AsSpan(offset, blockSize).ToArray());
+        File.WriteAllText(Path.Combine(folder, "partitioninfo.json"),
+            $$$"""{"Version":1,"Partition":{"Number":2,"Size":{{{data.Length}}}},"Filesystem":{"Type":"Unknown","BlockSize":{{{blockSize}}}}}""");
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var partition = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+
+            using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partition.Id), JsonOptions).ConfigureAwait(false);
+            var body = await root.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(root.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+            var result = JsonSerializer.Deserialize<ResponseEnvelope>(body, JsonOptions)!;
+            Assert.That(result.Success, Is.False, body);
+            Assert.That(result.StatusCode, Is.EqualTo("DiskImageBrowseUnsupportedPartition"), body);
+            Assert.That(result.Error, Does.Contain("needs a repair"), body);
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task ServerRepairUpdateListsRootPaths_Async()
     {
         var backupPassphrase = "repair-update-passphrase";
