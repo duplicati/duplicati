@@ -19,6 +19,7 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -26,7 +27,7 @@ public class Licenses : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/licenses", () => Execute()).RequireAuthorization();
+        group.MapGet("/licenses", () => Execute()).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     private static IEnumerable<Dto.LicenseDto> Execute()

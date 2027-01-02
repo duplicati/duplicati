@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 using Duplicati.Library.Common.IO;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -27,7 +28,7 @@ public class Acknowledgements : IEndpointV1
 {
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/acknowledgements", () => Execute()).RequireAuthorization();
+        group.MapGet("/acknowledgements", () => Execute()).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
     }
 
     private static Dto.AcknowlegdementDto Execute()

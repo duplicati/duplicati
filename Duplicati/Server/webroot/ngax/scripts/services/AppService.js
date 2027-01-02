@@ -218,6 +218,18 @@ backupApp.service('AppService', function ($http, $cookies, $q, DialogService, ap
         return this.getAccessToken().then(() => installResponseHook(() => $http.post(rurl, data, setupConfig('POST', {}, data, rurl))));
     };
 
+    // Calls version 2 of the API and resolves with the data of the answer.
+    // An error of version 2 has the status 200, with the error in the answer.
+    this.requestV2 = function (method, url, data) {
+        var rurl = this.apiurl.replace(/v1$/, 'v2') + url;
+        return this.getAccessToken().then(() => installResponseHook(() => {
+            var config = setupConfig(method, {}, data, rurl);
+            config.url = rurl;
+            config.data = data;
+            return $http(config);
+        })).then(resp => resp.data.Success === false ? $q.reject(resp) : resp.data.Data);
+    };
+
     this.put = function (url, data, options) {
         var rurl = this.apiurl + url;
         options = options || {};

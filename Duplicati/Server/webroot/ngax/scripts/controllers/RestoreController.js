@@ -1,4 +1,4 @@
-backupApp.controller('RestoreController', function ($rootScope, $scope, $routeParams, $location, AppService, AppUtils, SystemInfo, ServerStatus, DialogService, BackupList, gettextCatalog) {
+backupApp.controller('RestoreController', function ($rootScope, $scope, $routeParams, $location, AppService, AppUtils, SystemInfo, ServerStatus, DialogService, BackupList, LoginAccess, gettextCatalog) {
 
     $scope.SystemInfo = SystemInfo.watch($scope);
     $scope.AppUtils = AppUtils;
@@ -231,6 +231,12 @@ backupApp.controller('RestoreController', function ($rootScope, $scope, $routePa
         else
             $scope.RestoreLocation = 'custom';
     });
+
+    // The restricted login can not browse the folders, so it starts with one it can restore to
+    $scope.onPickLocation = function() {
+        if (($scope.RestorePath || '').trim().length == 0 && LoginAccess.restoreRoots().length > 0)
+            $scope.RestorePath = LoginAccess.restoreRoots()[0];
+    };
 
     $scope.onClickNext = function() {
         var results =  $scope.Selected;

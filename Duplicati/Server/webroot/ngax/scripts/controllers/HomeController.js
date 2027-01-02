@@ -1,4 +1,4 @@
-backupApp.controller('HomeController', function ($scope, $q, $location, ServerStatus, SystemInfo, BackupList, AppService, AppUtils, DialogService, gettextCatalog) {
+backupApp.controller('HomeController', function ($scope, $q, $location, ServerStatus, SystemInfo, BackupList, AppService, AppUtils, DialogService, LoginAccess, gettextCatalog) {
     $scope.backups = BackupList.watch($scope, updateGroups);
     $scope.SystemInfo = SystemInfo.watch($scope);
 
@@ -72,6 +72,9 @@ backupApp.controller('HomeController', function ($scope, $q, $location, ServerSt
     $scope.groupSchedules = {};
 
     function loadGroupSchedules() {
+        if (!LoginAccess.isFull())
+            return;
+
         AppService.get('/schedules').then(function(resp) {
             var byTag = {};
             (resp.data || []).forEach(function(schedule) {
@@ -151,14 +154,14 @@ backupApp.controller('HomeController', function ($scope, $q, $location, ServerSt
     // Older servers cannot move a waiting task, and stopping one there does nothing
     $scope.canMoveQueuedTask = function(id, offset) {
         var entry = queueEntry(id);
-        if (entry == null || !hasApiExtension('v1:task:move-waiting'))
+        if (entry == null || !hasApiExtension('v1:task:move-waiting') || !LoginAccess.isFull())
             return false;
         var position = entry.position + offset;
         return position >= 0 && position < entry.count;
     };
 
     $scope.canRemoveQueuedTask = function(id) {
-        return queueEntry(id) != null && hasApiExtension('v1:task:remove-waiting');
+        return queueEntry(id) != null && hasApiExtension('v1:task:remove-waiting') && LoginAccess.canBackup();
     };
 
     $scope.moveQueuedTask = function(id, offset) {
@@ -236,7 +239,9 @@ backupApp.controller('HomeController', function ($scope, $q, $location, ServerSt
     $scope.doApplyOrder = function (orderby)
     {
         ServerStatus.state.orderBy = orderby;
-        AppService.patch('/serversettings', { 'backup-list-sort-order': orderby });
+        // The order is a setting of the server, so with the restricted login it is only for this page
+        if (LoginAccess.isFull())
+            AppService.patch('/serversettings', { 'backup-list-sort-order': orderby });
         BackupList.reload();
     };
 

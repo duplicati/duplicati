@@ -19,8 +19,8 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Exceptions;
 using Duplicati.WebserverCore.Services;
 using ModelContextProtocol;
 
@@ -87,14 +87,6 @@ public class McpScope(IHttpContextAccessor httpContextAccessor, IMcpTokenStore t
     /// A token can always restore files to where they were backed up from, and
     /// to other folders only below the restore roots it was issued with.
     /// </summary>
-    /// <remarks>
-    /// The path returned for a token has its links replaced by what they point to, so the restore
-    /// writes to the folder that was checked. This confines the path the restore is given, and no more.
-    /// A link that is created in that path after this check, and before the restore runs, is not seen.
-    /// Links inside the folder are handled by the check the restore makes of each path it writes
-    /// (<see cref="Library.Common.IO.Util.IsPathInsideTarget"/>).
-    /// The restore roots are therefore not a boundary against someone who can create links below them.
-    /// </remarks>
     /// <param name="restorePath">The folder to restore into, or <c>null</c> for the original location</param>
     /// <returns>The folder to restore into, or <c>null</c> for the original location</returns>
     public string? ResolveRestorePath(string? restorePath)
@@ -102,33 +94,13 @@ public class McpScope(IHttpContextAccessor httpContextAccessor, IMcpTokenStore t
         if (_token == null || string.IsNullOrWhiteSpace(restorePath))
             return restorePath;
 
-        var expanded = SpecialFolders.ExpandEnvironmentVariables(restorePath);
-        if (!Path.IsPathFullyQualified(expanded))
-            throw new McpException("Give restorePath as a full path, or leave it out to restore to the original location.");
-
-        string target;
-        string[] roots;
         try
         {
-            // Every folder of the path is examined
-            target = Library.Common.IO.Util.ResolveAllLinks(expanded);
-            roots = _token.RestoreRoots.Where(Path.IsPathFullyQualified).Select(Library.Common.IO.Util.ResolveAllLinks).ToArray();
+            return RestoreTargetRules.Resolve(restorePath, _token.RestoreRoots, "This MCP token");
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        catch (ForbiddenException ex)
         {
-            throw new McpException($"The restore path cannot be used: {ex.Message}");
+            throw new McpException(ex.Message);
         }
-
-        // The restore expands environment variables in the path it is given, which must not change the checked path
-        if (!string.Equals(SpecialFolders.ExpandEnvironmentVariables(target), target, StringComparison.Ordinal))
-            throw new McpException("The restore path holds the name of an environment variable after its links are followed, which is not supported.");
-
-        var comparable = Library.Common.IO.Util.AppendDirSeparator(target);
-        if (!roots.Any(root => comparable.StartsWith(Library.Common.IO.Util.AppendDirSeparator(root), Library.Utility.Utility.ClientFilenameStringComparison)))
-            throw new McpException(_token.RestoreRoots.Length == 0
-                ? "This MCP token can only restore files to their original location. Leave restorePath out."
-                : $"This MCP token can only restore to the original location, or below: {string.Join(", ", _token.RestoreRoots)}");
-
-        return target;
     }
 }

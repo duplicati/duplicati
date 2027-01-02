@@ -52,6 +52,7 @@
     <script type="text/javascript" src="scripts/services/BrandingService.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/BackupList.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/AppService.js?v=2.0.0.7"></script>
+    <script type="text/javascript" src="scripts/services/LoginAccess.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/ServerStatus.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/SystemInfo.js?v=2.0.0.7"></script>
     <script type="text/javascript" src="scripts/services/OtherTabService.js?v=2.0.0.7"></script>
@@ -131,8 +132,8 @@
             <a href class="menubutton hidden" data-target="mainmenu"><span translate>Menu</span></a>
 
             <div class="action-icons-small">
-                <button class="pause" ng-class="{'active': state.programState != 'Running'}" ng-click="pauseOptions()" title="{{state.programState == 'Running' ? 'Click to see the pause options' : 'Click to resume'}}"></button>
-                <button class="throttle {{throttle_active ? 'active' : 'inactive'}}" ng-click="throttleOptions()" title="{{'Click to set throttle options' | translate}}" alt="{{'Click to set throttle options' | translate}}"></button>
+                <button class="pause" ng-if="loginAccess.canBackup()" ng-class="{'active': state.programState != 'Running'}" ng-click="pauseOptions()" title="{{state.programState == 'Running' ? 'Click to see the pause options' : 'Click to resume'}}"></button>
+                <button class="throttle {{throttle_active ? 'active' : 'inactive'}}" ng-if="loginAccess.isFull()" ng-click="throttleOptions()" title="{{'Click to set throttle options' | translate}}" alt="{{'Click to set throttle options' | translate}}"></button>
             </div>
 
             <div class="statepadding">
@@ -152,8 +153,8 @@
                     <a href class="other-tasks-toggle" ng-show="tasks.length > 1" ng-click="toggleOtherTasks()" title="{{'Show the other running tasks' | translate}}" aria-expanded="{{showOtherTasks}}">+{{tasks.length - 1}}</a>
 
                     <div class="buttons">
-                        <button ng-hide="tasks.length == 0" class="stop" ng-click="stopDialog(tasks[0])" translate></button>
-                        <button ng-hide="tasks.length != 0 || state.programState == 'Running'" class="resume" ng-click="sendResume()" translate></button>
+                        <button ng-hide="tasks.length == 0 || !loginAccess.canBackup()" class="stop" ng-click="stopDialog(tasks[0])" translate></button>
+                        <button ng-hide="tasks.length != 0 || state.programState == 'Running' || !loginAccess.canBackup()" class="resume" ng-click="sendResume()" translate></button>
                     </div>
 
                     <div class="progress-bar progress-bar-striped" ng-class="{active: tasks[0].progress &lt; 0}" role="progressbar" aria-valuenow="{{tasks[0].progress * 100}}" aria-valuemin="0" aria-valuemax="100" ng-style="{'width': (tasks.length == 0 ? 0 : tasks[0].progress * 100) + '%'}"></div>
@@ -162,7 +163,7 @@
                         <li ng-repeat="task in tasks.slice(1) track by task.id">
                             <div class="content" ng-include="'templates/state-task.html'"></div>
                             <div class="buttons">
-                                <button class="stop" ng-click="stopDialog(task)"></button>
+                                <button class="stop" ng-if="loginAccess.canBackup()" ng-click="stopDialog(task)"></button>
                             </div>
                             <div class="progress-bar progress-bar-striped" ng-class="{active: task.progress &lt; 0}" role="progressbar" aria-valuenow="{{task.progress * 100}}" aria-valuemin="0" aria-valuemax="100" ng-style="{'width': (task.progress * 100) + '%'}"></div>
                         </li>
@@ -170,8 +171,8 @@
                 </div>
 
                 <div class="action-icons">
-                    <button class="pause" ng-class="{'active': state.programState != 'Running'}" ng-click="pauseOptions()" title="{{state.programState == 'Running' ? 'Click to see the pause options' : 'Click to resume'}}"></button>
-                    <button class="throttle {{throttle_active ? 'active' : 'inactive'}}" ng-click="throttleOptions()" title="{{'Click to set throttle options' | translate}}" alt="{{'Click to set throttle options' | translate}}"></button>
+                    <button class="pause" ng-if="loginAccess.canBackup()" ng-class="{'active': state.programState != 'Running'}" ng-click="pauseOptions()" title="{{state.programState == 'Running' ? 'Click to see the pause options' : 'Click to resume'}}"></button>
+                    <button class="throttle {{throttle_active ? 'active' : 'inactive'}}" ng-if="loginAccess.isFull()" ng-click="throttleOptions()" title="{{'Click to set throttle options' | translate}}" alt="{{'Click to set throttle options' | translate}}"></button>
                 </div>
             </div>
         </div>
@@ -182,16 +183,16 @@
                     <li>
                         <a href="#/" class="home" ng-class="{active: current_page == 'home'}" translate>Home</a>
                     </li>
-                    <li>
+                    <li ng-if="loginAccess.isFull()">
                         <a class="add" href="#/addstart" ng-class="{active: current_page == 'add'}" translate>Add backup</a>
                     </li>
-                    <li>
+                    <li ng-if="loginAccess.canRestore()">
                         <a href="#/restorestart" ng-class="{active: current_page == 'restore'}" class="restore" translate>Restore</a>
                     </li>
-                    <li ng-hide="state.programState == 'Running'">
+                    <li ng-hide="state.programState == 'Running' || !loginAccess.canBackup()">
                         <a href ng-click="resume()" id="resume" class="resume" translate>Resume</a>
                     </li>
-                    <li>
+                    <li ng-if="loginAccess.isFull()">
                         <a href="#/settings" class="settings" ng-class="{active: current_page == 'settings'}" translate>Settings</a>
                     </li>
                     <li>
@@ -203,7 +204,7 @@
                 </ul>
             </div>
 
-            <div ng-view class="content" style="width: 100%">
+            <div ng-if="accessKnown" ng-view class="content" style="width: 100%">
             </div>
         </div>
 

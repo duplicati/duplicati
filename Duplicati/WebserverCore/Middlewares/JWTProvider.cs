@@ -23,6 +23,7 @@ using System.Security.Claims;
 using System.Text;
 using Duplicati.Server;
 using Duplicati.WebserverCore.Abstractions;
+using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
@@ -269,9 +270,14 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
 
         if (tokenFamilyClaim.Value != TemporaryFamilyId)
         {
-            var tokenFamily = await store.GetTokenFamilyAsync(userIdClaim.Value, tokenFamilyClaim.Value, context.HttpContext.RequestAborted);
-            if (tokenFamily == null)
+            try
             {
+                await store.GetTokenFamilyAsync(userIdClaim.Value, tokenFamilyClaim.Value, context.HttpContext.RequestAborted);
+            }
+            catch (UnauthorizedException)
+            {
+                // The login was revoked. An exception from here is not seen by the exception handler,
+                // so the client would get an internal error, and not be asked to log in again
                 context.Fail("Invalid token.");
                 return;
             }

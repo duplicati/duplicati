@@ -160,6 +160,11 @@ namespace Duplicati.Server.Database
             public const string ENABLE_MCP_SERVER = "enable-mcp-server";
             [GuardedInput, GuardedOutput]
             public const string MCP_TOKENS = "mcp-tokens";
+            /// <summary>
+            /// The restricted login: the hash of its password, and what it allows
+            /// </summary>
+            [GuardedInput, GuardedOutput]
+            public const string RESTRICTED_LOGIN = "restricted-login";
             public const string USE_OUT_OF_PROCESS_CONTROLLER = "use-out-of-process-controller";
             public const string POST_QUEUE_PROCESSING_SCRIPT = "post-queue-processing-script";
             public const string MAX_CONCURRENT_TASKS = "max-concurrent-tasks";
@@ -1263,6 +1268,23 @@ namespace Duplicati.Server.Database
 
             SaveSettings();
             return true;
+        }
+
+        /// <summary>
+        /// Gets the restricted login, as JSON, or null if there is none
+        /// </summary>
+        public string? RestrictedLogin
+            => settings.GetValueOrDefault(CONST.RESTRICTED_LOGIN);
+
+        /// <summary>
+        /// Replaces the restricted login with what a function makes of the current one
+        /// </summary>
+        /// <param name="update">Returns the new value from the current one</param>
+        public void UpdateRestrictedLogin(Func<string?, string?> update)
+        {
+            lock (databaseConnection.m_lock)
+                settings[CONST.RESTRICTED_LOGIN] = update(settings.GetValueOrDefault(CONST.RESTRICTED_LOGIN));
+            SaveSettings();
         }
 
         /// <summary>

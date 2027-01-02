@@ -9,13 +9,13 @@
             <div ng-if="item.Action != 'update:new' &amp;&amp; item.Action != 'update:manual'" class="buttons">
                 <a href ng-click="doDismiss(item.ID)" class="button dismiss" translate>Dismiss</a>
 
-                <a href ng-show="item.Action == 'backup:show-log'" ng-click="doShowLog(item.BackupID)" class="button showlog" translate>Show</a>
+                <a href ng-show="loginAccess.isFull() &amp;&amp; item.Action == 'backup:show-log'" ng-click="doShowLog(item.BackupID)" class="button showlog" translate>Show</a>
 
-                <a href ng-show="item.Message.indexOf('please run repair') > 0" ng-click="doRepair(item.BackupID)" class="button repairdb" translate>Repair</a>
+                <a href ng-show="loginAccess.isFull() &amp;&amp; item.Message.indexOf('please run repair') > 0" ng-click="doRepair(item.BackupID)" class="button repairdb" translate>Repair</a>
 
-                <a href ng-show="item.Action.indexOf('bug-report:created:') == 0 &amp;&amp; item.DownloadLink == null" ng-click="doDownloadBugreport(item)" class="button downloadbugreport" translate>Download</a>
+                <a href ng-show="loginAccess.isFull() &amp;&amp; item.Action.indexOf('bug-report:created:') == 0 &amp;&amp; item.DownloadLink == null" ng-click="doDownloadBugreport(item)" class="button downloadbugreport" translate>Download</a>
 
-                <a href ng-show="item.Action.indexOf('restore:download:') == 0 &amp;&amp; item.DownloadLink == null" ng-click="doDownloadRestore(item)" class="button downloadrestore" translate>Download</a>
+                <a href ng-show="loginAccess.canRestore() &amp;&amp; item.Action.indexOf('restore:download:') == 0 &amp;&amp; item.DownloadLink == null" ng-click="doDownloadRestore(item)" class="button downloadrestore" translate>Download</a>
 
                 <a href="https://docs.duplicati.com/detailed-descriptions/the-server-database" ng-show="item.Action == 'config:issue:unencrypted-database'" target="_blank" class="button showhelp" translate>Show help</a>
                 <a href="https://docs.duplicati.com/detailed-descriptions/the-server-database" ng-show="item.Action == 'config:issue:windows-folder-used'" target="_blank" class="button showhelp" translate>Show help</a>
@@ -30,10 +30,10 @@
 
                 <div class="buttons">
                     <a href ng-click="doDismiss(item.ID)" class="button dismiss" translate>Dismiss</a>
-                    <a href ng-show="updateInstall.canInstall()" ng-click="updateInstall.install()" class="button installupdate" translate>Install</a>
-                    <a href ng-show="updateInstall.canCancel()" ng-click="updateInstall.cancel()" class="button dismiss" translate>Cancel update</a>
+                    <a href ng-show="loginAccess.isFull() &amp;&amp; updateInstall.canInstall()" ng-click="updateInstall.install()" class="button installupdate" translate>Install</a>
+                    <a href ng-show="loginAccess.isFull() &amp;&amp; updateInstall.canCancel()" ng-click="updateInstall.cancel()" class="button dismiss" translate>Cancel update</a>
                     <a href="{{state.updateDownloadLink}}" class="button installupdate" translate>Download</a>
-                    <a href ng-click="doShowUpdate()" class="button showupdate" translate>Show</a>
+                    <a href ng-show="loginAccess.isFull()" ng-click="doShowUpdate()" class="button showupdate" translate>Show</a>
                     <div class="clear"></div>
                 </div>
             </div>

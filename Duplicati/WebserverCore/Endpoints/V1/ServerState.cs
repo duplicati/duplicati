@@ -23,6 +23,7 @@ using Duplicati.WebserverCore.Abstractions;
 using Duplicati.WebserverCore.Dto;
 using Duplicati.WebserverCore.Exceptions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -34,15 +35,15 @@ public class ServerState : IEndpointV1
                 ([FromQuery] long? lastEventId, [FromQuery] bool? longpoll, string? duration,
                         [FromServices] IStatusService statusService, [FromServices] EventPollNotify statusEventNotifier)
                     => Execute(lastEventId, longpoll ?? false, duration, statusService, statusEventNotifier))
-            .RequireAuthorization();
+            .RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
 
         group.MapPost("/serverstate/pause",
             ([FromServices] IStatusService statusService, [FromServices] LiveControls liveControls,
-                [FromQuery] string? duration, [FromQuery] bool? pauseTransfers) => ExecutePause(liveControls, duration, pauseTransfers)).RequireAuthorization();
+                [FromQuery] string? duration, [FromQuery] bool? pauseTransfers) => ExecutePause(liveControls, duration, pauseTransfers)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
 
         group.MapPost("/serverstate/resume",
             ([FromServices] IStatusService statusService, [FromServices] LiveControls liveControls) =>
-                ExecuteResume(liveControls)).RequireAuthorization();
+                ExecuteResume(liveControls)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
 
         group.MapPost("/serverstate/restart",
             ([FromServices] IUpdateInstallService updateInstallService) => updateInstallService.BeginRestart()).RequireAuthorization();

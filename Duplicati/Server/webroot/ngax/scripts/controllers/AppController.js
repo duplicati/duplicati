@@ -1,5 +1,6 @@
-backupApp.controller('AppController', function($rootScope, $scope, $cookies, $location, AppService, BrandingService, ServerStatus, SystemInfo, AppUtils, DialogService, OtherTabService, gettextCatalog) {
+backupApp.controller('AppController', function($rootScope, $scope, $timeout, $cookies, $location, AppService, BrandingService, ServerStatus, SystemInfo, AppUtils, DialogService, OtherTabService, LoginAccess, gettextCatalog) {
     $scope.otherTab = OtherTabService;
+    $scope.loginAccess = LoginAccess;
     $scope.brandingService = BrandingService.watch($scope);
     $scope.state = ServerStatus.watch($scope);
     $scope.systemInfo = SystemInfo.watch($scope);
@@ -147,6 +148,20 @@ backupApp.controller('AppController', function($rootScope, $scope, $cookies, $lo
     $scope.$watch('location.$$path', updateCurrentPage);
     updateCurrentPage();
 
+    // The page is shown when it is known what the login can use, as a page starts to load its data
+    // at once. A bookmark to another page leads to the home page.
+    LoginAccess.ready.then(function() {
+        if (!LoginAccess.canOpen($location.path()))
+            $location.path('/').replace();
+
+        $timeout(function() { $scope.accessKnown = true; });
+    });
+
+    $rootScope.$on('$locationChangeStart', function(event) {
+        if (!LoginAccess.canOpen($location.path()))
+            event.preventDefault();
+    });
+
     function loadCurrentTheme() {
         if (save_theme_on_server) {
             AppService.get('/uisettings/ngax').then(
@@ -195,7 +210,16 @@ backupApp.controller('AppController', function($rootScope, $scope, $cookies, $lo
             $scope.active_theme = args.theme || '';
     });
 
-    AppService.get('/serversettings').then(function(data) {
+    LoginAccess.ready.then(function() {
+        return LoginAccess.isFull() ? AppService.get('/serversettings') : null;
+    }).then(function(data) {
+        // The settings are not for the restricted login, but the list of backups waits for the order
+        if (data == null) {
+            ServerStatus.state.orderBy = 'id';
+            $rootScope.$broadcast('sortorder_changed', { orderBy: ServerStatus.state.orderBy } );
+            return;
+        }
+
         $scope.forceActualDate = AppUtils.parseBoolString(data.data['--force-actual-date']);
 
         var ut = data.data['max-upload-speed'];

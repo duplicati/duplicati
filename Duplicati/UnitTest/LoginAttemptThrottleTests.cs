@@ -79,6 +79,23 @@ public class LoginAttemptThrottleTests
         Assert.GreaterOrEqual(second, BASE_DELAY - SLACK);
     }
 
+    /// <summary>
+    /// Someone with the password of the restricted login could otherwise use it between the
+    /// guesses of the server password, and guess without a delay
+    /// </summary>
+    [Test]
+    public async Task ASuccessThatKeepsTheFailuresDoesNotResetTheDelayAsync()
+    {
+        var throttle = new LoginAttemptThrottle(BASE_DELAY, MAX_DELAY, RESET_PERIOD, 10);
+        Assert.IsFalse(await throttle.VerifyAsync(() => false, CancellationToken.None));
+        Assert.IsTrue(await throttle.VerifyAsync(() => true, CancellationToken.None, keepFailures: () => true));
+        Assert.IsFalse(await throttle.VerifyAsync(() => false, CancellationToken.None));
+
+        // This is the delay after the second failure
+        var elapsed = await MeasureAsync(async () => Assert.IsTrue(await throttle.VerifyAsync(() => true, CancellationToken.None)));
+        Assert.GreaterOrEqual(elapsed, BASE_DELAY * 2 - SLACK);
+    }
+
     [Test]
     public async Task DelayGrowsAndIsCappedAsync()
     {

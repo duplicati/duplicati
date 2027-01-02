@@ -20,6 +20,7 @@
 // DEALINGS IN THE SOFTWARE.
 using Duplicati.WebserverCore.Abstractions;
 using Microsoft.AspNetCore.Mvc;
+using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Endpoints.V1;
 
@@ -32,11 +33,11 @@ public class Tasks : IEndpointV1
     }
     public static void Map(RouteGroupBuilder group)
     {
-        group.MapGet("/tasks", ([FromServices] ITaskQueueService taskQueueService) => taskQueueService.GetTaskQueue()).RequireAuthorization();
-        group.MapPost("/tasks/stop", ([FromQuery] bool? abort, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.StopAllTasksAsync(abort ?? false)).RequireAuthorization();
-        group.MapGet("/task/{taskid}", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.GetTaskInfo(taskId)).RequireAuthorization();
-        group.MapPost("/task/{taskid}/stop", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.StopTaskAsync(taskId)).RequireAuthorization();
-        group.MapPost("/task/{taskid}/abort", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.AbortTaskAsync(taskId)).RequireAuthorization();
+        group.MapGet("/tasks", ([FromServices] ITaskQueueService taskQueueService) => taskQueueService.GetTaskQueue()).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
+        group.MapPost("/tasks/stop", ([FromQuery] bool? abort, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.StopAllTasksAsync(abort ?? false)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
+        group.MapGet("/task/{taskid}", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.GetTaskInfo(taskId)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Read);
+        group.MapPost("/task/{taskid}/stop", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.StopTaskAsync(taskId)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
+        group.MapPost("/task/{taskid}/abort", ([FromRoute] long taskId, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.AbortTaskAsync(taskId)).RequireAuthorization().AllowRestrictedLogin(RestrictedLoginLevel.Backup);
         group.MapPost("/task/{taskid}/move", ([FromRoute] long taskId, [FromQuery] int position, [FromServices] ITaskQueueService taskQueueService) => taskQueueService.MoveTask(taskId, position)).RequireAuthorization();
     }
 }

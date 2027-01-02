@@ -2,11 +2,15 @@ backupApp.directive('notificationArea', function() {
   return {
     restrict: 'E',
     templateUrl: 'templates/notificationarea.html',
-    controller: function($scope, $location, $timeout, gettextCatalog, NotificationService, ServerStatus, AppService, AppUtils, DialogService, UpdateInstallService) {
+    controller: function($scope, $location, $timeout, gettextCatalog, NotificationService, ServerStatus, AppService, AppUtils, DialogService, UpdateInstallService, LoginAccess) {
         $scope.Notifications = NotificationService.watch($scope);
         $scope.state = ServerStatus.watch($scope);
         $scope.updateInstall = UpdateInstallService;
         $scope.doDismiss = function(id) {
+            // The restricted login can not remove a notification for the others, so it is only hidden here
+            if (!LoginAccess.isFull())
+                return NotificationService.hide([id]);
+
             AppService.delete('/notification/' + id).then(
                 function() { }, // Don't care, the message will be removed
                 function(resp) {
@@ -17,6 +21,9 @@ backupApp.directive('notificationArea', function() {
         };
 
         $scope.doDismissAll = function() {
+            if (!LoginAccess.isFull())
+                return NotificationService.hide($scope.Notifications.map(function(x) { return x.ID; }));
+
             AppService.delete('/notifications').then(
                 function() { }, // Don't care, the messages will be removed
                 function(resp) {

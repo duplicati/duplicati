@@ -31,7 +31,9 @@ public interface ILoginAttemptThrottle
     /// </summary>
     /// <param name="verify">The verification callback, returning <c>true</c> if the password was accepted.</param>
     /// <param name="ct">The cancellation token.</param>
+    /// <param name="keepFailures">Called when the password was accepted, returning <c>true</c> if the failed attempts must
+    /// still count. A password that gives less access must not be a way to reset the delay for guessing one that gives more.</param>
     /// <returns>The result of the verification callback.</returns>
     /// <exception cref="Exceptions.TooManyRequestsException">Thrown if too many attempts are already waiting.</exception>
-    Task<bool> VerifyAsync(Func<bool> verify, CancellationToken ct);
+    Task<bool> VerifyAsync(Func<bool> verify, CancellationToken ct, Func<bool>? keepFailures = null);
 }

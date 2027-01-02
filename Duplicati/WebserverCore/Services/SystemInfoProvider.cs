@@ -79,6 +79,12 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
     public const string McpServerExtension = "v2:mcp:server";
 
     /// <summary>
+    /// The API extension that signals the server can have a restricted login: the "restricted-login" endpoints,
+    /// and the "accessLevel" and "restoreRoots" fields of "auth/status"
+    /// </summary>
+    public const string RestrictedLoginExtension = "v2:restricted-login";
+
+    /// <summary>
     /// The API extension that signals a backup can be set to run after another backup:
     /// the backup "RunAfterBackupID" and "RunAfterCondition" fields
     /// </summary>
@@ -248,6 +254,7 @@ public class SystemInfoProvider(IApplicationSettings applicationSettings, Connec
         SyncSnapshotsExtension,
         SyncRestoreExtension,
         McpServerExtension,
+        RestrictedLoginExtension,
         ConsoleControlLevelExtension,
         "v2:backup:purge-files:suppress-compact",
         TemporaryBackupListExtension,

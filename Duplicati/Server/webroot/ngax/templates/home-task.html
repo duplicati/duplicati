@@ -15,30 +15,30 @@
         <dd class="prewrapped-text">{{item.Backup.Description}}</dd>
     </span>
 
-    <dt translate>Operations:</dt>
-    <dd>
+    <dt ng-if="loginAccess.canBackup()" translate>Operations:</dt>
+    <dd ng-if="loginAccess.canBackup()">
         <p ng-click="doRun(item.Backup.ID)" translate>Run now</p>
-        <p ng-click="doRestore(item.Backup.ID)" translate>Restore files …</p>
+        <p ng-if="loginAccess.canRestore()" ng-click="doRestore(item.Backup.ID)" translate>Restore files …</p>
     </dd>
 
-    <dt translate>Configuration:</dt>
-    <dd>
+    <dt ng-if="loginAccess.isFull()" translate>Configuration:</dt>
+    <dd ng-if="loginAccess.isFull()">
         <p ng-click="doEdit(item.Backup.ID)" translate>Edit …</p>
         <p ng-click="doExport(item.Backup.ID)" translate>Export …</p>
         <p ng-click="doDelete(item.Backup.ID, item.Backup.Name)" translate>Delete …</p>
         
     </dd>
 
-    <dt translate>Advanced:</dt>
-    <dd>
+    <dt ng-if="loginAccess.isFull()" translate>Advanced:</dt>
+    <dd ng-if="loginAccess.isFull()">
         <p ng-click="doLocalDb(item.Backup.ID)" translate>Database …</p>
         <p ng-click="doVerifyRemote(item.Backup.ID)" translate>Verify files</p>
         <p ng-click="doCompact(item.Backup.ID)" translate>Compact now</p>
         <p ng-click="doCommandLine(item.Backup.ID)" translate>Commandline …</p>
     </dd>
 
-    <dt translate>Reporting:</dt>
-    <dd>
+    <dt ng-if="loginAccess.isFull()" translate>Reporting:</dt>
+    <dd ng-if="loginAccess.isFull()">
         <p ng-click="doShowLog(item.Backup.ID)" translate>Show log …</p>
         <p ng-click="doCreateBugReport(item.Backup.ID)" translate>Create bug report …</p>
     </dd>
@@ -60,7 +60,7 @@
         translate-params-duration="formatDuration(item.Backup.Metadata.LastSyncDuration)">{{time}} (took {{duration}})
     </dd>
     <dd>
-        <span ng-show="item.Backup.Metadata == null || (item.Backup.OperationType == 'Sync' ? item.Backup.Metadata.LastSyncFinished : item.Backup.Metadata.LastBackupFinished) == null">{{'Never' | translate}} - </span><a href class="action-link" ng-hide="isActiveTask(item.Backup.ID) || isQueuedTask(item.Backup.ID)" ng-click="doRun(item.Backup.ID)" translate>Run now</a>
+        <span ng-show="item.Backup.Metadata == null || (item.Backup.OperationType == 'Sync' ? item.Backup.Metadata.LastSyncFinished : item.Backup.Metadata.LastBackupFinished) == null">{{'Never' | translate}}<span ng-show="loginAccess.canBackup()"> - </span></span><a href class="action-link" ng-hide="isActiveTask(item.Backup.ID) || isQueuedTask(item.Backup.ID) || !loginAccess.canBackup()" ng-click="doRun(item.Backup.ID)" translate>Run now</a>
         <span ng-show="isActiveTask(item.Backup.ID)" translate>Running</span>
         <span ng-show="!isActiveTask(item.Backup.ID) && isQueuedTask(item.Backup.ID)" translate>Queued to run</span>
         <span ng-show="!isActiveTask(item.Backup.ID) && canMoveQueuedTask(item.Backup.ID, -1)"> - <a href class="action-link queue-move-up" ng-click="moveQueuedTask(item.Backup.ID, -1)" translate>Move up</a></span>

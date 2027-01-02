@@ -86,8 +86,8 @@
                 <input id="restoretooriginalpath" type="radio" name="restorelocation" ng-model="RestoreLocation" value="direct" />
                 <label for="restoretooriginalpath" translate>Original location</label>
             </div>
-            <div class="input checkbox multiple leftflush">
-                <input id="restoretonewpath" type="radio" name="restorelocation" ng-model="RestoreLocation" value="custom" />
+            <div class="input checkbox multiple leftflush" ng-show="loginAccess.canPickRestoreFolder()">
+                <input id="restoretonewpath" type="radio" name="restorelocation" ng-model="RestoreLocation" value="custom" ng-change="onPickLocation()" />
                 <label for="restoretonewpath" translate>Pick location</label>
             </div>
             <div class="input checkbox multiple leftflush" ng-show="canRestoreToDownload()">
@@ -96,26 +96,28 @@
             </div>
             <div ng-show="RestoreLocation == 'download'" translate>The files are restored to a temporary folder on the server, packed into one file, and offered in a notification. Use it for a few files, as a large restore needs the space twice.</div>
 
-            <div ng-show="HideFolderBrowser" class="input text overlay-button multiple" style="max-width: none">
+            <div ng-show="HideFolderBrowser &amp;&amp; loginAccess.canPickRestoreFolder()" class="input text overlay-button multiple" style="max-width: none">
                 <label for="restore_path" translate>Folder path</label>
                 <input type="text" name="restore_path" id="restore_path" ng-model="RestorePath" placeholder="{{'Enter the destination path' | translate}}" />
-                <a href id="file_targetFolderPathAdd" class="button" ng-click="HideFolderBrowser = false" translate>Browse</a>
+                <a href id="file_targetFolderPathAdd" class="button" ng-show="loginAccess.isFull()" ng-click="HideFolderBrowser = false" translate>Browse</a>
             </div>
 
-            <div class="input text" ng-hide="HideFolderBrowser">
+            <div id="restore-roots" ng-show="loginAccess.restoreRoots().length &gt; 0" translate translate-params-folders="loginAccess.restoreRoots().join(', ')">This login can restore to these folders, and to folders in them: {{folders}}</div>
+
+            <div class="input text" ng-if="loginAccess.isFull()" ng-hide="HideFolderBrowser">
 
                 <div class="input" style="padding-bottom: 0px">
-                    <a href ng-click="ShowHiddenFolders = !ShowHiddenFolders" style="float: right; margin-right: 10px;">
+                    <a href ng-click="$parent.ShowHiddenFolders = !ShowHiddenFolders" style="float: right; margin-right: 10px;">
                         <span ng-show="ShowHiddenFolders" translate>Hide hidden items</span>
                         <span ng-hide="ShowHiddenFolders" translate>Show hidden items</span>
                     </a>
 
-                    <a href ng-click="HideFolderBrowser = true" style="float: right; margin-right: 10px;" translate>Manually type path</a>
+                    <a href ng-click="$parent.HideFolderBrowser = true" style="float: right; margin-right: 10px;" translate>Manually type path</a>
                 </div>
 
                 <label for="folder-path-picker" translate>Folder path</label>
                 <div class="resizable filepicker" style="clear: both;">
-                    <destination-folder-picker id="folder-path-picker" ng-model="RestorePath" ng-show-hidden="ShowHiddenFolders" ng-hide-user-node="false"></destination-folder-picker>
+                    <destination-folder-picker id="folder-path-picker" ng-model="$parent.RestorePath" ng-show-hidden="ShowHiddenFolders" ng-hide-user-node="false"></destination-folder-picker>
                 </div>
             </div>
 

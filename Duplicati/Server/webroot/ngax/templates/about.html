@@ -5,7 +5,7 @@
         <li ng-class="{active: Page=='changelog'}"><a href ng-click="Page='changelog'" translate>Changelog</a></li>
         <li ng-class="{active: Page=='licenses'}"><a href ng-click="Page='licenses'" translate>Libraries</a></li>
         <li ng-class="{active: Page=='sysinfo'}"><a href ng-click="Page='sysinfo'" translate>System info</a></li>
-        <li ng-class="{active: Page=='logdata'}"><a href="#/log" translate>Show log</a></li>
+        <li ng-if="loginAccess.isFull()" ng-class="{active: Page=='logdata'}"><a href="#/log" translate>Show log</a></li>
     </ul>
 
     <div ng-show="Page == 'general'" class="about-general">
@@ -31,12 +31,12 @@
                 Update <a href ng-click="doShowUpdateChangelog()">{{state.updatedVersion}}</a> is available. <a href="{{state.updateDownloadLink}}">Download now</a>
             </div>
 
-            <a ng-show="updateInstall.canInstall()" href ng-click="updateInstall.install()" translate>Install update now</a>
+            <a ng-show="loginAccess.isFull() &amp;&amp; updateInstall.canInstall()" href ng-click="updateInstall.install()" translate>Install update now</a>
             <div ng-show="state.updatedVersion != null &amp;&amp; state.updaterState == 'Waiting' &amp;&amp; !updateInstall.installSupported() &amp;&amp; updateInstall.unsupportedReason()" translate translate-params-reason="updateInstall.unsupportedReason()">The update cannot be installed automatically: {{reason}}</div>
             <div ng-show="updateInstall.installing() &amp;&amp; state.updaterState != 'Downloading'">{{updateInstall.stateLabel()}}</div>
-            <a ng-show="updateInstall.canCancel()" href ng-click="updateInstall.cancel()" translate>Cancel update</a>
+            <a ng-show="loginAccess.isFull() &amp;&amp; updateInstall.canCancel()" href ng-click="updateInstall.cancel()" translate>Cancel update</a>
 
-            <a ng-show="state.updaterState == 'Waiting'" href ng-click="doCheckForUpdates()" translate>Check for updates now</a>
+            <a ng-show="loginAccess.isFull() &amp;&amp; state.updaterState == 'Waiting'" href ng-click="doCheckForUpdates()" translate>Check for updates now</a>
             <div ng-show="state.updaterState == 'Checking'"  translate>Checking for updates …</div>
             <div class="error-color" ng-show="updateCheckResult() == 'error'" translate translate-params-error="state.updateCheckError">Could not check for updates: {{error}}</div>
             <div ng-show="updateCheckResult() == 'latest'" translate>You are running the latest version</div>
@@ -45,7 +45,7 @@
             </progress-bar>
         </div>
 
-        <div class="about-general-block" ng-show="serverRestart.supported() || serverRestart.unsupportedReason()">
+        <div class="about-general-block" ng-show="loginAccess.isFull() &amp;&amp; (serverRestart.supported() || serverRestart.unsupportedReason())">
             <a ng-show="serverRestart.canRestart()" href ng-click="serverRestart.restart()" translate translate-params-appname="brandingService.appName">Restart {{appname}}</a>
             <div ng-show="serverRestart.requestPending" translate>Requesting a restart …</div>
             <div ng-show="serverRestart.restarting" translate translate-params-appname="brandingService.appName">{{appname}} is restarting. This page reconnects when it is back.</div>

@@ -27,7 +27,7 @@ using Duplicati.WebserverCore.Middlewares;
 
 namespace Duplicati.WebserverCore.Services;
 
-public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle, ISigninTokenUseTracker signinTokenUseTracker, IWebsocketAccessor websocketAccessor) : ILoginProvider
+public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvider, JWTConfig jwtConfig, Connection connection, ILoginAttemptThrottle loginThrottle, ISigninTokenUseTracker signinTokenUseTracker, IWebsocketAccessor websocketAccessor, IRestrictedLoginStore restrictedLoginStore) : ILoginProvider
 {
     private static readonly string LOGTAG = Log.LogTagFromType<LoginProvider>();
 
@@ -86,10 +86,20 @@ public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvid
 
     public async Task<(string AccessToken, string RefreshToken, string? Nonce)> PerformLoginWithPasswordAsync(string password, bool shortLived, CancellationToken ct)
     {
-        if (!await loginThrottle.VerifyAsync(() => connection.ApplicationSettings.VerifyWebserverPassword(password), ct))
+        var isRestricted = false;
+        bool Verify()
+        {
+            if (connection.ApplicationSettings.VerifyWebserverPassword(password))
+                return true;
+
+            isRestricted = restrictedLoginStore.VerifyPassword(password);
+            return isRestricted;
+        }
+
+        if (!await loginThrottle.VerifyAsync(Verify, ct, keepFailures: () => isRestricted))
             throw new UnauthorizedException("Invalid password");
 
-        var userId = "webserver";
+        var userId = isRestricted ? IRestrictedLoginStore.UserId : "webserver";
         var tokenFamily = await repo.CreateTokenFamilyAsync(userId, ct);
         var (refreshToken, nonce) = tokenProvider.CreateRefreshToken(userId, tokenFamily.Id, tokenFamily.Counter, shortLived);
 
