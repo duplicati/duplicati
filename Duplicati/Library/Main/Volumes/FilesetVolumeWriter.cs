@@ -286,12 +286,18 @@ namespace Duplicati.Library.Main.Volumes
         /// </summary>
         /// <param name="database">The database to read the labels from</param>
         /// <param name="replaced">The time of a fileset that this volume replaces under another time, or null</param>
+        /// <param name="replacement">The time that the label of the replaced fileset is recorded under, or null</param>
         /// <param name="cancellationToken">The cancellation token to use for the operation</param>
         /// <returns>A task that completes when the labels are added</returns>
-        internal async Task AddLabelsFileAsync(LocalDatabase database, DateTime? replaced, CancellationToken cancellationToken)
+        internal async Task AddLabelsFileAsync(LocalDatabase database, DateTime? replaced, DateTime? replacement, CancellationToken cancellationToken)
         {
+            // The replaced fileset has the label in the database until it is removed, and it is gone
+            // when this volume is the one that is read
             var labels = await database.GetFilesetLabelsAsync(cancellationToken)
-                .Where(x => x.Key.ToUniversalTime() != replaced?.ToUniversalTime())
+                .Where(x => replacement == null || x.Key.ToUniversalTime() != replacement.Value.ToUniversalTime())
+                .Select(x => replaced != null && replacement != null && x.Key.ToUniversalTime() == replaced.Value.ToUniversalTime()
+                    ? new KeyValuePair<DateTime, string>(replacement.Value, x.Value)
+                    : x)
                 .ToArrayAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (labels.Length > 0)
