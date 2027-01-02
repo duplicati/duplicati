@@ -182,7 +182,7 @@ namespace Duplicati.Library.AutoUpdater
         /// </summary>
         private static readonly Lazy<string?> _alternateURLs = new Lazy<string?>(() =>
         {
-            return Environment.GetEnvironmentVariable(string.Format(UPDATEURL_ENVNAME_TEMPLATE, AppName));
+            return GetAppEnvironmentVariable(UPDATEURL_ENVNAME_TEMPLATE);
         });
 
         /// <summary>
@@ -211,7 +211,7 @@ namespace Duplicati.Library.AutoUpdater
         /// </summary>
         private static readonly Lazy<ReleaseType> _defaultUpdateChannel = new Lazy<ReleaseType>(() =>
         {
-            var channelstring = Environment.GetEnvironmentVariable(string.Format(UPDATECHANNEL_ENVNAME_TEMPLATE, AppName));
+            var channelstring = GetAppEnvironmentVariable(UPDATECHANNEL_ENVNAME_TEMPLATE);
 
             if (UsesAlternateURLs && string.IsNullOrWhiteSpace(channelstring))
             {
@@ -251,6 +251,39 @@ namespace Duplicati.Library.AutoUpdater
         /// The application name, lazy evaluated
         /// </summary>
         private static readonly Lazy<string> _appName = new Lazy<string>(() => ReadResourceText(APP_NAME, OEM_APP_NAME));
+
+        /// <summary>
+        /// Gets the name of an environment variable that has the application name in it,
+        /// as it is shown to the user. The name is in upper case, like the other variables.
+        /// </summary>
+        /// <param name="template">The template for the name, where <c>{0}</c> is the application name</param>
+        /// <returns>The name of the environment variable</returns>
+        public static string GetAppEnvironmentVariableName(string template)
+            => string.Format(template, AppName).ToUpperInvariant();
+
+        /// <summary>
+        /// Reads an environment variable that has the application name in it.
+        /// </summary>
+        /// <param name="template">The template for the name, where <c>{0}</c> is the application name</param>
+        /// <returns>The value of the variable, or <c>null</c> if it is not set</returns>
+        public static string? GetAppEnvironmentVariable(string template)
+            => GetEnvironmentVariableInEitherCase(string.Format(template, AppName));
+
+        /// <summary>
+        /// Reads an environment variable by its name in upper case, and then by the name as it is written.
+        /// The names with the application name in them were first read with the casing of the application name,
+        /// such as <c>AUTOUPDATER_Duplicati_URLS</c>. That spelling is in use, and the names are case sensitive
+        /// on Linux and macOS, so both spellings are read there.
+        /// </summary>
+        /// <param name="name">The name as it was first written, with mixed case</param>
+        /// <returns>The value of the variable, or <c>null</c> if neither spelling is set</returns>
+        internal static string? GetEnvironmentVariableInEitherCase(string name)
+        {
+            var value = Environment.GetEnvironmentVariable(name.ToUpperInvariant());
+            return string.IsNullOrWhiteSpace(value)
+                ? Environment.GetEnvironmentVariable(name)
+                : value;
+        }
 
         /// <summary>
         /// The build update channel

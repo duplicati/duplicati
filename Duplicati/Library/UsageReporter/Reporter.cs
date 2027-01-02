@@ -237,7 +237,7 @@ namespace Duplicati.Library.UsageReporter
             {
                 if (Cached_MaxReportLevel == null)
                 {
-                    var str = Environment.GetEnvironmentVariable(string.Format(DISABLED_ENVNAME_TEMPLATE, Duplicati.Library.AutoUpdater.AutoUpdateSettings.AppName));
+                    var str = AutoUpdater.AutoUpdateSettings.GetAppEnvironmentVariable(DISABLED_ENVNAME_TEMPLATE);
                     ReportType tmp;
                     if (string.IsNullOrWhiteSpace(str) || !Enum.TryParse(str, true, out tmp))
                         Cached_MaxReportLevel = ReportType.Information;
@@ -277,7 +277,7 @@ namespace Duplicati.Library.UsageReporter
                 if (Environment.GetEnvironmentVariable("DO_NOT_TRACK")?.Trim() == "1")
                     return true;
 
-                var str = Environment.GetEnvironmentVariable(string.Format(DISABLED_ENVNAME_TEMPLATE, AutoUpdater.AutoUpdateSettings.AppName));
+                var str = AutoUpdater.AutoUpdateSettings.GetAppEnvironmentVariable(DISABLED_ENVNAME_TEMPLATE);
 #if DEBUG
                 // Default to not report crashes etc from debug builds
                 if (string.IsNullOrWhiteSpace(str))

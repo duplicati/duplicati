@@ -43,9 +43,11 @@ namespace Duplicati.Library.DynamicLoader
         private static readonly string LOGTAG = Logging.Log.LogTagFromType(typeof(ModuleFolder));
 
         /// <summary>
-        /// The name of the environment variable that points to the folder with modules
+        /// The name of the environment variable that points to the folder with modules.
+        /// It is in upper case like the other variables that start with the application name,
+        /// as the names are case sensitive on Linux and macOS.
         /// </summary>
-        internal static readonly string MODULE_PATH_ENVNAME = $"{AutoUpdateSettings.AppName}_MODULE_PATH";
+        internal static readonly string MODULE_PATH_ENVNAME = $"{AutoUpdateSettings.AppName}_MODULE_PATH".ToUpperInvariant();
 
         /// <summary>
         /// The assemblies in the module folder, loaded on first use
