@@ -35,6 +35,14 @@ async function openNgax(page: Page, route: string) {
   await page.waitForLoadState("networkidle");
 }
 
+// ngax gets a new login token each time it loads, and the server replaces the old one.
+// A page that is reloaded before the answer has arrived keeps the old token and ends up
+// on the login page, so wait here until the page has finished its requests.
+async function reloadNgax(page: Page) {
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+}
+
 test.beforeEach(async ({ page }) => {
   await login(page);
 });
@@ -168,11 +176,11 @@ test('ngax keeps a saved theme when the legacy cookie disappears or changes', as
   await openNgax(page, 'settings');
   await saveTheme(page, 'dark');
   await context.clearCookies({ name: 'current-theme' });
-  await page.reload();
+  await reloadNgax(page);
   await expect(page.locator('link[ng-href]')).toHaveAttribute('href', 'styles/dark.css');
   // Cookies are shared between ports on the same host; localStorage is not.
   await context.addCookies([{ name: 'current-theme', value: 'default', url: `${SERVER_URL}/ngax/` }]);
-  await page.reload();
+  await reloadNgax(page);
   await expect(page.locator('link[ng-href]')).toHaveAttribute('href', 'styles/dark.css');
   expect(await page.evaluate((key) => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe('dark');
 });
@@ -183,7 +191,7 @@ test('ngax migrates an existing theme cookie into browser storage', async ({ pag
   await expect(page.locator('link[ng-href]')).toHaveAttribute('href', 'styles/dark.css');
   expect(await page.evaluate((key) => localStorage.getItem(key), THEME_STORAGE_KEY)).toBe('dark');
   await context.clearCookies({ name: 'current-theme' });
-  await page.reload();
+  await reloadNgax(page);
   await expect(page.locator('link[ng-href]')).toHaveAttribute('href', 'styles/dark.css');
 });
 
@@ -202,6 +210,6 @@ test('ngax can save its theme when browser storage rejects the write', async ({ 
   }, THEME_STORAGE_KEY);
   await openNgax(page, 'settings');
   await saveTheme(page, 'dark');
-  await page.reload();
+  await reloadNgax(page);
   await expect(page.locator('link[ng-href]')).toHaveAttribute('href', 'styles/dark.css');
 });
