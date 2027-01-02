@@ -817,6 +817,7 @@ namespace Duplicati.Library.Main
             },
             new CommandLineArgument("keep-time", CommandLineArgument.ArgumentType.Timespan, Strings.Options.KeeptimeShort, Strings.Options.KeeptimeLong),
             new CommandLineArgument("keep-size", CommandLineArgument.ArgumentType.Size, Strings.Options.KeepsizeShort, Strings.Options.KeepsizeLong),
+            new CommandLineArgument("keep-versions-with-label", CommandLineArgument.ArgumentType.Boolean, Strings.Options.KeepversionswithlabelShort, Strings.Options.KeepversionswithlabelLong, "false"),
             new CommandLineArgument("remote-file-lock-duration", CommandLineArgument.ArgumentType.Timespan, Strings.Options.RemotefilelockdurationShort, Strings.Options.RemotefilelockdurationLong),
             new CommandLineArgument("retention-policy", CommandLineArgument.ArgumentType.String, Strings.Options.RetentionPolicyShort, Strings.Options.RetentionPolicyLong),
             new CommandLineArgument("retention-policy-minimum-versions", CommandLineArgument.ArgumentType.Integer, Strings.Options.RetentionPolicyMinimumVersionsShort, Strings.Options.RetentionPolicyMinimumVersionsLong, "0")
@@ -1287,6 +1288,11 @@ namespace Duplicati.Library.Main
         /// Gets the number of old backups to keep
         /// </summary>
         public int KeepVersions => Math.Max(MIN_KEEP_VERSIONS, GetInt("keep-versions", DEFAULT_KEEP_VERSIONS));
+
+        /// <summary>
+        /// Gets a value indicating if the versions with a label are kept by the options that remove old versions
+        /// </summary>
+        public bool KeepVersionsWithLabel => GetBool("keep-versions-with-label");
 
         /// <summary>
         /// Gets the largest space the backup should take at the destination, or zero for no limit

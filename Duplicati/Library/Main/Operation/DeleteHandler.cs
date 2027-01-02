@@ -102,15 +102,28 @@ namespace Duplicati.Library.Main.Operation
                 .ToArrayAsync(cancellationToken: m_result.TaskControl.ProgressToken)
                 .ConfigureAwait(false);
 
+            // A label marks a version that the user wants to find again. With --keep-versions-with-label
+            // the options that choose versions by age, number or size leave those versions.
+            // A version that is named with --version is removed anyway, as the user chose it.
+            var keptForLabel = new List<IListResultFileset>();
+            IEnumerable<IListResultFileset> WithoutLabelled(IEnumerable<IListResultFileset> candidates)
+            {
+                foreach (var candidate in candidates)
+                    if (m_options.KeepVersionsWithLabel && !string.IsNullOrWhiteSpace(candidate.Label))
+                        keptForLabel.Add(candidate);
+                    else
+                        yield return candidate;
+            }
+
             List<IListResultFileset> versionsToDelete =
             [
                 .. new SpecificVersionsRemover(m_options).GetFilesetsToDelete(filesets),
-                .. new KeepTimeRemover(m_options).GetFilesetsToDelete(filesets),
-                .. new RetentionPolicyRemover(m_options).GetFilesetsToDelete(filesets),
+                .. WithoutLabelled(new KeepTimeRemover(m_options).GetFilesetsToDelete(filesets)),
+                .. WithoutLabelled(new RetentionPolicyRemover(m_options).GetFilesetsToDelete(filesets)),
             ];
 
             // When determining the number of full versions to keep, we need to ignore the versions already marked for removal.
-            versionsToDelete.AddRange(new KeepVersionsRemover(m_options).GetFilesetsToDelete(filesets.Except(versionsToDelete)));
+            versionsToDelete.AddRange(WithoutLabelled(new KeepVersionsRemover(m_options).GetFilesetsToDelete(filesets.Except(versionsToDelete)).ToList()));
 
             // In case multiple options are supplied, only consider distinct versions to delete.
             versionsToDelete = versionsToDelete.DistinctBy(x => x.Version).ToList();
@@ -124,7 +137,7 @@ namespace Duplicati.Library.Main.Operation
                 if (kept.Count > 1)
                 {
                     var estimate = await db.EstimateKeptSizeAsync(kept.Select(x => x.Time), m_result.TaskControl.ProgressToken).ConfigureAwait(false);
-                    var overLimit = KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize, m_options.QuotaWarningThreshold).ToList();
+                    var overLimit = WithoutLabelled(KeepSizeRemover.GetFilesetsToDelete(kept, estimate, m_options.KeepSize, m_options.QuotaWarningThreshold)).ToList();
                     versionsToDelete.AddRange(overLimit);
 
                     // The estimate leaves out data that is no longer used, which takes space until a compact removes it
@@ -133,6 +146,10 @@ namespace Duplicati.Library.Main.Operation
                     overSizeTarget = estimate.BlockVolumesSize > sizeTarget;
                 }
             }
+
+            keptForLabel = keptForLabel.DistinctBy(x => x.Version).Where(x => versionsToDelete.All(y => y.Version != x.Version)).ToList();
+            if (keptForLabel.Count > 0)
+                Logging.Log.WriteInformationMessage(LOGTAG, "KeepingVersionsWithLabel", "Keeping {0} version(s) that would be removed, because they have a label and --{1} is set: {2}", keptForLabel.Count, "keep-versions-with-label", string.Join(", ", keptForLabel.OrderBy(x => x.Version).Select(x => x.Version)));
 
             if (!m_options.AllowFullRemoval && filesets.Length == versionsToDelete.Count)
             {
