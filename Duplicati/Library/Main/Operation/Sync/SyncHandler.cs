@@ -752,6 +752,8 @@ internal class SyncHandler
     /// unknown remote files. The local children are supplied by the caller (captured
     /// once for the whole folder) so this method performs no source enumeration; it
     /// only touches the backend and this backend's own database.
+    /// Under <see cref="SyncRemoteState.UseLocalState"/> the destination is not listed,
+    /// except once when the folder has a file or a sub-folder to delete.
     /// </summary>
     private static async Task ProcessFolderForBackendAsync(
         string folderRelPath,
@@ -1182,6 +1184,31 @@ internal class SyncHandler
             // commit, those rows remain in the inventory/intent journal and are
             // reconciled against a fresh listing on resume.
             var deletedPaths = new List<string>();
+
+            // With the local state nothing has asked the destination what it has in this folder,
+            // and the state can be wrong after something else changed the destination. Many
+            // destinations delete whatever has the name: a delete of a file then takes a folder
+            // with everything in it, and a delete of a folder takes a file. So before anything is
+            // deleted by name the destination is asked once what it has, when this folder has
+            // something to delete. A dry run asks too, as asking only reads.
+            DestinationNames? destinationNames = null;
+            Exception? destinationNamesError = null;
+            async Task<DestinationNames?> GetDestinationNamesAsync()
+            {
+                if (destinationNames == null && destinationNamesError == null)
+                    try
+                    {
+                        destinationNames = await ListDestinationNamesAsync(backendManager, folderRelPath, nameComparer, ct).ConfigureAwait(false);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                    {
+                        // The answer is not asked for again in this folder; each delete reports it
+                        destinationNamesError = ex;
+                    }
+
+                return destinationNames;
+            }
+
             foreach (var (name, rc) in remoteFileState)
             {
                 // Map the remote child name back to a relative path. A remote file is
@@ -1204,6 +1231,34 @@ internal class SyncHandler
                     continue;
                 }
 
+                // This is checked here and not in DeleteFileAsync, which also deletes a file that the
+                // destination has just reported as blocking a folder
+                if (stateMode == SyncRemoteState.UseLocalState)
+                {
+                    var listed = await GetDestinationNamesAsync().ConfigureAwait(false);
+                    if (listed == null)
+                    {
+                        // Without an answer the file is kept, and it is tried again on the next run
+                        planSummary.DeleteFailures++;
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DeleteFailed", destinationNamesError, "Failed to delete file: {0}", relPath);
+                        continue;
+                    }
+
+                    if (!listed.Files.Contains(name))
+                    {
+                        // Only the old entry is removed, with those of the deleted files. It shows that
+                        // the local state is not what the destination has, so it is not only in the verbose log.
+                        if (isDryRun)
+                            Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would remove the entry of {0} from the local state, as the file is no longer on the destination", relPath);
+                        else
+                        {
+                            Logging.Log.WriteInformationMessage(LOGTAG, "FileAlreadyGone", "The file {0} is no longer on the destination, so only its entry in the local state is removed", relPath);
+                            deletedPaths.Add(relPath);
+                        }
+                        continue;
+                    }
+                }
+
                 if (await DeleteFileAsync(relPath, rc.Size).ConfigureAwait(false) && !isDryRun)
                     deletedPaths.Add(relPath);
             }
@@ -1221,12 +1276,73 @@ internal class SyncHandler
             if (deletedPaths.Count > 0)
                 await ForgetDeletedFilesAsync(deletedPaths).ConfigureAwait(false);
 
+            // A folder that the local state still has can be gone from the destination, with a file
+            // in its place, such as one that this run has just uploaded. Only that case is certain:
+            // a destination that lists no folders has the folder without showing it, and an object
+            // store can have a file and a folder with the same name.
+            if (stateMode == SyncRemoteState.UseLocalState && orphanedFolders.Count > 0)
+            {
+                var listed = await GetDestinationNamesAsync().ConfigureAwait(false);
+                var foldersToDelete = new List<string>();
+                foreach (var relPath in orphanedFolders)
+                {
+                    var name = GetEntryName(relPath);
+                    if (listed == null)
+                    {
+                        // Without an answer the folder is kept, and it is tried again on the next run
+                        planSummary.DeleteFailures++;
+                        Logging.Log.WriteWarningMessage(LOGTAG, "DeleteFolderFailed", destinationNamesError, "Failed to delete folder: {0}", relPath);
+                    }
+                    else if (listed.Files.Contains(name) && !listed.Folders.Contains(name))
+                    {
+                        if (isDryRun)
+                            Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would remove the entries below {0} from the local state, as the destination has a file with that name and no folder", relPath);
+                        else
+                        {
+                            Logging.Log.WriteInformationMessage(LOGTAG, "FolderAlreadyGone", "The folder {0} is no longer on the destination, which has a file with that name, so only its entries in the local state are removed", relPath);
+                            await db.RemoveInventoryBelowFolderAsync(relPath, ct).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                        foldersToDelete.Add(relPath);
+                }
+
+                orphanedFolders = foldersToDelete;
+            }
+
             // The files in a folder that is deleted file by file count as deleted files
             var deletedBeforeFolders = planSummary.Delete;
             await DeleteOrphanedFoldersAsync(folderRelPath, orphanedFolders, bs, orphanTreeScope, ct).ConfigureAwait(false);
             if (planSummary.Delete != deletedBeforeFolders)
                 run.ReportProcessed(bs, includeDeletes: true);
         }
+    }
+
+    /// <summary>
+    /// Asks a destination for the names of the files and of the sub-folders of a folder
+    /// </summary>
+    /// <param name="backendManager">The backend manager of the destination</param>
+    /// <param name="folderRelPath">The relative path of the folder; empty for the root</param>
+    /// <param name="nameComparer">The comparer for names on the destination</param>
+    /// <param name="ct">The cancellation token</param>
+    /// <returns>The names in the folder</returns>
+    private static async Task<DestinationNames> ListDestinationNamesAsync(IBackendManager backendManager, string folderRelPath, StringComparer nameComparer, CancellationToken ct)
+    {
+        var files = new HashSet<string>(nameComparer);
+        var folders = new HashSet<string>(nameComparer);
+        foreach (var entry in await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false))
+        {
+            var name = entry.Name ?? "";
+            if (!entry.IsFolder)
+                files.Add(name);
+            // Several backends name a folder with a trailing slash
+            else if (name.Length > 1 && name[^1] == '/')
+                folders.Add(name[..^1]);
+            else
+                folders.Add(name);
+        }
+
+        return new DestinationNames(files, folders);
     }
 
     /// <summary>
@@ -2026,6 +2142,13 @@ internal class SyncHandler
     /// read from the inventory cache. Keyed by name within the folder.
     /// </summary>
     private sealed record RemoteChild(string Name, long Size, DateTime LastModified, string? ContentHash);
+
+    /// <summary>
+    /// The names a destination has in one folder, as a listing showed them
+    /// </summary>
+    /// <param name="Files">The names of the files</param>
+    /// <param name="Folders">The names of the sub-folders, without a trailing slash</param>
+    private sealed record DestinationNames(HashSet<string> Files, HashSet<string> Folders);
 
     /// <summary>
     /// The state shared by the whole run: the per-destination states, the counters

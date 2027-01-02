@@ -3792,4 +3792,181 @@ public class SyncHandlerTargetTests : BasicSetupHelper
         Assert.AreEqual(2, Directory.EnumerateFiles(targetDir).Count());
         Assert.IsEmpty(Directory.EnumerateFiles(targetDir2), "The dry-run destination was written to.");
     }
+
+    /// <summary>
+    /// A test backend over the file backend that deletes whatever has the name, as several
+    /// cloud storage services do: a delete of a file also deletes a folder with everything in
+    /// it, and a delete of a folder also deletes a file
+    /// </summary>
+    public class DeleteByNameBackend : IBackend, IStreamingBackend, IFolderEnabledBackend, IFolderDeleteEnabledBackend
+    {
+        /// <summary>
+        /// The protocol key this backend is registered under
+        /// </summary>
+        public const string Key = "deletebynametest";
+
+        private readonly IBackend m_backend;
+
+        public DeleteByNameBackend() { }
+
+        public DeleteByNameBackend(string url, Dictionary<string, string> options)
+        {
+            m_backend = Library.DynamicLoader.BackendLoader.GetBackend(url.Replace($"{Key}://", "file://"), options);
+        }
+
+        public string DisplayName => "Delete by name test backend";
+        public string ProtocolKey => Key;
+        public string Description => "A testing backend that deletes a file or a folder, whichever has the name";
+        public bool SupportsStreaming => (m_backend as IStreamingBackend)?.SupportsStreaming ?? false;
+        public bool HasCaseSensitivePaths => ((IFolderEnabledBackend)m_backend).HasCaseSensitivePaths;
+        public IList<ICommandLineArgument> SupportedCommands
+            => m_backend?.SupportedCommands ?? Library.DynamicLoader.BackendLoader.GetSupportedCommands("file://").ToList();
+
+        public IAsyncEnumerable<IFileEntry> ListAsync(CancellationToken cancelToken) => m_backend.ListAsync(cancelToken);
+        public IAsyncEnumerable<IFileEntry> ListAsync(string path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).ListAsync(path, cancelToken);
+        public Task<IFileEntry> GetEntryAsync(string path, CancellationToken cancelToken) => ((IFolderEnabledBackend)m_backend).GetEntryAsync(path, cancelToken);
+        public Task PutAsync(string remotename, string filename, CancellationToken cancelToken) => m_backend.PutAsync(remotename, filename, cancelToken);
+        public Task PutAsync(string remotename, Stream stream, CancellationToken cancelToken) => ((IStreamingBackend)m_backend).PutAsync(remotename, stream, cancelToken);
+        public Task GetAsync(string remotename, string filename, CancellationToken cancelToken) => m_backend.GetAsync(remotename, filename, cancelToken);
+        public Task GetAsync(string remotename, Stream stream, CancellationToken cancelToken) => ((IStreamingBackend)m_backend).GetAsync(remotename, stream, cancelToken);
+        public Task DeleteAsync(string remotename, CancellationToken cancelToken) => DeleteByNameAsync(remotename, cancelToken);
+        public Task DeleteFolderRecursiveAsync(string path, CancellationToken cancelToken) => DeleteByNameAsync(path, cancelToken);
+        public Task TestAsync(bool alsoWrite, CancellationToken cancelToken) => m_backend.TestAsync(alsoWrite, cancelToken);
+        public Task CreateFolderAsync(CancellationToken cancelToken) => m_backend.CreateFolderAsync(cancelToken);
+        public Task<string[]> GetDNSNamesAsync(CancellationToken cancelToken) => m_backend.GetDNSNamesAsync(cancelToken);
+        public void Dispose() => m_backend?.Dispose();
+
+        /// <summary>
+        /// Deletes the file or the folder at a path, whichever is there
+        /// </summary>
+        /// <param name="path">The relative path</param>
+        /// <param name="cancelToken">The cancellation token</param>
+        private async Task DeleteByNameAsync(string path, CancellationToken cancelToken)
+        {
+            var entry = await GetEntryAsync(path, cancelToken).ConfigureAwait(false);
+            if (entry != null && entry.IsFolder)
+                await ((IFolderDeleteEnabledBackend)m_backend).DeleteFolderRecursiveAsync(path, cancelToken).ConfigureAwait(false);
+            else
+                await m_backend.DeleteAsync(path, cancelToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// The local state still has a file that something else removed from the destination, which now
+    /// has a folder with that name. Mirroring must not delete the folder by the name of the file,
+    /// whether the source has that folder too or only the destination has it. A dry run reports
+    /// no delete either, and a file that is still on the destination is deleted as before.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("Sync")]
+    public async Task TestAnOldFileInTheLocalStateDoesNotDeleteAFolderOfTheDestinationAsync(bool sourceHasTheFolder)
+    {
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeleteByNameBackend());
+        var url = Url(DeleteByNameBackend.Key, targetDir);
+        var opts = Options(o => o["sync-remote-state"] = "UseLocalState");
+        File.WriteAllText(Path.Combine(dataFolder, "item"), "a file");
+        File.WriteAllText(Path.Combine(dataFolder, "gone.txt"), "deleted later");
+        // A file that stays keeps the local state in use: with nothing in it, a run lists the destination
+        File.WriteAllText(Path.Combine(dataFolder, "keep.txt"), "kept");
+        await SyncAsync(url, opts);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item")));
+
+        File.Delete(Path.Combine(targetDir, "item"));
+        Directory.CreateDirectory(Path.Combine(targetDir, "item"));
+        File.WriteAllText(Path.Combine(targetDir, "item", "theirs.txt"), "not from this job");
+        File.Delete(Path.Combine(dataFolder, "item"));
+        File.Delete(Path.Combine(dataFolder, "gone.txt"));
+        if (sourceHasTheFolder)
+        {
+            Directory.CreateDirectory(Path.Combine(dataFolder, "item"));
+            File.WriteAllText(Path.Combine(dataFolder, "item", "inner.txt"), "inner");
+        }
+
+        var res = await SyncAsync(url, new Dictionary<string, string>(opts) { ["dry-run"] = "true" });
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+        Assert.AreEqual(1, res.FilesDeleted, "Only the file that is on the destination would be deleted.");
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "gone.txt")), "A dry run deleted a file.");
+
+        res = await SyncAsync(url, opts);
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item", "theirs.txt")), "The folder was deleted.");
+        Assert.AreEqual(sourceHasTheFolder, File.Exists(Path.Combine(targetDir, "item", "inner.txt")));
+        Assert.IsFalse(File.Exists(Path.Combine(targetDir, "gone.txt")), "The file was not deleted.");
+        Assert.AreEqual(1, res.FilesDeleted);
+
+        // The old entry is removed, so the next run has nothing to delete or to upload
+        res = await SyncAsync(url, opts);
+        Assert.AreEqual(0, res.FilesDeleted + res.FilesUploaded);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item", "theirs.txt")), "The folder was deleted.");
+    }
+
+    /// <summary>
+    /// The other way round: the local state still has the files of a folder that something else
+    /// removed from the destination, which now has a file with that name, from this run or from
+    /// someone else. Mirroring must not delete the file by the name of the folder.
+    /// </summary>
+    [TestCase(false)]
+    [TestCase(true)]
+    [Category("Sync")]
+    public async Task TestAnOldFolderInTheLocalStateDoesNotDeleteAFileOfTheDestinationAsync(bool sourceHasTheFile)
+    {
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeleteByNameBackend());
+        var url = Url(DeleteByNameBackend.Key, targetDir);
+        var opts = Options(o => o["sync-remote-state"] = "UseLocalState");
+        Directory.CreateDirectory(Path.Combine(dataFolder, "item"));
+        File.WriteAllText(Path.Combine(dataFolder, "item", "inner.txt"), "inner");
+        Directory.CreateDirectory(Path.Combine(dataFolder, "gone"));
+        File.WriteAllText(Path.Combine(dataFolder, "gone", "old.txt"), "deleted later");
+        // A file that stays keeps the local state in use: with nothing in it, a run lists the destination
+        File.WriteAllText(Path.Combine(dataFolder, "keep.txt"), "kept");
+        await SyncAsync(url, opts);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item", "inner.txt")));
+
+        Directory.Delete(Path.Combine(targetDir, "item"), true);
+        Directory.Delete(Path.Combine(dataFolder, "item"), true);
+        Directory.Delete(Path.Combine(dataFolder, "gone"), true);
+        if (sourceHasTheFile)
+            File.WriteAllText(Path.Combine(dataFolder, "item"), "now a file");
+        else
+            File.WriteAllText(Path.Combine(targetDir, "item"), "not from this job");
+
+        var res = await SyncAsync(url, opts);
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+        Assert.AreEqual(sourceHasTheFile ? "now a file" : "not from this job", File.ReadAllText(Path.Combine(targetDir, "item")), "The file was deleted.");
+        Assert.IsFalse(Directory.Exists(Path.Combine(targetDir, "gone")), "A folder that is on the destination was not deleted.");
+        Assert.AreEqual(1, res.FoldersDeleted);
+
+        // The old entries are removed, so the next run has nothing to delete or to upload
+        res = await SyncAsync(url, opts);
+        Assert.IsEmpty(res.Errors.Concat(res.Warnings), string.Join(Environment.NewLine, res.Errors.Concat(res.Warnings)));
+        Assert.AreEqual(0, res.FoldersDeleted + res.FilesDeleted + res.FilesUploaded);
+        Assert.IsTrue(File.Exists(Path.Combine(targetDir, "item")), "The file was deleted.");
+    }
+
+    /// <summary>
+    /// The destination cannot be asked what it has before a delete with the local state.
+    /// Nothing is deleted by name then, and the files and folders are reported as not deleted.
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestNothingIsDeletedWithTheLocalStateWhenTheDestinationCannotBeListedAsync()
+    {
+        var url = Url("file", targetDir);
+        var opts = Options(o => o["sync-remote-state"] = "UseLocalState");
+        Directory.CreateDirectory(Path.Combine(dataFolder, "sub", "gone"));
+        File.WriteAllText(Path.Combine(dataFolder, "sub", "gone", "old.txt"), "deleted later");
+        File.WriteAllText(Path.Combine(dataFolder, "sub", "gone.txt"), "deleted later");
+        await SyncAsync(url, opts);
+
+        // The folder that holds them is gone from the destination, so it cannot be listed
+        Directory.Delete(Path.Combine(targetDir, "sub"), true);
+        Directory.Delete(Path.Combine(dataFolder, "sub", "gone"), true);
+        File.Delete(Path.Combine(dataFolder, "sub", "gone.txt"));
+        var res = await SyncAsync(url, opts);
+        Assert.AreEqual(0, res.Errors.Count(), string.Join(Environment.NewLine, res.Errors));
+        Assert.AreEqual(1, res.Warnings.Count(x => x.Contains("DeleteFailed")), string.Join(Environment.NewLine, res.Warnings));
+        Assert.AreEqual(1, res.Warnings.Count(x => x.Contains("DeleteFolderFailed")), string.Join(Environment.NewLine, res.Warnings));
+        Assert.AreEqual(0, res.FilesDeleted + res.FoldersDeleted);
+    }
 }
