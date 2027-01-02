@@ -168,7 +168,8 @@ public class XfsImageBrowserTests
         var large = await ExtImageBrowserTests.FindAsync(browser, "large");
         Assert.Less(Math.Abs((DateTime.UtcNow - large.LastModified).TotalMinutes), 10);
 
-        Assert.AreEqual((FileSystemType.XFS, false), await RawFilesystemDetector.DetectAsync(new ExtImageBrowserTests.FileBlockSource(ImagePath, blockSize), blockSize, CancellationToken.None));
+        Assert.AreEqual((FileSystemType.XFS, false), await RawFilesystemDetector.DetectAsync(new ExtImageBrowserTests.FileBlockSource(ImagePath, blockSize), blockSize, FilesystemSize, CancellationToken.None));
+        Assert.AreEqual((FileSystemType.Unknown, false), await RawFilesystemDetector.DetectAsync(new ExtImageBrowserTests.FileBlockSource(ImagePath, blockSize), blockSize, FilesystemSize / 2, CancellationToken.None), "A part of the filesystem is not the filesystem");
     }
 
     /// <summary>

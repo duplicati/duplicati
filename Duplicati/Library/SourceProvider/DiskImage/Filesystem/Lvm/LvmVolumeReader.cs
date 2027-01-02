@@ -83,7 +83,7 @@ public static class LvmVolumeReader
                 var data = new List<byte>(SwapFilesystem.ProbeSize);
                 foreach (var range in volume.Map(0, SwapFilesystem.ProbeSize))
                     data.AddRange(await reader.ReadAsync(range.Start, (int)range.Length, cancellationToken).ConfigureAwait(false));
-                result.Add(new LvmVolume(layout.VolumeGroup, volume.Name, volume.Ranges.Select(x => new PartitionRange(x.Start, x.Length)).ToArray(), RawFilesystemDetector.Detect(data.ToArray())));
+                result.Add(new LvmVolume(layout.VolumeGroup, volume.Name, volume.Ranges.Select(x => new PartitionRange(x.Start, x.Length)).ToArray(), RawFilesystemDetector.Detect(data.ToArray(), volume.Size)));
             }
             return result;
         }

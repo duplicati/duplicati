@@ -441,7 +441,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                         PartitionRange[] range = [new(logical.Offset, logical.Size)];
                         var slice = new PartitionSliceBlockSource(source, blockSize, range);
                         var (fileSystem, isLvm) = logical.FilesystemType == FileSystemType.Unknown
-                            ? await RawFilesystemDetector.DetectAsync(slice, blockSize, ct).ConfigureAwait(false)
+                            ? await RawFilesystemDetector.DetectAsync(slice, blockSize, logical.Size, ct).ConfigureAwait(false)
                             : (logical.FilesystemType, false);
                         if (fileSystem != FileSystemType.Unknown)
                             volumes.Add(new EmbeddedVolume(logical.Number, $"logical_{logical.Number}/", $"Partition {logical.Number} (Logical, {Library.Utility.Utility.FormatSizeString(logical.Size)})", fileSystem, range));
@@ -455,7 +455,7 @@ public sealed class DiskImageBrowse : IEndpointV2
                     FileSystemType fileSystem;
                     bool isLvm;
                     using (var first = CreateSource(new Dictionary<long, string> { [0] = firstBlockPath }))
-                        (fileSystem, isLvm) = await RawFilesystemDetector.DetectAsync(first, blockSize, ct).ConfigureAwait(false);
+                        (fileSystem, isLvm) = await RawFilesystemDetector.DetectAsync(first, blockSize, partition.Size, ct).ConfigureAwait(false);
                     if (fileSystem != FileSystemType.Unknown)
                         volumes.Add(new EmbeddedVolume(partition.Number, "", null, fileSystem, [new(0, partition.Size)]));
                     else if (isLvm)
@@ -656,7 +656,19 @@ public sealed class DiskImageBrowse : IEndpointV2
                 "XFS" => new XfsImageBrowser(Slice(CreateSource()), blocks, fs.BlockSize),
                 _ => throw new BadRequestException("The file system of the partition cannot be browsed.")
             };
-            await browser.LoadAsync(ct).ConfigureAwait(false);
+            // The partition is listed before its file system is read, so the reason is given when it is opened
+            try
+            {
+                await browser.LoadAsync(ct).ConfigureAwait(false);
+            }
+            catch (NotSupportedException ex)
+            {
+                throw new UserInformationException($"This partition cannot be browsed: {ex.Message}", "DiskImageBrowseUnsupportedPartition");
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new UserInformationException($"This partition cannot be read from the disk image: {ex.Message}", "DiskImageBrowseDamagedPartition");
+            }
             return (browser, source);
         }
         catch

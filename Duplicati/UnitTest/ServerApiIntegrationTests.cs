@@ -1624,6 +1624,46 @@ public partial class ServerApiIntegrationTests : BasicSetupHelper
 
     [Test]
     [Category("Integration")]
+    public async Task ServerDiskImageTellsWhyAPartitionCannotBeBrowsed_Async()
+    {
+        const int blockSize = 1024 * 1024;
+        // The filesystem is found by its superblock, and refused when it is opened, as it is marked as in need of a repair
+        var data = new byte[2 * blockSize];
+        DiskImage.UnitTests.RawFilesystemDetectorTests.CreateXfsStart(256, DiskImage.UnitTests.RawFilesystemDetectorTests.XfsNeedsRepair).CopyTo(data, 0);
+
+        var folder = Path.Combine(DATAFOLDER, "disk", "part_GPT_2");
+        var blocks = Path.Combine(folder, "fs_Unknown");
+        Directory.CreateDirectory(blocks);
+        for (var offset = 0; offset < data.Length; offset += blockSize)
+            File.WriteAllBytes(Path.Combine(blocks, offset.ToString("X016", System.Globalization.CultureInfo.InvariantCulture)), data.AsSpan(offset, blockSize).ToArray());
+        File.WriteAllText(Path.Combine(folder, "partitioninfo.json"),
+            $$$"""{"Version":1,"Partition":{"Number":2,"Size":{{{data.Length}}}},"Filesystem":{"Type":"Unknown","BlockSize":{{{blockSize}}}}}""");
+
+        await WithAuthenticatedServerAsync(async client =>
+        {
+            const string route = "/api/v2/backup/disk-image";
+            var backupId = await CreateBackupAsync(client, "disk-image-test-passphrase").ConfigureAwait(false);
+            await RunTaskAndWaitAsync(client, $"/api/v1/backup/{backupId}/run").ConfigureAwait(false);
+            using var filesetsResponse = await client.PostAsJsonAsync("/api/v2/backup/list-filesets", new ListFilesetsRequestDto { BackupId = backupId }, JsonOptions).ConfigureAwait(false);
+            var filesets = await filesetsResponse.Content.ReadFromJsonAsync<ListFilesetsResponseDto>(JsonOptions).ConfigureAwait(false);
+            var time = new DateTimeOffset(filesets!.Data!.Single().Time.ToUniversalTime());
+
+            using var list = await client.PostAsJsonAsync(route + "/partitions", new DiskImageSnapshotRequestDto(backupId, time), JsonOptions).ConfigureAwait(false);
+            list.EnsureSuccessStatusCode();
+            var partition = (await list.Content.ReadFromJsonAsync<ResponseEnvelope<DiskImagePartitionDto[]>>(JsonOptions).ConfigureAwait(false))!.Data!.Single();
+
+            using var root = await client.PostAsJsonAsync(route + "/folders", new DiskImageFolderRequestDto(backupId, time, partition.Id), JsonOptions).ConfigureAwait(false);
+            var body = await root.Content.ReadAsStringAsync().ConfigureAwait(false);
+            Assert.That(root.StatusCode, Is.EqualTo(HttpStatusCode.OK), body);
+            var result = JsonSerializer.Deserialize<ResponseEnvelope>(body, JsonOptions)!;
+            Assert.That(result.Success, Is.False, body);
+            Assert.That(result.StatusCode, Is.EqualTo("DiskImageBrowseUnsupportedPartition"), body);
+            Assert.That(result.Error, Does.Contain("needs a repair"), body);
+        }).ConfigureAwait(false);
+    }
+
+    [Test]
+    [Category("Integration")]
     public async Task ServerRepairUpdateListsRootPaths_Async()
     {
         var backupPassphrase = "repair-update-passphrase";

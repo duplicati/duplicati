@@ -81,6 +81,8 @@ internal sealed class XfsSuperblock
     public int BlockSize { get; }
     /// <summary>The number of blocks.</summary>
     public long BlockCount { get; }
+    /// <summary>The size of the filesystem in bytes.</summary>
+    public long TotalSize => BlockCount * BlockSize;
     /// <summary>The number of blocks in a group. The last group can be smaller.</summary>
     public long GroupBlocks { get; }
     /// <summary>The number of groups.</summary>

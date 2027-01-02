@@ -92,7 +92,7 @@ public class LvmVolumeReaderTests
             Assert.That(RootExtents.All(x => !allocated.AsSpan((1 + x) * blocks, blocks).Contains(false)), Is.False, "The free space of ext4 is skipped");
         }
 
-        Assert.That(await RawFilesystemDetector.DetectAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data, allocated), BlockSize, CancellationToken.None), Is.EqualTo((FileSystemType.Unknown, true)));
+        Assert.That(await RawFilesystemDetector.DetectAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data, allocated), BlockSize, data.Length, CancellationToken.None), Is.EqualTo((FileSystemType.Unknown, true)));
         var volumes = await ReadAsync(data, allocated);
         Assert.That(volumes.Select(x => (x.Group, x.Name, x.FilesystemType)), Is.EqualTo(new[] { ("vg-0", "swap", FileSystemType.Unknown), ("vg-0", "root", FileSystemType.Ext4) }));
 

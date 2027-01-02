@@ -22,6 +22,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Ext;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Lvm;
 using Duplicati.Library.SourceProvider.DiskImage.Filesystem.Xfs;
@@ -34,20 +35,23 @@ namespace Duplicati.Library.SourceProvider.DiskImage.Filesystem;
 /// </summary>
 public static class RawFilesystemDetector
 {
+    private static readonly string LOGTAG = Log.LogTagFromType(typeof(RawFilesystemDetector));
+
     /// <summary>
     /// Finds out what a partition or volume holds. This only needs the start of it.
     /// </summary>
     /// <param name="source">Reads blocks from the backup.</param>
     /// <param name="blockSize">The block size of the backup.</param>
+    /// <param name="size">The size of the partition or volume in bytes.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The filesystem, ext2, ext3, ext4 or XFS, or Unknown, and whether it is an LVM physical volume.</returns>
-    public static async Task<(FileSystemType Type, bool IsLvm)> DetectAsync(IImageBlockSource source, int blockSize, CancellationToken cancellationToken)
+    public static async Task<(FileSystemType Type, bool IsLvm)> DetectAsync(IImageBlockSource source, int blockSize, long size, CancellationToken cancellationToken)
     {
         var reader = new PartitionBlockReader(source, blockSize);
         try
         {
             var data = await reader.ReadAsync(0, SwapFilesystem.ProbeSize, cancellationToken).ConfigureAwait(false);
-            return LvmPhysicalVolume.HasLabel(data) ? (FileSystemType.Unknown, true) : (Detect(data), false);
+            return LvmPhysicalVolume.HasLabel(data) ? (FileSystemType.Unknown, true) : (Detect(data, size), false);
         }
         finally
         {
@@ -59,9 +63,25 @@ public static class RawFilesystemDetector
     /// Finds the filesystem from the first bytes. An old superblock can be left in space that is used for something else now.
     /// </summary>
     /// <param name="data">The first <see cref="SwapFilesystem.ProbeSize"/> bytes.</param>
+    /// <param name="size">The size of the partition or volume in bytes.</param>
     /// <returns>The filesystem, or Unknown.</returns>
-    internal static FileSystemType Detect(ReadOnlySpan<byte> data)
-        => SwapFilesystem.HasOtherSignature(data) ? FileSystemType.Unknown
-            : XfsSuperblock.TryParse(data) != null ? FileSystemType.XFS
-            : ExtSuperblock.TryParse(data.Slice(ExtSuperblock.Offset, ExtSuperblock.Size))?.Type ?? FileSystemType.Unknown;
+    internal static FileSystemType Detect(ReadOnlySpan<byte> data, long size)
+    {
+        if (SwapFilesystem.HasOtherSignature(data))
+            return FileSystemType.Unknown;
+
+        var (type, filesystemSize) = XfsSuperblock.TryParse(data) is { } xfs ? (FileSystemType.XFS, xfs.TotalSize)
+            : ExtSuperblock.TryParse(data.Slice(ExtSuperblock.Offset, ExtSuperblock.Size)) is { } ext ? (ext.Type, ext.TotalSize)
+            : (FileSystemType.Unknown, 0L);
+
+        // The rest of the filesystem is somewhere else, such as on the other members of a RAID that is not a mirror.
+        // It would read as zeros, so files would be missing or have the wrong content without any error.
+        if (filesystemSize > size)
+        {
+            Log.WriteInformationMessage(LOGTAG, "RawFilesystemTooLarge", "The {0} filesystem cannot be browsed, because it is larger than the space for it", type);
+            return FileSystemType.Unknown;
+        }
+
+        return type;
+    }
 }
