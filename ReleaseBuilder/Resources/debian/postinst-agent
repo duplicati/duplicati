@@ -16,10 +16,13 @@ case "$1" in
                 echo "Warning: Failed to enable duplicati-agent service."
             action=start
         else
+            # The prerm stops the unit before an upgrade. A restart also covers a unit
+            # that is still running because the stop was refused or failed.
             action=restart
         fi
         ;;
-    abort-remove) action=start ;;
+    # The prerm stopped the unit and the change was rolled back
+    abort-upgrade|abort-deconfigure|abort-remove) action=start ;;
     *) exit 0 ;;
 esac
 

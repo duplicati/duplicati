@@ -27,9 +27,25 @@ deb-systemd-invoke start duplicati-agent.service" ]
     for version in 2.4.1.2 2.4.2.2; do
         : > calls
         sh prerm upgrade 2.4.2.2
+        # The agent is stopped before dpkg replaces its files.
+        [ "$(cat calls)" = "deb-systemd-invoke stop duplicati-agent.service" ]
+        : > calls
         sh postinst configure "$version"
         # The helper checks policy and skips disabled, inactive units.
         [ "$(grep -vx 'systemctl daemon-reload' calls)" = "deb-systemd-invoke restart duplicati-agent.service" ]
+    done
+}
+
+@test "a downgrade stops the agent, as the postinst of an older package does not restart it" {
+    sh prerm upgrade 2.4.1.2
+    [ "$(cat calls)" = "deb-systemd-invoke stop duplicati-agent.service" ]
+}
+
+@test "a rolled back upgrade or removal starts the agent that the prerm stopped" {
+    for action in abort-upgrade abort-deconfigure abort-remove; do
+        : > calls
+        sh postinst "$action" 2.4.2.2
+        [ "$(grep -vx 'systemctl daemon-reload' calls)" = "deb-systemd-invoke start duplicati-agent.service" ]
     done
 }
 
