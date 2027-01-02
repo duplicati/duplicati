@@ -2766,6 +2766,32 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
+        /// Sets the label of the fileset before a fileset, unless that one already has another label. Used
+        /// when a fileset is dropped because nothing needed uploading: the two filesets then have the same content.
+        /// </summary>
+        /// <param name="fileSetId">The fileset being dropped.</param>
+        /// <param name="label">The label to set.</param>
+        /// <param name="token">The cancellation token to cancel the operation.</param>
+        /// <returns>A task that when awaited is <c>true</c> if the previous fileset has the label.</returns>
+        public async Task<bool> SetPreviousFilesetLabelAsync(long fileSetId, string label, CancellationToken token)
+        {
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            var previousFilesetId = await GetPreviousFilesetIDAsync(cmd, OperationTimestamp, fileSetId, token).ConfigureAwait(false);
+
+            return await cmd.SetCommandAndParameters(@"
+                UPDATE ""Fileset""
+                SET ""Label"" = @Label
+                WHERE
+                    ""ID"" = @PreviousFilesetId
+                    AND (""Label"" IS NULL OR ""Label"" = @Label)
+            ")
+                .SetParameterValue("@Label", label)
+                .SetParameterValue("@PreviousFilesetId", previousFilesetId)
+                .ExecuteNonQueryAsync(writeLog: false, token)
+                .ConfigureAwait(false) > 0;
+        }
+
+        /// <summary>
         /// Removes the change-tracking state stored with all but the newest filesets. Only the
         /// newest fileset's state is ever read, so older rows are dead weight that would otherwise
         /// grow with every retained version.

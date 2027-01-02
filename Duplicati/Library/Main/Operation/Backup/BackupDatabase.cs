@@ -616,6 +616,15 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
+        public Task<bool> SetPreviousFilesetLabelAsync(long filesetid, string label, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .SetPreviousFilesetLabelAsync(filesetid, label, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task<long> PruneSourceProviderStateAsync(int filesetsToKeep, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>

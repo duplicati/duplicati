@@ -601,6 +601,47 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Assert.That(paths, Is.SupersetOf(new[] { P("a.txt"), D("sub"), P(Path.Combine("sub", "b.txt")), P(Path.Combine("sub", "c.txt")), P("d.txt") }));
     }
 
+    /// <summary>
+    /// A stopped run carries what it did not reach over from the previous fileset, so it can end without
+    /// changes although the source has some. The kept fileset must not get the name of such a run.
+    /// </summary>
+    [Test]
+    [Category("ChangeTracking")]
+    public async Task PartialBackupWithoutChangesDoesNotNameTheKeptFilesetAsync()
+    {
+        var options = Prepare();
+        await FirstRunAsync(options);
+
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["version-name"] = "before the upgrade" }, null))
+        {
+            var stopped = false;
+            Scenario.Current = new Scenario
+            {
+                Children = m => [File(m, "d.txt", "D")],
+                Enumerated = _ => false,
+                Export = { ["k"] = "v2" },
+                OnEnumerate = () =>
+                {
+                    if (!stopped)
+                    {
+                        stopped = true;
+                        c.StopAsync().GetAwaiter().GetResult();
+                    }
+                }
+            };
+
+            var r = await c.BackupAsync([Source]);
+            Assert.That(r.PartialBackup, Is.True, "Stopping during enumeration makes a partial backup");
+        }
+
+        using (var c = new Controller("file://" + TARGETFOLDER, options, null))
+        {
+            var filesets = (await c.ListAsync()).Filesets.ToArray();
+            Assert.That(filesets.Length, Is.EqualTo(1), "Nothing was uploaded before the stop, so the new fileset is dropped");
+            Assert.That(filesets[0].Label, Is.Null.Or.Empty, "The stopped run did not see d.txt, so the kept fileset is not the state that was named");
+        }
+    }
+
     [Test]
     [Category("ChangeTracking")]
     public async Task PartialBackupWithUploadsStoresNoStateAsync()
