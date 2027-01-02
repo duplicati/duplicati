@@ -166,14 +166,12 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
 
         var globalsettings = values.Where(x => !string.IsNullOrWhiteSpace(x.Key) && x.Key.StartsWith("--", StringComparison.Ordinal));
 
-        if (!string.IsNullOrWhiteSpace(passphrase))
-            SetWebserverPassword(passphrase);
-        if (serversettings.Any())
-            connection.ApplicationSettings.UpdateSettings(serversettings, false);
-
+        // The global options are checked before anything is saved, so a change that is refused changes nothing
+        Setting[]? updatedGlobalSettings = null;
         if (globalsettings.Any())
         {
             // Update based on inputs
+            var previous = connection.Settings;
             var existing = connection.Settings.ToDictionary(x => x.Name, x => x);
             foreach (var g in globalsettings)
                 if (g.Value == null)
@@ -188,7 +186,41 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
                         existing[g.Key] = new Setting() { Name = g.Key, Value = g.Value?.ToString() };
                 }
 
-            connection.Settings = existing.Select(x => x.Value).ToArray();
+            updatedGlobalSettings = existing.Select(x => (Setting)x.Value).ToArray();
+            RequireSecretsKeepTheirServer(previous, updatedGlobalSettings, globalsettings.Select(x => new KeyValuePair<string, string?>(x.Key, x.Value?.ToString())));
+        }
+
+        if (!string.IsNullOrWhiteSpace(passphrase))
+            SetWebserverPassword(passphrase);
+        if (serversettings.Any())
+            connection.ApplicationSettings.UpdateSettings(serversettings, false);
+        if (updatedGlobalSettings != null)
+            connection.Settings = updatedGlobalSettings;
+    }
+
+    /// <summary>
+    /// Refuses a change to the global options that sends a stored secret to another server.
+    /// A stored secret is kept when the placeholder is sent for it, and when it is not sent at all,
+    /// so only a secret that is sent with a value was entered by the caller.
+    /// </summary>
+    /// <param name="previous">The global options before the change</param>
+    /// <param name="updated">The global options after the change</param>
+    /// <param name="sent">The global options that were sent</param>
+    private void RequireSecretsKeepTheirServer(IEnumerable<Server.Serialization.Interface.ISetting> previous, IEnumerable<Server.Serialization.Interface.ISetting> updated, IEnumerable<KeyValuePair<string, string?>> sent)
+    {
+        var entered = Server.SecretDestinations.EnteredSecrets(sent.Select(x => new Setting() { Name = x.Key, Value = x.Value ?? "" }));
+        try
+        {
+            // The list of backups does not have their settings
+            var backups = connection.Backups
+                .Select(x => x.ID == null ? null : connection.GetBackup(x.ID))
+                .OfType<Server.Serialization.Interface.IBackup>()
+                .Concat(connection.TemporaryBackups);
+            Server.SecretDestinations.RequireSameForServerSettings(previous, updated, entered, backups);
+        }
+        catch (Library.Interface.UserInformationException ex)
+        {
+            throw new BadRequestException(ex.Message);
         }
     }
 
@@ -229,6 +261,7 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
 
         if (key.StartsWith("--", StringComparison.Ordinal))
         {
+            var previous = connection.Settings;
             var settings = connection.Settings.ToList();
 
             var prop = settings.FirstOrDefault(x => string.Equals(key, x.Name, StringComparison.OrdinalIgnoreCase));
@@ -239,6 +272,8 @@ public class SettingsService(Connection connection, IJWTConfigProvider jwtConfig
                 settings.Add(prop = new Server.Database.Setting() { Name = key, Value = value });
             else
                 prop.Value = value;
+
+            RequireSecretsKeepTheirServer(previous, settings, [new KeyValuePair<string, string?>(key, value)]);
 
             connection.Settings = settings.ToArray();
         }

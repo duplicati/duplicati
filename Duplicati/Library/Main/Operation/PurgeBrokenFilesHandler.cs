@@ -65,14 +65,22 @@ namespace Duplicati.Library.Main.Operation
             if (sets == null)
                 return;
 
+            var unusedVolumesRemoved = false;
             if (sets.Length == 0)
             {
                 if (missing == null)
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenFilesets", "Found no broken filesets");
                 else if (missing.Count == 0)
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenFilesetsOrMissingFiles", "Found no broken filesets and no missing remote files");
+                else if ((m_options.Version != null || m_options.Time.Ticks > 0) && await db.GetBrokenFilesetsAsync(new DateTime(0, DateTimeKind.Utc), null, ignoreReplaceableMetadata: false, m_result.TaskControl.ProgressToken).AnyAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                    Logging.Log.WriteWarningMessage(LOGTAG, "BrokenFilesetsOutsideSelection", null, "The selected versions are not broken, but other versions are, and {0} remote files are missing. Nothing was purged. Run {1} without {2} and {3} to purge all versions.", missing.Count, "purge-broken-files", "--version", "--time");
+                else if (m_options.Dryrun)
+                    Logging.Log.WriteDryrunMessage(LOGTAG, "WouldPurgeMissingRemoteFiles", "Found no broken filesets, but {0} missing remote files. Would purge them from the database.", missing.Count);
                 else
+                {
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenSetsButMissingRemoteFiles", string.Format("Found no broken filesets, but {0} missing remote files. Purging from database.", missing.Count));
+                    unusedVolumesRemoved = true;
+                }
             }
             else
             {
@@ -307,10 +315,15 @@ namespace Duplicati.Library.Main.Operation
             }
             else
             {
-                await db.Transaction.RollBackAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                if (!unusedVolumesRemoved)
+                    await db.Transaction.RollBackAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                 await db
                     .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
+
+                // No fileset was rewritten, so nothing else has stored the removal of the missing volumes
+                if (unusedVolumesRemoved)
+                    await db.Transaction.CommitAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
             }
 
             m_result.OperationProgressUpdater.UpdateProgress(1.0f);
