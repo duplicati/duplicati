@@ -34,21 +34,43 @@ namespace Duplicati.UnitTest
     [Category("Targeted")]
     public class LogEntryTests
     {
+        /// <summary>
+        /// The line is written with the current culture, which decides the separator between the
+        /// time parts (Danish writes 16.10.33) and the calendar (Thai counts Buddhist years).
+        /// The offset must be complete in all of them, and the line must read back to the same
+        /// instant with the culture that wrote it.
+        /// </summary>
+        /// <param name="cultureName">The culture the line is written with</param>
         [Test]
-        public void LogLineTimestampIncludesOffsetMinutes()
+        [TestCase("en-US")]
+        [TestCase("da-DK")]
+        [TestCase("th-TH")]
+        public void LogLineTimestampIncludesOffsetMinutes(string cultureName)
         {
-            var when = new DateTime(2026, 12, 31, 15, 10, 33, DateTimeKind.Utc);
-            var entry = new LogEntry("message", null, LogMessageType.Warning, "Tag", "Id", null) { When = when };
+            var previousCulture = CultureInfo.CurrentCulture;
+            try
+            {
+                // No user overrides, so the separators are the ones the culture defines
+                CultureInfo.CurrentCulture = new CultureInfo(cultureName, false);
 
-            var line = entry.ToString();
+                var when = new DateTime(2026, 12, 31, 15, 10, 33, DateTimeKind.Utc);
+                var entry = new LogEntry("message", null, LogMessageType.Warning, "Tag", "Id", null) { When = when };
 
-            // The first 26 characters are "yyyy-MM-dd HH:mm:ss +hh:mm" in local time.
-            Assert.That(line.Substring(19, 7), Does.Match(@"^ [+-]\d{2}:\d{2}$"), line);
-            var parsed = DateTimeOffset.ParseExact(
-                line.Substring(0, 26),
-                "yyyy-MM-dd HH:mm:ss zzz",
-                CultureInfo.InvariantCulture);
-            Assert.That(parsed.UtcDateTime, Is.EqualTo(when));
+                var line = entry.ToString();
+
+                // The first 26 characters are the date, the time and " +hh:mm" in local time.
+                // The offset is written with ':' in every culture.
+                Assert.That(line.Substring(19, 7), Does.Match(@"^ [+-]\d{2}:\d{2}$"), line);
+                var parsed = DateTimeOffset.ParseExact(
+                    line.Substring(0, 26),
+                    "yyyy-MM-dd HH:mm:ss zzz",
+                    CultureInfo.CurrentCulture);
+                Assert.That(parsed.UtcDateTime, Is.EqualTo(when), line);
+            }
+            finally
+            {
+                CultureInfo.CurrentCulture = previousCulture;
+            }
         }
     }
 }
