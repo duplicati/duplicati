@@ -47,7 +47,7 @@ namespace Duplicati.UnitTest
         {
             public ConcurrentQueue<OperationPhase> Phases { get; } = new();
 
-            public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+            public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
             public void SetBackendProgress(IBackendProgress progress) { }
             public void SetOperationProgress(IOperationProgress progress)
                 => progress.PhaseChanged += (phase, _) => Phases.Enqueue(phase);

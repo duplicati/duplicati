@@ -29,8 +29,6 @@ using Duplicati.Library.Localization.Short;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 partial class BackendManager
 {
     /// <summary>

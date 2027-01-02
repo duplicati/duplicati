@@ -51,6 +51,7 @@ NUMBER_OF_FILES  default is 20
 - SSH _(TestContainers required)_
 - Webdav _(TestContainers required)_
 - CIFS _(TestContainers required)_
+- Azure Blob against the Azurite emulator _(TestContainers required)_
 
 Please note that TestContainers token has to be configured in secrets/Github actions yml.
 

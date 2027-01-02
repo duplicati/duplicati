@@ -222,24 +222,42 @@ namespace Duplicati.UnitTest
                 return GC.GetTotalMemory(false);
             }
 
-            static long Retained(Func<IDisposable> open, out IDisposable reader)
+            // Memory that earlier tests left behind can be released while a reader is measured, such as
+            // pooled buffers that the runtime trims after a while. That reading then comes out too low:
+            // on Linux the regular reader was seen at 185 bytes per entry instead of about 520. Such a
+            // release is rare, so each reader is measured three times and the middle reading is used.
+            // The readers stay open until all are measured, so that closing one does not disturb the next
+            static long Retained(Func<IDisposable> open)
             {
-                var before = Settled();
-                reader = open();
-                return Settled() - before;
+                var readers = new IDisposable[3];
+                var readings = new long[readers.Length];
+                for (var i = 0; i < readers.Length; i++)
+                {
+                    var before = Settled();
+                    readers[i] = open();
+                    readings[i] = Settled() - before;
+                }
+
+                foreach (var reader in readers)
+                    reader.Dispose();
+
+                Array.Sort(readings);
+                return readings[readings.Length / 2];
             }
 
-            var compactBytes = Retained(() => CentralDirectoryZipReader.TryOpen(path, new Dictionary<string, string?>())!, out var compact);
-            var fs = new FileStream(path, FileMode.Open, FileAccess.Read);
-            var regularBytes = Retained(() => new FileArchiveZip(fs, ArchiveMode.Read, new Dictionary<string, string?>()), out var regular);
+            var compactBytes = Retained(() => CentralDirectoryZipReader.TryOpen(path, new Dictionary<string, string?>())!);
+            var streams = new List<FileStream>();
+            var regularBytes = Retained(() =>
+            {
+                streams.Add(new FileStream(path, FileMode.Open, FileAccess.Read));
+                return new FileArchiveZip(streams[^1], ArchiveMode.Read, new Dictionary<string, string?>());
+            });
+            streams.ForEach(x => x.Dispose());
 
             TestContext.Progress.WriteLine($"Retained per entry: compact {compactBytes / count} bytes, regular {regularBytes / count} bytes");
             Assert.That(compactBytes / count, Is.LessThan(120), "The compact index should keep under 120 bytes per entry");
             Assert.That(compactBytes * 3, Is.LessThan(regularBytes), "The compact index should keep a third or less of the regular reader");
 
-            compact.Dispose();
-            regular.Dispose();
-            fs.Dispose();
         }
 
         [Test]

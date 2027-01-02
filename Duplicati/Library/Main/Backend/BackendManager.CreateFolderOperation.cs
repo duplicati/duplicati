@@ -4,8 +4,6 @@ using Duplicati.Library.Interface;
 
 namespace Duplicati.Library.Main.Backend;
 
-#nullable enable
-
 partial class BackendManager
 {
     /// <summary>

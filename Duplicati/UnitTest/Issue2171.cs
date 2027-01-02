@@ -111,7 +111,7 @@ public class Issue2171 : BasicSetupHelper
     {
         CreateSource();
 
-        var backupOptions = new Dictionary<string, string>(TestOptions) { ["symlink-policy"] = symlinkPolicy.ToString() };
+        var backupOptions = new Dictionary<string, string?>(TestOptions) { ["symlink-policy"] = symlinkPolicy.ToString() };
         using (var c = new Controller("file://" + TARGETFOLDER, backupOptions, null))
         {
             var backupResults = await c.BackupAsync([DATAFOLDER]);
@@ -142,7 +142,7 @@ public class Issue2171 : BasicSetupHelper
             Assert.That(backupResults.Warnings, Is.Empty);
         }
 
-        var restoreOptions = new Dictionary<string, string>(TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             // The absolute Linux path is outside the restore target as Windows reads it

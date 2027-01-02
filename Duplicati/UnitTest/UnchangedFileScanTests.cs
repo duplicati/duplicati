@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class UnchangedFileScanTests : BasicSetupHelper
 {
-    private async Task<IBackupResults> BackupAsync(Dictionary<string, string> options)
+    private async Task<IBackupResults> BackupAsync(Dictionary<string, string?> options)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.BackupAsync([DATAFOLDER]);

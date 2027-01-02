@@ -27,7 +27,7 @@ namespace Duplicati.UnitTest
             {
                 { "file-hash-algorithm", Library.Utility.HashFactory.MD5 }
             });
-            var values = new Dictionary<string, string> { { "a", "b" } };
+            var values = new Dictionary<string, string?> { { "a", "b" } };
 
             var metahash = Utility.WrapMetadata(values, options);
 
@@ -55,7 +55,7 @@ namespace Duplicati.UnitTest
             {
                 { "file-hash-algorithm", "invalid" }
             });
-            Assert.Throws<ArgumentException>(() => Utility.WrapMetadata(new Dictionary<string, string>(), options));
+            Assert.Throws<ArgumentException>(() => Utility.WrapMetadata(new Dictionary<string, string?>(), options));
         }
 
         [Test]

@@ -37,7 +37,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class ListRestoreVolumesTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => new(TestOptions)
+    private Dictionary<string, string?> Options => new(TestOptions)
     {
         ["no-encryption"] = "true",
         // Small volumes, so the two folders end up in different volumes
@@ -105,7 +105,7 @@ public class ListRestoreVolumesTests : BasicSetupHelper
         };
         try
         {
-            var restoreOptions = new Dictionary<string, string>(Options) { ["restore-path"] = RESTOREFOLDER };
+            var restoreOptions = new Dictionary<string, string?>(Options) { ["restore-path"] = RESTOREFOLDER };
             using var c = new Controller(new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER, restoreOptions, null);
             TestUtils.AssertResults(await c.RestoreAsync(null));
         }
@@ -120,7 +120,7 @@ public class ListRestoreVolumesTests : BasicSetupHelper
     [Category("Targeted")]
     public void TheListNeedsTheLocalDatabase()
     {
-        var options = new Dictionary<string, string>(Options) { ["dbpath"] = Path.Combine(BASEFOLDER, "missing.sqlite") };
+        var options = new Dictionary<string, string?>(Options) { ["dbpath"] = Path.Combine(BASEFOLDER, "missing.sqlite") };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var ex = Assert.ThrowsAsync<UserInformationException>(() => c.ListRestoreVolumesAsync(null));
         Assert.That(ex!.HelpID, Is.EqualTo("DatabaseDoesNotExist"));

@@ -62,7 +62,7 @@ public class SharedThrottleTests : BasicSetupHelper
 
                 var db = Path.Combine(BASEFOLDER, $"shared-throttle-{name}.sqlite");
                 dbs.Add(db);
-                var options = new Dictionary<string, string>(TestOptions)
+                var options = new Dictionary<string, string?>(TestOptions)
                 {
                     ["dbpath"] = db,
                     ["log-file"] = Path.ChangeExtension(db, ".log"),

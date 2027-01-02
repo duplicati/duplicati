@@ -160,9 +160,13 @@ namespace Duplicati.UnitTest
             DoRunCommands(TARGETFOLDER);
         }
 
+        // Not part of the CI run: it repeats all of RunCommands, which takes four to seven minutes,
+        // and a destination that reports no sizes is also covered by
+        // GeneralBlackBoxTesting.TestWithoutSizeInfoAsync
         [Test]
         [Category("BulkData")]
         [Category("BulkNoSize")]
+        [Category("ExcludedFromCLI")]
         public void RunCommandsWithoutSize()
         {
             Duplicati.Library.DynamicLoader.BackendLoader.AddBackend(new SizeOmittingBackend());
