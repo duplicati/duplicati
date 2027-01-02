@@ -1,3 +1,10 @@
 #!/bin/sh
-systemctl stop duplicati-agent 2>/dev/null || true
+# Stop the agent before its files are replaced or removed, also on an upgrade.
+# The agent loads parts of itself when they are first used, so it must not keep
+# running on files from another version. The postinst of an older package also
+# leaves a running agent alone, so a downgrade would keep the newer one running.
+# The postinst starts the agent again after an upgrade.
+if [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop duplicati-agent.service || true
+fi
 exit 0

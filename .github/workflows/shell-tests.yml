@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "shell-tests/**"
+      - "ReleaseBuilder/Resources/debian/postinst-agent"
+      - "ReleaseBuilder/Resources/debian/prerm-agent"
       - "ReleaseBuilder/Resources/Docker/run-as-user.sh"
       - "Tools/DiskImageRecovery/**"
       - ".github/workflows/shell-tests.yml"
