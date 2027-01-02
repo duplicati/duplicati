@@ -1120,17 +1120,37 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
-        /// Makes a file take its permissions from the folder it is in, if it has been set to not inherit them.
+        /// Opens a file so that its permissions can be changed through the handle. A file can be moved while
+        /// it is open like this, and the handle then still is to the file that was moved, whatever is at
+        /// its path afterwards.
+        /// </summary>
+        /// <param name="path">The file to open.</param>
+        /// <returns>The open file</returns>
+        public FileStream FileOpenForPermissionChange(PathString path)
+            => new FileInfo(path.Path).Create(FileMode.Open, FileSystemRights.Read | FileSystemRights.ChangePermissions, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None, null);
+
+        /// <summary>
+        /// Makes an open file take its permissions from the folder it is in, if it has been set to not inherit them.
         /// A file keeps its permissions when it is moved inside a volume, so a file that was restricted with
         /// <see cref="FileSetPermissionUserRWOnly"/> stays restricted in the folder it is moved to.
-        /// A file that already inherits its permissions is left as it is.
+        /// A file that already inherits its permissions is left as it is, and so is a file in a folder that
+        /// has no permissions for a file to inherit.
         /// </summary>
-        /// <param name="path">The file to set permissions on.</param>
-        /// <returns><c>true</c> if the permissions were changed; <c>false</c> if the file already inherits them</returns>
-        public bool FileSetPermissionInherited(PathString path)
+        /// <param name="file">The file to set permissions on, opened with <see cref="FileOpenForPermissionChange"/>.</param>
+        /// <param name="folder">The folder that the file is in.</param>
+        /// <returns><c>true</c> if the permissions were changed; <c>false</c> if the file already inherits them, or the folder has none to give</returns>
+        public bool FileSetPermissionInherited(FileStream file, PathString folder)
         {
-            var file = new FileInfo(path.Path);
-            if (!file.GetAccessControl(AccessControlSections.Access).AreAccessRulesProtected)
+            if (!file.GetAccessControl().AreAccessRulesProtected)
+                return false;
+
+            // Without a permission to inherit, the file would be left with an empty list, which denies all access.
+            // A new file in such a folder gets the default permissions of the account that makes it, and the
+            // permissions of a temporary file are the closest to those.
+            if (!new DirectoryInfo(folder.Path).GetAccessControl(AccessControlSections.Access)
+                    .GetAccessRules(true, true, typeof(SecurityIdentifier))
+                    .Cast<FileSystemAccessRule>()
+                    .Any(x => x.AccessControlType == AccessControlType.Allow && x.InheritanceFlags.HasFlag(InheritanceFlags.ObjectInherit)))
                 return false;
 
             // An empty list that is not protected leaves only the permissions of the folder.
