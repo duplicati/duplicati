@@ -2635,34 +2635,34 @@ namespace Duplicati.Library.Main.Database.Local
         }
 
         /// <summary>
-        /// Adds NTFS change journal data for file set and volume.
+        /// Moves the position in the NTFS change journal to the fileset before the given one. Used when
+        /// a fileset is dropped because nothing needed uploading. The paths the dropped fileset failed on
+        /// are stored as source provider state, which is moved the same way, so they are still read again.
         /// </summary>
-        /// <param name="data">Data to add.</param>
-        /// <param name="fileSetId">Existing file set to update.</param>
+        /// <param name="fileSetId">The fileset being dropped.</param>
         /// <param name="token">The cancellation token to cancel the operation.</param>
-        /// <returns>A task that completes when the data is added.</returns>
-        public async Task UpdateChangeJournalDataAsync(IEnumerable<Interface.USNJournalDataEntry> data, long fileSetId, CancellationToken token)
+        /// <returns>A task that completes when the position is moved.</returns>
+        public async Task MoveChangeJournalDataToPreviousFilesetAsync(long fileSetId, CancellationToken token)
         {
-            using (new Logging.Timer(LOGTAG, "UpdateChangeJournalData", "Updating USN entries"))
-                foreach (var entry in data)
-                {
-                    await using var cmd = m_connection.CreateCommand();
-                    await cmd.SetCommandAndParameters(@"
-                        UPDATE ""ChangeJournalData""
-                        SET ""NextUSN"" = @NextUsn
-                        WHERE
-                            ""FilesetID"" = @FilesetId
-                            AND ""VolumeName"" = @VolumeName
-                            AND ""JournalID"" = @JournalId;
-                    ")
-                        .SetTransaction(m_rtr)
-                        .SetParameterValue("@NextUsn", entry.NextUsn)
-                        .SetParameterValue("@FilesetId", fileSetId)
-                        .SetParameterValue("@VolumeName", entry.Volume)
-                        .SetParameterValue("@JournalId", entry.JournalId)
-                        .ExecuteNonQueryAsync(writeLog: false, token) // Not logging, as we log the whole operation
-                        .ConfigureAwait(false);
-                }
+            await using var cmd = m_connection.CreateCommand(m_rtr);
+            var previousFilesetId = await GetPreviousFilesetIDAsync(cmd, OperationTimestamp, fileSetId, token).ConfigureAwait(false);
+            if (previousFilesetId < 0)
+                return;
+
+            await cmd.SetCommandAndParameters(@"
+                UPDATE ""ChangeJournalData""
+                SET ""NextUsn"" = ""New"".""NextUsn""
+                FROM ""ChangeJournalData"" AS ""New""
+                WHERE
+                    ""ChangeJournalData"".""FilesetID"" = @PreviousFilesetId
+                    AND ""New"".""FilesetID"" = @FilesetId
+                    AND ""New"".""VolumeName"" = ""ChangeJournalData"".""VolumeName""
+                    AND ""New"".""JournalID"" = ""ChangeJournalData"".""JournalID""
+            ")
+                .SetParameterValue("@PreviousFilesetId", previousFilesetId)
+                .SetParameterValue("@FilesetId", fileSetId)
+                .ExecuteNonQueryAsync(true, token)
+                .ConfigureAwait(false);
 
             await m_rtr.CommitAsync(token: token).ConfigureAwait(false);
         }
