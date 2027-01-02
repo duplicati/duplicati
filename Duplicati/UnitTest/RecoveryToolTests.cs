@@ -503,6 +503,64 @@ namespace Duplicati.UnitTest
         }
         [Test]
         [Category("RecoveryTool")]
+        [TestCase(false)]
+        [TestCase(true)]
+        public async Task RecompressSaysWhenTheEncryptionIsLostAsync(bool newPassphrase)
+        {
+            File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file.txt"), new byte[] { 1, 2, 3 });
+
+            var options = new Dictionary<string, string>(this.TestOptions);
+            var backendURL = "file://" + this.TARGETFOLDER;
+            using (var c = new Controller(backendURL, options, null))
+            {
+                var backupResults = await c.BackupAsync(new[] { this.DATAFOLDER });
+                Assert.AreEqual(0, backupResults.Errors.Count());
+                Assert.AreEqual(0, backupResults.Warnings.Count());
+            }
+
+            var remoteFilesBefore = Directory.GetFiles(this.TARGETFOLDER).OrderBy(x => x).ToDictionary(x => Path.GetFileName(x), File.ReadAllBytes);
+            Assert.That(remoteFilesBefore.Keys, Has.All.EndsWith(".aes"));
+
+            // The --reencrypt option is left out, which is easy to do with a new passphrase
+            var recompressFolder = Path.Combine(this.RESTOREFOLDER, "recompressed");
+            Directory.CreateDirectory(recompressFolder);
+            var args = new List<string> { "recompress", "zip", backendURL, recompressFolder, "--reupload", $"--passphrase={options["passphrase"]}" };
+            if (newPassphrase)
+                args.Add("--new-passphrase=changed");
+
+            var output = new StringWriter();
+            var originalOut = Console.Out;
+            int status;
+            try
+            {
+                Console.SetOut(output);
+                status = CommandLine.RecoveryTool.Program.Main(args.ToArray());
+            }
+            finally
+            {
+                Console.SetOut(originalOut);
+            }
+
+            var consoleOutput = output.ToString();
+            var remoteFilesAfter = Directory.GetFiles(this.TARGETFOLDER).OrderBy(x => x).ToDictionary(x => Path.GetFileName(x), File.ReadAllBytes);
+            if (newPassphrase)
+            {
+                // A new passphrase asks for encrypted files, so nothing is changed
+                Assert.AreEqual(100, status, consoleOutput);
+                Assert.That(consoleOutput, Does.Contain("--new-passphrase option requires --reencrypt or --add-encryption"));
+                Assert.That(remoteFilesAfter, Is.EqualTo(remoteFilesBefore));
+            }
+            else
+            {
+                // Removing the encryption is allowed, but not without a word
+                Assert.AreEqual(0, status, consoleOutput);
+                Assert.That(consoleOutput, Does.Contain($"{remoteFilesBefore.Count} of {remoteFilesBefore.Count} files are encrypted, and without --reencrypt they are uploaded without encryption"));
+                Assert.That(remoteFilesAfter.Keys, Has.None.EndsWith(".aes"));
+            }
+        }
+
+        [Test]
+        [Category("RecoveryTool")]
         public async Task RecompressAddEncryptionEncryptsUnencryptedFilesAsync()
         {
             File.WriteAllBytes(Path.Combine(this.DATAFOLDER, "file.txt"), new byte[] { 1, 2, 3 });

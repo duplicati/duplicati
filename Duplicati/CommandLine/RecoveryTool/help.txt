@@ -97,7 +97,7 @@ Recompress
    If --add-encryption is supplied, files that were not encrypted are encrypted with the module from --encryption-module (default: aes), using --new-passphrase if present, otherwise --passphrase. Already encrypted files are handled as described above.
 4) If --reupload is supplied, each recompressed file is uploaded back to remote storage, and then the original file is deleted, unless the upload replaced it because the name did not change (it is recommended to take at least temporary copy of remote storage before enabling this switch)
 
-If --reupload is supplied it is advisable to specify --reencrypt for perfect security.
+If --reupload is supplied it is advisable to specify --reencrypt for perfect security. Without --reencrypt, encrypted files are uploaded without encryption, and a warning says so. The --new-passphrase option is refused without --reencrypt or --add-encryption.
 
 Warning: Before recompress delete local database and after recompress recreate local database before executing any operation on backup. This allows Duplicati to read new file names from remote storage.
 
