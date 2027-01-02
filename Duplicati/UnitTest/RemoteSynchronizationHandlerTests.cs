@@ -112,6 +112,51 @@ namespace Duplicati.UnitTest
             CollectionAssert.AreEqual(new[] { false, true }, GetTriggered(CreateHandler(synced, synced + "?auth-username=other")));
         }
 
+        /// <summary>
+        /// A destination with a url that cannot be parsed does not stop the destinations after it,
+        /// which look at the entries before them to tell themselves apart
+        /// </summary>
+        [Test]
+        [Category("RemoteSync")]
+        public void TestShouldTriggerSync_UrlThatCannotBeParsedDoesNotStopTheOthers()
+        {
+            using var db = SQLiteLoader.LoadConnection(DBFILE);
+            using var cmd = db.CreateCommand();
+            EnsureOperationTableCreated(cmd);
+
+            // The port does not fit in a number, which the url parser reports as an overflow
+            const string unparsable = "ftp://example.com:99999999999/unparsable";
+            const string synced = "ftp://example.com/synced";
+
+            var handler = new RemoteSynchronizationHandler($"file://{source}", new Options(new Dictionary<string, string>
+            {
+                ["remote-sync-json-config"] = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    destinations = new object[]
+                    {
+                        new { url = unparsable, mode = "interval", interval = "1h" },
+                        new { url = unparsable, mode = "inline" },
+                        new { url = synced, mode = "interval", interval = "1h" },
+                        new { url = synced, mode = "counting", count = 5 }
+                    }
+                }),
+                ["dbpath"] = DBFILE
+            }), new BackupResults(), null, null);
+
+            bool[] GetTriggered()
+            {
+                var destinations = handler.GetType().GetField("m_destinations", BINDING_FLAGS).GetValue(handler) as List<RemoteSyncDestinationConfig>;
+                return destinations.Select((x, i) => (bool)handler.GetType().GetMethod("ShouldTriggerSync", BINDING_FLAGS).Invoke(handler, [i, x])).ToArray();
+            }
+
+            CollectionAssert.AreEqual(new[] { true, true, true, true }, GetTriggered());
+
+            // The destination after the ones that cannot be parsed keeps its own record
+            handler.GetType().GetMethod("RecordSyncOperation", BINDING_FLAGS).Invoke(handler, [2]);
+            CollectionAssert.AreEqual(new[] { true, true, false, true }, GetTriggered());
+            Assert.AreNotEqual(GetDescription(handler, 0), GetDescription(handler, 2));
+        }
+
         [Test]
         [Category("RemoteSync")]
         public void TestConfigure_SingleDestination()

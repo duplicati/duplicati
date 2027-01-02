@@ -317,9 +317,12 @@ internal class RemoteSynchronizationHandler : IDisposable
         {
             return $"{destination.DisplayDestination}|{new Library.Utility.RelaxedUri(destination.Target.Url).Port}";
         }
-        catch (ArgumentException)
+        catch (Exception)
         {
-            // A url that cannot be parsed, as the one of an entry that is not usable
+            // A url that cannot be parsed, as the one of an entry that is not usable. The parser reports
+            // this in more than one way, such as an overflow for a port that is not a number it can hold,
+            // and the identity of an entry is also read for the entries after it, so a url that
+            // cannot be parsed must not stop the other destinations.
             return destination.DisplayDestination;
         }
     }
@@ -349,8 +352,6 @@ internal class RemoteSynchronizationHandler : IDisposable
         if (index < 0 || index >= m_destinations.Count)
             return false;
 
-        var description = GetOperationDescription(index);
-
         switch (dest.Mode)
         {
             case RemoteSyncTriggerMode.Inline:
@@ -360,6 +361,8 @@ internal class RemoteSynchronizationHandler : IDisposable
                 return true;
             case RemoteSyncTriggerMode.Interval:
                 {
+                    // Only the modes that look at an earlier synchronization need the description
+                    var description = GetOperationDescription(index);
                     using var db = SQLiteLoader.LoadConnection(m_dbpath!);
                     using var cmd = db.CreateCommand();
 
@@ -381,6 +384,7 @@ internal class RemoteSynchronizationHandler : IDisposable
                 }
             case RemoteSyncTriggerMode.Counting:
                 {
+                    var description = GetOperationDescription(index);
                     using var db = SQLiteLoader.LoadConnection(m_dbpath!);
                     using var cmd = db.CreateCommand();
                     cmd.CommandText = @"
