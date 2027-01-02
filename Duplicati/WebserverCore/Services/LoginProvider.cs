@@ -75,7 +75,7 @@ public class LoginProvider(ITokenFamilyStore repo, IJWTTokenProvider tokenProvid
 
         tokenFamily = await repo.IncrementTokenFamilyAsync(tokenFamily, ct);
         var isShortLived = (refreshToken.Expiration - refreshToken.ValidFrom).TotalMinutes <= jwtConfig.RefreshTokenShortLivedDurationInMinutes + 1;
-        (var newRefreshToken, var newNonce) = tokenProvider.CreateRefreshToken(refreshToken.UserId, tokenFamily.Id, tokenFamily.Counter, isShortLived);
+        (var newRefreshToken, var newNonce) = tokenProvider.CreateNextRefreshToken(refreshToken, tokenFamily.Counter, isShortLived);
 
         return (
             tokenProvider.CreateAccessToken(refreshToken.UserId, tokenFamily.Id),

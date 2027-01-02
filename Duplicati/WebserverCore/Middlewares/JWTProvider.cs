@@ -118,6 +118,21 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
     }
 
     public (string RefreshToken, string? Nonce) CreateRefreshToken(string userId, string tokenFamilyId, int counter, bool shortLived)
+        => CreateRefreshToken(userId, tokenFamilyId, counter, shortLived, null);
+
+    public (string RefreshToken, string? Nonce) CreateNextRefreshToken(IJWTTokenProvider.RefreshToken previous, int counter, bool shortLived)
+        => CreateRefreshToken(previous.UserId, previous.TokenFamilyId, counter, shortLived, previous.NonceHash);
+
+    /// <summary>
+    /// Creates a refresh token
+    /// </summary>
+    /// <param name="userId">The user ID the token is for</param>
+    /// <param name="tokenFamilyId">The token family ID the token is for</param>
+    /// <param name="counter">The counter of the token family the token is for</param>
+    /// <param name="shortLived">Whether the token should be short-lived</param>
+    /// <param name="previousNonceHash">The hash of the nonce the client has now, or <c>null</c> if it has none</param>
+    /// <returns>The JWT token and the nonce</returns>
+    private (string RefreshToken, string? Nonce) CreateRefreshToken(string userId, string tokenFamilyId, int counter, bool shortLived, string? previousNonceHash)
     {
         var claims = new List<Claim>
         {
@@ -133,6 +148,8 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
         {
             nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
             claims.Add(new Claim(Claims.Nonce, jWTConfig.PbkdfConfig.WithPassword(nonce).Hash));
+            if (previousNonceHash != null)
+                claims.Add(new Claim(Claims.PreviousNonce, previousNonceHash));
         }
 
         var refreshToken = GenerateToken(claims, DateTime.Now, expires: DateTime.Now.AddMinutes(shortLived ? jWTConfig.RefreshTokenShortLivedDurationInMinutes : jWTConfig.RefreshTokenDurationInMinutes));
@@ -195,12 +212,25 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
         // If the token was created without a nonce, it will be accepted even with a mismatched nonce.
         var jwtToken = ParseAndValidateToken(token, TokenType.RefreshToken);
         var validateNonce = jwtToken.Claims.FirstOrDefault(c => c.Type == Claims.Nonce);
+        string? nonceHash = null;
         if (validateNonce != null)
         {
-            var nonceClaim = validateNonce.Value;
-            var pbkdf = jWTConfig.PbkdfConfig.WithHash(nonceClaim);
-            if (!pbkdf.VerifyPassword(nonce ?? ""))
-                throw new SecurityTokenValidationException("Refresh nonce does not match the expected value");
+            nonceHash = validateNonce.Value;
+            if (!jWTConfig.PbkdfConfig.WithHash(nonceHash).VerifyPassword(nonce ?? ""))
+            {
+                // A browser stores the cookie of an answer even when the page that asked is gone
+                // before it could read the nonce, such as when a page is reloaded while it loads.
+                // The next page then sends the new token with the nonce from before. That is the
+                // same lost answer as a token that is one step behind, so it is accepted for as long.
+                var previousHash = jwtToken.Claims.FirstOrDefault(c => c.Type == Claims.PreviousNonce)?.Value;
+                if (previousHash == null
+                    || jWTConfig.MaxRefreshTokenDrift <= 0
+                    || (DateTime.UtcNow - jwtToken.ValidFrom).TotalSeconds > jWTConfig.MaxRefreshTokenDriftSeconds
+                    || !jWTConfig.PbkdfConfig.WithHash(previousHash).VerifyPassword(nonce ?? ""))
+                    throw new SecurityTokenValidationException("Refresh nonce does not match the expected value");
+
+                nonceHash = previousHash;
+            }
         }
 
         return new IJWTTokenProvider.RefreshToken(
@@ -208,7 +238,8 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
             jwtToken.ValidTo,
             jwtToken.Claims.First(c => c.Type == Claims.Family).Value,
             jwtToken.Claims.First(c => c.Type == Claims.UserId).Value,
-            int.Parse(jwtToken.Claims.First(c => c.Type == Claims.Counter).Value)
+            int.Parse(jwtToken.Claims.First(c => c.Type == Claims.Counter).Value),
+            nonceHash
         );
     }
 
@@ -317,6 +348,7 @@ public class JWTTokenProvider(Func<JWTConfig> getJWTConfig) : IJWTTokenProvider
         public const string Operation = "sop";
         public const string ResourceId = "rid";
         public const string Nonce = "nce";
+        public const string PreviousNonce = "pnc";
         public const string TokenId = "mti";
         public const string UniqueId = "jti";
     }
