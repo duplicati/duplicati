@@ -18,6 +18,19 @@ partial class RestoreProvider
         private string? _targetUserId = null;
         private bool _hasLoadedTargetInfo = false;
 
+        /// <summary>
+        /// The contacts that were there before the restore, by each of their email addresses,
+        /// or <c>null</c> if they are not read yet
+        /// </summary>
+        private Dictionary<string, List<Person>>? _existingContacts = null;
+
+        /// <summary>
+        /// The existing contacts that a contact from the backup was found to be. Each one stands for a
+        /// single contact from the backup, so that of two identical contacts only one is skipped
+        /// when only one is there.
+        /// </summary>
+        private readonly HashSet<Person> _matchedContacts = new(ReferenceEqualityComparer.Instance);
+
         public async Task<string?> GetUserIdAndContactsTarget(CancellationToken cancel)
         {
             if (_hasLoadedTargetInfo)
@@ -156,33 +169,107 @@ partial class RestoreProvider
             }
         }
 
+        /// <summary>
+        /// Gets the contacts that were there before the restore, by each of their email addresses.
+        /// They are only read the first time, so contacts created by the restore are not included.
+        /// </summary>
+        /// <param name="userId">The user the contacts belong to</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The contacts, which are none if they cannot be read</returns>
+        private async Task<Dictionary<string, List<Person>>> GetExistingContacts(string userId, CancellationToken cancel)
+        {
+            if (_existingContacts != null)
+                return _existingContacts;
+
+            var contacts = new Dictionary<string, List<Person>>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var request = Provider._apiHelper.GetPeopleService(userId).People.Connections.List("people/me");
+                request.PersonFields = "names,emailAddresses,organizations";
+                request.PageSize = 1000;
+                do
+                {
+                    var page = await request.ExecuteAsync(cancel);
+                    foreach (var person in page.Connections ?? [])
+                        foreach (var email in person.EmailAddresses ?? [])
+                        {
+                            if (string.IsNullOrWhiteSpace(email.Value))
+                                continue;
+
+                            if (!contacts.TryGetValue(email.Value, out var sharing))
+                                contacts[email.Value] = sharing = [];
+                            sharing.Add(person);
+                        }
+
+                    request.PageToken = page.NextPageToken;
+                } while (!string.IsNullOrEmpty(request.PageToken));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Duplicates are better than contacts that are not restored. The contacts that were
+                // read are dropped, so the restore does what the warning says for all of them
+                contacts.Clear();
+                Log.WriteWarningMessage(LOGTAG, "ExistingContactsNotRead", ex, Strings.ExistingContactsNotRead(userId, ex.Message));
+            }
+
+            return _existingContacts = contacts;
+        }
+
+        /// <summary>
+        /// Gets the name of a contact to compare it with another one. The display name depends on
+        /// the locale of the reader, so it is only used if the name has no parts. A contact without
+        /// a name is told apart by its organization.
+        /// </summary>
+        /// <remarks>
+        /// Google lists the name from the directory profile before the name of the contact itself,
+        /// when the email address of the contact belongs to a user of the domain. The profile name
+        /// is not restored and differs between accounts, so the name of the contact is preferred.
+        /// </remarks>
+        /// <param name="contact">The contact</param>
+        /// <returns>The name, which is not meant to be shown</returns>
+        private static string GetComparableName(Person contact)
+        {
+            var name = contact.Names?.FirstOrDefault(x => x.Metadata?.Source?.Type == "CONTACT")
+                ?? contact.Names?.FirstOrDefault();
+            string?[] parts = [name?.HonorificPrefix, name?.GivenName, name?.MiddleName, name?.FamilyName, name?.HonorificSuffix];
+            if (parts.Any(x => !string.IsNullOrWhiteSpace(x)))
+                return string.Join('\n', parts.Select(x => x?.Trim() ?? ""));
+
+            if (!string.IsNullOrWhiteSpace(name?.DisplayName))
+                return name.DisplayName.Trim();
+
+            // The line break keeps an organization from being taken for a display name
+            return $"\n{contact.Organizations?.FirstOrDefault()?.Name?.Trim()}";
+        }
+
+        /// <summary>
+        /// Creates a contact, unless it already exists
+        /// </summary>
+        /// <param name="userId">The user the contact belongs to</param>
+        /// <param name="contact">The contact from the backup</param>
+        /// <param name="cancel">The cancellation token</param>
+        /// <returns>The resource name of the created contact, or <c>null</c> if it already exists</returns>
         public async Task<string?> CreateContact(string userId, Person contact, CancellationToken cancel)
         {
             var peopleService = Provider._apiHelper.GetPeopleService(userId);
 
-            // Check for duplicates by email if available
+            // Check for duplicates by email and name if available. People can share an email address
             if (!Provider._ignoreExisting && contact.EmailAddresses?.Count > 0)
             {
                 var searchEmail = contact.EmailAddresses[0].Value;
                 if (!string.IsNullOrWhiteSpace(searchEmail))
                 {
-                    try
-                    {
-                        var searchRequest = peopleService.People.SearchContacts();
-                        searchRequest.Query = searchEmail;
-                        var searchResponse = await searchRequest.ExecuteAsync(cancel);
-                        var duplicate = searchResponse.Results?.FirstOrDefault(r =>
-                            r.Person?.EmailAddresses?.Any(e => e.Value?.Equals(searchEmail, StringComparison.OrdinalIgnoreCase) == true) == true);
+                    var name = GetComparableName(contact);
+                    var existingContacts = await GetExistingContacts(userId, cancel);
+                    var duplicate = existingContacts.GetValueOrDefault(searchEmail)?.FirstOrDefault(p =>
+                        !_matchedContacts.Contains(p)
+                        && string.Equals(GetComparableName(p), name, StringComparison.OrdinalIgnoreCase));
 
-                        if (duplicate != null)
-                        {
-                            Log.WriteInformationMessage(LOGTAG, "CreateContactSkipDuplicate", $"Contact with email {searchEmail} already exists, skipping.");
-                            return duplicate.Person?.ResourceName;
-                        }
-                    }
-                    catch
+                    if (duplicate != null)
                     {
-                        // Search might fail, continue with creation
+                        _matchedContacts.Add(duplicate);
+                        Log.WriteInformationMessage(LOGTAG, "CreateContactSkipDuplicate", $"Contact with email {searchEmail} already exists, skipping.");
+                        return null;
                     }
                 }
             }
@@ -298,11 +385,7 @@ partial class RestoreProvider
 
                 var createdResourceName = await ContactRestore.CreateContact(userId, contactData, cancel);
 
-                // Restore contact photos if any exist
-                if (!string.IsNullOrEmpty(createdResourceName))
-                {
-                    await RestoreContactPhotos(userId, originalPath, createdResourceName, cancel);
-                }
+                await RestoreContactPhotos(userId, originalPath, createdResourceName, cancel);
 
                 // Clean up metadata and temporary files
                 _metadata.TryRemove(originalPath, out _);
@@ -325,7 +408,15 @@ partial class RestoreProvider
         }
     }
 
-    private async Task RestoreContactPhotos(string userId, string contactPath, string contactResourceName, CancellationToken cancel)
+    /// <summary>
+    /// Restores the photos of a contact, or discards them if the contact was not created
+    /// </summary>
+    /// <param name="userId">The user the contact belongs to</param>
+    /// <param name="contactPath">The path of the contact in the backup</param>
+    /// <param name="contactResourceName">The resource name of the created contact, or <c>null</c> if it already existed and keeps its photo</param>
+    /// <param name="cancel">The cancellation token</param>
+    /// <returns>A task that completes when the photos are handled</returns>
+    private async Task RestoreContactPhotos(string userId, string contactPath, string? contactResourceName, CancellationToken cancel)
     {
         // Look for photo files in the contact folder (photo-0.jpg, photo-1.jpg, etc.)
         var photoIndex = 0;
@@ -340,12 +431,15 @@ partial class RestoreProvider
 
             try
             {
-                using (var photoStream = SystemIO.IO_OS.FileOpenRead(photoEntry))
+                if (!string.IsNullOrEmpty(contactResourceName))
                 {
-                    await ContactRestore.UploadContactPhoto(userId, contactResourceName, photoStream, cancel);
-                }
+                    using (var photoStream = SystemIO.IO_OS.FileOpenRead(photoEntry))
+                    {
+                        await ContactRestore.UploadContactPhoto(userId, contactResourceName, photoStream, cancel);
+                    }
 
-                Log.WriteInformationMessage(LOGTAG, "RestoreContactPhotoSuccess", $"Successfully restored photo {photoIndex} for contact {contactResourceName}");
+                    Log.WriteInformationMessage(LOGTAG, "RestoreContactPhotoSuccess", $"Successfully restored photo {photoIndex} for contact {contactResourceName}");
+                }
             }
             catch (Exception ex)
             {
