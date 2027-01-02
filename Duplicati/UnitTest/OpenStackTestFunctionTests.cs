@@ -122,7 +122,9 @@ public class OpenStackTestFunctionTests
                 .Where(x => x.StartsWith(prefix, StringComparison.Ordinal))
                 .Where(x => string.IsNullOrEmpty(marker) || string.CompareOrdinal(x, marker) > 0)
                 .Take(limit)
-                .Select(x => withDelimiter && x.EndsWith('/')
+                // Swift only groups what has the delimiter after the prefix, so an object
+                // that is named exactly like the prefix is listed as an object
+                .Select(x => withDelimiter && x.Length > prefix.Length && x.EndsWith('/')
                     ? $"{{\"subdir\":\"{x}\"}}"
                     : $"{{\"name\":\"{x}\",\"bytes\":{(x.EndsWith('/') ? 0 : 1)},\"last_modified\":\"2026-12-01T10:00:00.000000\"}}")
                 .ToArray();
@@ -181,6 +183,38 @@ public class OpenStackTestFunctionTests
         using var backend = new OpenStackStorage($"openstack://{Container}/folder", Options(), new StubHandler([("folder/", "")]));
 
         await backend.TestAsync(false, CancellationToken.None);
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task TheFolderMarkerIsNotListedAsAFile()
+    {
+        // Swift lists the marker object "folder/" together with the objects of the folder.
+        // Without its prefix the name is empty, and it must not be reported as a file.
+        using var backend = new OpenStackStorage($"openstack://{Container}/folder", Options(), new StubHandler([("folder/", ""), ("folder/file.txt", "data")]));
+
+        var names = new List<string>();
+        await foreach (var entry in backend.ListAsync(CancellationToken.None))
+            names.Add(entry.Name);
+
+        Assert.AreEqual(new[] { "file.txt" }, names.ToArray());
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task TheListingIsEmptyAfterTheFolderIsCreated()
+    {
+        var handler = new StubHandler([]);
+        using var backend = new OpenStackStorage($"openstack://{Container}/folder", Options(), handler);
+
+        await backend.CreateFolderAsync(CancellationToken.None);
+        Assert.IsTrue(handler.Objects.ContainsKey("folder/"), "The marker should be stored");
+
+        var names = new List<string>();
+        await foreach (var entry in backend.ListAsync(CancellationToken.None))
+            names.Add(entry.Name);
+
+        Assert.IsEmpty(names);
     }
 
     [Test]
