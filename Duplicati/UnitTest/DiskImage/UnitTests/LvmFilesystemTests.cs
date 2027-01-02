@@ -202,7 +202,7 @@ public class LvmFilesystemTests
     /// Reads the partition as a backup does.
     /// </summary>
     /// <returns>The content with zeros for skipped blocks, or null if all is read, and the messages.</returns>
-    private static async Task<(byte[]? Content, bool[] Allocated, List<LogEntry> Messages)> ReadAsync(byte[] data)
+    internal static async Task<(byte[]? Content, bool[] Allocated, List<LogEntry> Messages)> ReadAsync(byte[] data, int blockSize = MiB)
     {
         using var disk = CreateDisk(data);
         var partition = new BasePartition
@@ -219,7 +219,7 @@ public class LvmFilesystemTests
         var messages = new List<LogEntry>();
         using (Log.StartScope(messages.Add))
         {
-            using var filesystem = await LvmFilesystem.TryCreateAsync(partition, MiB, CancellationToken.None);
+            using var filesystem = await LvmFilesystem.TryCreateAsync(partition, blockSize, CancellationToken.None);
             if (filesystem == null)
                 return (null, [], messages);
 

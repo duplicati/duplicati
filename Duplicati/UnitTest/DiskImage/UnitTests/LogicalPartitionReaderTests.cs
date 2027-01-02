@@ -57,9 +57,9 @@ public class LogicalPartitionReaderTests
     internal const int Gap = 63 * SectorSize;
 
     /// <summary>
-    /// Serves the blocks of an extended partition; the last block can be short.
+    /// Serves the blocks of a partition; the last block can be short. Blocks that are not allocated are missing, as in a backup.
     /// </summary>
-    internal sealed class MemoryBlockSource(byte[] data) : IImageBlockSource
+    internal sealed class MemoryBlockSource(byte[] data, bool[]? allocated = null) : IImageBlockSource
     {
         private readonly HashSet<long> m_available = new();
 
@@ -73,7 +73,7 @@ public class LogicalPartitionReaderTests
         public Task<byte[]?> ReadBlockAsync(long blockAddress, CancellationToken cancellationToken)
         {
             Assert.That(m_available, Does.Contain(blockAddress), "A block was read before it was fetched");
-            return Task.FromResult(blockAddress < data.Length
+            return Task.FromResult(blockAddress < data.Length && allocated?[(int)(blockAddress / BlockSize)] != false
                 ? data.AsSpan((int)blockAddress, (int)Math.Min(BlockSize, data.Length - blockAddress)).ToArray()
                 : null);
         }
