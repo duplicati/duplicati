@@ -49,7 +49,7 @@ namespace Duplicati.Library.Main
         /// 3. A function to read the value from the parsed options
         /// 4. A function to write the value to the parsed options
         /// </remarks>
-        private static readonly (string DatabaseKey, string OptionKey, Func<Options, string> GetValue, Func<string, string> RestoreValue)[] PersistedOptionMappings =
+        private static readonly (string DatabaseKey, string OptionKey, Func<Options, string?> GetValue, Func<string, string> RestoreValue)[] PersistedOptionMappings =
         [
             ("prefix", "prefix", options => options.Prefix, value => value),
             ("blocksize", "blocksize", options => options.Blocksize.ToString(), value => value + "b"),
@@ -107,14 +107,14 @@ namespace Duplicati.Library.Main
             /// <summary>
             /// The lookup table with elements
             /// </summary>
-            private readonly Dictionary<string, string> m_values;
+            private readonly Dictionary<string, string?> m_values;
 
             /// <summary>
             /// Constructs a new metahash instance
             /// </summary>
             /// <param name="values">The values to include in the metahash</param>
             /// <param name="options">The options to use for hashing</param>
-            public Metahash(Dictionary<string, string> values, Options options)
+            public Metahash(Dictionary<string, string?> values, Options options)
             {
                 m_values = values;
 
@@ -142,7 +142,7 @@ namespace Duplicati.Library.Main
             public byte[] Blob => m_blob;
 
             /// <inheritdoc />
-            public Dictionary<string, string> Values => m_values;
+            public Dictionary<string, string?> Values => m_values;
         }
 
         /// <summary>
@@ -150,7 +150,7 @@ namespace Duplicati.Library.Main
         /// </summary>
         /// <param name="values">The metadata values to wrap</param>
         /// <returns>A IMetahash instance</returns>
-        public static IMetahash WrapMetadata(Dictionary<string, string> values, Options options)
+        public static IMetahash WrapMetadata(Dictionary<string, string?> values, Options options)
             => new Metahash(values, options);
 
         /// <summary>
@@ -229,8 +229,7 @@ namespace Duplicati.Library.Main
             }
             else
             {
-                string salt;
-                opts.TryGetValue("passphrase-salt", out salt);
+                opts.TryGetValue("passphrase-salt", out var salt);
                 if (string.IsNullOrEmpty(salt))
                 {
                     // Not Crypto-class PRNG salts
@@ -347,7 +346,7 @@ namespace Duplicati.Library.Main
         /// <param name="existingOptions">The existing options to merge with, or null</param>
         /// <param name="cancellationToken">A cancellation token to cancel the operation.</param>
         /// <returns>An awaitable task</returns>
-        private static async Task PersistOptionsToDbAsync(LocalDatabase db, Options options, IDictionary<string, string> existingOptions, CancellationToken cancellationToken)
+        private static async Task PersistOptionsToDbAsync(LocalDatabase db, Options options, IDictionary<string, string>? existingOptions, CancellationToken cancellationToken)
         {
             existingOptions ??= await db.GetDbOptionsAsync(cancellationToken).ConfigureAwait(false);
             await db.SetDbOptionsAsync(BuildStoredOptions(existingOptions, options), cancellationToken).ConfigureAwait(false);

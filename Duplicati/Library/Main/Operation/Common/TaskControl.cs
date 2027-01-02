@@ -62,7 +62,7 @@ namespace Duplicati.Library.Main.Operation.Common
         /// Callback for testing the task control
         /// </summary>
         /// <param name="path">The path being processed</param>
-        Action<string> TestMethodCallback { get; set; }
+        Action<string>? TestMethodCallback { get; set; }
 #endif
 
     }
@@ -328,7 +328,7 @@ namespace Duplicati.Library.Main.Operation.Common
 
 #if DEBUG
         /// <inheritdoc />
-        public Action<string> TestMethodCallback { get; set; }
+        public Action<string>? TestMethodCallback { get; set; }
 #endif
     }
 }

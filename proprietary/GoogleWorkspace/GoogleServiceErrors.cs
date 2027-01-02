@@ -136,6 +136,20 @@ internal static class GoogleServiceErrors
         => ex is GoogleApiException { HttpStatusCode: HttpStatusCode.BadRequest or HttpStatusCode.NotFound };
 
     /// <summary>
+    /// Whether an upload that asked Drive to convert the content to a Google file failed
+    /// because of the conversion. Drive answers content it cannot read as the uploaded
+    /// format with 400, with the reason <c>conversionUnsupportedConversionPath</c> or just
+    /// <c>badRequest</c>, and content that is too much for the Google format, such as a
+    /// document with more characters than Docs allows, with 413. A folder that is missing
+    /// is a 404 and a full drive a 403, and a server error says nothing about the
+    /// conversion, so none of them is helped by leaving the conversion out.
+    /// </summary>
+    /// <param name="ex">The exception the upload failed with</param>
+    /// <returns><c>true</c> if the content should be uploaded again without conversion</returns>
+    public static bool IsDriveConversionRefused(Exception? ex)
+        => ex is GoogleApiException { HttpStatusCode: HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge };
+
+    /// <summary>
     /// Whether a Calendar events request refused the stored sync token, which Calendar
     /// reports with 410 Gone
     /// </summary>

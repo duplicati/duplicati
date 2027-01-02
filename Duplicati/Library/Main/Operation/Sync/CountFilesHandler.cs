@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -69,7 +67,7 @@ internal static class CountFilesHandler
         string[] sourcePaths,
         IOperationProgressUpdater progress,
         FileAttributes fileAttributeFilter,
-        Library.Utility.IFilter filter,
+        Library.Utility.IFilter? filter,
         Options.SymlinkStrategy symlinkPolicy,
         Options.HardlinkStrategy hardlinkPolicy,
         bool disableBackupExclusionXattr,

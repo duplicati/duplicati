@@ -33,7 +33,7 @@ namespace Duplicati.Library.Main.Database
         /// </summary>
         /// <param name="file">The file entry associated with the remote volume.</param>
         /// <param name="hash">The hash of the remote volume, can be null.</param>
-        public RemoteVolume(Interface.IFileEntry file, string hash = null)
+        public RemoteVolume(Interface.IFileEntry file, string? hash = null)
         {
             Name = file.Name;
             Size = file.Size;
@@ -48,7 +48,7 @@ namespace Duplicati.Library.Main.Database
         /// <param name="name">The name of the remote volume.</param>
         /// <param name="hash">The hash of the remote volume.</param>
         /// <param name="size">The size of the remote volume in bytes.</param>
-        public RemoteVolume(string name, string hash, long size)
+        public RemoteVolume(string name, string? hash, long size)
         {
             Name = name;
             Hash = hash;
@@ -57,8 +57,8 @@ namespace Duplicati.Library.Main.Database
         }
 
         public string Name { get; private set; }
-        public string Hash { get; private set; }
+        public string? Hash { get; private set; }
         public long Size { get; private set; }
-        public Interface.IFileEntry File { get; private set; }
+        public Interface.IFileEntry? File { get; private set; }
     }
 }

@@ -966,6 +966,144 @@ namespace Duplicati.Server
         }
 
         /// <summary>
+        /// Creates the task for a scheduled run that was postponed. The time of the next run is saved
+        /// when it has finished, so the postponed run is not due again when the server restarts.
+        /// </summary>
+        /// <param name="entry">The backup to run</param>
+        /// <returns>The task to queue</returns>
+        private Runner.IRunnerData CreatePostponedRun(IBackup entry)
+        {
+            var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
+            job.OnStarting = () => OnStartingWorkAsync(job);
+            SaveNextRunWhenFinished(job, entry.ID!); // A stored backup has an ID
+            return job;
+        }
+
+        /// <summary>
+        /// Makes a run that stands in for a scheduled run save the time of the next run when it has
+        /// finished. Until then the scheduled run is still due when the server restarts, as the queue
+        /// is not kept.
+        /// </summary>
+        /// <param name="job">The run</param>
+        /// <param name="backupId">The ID of the backup</param>
+        private void SaveNextRunWhenFinished(Runner.IRunnerData job, string backupId)
+        {
+            job.OnFinished = (_) => OnCompletedAsync(job);
+
+            // A slot that comes due while the run is queued or active moves this time on
+            var next = FindNextRun(backupId);
+            if (next != null)
+                lock (m_lock)
+                    m_updateTasks[job] = Tuple.Create(next.Value.Schedule, next.Value.Time, DateTime.UtcNow);
+        }
+
+        /// <summary>
+        /// Finds the next run of a backup in the schedule that is only for that backup
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        /// <returns>The schedule and the time of its next run, which is later than now, or <c>null</c> if there is none</returns>
+        private (ISchedule Schedule, DateTime Time)? FindNextRun(string backupId)
+        {
+            try
+            {
+                var scheduleIds = m_dataConnection.GetScheduleIDsFromTags(["ID=" + backupId]);
+                if (scheduleIds.Length == 0)
+                    return null;
+
+                // The proposed schedule is set at the end of a pass, so during the first pass it is empty
+                var cached = Schedule.Where(x => scheduleIds.Contains(x.Value.ID)).ToArray();
+                var schedule = cached.Length > 0 ? cached[0].Value : m_dataConnection.GetSchedule(scheduleIds[0]);
+                if (schedule == null || string.IsNullOrEmpty(schedule.Repeat))
+                    return null;
+
+                var time = cached.Length > 0 ? cached[0].Key : new DateTime(schedule.Time.Ticks, DateTimeKind.Utc);
+
+                // For a schedule that came due in the current pass, the time is still the one that has passed
+                var now = DateTime.UtcNow;
+                if (time <= now)
+                {
+                    var timeZoneInfo = m_dataConnection.ApplicationSettings.Timezone;
+                    time = GetNextValidTime(time,
+                        new DateTime(Math.Max(now.AddSeconds(1).Ticks, time.AddSeconds(1).Ticks), DateTimeKind.Utc),
+                        schedule.Repeat, schedule.AllowedDays, timeZoneInfo, ScheduleClock.GetSlot(schedule, timeZoneInfo));
+                }
+
+                return (schedule, time);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "FindNextRunFailed", ex, "Failed to find the next scheduled run of backup {0}", backupId);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Saves the time of the next run after a run that did not take place. No run will save it,
+        /// and without it the old time is due again when the server restarts.
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="nextTime">The time of the next run</param>
+        private void SaveNextTime(ISchedule schedule, DateTime nextTime)
+        {
+            try
+            {
+                var now = DateTime.UtcNow;
+                m_dataConnection.UpdateScheduleAfterRun(schedule, nextTime, schedule.LastRun > now ? now : schedule.LastRun);
+            }
+            catch (Exception ex)
+            {
+                Library.Logging.Log.WriteWarningMessage(LOGTAG, "SaveNextRunFailed", ex, "Failed to save the time of the next run after a scheduled run that did not take place");
+            }
+        }
+
+        /// <summary>
+        /// Moves the time that the queued and active runs of a schedule save when they finish, after a
+        /// slot of the schedule was passed over. They would otherwise save a time that has passed,
+        /// and the backup would run once more when the server restarts.
+        /// </summary>
+        /// <param name="schedule">The schedule</param>
+        /// <param name="nextTime">The time of the next run</param>
+        /// <returns><c>true</c> if a run of the schedule will save the time</returns>
+        private bool MoveNextTimeOfQueuedRuns(ISchedule schedule, DateTime nextTime)
+        {
+            lock (m_lock)
+            {
+                var runs = m_updateTasks.Where(x => x.Value.Item1.ID == schedule.ID).ToArray();
+                foreach (var t in runs)
+                    if (nextTime > t.Value.Item2)
+                        m_updateTasks[t.Key] = Tuple.Create(t.Value.Item1, nextTime, t.Value.Item3);
+
+                return runs.Length > 0;
+            }
+        }
+
+        /// <summary>
+        /// Saves the time of the next run of a backup whose postponed run will not be started
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        private void OnPostponedRunDropped(string backupId)
+        {
+            // It can also be postponed for another reason
+            if (IsRunPostponed(backupId))
+                return;
+
+            var next = FindNextRun(backupId);
+            if (next != null)
+                SaveNextTime(next.Value.Schedule, next.Value.Time);
+        }
+
+        /// <summary>
+        /// Checks if the scheduled run of a backup is postponed
+        /// </summary>
+        /// <param name="backupId">The ID of the backup</param>
+        /// <returns><c>true</c> if the run is still to come</returns>
+        private bool IsRunPostponed(string backupId)
+            => m_skippedOnBattery.Contains(backupId)
+                || m_postponedUntilConnected.Contains(backupId)
+                || m_postponedOnMetered.Contains(backupId)
+                || m_postponedWhileOffline.Contains(backupId);
+
+        /// <summary>
         /// Queues the backups whose scheduled run was postponed on a metered connection,
         /// once the connection is no longer metered
         /// </summary>
@@ -1002,18 +1140,27 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // The backup is read again, so the run uses the current settings,
                 // and is dropped if it was disabled, deleted or unscheduled meanwhile
                 var entry = m_dataConnection.GetBackup(id);
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
                 Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, option))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // A backup with both options also waits for the other state of the connection to end,
                 // such as a connection that is metered when the computer comes back online
@@ -1022,9 +1169,7 @@ namespace Duplicati.Server
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG, logId, message, entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
             }
         }
 
@@ -1045,26 +1190,33 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 // The backup is read again, so the run uses the current settings,
                 // and is dropped if it was disabled, deleted or unscheduled meanwhile
                 var entry = m_dataConnection.GetBackup(id);
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 var options = Server.Runner.GetCommonOptions(m_dataConnection);
                 Server.Runner.ApplyOptions(m_dataConnection, entry, options, false, out var _);
                 if (!Utility.ParseBoolOption(options, DISABLE_ON_BATTERY_OPTION) || !Utility.ParseBoolOption(options, RUN_SKIPPED_ON_AC_POWER_OPTION))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "RunningBackupSkippedOnBattery",
                     "Running scheduled backup {0} that was skipped on battery power.", entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
             }
         }
 
@@ -1105,6 +1257,7 @@ namespace Duplicati.Server
                 if (entry == null || !entry.Enabled || !IsScheduled(id))
                 {
                     m_postponedUntilConnected.Remove(id);
+                    OnPostponedRunDropped(id);
                     continue;
                 }
 
@@ -1113,6 +1266,7 @@ namespace Duplicati.Server
                 if (!Utility.ParseBoolOption(options, POSTPONE_UNTIL_DESTINATION_CONNECTED_OPTION) || !DestinationAvailability.IsLocalFolder(entry.TargetURL))
                 {
                     m_postponedUntilConnected.Remove(id);
+                    OnPostponedRunDropped(id);
                     continue;
                 }
 
@@ -1127,15 +1281,16 @@ namespace Duplicati.Server
 
                 // Only one instance of a backup is kept in the queue
                 if (queued.Contains(id))
+                {
+                    OnPostponedRunDropped(id);
                     continue;
+                }
 
                 Library.Logging.Log.WriteInformationMessage(LOGTAG,
                     "RunningBackupPostponedUntilDestinationConnected",
                     "Running scheduled backup {0} that was postponed until its destination was connected.", entry.Name);
 
-                var job = Server.Runner.CreateTask(Serialization.DuplicatiOperation.BackupOrSync, entry, null);
-                job.OnStarting = () => OnStartingWorkAsync(job);
-                m_queueRunnerService.AddTask(job);
+                m_queueRunnerService.AddTask(CreatePostponedRun(entry));
                 queued.Add(id);
             }
         }
@@ -1192,11 +1347,12 @@ namespace Duplicati.Server
                 if (job == null)
                     continue;
 
+                // This run replaces a scheduled run that was postponed until the destination is connected
+                if (m_postponedUntilConnected.Remove(entry.ID!) && !IsRunPostponed(entry.ID!)) // A stored backup has an ID
+                    SaveNextRunWhenFinished(job, entry.ID!);
+
                 m_queueRunnerService.AddTask(job);
                 queued.Add(entry.ID);
-
-                // This run replaces a scheduled run that was postponed until the destination is connected
-                m_postponedUntilConnected.Remove(entry.ID!); // A stored backup has an ID
             }
 
             // Forget the backups that are no longer watched, so they start over if they are again
@@ -1305,6 +1461,7 @@ namespace Duplicati.Server
                         if (start <= DateTime.UtcNow)
                         {
                             var collectedJobs = new List<(DateTime When, Server.Runner.IRunnerData Job)>();
+                            var skippedIds = new List<string>();
                             //TODO: Cache this to avoid frequent lookups
                             foreach (var id in m_dataConnection.GetBackupIDsForTags(sc.Tags).Distinct()
                                          .Select(x => x.ToString()))
@@ -1334,6 +1491,10 @@ namespace Duplicati.Server
                                     job.OnStarting = () => OnStartingWorkAsync(job);
                                     job.OnFinished = (_) => OnCompletedAsync(job);
                                     collectedJobs.Add((start, job));
+                                }
+                                else
+                                {
+                                    skippedIds.Add(id);
                                 }
                             }
 
@@ -1372,6 +1533,15 @@ namespace Duplicati.Server
                                             m_jobGroups[job] = group;
                                     }
                                 }
+                            }
+                            else if (skippedIds.Count > 0 && !skippedIds.Any(IsRunPostponed))
+                            {
+                                // The slot is passed over for good. A run of the schedule that is queued or active
+                                // saves the new time when it finishes, with the time it started. Without such a run,
+                                // as when the backup was started by hand, the time is saved now.
+                                var savedByRun = MoveNextTimeOfQueuedRuns(sc, start);
+                                if (!savedByRun || !skippedIds.Intersect(GetQueuedBackupIDs()).Any())
+                                    SaveNextTime(sc, start);
                             }
 
                             foreach (var job in jobsToRun)

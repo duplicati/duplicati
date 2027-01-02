@@ -111,7 +111,7 @@ public class RestoreTargetPathTests : BasicSetupHelper
             Assert.That(ex!.HelpID, Is.EqualTo("NoBackupAtDate"));
         }
 
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             [Options.RESTORE_EXACT_TIME_OPTION] = "true",
             ["restore-path"] = RESTOREFOLDER,
@@ -154,7 +154,7 @@ public class RestoreTargetPathTests : BasicSetupHelper
         using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
             TestUtils.AssertResults(await c.BackupAsync([source]));
 
-        var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
+        var options = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
         // The folder is selected with the filter the web UI makes for it
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.RestoreAsync([$"[{Regex.Escape(source)}.*]"]));

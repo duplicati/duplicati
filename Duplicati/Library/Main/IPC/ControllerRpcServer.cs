@@ -28,8 +28,6 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Main.IPC.Dto;
 using Duplicati.Library.Utility;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.IPC;
 
 /// <summary>
@@ -77,7 +75,7 @@ public class ControllerRpcServer : IController, IDisposable
     /// <summary>
     /// Initializes the controller with the given backend URL and options
     /// </summary>
-    public Task InitializeAsync(string backendUrl, Dictionary<string, string> options)
+    public Task InitializeAsync(string backendUrl, Dictionary<string, string?> options)
     {
         if (_controller != null)
             throw new InvalidOperationException("Controller is already initialized");
@@ -279,7 +277,7 @@ public class ControllerRpcServer : IController, IDisposable
         => Controller.TestFilterAsync(paths, filter);
 
     /// <inheritdoc />
-    public Task<IListChangesResults> ListChangesAsync(string baseVersion, string targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
+    public Task<IListChangesResults> ListChangesAsync(string? baseVersion, string? targetVersion, IEnumerable<string>? filterstrings = null, IFilter? filter = null, Action<IListChangesResults, IEnumerable<Tuple<ListChangesChangeType, ListChangesElementType, string>>>? callback = null)
         => Controller.ListChangesAsync(baseVersion, targetVersion, filterstrings, filter, null);
 
     /// <inheritdoc />
@@ -478,7 +476,7 @@ public class CallbackMessageSink : IMessageSink, IDisposable
     }
 
     /// <inheritdoc />
-    public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size)
+    public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size)
     {
         _callbacks?.OnBackendEventAsync(action, type, path, size).FireAndForget();
     }

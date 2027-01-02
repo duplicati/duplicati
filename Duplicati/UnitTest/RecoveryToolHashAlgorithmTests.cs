@@ -64,7 +64,7 @@ namespace Duplicati.UnitTest
                 File.WriteAllBytes(Path.Combine(DATAFOLDER, $"file-{size}.bin"), data);
             }
 
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 ["blocksize"] = "1kb",
                 ["block-hash-algorithm"] = blockHash,

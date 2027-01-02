@@ -79,11 +79,11 @@ public class FollowSymlinkExtendedAttributesTests : BasicSetupHelper
         Assert.That(Syscall.setxattr(linkTarget, AttributeName, AttributeValue), Is.EqualTo(0));
         File.CreateSymbolicLink(Path.Combine(this.DATAFOLDER, "link.txt"), linkTarget);
 
-        var backupOptions = new Dictionary<string, string>(this.TestOptions) { ["symlink-policy"] = "follow" };
+        var backupOptions = new Dictionary<string, string?>(this.TestOptions) { ["symlink-policy"] = "follow" };
         using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
             TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
 
-        var restoreOptions = new Dictionary<string, string>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
+        var restoreOptions = new Dictionary<string, string?>(this.TestOptions) { ["restore-path"] = this.RESTOREFOLDER };
         using (var c = new Controller("file://" + this.TARGETFOLDER, restoreOptions, null))
             TestUtils.AssertResults(await c.RestoreAsync(null));
 

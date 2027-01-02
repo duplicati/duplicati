@@ -140,7 +140,8 @@ public class AzureBlobListTests
             TimeoutOptionsHelper.Parse(new Dictionary<string, string?>()),
             0,
             4 * 1024 * 1024,
-            handler);
+            handler,
+            null);
 
         var names = new List<string>();
         await foreach (var entry in wrapper.ListContainerEntriesAsync(CancellationToken.None))

@@ -62,7 +62,7 @@ namespace Duplicati.Library.Main.Operation
                 throw new UserInformationException(Strings.Common.PassphraseChangeUnsupported, "PassphraseChangeUnsupported");
         }
 
-        public async Task RunAsync(IBackendManager backendManager, IFilter filter)
+        public async Task RunAsync(IBackendManager backendManager, IFilter? filter)
         {
             if (!File.Exists(m_options.Dbpath))
             {
@@ -99,7 +99,7 @@ namespace Duplicati.Library.Main.Operation
 
             if (knownRemotes <= 0)
             {
-                string previousDatabase = null;
+                string? previousDatabase = null;
                 if (m_options.Dryrun)
                 {
                     Logging.Log.WriteDryrunMessage(LOGTAG, "PerformingDryrunRecreate", "Performing dryrun recreate");
@@ -185,7 +185,7 @@ namespace Duplicati.Library.Main.Operation
             await RunRepairCommonAsync().ConfigureAwait(false);
         }
 
-        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter filter, string previousDatabase = null)
+        public async Task RunRepairLocalAsync(IBackendManager backendManager, IFilter? filter, string? previousDatabase = null)
         {
             m_result.RecreateDatabaseResults = new RecreateDatabaseResults(m_result);
             using (new Logging.Timer(LOGTAG, "RecreateDbForRepair", "Recreate database for repair"))
@@ -199,8 +199,9 @@ namespace Duplicati.Library.Main.Operation
                 // Only a recreate of everything can continue where it was interrupted
                 var keepProgress = !m_options.Dryrun && filelistfilter == null && !m_options.RepairOnlyPaths && (filter == null || filter.Empty);
 
+                // Set by the controller before the operation runs
                 await new RecreateDatabaseHandler(m_options, (RecreateDatabaseResults)m_result.RecreateDatabaseResults)
-                    .RunAsync(m_options.Dryrun ? (string)f : m_options.Dbpath, backendManager, filter, filelistfilter, null, previousDatabase, keepProgress)
+                    .RunAsync(f != null ? (string)f : m_options.Dbpath!, backendManager, filter, filelistfilter, null, previousDatabase, keepProgress)
                     .ConfigureAwait(false);
 
                 // A full recreate describes the whole destination, so report it as a backup does, for the
@@ -219,7 +220,8 @@ namespace Duplicati.Library.Main.Operation
         {
             try
             {
-                await using var db = await LocalRepairDatabase.CreateRepairDatabaseAsync(m_options.Dbpath, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                // Set by the controller before the operation runs
+                await using var db = await LocalRepairDatabase.CreateRepairDatabaseAsync(m_options.Dbpath!, null, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                 await FilelistProcessor.RemoteListAnalysisAsync(backendManager, m_options, db, m_result.BackendWriter, null, null, FilelistProcessor.VerifyMode.VerifyOnly, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                 m_result.DestinationAnalysed = true;
             }
@@ -295,10 +297,11 @@ namespace Duplicati.Library.Main.Operation
                     emptyIndexFiles.Count;
 
                 // Find the most recent timestamp from either a fileset or a remote volume
+                // The name of a known volume parses
                 var mostRecentLocal = await db
                     .GetRemoteVolumesAsync(cancellationToken)
                     .Where(x => x.Type == RemoteVolumeType.Files)
-                    .Select(x => VolumeBase.ParseFilename(x.Name).Time.ToLocalTime())
+                    .Select(x => VolumeBase.ParseFilename(x.Name)!.Time.ToLocalTime())
                     .Concat(db.FilesetTimesAsync(cancellationToken).Select(x => x.Value.ToLocalTime()))
                     .Append(DateTime.MinValue)
                     .MaxAsync(cancellationToken: cancellationToken)
@@ -416,7 +419,8 @@ namespace Duplicati.Library.Main.Operation
                             {
                                 try
                                 {
-                                    (var tf, var hash, var size) = await backendManager.GetWithInfoAsync(n.File.Name, null, n.File.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false);
+                                    // Parsed from a listed file, so the file is set
+                                    (var tf, var hash, var size) = await backendManager.GetWithInfoAsync(n.File!.Name, null, n.File!.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false);
                                     using (tf)
                                     using (var ifr = new IndexVolumeReader(n.CompressionModule, tf, m_options, m_options.BlockhashSize, n.File.Name))
                                     {
@@ -479,23 +483,27 @@ namespace Duplicati.Library.Main.Operation
                                 }
                                 catch (Exception rex)
                                 {
-                                    Logging.Log.WriteErrorMessage(LOGTAG, "FailedNewIndexFile", rex, "Failed to accept new index file: {0}, message: {1}", n.File.Name, rex.Message);
+                                    // Parsed from a listed file, so the file is set
+                                    Logging.Log.WriteErrorMessage(LOGTAG, "FailedNewIndexFile", rex, "Failed to accept new index file: {0}, message: {1}", n.File!.Name, rex.Message);
                                 }
                             }
 
                             if (!m_options.Dryrun)
                             {
+                                // Parsed from a listed file, so the file is set
                                 await db
-                                    .RegisterRemoteVolumeAsync(n.File.Name, n.FileType, n.File.Size, RemoteVolumeState.Deleting, cancellationToken)
+                                    .RegisterRemoteVolumeAsync(n.File!.Name, n.FileType, n.File!.Size, RemoteVolumeState.Deleting, cancellationToken)
                                     .ConfigureAwait(false);
                                 await backendManager.DeleteAsync(n.File.Name, n.File.Size, false, cancellationToken).ConfigureAwait(false);
                             }
+                            // Parsed from a listed file, so the file is set
                             else
-                                Logging.Log.WriteDryrunMessage(LOGTAG, "WouldDeleteFile", "would delete file {0}", n.File.Name);
+                                Logging.Log.WriteDryrunMessage(LOGTAG, "WouldDeleteFile", "would delete file {0}", n.File!.Name);
                         }
                         catch (Exception ex)
                         {
-                            Logging.Log.WriteErrorMessage(LOGTAG, "FailedExtraFileCleanup", ex, "Failed to perform cleanup for extra file: {0}, message: {1}", n.File.Name, ex.Message);
+                            // Parsed from a listed file, so the file is set
+                            Logging.Log.WriteErrorMessage(LOGTAG, "FailedExtraFileCleanup", ex, "Failed to perform cleanup for extra file: {0}, message: {1}", n.File!.Name, ex.Message);
                             if (ex.IsAbortException())
                                 throw;
                         }
@@ -544,7 +552,7 @@ namespace Duplicati.Library.Main.Operation
                         // but it still describes the fileset at its original time.
                         fsw.CreateFilesetFile(isfull, timestamp, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
                         fsw.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(filesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
-                        await fsw.AddLabelsFileAsync(db, null, cancellationToken).ConfigureAwait(false);
+                        await fsw.AddLabelsFileAsync(db, null, null, cancellationToken).ConfigureAwait(false);
                         await db
                             .WriteFilesetAsync(fsw, filesetId, cancellationToken)
                             .ConfigureAwait(false);
@@ -577,7 +585,8 @@ namespace Duplicati.Library.Main.Operation
                             .GetRemoteVolumeAsync(volumename, cancellationToken)
                             .ConfigureAwait(false);
                         using var tmpfile = await backendManager.GetAsync(remoteVolume.Name, remoteVolume.Hash, remoteVolume.Size, allowParityRepair: true, cancellationToken).ConfigureAwait(false);
-                        var parsed = VolumeBase.ParseFilename(remoteVolume.Name);
+                        // The name of a known volume parses
+                        var parsed = VolumeBase.ParseFilename(remoteVolume.Name)!;
                         using var stream = new FileStream(tmpfile, FileMode.Open, FileAccess.Read, FileShare.Read);
                         using var compressor = DynamicLoader.CompressionLoader.GetReader(parsed.CompressionModule, stream, m_options.RawOptions, remoteVolume.Name);
                         await using var recreatedb = await LocalRecreateDatabase.CreateAsync(db, m_options, null, false, cancellationToken).ConfigureAwait(false);
@@ -631,7 +640,8 @@ namespace Duplicati.Library.Main.Operation
                         catch (Exception ex) when (!ex.IsAbortException())
                         {
                             // Replacing it below fails the same way, and reports it
-                            filesetTime = VolumeBase.ParseFilename(n.Name).Time;
+                            // The name of a known volume parses
+                            filesetTime = VolumeBase.ParseFilename(n.Name)!.Time;
                         }
                         missingFilelists.Add((n, filesetTime));
                     }
@@ -642,12 +652,13 @@ namespace Duplicati.Library.Main.Operation
                     // older one's name past its own.
                     foreach (var (n, timestamp) in missingFilelists.OrderBy(x => x.Time))
                     {
-                        FilesetVolumeWriter newEntry = null;
+                        FilesetVolumeWriter? newEntry = null;
                         incrementProgress();
 
                         try
                         {
-                            var nameTime = VolumeBase.ParseFilename(n.Name).Time;
+                            // The name of a known volume parses
+                            var nameTime = VolumeBase.ParseFilename(n.Name)!.Time;
 
                             // The file is gone, so its name is free on the destination. Reusing it
                             // keeps the replacement where it was among the other dlist files; any
@@ -686,7 +697,7 @@ namespace Duplicati.Library.Main.Operation
                     // Index files are recreated one at a time, as they are derived from the blocks
                     foreach (var n in tp.MissingVolumes.Where(x => x.Type == RemoteVolumeType.Index))
                     {
-                        IndexVolumeWriter newEntry = null;
+                        IndexVolumeWriter? newEntry = null;
                         incrementProgress();
 
                         try
@@ -817,7 +828,7 @@ namespace Duplicati.Library.Main.Operation
 
             volumeWriter.CreateFilesetFile(isFull, filesetTime, await db.GetFilesetPathCountsAsync(filesetId, cancellationToken).ConfigureAwait(false));
             volumeWriter.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(filesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
-            await volumeWriter.AddLabelsFileAsync(db, null, cancellationToken).ConfigureAwait(false);
+            await volumeWriter.AddLabelsFileAsync(db, null, null, cancellationToken).ConfigureAwait(false);
             await db
                 .WriteFilesetAsync(volumeWriter, filesetId, cancellationToken)
                 .ConfigureAwait(false);
@@ -877,7 +888,7 @@ namespace Duplicati.Library.Main.Operation
             volumeWriter.CreateFilesetFile(isPrevFull, filesetTime, pathCounts);
             volumeWriter.AddFailedPathsFile(await db.GetFilesetFailedPathsAsync(prevFilesetId, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
             // Before the new fileset is created, as it has the same time as the one it replaces
-            await volumeWriter.AddLabelsFileAsync(db, null, cancellationToken).ConfigureAwait(false);
+            await volumeWriter.AddLabelsFileAsync(db, null, null, cancellationToken).ConfigureAwait(false);
             var newFilesetID = await db
                 .CreateFilesetAsync(volumeWriter.VolumeID, filesetTime, cancellationToken)
                 .ConfigureAwait(false);
@@ -1198,8 +1209,8 @@ namespace Duplicati.Library.Main.Operation
                     .ConfigureAwait(false);
 
                 // Create a new index file that points to the new volume
-                IndexVolumeWriter newvolindex = null;
-                Func<Task> indexVolumeFinished = null;
+                IndexVolumeWriter? newvolindex = null;
+                Func<Task>? indexVolumeFinished = null;
                 if (m_options.IndexfilePolicy != Options.IndexFileStrategy.None)
                 {
                     newvolindex = new IndexVolumeWriter(m_options);
@@ -1330,7 +1341,7 @@ namespace Duplicati.Library.Main.Operation
             var lockedBlocks = new List<LocalRepairDatabase.BlockWithSourceData>();
 
             // First we grab all known blocks from local files
-            string lastRestoredHash = null;
+            string? lastRestoredHash = null;
             long lastRestoredSize = -1;
             await foreach (var block in mbl.GetSourceFilesWithBlocksAsync(m_options.Blocksize, cancellationToken).ConfigureAwait(false))
             {
@@ -1378,7 +1389,7 @@ namespace Duplicati.Library.Main.Operation
             // Retry the blocks from files that could not be opened, reading them through a snapshot
             if (lockedBlocks.Count > 0)
             {
-                ISnapshotService snapshot = null;
+                ISnapshotService? snapshot = null;
                 try
                 {
                     snapshot = CreateSnapshotForLockedFiles(lockedBlocks.Select(x => x.File).Distinct(StringComparer.Ordinal).ToList(), m_options);
@@ -1480,7 +1491,7 @@ namespace Duplicati.Library.Main.Operation
             {
                 // Then restore any blocklists that are missing
                 using var blocklistHash = new MemoryStream();
-                LocalRepairDatabase.BlocklistHashesEntry lastBlocklist = null;
+                LocalRepairDatabase.BlocklistHashesEntry? lastBlocklist = null;
                 var blockhashsize = m_options.BlockhashSize;
                 var hashesPerBlock = m_options.Blocksize / m_options.BlockhashSize;
 
@@ -1490,7 +1501,8 @@ namespace Duplicati.Library.Main.Operation
                     blocklistHash.Position = 0;
                     using var blockhasher = HashFactory.CreateHasher(m_options.BlockHashAlgorithm);
                     var resulthash = Convert.ToBase64String(blockhasher.ComputeHash(blocklistHash));
-                    var totalHashes = (lastBlocklist.BlocklistHashLength + m_options.Blocksize - 1) / m_options.Blocksize;
+                    // Only called once a blocklist has been read
+                    var totalHashes = (lastBlocklist!.BlocklistHashLength + m_options.Blocksize - 1) / m_options.Blocksize;
                     var targetsize = Math.Min(hashesPerBlock, totalHashes - lastBlocklist.BlocklistHashIndex * hashesPerBlock) * blockhashsize;
 
                     if (resulthash == lastBlocklist.BlocklistHash && targetsize == blocklistHash.Length)
@@ -1636,7 +1648,8 @@ namespace Duplicati.Library.Main.Operation
                 var volume = await db
                     .GetRemoteVolumeFromFilesetIDAsync(entry.Key, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
-                var parsed = VolumeBase.ParseFilename(volume.Name);
+                // The name of a known volume parses
+                var parsed = VolumeBase.ParseFilename(volume.Name)!;
                 using var tmpfile = await backendManager.GetAsync(volume.Name, volume.Hash, volume.Size, allowParityRepair: true, CancellationToken.None).ConfigureAwait(false);
                 using var stream = new FileStream(tmpfile, FileMode.Open, FileAccess.Read, FileShare.Read);
                 using var compressor = DynamicLoader.CompressionLoader.GetReader(parsed.CompressionModule, stream, m_options.RawOptions, volume.Name);
@@ -1669,7 +1682,8 @@ namespace Duplicati.Library.Main.Operation
         {
             try
             {
-                var flush = await LocalDatabase.FlushWriteAheadLogAsync(m_options.Dbpath, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                // Set by the controller before the operation runs
+                var flush = await LocalDatabase.FlushWriteAheadLogAsync(m_options.Dbpath!, m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                 if (flush.LogBytesBefore > 0 || !flush.Complete)
                     Logging.Log.WriteInformationMessage(LOGTAG, "WriteAheadLogFlushed",
                         "Flushed the write-ahead log of the database before the checks: it took {0} and now takes {1}{2}",

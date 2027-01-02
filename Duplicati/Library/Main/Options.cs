@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Linq;
 using System.Collections.Generic;
@@ -862,6 +860,7 @@ namespace Duplicati.Library.Main
 
             new CommandLineArgument("exclude-empty-folders", CommandLineArgument.ArgumentType.Boolean, Strings.Options.ExcludeemptyfoldersShort, Strings.Options.ExcludeemptyfoldersLong, "false"),
             new CommandLineArgument("one-file-system", CommandLineArgument.ArgumentType.Boolean, Strings.Options.OnefilesystemShort, Strings.Options.OnefilesystemLong, "false"),
+            new CommandLineArgument("include-kernel-file-systems", CommandLineArgument.ArgumentType.Boolean, Strings.Options.IncludekernelfilesystemsShort, Strings.Options.IncludekernelfilesystemsLong, "false"),
             new CommandLineArgument("ignore-filenames", CommandLineArgument.ArgumentType.Path, Strings.Options.IgnorefilenamesShort, Strings.Options.IgnorefilenamesLong, "CACHEDIR.TAG"),
             new CommandLineArgument("exclusion-file-name", CommandLineArgument.ArgumentType.String, Strings.Options.ExclusionfilenameShort, Strings.Options.ExclusionfilenameLong, DEFAULT_EXCLUSION_FILE_NAME),
             new CommandLineArgument("restore-symlink-metadata", CommandLineArgument.ArgumentType.Boolean, Strings.Options.RestoresymlinkmetadataShort, Strings.Options.RestoresymlinkmetadataLong, "false"),
@@ -2018,6 +2017,11 @@ namespace Duplicati.Library.Main
         /// Gets a flag indicating if folders where another file system is mounted should be left out
         /// </summary>
         public bool OneFileSystem => GetBool("one-file-system");
+
+        /// <summary>
+        /// Gets a flag indicating if the folders where the Linux kernel shows its state as files are backed up
+        /// </summary>
+        public bool IncludeKernelFileSystems => GetBool("include-kernel-file-systems");
 
         /// <summary>
         /// Gets a flag indicating if backup exclusion extended attributes should be ignored

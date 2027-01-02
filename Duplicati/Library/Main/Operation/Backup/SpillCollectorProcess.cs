@@ -31,9 +31,9 @@ namespace Duplicati.Library.Main.Operation.Backup
     internal class SpillVolumeRequest
     {
         public BlockVolumeWriter BlockVolume { get; private set; }
-        public TemporaryIndexVolume IndexVolume { get; private set; }
+        public TemporaryIndexVolume? IndexVolume { get; private set; }
 
-        public SpillVolumeRequest(BlockVolumeWriter blockvolume, TemporaryIndexVolume indexvolume)
+        public SpillVolumeRequest(BlockVolumeWriter blockvolume, TemporaryIndexVolume? indexvolume)
         {
             BlockVolume = blockvolume;
             IndexVolume = indexvolume;
@@ -74,7 +74,7 @@ namespace Duplicati.Library.Main.Operation.Backup
 
                 async Task<SpillVolumeRequest> GetNextTarget(SpillVolumeRequest source)
                 {
-                    SpillVolumeRequest target = null;
+                    SpillVolumeRequest? target = null;
                     if (lst.Count == 0)
                     {
                         // No more targets, make one
@@ -89,8 +89,9 @@ namespace Duplicati.Library.Main.Operation.Backup
                     }
 
                     // We copy all blocklisthashes as they are pre-filtered to be unique
+                    // The target has an index volume when the source has one
                     if (source.IndexVolume != null)
-                        source.IndexVolume.CopyTo(target.IndexVolume, true);
+                        source.IndexVolume.CopyTo(target.IndexVolume!, true);
 
                     return target;
                 }
@@ -102,7 +103,7 @@ namespace Duplicati.Library.Main.Operation.Backup
                     // We ignore the stop signal, but not the pause and terminate
                     await taskreader.ProgressRendevouzAsync().ConfigureAwait(false);
 
-                    SpillVolumeRequest target = null;
+                    SpillVolumeRequest? target = null;
                     var source = lst[0];
 
                     // Finalize the current work
@@ -165,7 +166,7 @@ namespace Duplicati.Library.Main.Operation.Backup
 
         private static async Task UploadVolumeAndIndexAsync(SpillVolumeRequest target, Options options, BackupDatabase database, IBackendManager backendManager, ITaskReader taskreader)
         {
-            IndexVolumeWriter indexVolumeCopy = null;
+            IndexVolumeWriter? indexVolumeCopy = null;
             if (target.IndexVolume != null)
             {
                 // TODO: It is much easier to let the BackendManager deal with index files,

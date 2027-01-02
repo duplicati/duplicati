@@ -81,7 +81,7 @@ public class RestoreAbortedAtStartTests : BasicSetupHelper
             .ToArray();
         var read = response.ReadAsync();
 
-        var manager = BlockManager.RunAsync(new Channels(options), db, [request], [response], options, AbortedResults());
+        var manager = BlockManager.RunAsync(new Channels(options), db, [request], [response], options, AbortedResults(), new DeadlockTimer((int)TimeSpan.FromMinutes(5).TotalMilliseconds));
 
         await AssertEndsWithAsync<OperationCanceledException>(manager, "The block manager is cancelled");
         await AssertEndsWithAsync<RetiredException>(read, "The file processor that waits for a block is released");

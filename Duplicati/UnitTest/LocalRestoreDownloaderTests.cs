@@ -66,7 +66,7 @@ public class LocalRestoreDownloaderTests : BasicSetupHelper
     /// Restores a backup of several volumes from a local folder and counts the volume
     /// downloaders that were started, from the line each one logs when it stops
     /// </summary>
-    private async Task<int> DownloadersStartedByRestore(Dictionary<string, string> extra)
+    private async Task<int> DownloadersStartedByRestore(Dictionary<string, string?> extra)
     {
         var rng = new Random(42);
         var data = new byte[64 * 1024];
@@ -76,7 +76,7 @@ public class LocalRestoreDownloaderTests : BasicSetupHelper
             File.WriteAllBytes(Path.Combine(this.DATAFOLDER, $"file{i}"), data);
         }
 
-        var backupOptions = new Dictionary<string, string>(this.TestOptions)
+        var backupOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dblock-size"] = "100kb",
             ["blocksize"] = "4kb",
@@ -86,7 +86,7 @@ public class LocalRestoreDownloaderTests : BasicSetupHelper
 
         var logFile = Path.Combine(BASEFOLDER, "restore-downloaders.log");
         File.Delete(logFile);
-        var restoreOptions = new Dictionary<string, string>(this.TestOptions)
+        var restoreOptions = new Dictionary<string, string?>(this.TestOptions)
         {
             ["restore-path"] = this.RESTOREFOLDER,
             ["blocksize"] = "4kb",

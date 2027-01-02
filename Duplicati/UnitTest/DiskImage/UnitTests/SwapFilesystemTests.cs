@@ -58,7 +58,7 @@ public class SwapFilesystemTests
     /// <summary>
     /// Makes a swap area that is filled with junk, with the same header as mkswap.
     /// </summary>
-    private static byte[] CreateSwap(int pageSize = 4096, int space = SwapSize)
+    internal static byte[] CreateSwap(int pageSize = 4096, int space = SwapSize)
     {
         var data = new byte[space];
         Array.Fill(data, Junk);
@@ -230,7 +230,7 @@ public class SwapFilesystemTests
         using var parsed = await PartitionTableFactory.CreateAsync(disk, CancellationToken.None);
         var partition = (await parsed!.EnumeratePartitions(CancellationToken.None).ToListAsync()).Single();
 
-        var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown).Enumerate(CancellationToken.None).ToListAsync();
+        var entries = await new PartitionSourceEntry("root", partition, treatAsUnknown, false, null, false).Enumerate(CancellationToken.None).ToListAsync();
         var filesystem = entries.OfType<FilesystemSourceEntry>().Single();
         Assert.AreEqual("fs_Unknown", Path.GetFileName(Path.TrimEndingDirectorySeparator(filesystem.Path)));
         Assert.AreEqual(!treatAsUnknown, filesystem.Filesystem is SwapFilesystem);
@@ -278,7 +278,7 @@ public class SwapFilesystemTests
     /// <summary>
     /// A disk in memory that records what was read.
     /// </summary>
-    private sealed class MemoryRawDisk(byte[] content) : IRawDisk
+    internal sealed class MemoryRawDisk(byte[] content) : IRawDisk
     {
         public List<(long Offset, int Length)> ReadRanges { get; } = [];
 

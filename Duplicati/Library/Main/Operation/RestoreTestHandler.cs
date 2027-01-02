@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -169,7 +167,8 @@ namespace Duplicati.Library.Main.Operation
                             .RunAsync(dbPath, backendManager, null, filelistFilter, null, null, false)
                             .ConfigureAwait(false);
 
-                    // The temporary database contains only the requested version
+                    // The temporary database contains only the requested version. The restore does not use a
+                    // partial database, but builds its own, so it still needs the requested version.
                     dbVersionIndex = 0;
                 }
                 else
@@ -279,7 +278,7 @@ namespace Duplicati.Library.Main.Operation
                     try
                     {
                         using (new Logging.Timer(LOGTAG, "RestoreSample", "Restore sample for restore test"))
-                            await new RestoreHandler(CreateRestoreOptions(dbPath, dbVersionIndex, restoreFolder), restoreResults)
+                            await new RestoreHandler(CreateRestoreOptions(dbPath, requestedVersion, restoreFolder), restoreResults)
                                 .RunAsync([], backendManager, restoreFilter, destination)
                                 .ConfigureAwait(false);
 
@@ -378,7 +377,7 @@ namespace Duplicati.Library.Main.Operation
                 {
                     // The restored files are verified, and the disk images may need all the space
                     DeleteFolder(restoreFolder);
-                    await TestDiskImagesAsync(db, backendManager, dbPath, dbVersionIndex, filesetId, scratchRoot, stopwatch, maxDownload, maxRuntime, token).ConfigureAwait(false);
+                    await TestDiskImagesAsync(db, backendManager, dbPath, requestedVersion, filesetId, scratchRoot, stopwatch, maxDownload, maxRuntime, token).ConfigureAwait(false);
                 }
 
                 await db.DropScratchTablesAsync(token).ConfigureAwait(false);
@@ -435,7 +434,7 @@ namespace Duplicati.Library.Main.Operation
         /// every block comes from the remote destination.
         /// </summary>
         /// <param name="dbPath">The database to restore from</param>
-        /// <param name="version">The version index in that database</param>
+        /// <param name="version">The version to restore</param>
         /// <param name="restoreFolder">The folder to restore into</param>
         /// <returns>The restore options</returns>
         private Options CreateRestoreOptions(string dbPath, long version, string restoreFolder)
@@ -481,14 +480,14 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="db">The database holding the candidates</param>
         /// <param name="backendManager">The backend manager used to access the remote destination</param>
         /// <param name="dbPath">The database the restore reads from</param>
-        /// <param name="dbVersionIndex">The version index in that database</param>
+        /// <param name="version">The version to restore</param>
         /// <param name="filesetId">The fileset of the tested version in that database</param>
         /// <param name="scratchRoot">The scratch folder</param>
         /// <param name="stopwatch">The stopwatch measuring the run</param>
         /// <param name="maxDownload">The download limit, or 0 for unlimited</param>
         /// <param name="maxRuntime">The runtime limit, or zero for unlimited</param>
         /// <param name="token">The cancellation token</param>
-        private async Task TestDiskImagesAsync(LocalRestoreTestDatabase db, IBackendManager backendManager, string dbPath, long dbVersionIndex, long filesetId, string scratchRoot, Stopwatch stopwatch, long maxDownload, TimeSpan maxRuntime, CancellationToken token)
+        private async Task TestDiskImagesAsync(LocalRestoreTestDatabase db, IBackendManager backendManager, string dbPath, long version, long filesetId, string scratchRoot, Stopwatch stopwatch, long maxDownload, TimeSpan maxRuntime, CancellationToken token)
         {
             var roots = await db.GetDiskImageRootsAsync(filesetId, DISK_DESCRIPTION_FILE, DISK_PARTITION_PREFIX, token).ConfigureAwait(false);
             if (roots.Count == 0)
@@ -512,7 +511,7 @@ namespace Duplicati.Library.Main.Operation
                 foreach (var root in roots)
                 {
                     var imagePath = Path.Combine(scratchRoot, $"disk-{checks.Count}.img");
-                    var options = CreateDiskImageRestoreOptions(dbPath, dbVersionIndex, imagePath);
+                    var options = CreateDiskImageRestoreOptions(dbPath, version, imagePath);
                     var destination = await DynamicLoader.RestoreDestinationProviderLoader.GetRestoreDestinationProvider($"{DISK_IMAGE_FILE_SCHEME}://{imagePath}", options.RawOptions, token).ConfigureAwait(false);
                     if (destination is not IRestoreDestinationVerifier verifier)
                     {
@@ -581,7 +580,7 @@ namespace Duplicati.Library.Main.Operation
                         continue;
                     }
 
-                    await TestDiskImageAsync(check, backendManager, dbPath, dbVersionIndex, partial, stopwatch, maxRuntime, token).ConfigureAwait(false);
+                    await TestDiskImageAsync(check, backendManager, dbPath, version, partial, stopwatch, maxRuntime, token).ConfigureAwait(false);
                     if (m_result.Budget.Exceeded)
                         break;
 
@@ -606,12 +605,12 @@ namespace Duplicati.Library.Main.Operation
         /// <param name="check">The disk image to check</param>
         /// <param name="backendManager">The backend manager used to access the remote destination</param>
         /// <param name="dbPath">The database the restore reads from</param>
-        /// <param name="dbVersionIndex">The version index in that database</param>
+        /// <param name="version">The version to restore</param>
         /// <param name="partial">True if only the parts needed for a quick check are restored</param>
         /// <param name="stopwatch">The stopwatch measuring the run</param>
         /// <param name="maxRuntime">The runtime limit, or zero for unlimited</param>
         /// <param name="token">The cancellation token</param>
-        private async Task TestDiskImageAsync(DiskImageCheck check, IBackendManager backendManager, string dbPath, long dbVersionIndex, bool partial, Stopwatch stopwatch, TimeSpan maxRuntime, CancellationToken token)
+        private async Task TestDiskImageAsync(DiskImageCheck check, IBackendManager backendManager, string dbPath, long version, bool partial, Stopwatch stopwatch, TimeSpan maxRuntime, CancellationToken token)
         {
             Logging.Log.WriteInformationMessage(LOGTAG, "DiskImageCheckStarting", LC.L("Restoring the disk image {0} ({1}) to check it", check.Root, Library.Utility.Utility.FormatSizeString(check.Bytes)));
 
@@ -623,7 +622,7 @@ namespace Duplicati.Library.Main.Operation
                 try
                 {
                     using (new Logging.Timer(LOGTAG, "RestoreDiskImage", "Restore disk image for restore test"))
-                        await new RestoreHandler(CreateDiskImageRestoreOptions(dbPath, dbVersionIndex, check.ImagePath), restoreResults)
+                        await new RestoreHandler(CreateDiskImageRestoreOptions(dbPath, version, check.ImagePath), restoreResults)
                             .RunAsync([], backendManager, check.Filter, check.Destination)
                             .ConfigureAwait(false);
 
@@ -697,7 +696,7 @@ namespace Duplicati.Library.Main.Operation
         /// partition table recorded in the backup, and the restored paths are always relative to the disk.
         /// </summary>
         /// <param name="dbPath">The database to restore from</param>
-        /// <param name="version">The version index in that database</param>
+        /// <param name="version">The version to restore</param>
         /// <param name="imagePath">The image file to restore to</param>
         /// <returns>The restore options</returns>
         private Options CreateDiskImageRestoreOptions(string dbPath, long version, string imagePath)

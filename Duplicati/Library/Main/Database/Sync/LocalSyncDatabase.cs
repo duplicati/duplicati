@@ -11,8 +11,6 @@ using Duplicati.Library.ResultSerialization;
 using System.Runtime.CompilerServices;
 
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Database.Sync;
 
 /// <summary>

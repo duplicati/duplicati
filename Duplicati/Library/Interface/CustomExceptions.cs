@@ -201,6 +201,18 @@ namespace Duplicati.Library.Interface
     }
 
     /// <summary>
+    /// An exception indicating that a folder cannot be created because there is a file with its name.
+    /// A backend only throws this when it has found the file, as the caller can delete it.
+    /// </summary>
+    [Serializable]
+    public class FolderIsAFileException : UserInformationException
+    {
+        public FolderIsAFileException()
+            : base(Strings.Common.FolderIsAFileError, "FolderIsAFile")
+        { }
+    }
+
+    /// <summary>
     /// An exception indicating that the user has cancelled the action
     /// </summary>
     [Serializable]

@@ -159,25 +159,14 @@ namespace Duplicati.Library.Utility
         /// <param name="path">The path of the file to create</param>
         private static void CreateOwnerOnlyFile(string path)
         {
-            // CreateNew maps to O_EXCL, so a file that another user manages to place
+            // The file must be created here, so a file that another user manages to place
             // at the path after the check above is refused instead of being reused
-            var options = new System.IO.FileStreamOptions
+            using (SystemIO.IO_OS.FileOpenReadWriteOwnerOnly(new PathString(path), true, out var limitError))
             {
-                Mode = System.IO.FileMode.CreateNew,
-                Access = System.IO.FileAccess.ReadWrite,
-                Share = System.IO.FileShare.None
-            };
-
-            if (!OperatingSystem.IsWindows())
-                options.UnixCreateMode = System.IO.UnixFileMode.UserRead | System.IO.UnixFileMode.UserWrite;
-
-            using (new System.IO.FileStream(path, options))
-            {
-                // On Windows the file starts with the permissions inherited from the folder.
-                // The stream is not shared, so nobody else can open the file before
-                // the permissions are replaced.
-                if (OperatingSystem.IsWindows())
-                    TrySetWindowsPermissions(path, () => SystemIO.IO_OS.FileSetPermissionUserRWOnly(new PathString(path)));
+                // Elsewhere the mode is given when the file is created, and a filesystem without
+                // permissions is not reported, as before
+                if (limitError != null && OperatingSystem.IsWindows())
+                    LogPermissionsNotSet(path, limitError);
             }
         }
 
@@ -201,9 +190,19 @@ namespace Duplicati.Library.Utility
             }
             catch (Exception ex)
             {
-                if (System.Threading.Interlocked.Exchange(ref m_permissionWarningLogged, 1) == 0)
-                    Logging.Log.WriteWarningMessage("TempFile", "TempPermissionsNotSet", ex, "Failed to restrict access to the temporary item \"{0}\", other users may be able to read temporary files: {1}", path, ex.Message);
+                LogPermissionsNotSet(path, ex);
             }
+        }
+
+        /// <summary>
+        /// Logs that a temporary file or folder could not be limited to the current user, once per process
+        /// </summary>
+        /// <param name="path">The path of the file or folder</param>
+        /// <param name="ex">The error that prevented it</param>
+        private static void LogPermissionsNotSet(string path, Exception ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref m_permissionWarningLogged, 1) == 0)
+                Logging.Log.WriteWarningMessage("TempFile", "TempPermissionsNotSet", ex, "Failed to restrict access to the temporary item \"{0}\", other users may be able to read temporary files: {1}", path, ex.Message);
         }
 
         /// <summary>

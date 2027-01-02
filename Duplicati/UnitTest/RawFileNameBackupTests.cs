@@ -84,7 +84,7 @@ public class RawFileNameBackupTests : BasicSetupHelper
             }
             SystemIO.IO_OS.CreateSymlink(new PathString(TextPath(DATAFOLDER, Link.Path)), new PathString(RawFileName.Encode(Link.Target)), false);
 
-            var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
+            var options = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
             using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
             {
                 var results = await c.BackupAsync([DATAFOLDER]);
@@ -135,7 +135,7 @@ public class RawFileNameBackupTests : BasicSetupHelper
             File.WriteAllText(Path.Combine(DATAFOLDER, "target", "file.txt"), "content");
             SystemIO.IO_OS.CreateSymlink(new PathString(TextPath(DATAFOLDER, link)), new PathString("target"), true);
 
-            var options = new Dictionary<string, string>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
+            var options = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = RESTOREFOLDER };
             using (var c = new Controller("file://" + TARGETFOLDER, TestOptions, null))
             {
                 var results = await c.BackupAsync([DATAFOLDER]);

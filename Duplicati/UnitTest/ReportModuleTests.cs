@@ -246,7 +246,7 @@ namespace Duplicati.UnitTest
             var file = Path.Combine(this.DATAFOLDER, "report-test.txt");
             File.WriteAllText(file, "report-module-content");
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["enable-module"] = RecordingReportModule.KEY,
                 // Lower the console log level so log entries flow to the message sink
@@ -287,7 +287,7 @@ namespace Duplicati.UnitTest
             RecordingReportModule.RequestedContent = requested;
             File.WriteAllText(Path.Combine(this.DATAFOLDER, "report-test.txt"), "report-module-content");
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["enable-module"] = RecordingReportModule.KEY,
                 ["console-log-level"] = nameof(Duplicati.Library.Logging.LogMessageType.Information),
@@ -343,7 +343,7 @@ namespace Duplicati.UnitTest
                 File.WriteAllText(Path.Combine(this.DATAFOLDER, $"file-{i}.bin"),
                     new string('x', 64 * 1024));
 
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["enable-module"] = RecordingReportModule.KEY,
             };
@@ -370,7 +370,7 @@ namespace Duplicati.UnitTest
             File.WriteAllText(Path.Combine(this.DATAFOLDER, "no-module.txt"), "content");
 
             // No --enable-module: the opt-in module should not be loaded, so no callbacks fire.
-            var backupOptions = new Dictionary<string, string>(this.TestOptions);
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, backupOptions, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
@@ -387,7 +387,7 @@ namespace Duplicati.UnitTest
 
             // The options are checked after the modules are loaded and configured. A prefix
             // with a hyphen is rejected there, so the operation fails before it starts.
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["enable-module"] = RecordingReportModule.KEY,
                 ["prefix"] = "has-hyphen",
@@ -410,7 +410,7 @@ namespace Duplicati.UnitTest
             // The module is enabled, but it reports IsActive=false, so the engine must
             // skip it entirely: no adapter is appended to the message sink, no ticker is
             // started, and no callbacks are invoked.
-            var backupOptions = new Dictionary<string, string>(this.TestOptions)
+            var backupOptions = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["enable-module"] = InactiveRecordingReportModule.KEY,
                 ["console-log-level"] = nameof(Duplicati.Library.Logging.LogMessageType.Information),

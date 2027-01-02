@@ -174,12 +174,18 @@ namespace Duplicati.Library.Backend
 
             // Since the SftpClient.CreateDirectory method does not create all the parent directories
             // as needed, this has to be done manually.
-            foreach (var partialPath in GetFolderPaths(m_path, m_useRelativePath ? m_initialDirectory : null))
+            var folderPaths = GetFolderPaths(m_path, m_useRelativePath ? m_initialDirectory : null).ToList();
+            foreach (var partialPath in folderPaths)
             {
                 if (await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => con.ExistsAsync(partialPath, ct)).ConfigureAwait(false))
                 {
                     if (!await Utility.Utility.WithTimeout(m_timeouts.ShortTimeout, cancelToken, ct => con.GetAttributes(partialPath).IsDirectory).ConfigureAwait(false))
                     {
+                        // Only a file with the name of the folder itself is one the caller knows of and can delete.
+                        // A file with the name of a parent folder is another problem.
+                        if (partialPath == folderPaths[^1])
+                            throw new FolderIsAFileException();
+
                         throw new ArgumentException($"The path {partialPath} already exists and is not a directory.");
                     }
                 }

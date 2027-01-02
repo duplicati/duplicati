@@ -114,7 +114,7 @@ public class CombinerMountedEntryTests : BasicSetupHelper
         File.WriteAllText(Path.Combine(remote, "a.txt"), "second version");
         File.SetLastWriteTimeUtc(Path.Combine(remote, "a.txt"), DateTime.UtcNow.AddMinutes(1));
 
-        var changedFiles = new Dictionary<string, string>(TestOptions)
+        var changedFiles = new Dictionary<string, string?>(TestOptions)
         {
             ["changed-files"] = Path.Combine(mountpoint, "a.txt")
         };
@@ -129,7 +129,7 @@ public class CombinerMountedEntryTests : BasicSetupHelper
         var restore = Path.Combine(BASEFOLDER, "combiner-restore");
         if (Directory.Exists(restore))
             Directory.Delete(restore, true);
-        var restoreOptions = new Dictionary<string, string>(TestOptions) { ["restore-path"] = restore };
+        var restoreOptions = new Dictionary<string, string?>(TestOptions) { ["restore-path"] = restore };
         using (var c = new Controller("file://" + TARGETFOLDER, restoreOptions, null))
         {
             var res = await c.RestoreAsync([Path.Combine(mountpoint, "a.txt")]);
@@ -157,7 +157,7 @@ public class CombinerMountedEntryTests : BasicSetupHelper
             Assert.Ignore("Symbolic links cannot be created here: " + ex.Message);
         }
 
-        var options = new Dictionary<string, string>(TestOptions) { ["symlink-policy"] = "follow" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["symlink-policy"] = "follow" };
         // TestFilterAsync sends the messages of the file enumeration to the sink, so it needs one
         using var c = new Controller("file://" + TARGETFOLDER, options, new SilentSink());
         var res = await c.TestFilterAsync([DATAFOLDER, "@" + mountpoint + "|" + FileUrl(remote)]);
@@ -169,7 +169,7 @@ public class CombinerMountedEntryTests : BasicSetupHelper
 
     private sealed class SilentSink : IMessageSink
     {
-        public void BackendEvent(BackendActionType action, BackendEventType type, string path, long size) { }
+        public void BackendEvent(BackendActionType action, BackendEventType type, string? path, long size) { }
         public void SetBackendProgress(IBackendProgress progress) { }
         public void SetOperationProgress(IOperationProgress progress) { }
         public void WriteMessage(Library.Logging.LogEntry entry) { }

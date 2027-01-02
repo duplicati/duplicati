@@ -62,7 +62,7 @@ public class SyncSharedSourceFolderTests : BasicSetupHelper
 
     private async Task<ISyncResults> SyncAsync(string[] sources, bool delete, bool snapshots = false, string stateMode = "UseRemoteState")
     {
-        using var c = new Controller("file://" + target.Replace('\\', '/'), new Dictionary<string, string>
+        using var c = new Controller("file://" + target.Replace('\\', '/'), new Dictionary<string, string?>
         {
             ["no-encryption"] = "true",
             ["snapshot-policy"] = "off",
