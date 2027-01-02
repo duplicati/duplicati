@@ -362,6 +362,7 @@ internal class SyncHandler
                             _ => true,
                             _ => true,
                             null,
+                            () => Task.FromResult<HashSet<string>?>(new HashSet<string>()),
                             ct).ConfigureAwait(false);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
@@ -653,6 +654,19 @@ internal class SyncHandler
         }
         Func<string, bool, bool>? orphanTreeScope = filter == null || filter.Empty ? null : InFilterScope;
 
+        // All sub-folders of the source, also the ones that are not synchronized. They are only
+        // needed for some deletes, so they are read at most once, by the first delete that asks.
+        // An error in reading them is reported here, once for all destinations and as for the
+        // first read of the folder, and the answer is then null.
+        Task<HashSet<string>?>? sourceFolderNames = null;
+        Task<HashSet<string>?> GetSourceFolderNamesAsync() => sourceFolderNames ??= ReadFolderNamesAsync(folderEntry, nameComparer, ex =>
+        {
+            if (run.StopOnReadError)
+                ExceptionDispatchInfo.Throw(ex);
+
+            LogExceptionHelper.LogCommonWarning(ex, LOGTAG, "PathProcessingErrorEnumerate", folderEntry.Path, "Failed to enumerate path: {0}");
+        }, ct);
+
         for (var i = 0; i < run.States.Count; i++)
         {
             var bs = run.States[i];
@@ -697,6 +711,7 @@ internal class SyncHandler
                         PassesFilter,
                         PassesFolderFilter,
                         orphanTreeScope,
+                        GetSourceFolderNamesAsync,
                         ct).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
@@ -716,6 +731,34 @@ internal class SyncHandler
         summary.Failed = true;
         summary.FailureMessage = ex.Message;
         Logging.Log.WriteErrorMessage(LOGTAG, "SyncTargetFailed", ex, "Sync to {0} failed and is skipped for the rest of the run: {1}", summary.DisplayName, ex.Message);
+    }
+
+    /// <summary>
+    /// Reads the names of all sub-folders of a source folder, without a filter. An error in
+    /// reading the folder is not passed on, as in <see cref="CatchReadErrorsAsync"/>.
+    /// </summary>
+    /// <param name="folder">The source folder</param>
+    /// <param name="nameComparer">The comparer for the names</param>
+    /// <param name="onError">Called with the error, if the folder cannot be read</param>
+    /// <param name="ct">The cancellation token</param>
+    /// <returns>The names of the sub-folders, or null if the folder could not be read</returns>
+    private static async Task<HashSet<string>?> ReadFolderNamesAsync(ISourceProviderEntry folder, StringComparer nameComparer, Action<Exception> onError, CancellationToken ct)
+    {
+        var names = new HashSet<string>(nameComparer);
+        try
+        {
+            await foreach (var entry in folder.Enumerate(ct).ConfigureAwait(false))
+                if (entry.IsFolder)
+                    names.Add(GetEntryName(entry.Path));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not UserInformationException)
+        {
+            // A part of the names is no answer: a folder that was not read would look as if it is not there
+            onError(ex);
+            return null;
+        }
+
+        return names;
     }
 
     /// <summary>
@@ -750,8 +793,12 @@ internal class SyncHandler
     /// resolves the backend's remote state for the folder, ensures any missing
     /// sub-folders, uploads/updates the shared local files, and (optionally) deletes
     /// unknown remote files. The local children are supplied by the caller (captured
-    /// once for the whole folder) so this method performs no source enumeration; it
-    /// only touches the backend and this backend's own database.
+    /// once for the whole folder), so every destination gets the same source state; this
+    /// method touches the backend and this backend's own database.
+    /// The one exception is <paramref name="getSourceFolderNames"/>, which reads the source
+    /// folder again when a file is deleted under <see cref="SyncRemoteState.UseLocalState"/>.
+    /// The filter, the maximum depth and the skipping of empty folders keep sub-folders out of
+    /// the local children, and such a folder can still be on the destination from an earlier run.
     /// </summary>
     private static async Task ProcessFolderForBackendAsync(
         string folderRelPath,
@@ -766,6 +813,7 @@ internal class SyncHandler
         Func<string, bool> passesFilter,
         Func<string, bool> passesFolderFilter,
         Func<string, bool, bool>? orphanTreeScope,
+        Func<Task<HashSet<string>?>> getSourceFolderNames,
         CancellationToken ct)
     {
         var backendManager = bs.BackendManager;
@@ -1182,6 +1230,7 @@ internal class SyncHandler
             // commit, those rows remain in the inventory/intent journal and are
             // reconciled against a fresh listing on resume.
             var deletedPaths = new List<string>();
+            HashSet<string>? listedFiles = null;
             foreach (var (name, rc) in remoteFileState)
             {
                 // Map the remote child name back to a relative path. A remote file is
@@ -1202,6 +1251,57 @@ internal class SyncHandler
                 {
                     Logging.Log.WriteVerboseMessage(LOGTAG, "SkippingDeleteByFilter", "Not deleting remote file excluded by the filter: {0}", relPath);
                     continue;
+                }
+
+                // The inventory can have a file that is gone from the destination, where the source
+                // now has a folder. Many destinations delete a folder that is deleted by that name, so
+                // the destination is asked if it has the file. An object store can have both.
+                // A folder that is not synchronized can still be on the destination from an earlier run.
+                // This is checked here and not in DeleteFileAsync, which also deletes a file that the
+                // destination has just reported as blocking a folder. A dry run asks too, as asking
+                // only reads, so it reports what a real run does.
+                if (stateMode == SyncRemoteState.UseLocalState)
+                {
+                    // The source is not read in the try below: an error in reading it is not an error
+                    // of this destination, and the caller has reported it
+                    var sourceFolderNames = await getSourceFolderNames().ConfigureAwait(false);
+                    if (sourceFolderNames == null)
+                    {
+                        Logging.Log.WriteVerboseMessage(LOGTAG, "SkippingDeleteSourceUnread", "Not deleting {0}, as the source folder could not be read again; it is tried again on the next run", relPath);
+                        continue;
+                    }
+
+                    if (sourceFolderNames.Contains(name))
+                    {
+                        try
+                        {
+                            listedFiles ??= (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false))
+                                .Where(x => !x.IsFolder)
+                                .Select(x => x.Name)
+                                .ToHashSet(nameComparer);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
+                        {
+                            // Without an answer the file is kept, and it is tried again on the next run
+                            planSummary.DeleteFailures++;
+                            Logging.Log.WriteWarningMessage(LOGTAG, "DeleteFailed", ex, "Failed to delete file: {0}", relPath);
+                            continue;
+                        }
+
+                        if (!listedFiles.Contains(name))
+                        {
+                            // Only the old entry is removed, with those of the deleted files. It shows that
+                            // the local state is not what the destination has, so it is not only in the verbose log.
+                            if (isDryRun)
+                                Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would remove the entry of {0} from the local state, as the file is no longer on the destination", relPath);
+                            else
+                            {
+                                Logging.Log.WriteInformationMessage(LOGTAG, "FileAlreadyGone", "The file {0} is no longer on the destination, so only its entry in the local state is removed", relPath);
+                                deletedPaths.Add(relPath);
+                            }
+                            continue;
+                        }
+                    }
                 }
 
                 if (await DeleteFileAsync(relPath, rc.Size).ConfigureAwait(false) && !isDryRun)
