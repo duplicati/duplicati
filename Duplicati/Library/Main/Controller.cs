@@ -1685,7 +1685,7 @@ namespace Duplicati.Library.Main
             }
             catch (Exception e) // simply reading the option value might also result in an exception due to incorrect formatting
             {
-                throw new Interface.UserInformationException(string.Format("An error occoured while processing the value of --{0}: {1}", "retention-policy", e.Message), "RetentionPolicyParseError", e);
+                throw new Interface.UserInformationException(string.Format("An error occurred while processing the value of --{0}: {1}", "retention-policy", e.Message), "RetentionPolicyParseError", e);
             }
 
             if (retentionPolicy.Any())

@@ -52,10 +52,10 @@ The tests use NUnit and are grouped with `[Category("...")]`. CI runs two sets, 
 
 ```bash
 # Unit tests
-dotnet test --no-build --filter "Category!=Integration&Category!=DiskImageLocal&Category!=ExcludedFromCLI&Category!=PrometheusContainer&ClassName!~SecretProviderSetSecretTests" Duplicati.slnx
+dotnet test --no-build --filter "TestCategory!=Integration&TestCategory!=DiskImageLocal&TestCategory!=ExcludedFromCLI&TestCategory!=PrometheusContainer&FullyQualifiedName!~SecretProviderSetSecretTests" Duplicati.slnx
 
 # Integration tests
-dotnet test --no-build --filter "Category=Integration" Duplicati.slnx
+dotnet test --no-build --filter "TestCategory=Integration" Duplicati.slnx
 ```
 
 Both take a long time. While working, run only the tests that cover the change:
@@ -64,6 +64,7 @@ Both take a long time. While working, run only the tests that cover the change:
 dotnet test Duplicati/UnitTest/Duplicati.UnitTest.csproj --filter "FullyQualifiedName~RepairHandlerTests"
 ```
 
+- Filter on `TestCategory`, not `Category`. Both select the same tests, but the NUnit adapter drops a filter without a `TestCategory` clause when it selects more than 2000 tests, and then runs every test in the assembly and hides the results of the excluded ones. `ClassName` is not a property of NUnit tests; use `FullyQualifiedName`.
 - Set `DUPLICATI__AES_V3_ITERATIONS=10000` as CI does, or every encrypted volume costs a full key derivation.
 - Tests that run backups inherit `BasicSetupHelper`, which gives them source, destination and restore folders under `duplicati_testdata` (override with `UNITTEST_BASEFOLDER`).
 - Tests in the `IPC` category start `Executables/Duplicati.CommandLine/bin/Debug/net10.0/Duplicati.CommandLine` as a separate process. Rebuild that project after changing the engine, or the tests run the old code.

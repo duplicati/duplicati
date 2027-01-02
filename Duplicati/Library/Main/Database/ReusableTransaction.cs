@@ -57,6 +57,13 @@ internal class ReusableTransaction(SqliteConnection con, SqliteTransaction? tran
     private bool m_disposed = false;
 
     /// <summary>
+    /// When set, a commit leaves the transaction open instead of committing it, so nothing is stored
+    /// until the transaction is rolled back or disposed. A dry run uses this: it needs what it has
+    /// recorded for the rest of the operation, but none of it may be kept.
+    /// </summary>
+    public bool SuppressCommits { get; set; }
+
+    /// <summary>
     /// Creates a new reusable transaction.
     /// </summary>
     /// <param name="db">The database this transaction relates to.</param>
@@ -90,6 +97,14 @@ internal class ReusableTransaction(SqliteConnection con, SqliteTransaction? tran
     {
         if (m_disposed)
             throw new InvalidOperationException("Transaction is already disposed");
+
+        if (SuppressCommits)
+        {
+            // A commit that ends the transaction has nothing to keep, so it is discarded instead
+            if (!restart)
+                await RollBackAsync(message, false, token).ConfigureAwait(false);
+            return;
+        }
 
         message ??= "Unnamed commit";
         using (var timer = new Logging.Timer(LOGTAG, message, $"CommitTransaction: {message}"))

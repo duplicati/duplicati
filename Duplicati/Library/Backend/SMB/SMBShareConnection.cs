@@ -277,7 +277,7 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
         await _semaphore.WaitAsync(cancellationToken);
         try
         {
-            await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancellationToken, _ =>
+            await RunAsync(_timeouts.ShortTimeout, cancellationToken, _ =>
             {
                 var status = _smbFileStore.CreateFile(out var fileHandle, out var fileStatus, NormalizeSlashes(Path.Combine(_connectionParameters.Path, folderName)),
                     AccessMask.DELETE | AccessMask.SYNCHRONIZE,
@@ -578,7 +578,7 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                         // Each read is a single request to the server, so the timeout is applied to that request only.
                         // Writing to the destination is not timed: the destination is allowed to block for as long as
                         // it needs while the rest of the pipeline catches up, as that says nothing about the share.
-                        (status, var data) = await Utility.Utility.WithTimeout(_timeouts.ReadWriteTimeout, cancellationToken, _ =>
+                        (status, var data) = await RunAsync(_timeouts.ReadWriteTimeout, cancellationToken, _ =>
                         {
                             var readStatus = _smbFileStore.ReadFile(out var readData, fileHandle, readOffset, readBufferSize);
                             return (readStatus, readData);
@@ -598,8 +598,9 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                 }
                 catch
                 {
-                    // Release the handle so the file is not left open on the server
-                    if (fileHandle != null)
+                    // Release the handle so the file is not left open on the server.
+                    // A broken connection has already been closed, and the handle with it
+                    if (fileHandle != null && !_broken)
                         try { _smbFileStore.CloseFile(fileHandle); }
                         catch { }
                     throw;
@@ -673,7 +674,7 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                         var writeOffset = offset;
 
                         // Each write is a single request to the server, so the timeout is applied to that request only
-                        (status, numberOfBytesWritten) = await Utility.Utility.WithTimeout(_timeouts.ReadWriteTimeout, cancellationToken, _ =>
+                        (status, numberOfBytesWritten) = await RunAsync(_timeouts.ReadWriteTimeout, cancellationToken, _ =>
                         {
                             var writeStatus = _smbFileStore.WriteFile(out var written, fileHandle, writeOffset, chunk);
                             return (writeStatus, written);
@@ -691,8 +692,9 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                 }
                 catch
                 {
-                    // Release the handle so a retry is not blocked by the exclusive share access
-                    if (fileHandle != null)
+                    // Release the handle so a retry is not blocked by the exclusive share access.
+                    // A broken connection has already been closed, and the handle with it
+                    if (fileHandle != null && !_broken)
                         try { _smbFileStore.CloseFile(fileHandle); }
                         catch { }
                     throw;
@@ -704,6 +706,8 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
                         throw new UserInformationException($"{LC.L("Failed to close file handle on PutAsync")} {filename} with status {status.ToString()}", "HandleCloseError");
                 }
             }
+            else if (status == NTStatus.STATUS_OBJECT_PATH_NOT_FOUND)
+                throw new FolderMissingException();
             else
             {
                 throw new UserInformationException($"{LC.L("Failed to create file for writing")} {filename} with status {status.ToString()}", "FileCreateError");
@@ -801,7 +805,7 @@ public class SMBShareConnection : IDisposable, IAsyncDisposable
         await _semaphore.WaitAsync(cancellationToken);
         try
         {
-            await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancellationToken, _ =>
+            await RunAsync(_timeouts.ShortTimeout, cancellationToken, _ =>
             {
                 var status = _smbFileStore.CreateFile(out var fileHandle, out var fileStatus, NormalizeSlashes(Path.Combine(_connectionParameters.Path, existingName)),
                     AccessMask.GENERIC_WRITE | AccessMask.SYNCHRONIZE,

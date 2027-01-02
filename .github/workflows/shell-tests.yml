@@ -1,9 +1,6 @@
 name: Shell script tests
 
 on:
-  push:
-    branches:
-      - master
   pull_request:
     paths:
       - "shell-tests/**"

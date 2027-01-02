@@ -338,6 +338,23 @@ namespace Duplicati.Library.Main.Operation.Restore
                             .ConfigureAwait(false);
                         sw_block?.Stop();
 
+                        // The blocks of a file add up to its length. When they do not, the database has lost
+                        // data of the file, such as after a recreate that did not find all volumes. Writing
+                        // what is there gives an empty or damaged file, and replaces a good file at the target.
+                        var known_length = blocks.Sum(x => x.BlockSize);
+                        if (known_length != file.Length)
+                        {
+                            var error = $"The data of {file.TargetPath} is not complete in the local database - expected: {file.Length} bytes, found: {known_length} bytes";
+                            lock (results)
+                            {
+                                results.BrokenLocalFiles.Add(file.TargetPath);
+                            }
+                            Logging.Log.WriteErrorMessage(LOGTAG, "FileDataMissing", null, error);
+                            FaultPriorityBarrierIfPriorityFile(file, new InvalidOperationException(error));
+                            await ReleaseUnusedBlocksAsync(db, file, [.. blocks], 0, 0, block_request, block_response, options, results.TaskControl.ProgressToken).ConfigureAwait(false);
+                            continue;
+                        }
+
                         sw_work_verify_target?.Start();
                         // Verify the target file blocks that may already exist.
                         long bytes_verified;

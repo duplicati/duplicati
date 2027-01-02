@@ -306,6 +306,32 @@ public class ChangedFilesListTests : BasicSetupHelper
         });
     }
 
+    /// <summary>
+    /// A path that is not a full one, as a space after the marker gives, was taken as a path outside
+    /// the sources and left out without a word, so the change it names was missing from the backup
+    /// </summary>
+    [Test]
+    [Category("ChangeList")]
+    [TestCase("E ")]
+    [TestCase("R ")]
+    [TestCase("E\t")]
+    [TestCase("E./")]
+    public async Task PathThatIsNotFull_FailsRunAsync(string prefix)
+    {
+        CreateTree();
+        TestUtils.AssertResults(await BackupAsync(Options(), null, null));
+
+        Modify(Path.Combine(DATAFOLDER, "a.txt"), "A2");
+        WriteList(prefix + Path.Combine(DATAFOLDER, "a.txt"));
+        var ex = Assert.CatchAsync<Exception>(async () =>
+        {
+            var r = await BackupAsync(OptionsWithList(), null, null);
+            if (r.Errors.Any())
+                throw new Exception(string.Join("; ", r.Errors));
+        });
+        Assert.That(ex?.ToString(), Does.Contain("not a full path"));
+    }
+
     [Test]
     [Category("ChangeList")]
     public async Task MissingListFile_FailsRunAsync()
