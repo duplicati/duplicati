@@ -23,7 +23,9 @@ using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Utility;
 using Duplicati.Library.Utility.Options;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
+using Mono.Unix.Native;
 using Duplicati.StreamUtil;
 
 [assembly: InternalsVisibleTo("Duplicati.UnitTest")]
@@ -86,6 +88,10 @@ namespace Duplicati.Library.Backend
         /// Flag to indicate if the file should be moved instead of copied
         /// </summary>
         private readonly bool m_moveFile;
+        /// <summary>
+        /// Flag that keeps the warning about permissions of uploaded files to one per backend instance
+        /// </summary>
+        private int m_movePermissionWarningLogged;
         /// <summary>
         /// Flag to indicate if a downloaded file should be a hard link to the stored file instead of a copy
         /// </summary>
@@ -530,13 +536,21 @@ namespace Duplicati.Library.Backend
                     var sourceFileInfo = new FileInfo(sourceFilePath);
                     var sourceFileLength = sourceFileInfo.Exists ? (long?)sourceFileInfo.Length : null;
 
-                    systemIO.FileMove(new PathString(sourceFilePath), new PathString(targetFilePath));
+                    if (OperatingSystem.IsWindows())
+                        MoveToDestinationWindows(sourceFilePath, targetFilePath);
+                    else
+                        MoveToDestinationUnix(sourceFilePath, targetFilePath);
                     if (m_verifyDestinationLength)
                         VerifyMatchingSize(targetFilePath, null, sourceFileLength);
                 }
                 else
                 {
-                    systemIO.FileCopy(new PathString(sourceFilePath), new PathString(targetFilePath), true);
+                    // On Windows a copy gets the permissions of the folder. Elsewhere it gets the mode of the
+                    // source, so the file is written to the destination, as a streamed upload does
+                    if (OperatingSystem.IsWindows())
+                        systemIO.FileCopy(new PathString(sourceFilePath), new PathString(targetFilePath), true);
+                    else
+                        WriteToDestination(sourceFilePath, targetFilePath);
                     if (m_verifyDestinationLength)
                         VerifyMatchingSize(targetFilePath, sourceFilePath);
                 }
@@ -551,6 +565,240 @@ namespace Duplicati.Library.Backend
 
         }
 
+        /// <summary>
+        /// Logs that a file that was moved to the destination did not get the permissions that a file written
+        /// there gets. Temporary files can only be read by the current user, and a move keeps that.
+        /// The file is already in place, so the upload is not failed.
+        /// </summary>
+        /// <param name="path">The path of the file in the destination</param>
+        /// <param name="ex">Why the permissions were not changed</param>
+        private void LogPermissionsNotApplied(string path, Exception ex)
+        {
+            if (System.Threading.Interlocked.Exchange(ref m_movePermissionWarningLogged, 1) == 0)
+                Logging.Log.WriteWarningMessage(LOGTAG, "MovedFilePermissionsNotInherited", ex, "Failed to give the file \"{0}\" the permissions of the destination folder, so it may only be readable by the current user: {1}", path, ex.Message);
+        }
+
+        /// <summary>
+        /// Moves a file to the destination on Windows, and makes it take its permissions from the folder.
+        /// A move inside a volume keeps the permissions of a temporary file.
+        /// </summary>
+        /// <param name="source">The path of the file to move</param>
+        /// <param name="target">The path of the file in the destination</param>
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+        private void MoveToDestinationWindows(string source, string target)
+        {
+            var windowsIO = new SystemIOWindows();
+
+            // The file is opened before it is moved, and its permissions are changed through the handle.
+            // A change by path could be sent to another file by a user that can write to the destination.
+            FileStream? moved = null;
+            Exception? openError = null;
+            try { moved = windowsIO.FileOpenForPermissionChange(new PathString(source)); }
+            catch (Exception ex) { openError = ex; }
+
+            using (moved)
+            {
+                systemIO.FileMove(new PathString(source), new PathString(target));
+                try
+                {
+                    // A move to another volume is a copy, and the handle is then to the temporary file that
+                    // was deleted, where the change has no effect
+                    if (moved != null)
+                        windowsIO.FileSetPermissionInherited(moved, new PathString(Path.GetDirectoryName(target) ?? m_path));
+                    else if (new FileInfo(target).GetAccessControl(System.Security.AccessControl.AccessControlSections.Access).AreAccessRulesProtected)
+                        throw new IOException("The file could not be opened before it was moved", openError);
+                }
+                catch (Exception ex)
+                {
+                    LogPermissionsNotApplied(target, ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Moves a file to the destination on Linux and macOS, and gives it the permissions of a new file there.
+        /// A move inside a filesystem keeps the mode of a temporary file.
+        /// </summary>
+        /// <param name="source">The path of the file to move</param>
+        /// <param name="target">The path of the file in the destination</param>
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        private void MoveToDestinationUnix(string source, string target)
+        {
+            // The file is opened before it is moved, without following a link, and its permissions are changed
+            // through the descriptor. A change by path follows a link, so a user that can write to the
+            // destination could put a link in place of the file, and have the permissions of another file changed.
+            var fd = Syscall.open(source, OpenFlags.O_RDONLY | OpenFlags.O_NOFOLLOW);
+            var openError = fd < 0 ? Stdlib.GetLastError() : default;
+            try
+            {
+                if (Syscall.rename(source, target) != 0)
+                {
+                    var renameError = Stdlib.GetLastError();
+                    if (renameError == Errno.EXDEV)
+                    {
+                        // A move to another filesystem is a copy, and the copy would get the mode of the temporary file
+                        WriteToDestination(source, target);
+                        systemIO.FileDelete(new PathString(source));
+                        return;
+                    }
+
+                    // The framework reports what is wrong, or handles a path that cannot be passed as text
+                    systemIO.FileMove(new PathString(source), new PathString(target));
+                    LogPermissionsNotApplied(target, new IOException($"The file could not be moved directly: {renameError}"));
+                    return;
+                }
+
+                try
+                {
+                    if (fd < 0)
+                        throw new IOException($"The file could not be opened before it was moved: {openError}");
+                    ApplyNewFilePermissions(fd, Path.GetDirectoryName(target) is { Length: > 0 } folder ? folder : m_path);
+                }
+                catch (Exception ex)
+                {
+                    LogPermissionsNotApplied(target, ex);
+                }
+            }
+            finally
+            {
+                if (fd >= 0)
+                    Syscall.close(fd);
+            }
+        }
+
+        /// <summary>
+        /// Writes the data of a file to a file in the destination, which gets the permissions of a new file
+        /// if it is created, as with a streamed upload
+        /// </summary>
+        /// <param name="source">The path of the file to read</param>
+        /// <param name="target">The path of the file in the destination</param>
+        private void WriteToDestination(string source, string target)
+        {
+            using (var input = systemIO.FileOpenRead(new PathString(source)))
+            using (var output = systemIO.FileCreate(new PathString(target)))
+                Utility.Utility.CopyStream(input, output);
+        }
+
+        /// <summary>
+        /// The mode of a temporary file, which only the owner can read and write
+        /// </summary>
+        private const UnixFileMode OWNER_ONLY_MODE = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        /// <summary>
+        /// The extended attribute that holds the access control list of a file on Linux
+        /// </summary>
+        private const string POSIX_ACL_ATTRIBUTE = "system.posix_acl_access";
+
+        /// <summary>
+        /// The mode and group that a new file gets in a folder of the destination, and on Linux its access
+        /// control list if it has one, by folder. The umask of the process does not give the mode, as a default
+        /// access control list on the folder replaces the umask, and the group can come from the folder.
+        /// A folder where this cannot be found is not kept, so the next file tries again.
+        /// </summary>
+        private readonly ConcurrentDictionary<string, (FilePermissions Mode, uint Group, byte[]? Acl)> m_newFilePermissions = new();
+
+        /// <summary>
+        /// Finds the permissions that a new file gets in a folder, by creating one.
+        /// There is no call that reads the umask without changing it.
+        /// </summary>
+        /// <param name="folder">The folder in the destination</param>
+        /// <returns>The mode and group of a new file, and its access control list if it has one</returns>
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        private static (FilePermissions Mode, uint Group, byte[]? Acl) ProbeNewFilePermissions(string folder)
+        {
+            // The file must be created here, and is read through the descriptor, so that it is not
+            // a file that another user has put at the path
+            var probe = Path.Combine(folder, $".duplicati-probe-{Guid.NewGuid():N}");
+            var fd = Syscall.open(probe, OpenFlags.O_WRONLY | OpenFlags.O_CREAT | OpenFlags.O_EXCL, FilePermissions.DEFFILEMODE);
+            if (fd < 0)
+                throw new IOException($"Failed to create a file in \"{folder}\" to find the permissions of a new file: {Stdlib.GetLastError()}");
+
+            try
+            {
+                if (Syscall.fstat(fd, out var stat) != 0)
+                    throw new IOException($"Failed to read the permissions of a new file in \"{folder}\": {Stdlib.GetLastError()}");
+
+                byte[]? acl = null;
+                if (OperatingSystem.IsLinux())
+                {
+                    if (Syscall.fgetxattr(fd, POSIX_ACL_ATTRIBUTE, out var value) >= 0)
+                        acl = value is { Length: > 0 } ? value : null;
+                    else if (Stdlib.GetLastError() is var error && error != Errno.ENODATA && error != Errno.EOPNOTSUPP)
+                        throw new IOException($"Failed to read the access control list of a new file in \"{folder}\": {error}");
+                }
+
+                return (stat.st_mode & FilePermissions.ACCESSPERMS, stat.st_gid, acl);
+            }
+            finally
+            {
+                Syscall.close(fd);
+                Syscall.unlink(probe);
+            }
+        }
+
+        /// <summary>
+        /// Gives an open file with the permissions of a temporary file the permissions of a new file in a folder.
+        /// A file with other permissions is left as it is.
+        /// </summary>
+        /// <param name="fd">The descriptor of the file, opened before it was moved to the folder</param>
+        /// <param name="folder">The folder in the destination that the file was moved to</param>
+        [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+        private void ApplyNewFilePermissions(int fd, string folder)
+        {
+            const FilePermissions ownerOnly = FilePermissions.S_IRUSR | FilePermissions.S_IWUSR;
+            if (Syscall.fstat(fd, out var stat) != 0)
+                throw new IOException($"Failed to read the permissions: {Stdlib.GetLastError()}");
+            if ((stat.st_mode & FilePermissions.S_IFMT) != FilePermissions.S_IFREG || (stat.st_mode & FilePermissions.ACCESSPERMS) != ownerOnly || stat.st_uid != Syscall.geteuid())
+                return;
+
+            var (mode, group, acl) = m_newFilePermissions.GetOrAdd(folder, ProbeNewFilePermissions);
+
+            // A moved file keeps the group of the temporary folder, and the group bits of the mode are for
+            // the group that a new file in the destination gets
+            if (stat.st_gid != group && Syscall.fchown(fd, -1, unchecked((int)group)) != 0)
+                throw new IOException($"Failed to set the group: {Stdlib.GetLastError()}");
+
+            if (acl != null)
+            {
+                // With a named user or group in the list, the group bits of the mode hold the mask of the list
+                // and not what the group gets. Setting the list also sets the mode, and setting the mode
+                // first would give the group the mask.
+                if (Syscall.fsetxattr(fd, POSIX_ACL_ATTRIBUTE, acl) != 0)
+                    throw new IOException($"Failed to set the access control list: {Stdlib.GetLastError()}");
+                return;
+            }
+
+            // A list from a default list on the temporary folder would take effect again with the new mode
+            if (OperatingSystem.IsLinux() && Syscall.fremovexattr(fd, POSIX_ACL_ATTRIBUTE) != 0 && Stdlib.GetLastError() is var removeError && removeError != Errno.ENODATA && removeError != Errno.EOPNOTSUPP)
+                throw new IOException($"Failed to remove the access control list: {removeError}");
+
+            if (mode != ownerOnly && Syscall.fchmod(fd, mode) != 0)
+                throw new IOException($"Failed to set the mode: {Stdlib.GetLastError()}");
+        }
+
+        /// <summary>
+        /// Copies a stored file to a local file.
+        /// On Linux and macOS a file copy gives the target the mode of the source, also when the target is
+        /// there already. The target is usually a temporary file that only the current user can read, and it
+        /// would be opened to everyone that can read the stored file. Writing the data into the target
+        /// leaves the permissions of a file that is there as they are, and a file that is not there is
+        /// created for the current user only.
+        /// </summary>
+        /// <param name="source">The path of the stored file</param>
+        /// <param name="target">The path of the local file</param>
+        private void CopyToLocalFile(string source, string target)
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                systemIO.FileCopy(new PathString(source), new PathString(target), true);
+                return;
+            }
+
+            using (var input = systemIO.FileOpenRead(new PathString(source)))
+            using (var output = new FileStream(target, new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None, UnixCreateMode = OWNER_ONLY_MODE }))
+                Utility.Utility.CopyStream(input, output);
+        }
+
         /// <inheritdoc />
         public Task GetAsync(string remotename, string filename, CancellationToken cancelToken)
         {
@@ -558,7 +806,7 @@ namespace Duplicati.Library.Backend
             {
                 var source = GetRemoteName(remotename);
                 if (!m_hardlinkGet || !TryCreateHardLink(source, filename))
-                    systemIO.FileCopy(new PathString(source), new PathString(filename), true);
+                    CopyToLocalFile(source, filename);
                 return Task.CompletedTask;
             }
             catch (Exception ex)
