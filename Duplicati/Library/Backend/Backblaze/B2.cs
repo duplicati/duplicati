@@ -102,6 +102,16 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
     private const B2LockMode DEFAULT_LOCK_MODE = B2LockMode.Governance;
 
     /// <summary>
+    /// The action B2 reports for a large file that is started but not finished
+    /// </summary>
+    private const string ACTION_START = "start";
+
+    /// <summary>
+    /// The action B2 reports for a marker that hides the older versions of a file
+    /// </summary>
+    private const string ACTION_HIDE = "hide";
+
+    /// <summary>
     /// Default retry-after time in seconds for B2 API requests
     /// </summary>
     private const int B2_RETRY_AFTER_SECONDS = 5;
@@ -331,17 +341,41 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
     /// <exception cref="FileMissingException">Exception thrown when file is not found</exception>
     private async Task<string> GetFileId(string filename, CancellationToken cancelToken)
     {
-        if (_filecache != null && _filecache.TryGetValue(filename, out var value))
-            return value.OrderByDescending(x => x.UploadTimestamp).First().FileID
-                ?? throw new InvalidDataException("Missing file ID");
+        var file = FindCachedFile(filename);
+        if (file == null)
+        {
+            await RebuildFileCache(cancelToken).ConfigureAwait(false);
+            file = FindCachedFile(filename) ?? throw new FileMissingException();
+        }
 
-        await RebuildFileCache(cancelToken).ConfigureAwait(false);
+        return file.FileID ?? throw new InvalidDataException("Missing file ID");
+    }
 
-        if (_filecache != null && _filecache.TryGetValue(filename, out var value1))
-            return value1.OrderByDescending(x => x.UploadTimestamp).First().FileID
-                ?? throw new InvalidDataException("Missing file ID");
+    /// <summary>
+    /// Finds the visible version of a file in the cached listing
+    /// </summary>
+    /// <param name="filename">Filename</param>
+    /// <returns>The visible version, or <c>null</c> if the file is not cached or not visible</returns>
+    private FileEntity? FindCachedFile(string filename)
+        => _filecache != null && _filecache.TryGetValue(filename, out var versions)
+            ? GetVisibleVersion(versions)
+            : null;
 
-        throw new FileMissingException();
+    /// <summary>
+    /// Picks the version of a file that B2 shows under its name.
+    /// The listing has all versions, including hide markers and large files that are not finished.
+    /// An unfinished file does not replace the version before it, but a hide marker hides all older versions.
+    /// </summary>
+    /// <param name="versions">All versions of one file</param>
+    /// <returns>The visible version, or <c>null</c> if the file is hidden or has no finished version</returns>
+    private static FileEntity? GetVisibleVersion(IEnumerable<FileEntity> versions)
+    {
+        var newest = versions
+            .Where(x => x.Action != ACTION_START)
+            .OrderByDescending(x => x.UploadTimestamp)
+            .FirstOrDefault();
+
+        return newest?.Action == ACTION_HIDE ? null : newest;
     }
 
     /// <inheritdoc/>
@@ -432,15 +466,20 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
     /// <exception cref="Exception">Exceptions arising from either code execution or FileMissingException</exception>
     public async Task GetAsync(string remotename, Stream stream, CancellationToken cancellationToken)
     {
-        if (_filecache == null || !_filecache.ContainsKey(remotename))
-            await RebuildFileCache(cancellationToken).ConfigureAwait(false);
+        var file = FindCachedFile(remotename);
+        if (file == null)
+        {
+            var filecache = await RebuildFileCache(cancellationToken).ConfigureAwait(false);
+            if (filecache.TryGetValue(remotename, out var versions))
+                file = GetVisibleVersion(versions) ?? throw new FileMissingException();
+        }
 
         var config = await _b2AuthHelper.GetConfigAsync(cancellationToken).ConfigureAwait(false);
         var downloadUrl = string.IsNullOrWhiteSpace(_downloadUrl) ? config.DownloadUrl : _downloadUrl.TrimEnd('/');
 
-        using var request = _filecache != null && _filecache.ContainsKey(remotename)
+        using var request = file != null
             ? await _b2AuthHelper.CreateRequestAsync(
-                $"{downloadUrl}/b2api/v1/b2_download_file_by_id?fileId={Utility.UrlEncoding.UrlEncode(await GetFileId(remotename, cancellationToken))}", HttpMethod.Get, cancellationToken).ConfigureAwait(false)
+                $"{downloadUrl}/b2api/v1/b2_download_file_by_id?fileId={Utility.UrlEncoding.UrlEncode(file.FileID ?? throw new InvalidDataException("Missing file ID"))}", HttpMethod.Get, cancellationToken).ConfigureAwait(false)
             : await _b2AuthHelper.CreateRequestAsync(
                 $"{downloadUrl}/{_urlencodedPrefix}{Utility.UrlEncoding.UrlPathEncode(remotename)}", HttpMethod.Get, cancellationToken).ConfigureAwait(false);
 
@@ -583,9 +622,12 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
         var filecache = await RebuildFileCache(cancellationToken).ConfigureAwait(false);
         foreach (var x in filecache)
         {
-            var newest = x.Value.OrderByDescending(y => y.UploadTimestamp).First();
-            var ts = Utility.Utility.EPOCH.AddMilliseconds(newest.UploadTimestamp);
-            yield return new FileEntry(x.Key, newest.Size, ts, ts);
+            var visible = GetVisibleVersion(x.Value);
+            if (visible == null)
+                continue;
+
+            var ts = Utility.Utility.EPOCH.AddMilliseconds(visible.UploadTimestamp);
+            yield return new FileEntry(x.Key, visible.Size, ts, ts);
         }
     }
 
@@ -618,7 +660,17 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
     /// <returns></returns>
     /// <exception cref="FileMissingException">FileMissingException when file is not found</exception>
     /// <exception cref="Exception">Exceptions arising from either code execution</exception>
-    public async Task DeleteAsync(string remotename, CancellationToken cancellationToken)
+    public Task DeleteAsync(string remotename, CancellationToken cancellationToken)
+        => DeleteVersionsAsync(remotename, true, cancellationToken);
+
+    /// <summary>
+    /// Deletes cached versions of a remote file, optionally preserving unfinished large uploads
+    /// </summary>
+    /// <param name="remotename">Filename to delete versions of</param>
+    /// <param name="includeUnfinished">Whether to also delete unfinished large file (<c>start</c>) entries</param>
+    /// <param name="cancellationToken">CancellationToken that is combined with internal timeout token</param>
+    /// <exception cref="FileMissingException">Exception thrown when file is not found</exception>
+    private async Task DeleteVersionsAsync(string remotename, bool includeUnfinished, CancellationToken cancellationToken)
     {
         try
         {
@@ -630,8 +682,11 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
                 throw new FileMissingException();
 
             var config = await _b2AuthHelper.GetConfigAsync(cancellationToken).ConfigureAwait(false);
+            var versions = includeUnfinished
+                ? value
+                : value.Where(x => x.Action != ACTION_START);
 
-            foreach (var n in value.OrderBy(x => x.UploadTimestamp))
+            foreach (var n in versions.OrderBy(x => x.UploadTimestamp))
                 await Utility.Utility.WithTimeout(_timeouts.ShortTimeout, cancellationToken, async ct
                     => await _b2AuthHelper.PostAndGetJsonDataAsync<DeleteResponse>(
                         $"{config.APIUrl}/b2api/v1/b2_delete_file_version",
@@ -644,7 +699,10 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
                     ).ConfigureAwait(false)
                 ).ConfigureAwait(false);
 
-            filecache[remotename].Clear();
+            if (includeUnfinished)
+                value.Clear();
+            else
+                value.RemoveAll(x => x.Action != ACTION_START);
         }
         catch
         {
@@ -793,8 +851,8 @@ public class B2 : IStreamingBackend, ILockingBackend, IRenameEnabledBackend
                 ct).ConfigureAwait(false)
         ).ConfigureAwait(false);
 
-        // Delete old file
-        await DeleteAsync(oldname, cancellationToken).ConfigureAwait(false);
+        // Delete old file versions without cancelling unfinished large uploads
+        await DeleteVersionsAsync(oldname, false, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
