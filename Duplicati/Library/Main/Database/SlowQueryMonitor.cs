@@ -24,8 +24,6 @@ using System.Data;
 using System.Threading;
 using COSXML.Log;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Database;
 
 /// <summary>

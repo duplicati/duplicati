@@ -21,9 +21,8 @@
 
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using System.Xml;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace Duplicati.Library.Backend;
 
@@ -100,10 +99,12 @@ internal sealed record JottacloudError(string? ErrorId, string? Message, string?
     {
         try
         {
-            var json = JObject.Parse(body);
-            return Create((string?)json["error_id"], (string?)json["message"], (string?)json["cause"], (string?)json["x-id"]);
+            using var json = JsonDocument.Parse(body);
+            return Create(Get("error_id"), Get("message"), Get("cause"), Get("x-id"));
+
+            string? Get(string name) => json.RootElement.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null ? value.ToString() : null;
         }
-        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidCastException or FormatException)
+        catch (JsonException)
         {
             return null;
         }

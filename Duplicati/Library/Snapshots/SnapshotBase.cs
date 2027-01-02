@@ -76,12 +76,17 @@ namespace Duplicati.Library.Snapshots
         /// <returns>The filesystem entry</returns>
         public virtual ISourceProviderEntry? GetFilesystemEntry(string path, bool isFolder)
         {
-            if (isFolder && !DirectoryExists(path))
-                return null;
-            else if (!isFolder && !FileExists(path))
-                return null;
+            // One read tells that a file is there, and what a backup looks at for every file
+            var stat = GetEntryStat(path, isFolder);
+            if (stat == null)
+            {
+                if (isFolder && !DirectoryExists(path))
+                    return null;
+                else if (!isFolder && !FileExists(path))
+                    return null;
+            }
 
-            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false);
+            return new SnapshotSourceFileEntry(this, isFolder ? Util.AppendDirSeparator(path) : path, isFolder, false, false, stat);
         }
 
         /// <summary>
@@ -100,6 +105,8 @@ namespace Duplicati.Library.Snapshots
                         yield return entry;
                     else if (IsUndecodableName(f))
                         yield return new UndecodableNameEntry(f, false);
+                    else if (GetExamineFailure(f) is { } failure)
+                        yield return new InaccessibleEntry(f, false, failure);
                 }
 
                 foreach (var d in ListFolders(source.Path))
@@ -109,7 +116,33 @@ namespace Duplicati.Library.Snapshots
                         yield return entry;
                     else if (IsUndecodableName(d))
                         yield return new UndecodableNameEntry(Util.AppendDirSeparator(d), true);
+                    else if (GetExamineFailure(d) is { } failure)
+                        yield return new InaccessibleEntry(Util.AppendDirSeparator(d), true, failure);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Finds out why a listed entry was not found. An entry that is gone is not an error, as files
+        /// come and go while a backup runs. An entry that cannot be examined looks the same, as the
+        /// check for its existence does not tell them apart, but it is still there and is not backed up.
+        /// </summary>
+        /// <param name="localPath">The listed path</param>
+        /// <returns>The failure from examining the path, or null if the path is gone or can be examined</returns>
+        private Exception? GetExamineFailure(string localPath)
+        {
+            try
+            {
+                GetAttributes(localPath);
+                return null;
+            }
+            catch (Exception ex) when (ex is FileNotFoundException || ex is DirectoryNotFoundException)
+            {
+                return null;
+            }
+            catch (Exception ex)
+            {
+                return ex;
             }
         }
 
@@ -186,6 +219,14 @@ namespace Duplicati.Library.Snapshots
         /// <param name="localPath">The file or folder to examine</param>
         /// <param name="isSymlink">A flag indicating if the target is a symlink</param>
         public abstract Dictionary<string, string?> GetMetadata(string localPath, bool isSymlink);
+
+        /// <inheritdoc />
+        public virtual IReadOnlyCollection<string>? GetExtendedAttributeKeys(string localPath, bool isSymlink)
+            => null;
+
+        /// <inheritdoc />
+        public virtual SnapshotEntryStat? GetEntryStat(string localPath, bool isFolder)
+            => null;
 
         /// <summary>
         /// Gets a value indicating if the path points to a special file. No path is one here; the

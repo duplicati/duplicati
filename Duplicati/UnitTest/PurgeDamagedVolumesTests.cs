@@ -40,9 +40,9 @@ public class PurgeDamagedVolumesTests : BasicSetupHelper
 {
     private string Target => "file://" + TARGETFOLDER;
 
-    private Dictionary<string, string> Options(bool purgeDamaged)
+    private Dictionary<string, string?> Options(bool purgeDamaged)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["dblock-size"] = "1mb",
             ["number-of-retries"] = "0",

@@ -38,7 +38,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class VersionLabelRewriteTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private async Task RunAsync(Func<Controller, Task> operation, object? extra = null)
     {

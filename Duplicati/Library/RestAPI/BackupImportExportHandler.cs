@@ -116,6 +116,7 @@ public static class BackupImportExportHandler
             ipx.Backup.Metadata.Clear();
 
         ipx.Backup.ID = null;
+        ipx.Backup.ExternalID = null;
         if (!keepDatabasePath)
             ipx.Backup.DBPath = null;
         ipx.Backup.ConnectionStringID = -1;

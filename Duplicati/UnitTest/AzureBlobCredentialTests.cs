@@ -66,7 +66,7 @@ public class AzureBlobCredentialTests
         var handler = new EmptyContainerHandler();
         var timeout = TimeSpan.FromSeconds(30);
         var wrapper = new AzureBlobWrapper("account", Convert.ToBase64String(new byte[32]), sasToken, "container", "", null, new HashSet<AccessTier>(),
-            new TimeoutOptionsHelper.Timeouts(timeout, timeout, timeout, TimeSpan.FromMinutes(10)), 0, 1024 * 1024, handler);
+            new TimeoutOptionsHelper.Timeouts(timeout, timeout, timeout, TimeSpan.FromMinutes(10)), 0, 1024 * 1024, handler, null);
 
         await foreach (var _ in wrapper.ListContainerEntriesAsync(CancellationToken.None)) { }
         return handler;

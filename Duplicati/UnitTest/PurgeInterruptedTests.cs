@@ -43,7 +43,7 @@ public class PurgeInterruptedTests : BasicSetupHelper
     private static readonly string[] FirstVersion = ["keep.txt", "old.txt", "secret.txt"];
     private static readonly string[] SecondVersion = ["keep.txt", "new.txt", "secret.txt"];
 
-    private Dictionary<string, string> Options => TestOptions.Expand(new
+    private Dictionary<string, string?> Options => TestOptions.Expand(new
     {
         no_encryption = true,
         number_of_retries = 1,
@@ -181,12 +181,11 @@ public class PurgeInterruptedTests : BasicSetupHelper
         Assert.That(await VersionsAsync(), Is.EqualTo(new[] { new[] { "keep.txt", "old.txt" }, ["keep.txt", "new.txt"] }));
     }
 
-    [TestCase("false")]
-    [TestCase("true")]
-    public async Task ABackupAfterAKilledPurgeKeepsTheVersionsAsync(string disableSyntheticFilelist)
+    /// <summary>
+    /// Runs a purge and leaves the database as it is when the process is killed during the upload
+    /// </summary>
+    private async Task PurgeAndKillAsync()
     {
-        await MakeTwoVersionsAsync();
-
         // The database as it is on disk during the upload is what is left when the process is killed.
         // The last changes are in the write-ahead log.
         string[] suffixes = ["", "-wal"];
@@ -203,6 +202,14 @@ public class PurgeInterruptedTests : BasicSetupHelper
         File.Delete(DBFILE + "-shm");
         foreach (var suffix in suffixes)
             File.Move(copy + suffix, DBFILE + suffix, true);
+    }
+
+    [TestCase("false")]
+    [TestCase("true")]
+    public async Task ABackupAfterAKilledPurgeKeepsTheVersionsAsync(string disableSyntheticFilelist)
+    {
+        await MakeTwoVersionsAsync();
+        await PurgeAndKillAsync();
         File.WriteAllText(Path.Combine(DATAFOLDER, "third.txt"), "third.txt");
 
         await BackupAsync(("disable-synthetic-filelist", disableSyntheticFilelist));
@@ -211,5 +218,28 @@ public class PurgeInterruptedTests : BasicSetupHelper
         // files that are only in the later version.
         string[][] extra = disableSyntheticFilelist == "true" ? [] : [FirstVersion];
         Assert.That(await VersionsAsync(), Is.EqualTo((string[][])[FirstVersion, .. extra, SecondVersion, [.. SecondVersion, "third.txt"]]));
+    }
+
+    /// <summary>
+    /// The synthetic filelist completes the replacement as a version next to the one it was made
+    /// from, which still has the name
+    /// </summary>
+    [Test]
+    public async Task ABackupAfterAKilledPurgeDoesNotRepeatTheVersionNameAsync()
+    {
+        foreach (var name in FirstVersion)
+            File.WriteAllText(Path.Combine(DATAFOLDER, name), name);
+        await BackupAsync(("version-name", "before the upgrade"));
+        File.WriteAllText(Path.Combine(DATAFOLDER, "new.txt"), "new.txt");
+        await Task.Delay(TimeSpan.FromSeconds(3));
+        await BackupAsync();
+
+        await PurgeAndKillAsync();
+        File.WriteAllText(Path.Combine(DATAFOLDER, "third.txt"), "third.txt");
+        await BackupAsync();
+
+        using var c = CreateController(("all-versions", "true"));
+        var labels = (await c.ListAsync()).Filesets.OrderByDescending(x => x.Version).Select(x => x.Label).ToArray();
+        Assert.That(labels, Is.EqualTo(new[] { "before the upgrade", null, null, null }));
     }
 }

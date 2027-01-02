@@ -176,7 +176,8 @@ public sealed class Raid5Backend : IStreamWrappingBackend
         // The engine points a backend without folders at a sub-folder by adding it to the url
         var folder = new RelaxedUri(url).HostAndPath;
         var urls = GetDestinationUrls(options).Select(x => RaidDestinations.AppendPath(x, folder)).ToList();
-        m_destinations = RaidDestinations.Create(urls, options, OPTION_PREFIX, HELP_ID_PREFIX);
+        // Some backends already fail here when the destination is away
+        m_destinations = RaidDestinations.Create(urls, options, OPTION_PREFIX, HELP_ID_PREFIX, allowUnavailable: true);
     }
 
     /// <summary>
@@ -301,8 +302,9 @@ public sealed class Raid5Backend : IStreamWrappingBackend
 
         // Without any file there is nothing to read, and the folder may just not be created yet
         var failed = Enumerable.Range(0, results.Length).Where(x => results[x].Error != null).ToList();
+        // The caller creates the folders on a missing folder, which must not hide another error.
         if (failed.Count > 1 || failed.Count == 1 && results.All(x => x.Parts.Count == 0))
-            results[failed.First()].Error!.Throw();
+            results[failed.OrderBy(x => results[x].Error!.SourceException is FolderMissingException).First()].Error!.Throw();
 
         var files = results.SelectMany(x => x.Parts).GroupBy(x => x.Name.Name, StringComparer.Ordinal).ToDictionary(x => x.Key, x => x.ToList(), StringComparer.Ordinal);
         (int, Exception)? unavailable = failed.Count == 0 ? null : (failed.First(), results[failed.First()].Error!.SourceException);

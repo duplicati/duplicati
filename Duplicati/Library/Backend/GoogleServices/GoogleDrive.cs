@@ -74,7 +74,8 @@ namespace Duplicati.Library.Backend.GoogleDrive
                 .RequireCredentials(TOKEN_URL);
 
             m_timeouts = TimeoutOptionsHelper.Parse(options);
-            m_teamDriveID = options.GetValueOrDefault(TEAMDRIVE_ID);
+            var teamDriveId = options.GetValueOrDefault(TEAMDRIVE_ID);
+            m_teamDriveID = string.IsNullOrWhiteSpace(teamDriveId) ? null : teamDriveId;
             m_useTrash = Utility.Utility.ParseBoolOption(options, USE_TRASH_OPTION);
             m_oauth = new GoogleOAuthHelperHttpClient(auth.AuthId!, this.ProtocolKey, auth.OAuthUrl) { AutoAuthHeader = true };
             m_filecache = new Dictionary<string, GoogleDriveFolderItem[]>();
@@ -262,7 +263,7 @@ namespace Duplicati.Library.Backend.GoogleDrive
 
         private static string EscapeTitleEntries(string title)
         {
-            return title.Replace("'", "\\'");
+            return title.Replace("\\", "\\\\").Replace("'", "\\'");
         }
 
         #region IStreamingBackend implementation

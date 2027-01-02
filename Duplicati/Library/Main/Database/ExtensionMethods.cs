@@ -28,8 +28,6 @@ using System.Threading.Tasks;
 using Duplicati.Library.Utility;
 using Microsoft.Data.Sqlite;
 
-#nullable enable
-
 namespace Duplicati.Library.Main.Database;
 
 // This file is the layer that wraps the command's own execute methods, so it is the one place

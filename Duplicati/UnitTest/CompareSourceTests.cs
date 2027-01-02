@@ -50,9 +50,9 @@ public class CompareSourceTests : BasicSetupHelper
         File.SetLastWriteTimeUtc(path, time ?? FileTime);
     }
 
-    private Dictionary<string, string> Options(params (string Key, string Value)[] extra)
+    private Dictionary<string, string?> Options(params (string Key, string Value)[] extra)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var (key, value) in extra)
             options[key] = value;
         return options;
@@ -64,7 +64,7 @@ public class CompareSourceTests : BasicSetupHelper
         TestUtils.AssertResults(await c.BackupAsync(sources.Length == 0 ? [DATAFOLDER] : sources, filter));
     }
 
-    private async Task<IListChangesResults> CompareAsync(Dictionary<string, string>? options = null, IFilter? filter = null, params string[] sources)
+    private async Task<IListChangesResults> CompareAsync(Dictionary<string, string?>? options = null, IFilter? filter = null, params string[] sources)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options ?? Options(), null);
         return await c.CompareSourceAsync(sources.Length == 0 ? [DATAFOLDER] : sources, filter, null);

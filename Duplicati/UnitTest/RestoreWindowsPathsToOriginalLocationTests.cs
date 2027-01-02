@@ -83,7 +83,7 @@ public class RestoreWindowsPathsToOriginalLocationTests : BasicSetupHelper
 
         // A dry run reports the folders it would create, without writing to the root. The
         // legacy restore checks the restored files even in a dry run, and there are none.
-        var options = new Dictionary<string, string>(this.TestOptions)
+        var options = new Dictionary<string, string?>(this.TestOptions)
         {
             ["dry-run"] = "true",
             ["restore-legacy"] = legacy ? "true" : "false",

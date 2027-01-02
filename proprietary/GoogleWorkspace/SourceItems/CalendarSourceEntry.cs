@@ -33,7 +33,7 @@ internal class CalendarSourceEntry(SourceProvider provider, string parentPath, s
     /// <summary>
     /// The status of an event that was deleted, or of a cancelled instance of a recurring event
     /// </summary>
-    private const string CANCELLED_STATUS = "cancelled";
+    internal const string CANCELLED_STATUS = "cancelled";
 
     public override async IAsyncEnumerable<ISourceProviderEntry> Enumerate([EnumeratorCancellation] CancellationToken cancellationToken)
     {

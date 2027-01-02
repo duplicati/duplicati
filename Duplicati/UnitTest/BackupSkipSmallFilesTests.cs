@@ -49,9 +49,9 @@ public class BackupSkipSmallFilesTests : BasicSetupHelper
         File.WriteAllBytes(LargeFile, new byte[4096]);
     }
 
-    private async Task<string[]> BackUpAsync(Dictionary<string, string> extraOptions)
+    private async Task<string[]> BackUpAsync(Dictionary<string, string?> extraOptions)
     {
-        var options = new Dictionary<string, string>(TestOptions);
+        var options = new Dictionary<string, string?>(TestOptions);
         foreach (var option in extraOptions)
             options[option.Key] = option.Value;
 

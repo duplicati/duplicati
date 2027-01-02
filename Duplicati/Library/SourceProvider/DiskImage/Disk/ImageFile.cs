@@ -29,6 +29,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
+using Duplicati.Library.Common.IO;
 using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
 using Duplicati.Library.SourceProvider.DiskImage.General;
@@ -77,6 +78,7 @@ internal sealed partial class ImageFile : IRawDisk
     private bool m_disposed;
     private bool m_hasGeometry;
     private volatile bool m_hasWritten;
+    private bool m_ownerOnly;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ImageFile"/> class.
@@ -129,6 +131,11 @@ internal sealed partial class ImageFile : IRawDisk
     public bool IsOpen => m_opened;
 
     /// <summary>
+    /// Gets whether the file was created with access for the current user only.
+    /// </summary>
+    public bool IsOwnerOnly => m_ownerOnly;
+
+    /// <summary>
     /// Gets the layout of the initialized image.
     /// </summary>
     private ImageLayout Layout
@@ -164,6 +171,10 @@ internal sealed partial class ImageFile : IRawDisk
         {
             if (m_createNew)
             {
+                // A new image holds the restored disk before it is put in its place, so it is
+                // limited to the current user. Creating the file again keeps its permissions.
+                using (SystemIO.IO_OS.FileOpenReadWriteOwnerOnly(new PathString(m_filePath), false, out var limitError))
+                    m_ownerOnly = limitError == null;
                 m_handle = File.OpenHandle(m_filePath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.RandomAccess);
                 m_layout = ImageLayout.Create(m_format!.Value, m_sparse, Path.GetFileName(m_devicePath));
 

@@ -46,9 +46,9 @@ public class EncryptWhileWritingTests : BasicSetupHelper
 {
     private const int BLOCKSIZE = 10 * 1024;
 
-    private Dictionary<string, string> CreateOptions(params (string Key, string Value)[] extra)
+    private Dictionary<string, string?> CreateOptions(params (string Key, string Value)[] extra)
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["blocksize"] = "10kb", ["dblock-size"] = "200kb" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["blocksize"] = "10kb", ["dblock-size"] = "200kb" };
         foreach (var (key, value) in extra)
             options[key] = value;
         return options;
@@ -265,7 +265,7 @@ public class EncryptWhileWritingTests : BasicSetupHelper
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
 
-        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER }, null))
+        using (var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER }, null))
             TestUtils.AssertResults(await c.RestoreAsync(["*"]));
         TestUtils.AssertDirectoryTreesAreEquivalent(DATAFOLDER, RESTOREFOLDER, false, "Restore");
     }

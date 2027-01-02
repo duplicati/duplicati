@@ -37,6 +37,7 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Text.RegularExpressions;
 using Duplicati.WebserverCore.Abstractions;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Duplicati.Library.Common.IO;
 
 
@@ -192,6 +193,8 @@ namespace Duplicati.Server.Database
 
             // Earlier versions changed the setting without the connection strings, so they are checked on each start
             changed |= ReWriteConnectionStringUrls();
+            // Earlier versions stored the options of the additional destinations as text, also with encryption
+            changed |= ReWriteBackupTargetUrlOptions();
 
             if (changed)
             {
@@ -234,6 +237,56 @@ namespace Duplicati.Server.Database
                     }
 
                     cmd.SetParameterValue("@BaseUrl", url)
+                        .SetParameterValue("@ID", id)
+                        .ExecuteNonQuery();
+                    changed = true;
+                }
+
+                return changed;
+            }
+        }
+
+        /// <summary>
+        /// Stores the options of the additional destinations again that are encrypted when they should not be, or the reverse
+        /// </summary>
+        /// <returns><c>true</c> if any were changed; <c>false</c> otherwise</returns>
+        private bool ReWriteBackupTargetUrlOptions()
+        {
+            lock (m_lock)
+            {
+                var changed = false;
+                var stored = ReadFromDb(
+                    rd => (ID: ConvertToInt64(rd, 0), Options: ConvertToString(rd, 1) ?? ""),
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Options"" FROM ""BackupTargetUrl"" WHERE ""Options"" IS NOT NULL AND ""Options"" != ''"));
+
+                using var cmd = m_connection.CreateCommand(@"UPDATE ""BackupTargetUrl"" SET ""Options"" = @Options WHERE ""ID"" = @ID");
+                foreach (var (id, storedOptions) in stored)
+                {
+                    var rewritten = false;
+                    string options;
+                    try
+                    {
+                        // An earlier version can have saved values as text next to encrypted ones, so each value is checked
+                        options = MapTargetOptionValues(storedOptions, value =>
+                        {
+                            if (IsEncryptedTargetOptionValue(value, out _) == m_encryptSensitiveFields)
+                                return value;
+
+                            rewritten = true;
+                            return m_encryptSensitiveFields ? EncryptTargetOptionValue(value, m_key) : DecryptTargetOptionValue(value, m_key);
+                        });
+                    }
+                    catch (Exception ex)
+                    {
+                        // They can be encrypted with a key that is no longer used, which must not keep the server from starting
+                        Library.Logging.Log.WriteWarningMessage(LOGTAG, "TargetOptionsNotReadable", ex, "The options of the additional destination with ID {0} could not be stored again and are left as they are", id);
+                        continue;
+                    }
+
+                    if (!rewritten)
+                        continue;
+
+                    cmd.SetParameterValue("@Options", options)
                         .SetParameterValue("@ID", id)
                         .ExecuteNonQuery();
                     changed = true;
@@ -300,6 +353,8 @@ namespace Duplicati.Server.Database
             exportBackup.SetDBPath(GetRelativeDbPath(backup.DBPath));
             // Backup IDs only have a meaning on this server, so the reference is not exported
             exportBackup.RunAfterBackupID = null;
+            // The ID ties the backup to the console that manages it here, and a copy is not managed by it
+            exportBackup.ExternalID = null;
             return new Serializable.ImportExportStructure()
             {
                 CreatedByVersion = UpdaterManager.SelfVersion.Version ?? "Unknown",
@@ -686,8 +741,9 @@ namespace Duplicati.Server.Database
                         RunAfterBackupID = ConvertToString(rd, 8),
                         RunAfterCondition = Library.Utility.Utility.ParseEnum(ConvertToString(rd, 9), Serialization.RunAfterCondition.Success),
                         ConnectionStringID = ConvertToInt64(rd, 10),
+                        ExternalID = ConvertToString(rd, 11) is { Length: > 0 } externalId ? externalId : null, // Stored as an empty string if there is none
                     },
-                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"" FROM ""Backup"" WHERE ID = @Id")
+                    cmd => cmd.SetCommandAndParameters(@"SELECT ""ID"", ""Name"", ""Description"", ""Tags"", ""TargetURL"", ""DBPath"", ""OperationType"", ""Enabled"", ""RunAfterBackupID"", ""RunAfterCondition"", ""ConnectionStringID"", ""ExternalID"" FROM ""Backup"" WHERE ID = @Id")
                         .SetParameterValue("@Id", id))
                     .FirstOrDefault();
 
@@ -2329,7 +2385,7 @@ namespace Duplicati.Server.Database
                         Mode = ConvertToString(rd, 4) ?? "inline",
                         Interval = ConvertToString(rd, 5),
                         ConnectionStringID = ConvertToInt64(rd, 6),
-                        Options = ParseOptionsJson(ConvertToString(rd, 7)),
+                        Options = ParseOptionsJson(MapTargetOptionValues(ConvertToString(rd, 7) ?? "", value => DecryptTargetOptionValue(value, m_key))),
                         CreatedAt = ConvertToDateTime(rd, 8),
                         UpdatedAt = ConvertToDateTime(rd, 9)
                     },
@@ -2337,6 +2393,92 @@ namespace Duplicati.Server.Database
                         .SetParameterValue("@Id", backupId))
                     .ToList();
             }
+        }
+
+        /// <summary>
+        /// Replaces each value in the stored options of an additional destination.
+        /// Values that are null, and options that are not a JSON object, are returned as they are.
+        /// </summary>
+        /// <param name="json">The options as they are stored</param>
+        /// <param name="map">The method that gives the new value for a value; it can return the value it was given to keep it</param>
+        /// <returns>The options with the new values</returns>
+        public static string MapTargetOptionValues(string json, Func<JsonNode, JsonNode?> map)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return json;
+
+            JsonObject? options;
+            try
+            {
+                options = JsonNode.Parse(json) as JsonObject;
+            }
+            catch (JsonException)
+            {
+                return json;
+            }
+
+            if (options == null)
+                return json;
+
+            foreach (var name in options.Select(x => x.Key).ToList())
+            {
+                var item = options[name];
+                if (item == null)
+                    continue;
+
+                var mapped = map(item);
+                // A node cannot be added to the object it is already in
+                if (!ReferenceEquals(mapped, item))
+                    options[name] = mapped;
+            }
+
+            return options.ToJsonString();
+        }
+
+        /// <summary>
+        /// Checks if a value in the stored options of an additional destination is encrypted
+        /// </summary>
+        /// <param name="value">The value as it is stored</param>
+        /// <param name="encrypted">The encrypted text, if the value is encrypted</param>
+        /// <returns><c>true</c> if the value is encrypted; <c>false</c> otherwise</returns>
+        public static bool IsEncryptedTargetOptionValue(JsonNode value, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? encrypted)
+        {
+            if (value is JsonValue item && item.TryGetValue<string>(out var text) && EncryptedFieldHelper.IsEncryptedString(text))
+            {
+                encrypted = text;
+                return true;
+            }
+
+            encrypted = null;
+            return false;
+        }
+
+        /// <summary>
+        /// Encrypts a value in the options of an additional destination, unless it already is encrypted.
+        /// The JSON text of the value is encrypted, so a number, or text inside an object or an array,
+        /// is protected as well and gets its type back when it is decrypted.
+        /// </summary>
+        /// <param name="value">The value to encrypt</param>
+        /// <param name="key">The key to encrypt with</param>
+        /// <returns>The encrypted value</returns>
+        private static JsonNode EncryptTargetOptionValue(JsonNode value, EncryptedFieldHelper.KeyInstance? key)
+            => IsEncryptedTargetOptionValue(value, out _)
+                ? value
+                : JsonValue.Create(EncryptedFieldHelper.Encrypt(value.ToJsonString(), key));
+
+        /// <summary>
+        /// Decrypts a value in the stored options of an additional destination, unless it is not encrypted
+        /// </summary>
+        /// <param name="value">The value as it is stored</param>
+        /// <param name="key">The key to decrypt with</param>
+        /// <returns>The value that was encrypted</returns>
+        private static JsonNode? DecryptTargetOptionValue(JsonNode value, EncryptedFieldHelper.KeyInstance? key)
+        {
+            if (!IsEncryptedTargetOptionValue(value, out var encrypted))
+                return value;
+
+            var json = EncryptedFieldHelper.Decrypt(encrypted, key);
+            return json == null ? null : JsonNode.Parse(json);
         }
 
         /// <summary>
@@ -2388,9 +2530,14 @@ namespace Duplicati.Server.Database
                             ? EncryptedFieldHelper.Encrypt(target.TargetUrl, m_key)
                             : target.TargetUrl;
 
+                        // The options can hold passwords, so their values are encrypted. Each value is encrypted
+                        // by itself, as an earlier version reads the options as JSON and drops what it cannot parse.
+                        // A value can be a number or hold other values, so it is the JSON text of the value that is encrypted.
                         var optionsJson = target.Options != null
                             ? JsonSerializer.Serialize(target.Options)
                             : null;
+                        if (optionsJson != null && m_encryptSensitiveFields)
+                            optionsJson = MapTargetOptionValues(optionsJson, value => EncryptTargetOptionValue(value, m_key));
 
                         using (var cmd = m_connection.CreateCommand(tr))
                         {

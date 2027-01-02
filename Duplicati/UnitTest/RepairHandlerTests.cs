@@ -78,7 +78,7 @@ namespace Duplicati.UnitTest
                 File.WriteAllBytes(Path.Combine(this.DATAFOLDER, $"{k}"), data);
             }
 
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var backupResults = await c.BackupAsync([this.DATAFOLDER]);
@@ -91,7 +91,7 @@ namespace Duplicati.UnitTest
             var expectedBlocksetIDs = new List<int>();
             var expectedIndexes = new List<int>();
             var expectedHashes = new List<string?>();
-            using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             {
                 // Read the contents of the BlocklistHash table so that we can
                 // compare them to the contents after the repair operation.
@@ -124,7 +124,7 @@ namespace Duplicati.UnitTest
             var repairedBlocksetIDs = new List<int>();
             var repairedIndexes = new List<int>();
             var repairedHashes = new List<string?>();
-            using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var connection = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             {
                 using (var command = connection.CreateCommand())
                 using (var reader = command.ExecuteReader(selectStatement))
@@ -155,7 +155,7 @@ namespace Duplicati.UnitTest
         [TestCase("false")]
         public async Task RepairMissingIndexFilesAsync(string noEncryption)
         {
-            var options = new Dictionary<string, string>(this.TestOptions) { ["no-encryption"] = noEncryption };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["no-encryption"] = noEncryption };
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var backupResults = await c.BackupAsync([this.DATAFOLDER]);
@@ -184,7 +184,7 @@ namespace Duplicati.UnitTest
         public async Task RepairMissingIndexFilesBlocklistAsync()
         {
             // See issue #3202
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = "1KB",
                 ["no-encryption"] = "true"
@@ -234,7 +234,7 @@ namespace Duplicati.UnitTest
         public async Task RecreateWithDefectIndexBlockAsync()
         {
             // See issue #3202
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = "1KB",
                 ["no-encryption"] = "true"
@@ -301,7 +301,7 @@ namespace Duplicati.UnitTest
             }
 
             // Delete database and recreate
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -320,7 +320,7 @@ namespace Duplicati.UnitTest
             }
 
             // Delete database and recreate
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             // No errors with recreated index file
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
@@ -337,7 +337,7 @@ namespace Duplicati.UnitTest
         public async Task AutoCleanupRepairDoesNotLockDatabaseAsync()
         {
             // See issue #3635, #4631
-            var options = new Dictionary<string, string>(this.TestOptions)
+            var options = new Dictionary<string, string?>(this.TestOptions)
             {
                 ["blocksize"] = "1KB",
                 ["no-encryption"] = "true",
@@ -358,7 +358,7 @@ namespace Duplicati.UnitTest
             var dblockFiles = Directory.EnumerateFiles(this.TARGETFOLDER, "*dblock*").ToArray();
             Assert.Greater(dblockFiles.Length, 0);
             var sourcename = Path.GetFileName(dblockFiles.First());
-            var p = VolumeBase.ParseFilename(sourcename);
+            var p = VolumeBase.ParseFilename(sourcename)!;
             var guid = VolumeWriterBase.GenerateGuid();
             var time = p.Time.Ticks == 0 ? p.Time : p.Time.AddSeconds(1);
             var newname = VolumeBase.GenerateFilename(p.FileType, p.Prefix, guid, time, p.CompressionModule, p.EncryptionModule);
@@ -381,7 +381,7 @@ namespace Duplicati.UnitTest
             File.Copy(Path.Combine(this.TARGETFOLDER, sourcename), Path.Combine(this.TARGETFOLDER, newname));
 
             // Delete the database
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             // Recreate with an extra volume
             System.Threading.Thread.Sleep(delaytime);
@@ -401,7 +401,7 @@ namespace Duplicati.UnitTest
         public async Task RepairExtraIndexFilesAsync(string noEncryption)
         {
             // Extra index files will be added to the database and should have a correct link established
-            var options = new Dictionary<string, string>(this.TestOptions) { ["no-encryption"] = noEncryption };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["no-encryption"] = noEncryption };
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
@@ -495,7 +495,7 @@ namespace Duplicati.UnitTest
                 dlistFiles = dlistFiles.Reverse();
 
             var dlistFile = dlistFiles.First();
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand("DELETE FROM RemoteVolume WHERE Name = @Name"))
                 Assert.AreEqual(1, await cmd.SetParameterValue("@Name", Path.GetFileName(dlistFile)).ExecuteNonQueryAsync());
 
@@ -515,12 +515,12 @@ namespace Duplicati.UnitTest
             }
 
             // Check that the entry was recreated
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand("SELECT COUNT(*) FROM RemoteVolume WHERE Name LIKE '%.dlist.%' AND State != @State"))
                 Assert.AreEqual(2, cmd.SetParameterValue("@State", RemoteVolumeState.Deleted.ToString()).ExecuteScalarInt64(-1));
 
             // Delete the database and check that the result is correct
-            File.Delete(options["dbpath"]);
+            File.Delete(options["dbpath"]!);
 
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
@@ -552,7 +552,7 @@ namespace Duplicati.UnitTest
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Remove a fileset
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand())
             {
                 var filesetId = cmd.ExecuteScalarInt64("SELECT Id FROM Fileset ORDER BY Id DESC LIMIT 1");
@@ -571,7 +571,7 @@ namespace Duplicati.UnitTest
                 Assert.ThrowsAsync<DatabaseInconsistencyException>(() => c.BackupAsync(new[] { this.DATAFOLDER }));
 
             // Since we have removed the entry that is being checked here, we need to disable the check
-            var repairOptions = new Dictionary<string, string>(options) { ["repair-ignore-outdated-database"] = "true" };
+            var repairOptions = new Dictionary<string, string?>(options) { ["repair-ignore-outdated-database"] = "true" };
             using (var c = new Controller("file://" + this.TARGETFOLDER, repairOptions, null))
             {
                 var repairResults = await c.RepairAsync();
@@ -582,7 +582,7 @@ namespace Duplicati.UnitTest
             }
 
             // Check that entry was recreated
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand())
                 Assert.AreEqual(2, cmd.ExecuteScalarInt64("SELECT COUNT(*) FROM Fileset"));
         }
@@ -606,7 +606,7 @@ namespace Duplicati.UnitTest
             // Remove a fileset
             long filesetEntries;
             long fileLookupEntries;
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand())
             {
                 filesetEntries = cmd.ExecuteScalarInt64("SELECT COUNT(*) FROM FilesetEntry");
@@ -629,7 +629,7 @@ namespace Duplicati.UnitTest
             }
 
             // Check that entry was recreated
-            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]))
+            using (var con = await SQLiteLoader.LoadConnectionAsync(options["dbpath"]!))
             using (var cmd = con.CreateCommand())
             {
                 Assert.AreEqual(filesetEntries, cmd.ExecuteScalarInt64("SELECT COUNT(*) FROM FilesetEntry"));
@@ -693,13 +693,13 @@ namespace Duplicati.UnitTest
         [Category("RepairHandler")]
         public async Task RepairReportsZeroLengthMetadataAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             WriteFileWithDistinctMetadata("a.txt", "a", 1);
             WriteFileWithDistinctMetadata("b.txt", "b", 2);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
-            await BreakOneMetadataEntryAsync(options["dbpath"], "a.txt");
+            await BreakOneMetadataEntryAsync(options["dbpath"]!, "a.txt");
 
             // Repair reports the damage and changes nothing: the metadata is recorded in the filelists at
             // the destination, so a local replacement would be undone by the next recreate, and until then
@@ -721,7 +721,7 @@ namespace Duplicati.UnitTest
 
                 // Repeating this must not fail and must not change anything: a repair loop that kept
                 // "fixing" the same entry forever is what users reported
-                Assert.AreEqual(1, await CountZeroLengthMetadataAsync(options["dbpath"]), "Repair must not change the metadata");
+                Assert.AreEqual(1, await CountZeroLengthMetadataAsync(options["dbpath"]!), "Repair must not change the metadata");
             }
 
             // purge-broken-files is the command that can resolve it
@@ -732,7 +732,7 @@ namespace Duplicati.UnitTest
                 Assert.AreEqual(1, res.Warnings.Count(x => x.Contains("MetadataReplacedWithEmpty")));
             }
 
-            Assert.AreEqual(0, await CountZeroLengthMetadataAsync(options["dbpath"]), "purge-broken-files should have resolved it");
+            Assert.AreEqual(0, await CountZeroLengthMetadataAsync(options["dbpath"]!), "purge-broken-files should have resolved it");
 
             // After that, repair no longer reports unrestorable metadata. The corrupt blockset row itself
             // survives, unreferenced, because repair deliberately does not delete unreferenced blocksets -
@@ -756,7 +756,7 @@ namespace Duplicati.UnitTest
         [Category("RepairHandler")]
         public async Task RepairIsRepeatableAsync()
         {
-            var options = new Dictionary<string, string>(this.TestOptions);
+            var options = new Dictionary<string, string?>(this.TestOptions);
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
                 TestUtils.AssertResults(await c.BackupAsync(new[] { this.DATAFOLDER }));
 
@@ -850,7 +850,7 @@ namespace Duplicati.UnitTest
             }
             var original = File.ReadAllBytes(dbpath);
 
-            var options = new Dictionary<string, string>(this.TestOptions) { ["dbpath"] = dbpath };
+            var options = new Dictionary<string, string?>(this.TestOptions) { ["dbpath"] = dbpath };
             using (var c = new Controller("file://" + this.TARGETFOLDER, options, null))
             {
                 var results = await c.RepairAsync();

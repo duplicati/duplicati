@@ -145,7 +145,7 @@ namespace Duplicati.Library.UsageReporter
                         if ((forceSend && rs.Items.Count > 0) || (rs.Items.Count > MAX_ITEMS_IN_SET))
                         {
                             var nextFilename = GetTempFilename(instanceid);
-                            self.Output.WriteNoWait(tf);
+                            Reporter.QueueBestEffort(self.Output, tf);
                             rs = new ReportSet();
 
                             await ProcessAbandonedFiles(self.Output, self.Input, null).ConfigureAwait(false);
@@ -187,7 +187,7 @@ namespace Duplicati.Library.UsageReporter
                 if (abandonLeft > 0 && f.Value > abandonCutOff)
                 {
                     abandonLeft--;
-                    target.WriteNoWait(f.Key);
+                    Reporter.QueueBestEffort(target, f.Key);
                 }
                 else
                 {

@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using Duplicati.Library.Interface;
 
@@ -42,7 +43,8 @@ public class BasicResultsDto
     public bool Interrupted { get; set; }
     public bool Fatal { get; set; }
 
-    public static BasicResultsDto FromResults(IBasicResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static BasicResultsDto? FromResults(IBasicResults? results)
     {
         if (results == null) return null;
         return new BasicResultsDto
@@ -87,16 +89,17 @@ public class BackupResultsDto : BasicResultsDto
     public bool PartialBackup { get; set; }
     public bool Dryrun { get; set; }
 
-    public CompactResultsDto CompactResults { get; set; }
-    public DeleteResultsDto DeleteResults { get; set; }
-    public RepairResultsDto RepairResults { get; set; }
-    public SetLockResultsDto LockResults { get; set; }
-    public VacuumResultsDto VacuumResults { get; set; }
-    public RestoreTestResultsDto RestoreTestResults { get; set; }
-    public BackendStatisticsDto BackendStatistics { get; set; }
-    public RemoteSynchronizationResultsDto[] RemoteSynchronizationResults { get; set; }
+    public CompactResultsDto? CompactResults { get; set; }
+    public DeleteResultsDto? DeleteResults { get; set; }
+    public RepairResultsDto? RepairResults { get; set; }
+    public SetLockResultsDto? LockResults { get; set; }
+    public VacuumResultsDto? VacuumResults { get; set; }
+    public RestoreTestResultsDto? RestoreTestResults { get; set; }
+    public BackendStatisticsDto? BackendStatistics { get; set; }
+    public RemoteSynchronizationResultsDto[]? RemoteSynchronizationResults { get; set; }
 
-    public static BackupResultsDto FromResults(IBackupResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static BackupResultsDto? FromResults(IBackupResults? results)
     {
         if (results == null) return null;
         return new BackupResultsDto
@@ -136,7 +139,7 @@ public class BackupResultsDto : BasicResultsDto
             VacuumResults = VacuumResultsDto.FromResults(results.VacuumResults),
             RestoreTestResults = RestoreTestResultsDto.FromResults(results.RestoreTestResults),
             BackendStatistics = BackendStatisticsDto.FromResults(results.BackendStatistics),
-            RemoteSynchronizationResults = results.RemoteSynchronizationResults?.Select(RemoteSynchronizationResultsDto.FromResults).ToArray()
+            RemoteSynchronizationResults = results.RemoteSynchronizationResults?.Select(x => RemoteSynchronizationResultsDto.FromResults(x)).ToArray()
         };
     }
 }
@@ -166,7 +169,8 @@ public class BackendStatisticsDto
     public long FreeQuotaSpace { get; set; }
     public long AssignedQuotaSpace { get; set; }
 
-    public static BackendStatisticsDto FromResults(IBackendStatstics stats)
+    [return: NotNullIfNotNull(nameof(stats))]
+    public static BackendStatisticsDto? FromResults(IBackendStatstics? stats)
     {
         if (stats == null) return null;
         var dto = new BackendStatisticsDto
@@ -212,10 +216,11 @@ public class CompactResultsDto : BasicResultsDto
     public long DownloadedFileSize { get; set; }
     public long UploadedFileSize { get; set; }
     public bool Dryrun { get; set; }
-    public VacuumResultsDto VacuumResults { get; set; }
-    public BackendStatisticsDto BackendStatistics { get; set; }
+    public VacuumResultsDto? VacuumResults { get; set; }
+    public BackendStatisticsDto? BackendStatistics { get; set; }
 
-    public static CompactResultsDto FromResults(ICompactResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static CompactResultsDto? FromResults(ICompactResults? results)
     {
         if (results == null) return null;
         return new CompactResultsDto
@@ -247,7 +252,8 @@ public class CompactResultsDto : BasicResultsDto
 [Serializable]
 public class VacuumResultsDto : BasicResultsDto
 {
-    public static VacuumResultsDto FromResults(IVacuumResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static VacuumResultsDto? FromResults(IVacuumResults? results)
     {
         if (results == null) return null;
         return new VacuumResultsDto
@@ -280,7 +286,8 @@ public class SyncResultsDto : BasicResultsDto
     public long SizeOfUploadedFiles { get; set; }
     public long SizeOfDeletedFiles { get; set; }
 
-    public static SyncResultsDto FromResults(ISyncResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SyncResultsDto? FromResults(ISyncResults? results)
     {
         if (results == null) return null;
         return new SyncResultsDto
@@ -313,11 +320,12 @@ public class SyncResultsDto : BasicResultsDto
 public class DeleteResultsDto : BasicResultsDto
 {
     public List<Tuple<long, DateTime>> DeletedSets { get; set; } = new();
-    public CompactResultsDto CompactResults { get; set; }
-    public BackendStatisticsDto BackendStatistics { get; set; }
+    public CompactResultsDto? CompactResults { get; set; }
+    public BackendStatisticsDto? BackendStatistics { get; set; }
     public bool Dryrun { get; set; }
 
-    public static DeleteResultsDto FromResults(IDeleteResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static DeleteResultsDto? FromResults(IDeleteResults? results)
     {
         if (results == null) return null;
         return new DeleteResultsDto
@@ -344,10 +352,11 @@ public class DeleteResultsDto : BasicResultsDto
 [Serializable]
 public class RepairResultsDto : BasicResultsDto
 {
-    public RecreateDatabaseResultsDto RecreateDatabaseResults { get; set; }
-    public BackendStatisticsDto BackendStatistics { get; set; }
+    public RecreateDatabaseResultsDto? RecreateDatabaseResults { get; set; }
+    public BackendStatisticsDto? BackendStatistics { get; set; }
 
-    public static RepairResultsDto FromResults(IRepairResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RepairResultsDto? FromResults(IRepairResults? results)
     {
         if (results == null) return null;
         return new RepairResultsDto
@@ -372,7 +381,8 @@ public class RepairResultsDto : BasicResultsDto
 [Serializable]
 public class RecreateDatabaseResultsDto : BasicResultsDto
 {
-    public static RecreateDatabaseResultsDto FromResults(IRecreateDatabaseResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RecreateDatabaseResultsDto? FromResults(IRecreateDatabaseResults? results)
     {
         if (results == null) return null;
         return new RecreateDatabaseResultsDto
@@ -398,7 +408,8 @@ public class SetLockResultsDto : BasicResultsDto
     public long VolumesRead { get; set; }
     public long VolumesUpdated { get; set; }
 
-    public static SetLockResultsDto FromResults(ISetLockResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SetLockResultsDto? FromResults(ISetLockResults? results)
     {
         if (results == null) return null;
         return new SetLockResultsDto
@@ -423,8 +434,8 @@ public class SetLockResultsDto : BasicResultsDto
 [Serializable]
 public class ListFailedPathsResultPathDto
 {
-    public string Path { get; set; }
-    public string Reason { get; set; }
+    public string? Path { get; set; }
+    public string? Reason { get; set; }
     public bool InVersion { get; set; }
 }
 
@@ -437,9 +448,10 @@ public class ListFailedPathsResultsDto : BasicResultsDto
     public long BackupVersion { get; set; }
     public DateTime Time { get; set; }
     public bool Recorded { get; set; }
-    public List<ListFailedPathsResultPathDto> Paths { get; set; }
+    public List<ListFailedPathsResultPathDto> Paths { get; set; } = [];
 
-    public static ListFailedPathsResultsDto FromResults(IListFailedPathsResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListFailedPathsResultsDto? FromResults(IListFailedPathsResults? results)
     {
         if (results == null) return null;
         return new ListFailedPathsResultsDto
@@ -468,9 +480,10 @@ public class SetVersionLabelResultsDto : BasicResultsDto
 {
     public long BackupVersion { get; set; }
     public DateTime Time { get; set; }
-    public string Label { get; set; }
+    public string? Label { get; set; }
 
-    public static SetVersionLabelResultsDto FromResults(ISetVersionLabelResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SetVersionLabelResultsDto? FromResults(ISetVersionLabelResults? results)
     {
         if (results == null) return null;
         return new SetVersionLabelResultsDto
@@ -496,7 +509,7 @@ public class SetVersionLabelResultsDto : BasicResultsDto
 [Serializable]
 public class RemoteSynchronizationResultsDto : BasicResultsDto
 {
-    public string Destination { get; set; }
+    public string? Destination { get; set; }
     public long DeletedFileCount { get; set; }
     public long RenamedFileCount { get; set; }
     public long CopiedFileCount { get; set; }
@@ -504,7 +517,8 @@ public class RemoteSynchronizationResultsDto : BasicResultsDto
     public long FailedVerificationCount { get; set; }
     public long CopiedFileSize { get; set; }
 
-    public static RemoteSynchronizationResultsDto FromResults(IRemoteSynchronizationResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RemoteSynchronizationResultsDto? FromResults(IRemoteSynchronizationResults? results)
     {
         if (results == null) return null;
         return new RemoteSynchronizationResultsDto
@@ -545,10 +559,11 @@ public class RestoreResultsDto : BasicResultsDto
     public long DeletedSymlinks { get; set; }
     public long UnmodifiedFiles { get; set; }
     public long SizeOfUnmodifiedFiles { get; set; }
-    public string RestorePath { get; set; }
-    public RecreateDatabaseResultsDto RecreateDatabaseResults { get; set; }
+    public string? RestorePath { get; set; }
+    public RecreateDatabaseResultsDto? RecreateDatabaseResults { get; set; }
 
-    public static RestoreResultsDto FromResults(IRestoreResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RestoreResultsDto? FromResults(IRestoreResults? results)
     {
         if (results == null) return null;
         return new RestoreResultsDto
@@ -563,12 +578,15 @@ public class RestoreResultsDto : BasicResultsDto
             Interrupted = results.Interrupted,
             RestoredFiles = results.RestoredFiles,
             SizeOfRestoredFiles = results.SizeOfRestoredFiles,
+            SizeOfRestoredData = results.SizeOfRestoredData,
             RestoredFolders = results.RestoredFolders,
             RestoredSymlinks = results.RestoredSymlinks,
             PatchedFiles = results.PatchedFiles,
             DeletedFiles = results.DeletedFiles,
             DeletedFolders = results.DeletedFolders,
             DeletedSymlinks = results.DeletedSymlinks,
+            UnmodifiedFiles = results.UnmodifiedFiles,
+            SizeOfUnmodifiedFiles = results.SizeOfUnmodifiedFiles,
             RestorePath = results.RestorePath,
             RecreateDatabaseResults = RecreateDatabaseResultsDto.FromResults(results.RecreateDatabaseResults)
         };
@@ -585,7 +603,8 @@ public class ListResultsDto : BasicResultsDto
     public List<ListResultFileDto> Files { get; set; } = new();
     public bool EncryptedFiles { get; set; }
 
-    public static ListResultsDto FromResults(IListResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListResultsDto? FromResults(IListResults? results)
     {
         if (results == null) return null;
         return new ListResultsDto
@@ -598,8 +617,8 @@ public class ListResultsDto : BasicResultsDto
             Messages = results.Messages?.ToList() ?? new List<string>(),
             ParsedResult = results.ParsedResult,
             Interrupted = results.Interrupted,
-            Filesets = results.Filesets?.Select(ListResultFilesetDto.FromResult).ToList() ?? new List<ListResultFilesetDto>(),
-            Files = results.Files?.Select(ListResultFileDto.FromResult).ToList() ?? new List<ListResultFileDto>(),
+            Filesets = results.Filesets?.Select(x => ListResultFilesetDto.FromResult(x)).ToList() ?? new List<ListResultFilesetDto>(),
+            Files = results.Files?.Select(x => ListResultFileDto.FromResult(x)).ToList() ?? new List<ListResultFileDto>(),
             EncryptedFiles = results.EncryptedFiles
         };
     }
@@ -616,11 +635,12 @@ public class ListResultFilesetDto
     public DateTime Time { get; set; }
     public long FileCount { get; set; }
     public long FileSizes { get; set; }
-    public string Label { get; set; }
+    public string? Label { get; set; }
     public long? SkippedPaths { get; set; }
     public long? IncompletePaths { get; set; }
 
-    public static ListResultFilesetDto FromResult(IListResultFileset result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListResultFilesetDto? FromResult(IListResultFileset? result)
     {
         if (result == null) return null;
         return new ListResultFilesetDto
@@ -643,10 +663,11 @@ public class ListResultFilesetDto
 [Serializable]
 public class ListResultFileDto
 {
-    public string Path { get; set; }
+    public string? Path { get; set; }
     public List<long> Sizes { get; set; } = new();
 
-    public static ListResultFileDto FromResult(IListResultFile result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListResultFileDto? FromResult(IListResultFile? result)
     {
         if (result == null) return null;
         return new ListResultFileDto
@@ -666,7 +687,8 @@ public class ListFilesetResultsDto : BasicResultsDto
     public List<ListFilesetResultFilesetDto> Filesets { get; set; } = new();
     public bool? EncryptedFiles { get; set; }
 
-    public static ListFilesetResultsDto FromResults(IListFilesetResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListFilesetResultsDto? FromResults(IListFilesetResults? results)
     {
         if (results == null) return null;
         return new ListFilesetResultsDto
@@ -679,7 +701,7 @@ public class ListFilesetResultsDto : BasicResultsDto
             Messages = results.Messages?.ToList() ?? new List<string>(),
             ParsedResult = results.ParsedResult,
             Interrupted = results.Interrupted,
-            Filesets = results.Filesets?.Select(ListFilesetResultFilesetDto.FromResult).ToList() ?? new List<ListFilesetResultFilesetDto>(),
+            Filesets = results.Filesets?.Select(x => ListFilesetResultFilesetDto.FromResult(x)).ToList() ?? new List<ListFilesetResultFilesetDto>(),
             EncryptedFiles = results.EncryptedFiles
         };
     }
@@ -696,11 +718,12 @@ public class ListFilesetResultFilesetDto
     public DateTime Time { get; set; }
     public long? FileCount { get; set; }
     public long? FileSizes { get; set; }
-    public string Label { get; set; }
+    public string? Label { get; set; }
     public long? SkippedPaths { get; set; }
     public long? IncompletePaths { get; set; }
 
-    public static ListFilesetResultFilesetDto FromResult(IListFilesetResultFileset result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListFilesetResultFilesetDto? FromResult(IListFilesetResultFileset? result)
     {
         if (result == null) return null;
         return new ListFilesetResultFilesetDto
@@ -723,13 +746,14 @@ public class ListFilesetResultFilesetDto
 [Serializable]
 public class ListFolderResultsDto : BasicResultsDto
 {
-    public PaginatedResultsDto<ListFolderEntryDto> Entries { get; set; }
+    public PaginatedResultsDto<ListFolderEntryDto>? Entries { get; set; }
 
-    public static ListFolderResultsDto FromResults(IListFolderResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListFolderResultsDto? FromResults(IListFolderResults? results)
     {
         if (results == null) return null;
 
-        PaginatedResultsDto<ListFolderEntryDto> entries = null;
+        PaginatedResultsDto<ListFolderEntryDto>? entries = null;
         if (results.Entries != null)
         {
             entries = new PaginatedResultsDto<ListFolderEntryDto>
@@ -777,7 +801,8 @@ public class PaginatedResultsDto<T>
     public long TotalCount { get; set; }
     public List<T> Items { get; set; } = new();
 
-    public static PaginatedResultsDto<T> FromResult(IPaginatedResults<T> result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static PaginatedResultsDto<T>? FromResult(IPaginatedResults<T>? result)
     {
         if (result == null) return null;
         return new PaginatedResultsDto<T>
@@ -797,14 +822,15 @@ public class PaginatedResultsDto<T>
 [Serializable]
 public class ListFolderEntryDto
 {
-    public string Path { get; set; }
+    public string? Path { get; set; }
     public long Size { get; set; }
     public bool IsDirectory { get; set; }
     public bool IsSymlink { get; set; }
     public DateTime LastModified { get; set; }
-    public Dictionary<string, string> Metadata { get; set; }
+    public Dictionary<string, string?>? Metadata { get; set; }
 
-    public static ListFolderEntryDto FromResult(IListFolderEntry result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListFolderEntryDto? FromResult(IListFolderEntry? result)
     {
         if (result == null) return null;
         return new ListFolderEntryDto
@@ -825,13 +851,14 @@ public class ListFolderEntryDto
 [Serializable]
 public class ListFileVersionsResultsDto : BasicResultsDto
 {
-    public PaginatedResultsDto<ListFileVersionDto> FileVersions { get; set; }
+    public PaginatedResultsDto<ListFileVersionDto>? FileVersions { get; set; }
 
-    public static ListFileVersionsResultsDto FromResults(IListFileVersionsResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListFileVersionsResultsDto? FromResults(IListFileVersionsResults? results)
     {
         if (results == null) return null;
 
-        PaginatedResultsDto<ListFileVersionDto> fileVersions = null;
+        PaginatedResultsDto<ListFileVersionDto>? fileVersions = null;
         if (results.FileVersions != null)
         {
             fileVersions = new PaginatedResultsDto<ListFileVersionDto>
@@ -876,17 +903,18 @@ public class ListFileVersionsResultsDto : BasicResultsDto
 [Serializable]
 public class ListFileVersionDto
 {
-    public string Path { get; set; }
+    public string? Path { get; set; }
     public long Version { get; set; }
     public DateTime Time { get; set; }
     public long Size { get; set; }
     public bool IsDirectory { get; set; }
     public bool IsSymlink { get; set; }
     public DateTime LastModified { get; set; }
-    public string Hash { get; set; }
-    public string MetadataHash { get; set; }
+    public string? Hash { get; set; }
+    public string? MetadataHash { get; set; }
 
-    public static ListFileVersionDto FromResult(IListFileVersion result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListFileVersionDto? FromResult(IListFileVersion? result)
     {
         if (result == null) return null;
         return new ListFileVersionDto
@@ -910,10 +938,11 @@ public class ListFileVersionDto
 [Serializable]
 public class SearchFilesResultsDto : BasicResultsDto
 {
-    public PaginatedResultsDto<SearchFileVersionDto> FileVersions { get; set; }
-    public Dictionary<string, Dictionary<string, string>> ParentMetadata { get; set; }
+    public PaginatedResultsDto<SearchFileVersionDto>? FileVersions { get; set; }
+    public Dictionary<string, Dictionary<string, string?>>? ParentMetadata { get; set; }
 
-    public static SearchFilesResultsDto FromResults(ISearchFilesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SearchFilesResultsDto? FromResults(ISearchFilesResults? results)
     {
         if (results == null) return null;
         return new SearchFilesResultsDto
@@ -932,7 +961,7 @@ public class SearchFilesResultsDto : BasicResultsDto
                 PageSize = results.FileVersions.PageSize,
                 TotalPages = results.FileVersions.TotalPages,
                 TotalCount = results.FileVersions.TotalCount,
-                Items = results.FileVersions.Items?.Select(SearchFileVersionDto.FromSearchResult).ToList() ?? new List<SearchFileVersionDto>()
+                Items = results.FileVersions.Items?.Select(x => SearchFileVersionDto.FromSearchResult(x)).ToList() ?? new List<SearchFileVersionDto>()
             },
             ParentMetadata = results.ParentMetadata
         };
@@ -945,10 +974,11 @@ public class SearchFilesResultsDto : BasicResultsDto
 [Serializable]
 public class SearchFileVersionDto : ListFileVersionDto
 {
-    public RangeDto MatchedPathRange { get; set; }
-    public Dictionary<string, string> Metadata { get; set; }
+    public RangeDto? MatchedPathRange { get; set; }
+    public Dictionary<string, string?>? Metadata { get; set; }
 
-    public static SearchFileVersionDto FromSearchResult(ISearchFileVersion result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static SearchFileVersionDto? FromSearchResult(ISearchFileVersion? result)
     {
         if (result == null) return null;
         return new SearchFileVersionDto
@@ -999,9 +1029,10 @@ public class RangeDto
 public class ListRemoteResultsDto : BasicResultsDto
 {
     public List<FileEntryDto> Files { get; set; } = new();
-    public BackendStatisticsDto BackendStatistics { get; set; }
+    public BackendStatisticsDto? BackendStatistics { get; set; }
 
-    public static ListRemoteResultsDto FromResults(IListRemoteResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListRemoteResultsDto? FromResults(IListRemoteResults? results)
     {
         if (results == null) return null;
         return new ListRemoteResultsDto
@@ -1014,7 +1045,7 @@ public class ListRemoteResultsDto : BasicResultsDto
             Messages = results.Messages?.ToList() ?? new List<string>(),
             ParsedResult = results.ParsedResult,
             Interrupted = results.Interrupted,
-            Files = results.Files?.Select(FileEntryDto.FromResult).ToList() ?? new List<FileEntryDto>(),
+            Files = results.Files?.Select(x => FileEntryDto.FromResult(x)).ToList() ?? new List<FileEntryDto>(),
             BackendStatistics = BackendStatisticsDto.FromResults(results.BackendStatistics)
         };
     }
@@ -1026,7 +1057,7 @@ public class ListRemoteResultsDto : BasicResultsDto
 [Serializable]
 public class FileEntryDto
 {
-    public string Name { get; set; }
+    public string? Name { get; set; }
     public long Size { get; set; }
     public DateTime LastAccess { get; set; }
     public DateTime LastModification { get; set; }
@@ -1034,7 +1065,8 @@ public class FileEntryDto
     public bool IsFolder { get; set; }
     public bool IsArchived { get; set; }
 
-    public static FileEntryDto FromResult(IFileEntry result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static FileEntryDto? FromResult(IFileEntry? result)
     {
         if (result == null) return null;
         return new FileEntryDto
@@ -1058,7 +1090,8 @@ public class TestResultsDto : BasicResultsDto
 {
     public List<KeyValuePair<string, List<KeyValuePair<TestEntryStatus, string>>>> Verifications { get; set; } = new();
 
-    public static TestResultsDto FromResults(ITestResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static TestResultsDto? FromResults(ITestResults? results)
     {
         if (results == null) return null;
         return new TestResultsDto
@@ -1086,12 +1119,13 @@ public class TestResultsDto : BasicResultsDto
 [Serializable]
 public class RestoreTestFailureDto
 {
-    public string Path { get; set; }
+    public string? Path { get; set; }
     public RestoreTestFailureReason Reason { get; set; }
-    public string Expected { get; set; }
-    public string Actual { get; set; }
+    public string? Expected { get; set; }
+    public string? Actual { get; set; }
 
-    public static RestoreTestFailureDto FromFailure(IRestoreTestFailure failure)
+    [return: NotNullIfNotNull(nameof(failure))]
+    public static RestoreTestFailureDto? FromFailure(IRestoreTestFailure? failure)
     {
         if (failure == null) return null;
         return new RestoreTestFailureDto
@@ -1110,12 +1144,13 @@ public class RestoreTestFailureDto
 [Serializable]
 public class RestoreTestSourceDifferenceDto
 {
-    public string Path { get; set; }
-    public string Reason { get; set; }
-    public string Expected { get; set; }
-    public string Actual { get; set; }
+    public string? Path { get; set; }
+    public string? Reason { get; set; }
+    public string? Expected { get; set; }
+    public string? Actual { get; set; }
 
-    public static RestoreTestSourceDifferenceDto FromDifference(IRestoreTestSourceDifference difference)
+    [return: NotNullIfNotNull(nameof(difference))]
+    public static RestoreTestSourceDifferenceDto? FromDifference(IRestoreTestSourceDifference? difference)
     {
         if (difference == null) return null;
         return new RestoreTestSourceDifferenceDto
@@ -1137,7 +1172,8 @@ public class RestoreTestBudgetDto
     public bool Exceeded { get; set; }
     public RestoreTestBudgetReason Reason { get; set; }
 
-    public static RestoreTestBudgetDto FromBudget(IRestoreTestBudget budget)
+    [return: NotNullIfNotNull(nameof(budget))]
+    public static RestoreTestBudgetDto? FromBudget(IRestoreTestBudget? budget)
     {
         if (budget == null) return null;
         return new RestoreTestBudgetDto
@@ -1168,13 +1204,14 @@ public class RestoreTestResultsDto : BasicResultsDto
     public long BytesDownloaded { get; set; }
     public long RemoteVolumesDownloaded { get; set; }
     public bool DatabaseRecreated { get; set; }
-    public RecreateDatabaseResultsDto RecreateDatabaseResults { get; set; }
-    public RestoreResultsDto RestoreResults { get; set; }
+    public RecreateDatabaseResultsDto? RecreateDatabaseResults { get; set; }
+    public RestoreResultsDto? RestoreResults { get; set; }
     public List<RestoreTestFailureDto> Failures { get; set; } = new();
     public List<RestoreTestSourceDifferenceDto> SourceDifferences { get; set; } = new();
-    public RestoreTestBudgetDto Budget { get; set; }
+    public RestoreTestBudgetDto? Budget { get; set; }
 
-    public static RestoreTestResultsDto FromResults(IRestoreTestResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RestoreTestResultsDto? FromResults(IRestoreTestResults? results)
     {
         if (results == null) return null;
         return new RestoreTestResultsDto
@@ -1203,8 +1240,8 @@ public class RestoreTestResultsDto : BasicResultsDto
             DatabaseRecreated = results.DatabaseRecreated,
             RecreateDatabaseResults = RecreateDatabaseResultsDto.FromResults(results.RecreateDatabaseResults),
             RestoreResults = RestoreResultsDto.FromResults(results.RestoreResults),
-            Failures = results.Failures?.Select(RestoreTestFailureDto.FromFailure).ToList() ?? new List<RestoreTestFailureDto>(),
-            SourceDifferences = results.SourceDifferences?.Select(RestoreTestSourceDifferenceDto.FromDifference).ToList() ?? new List<RestoreTestSourceDifferenceDto>(),
+            Failures = results.Failures?.Select(x => RestoreTestFailureDto.FromFailure(x)).ToList() ?? new List<RestoreTestFailureDto>(),
+            SourceDifferences = results.SourceDifferences?.Select(x => RestoreTestSourceDifferenceDto.FromDifference(x)).ToList() ?? new List<RestoreTestSourceDifferenceDto>(),
             Budget = RestoreTestBudgetDto.FromBudget(results.Budget)
         };
     }
@@ -1220,7 +1257,8 @@ public class TestFilterResultsDto : BasicResultsDto
     public long FileCount { get; set; }
     public List<FileExtensionSummaryDto> FileExtensions { get; set; } = new();
 
-    public static TestFilterResultsDto FromResults(ITestFilterResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static TestFilterResultsDto? FromResults(ITestFilterResults? results)
     {
         if (results == null) return null;
         return new TestFilterResultsDto
@@ -1235,7 +1273,7 @@ public class TestFilterResultsDto : BasicResultsDto
             Interrupted = results.Interrupted,
             FileSize = results.FileSize,
             FileCount = results.FileCount,
-            FileExtensions = results.FileExtensions?.Select(FileExtensionSummaryDto.FromSummary).ToList() ?? new List<FileExtensionSummaryDto>()
+            FileExtensions = results.FileExtensions?.Select(x => FileExtensionSummaryDto.FromSummary(x)).ToList() ?? new List<FileExtensionSummaryDto>()
         };
     }
 }
@@ -1246,11 +1284,12 @@ public class TestFilterResultsDto : BasicResultsDto
 [Serializable]
 public class FileExtensionSummaryDto
 {
-    public string Extension { get; set; }
+    public string? Extension { get; set; }
     public long FileCount { get; set; }
     public long FileSize { get; set; }
 
-    public static FileExtensionSummaryDto FromSummary(IFileExtensionSummary summary)
+    [return: NotNullIfNotNull(nameof(summary))]
+    public static FileExtensionSummaryDto? FromSummary(IFileExtensionSummary? summary)
     {
         if (summary == null) return null;
         return new FileExtensionSummaryDto
@@ -1270,7 +1309,8 @@ public class SystemInfoResultsDto : BasicResultsDto
 {
     public List<string> Lines { get; set; } = new();
 
-    public static SystemInfoResultsDto FromResults(ISystemInfoResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SystemInfoResultsDto? FromResults(ISystemInfoResults? results)
     {
         if (results == null) return null;
         return new SystemInfoResultsDto
@@ -1298,9 +1338,10 @@ public class PurgeFilesResultsDto : BasicResultsDto
     public long RemovedFileSize { get; set; }
     public long UpdatedFileCount { get; set; }
     public long RewrittenFileLists { get; set; }
-    public CompactResultsDto CompactResults { get; set; }
+    public CompactResultsDto? CompactResults { get; set; }
 
-    public static PurgeFilesResultsDto FromResults(IPurgeFilesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static PurgeFilesResultsDto? FromResults(IPurgeFilesResults? results)
     {
         if (results == null) return null;
         return new PurgeFilesResultsDto
@@ -1330,7 +1371,8 @@ public class ListBrokenFilesResultsDto : BasicResultsDto
 {
     public List<Tuple<long, DateTime, List<Tuple<string, long>>>> BrokenFiles { get; set; } = new();
 
-    public static ListBrokenFilesResultsDto FromResults(IListBrokenFilesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListBrokenFilesResultsDto? FromResults(IListBrokenFilesResults? results)
     {
         if (results == null) return null;
         return new ListBrokenFilesResultsDto
@@ -1359,10 +1401,11 @@ public class ListBrokenFilesResultsDto : BasicResultsDto
 [Serializable]
 public class PurgeBrokenFilesResultsDto : BasicResultsDto
 {
-    public PurgeFilesResultsDto PurgeResults { get; set; }
-    public DeleteResultsDto DeleteResults { get; set; }
+    public PurgeFilesResultsDto? PurgeResults { get; set; }
+    public DeleteResultsDto? DeleteResults { get; set; }
 
-    public static PurgeBrokenFilesResultsDto FromResults(IPurgeBrokenFilesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static PurgeBrokenFilesResultsDto? FromResults(IPurgeBrokenFilesResults? results)
     {
         if (results == null) return null;
         return new PurgeBrokenFilesResultsDto
@@ -1389,7 +1432,8 @@ public class SendMailResultsDto : BasicResultsDto
 {
     public List<string> Lines { get; set; } = new();
 
-    public static SendMailResultsDto FromResults(ISendMailResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static SendMailResultsDto? FromResults(ISendMailResults? results)
     {
         if (results == null) return null;
         return new SendMailResultsDto
@@ -1416,7 +1460,8 @@ public class ReadLockInfoResultsDto : BasicResultsDto
     public long VolumesRead { get; set; }
     public long VolumesUpdated { get; set; }
 
-    public static ReadLockInfoResultsDto FromResults(IReadLockInfoResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ReadLockInfoResultsDto? FromResults(IReadLockInfoResults? results)
     {
         if (results == null) return null;
         return new ReadLockInfoResultsDto
@@ -1460,7 +1505,8 @@ public class ListChangesResultsDto : BasicResultsDto
     public long AddedSize { get; set; }
     public long DeletedSize { get; set; }
 
-    public static ListChangesResultsDto FromResults(IListChangesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListChangesResultsDto? FromResults(IListChangesResults? results)
     {
         if (results == null) return null;
         return new ListChangesResultsDto
@@ -1506,7 +1552,8 @@ public class ListAffectedResultsDto : BasicResultsDto
     public List<ListResultRemoteLogDto> LogMessages { get; set; } = new();
     public List<ListResultRemoteVolumeDto> RemoteVolumes { get; set; } = new();
 
-    public static ListAffectedResultsDto FromResults(IListAffectedResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListAffectedResultsDto? FromResults(IListAffectedResults? results)
     {
         if (results == null) return null;
         return new ListAffectedResultsDto
@@ -1519,10 +1566,10 @@ public class ListAffectedResultsDto : BasicResultsDto
             Messages = results.Messages?.ToList() ?? new List<string>(),
             ParsedResult = results.ParsedResult,
             Interrupted = results.Interrupted,
-            Filesets = results.Filesets?.Select(ListResultFilesetDto.FromResult).ToList() ?? new List<ListResultFilesetDto>(),
-            Files = results.Files?.Select(ListResultFileDto.FromResult).ToList() ?? new List<ListResultFileDto>(),
-            LogMessages = results.LogMessages?.Select(ListResultRemoteLogDto.FromResult).ToList() ?? new List<ListResultRemoteLogDto>(),
-            RemoteVolumes = results.RemoteVolumes?.Select(ListResultRemoteVolumeDto.FromResult).ToList() ?? new List<ListResultRemoteVolumeDto>()
+            Filesets = results.Filesets?.Select(x => ListResultFilesetDto.FromResult(x)).ToList() ?? new List<ListResultFilesetDto>(),
+            Files = results.Files?.Select(x => ListResultFileDto.FromResult(x)).ToList() ?? new List<ListResultFileDto>(),
+            LogMessages = results.LogMessages?.Select(x => ListResultRemoteLogDto.FromResult(x)).ToList() ?? new List<ListResultRemoteLogDto>(),
+            RemoteVolumes = results.RemoteVolumes?.Select(x => ListResultRemoteVolumeDto.FromResult(x)).ToList() ?? new List<ListResultRemoteVolumeDto>()
         };
     }
 }
@@ -1534,9 +1581,10 @@ public class ListAffectedResultsDto : BasicResultsDto
 public class ListResultRemoteLogDto
 {
     public DateTime Timestamp { get; set; }
-    public string Message { get; set; }
+    public string? Message { get; set; }
 
-    public static ListResultRemoteLogDto FromResult(IListResultRemoteLog result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListResultRemoteLogDto? FromResult(IListResultRemoteLog? result)
     {
         if (result == null) return null;
         return new ListResultRemoteLogDto
@@ -1560,7 +1608,8 @@ public class ListRestoreVolumesResultsDto : BasicResultsDto
     public long FileCount { get; set; }
     public long FileSize { get; set; }
 
-    public static ListRestoreVolumesResultsDto FromResults(IListRestoreVolumesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static ListRestoreVolumesResultsDto? FromResults(IListRestoreVolumesResults? results)
     {
         if (results == null) return null;
         return new ListRestoreVolumesResultsDto
@@ -1585,7 +1634,7 @@ public class ListRestoreVolumesResultsDto : BasicResultsDto
 /// </summary>
 public class ListRestoreVolumeDto
 {
-    public string Name { get; set; }
+    public string? Name { get; set; }
     public long Size { get; set; }
 }
 
@@ -1598,7 +1647,8 @@ public class UnfreezeResultsDto : BasicResultsDto
     public long FileCount { get; set; }
     public long FileSize { get; set; }
 
-    public static UnfreezeResultsDto FromResults(IUnfreezeResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static UnfreezeResultsDto? FromResults(IUnfreezeResults? results)
     {
         if (results == null) return null;
         return new UnfreezeResultsDto
@@ -1623,7 +1673,7 @@ public class UnfreezeResultsDto : BasicResultsDto
 /// </summary>
 public class UnfreezeVolumeDto
 {
-    public string Name { get; set; }
+    public string? Name { get; set; }
     public long Size { get; set; }
     public ArchiveRestoreState State { get; set; }
     public bool Requested { get; set; }
@@ -1631,9 +1681,10 @@ public class UnfreezeVolumeDto
 
 public class ListResultRemoteVolumeDto
 {
-    public string Name { get; set; }
+    public string? Name { get; set; }
 
-    public static ListResultRemoteVolumeDto FromResult(IListResultRemoteVolume result)
+    [return: NotNullIfNotNull(nameof(result))]
+    public static ListResultRemoteVolumeDto? FromResult(IListResultRemoteVolume? result)
     {
         if (result == null) return null;
         return new ListResultRemoteVolumeDto
@@ -1649,9 +1700,10 @@ public class ListResultRemoteVolumeDto
 [Serializable]
 public class CreateLogDatabaseResultsDto : BasicResultsDto
 {
-    public string TargetPath { get; set; }
+    public string? TargetPath { get; set; }
 
-    public static CreateLogDatabaseResultsDto FromResults(ICreateLogDatabaseResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static CreateLogDatabaseResultsDto? FromResults(ICreateLogDatabaseResults? results)
     {
         if (results == null) return null;
         return new CreateLogDatabaseResultsDto
@@ -1677,7 +1729,8 @@ public class RestoreControlFilesResultsDto : BasicResultsDto
 {
     public List<string> Files { get; set; } = new();
 
-    public static RestoreControlFilesResultsDto FromResults(IRestoreControlFilesResults results)
+    [return: NotNullIfNotNull(nameof(results))]
+    public static RestoreControlFilesResultsDto? FromResults(IRestoreControlFilesResults? results)
     {
         if (results == null) return null;
         return new RestoreControlFilesResultsDto

@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER 
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -197,8 +195,9 @@ internal sealed class ChangeTrackingCoordinator
                 ? $"@{TryNormalizeMountpoint(remote.Mountpoint) ?? remote.Mountpoint}|{await StripSecretsAsync(remote.Url, cancellationToken).ConfigureAwait(false)}"
                 : x);
 
+        // The identity tells an include from an exclude and has the case-sensitivity, which ToString does not
         return Library.Utility.Utility.ByteArrayAsHexString(MD5HashHelper.GetHash(
-            new[] { filter?.ToString() ?? string.Empty }.Concat(sanitizedSources.OrderBy(x => x, StringComparer.Ordinal))));
+            new[] { FilterExpression.GetSelectionIdentity(filter) }.Concat(sanitizedSources.OrderBy(x => x, StringComparer.Ordinal))));
     }
 
     /// <summary>

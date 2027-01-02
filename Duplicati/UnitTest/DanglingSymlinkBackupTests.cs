@@ -48,7 +48,7 @@ public class DanglingSymlinkBackupTests : BasicSetupHelper
         CreateLinkOrIgnore(lockLink, "127.0.1.1:+12345");
         CreateLinkOrIgnore(Path.Combine(profile, "dangling"), Path.Combine(profile, "missing"));
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
 
@@ -70,7 +70,7 @@ public class DanglingSymlinkBackupTests : BasicSetupHelper
 
         for (var version = 0; version < 3; version++)
         {
-            var versionOptions = new Dictionary<string, string>(options) { ["version"] = version.ToString() };
+            var versionOptions = new Dictionary<string, string?>(options) { ["version"] = version.ToString() };
             using var c = new Controller("file://" + TARGETFOLDER, versionOptions, null);
             var listed = await c.ListAsync("*");
             Assert.That(listed.Files.Any(x => x.Path.EndsWith(Path.DirectorySeparatorChar + "lock", StringComparison.Ordinal)), Is.True,

@@ -47,9 +47,9 @@ public class UnknownFileEntryTypeTests : BasicSetupHelper
     /// <summary>
     /// Makes two backups, and adds an entry of an unknown type to the start of both dlist files
     /// </summary>
-    private async Task<Dictionary<string, string>> BackupWithUnknownEntriesAsync(bool withPath = true)
+    private async Task<Dictionary<string, string?>> BackupWithUnknownEntriesAsync(bool withPath = true)
     {
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         File.WriteAllText(KnownFile, "first");
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));

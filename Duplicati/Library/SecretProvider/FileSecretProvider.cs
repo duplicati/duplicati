@@ -126,25 +126,81 @@ public class FileSecretProvider : ISecretProvider
         if (!overwrite && _secrets.ContainsKey(key))
             throw new UserInformationException($"The key '{key}' already exists", "KeyAlreadyExists");
 
-        _secrets[key] = value;
+        // Only keep the value when it is also in the file
+        var secrets = new Dictionary<string, string>(_secrets, _secrets.Comparer) { [key] = value };
 
-        var directory = Path.GetDirectoryName(_filePath);
+        // Prepare the full content first, so the file is not touched if the encryption fails
+        using var jsonStream = new MemoryStream(JsonSerializer.SerializeToUtf8Bytes(secrets, SerializerOptions));
+        using var encryptedStream = new MemoryStream();
+        await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, jsonStream, encryptedStream, SharpAESCrypt.EncryptionOptions.Default with { LeaveOpen = true }, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await ReplaceFileAsync(_filePath, encryptedStream.ToArray()).ConfigureAwait(false);
+
+        _secrets = secrets;
+    }
+
+    /// <summary>
+    /// Replaces the contents of a file, keeping the previous contents if the new contents cannot be written
+    /// </summary>
+    /// <param name="path">The path of the file to replace</param>
+    /// <param name="data">The new contents of the file</param>
+    /// <returns>An awaitable task</returns>
+    private static async Task ReplaceFileAsync(string path, byte[] data)
+    {
+        // A link stays in place, and the file it points to is replaced
+        var target = Path.GetFullPath(path);
+        var info = new FileInfo(target);
+        if (info.LinkTarget != null)
+            target = info.ResolveLinkTarget(true)?.FullName ?? target;
+
+        var directory = Path.GetDirectoryName(target);
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        if (string.IsNullOrEmpty(_passphrase))
-        {
-            await using var fs = File.Create(_filePath);
-            await JsonSerializer.SerializeAsync(fs, _secrets, SerializerOptions, cancellationToken).ConfigureAwait(false);
-        }
-        else
-        {
-            await using var jsonStream = new MemoryStream();
-            await JsonSerializer.SerializeAsync(jsonStream, _secrets, SerializerOptions, cancellationToken).ConfigureAwait(false);
-            jsonStream.Position = 0;
+        // The new contents go to a file next to the target that only the current user can read
+        var tempPath = $"{target}.{Guid.NewGuid():N}.tmp";
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
-            await using var fs = File.Create(_filePath);
-            await SharpAESCrypt.AESCrypt.EncryptAsync(_passphrase, jsonStream, fs, SharpAESCrypt.EncryptionOptions.Default with { LeaveOpen = true }, cancellationToken).ConfigureAwait(false);
+        FileStream tempStream;
+        try
+        {
+            tempStream = new FileStream(tempPath, options);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // New files are not allowed in the folder, so the only option is to overwrite the file
+            await File.WriteAllBytesAsync(target, data, CancellationToken.None).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await using (tempStream)
+            {
+                await tempStream.WriteAsync(data, CancellationToken.None).ConfigureAwait(false);
+                tempStream.Flush(true);
+            }
+
+            if (File.Exists(target))
+            {
+                // Keep the permissions of the file that is replaced
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(tempPath, File.GetUnixFileMode(target));
+                File.Replace(tempPath, target, null, true);
+            }
+            else
+            {
+                File.Move(tempPath, target);
+            }
+        }
+        catch
+        {
+            try { File.Delete(tempPath); }
+            catch { }
+            throw;
         }
     }
 }
