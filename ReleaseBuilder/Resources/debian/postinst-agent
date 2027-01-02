@@ -8,11 +8,23 @@ for f in /etc/default/duplicati-agent /etc/default/duplicati-agent.dpkg-old /etc
     fi
 done
 
-if ! command -v systemctl >/dev/null 2>&1; then
-    echo "Warning: systemctl not found. Service 'duplicati-agent' will not be enabled or started."
-else
-    systemctl enable duplicati-agent || \
-        echo "Warning: Failed to enable duplicati-agent service."
-    systemctl start duplicati-agent || \
-        echo "Warning: Failed to start duplicati-agent service."
+case "$1" in
+    configure)
+        # Older packages have no deb-systemd-helper state. Only enable on first install.
+        if [ -z "$2" ]; then
+            systemctl --no-reload enable duplicati-agent || \
+                echo "Warning: Failed to enable duplicati-agent service."
+            action=start
+        else
+            action=restart
+        fi
+        ;;
+    abort-remove) action=start ;;
+    *) exit 0 ;;
+esac
+
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || true
+    deb-systemd-invoke "$action" duplicati-agent.service || \
+        echo "Warning: Failed to $action duplicati-agent service."
 fi

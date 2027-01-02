@@ -1,3 +1,5 @@
 #!/bin/sh
-systemctl stop duplicati-agent 2>/dev/null || true
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
+    deb-systemd-invoke stop duplicati-agent.service || true
+fi
 exit 0
