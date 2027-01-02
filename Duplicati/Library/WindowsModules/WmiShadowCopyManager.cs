@@ -22,13 +22,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Management;
 using System.Runtime.Versioning;
-using Microsoft.Management.Infrastructure;
 
 namespace Duplicati.Library.WindowsModules;
 
 /// <summary>
-/// A shadow copy manager using the WMI/CIM interface via Microsoft.Management.Infrastructure
+/// A shadow copy manager using WMI
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal class WmiShadowCopyManager : IDisposable
@@ -41,10 +41,10 @@ internal class WmiShadowCopyManager : IDisposable
     /// <summary>
     /// The WMI namespace for shadow copy operations
     /// </summary>
-    private const string CimNamespace = @"root\cimv2";
+    private const string WmiNamespace = @"root\cimv2";
 
     /// <summary>
-    /// The CIM class name for shadow copies
+    /// The WMI class name for shadow copies
     /// </summary>
     private const string ShadowCopyClassName = "Win32_ShadowCopy";
 
@@ -164,15 +164,13 @@ internal class WmiShadowCopyManager : IDisposable
     {
         try
         {
-            using var session = CimSession.Create(null);
-            var parameters = new CimMethodParametersCollection
-            {
-                CimMethodParameter.Create("Volume", drive, CimType.String, CimFlags.In)
-            };
+            using var shadowCopyClass = new ManagementClass(WmiNamespace, ShadowCopyClassName, null);
+            using var parameters = shadowCopyClass.GetMethodParameters("Create");
+            parameters["Volume"] = drive;
 
-            using var result = session.InvokeMethod(CimNamespace, ShadowCopyClassName, "Create", parameters);
+            using var result = shadowCopyClass.InvokeMethod("Create", parameters, null);
 
-            var returnValue = Convert.ToUInt32(result.ReturnValue?.Value);
+            var returnValue = Convert.ToUInt32(result["ReturnValue"]);
 
             // Another shadow copy is being created; the caller waits and tries again, so this is not
             // logged as an error, and is reported with the VSS error the other providers give
@@ -185,7 +183,7 @@ internal class WmiShadowCopyManager : IDisposable
                 return null;
             }
 
-            var shadowId = result.OutParameters["ShadowID"]?.Value as string;
+            var shadowId = result["ShadowID"] as string;
             if (string.IsNullOrEmpty(shadowId))
             {
                 Logging.Log.WriteErrorMessage(LOGTAG, "ShadowCopyFailed", null, "Failed to create shadow copy for {0}: no ShadowID returned", drive);
@@ -210,10 +208,9 @@ internal class WmiShadowCopyManager : IDisposable
     {
         try
         {
-            using var session = CimSession.Create(null);
             var query = $"SELECT DeviceObject FROM {ShadowCopyClassName} WHERE ID = '{EscapeWqlValue(shadowId)}'";
-            var deviceObject = session.QueryInstances(CimNamespace, "WQL", query)
-                .Select(x => x.CimInstanceProperties["DeviceObject"]?.Value as string)
+            var deviceObject = Query(query)
+                .Select(x => x["DeviceObject"] as string)
                 .FirstOrDefault(x => !string.IsNullOrEmpty(x));
 
             if (string.IsNullOrEmpty(deviceObject))
@@ -241,13 +238,12 @@ internal class WmiShadowCopyManager : IDisposable
 
         try
         {
-            using var session = CimSession.Create(null);
-            var volumes = session.QueryInstances(CimNamespace, "WQL", "SELECT DriveLetter, FileSystem FROM Win32_Volume WHERE DriveType = 3");
+            var volumes = Query("SELECT DriveLetter, FileSystem FROM Win32_Volume WHERE DriveType = 3");
 
             foreach (var volume in volumes)
             {
-                var driveLetter = volume.CimInstanceProperties["DriveLetter"]?.Value as string;
-                var fileSystem = volume.CimInstanceProperties["FileSystem"]?.Value as string;
+                var driveLetter = volume["DriveLetter"] as string;
+                var fileSystem = volume["FileSystem"] as string;
 
                 if (!string.IsNullOrEmpty(driveLetter) && IsSnapshotFileSystem(fileSystem))
                     vssDrives.Add(driveLetter.Substring(0, 1));
@@ -278,15 +274,26 @@ internal class WmiShadowCopyManager : IDisposable
     {
         try
         {
-            using var session = CimSession.Create(null);
             var query = $"SELECT * FROM {ShadowCopyClassName} WHERE ID = '{EscapeWqlValue(shadowId)}'";
-            foreach (var instance in session.QueryInstances(CimNamespace, "WQL", query))
-                session.DeleteInstance(instance);
+            foreach (var instance in Query(query))
+                instance.Delete();
         }
         catch (Exception ex)
         {
             Logging.Log.WriteErrorMessage(LOGTAG, "ShadowCopyDeleteFailed", ex, "Failed to delete shadow copy {0}", shadowId);
         }
+    }
+
+    /// <summary>
+    /// Runs a WQL query
+    /// </summary>
+    /// <param name="query">The query</param>
+    /// <returns>The objects that match the query</returns>
+    private static List<ManagementObject> Query(string query)
+    {
+        using var searcher = new ManagementObjectSearcher(WmiNamespace, query);
+        using var result = searcher.Get();
+        return result.Cast<ManagementObject>().ToList();
     }
 
     /// <summary>

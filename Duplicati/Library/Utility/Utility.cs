@@ -1534,7 +1534,7 @@ namespace Duplicati.Library.Utility
         /// <summary>
         /// Gets the path the given volume is mounted on: its drive letter, or the folder
         /// it is mounted on when it has no drive letter.
-        /// This method cannot be inlined since the Microsoft.Management.Infrastructure types are not implemented in Mono
+        /// This method cannot be inlined since the System.Management types are only implemented on Windows
         /// </summary>
         /// <param name="volumeGuid">Volume guid</param>
         /// <returns>The drive letter (as <c>C:</c>) or the mount folder (as <c>C:\mnt\disk\</c>), or null if the volume wasn't found or is not mounted</returns>
@@ -1544,15 +1544,16 @@ namespace Duplicati.Library.Utility
         {
             // Based on this answer:
             // https://stackoverflow.com/questions/10186277/how-to-get-drive-information-by-volume-id
-            using var session = Microsoft.Management.Infrastructure.CimSession.Create(null);
+            using var searcher = new System.Management.ManagementObjectSearcher(@"root\cimv2", "Select DeviceID, DriveLetter, Name from Win32_Volume");
+            using var volumes = searcher.Get();
             string targetId = string.Format(@"\\?\Volume{{{0}}}\", volumeGuid);
-            foreach (var obj in session.QueryInstances(@"root\cimv2", "WQL", "Select DeviceID, DriveLetter, Name from Win32_Volume"))
+            foreach (var obj in volumes)
             {
-                var deviceId = obj.CimInstanceProperties["DeviceID"]?.Value?.ToString();
+                var deviceId = obj["DeviceID"]?.ToString();
                 if (string.Equals(deviceId, targetId, StringComparison.OrdinalIgnoreCase))
                     return SelectVolumeMountPath(
-                        obj.CimInstanceProperties["DriveLetter"]?.Value?.ToString(),
-                        obj.CimInstanceProperties["Name"]?.Value?.ToString());
+                        obj["DriveLetter"]?.ToString(),
+                        obj["Name"]?.ToString());
             }
 
             return null;
@@ -1596,19 +1597,20 @@ namespace Duplicati.Library.Utility
 
         /// <summary>
         /// Gets all volume guids and their associated drive letters.
-        /// This method cannot be inlined since the Microsoft.Management.Infrastructure types are not implemented in Mono
+        /// This method cannot be inlined since the System.Management types are only implemented on Windows
         /// </summary>
         /// <returns>Pairs of drive letter to volume guids</returns>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         [SupportedOSPlatform("windows")]
         public static IEnumerable<KeyValuePair<string, string>> GetVolumeGuidsAndDriveLetters()
         {
-            using var session = Microsoft.Management.Infrastructure.CimSession.Create(null);
+            using var searcher = new System.Management.ManagementObjectSearcher(@"root\cimv2", "Select DeviceID, DriveLetter from Win32_Volume");
+            using var volumes = searcher.Get();
             var results = new List<KeyValuePair<string, string>>();
-            foreach (var obj in session.QueryInstances(@"root\cimv2", "WQL", "Select DeviceID, DriveLetter from Win32_Volume"))
+            foreach (var obj in volumes)
             {
-                var deviceId = obj.CimInstanceProperties["DeviceID"]?.Value?.ToString();
-                var driveLetter = obj.CimInstanceProperties["DriveLetter"]?.Value?.ToString();
+                var deviceId = obj["DeviceID"]?.ToString();
+                var driveLetter = obj["DriveLetter"]?.ToString();
                 if (!string.IsNullOrEmpty(deviceId) && !string.IsNullOrEmpty(driveLetter))
                     results.Add(new KeyValuePair<string, string>(driveLetter + @"\", deviceId));
             }
