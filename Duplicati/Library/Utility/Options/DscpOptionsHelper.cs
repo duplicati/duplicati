@@ -122,60 +122,79 @@ public static class DscpOptionsHelper
         /// <param name="socket">The socket to mark</param>
         public void ApplyTo(Socket socket)
         {
+            if (TryApplyTo(socket) is { } refusal)
+                LogRefusal(refusal);
+        }
+
+        /// <summary>
+        /// Marks the packets that a socket sends with the DSCP value
+        /// </summary>
+        /// <param name="socket">The socket to mark</param>
+        /// <returns>The error of a system that refuses the mark, or null if the socket is marked</returns>
+        private SocketException? TryApplyTo(Socket socket)
+        {
             if (!Value.HasValue)
-                return;
+                return null;
 
             // The DSCP value is the upper six bits of the traffic class; the lower two are for
             // congestion notification, which the system handles for TCP
             var trafficClass = Value.Value << 2;
+            SocketException? refusal = null;
 
-            try
+            // A socket for both address families sends IPv4 packets with the IPv4 setting
+            // and IPv6 packets with the IPv6 setting, so such a socket gets both. Each is set
+            // on its own, so a system that refuses one of them still marks the other packets.
+            if (socket.AddressFamily == AddressFamily.InterNetwork || (socket.DualMode && !OperatingSystem.IsMacOS()))
             {
-                // A socket for both address families sends IPv4 packets with the IPv4 setting
-                // and IPv6 packets with the IPv6 setting, so such a socket gets both
-                if (socket.AddressFamily == AddressFamily.InterNetwork || (socket.DualMode && !OperatingSystem.IsMacOS()))
+                try
+                {
                     socket.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService, trafficClass);
+                }
+                catch (SocketException ex)
+                {
+                    refusal = ex;
+                }
+            }
 
-                if (socket.AddressFamily == AddressFamily.InterNetworkV6)
+            if (socket.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                try
+                {
                     // .NET has no name for the traffic class of IPv6, and the number differs per system
                     socket.SetRawSocketOption(IPPROTO_IPV6, OperatingSystem.IsWindows() ? 39 : OperatingSystem.IsMacOS() ? 36 : 67, BitConverter.GetBytes(trafficClass));
+                }
+                catch (SocketException ex)
+                {
+                    refusal ??= ex;
+                }
             }
-            catch (SocketException ex)
-            {
-                Logging.Log.WriteWarningMessage(LOGTAG, "DscpNotApplied", ex, "Failed to mark the connection with DSCP {0}: {1}", Value.Value, ex.Message);
-            }
+
+            return refusal;
         }
+
+        /// <summary>
+        /// Warns that the system refused the mark
+        /// </summary>
+        /// <param name="refusal">The error of the system</param>
+        private void LogRefusal(SocketException refusal)
+            => Logging.Log.WriteWarningMessage(LOGTAG, "DscpNotApplied", refusal, "Failed to mark the connection with DSCP {0}: {1}", Value, refusal.Message);
 
         /// <summary>
         /// Opens a connection that is marked with the DSCP value
         /// </summary>
         /// <param name="endPoint">The host and port to connect to</param>
+        /// <param name="refused">Called with the error of a system that refuses the mark</param>
         /// <param name="cancellationToken">The cancellation token</param>
         /// <returns>The connected socket</returns>
-        internal async ValueTask<Socket> ConnectAsync(EndPoint endPoint, CancellationToken cancellationToken)
+        internal async ValueTask<Socket> ConnectAsync(EndPoint endPoint, Action<SocketException> refused, CancellationToken cancellationToken)
         {
-            // Darwin rejects IP_TOS on IPv6 TCP sockets, including dual-mode sockets.
-            // Resolve first so IPv4 connections get a native IPv4 socket before the SYN.
-            if (OperatingSystem.IsMacOS() && endPoint is DnsEndPoint dns)
-            {
-                var addresses = await Dns.GetHostAddressesAsync(dns.Host, dns.AddressFamily, cancellationToken).ConfigureAwait(false);
-                for (var i = 0; i < addresses.Length; i++)
-                {
-                    try
-                    {
-                        var address = addresses[i];
-                        if (address.IsIPv4MappedToIPv6)
-                            address = address.MapToIPv4();
-                        return await ConnectAsync(new IPEndPoint(address, dns.Port), cancellationToken).ConfigureAwait(false);
-                    }
-                    catch (SocketException) when (i + 1 < addresses.Length && !cancellationToken.IsCancellationRequested)
-                    {
-                        // Try the next address, preserving the last connection error.
-                    }
-                }
-
-                throw new SocketException((int)SocketError.HostNotFound);
-            }
+            // The host name is resolved here, so each of its addresses gets a socket of its own,
+            // in the family of the address. One socket for the host name only reaches the first
+            // address on Linux and macOS: after a failed attempt .NET replaces the socket there,
+            // which it cannot do for a socket that has these options set. Darwin also rejects
+            // IP_TOS on a socket for both address families.
+            if (endPoint is DnsEndPoint dns)
+                return await ConnectAsync(await Dns.GetHostAddressesAsync(dns.Host, dns.AddressFamily, cancellationToken).ConfigureAwait(false), dns.Port, refused, cancellationToken).ConfigureAwait(false);
 
             var socket = endPoint is IPEndPoint ip
                 ? new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp)
@@ -183,7 +202,8 @@ public static class DscpOptionsHelper
             try
             {
                 socket.NoDelay = true;
-                ApplyTo(socket);
+                if (TryApplyTo(socket) is { } refusal)
+                    refused(refusal);
                 await socket.ConnectAsync(endPoint, cancellationToken).ConfigureAwait(false);
                 return socket;
             }
@@ -195,6 +215,34 @@ public static class DscpOptionsHelper
         }
 
         /// <summary>
+        /// Opens a marked connection to the first of the addresses of a host that answers
+        /// </summary>
+        /// <param name="addresses">The addresses of the host, in the order to try them</param>
+        /// <param name="port">The port to connect to</param>
+        /// <param name="refused">Called with the error of a system that refuses the mark</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        /// <returns>The connected socket</returns>
+        internal async ValueTask<Socket> ConnectAsync(IReadOnlyList<IPAddress> addresses, int port, Action<SocketException> refused, CancellationToken cancellationToken)
+        {
+            for (var i = 0; i < addresses.Count; i++)
+            {
+                try
+                {
+                    var address = addresses[i];
+                    if (address.IsIPv4MappedToIPv6)
+                        address = address.MapToIPv4();
+                    return await ConnectAsync(new IPEndPoint(address, port), refused, cancellationToken).ConfigureAwait(false);
+                }
+                catch (SocketException) when (i + 1 < addresses.Count && !cancellationToken.IsCancellationRequested)
+                {
+                    // The next address is tried, so the error that is reported is the one of the last address
+                }
+            }
+
+            throw new SocketException((int)SocketError.HostNotFound);
+        }
+
+        /// <summary>
         /// Makes a handler open its connections marked with the DSCP value.
         /// The handler is not changed when the traffic is not marked.
         /// </summary>
@@ -203,8 +251,19 @@ public static class DscpOptionsHelper
         public SocketsHttpHandler ConfigureHandler(SocketsHttpHandler handler)
         {
             if (IsSet)
+            {
+                // A system that refuses the mark does so for every connection, and a handler can
+                // open many, so the handler warns once
+                var warned = 0;
+                void WarnOnce(SocketException refusal)
+                {
+                    if (Interlocked.Exchange(ref warned, 1) == 0)
+                        LogRefusal(refusal);
+                }
+
                 handler.ConnectCallback = async (context, cancellationToken)
-                    => new NetworkStream(await ConnectAsync(context.DnsEndPoint, cancellationToken).ConfigureAwait(false), ownsSocket: true);
+                    => new NetworkStream(await ConnectAsync(context.DnsEndPoint, WarnOnce, cancellationToken).ConfigureAwait(false), ownsSocket: true);
+            }
 
             return handler;
         }

@@ -118,11 +118,103 @@ public class DscpOptionTests
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var ip = (IPEndPoint)listener.LocalEndpoint;
-        EndPoint destination = OperatingSystem.IsMacOS() ? new DnsEndPoint("127.0.0.1", ip.Port) : ip;
-        using var socket = await new DscpOptionsHelper.DscpOptions(8).ConnectAsync(destination, cts.Token);
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        // The handler gives the host as a name, also when it is an address
+        using var socket = await new DscpOptionsHelper.DscpOptions(8).ConnectAsync(new DnsEndPoint("127.0.0.1", port), _ => Assert.Fail("The mark was refused"), cts.Token);
         Assert.That(socket.AddressFamily, Is.EqualTo(AddressFamily.InterNetwork));
         Assert.That(socket.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
+    }
+
+    /// <summary>
+    /// Listens on the last of the addresses only. The port is kept closed on the other addresses
+    /// with a socket that is bound but does not listen, so a connection to them is refused and no
+    /// other program can answer there.
+    /// </summary>
+    /// <param name="addresses">The addresses of the host</param>
+    /// <returns>The listener, its port and the sockets that keep the port closed</returns>
+    private static (Socket Listener, int Port, List<Socket> Closed) ListenOnTheLastAddressOnly(IReadOnlyList<IPAddress> addresses)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var listener = new Socket(addresses[^1].AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+            var closed = new List<Socket>();
+            try
+            {
+                listener.Bind(new IPEndPoint(addresses[^1], 0));
+                listener.Listen(1);
+                var port = ((IPEndPoint)listener.LocalEndPoint!).Port;
+
+                for (var i = 0; i < addresses.Count - 1; i++)
+                {
+                    try
+                    {
+                        var socket = new Socket(addresses[i].AddressFamily, SocketType.Stream, ProtocolType.Tcp);
+                        closed.Add(socket);
+                        socket.Bind(new IPEndPoint(addresses[i], port));
+                    }
+                    catch (SocketException ex) when (ex.SocketErrorCode != SocketError.AddressAlreadyInUse)
+                    {
+                        // An address that this machine does not have cannot be connected to either
+                    }
+                }
+
+                return (listener, port, closed);
+            }
+            catch (SocketException) when (attempt < 10)
+            {
+                // The port is taken on one of the other addresses, so another port is tried
+                listener.Dispose();
+                closed.ForEach(x => x.Dispose());
+            }
+        }
+    }
+
+    [Test]
+    public async Task TheNextAddressIsTriedWhenOneRefusesTheConnection()
+    {
+        IPAddress[] addresses = [IPAddress.IPv6Loopback, IPAddress.Loopback];
+        var (listener, port, closed) = ListenOnTheLastAddressOnly(addresses);
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var socket = await new DscpOptionsHelper.DscpOptions(8).ConnectAsync(addresses, port, _ => { }, cts.Token);
+
+            Assert.That(((IPEndPoint)socket.RemoteEndPoint!).Address, Is.EqualTo(IPAddress.Loopback));
+            Assert.That(socket.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
+        }
+        finally
+        {
+            listener.Dispose();
+            closed.ForEach(x => x.Dispose());
+        }
+    }
+
+    /// <summary>
+    /// A socket that is marked cannot be moved to the next address of a host on Linux and macOS,
+    /// so a host that does not answer on its first address was not reached with the option.
+    /// </summary>
+    [Test]
+    public async Task AHostIsReachedOnAnAddressThatIsNotItsFirst()
+    {
+        var addresses = await Dns.GetHostAddressesAsync("localhost");
+        if (addresses.Length < 2)
+            Assert.Ignore("The test needs a host name with more than one address");
+
+        var (listener, port, closed) = ListenOnTheLastAddressOnly(addresses);
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var socket = await new DscpOptionsHelper.DscpOptions(8).ConnectAsync(new DnsEndPoint("localhost", port), _ => { }, cts.Token);
+
+            Assert.That(((IPEndPoint)socket.RemoteEndPoint!).Address, Is.EqualTo(addresses[^1]));
+            if (socket.AddressFamily == AddressFamily.InterNetwork)
+                Assert.That(socket.GetSocketOption(SocketOptionLevel.IP, SocketOptionName.TypeOfService), Is.EqualTo(8 << 2));
+        }
+        finally
+        {
+            listener.Dispose();
+            closed.ForEach(x => x.Dispose());
+        }
     }
 
     /// <summary>
