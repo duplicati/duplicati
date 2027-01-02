@@ -35,6 +35,7 @@ using Duplicati.Library.Interface;
 using Duplicati.Library.Logging;
 using Duplicati.Library.Main;
 using Duplicati.Library.SQLiteHelper;
+using Duplicati.Library.Utility;
 using NUnit.Framework;
 
 namespace Duplicati.UnitTest;
@@ -683,6 +684,32 @@ public class ChangeTrackingSourceProviderTests : BasicSetupHelper
         Scenario.Current = new Scenario { Timestamp = new DateTime(2024, 4, 1, 0, 0, 0, DateTimeKind.Utc), Children = m => [File(m, "a.txt", "A4")], Export = { ["k"] = "v4" } };
         await RunBackupAsync(options);
         Assert.That(Scenario.Current.Loaded, Is.Empty, "Going back to the original filter discards the state again");
+    }
+
+    [Test]
+    [Category("ChangeTracking")]
+    public async Task ConfigHashTellsAnIncludeFromAnExcludeAsync()
+    {
+        Task<string> Hash(IFilter? filter) => Library.Main.Operation.Backup.ChangeTrackingCoordinator.ComputeConfigHashAsync(filter, [Path.Combine(BASEFOLDER, "local")], CancellationToken.None);
+        FilterExpression Filter(string expression, bool include) => new FilterExpression(expression, include);
+
+        Assert.That(await Hash(Filter("*.txt", true)), Is.Not.EqualTo(await Hash(Filter("*.txt", false))), "A single rule");
+        Assert.That(
+            await Hash(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false))),
+            Is.Not.EqualTo(await Hash(JoinedFilterExpression.Join(Filter("*.txt", false), Filter("*", true)))),
+            "A list of rules");
+
+        Assert.That(
+            await Hash(new FilterExpression("*.txt", false, true)),
+            Is.Not.EqualTo(await Hash(new FilterExpression("*.txt", false, false))),
+            "A rule that tells paths apart by their casing, and one that does not");
+        Assert.That(
+            await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), true)),
+            Is.Not.EqualTo(await Hash(FilterExpression.WithCaseSensitivity(JoinedFilterExpression.Join(Filter("*.txt", true), Filter("*", false)), false))),
+            "A list of rules with another case-sensitivity");
+
+        Assert.That(await Hash(Filter("*.txt", false)), Is.EqualTo(await Hash(Filter("*.txt", false))), "The same rule");
+        Assert.That(await Hash(new FilterExpression()), Is.EqualTo(await Hash(null)), "An empty filter is no filter");
     }
 
     [Test]

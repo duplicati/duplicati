@@ -102,7 +102,8 @@ namespace Duplicati.Library.Snapshots.USN
 
             // get hash identifying current source filter / sources configuration
             var configHash = Utility.Utility.ByteArrayAsHexString(MD5HashHelper.GetHash(new string[] {
-                emitFilter?.ToString() ?? string.Empty,
+                // The identity tells an include from an exclude and has the case-sensitivity, which ToString does not
+                FilterExpression.GetSelectionIdentity(emitFilter),
                 string.Join("; ", m_snapshot.SourceEntries),
                 fileAttributeFilter.ToString(),
                 skipFilesLargerThan.ToString()
