@@ -2356,6 +2356,31 @@ namespace Duplicati.Library.Utility
         }
 
         /// <summary>
+        /// Performs a download, and cancels it when it has not written to the target for the timeout.
+        /// The wrapped stream only reports the timeout on its next use, which never comes when the transfer does not move.
+        /// </summary>
+        /// <param name="target">The stream to download to, which is not disposed</param>
+        /// <param name="timeout">The time the download can go without writing to the target</param>
+        /// <param name="token">The cancellation token</param>
+        /// <param name="download">The download, which must use the given stream and stop on the given token</param>
+        /// <returns>The task</returns>
+        public static async Task WithDownloadTimeout(Stream target, TimeSpan timeout, CancellationToken token, Func<Stream, CancellationToken, Task> download)
+        {
+            using var ts = (TimeoutObservingStream)target.ObserveWriteTimeout(timeout, false, TimeoutMode.Gap);
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(token, ts.TimeoutToken);
+
+            try
+            {
+                await download(ts, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (cts.IsCancellationRequested && !token.IsCancellationRequested)
+            {
+                // However the download reports that it was stopped, it was stopped by the timeout
+                throw new TimeoutException(null, ex);
+            }
+        }
+
+        /// <summary>
         /// Tells whether all of a stream has been read
         /// </summary>
         /// <param name="stream">The stream to check</param>

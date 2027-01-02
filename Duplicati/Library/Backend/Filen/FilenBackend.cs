@@ -214,8 +214,8 @@ public class FilenBackend : IStreamingBackend, IRenameEnabledBackend
         if (file == null)
             throw new FileMissingException($"File '{remotename}' not found.");
 
-        using var timeoutStream = stream.ObserveWriteTimeout(_timeout.ReadWriteTimeout, false, TimeoutMode.Gap);
-        await client.DownloadAndDecryptToStreamAsync(file, timeoutStream, cancelToken).ConfigureAwait(false);
+        await Utility.Utility.WithDownloadTimeout(stream, _timeout.ReadWriteTimeout, cancelToken,
+            (timeoutStream, ct) => client.DownloadAndDecryptToStreamAsync(file, timeoutStream, ct)).ConfigureAwait(false);
     }
 
     /// <inheritdoc/>
