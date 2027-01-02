@@ -177,6 +177,16 @@ jobs:
           - client: mariadb
             package: mariadb-client
             tests: MySQLSourceContainerTests
+          # PostgreSQL needs the programs of the major version of the server: the two newest, from the
+          # package repository of PostgreSQL. The older archive formats are read in the unit tests.
+          - client: postgresql-18
+            package: postgresql-client-18
+            tests: PostgreSQLSourceContainerTests
+            pgdg: true
+          - client: postgresql-19
+            package: postgresql-client-19
+            tests: PostgreSQLSourceContainerTests
+            pgdg: true
     env:
       DUPLICATI__AES_V3_ITERATIONS: 10000
       # The tests that need these client programs run, and fail if they cannot
@@ -195,6 +205,11 @@ jobs:
 
       - name: Install the client programs
         run: |
+          if [ "${{ matrix.pgdg }}" = "true" ]; then
+            . /etc/os-release
+            sudo curl -fsSL "https://www.postgresql.org/media/keys/ACCC4CF8.asc" -o /usr/share/keyrings/postgresql.asc
+            echo "deb [signed-by=/usr/share/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/postgresql.list
+          fi
           sudo apt-get update
           sudo apt-get install -y ${{ matrix.package }}
 
