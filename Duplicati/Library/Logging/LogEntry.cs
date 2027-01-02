@@ -175,7 +175,7 @@ namespace Duplicati.Library.Logging
         /// <returns>A <see cref="T:System.String"/> that represents the current <see cref="T:Duplicati.Library.Logging.LogEntry"/>.</returns>
         public override string ToString()
         {
-            return string.Format("{0:yyyy-MM-dd HH:mm:ss zz} - [{1}]: {2}", When.ToLocalTime(), FilterTag, FormattedMessage);
+            return string.Format("{0:yyyy-MM-dd HH:mm:ss zzz} - [{1}]: {2}", When.ToLocalTime(), FilterTag, FormattedMessage);
         }
 
         /// <summary>
