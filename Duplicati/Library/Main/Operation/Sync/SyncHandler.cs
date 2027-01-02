@@ -1071,8 +1071,7 @@ internal class SyncHandler
 
             // Decide whether an upload is needed. For BlindlyUpload we always upload.
             // For UseRemoteState/UseLocalState we upload when the file is absent or
-            // when size/mtime differ; under verifyHash we also re-check the hash when
-            // size+mtime are unchanged but a remote hash exists.
+            // when the size differs or the source is newer.
             var needsUpload = stateMode == SyncRemoteState.BlindlyUpload;
             var hashRecheck = false;
             string? remoteHash = null;
@@ -1095,12 +1094,11 @@ internal class SyncHandler
                     {
                         needsUpload = true;
                     }
-                    else if (verifyHash && !string.IsNullOrEmpty(remoteEntry.ContentHash)
-                             && remoteEntry.Size == size && remoteEntry.LastModified >= localModifiedUtc)
+                    else if (verifyHash)
                     {
-                        // Size and mtime are unchanged but a remote hash exists: re-check
-                        // the local hash and skip the upload if it still matches.
-                        hashRecheck = true;
+                        // Without a stored hash, upload once to establish one. Otherwise
+                        // the hash comparison below can still skip the upload.
+                        hashRecheck = !string.IsNullOrEmpty(remoteHash);
                         needsUpload = true;
                     }
                 }
@@ -1581,14 +1579,16 @@ internal class SyncHandler
             var localModifiedUtc = run.KeepModificationTime
                 ? Library.Utility.Utility.NormalizeDateTime(modifiedUtc)
                 : modifiedUtc;
-            var unchanged = previous != null && previous.Size == size && previous.LastModified >= localModifiedUtc;
-            if (unchanged && verifyHash && !string.IsNullOrEmpty(previous!.ContentHash))
+            // Only reuse a previous snapshot under verification if its hash is known.
+            var unchanged = previous != null && previous.Size == size && previous.LastModified >= localModifiedUtc
+                && (!verifyHash || !string.IsNullOrEmpty(previous.ContentHash));
+            if (unchanged && verifyHash)
             {
                 try
                 {
                     using var stream = await entry.OpenRead(ct).ConfigureAwait(false);
                     using var hasher = HashFactory.CreateHasher("SHA256");
-                    unchanged = Convert.ToBase64String(hasher.ComputeHash(stream)) == previous.ContentHash;
+                    unchanged = Convert.ToBase64String(hasher.ComputeHash(stream)) == previous?.ContentHash;
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && !ct.IsCancellationRequested)
                 {
