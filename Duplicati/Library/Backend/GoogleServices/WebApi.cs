@@ -55,15 +55,15 @@ namespace Duplicati.Library.Backend.WebApi
 
         public static string[] Hosts(string? endpoint) =>
         [
-            new System.Uri(Url.Upload(endpoint)).Host,
-            new System.Uri(Url.Api(endpoint)).Host
+            new System.Uri(Url.AtEndpoint(endpoint, Url.UPLOAD)).Host,
+            new System.Uri(Url.AtEndpoint(endpoint, Url.API)).Host
         ];
 
         public static string DeleteUrl(string? endpoint, string bucketId, string objectId)
         {
             var path = BucketObjectPath(bucketId, objectId);
 
-            return Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), path, null, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, path, null, false));
         }
 
         public static string CreateFolderUrl(string? endpoint, string projectId)
@@ -73,17 +73,17 @@ namespace Duplicati.Library.Backend.WebApi
                 { QueryParam.Project, projectId }
             };
 
-            return Utility.RelaxedUri.UriBuilder(Url.Api(endpoint), Path.Bucket, queryParams, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilder(Url.API, Path.Bucket, queryParams, false));
         }
 
         public static string RenameUrl(string? endpoint, string bucketId, string objectId)
-            => Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), BucketObjectPath(bucketId, objectId), null, false);
+            => Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, BucketObjectPath(bucketId, objectId), null, false));
 
         public static string RewriteUrl(string? endpoint, string sourceBucket, string sourceObject, string destBucket, string destObject)
         {
             var path = UrlPath.Create(Path.Bucket).Append(sourceBucket).Append(Path.Object).Append(Utility.UrlEncoding.UrlPathEncode(sourceObject))
                 .Append("rewriteTo").Append(Path.Bucket).Append(destBucket).Append(Path.Object).Append(Utility.UrlEncoding.UrlPathEncode(destObject)).ToString();
-            return Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), path, null, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, path, null, false));
         }
 
         public static string ListUrl(string? endpoint, string bucketId, string prefix)
@@ -101,7 +101,7 @@ namespace Duplicati.Library.Backend.WebApi
                 queryParams.Set(QueryParam.PageToken, token);
             }
 
-            return Utility.RelaxedUri.UriBuilder(Url.Api(endpoint), BucketObjectPath(bucketId), queryParams, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilder(Url.API, BucketObjectPath(bucketId), queryParams, false));
         }
 
         public static string PutUrl(string? endpoint, string bucketId)
@@ -111,7 +111,7 @@ namespace Duplicati.Library.Backend.WebApi
                 { QueryParam.UploadType, QueryValue.Resumable }
             };
             var path = UrlPath.Create(Path.Bucket).Append(bucketId).Append(Path.Object).ToString();
-            return Utility.RelaxedUri.UriBuilder(Url.Upload(endpoint), path, queryParams, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilder(Url.UPLOAD, path, queryParams, false));
         }
 
         public static string GetUrl(string? endpoint, string bucketId, string objectId)
@@ -123,13 +123,13 @@ namespace Duplicati.Library.Backend.WebApi
                 };
             var path = BucketObjectPath(bucketId, objectId);
 
-            return Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), path, queryParams, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, path, queryParams, false));
         }
 
         public static string MetadataUrl(string? endpoint, string bucketId, string objectId)
         {
             var path = BucketObjectPath(bucketId, objectId);
-            return Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), path, null, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, path, null, false));
         }
 
         public static string BucketRetentionUrl(string? endpoint, string bucketId)
@@ -139,7 +139,7 @@ namespace Duplicati.Library.Backend.WebApi
                 { QueryParam.Fields, QueryValue.ObjectRetention }
             };
             var path = UrlPath.Create(Path.Bucket).Append(bucketId).ToString();
-            return Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.Api(endpoint), path, queryParams, false);
+            return Url.AtEndpoint(endpoint, Utility.RelaxedUri.UriBuilderWithEncodedPath(Url.API, path, queryParams, false));
         }
 
         private static class Url
@@ -148,12 +148,30 @@ namespace Duplicati.Library.Backend.WebApi
             private const string DEFAULT_ENDPOINT = "https://www.googleapis.com";
 
             /// <summary>The address the requests for buckets and objects are sent to</summary>
-            /// <param name="endpoint">The address of the service, or <c>null</c> for Google Cloud Storage</param>
-            public static string Api(string? endpoint) => (endpoint ?? DEFAULT_ENDPOINT) + "/storage/v1";
+            public const string API = DEFAULT_ENDPOINT + "/storage/v1";
 
             /// <summary>The address the uploads are sent to</summary>
-            /// <param name="endpoint">The address of the service, or <c>null</c> for Google Cloud Storage</param>
-            public static string Upload(string? endpoint) => (endpoint ?? DEFAULT_ENDPOINT) + "/upload/storage/v1";
+            public const string UPLOAD = DEFAULT_ENDPOINT + "/upload/storage/v1";
+
+            /// <summary>
+            /// Moves an address of Google Cloud Storage to the endpoint.
+            /// The address is built for Google and the endpoint put in its place afterwards, so the endpoint is kept as it was given.
+            /// The url builder decodes the path of the address it starts from, which turns a "+" or an escaped character
+            /// in the path of an endpoint into another character.
+            /// </summary>
+            /// <param name="endpoint">The address of the service without a trailing slash, or <c>null</c> for Google Cloud Storage</param>
+            /// <param name="url">An address that starts with the address of Google Cloud Storage</param>
+            /// <returns>The same path and query at the endpoint</returns>
+            public static string AtEndpoint(string? endpoint, string url)
+            {
+                if (endpoint == null)
+                    return url;
+
+                if (!url.StartsWith(DEFAULT_ENDPOINT + "/", StringComparison.Ordinal))
+                    throw new ArgumentException("The address is not one of Google Cloud Storage", nameof(url));
+
+                return endpoint + url.Substring(DEFAULT_ENDPOINT.Length);
+            }
         }
 
         private static class QueryParam

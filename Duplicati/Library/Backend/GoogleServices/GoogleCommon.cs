@@ -238,6 +238,7 @@ namespace Duplicati.Library.Backend.GoogleServices
         /// <param name="oauth">The Oauth instance.</param>
         /// <param name="requestdata">The data to submit as JSON metadata.</param>
         /// <param name="url">The URL to register the upload session against.</param>
+        /// <param name="endpoint">The address the upload session is kept on, or <c>null</c> to use the address of the session as the service gives it.</param>
         /// <param name="stream">The stream with content data to upload.</param>
         /// <param name="shortTimeout">The short request timeout.</param>
         /// <param name="readWriteTimeout">The read write timeout.</param>
@@ -245,7 +246,7 @@ namespace Duplicati.Library.Backend.GoogleServices
         /// <param name="method">The HTTP Method.</param>
         /// <typeparam name="TRequest">The type of data to upload as metadata.</typeparam>
         /// <typeparam name="TResponse">The type of data returned from the upload.</typeparam>
-        public static async Task<TResponse> ChunkedUploadWithResumeAsync<TRequest, TResponse>(JsonWebHelperHttpClient oauth, TRequest requestdata, string url, Stream stream, TimeSpan shortTimeout, TimeSpan readWriteTimeout, TimeSpan uploadCompletionTimeout, CancellationToken cancelToken, HttpMethod method)
+        public static async Task<TResponse> ChunkedUploadWithResumeAsync<TRequest, TResponse>(JsonWebHelperHttpClient oauth, TRequest requestdata, string url, string? endpoint, Stream stream, TimeSpan shortTimeout, TimeSpan readWriteTimeout, TimeSpan uploadCompletionTimeout, CancellationToken cancelToken, HttpMethod method)
             where TRequest : class
             where TResponse : class
         {
@@ -267,7 +268,39 @@ namespace Duplicati.Library.Backend.GoogleServices
             if (string.IsNullOrWhiteSpace(uploaduri))
                 throw new Exception("Failed to start upload session");
 
-            return await ChunkedUploadAsync<TResponse>(oauth, uploaduri, stream, shortTimeout, readWriteTimeout, uploadCompletionTimeout, cancelToken).ConfigureAwait(false);
+            return await ChunkedUploadAsync<TResponse>(oauth, KeepOnEndpoint(uploaduri, endpoint), stream, shortTimeout, readWriteTimeout, uploadCompletionTimeout, cancelToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Moves the address of an upload session to the endpoint the requests are sent to.
+        /// The service answers with the address it knows itself by: Google behind a proxy names Google, and an emulator
+        /// behind a mapped port names the port inside its container. The data and the credentials would go to that address,
+        /// which can be one that cannot be reached, and is not the one the user chose to send them to.
+        /// </summary>
+        /// <param name="sessionUrl">The address of the upload session, as the service gave it</param>
+        /// <param name="endpoint">The address the requests are sent to, without a trailing slash, or <c>null</c> to use the address as it is</param>
+        /// <returns>The address of the upload session at the endpoint</returns>
+        internal static string KeepOnEndpoint(string sessionUrl, string? endpoint)
+        {
+            if (endpoint == null)
+                return sessionUrl;
+
+            string pathAndQuery;
+            // On Linux and macOS a path is read as an absolute file address, so it is checked for first
+            if (sessionUrl.StartsWith('/') && !sessionUrl.StartsWith("//", StringComparison.Ordinal))
+                pathAndQuery = sessionUrl;
+            else if (Uri.TryCreate(sessionUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+                pathAndQuery = uri.PathAndQuery;
+            else
+                throw new HttpRequestException(HttpRequestError.InvalidResponse, "The service answered with an upload session address that cannot be used");
+
+            // A service that knows it is reached below a path has that path in the address already
+            var target = new Uri(endpoint);
+            var prefix = target.AbsolutePath.TrimEnd('/');
+            if (prefix.Length > 0 && !pathAndQuery.StartsWith(prefix + "/", StringComparison.Ordinal))
+                pathAndQuery = prefix + pathAndQuery;
+
+            return target.GetLeftPart(UriPartial.Authority) + pathAndQuery;
         }
 
         /// <summary>

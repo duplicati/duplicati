@@ -22,6 +22,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -29,6 +30,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Duplicati.Library.Backend.GoogleCloudStorage;
+using Duplicati.Library.Backend.GoogleServices;
 using Duplicati.Library.Interface;
 using NUnit.Framework;
 
@@ -56,6 +58,26 @@ public class GoogleCloudStorageEndpointTests
             {
                 Content = new StringContent("{\"items\":[]}", Encoding.UTF8, "application/json")
             });
+        }
+    }
+
+    /// <summary>
+    /// Starts an upload session at the given address and takes the data, and keeps the addresses that were asked for
+    /// </summary>
+    private sealed class UploadHandler(string sessionUrl) : HttpMessageHandler
+    {
+        public List<(HttpMethod Method, Uri Address)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests.Add((request.Method, request.RequestUri ?? throw new InvalidOperationException("The request has no address")));
+            var response = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{}", Encoding.UTF8, "application/json")
+            };
+            if (request.Method == HttpMethod.Post)
+                response.Headers.TryAddWithoutValidation("Location", sessionUrl);
+            return Task.FromResult(response);
         }
     }
 
@@ -89,6 +111,7 @@ public class GoogleCloudStorageEndpointTests
     [TestCase("http://localhost:4443", "http://localhost:4443/storage/v1/b/bucket/o")]
     [TestCase("http://localhost:4443/", "http://localhost:4443/storage/v1/b/bucket/o")]
     [TestCase(" https://storage.example.com/gcs/ ", "https://storage.example.com/gcs/storage/v1/b/bucket/o")]
+    [TestCase("https://storage.example.com/a+b/my%20path/c%2Fd", "https://storage.example.com/a+b/my%20path/c%2Fd/storage/v1/b/bucket/o")]
     public async Task TheRequestsGoToTheEndpointAsync(string endpoint, string expected)
     {
         var request = await ListAndGetRequestAsync(endpoint).ConfigureAwait(false);
@@ -116,10 +139,64 @@ public class GoogleCloudStorageEndpointTests
     [TestCase("ftp://localhost")]
     [TestCase("/storage")]
     [TestCase("http://localhost:4443/?project=x")]
+    [TestCase("http://someone:hidden-word@localhost:4443")]
+    [TestCase("ftp://someone:hidden-word@localhost")]
     public void AnAddressThatCannotBeUsedIsRefused(string endpoint)
     {
         var ex = Assert.Throws<UserInformationException>(() => CreateBackend(endpoint, new RecordingHandler()));
         Assert.That(ex!.HelpID, Is.EqualTo("GoogleCloudStorageInvalidEndpoint"));
         Assert.That(ex.Message, Does.Contain("gcs-endpoint"));
+        // The address can hold a password, and the message ends in the log
+        Assert.That(ex.Message, Does.Not.Contain("hidden-word").And.Not.Contain("localhost"));
+    }
+
+    [Test]
+    public void ThePathOfTheEndpointIsKeptAsItIsInEveryAddress()
+    {
+        const string google = "https://www.googleapis.com";
+        const string endpoint = "https://storage.example.com/a+b/my%20path/c%2Fd";
+
+        var builders = new Func<string?, string>[]
+        {
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.ListUrl(e, "bucket", "folder/", "token"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.GetUrl(e, "bucket", "folder/file name.zip"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.DeleteUrl(e, "bucket", "folder/file name.zip"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.MetadataUrl(e, "bucket", "folder/file name.zip"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.RewriteUrl(e, "bucket", "folder/old", "bucket", "folder/new"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.BucketRetentionUrl(e, "bucket"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.CreateFolderUrl(e, "project"),
+            e => Duplicati.Library.Backend.WebApi.GoogleCloudStorage.PutUrl(e, "bucket"),
+        };
+
+        foreach (var builder in builders)
+        {
+            var atGoogle = builder(null);
+            Assert.That(atGoogle, Does.StartWith(google + "/"));
+            Assert.That(builder(endpoint), Is.EqualTo(endpoint + atGoogle.Substring(google.Length)));
+        }
+    }
+
+    [TestCase("http://localhost:9000", "http://0.0.0.0:4443/upload/storage/v1/b/bucket/o?uploadType=resumable&upload_id=abc", "http://localhost:9000/upload/storage/v1/b/bucket/o?uploadType=resumable&upload_id=abc")]
+    [TestCase("https://proxy.example.com/gcs", "https://www.googleapis.com/upload/storage/v1/b/bucket/o?upload_id=abc", "https://proxy.example.com/gcs/upload/storage/v1/b/bucket/o?upload_id=abc")]
+    [TestCase("https://proxy.example.com/gcs", "https://proxy.example.com/gcs/upload/storage/v1/b/bucket/o?upload_id=abc", "https://proxy.example.com/gcs/upload/storage/v1/b/bucket/o?upload_id=abc")]
+    [TestCase("https://proxy.example.com/gcs", "/upload/storage/v1/b/bucket/o?upload_id=abc", "https://proxy.example.com/gcs/upload/storage/v1/b/bucket/o?upload_id=abc")]
+    [TestCase(null, "http://upload.invalid/session-1", "http://upload.invalid/session-1")]
+    public async Task TheDataOfAnUploadGoesToTheEndpointAsync(string? endpoint, string sessionUrl, string expected)
+    {
+        var handler = new UploadHandler(sessionUrl);
+        using var backend = CreateBackend(endpoint, handler);
+        using var data = new MemoryStream(Encoding.UTF8.GetBytes("content"));
+        await backend.PutAsync("file.zip", data, CancellationToken.None).ConfigureAwait(false);
+
+        Assert.That(handler.Requests.Select(x => x.Method), Is.EqualTo(new[] { HttpMethod.Post, HttpMethod.Put }));
+        Assert.That(handler.Requests[1].Address.AbsoluteUri, Is.EqualTo(expected));
+    }
+
+    [TestCase("ftp://localhost/upload")]
+    [TestCase("session-1")]
+    public void AnUploadSessionThatCannotBeKeptOnTheEndpointIsRefused(string sessionUrl)
+    {
+        Assert.Throws<HttpRequestException>(() => GoogleCommon.KeepOnEndpoint(sessionUrl, "http://localhost:9000"));
+        Assert.That(GoogleCommon.KeepOnEndpoint(sessionUrl, null), Is.EqualTo(sessionUrl));
     }
 }

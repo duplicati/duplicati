@@ -207,10 +207,12 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             if (string.IsNullOrWhiteSpace(endpoint))
                 return null;
 
+            // A user name and password in the address are not sent by the client, and would be a part of every address that is logged.
+            // The value is left out of the message, as it can hold such a password.
             if (!Uri.TryCreate(endpoint.Trim(), UriKind.Absolute, out var uri)
                 || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
-                || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
-                throw new UserInformationException(Strings.GoogleCloudStorage.InvalidEndpointError(ENDPOINT_OPTION, endpoint), "GoogleCloudStorageInvalidEndpoint");
+                || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment) || !string.IsNullOrEmpty(uri.UserInfo))
+                throw new UserInformationException(Strings.GoogleCloudStorage.InvalidEndpointError(ENDPOINT_OPTION), "GoogleCloudStorageInvalidEndpoint");
 
             return uri.GetLeftPart(UriPartial.Path).TrimEnd('/');
         }
@@ -550,7 +552,7 @@ namespace Duplicati.Library.Backend.GoogleCloudStorage
             var item = new BucketResourceItem { name = m_prefix + remotename, crc32c = crc32c };
 
             var url = WebApi.GoogleCloudStorage.PutUrl(m_endpoint, m_bucket);
-            var res = await GoogleCommon.ChunkedUploadWithResumeAsync<BucketResourceItem, BucketResourceItem>(m_oauth, item, url, content, m_timeouts.ShortTimeout, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, HttpMethod.Post).ConfigureAwait(false);
+            var res = await GoogleCommon.ChunkedUploadWithResumeAsync<BucketResourceItem, BucketResourceItem>(m_oauth, item, url, m_endpoint, content, m_timeouts.ShortTimeout, m_timeouts.ReadWriteTimeout, m_timeouts.UploadCompletionTimeout, cancelToken, HttpMethod.Post).ConfigureAwait(false);
 
             if (res == null)
                 throw new Exception("Upload succeeded, but no data was returned");
