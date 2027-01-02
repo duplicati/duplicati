@@ -3569,6 +3569,36 @@ public class SyncHandlerTargetTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// Without --case-insensitive-remote a folder is new when the destination has it under a name that differs
+    /// only in case. A destination that does not distinguish case still has the files of that folder, and one
+    /// that does has not. A dry run reports what the run then does on both.
+    /// </summary>
+    [Test]
+    [Category("Sync")]
+    public async Task TestDryRunReportsTheFilesOfAFolderThatDiffersOnlyInCaseAsync()
+    {
+        Directory.CreateDirectory(Path.Combine(dataFolder, "Photos"));
+        File.WriteAllText(Path.Combine(dataFolder, "Photos", "same.txt"), "same");
+        File.WriteAllText(Path.Combine(dataFolder, "Photos", "new.txt"), "new");
+        Directory.CreateDirectory(Path.Combine(targetDir, "photos"));
+        File.WriteAllText(Path.Combine(targetDir, "photos", "same.txt"), "same");
+        var distinguishesCase = !Directory.Exists(Path.Combine(targetDir, "Photos"));
+
+        var url = Url("file", targetDir);
+        var opts = Options(o => o["sync-then-delete"] = "false");
+
+        var planned = await SyncAsync(url, new Dictionary<string, string>(opts) { ["dry-run"] = "true" });
+        Assert.IsEmpty(planned.Errors, string.Join(Environment.NewLine, planned.Errors));
+        Assert.IsEmpty(planned.Warnings, string.Join(Environment.NewLine, planned.Warnings));
+        Assert.AreEqual(distinguishesCase ? 2 : 1, planned.FilesUploaded);
+        Assert.IsFalse(File.Exists(Path.Combine(targetDir, "Photos", "new.txt")), "A dry run uploaded a file.");
+
+        var done = await SyncAsync(url, opts);
+        Assert.IsEmpty(done.Errors, string.Join(Environment.NewLine, done.Errors));
+        Assert.AreEqual((done.FilesUploaded, done.FoldersCreated), (planned.FilesUploaded, planned.FoldersCreated));
+    }
+
+    /// <summary>
     /// A destination that holds snapshot folders is refused by a mirror run that deletes,
     /// and the other destination of the run is still synchronized.
     /// </summary>

@@ -788,9 +788,18 @@ internal class SyncHandler
         if (stateMode == SyncRemoteState.UseRemoteState)
         {
             // A folder that the dry run did not create cannot be listed, and has nothing in it
-            var remoteEntries = bs.NotCreatedFolders.Contains(folderRelPath)
-                ? []
-                : (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false)).ToList();
+            List<IFileEntry> remoteEntries = [];
+            if (!bs.NotCreatedFolders.Contains(folderRelPath))
+            {
+                try
+                {
+                    remoteEntries = (await backendManager.ListAsync(string.IsNullOrEmpty(folderRelPath) ? null : folderRelPath, ct).ConfigureAwait(false)).ToList();
+                }
+                catch (Exception ex) when (bs.FoldersInAnotherCase.Contains(folderRelPath) && ExceptionExtensions.FlattenException(ex).Any(x => x is FolderMissingException))
+                {
+                    // The destination distinguishes case, so the dry run did not create this folder either
+                }
+            }
 
             // A listing that reports a name twice cannot be mirrored: one of the two
             // would silently replace the other in the comparison below.
@@ -980,6 +989,7 @@ internal class SyncHandler
         // FolderAlreadyExisted as success) but still a network call, so we avoid it
         // when we have positive evidence the folder exists. The sub-folder set is the
         // shared, once-enumerated set; only the existence check is per-backend.
+        HashSet<string>? remoteFolderNamesInAnyCase = null;
         foreach (var (_, subRelPath) in enqueuedSubfolders)
         {
             var subName = GetEntryName(subRelPath);
@@ -1003,7 +1013,21 @@ internal class SyncHandler
                 if (isDryRun)
                 {
                     Logging.Log.WriteDryrunMessage(LOGTAG, "DryRun", "Would create folder: {0}", subRelPath);
-                    bs.NotCreatedFolders.Add(subRelPath);
+
+                    // A dry run cannot try to create the folder. A destination with real folders refuses one that has
+                    // the name of a file, and an object store does not, so with a file that is kept only the run itself
+                    // shows which it is. A file that is deleted is reported with the other files, further down.
+                    if (fileInTheWay != null && remoteFile != null && !(isDelete && passesFilter(remoteFile.Name)))
+                        Logging.Log.WriteWarningMessage(LOGTAG, "FolderMayBeBlockedByFile", null, "The destination {1} has a file with the name of the folder {0}, and the file is not deleted. A destination that cannot have both refuses the folder, and the folder is then not synchronized.", subRelPath, planSummary.DisplayName);
+
+                    // Without --case-insensitive-remote the names are compared as they are, but the destination may
+                    // still not distinguish case, and then a folder whose name differs only in case is this folder.
+                    // Only listing it tells, and any other folder is known to be missing.
+                    remoteFolderNamesInAnyCase ??= new HashSet<string>(remoteFolderNames, StringComparer.OrdinalIgnoreCase);
+                    if (remoteFolderNamesInAnyCase.Contains(subName))
+                        bs.FoldersInAnotherCase.Add(subRelPath);
+                    else
+                        bs.NotCreatedFolders.Add(subRelPath);
                 }
                 else
                 {
@@ -2110,9 +2134,15 @@ internal class SyncHandler
     )
     {
         /// <summary>
-        /// The relative paths of the folders that a dry run reported as created
+        /// The relative paths of the folders that a dry run reported as created, and that the destination does not have
         /// </summary>
         public HashSet<string> NotCreatedFolders { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The relative paths of the folders that a dry run reported as created, where the destination has a folder
+        /// whose name differs only in case. A destination that does not distinguish case has these folders.
+        /// </summary>
+        public HashSet<string> FoldersInAnotherCase { get; } = new(StringComparer.Ordinal);
 
         /// <summary>
         /// The relative paths of the source folders that could not be created on the destination
