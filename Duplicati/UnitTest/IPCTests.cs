@@ -239,6 +239,24 @@ public class IPCTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// Every number of a restore must be the same when the restore runs in the controller process
+    /// </summary>
+    [Test]
+    [Category("IPC")]
+    public void TheRestoreStatisticsArePassedOnFromTheControllerProcess()
+    {
+        var numbers = typeof(Duplicati.Library.Interface.IRestoreResults).GetProperties().Where(x => x.PropertyType == typeof(long)).ToArray();
+        var results = new RestoreResults { RestorePath = "restore-path" };
+        foreach (var (property, i) in numbers.Select((x, i) => (x, i)))
+            typeof(RestoreResults).GetProperty(property.Name)!.SetValue(results, i + 1L);
+
+        var received = new RestoreResultsWrapper(Library.Main.IPC.Dto.RestoreResultsDto.FromResults(results));
+
+        Assert.AreEqual("restore-path", received.RestorePath);
+        Assert.That(numbers.Select(x => $"{x.Name}={x.GetValue(received)}"), NUnit.Framework.Is.EqualTo(numbers.Select((x, i) => $"{x.Name}={i + 1}")));
+    }
+
+    /// <summary>
     /// The web server catches a missing destination folder by its type, to report it as such.
     /// The controller process must pass that type on, rather than a generic remote error.
     /// </summary>

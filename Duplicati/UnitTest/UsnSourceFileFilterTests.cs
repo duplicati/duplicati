@@ -78,10 +78,17 @@ public class UsnSourceFileFilterTests
     {
         public Dictionary<string, ISourceProviderEntry> Entries = new(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// The paths that cannot be looked up
+        /// </summary>
+        public HashSet<string> Unreadable = new(StringComparer.OrdinalIgnoreCase);
+
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
             => targetMethod!.Name switch
             {
-                "GetFilesystemEntry" => Entries.GetValueOrDefault((string)args![0]!),
+                "GetFilesystemEntry" => Unreadable.Contains((string)args![0]!)
+                    ? throw new UnauthorizedAccessException((string)args![0]!)
+                    : Entries.GetValueOrDefault((string)args![0]!),
                 _ => targetMethod.ReturnType.IsValueType ? Activator.CreateInstance(targetMethod.ReturnType) : null
             };
     }
@@ -91,13 +98,15 @@ public class UsnSourceFileFilterTests
     /// </summary>
     /// <param name="sources">The sources of the backup</param>
     /// <param name="changedFiles">The files the journal reports as changed</param>
+    /// <param name="unreadable">The paths that cannot be looked up</param>
     /// <param name="entries">The entries on disk, with their attributes</param>
-    /// <returns>The files that are kept.</returns>
-    private static async Task<List<string>> FilterAsync(string[] sources, string[] changedFiles, params ISourceProviderEntry[] entries)
+    /// <returns>The files that are kept, and the files reported as failed.</returns>
+    private static async Task<(List<string> Kept, List<string> Failed)> FilterAsync(string[] sources, string[] changedFiles, string[] unreadable, params ISourceProviderEntry[] entries)
     {
         var snapshot = DispatchProxy.Create<ISnapshotService, Snapshot>();
         foreach (var e in entries)
             ((Snapshot)(object)snapshot).Entries[e.Path] = e;
+        ((Snapshot)(object)snapshot).Unreadable.UnionWith(unreadable);
 
         // As the journal service seeds it: the sources are included
         var cache = new Dictionary<string, bool>();
@@ -109,12 +118,14 @@ public class UsnSourceFileFilterTests
             e => ValueTask.FromResult((e.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0);
 
         var method = typeof(UsnJournalService).GetMethod("FilterExcludedFiles", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var result = (IAsyncEnumerable<ISourceProviderEntry>)method.Invoke(null, [changedFiles, snapshot, filter, cache, CancellationToken.None])!;
+        var failed = new List<string>();
+        Action<string> onPathFailed = failed.Add;
+        var result = (IAsyncEnumerable<ISourceProviderEntry>)method.Invoke(null, [changedFiles, snapshot, filter, onPathFailed, cache, CancellationToken.None])!;
 
         var kept = new List<string>();
         await foreach (var e in result)
             kept.Add(e.Path);
-        return kept;
+        return (kept, failed);
     }
 
     private static readonly ISourceProviderEntry[] Disk =
@@ -137,21 +148,33 @@ public class UsnSourceFileFilterTests
     [Test]
     public async Task AChangedFileThatIsASourceIsKept()
     {
-        var kept = await FilterAsync([@"C:\tmp\usntest\A.txt"], [@"C:\tmp\usntest\A.txt"], Disk);
+        var (kept, _) = await FilterAsync([@"C:\tmp\usntest\A.txt"], [@"C:\tmp\usntest\A.txt"], [], Disk);
         Assert.That(kept, Is.EqualTo(new[] { @"C:\tmp\usntest\A.txt" }), "the drive root's attributes should not exclude a source file");
     }
 
     [Test]
     public async Task AChangedFileInAFolderSourceIsKept()
     {
-        var kept = await FilterAsync([@"C:\tmp\usntest\"], [@"C:\tmp\usntest\A.txt"], Disk);
+        var (kept, _) = await FilterAsync([@"C:\tmp\usntest\"], [@"C:\tmp\usntest\A.txt"], [], Disk);
         Assert.That(kept, Is.EqualTo(new[] { @"C:\tmp\usntest\A.txt" }));
     }
 
     [Test]
     public async Task AChangedFileBelowAnExcludedFolderIsLeftOut()
     {
-        var kept = await FilterAsync([@"C:\tmp\usntest\"], [@"C:\tmp\usntest\hidden\B.txt"], Disk);
+        var (kept, failed) = await FilterAsync([@"C:\tmp\usntest\"], [@"C:\tmp\usntest\hidden\B.txt"], [], Disk);
         Assert.That(kept, Is.Empty, "a file in a hidden folder below the source is still excluded");
+        Assert.That(failed, Is.Empty, "an excluded file has not failed");
+    }
+
+    /// <summary>
+    /// The journal does not list the file again, so the next backup has to be told to examine it
+    /// </summary>
+    [Test]
+    public async Task AChangedFileThatCannotBeExaminedIsReportedAsFailed()
+    {
+        var (kept, failed) = await FilterAsync([@"C:\tmp\usntest\"], [@"C:\tmp\usntest\A.txt"], [@"C:\tmp\usntest\A.txt"], Disk);
+        Assert.That(kept, Is.Empty);
+        Assert.That(failed, Is.EqualTo(new[] { @"C:\tmp\usntest\A.txt" }));
     }
 }

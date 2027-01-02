@@ -55,5 +55,6 @@ internal static class AzureBlobBackend
     public static string EndpointDescriptionLong => LC.L(@"The address of the blob service, such as https://account.blob.core.chinacloudapi.cn for an account in another Azure cloud, or http://127.0.0.1:10000/devstoreaccount1 for the Azurite emulator. If the option is not set, the address of the account in the public Azure cloud is used.");
     public static string InvalidEndpoint(string optionName) => LC.L(@"The option --{0} must be an http or https address without a query string, a fragment, a user name or a semicolon.", optionName);
     public static string EndpointPathNotSupported(string optionName) => LC.L(@"The option --{0} can only have a path, such as the account name for the Azurite emulator, if the host is an IP address or the port is the default port of the emulator (10000).", optionName);
+    public static string InvalidAccountName => LC.L(@"The name of the storage account must be 3 to 24 letters and digits.");
     public static string InvalidUploadBlockSize(string optionName) => LC.L(@"The option --{0} must be larger than zero and no more than 4000MB.", optionName);
 }

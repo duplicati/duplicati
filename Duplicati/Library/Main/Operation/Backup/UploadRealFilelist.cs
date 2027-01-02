@@ -106,12 +106,34 @@ internal static class UploadRealFilelist
             // The dropped fileset has the same content as the one before it, so the change
             // tracking state the enumeration ended with describes that fileset too
             await db.MoveSourceProviderStateToPreviousFilesetAsync(filesetid, taskreader.ProgressToken).ConfigureAwait(false);
+            await db.MoveChangeJournalDataToPreviousFilesetAsync(filesetid, taskreader.ProgressToken).ConfigureAwait(false);
+
+            // The same goes for the version name, but only if the backup compared every file: a stopped
+            // backup carries what it did not reach over from the previous fileset, so it finds no
+            // changes without knowing that there are none
+            if (!string.IsNullOrWhiteSpace(options.VersionName))
+            {
+                // A dry run makes the change as well, to find out if the name would be used; it is not committed
+                var comparedAllFiles = !stoppedBeforeProcessing && !result.PartialBackup;
+                if (!comparedAllFiles || !await db.SetPreviousFilesetLabelAsync(filesetid, options.VersionName, taskreader.ProgressToken).ConfigureAwait(false))
+                    Logging.Log.WriteInformationMessage(LOGTAG, "VersionNameNotUsed", "No new version is created, so the version name \"{0}\" is not used", options.VersionName);
+                else if (options.Dryrun)
+                    Logging.Log.WriteDryrunMessage(LOGTAG, "WouldSetVersionNameOnLatestVersion", "Nothing has changed, so no new version would be created and the latest version would be named \"{0}\"", options.VersionName);
+                else
+                    Logging.Log.WriteInformationMessage(LOGTAG, "VersionNameSetOnLatestVersion", "Nothing has changed, so no new version is created and the latest version is named \"{0}\"", options.VersionName);
+            }
 
             Logging.Log.WriteVerboseMessage(LOGTAG, "RemovingLeftoverTempFile", "removing temp files, as no data needs to be uploaded");
             await db.RemoveRemoteVolumeAsync(filesetvolume.RemoteFilename, taskreader.ProgressToken).ConfigureAwait(false);
         }
 
-        await db.CommitTransactionAsync("CommitUpdateRemoteVolume", true, taskreader.ProgressToken).ConfigureAwait(false);
+        // The changes are counted and the filelist is written, so a dry run has no more use for what it
+        // recorded; the steps that follow report what they would do with the backup as it is stored
+        if (options.Dryrun)
+            await db.RollbackTransactionAsync(taskreader.ProgressToken).ConfigureAwait(false);
+        else
+            await db.CommitTransactionAsync("CommitUpdateRemoteVolume", true, taskreader.ProgressToken).ConfigureAwait(false);
+
         return doUpload;
     }
 }

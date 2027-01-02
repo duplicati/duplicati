@@ -21,6 +21,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -211,5 +212,55 @@ public class FilenCacheInvalidationTests
         await client.GetFileEntryAsync(FolderUuid, RemoteName, Timeout, CancellationToken.None);
 
         Assert.AreEqual(2, handler.Listings, "the lookup after a failed rename has to ask the server");
+    }
+
+    /// <summary>
+    /// An upload with the name of an existing file replaces it, so the file that the
+    /// cache knows by that name is no longer the current one
+    /// </summary>
+    /// <param name="answered">Whether the answer to the last request of the upload arrives</param>
+    [TestCase(true)]
+    [TestCase(false)]
+    [Category("Backend")]
+    public async Task AnUploadForgetsTheFileItReplaces(bool answered)
+    {
+        // The first request sends the only chunk, the second one completes the upload
+        var (client, handler) = Create(attempt =>
+            attempt == 2 && !answered
+                ? throw new TimeoutException("The operation has timed out.")
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"status\":true,\"data\":{\"size\":17}}", Encoding.UTF8, "application/json") });
+        using var _ = client;
+
+        await client.GetFileEntryAsync(FolderUuid, RemoteName, Timeout, CancellationToken.None);
+        Assert.AreEqual(1, handler.Listings);
+
+        var upload = client.UploadStreamedEncryptedFileAsync(new MemoryStream(new byte[17]), RemoteName, FolderUuid, CancellationToken.None);
+        if (answered)
+            await upload;
+        else
+            Assert.CatchAsync<TimeoutException>(() => upload);
+        Assert.AreEqual(2, handler.Writes);
+
+        await client.GetFileEntryAsync(FolderUuid, RemoteName, Timeout, CancellationToken.None);
+
+        Assert.AreEqual(2, handler.Listings, "the lookup after an upload has to ask the server");
+    }
+
+    /// <summary>
+    /// An upload says nothing about the files with other names
+    /// </summary>
+    [Test]
+    [Category("Backend")]
+    public async Task AnUploadKeepsTheOtherFilesCached()
+    {
+        var (client, handler) = Create(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"status\":true,\"data\":{\"size\":17}}", Encoding.UTF8, "application/json") });
+        using var _ = client;
+
+        await client.GetFileEntryAsync(FolderUuid, RemoteName, Timeout, CancellationToken.None);
+        await client.UploadStreamedEncryptedFileAsync(new MemoryStream(new byte[17]), "duplicati-b9999999999.dblock.zip.aes", FolderUuid, CancellationToken.None);
+        await client.GetFileEntryAsync(FolderUuid, RemoteName, Timeout, CancellationToken.None);
+
+        Assert.AreEqual(1, handler.Listings);
     }
 }

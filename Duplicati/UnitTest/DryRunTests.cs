@@ -160,6 +160,88 @@ namespace Duplicati.UnitTest
         }
 
         /// <summary>
+        /// Counts the versions the local database knows of.
+        /// </summary>
+        private async Task<long> ReadFilesetCountAsync()
+        {
+            using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={DBFILE};Pooling=false"))
+            {
+                await connection.OpenAsync();
+                using (var command = connection.CreateCommand())
+                {
+                    command.CommandText = "SELECT COUNT(*) FROM Fileset";
+                    return Convert.ToInt64(await command.ExecuteScalarAsync());
+                }
+            }
+        }
+
+        /// <summary>
+        /// A dry run compares the source with the latest version as a real backup does, so it must report
+        /// the changes that backup would find, and nothing when there are none. What it records while
+        /// comparing is needed until the changes are counted, and must be gone when it ends.
+        /// </summary>
+        /// <param name="change">Whether the source is changed before the dry run.</param>
+        /// <param name="changedFiles">Whether the dry run is given the changed files instead of scanning the source.</param>
+        [Test]
+        [TestCase(false, false)]
+        [TestCase(true, false)]
+        [TestCase(false, true)]
+        [TestCase(true, true)]
+        public async Task TestBackupDryRunReportsTheChangesOfARealBackupAsync(bool change, bool changedFiles)
+        {
+            var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+            var target = "file://" + TARGETFOLDER;
+            var modified = Path.Combine(DATAFOLDER, "modified.txt");
+            var added = Path.Combine(DATAFOLDER, "added.txt");
+            File.WriteAllText(modified, "first content");
+            File.WriteAllText(Path.Combine(DATAFOLDER, "unchanged.txt"), "unchanged content");
+
+            using (var c = new Controller(target, options, null))
+                TestUtils.AssertResults(await c.BackupAsync(new[] { DATAFOLDER }));
+
+            if (change)
+            {
+                File.WriteAllText(modified, "second content, which is longer");
+                File.WriteAllText(added, "new content");
+            }
+
+            var backendBefore = Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray();
+            var volumesBefore = await ReadRemoteVolumeStatesAsync();
+
+            var runoptions = new Dictionary<string, string>(options);
+            if (changedFiles)
+                runoptions["changed-files"] = change ? string.Join(Path.PathSeparator, modified, added) : modified;
+
+            using (var c = new Controller(target, new Dictionary<string, string>(runoptions) { ["dry-run"] = "true" }, null))
+            {
+                var res = await c.BackupAsync(new[] { DATAFOLDER });
+                TestUtils.AssertResults(res);
+                Assert.AreEqual(change ? 1 : 0, res.AddedFiles, "Added files reported by the dry run");
+                Assert.AreEqual(change ? 1 : 0, res.ModifiedFiles, "Modified files reported by the dry run");
+                Assert.AreEqual(0, res.DeletedFiles, "Deleted files reported by the dry run");
+                Assert.AreEqual(0, res.DeletedFolders, "Deleted folders reported by the dry run");
+            }
+
+            CollectionAssert.AreEqual(backendBefore, Directory.GetFiles(TARGETFOLDER).Select(Path.GetFileName).OrderBy(x => x).ToArray(), "Remote files should not be changed during dry-run");
+            CollectionAssert.AreEqual(volumesBefore, await ReadRemoteVolumeStatesAsync(), "The remote volume table should not be changed during dry-run");
+            Assert.AreEqual(1, await ReadFilesetCountAsync(), "The dry run should not leave a version in the database");
+
+            // The real backup finds what the dry run reported, and works on the untouched state
+            using (var c = new Controller(target, runoptions, null))
+            {
+                var res = await c.BackupAsync(new[] { DATAFOLDER });
+                TestUtils.AssertResults(res);
+                Assert.AreEqual(change ? 1 : 0, res.AddedFiles, "Added files reported by the backup");
+                Assert.AreEqual(change ? 1 : 0, res.ModifiedFiles, "Modified files reported by the backup");
+                Assert.AreEqual(0, res.DeletedFiles, "Deleted files reported by the backup");
+            }
+
+            Assert.AreEqual(change ? 2 : 1, await ReadFilesetCountAsync());
+            using (var c = new Controller(target, options, null))
+                TestUtils.AssertResults(await c.TestAsync(long.MaxValue));
+        }
+
+        /// <summary>
         /// Reads the name and state of every remote volume the local database knows of.
         /// </summary>
         private async Task<string[]> ReadRemoteVolumeStatesAsync()

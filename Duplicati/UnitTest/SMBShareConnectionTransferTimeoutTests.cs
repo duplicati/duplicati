@@ -204,6 +204,7 @@ public class SMBShareConnectionTransferTimeoutTests : BasicSetupHelper
         await connection.GetAsync("file", new BlockingOnceStream(destination, Timeout * 2), CancellationToken.None);
 
         Assert.That(destination.ToArray(), Is.EqualTo(content));
+        Assert.That(connection.IsBroken, Is.False);
         Assert.That(store.Closed, Is.EqualTo(1));
     }
 
@@ -214,7 +215,8 @@ public class SMBShareConnectionTransferTimeoutTests : BasicSetupHelper
         var (connection, store) = Create(MakeContent(4), Timeout * 3);
 
         Assert.ThrowsAsync<TimeoutException>(() => connection.GetAsync("file", new MemoryStream(), CancellationToken.None));
-        Assert.That(store.Closed, Is.EqualTo(1), "The handle must be released on failure");
+        Assert.That(connection.IsBroken, Is.True, "The server can still answer the request, so the connection must not be used again");
+        Assert.That(store.Closed, Is.EqualTo(0), "The handle went away with the connection");
     }
 
     [Test]
@@ -227,6 +229,7 @@ public class SMBShareConnectionTransferTimeoutTests : BasicSetupHelper
         await connection.PutAsync("file", new BlockingOnceStream(new MemoryStream(content), Timeout * 2), CancellationToken.None);
 
         Assert.That(store.Written.ToArray(), Is.EqualTo(content));
+        Assert.That(connection.IsBroken, Is.False);
         Assert.That(store.Closed, Is.EqualTo(1));
     }
 
@@ -237,6 +240,7 @@ public class SMBShareConnectionTransferTimeoutTests : BasicSetupHelper
         var (connection, store) = Create(Array.Empty<byte>(), Timeout * 3);
 
         Assert.ThrowsAsync<TimeoutException>(() => connection.PutAsync("file", new MemoryStream(MakeContent(4)), CancellationToken.None));
-        Assert.That(store.Closed, Is.EqualTo(1), "The handle must be released on failure");
+        Assert.That(connection.IsBroken, Is.True, "The server can still answer the request, so the connection must not be used again");
+        Assert.That(store.Closed, Is.EqualTo(0), "The handle went away with the connection");
     }
 }

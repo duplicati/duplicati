@@ -134,6 +134,11 @@ namespace Duplicati.Library.Backend.AzureBlob
                 Transport = new HttpClientTransport(httpClient)
             };
 
+            // The account name is the first part of the name of the server, so a name with anything
+            // but letters and digits in it could lead to another server, with the credentials
+            if (endpoint == null && !System.Text.RegularExpressions.Regex.IsMatch(accountName ?? "", "^[A-Za-z0-9]{3,24}$"))
+                throw new UserInformationException(Strings.AzureBlobBackend.InvalidAccountName, "AzureInvalidAccountName");
+
             if (sasToken != null)
             {
                 var sasUri = endpoint == null
@@ -186,8 +191,8 @@ namespace Duplicati.Library.Backend.AzureBlob
         public async Task GetFileStreamAsync(string keyName, Stream target, CancellationToken cancellationToken)
         {
             var blobClient = _container.GetBlobClient(_prefix + keyName);
-            using var timeoutStream = target.ObserveWriteTimeout(_timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-            await blobClient.DownloadToAsync(timeoutStream, cancellationToken).ConfigureAwait(false);
+            await Utility.Utility.WithDownloadTimeout(target, _timeouts.ReadWriteTimeout, cancellationToken,
+                (timeoutStream, ct) => blobClient.DownloadToAsync(timeoutStream, ct)).ConfigureAwait(false);
         }
 
         /// <summary>

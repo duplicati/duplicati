@@ -142,7 +142,9 @@ namespace Duplicati.UnitTest
         [TestCase("zip-io")]
         public async Task SupportZip64WithDefaultSettingsAsync(string module)
         {
-            const long testfileSize = 5L * 1024 * 1024 * 1024;
+            // Zip64 is needed from 4 GiB, and the time of the test follows the size of the file,
+            // so the file is only a little larger than that
+            const long testfileSize = 4L * 1024 * 1024 * 1024 + 64 * 1024 * 1024;
             var testopts = TestOptions;
             testopts["blocksize"] = "50kb";
 
@@ -158,7 +160,7 @@ namespace Duplicati.UnitTest
             }
 
             string tempfilename;
-            // Create a 5GiB file
+            // Create a file that needs Zip64
             using var tempfile = new TempFile();
             {
                 tempfilename = Path.GetFileName(tempfile.Name);

@@ -21,6 +21,7 @@
 
 
 using System;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
@@ -124,6 +125,26 @@ public class SMBShareConnectionOpenFailureTests : BasicSetupHelper
     {
         var (connection, _) = Create(status);
         Assert.That(await connection.GetEntryAsync("file", CancellationToken.None), Is.Null);
+    }
+
+    /// <summary>
+    /// The engine creates the destination folder when an upload says that it is missing
+    /// </summary>
+    [Test]
+    [Category("Utility")]
+    public void AnUploadReportsAMissingFolder()
+    {
+        var (connection, _) = Create(NTStatus.STATUS_OBJECT_PATH_NOT_FOUND);
+        Assert.ThrowsAsync<FolderMissingException>(() => connection.PutAsync("file", new MemoryStream([1]), CancellationToken.None));
+    }
+
+    [Test]
+    [Category("Utility")]
+    public void AnUploadThatIsRefusedIsNotAMissingFolder()
+    {
+        var (connection, _) = Create(NTStatus.STATUS_ACCESS_DENIED);
+        var ex = Assert.ThrowsAsync<UserInformationException>(() => connection.PutAsync("file", new MemoryStream([1]), CancellationToken.None));
+        Assert.That(ex!.Message, Does.Contain(nameof(NTStatus.STATUS_ACCESS_DENIED)));
     }
 
     [Test]

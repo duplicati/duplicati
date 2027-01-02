@@ -47,11 +47,12 @@ public class SMBTimeoutTests : BasicSetupHelper
     private static readonly TimeSpan Limit = TimeSpan.FromSeconds(10);
 
     /// <summary>
-    /// A file store whose directory listing either never returns, or returns one file
+    /// A file store whose directory listing either never returns, or returns one file, and that can hang on every open
     /// </summary>
     public class FileStore : DispatchProxy
     {
         public bool Hangs;
+        public bool HangsOnOpen;
         public int Opened;
         public readonly ManualResetEventSlim Release = new(false);
 
@@ -61,6 +62,8 @@ public class SMBTimeoutTests : BasicSetupHelper
             {
                 case nameof(ISMBFileStore.CreateFile):
                     Interlocked.Increment(ref Opened);
+                    if (HangsOnOpen)
+                        Release.Wait();
                     args![0] = new object();
                     args[1] = FileStatus.FILE_OPENED;
                     return NTStatus.STATUS_SUCCESS;
@@ -140,6 +143,27 @@ public class SMBTimeoutTests : BasicSetupHelper
 
             Assert.ThrowsAsync<Library.Interface.UserInformationException>(() => connection.ListAsync("folder", CancellationToken.None));
             Assert.That(store.Opened, Is.EqualTo(1), "The connection must not send another request");
+        }
+        finally
+        {
+            store.Release.Set();
+        }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    [Category("Utility")]
+    public void AFolderDeleteOrHardLinkThatTimesOutEndsTheConnection(bool deleteFolder)
+    {
+        var store = FileStore.Create(false, out var proxy);
+        store.HangsOnOpen = true;
+        var connection = Connect(proxy);
+        try
+        {
+            AssertTimesOut(deleteFolder
+                ? connection.DeleteDirectoryAsync("folder", CancellationToken.None)
+                : connection.CreateHardLinkAsync("file", "link", CancellationToken.None));
+            Assert.That(connection.IsBroken, Is.True);
         }
         finally
         {

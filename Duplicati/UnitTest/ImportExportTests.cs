@@ -124,6 +124,43 @@ namespace Duplicati.UnitTest
             Assert.AreEqual(backup.TargetURL, importedConfiguration.Backup.TargetURL);
         }
 
+        /// <summary>
+        /// The external ID of a backup is what a console finds the backups it manages by, so it is
+        /// returned with the backup, but a copy of the backup does not get it
+        /// </summary>
+        [Test]
+        [Category("ImportExport")]
+        public async Task TheExternalIdIsReadButNotCopiedAsync()
+        {
+            const string externalId = "backupconfig:1";
+            using var con = await SQLiteLoader.LoadConnectionAsync().ConfigureAwait(false);
+            await SQLiteLoader.OpenDatabaseAsync(con, ":memory:", null).ConfigureAwait(false);
+            DatabaseUpgrader.UpgradeDatabase(con, ":memory:", typeof(Library.RestAPI.Database.DatabaseSchemaMarker));
+            using var connection = new Connection(con, true, null, this.serverDatafolder, null);
+
+            var managed = (Backup)this.CreateBackup("managed", "user", "password", new Dictionary<string, string>());
+            managed.ID = null;
+            managed.ExternalID = externalId;
+            connection.AddOrUpdateBackupAndSchedule(managed, null);
+
+            var stored = connection.GetBackup(managed.ID);
+            Assert.AreEqual(externalId, stored.ExternalID);
+            Assert.AreEqual(externalId, connection.Backups[0].ExternalID);
+
+            var exported = connection.PrepareBackupForExport(stored);
+            Assert.IsNull(exported.Backup.ExternalID);
+
+            // A file can have it, such as one that is written for a copy of the backup
+            exported.Backup.ExternalID = externalId;
+            exported.Backup.Name = "copy";
+            var file = Path.Combine(this.serverDatafolder, Path.GetRandomFileName());
+            File.WriteAllBytes(file, BackupImportExportHandler.ExportToJSON(exported, null));
+            BackupImportExportHandler.ImportBackup(connection, file, false, () => null);
+            Assert.AreEqual(2, connection.Backups.Length);
+            Assert.IsNull(connection.GetBackup(connection.Backups[1].ID).ExternalID, "The copy does not have an ID");
+            Assert.AreEqual(externalId, connection.GetBackup(managed.ID).ExternalID, "The existing backup keeps the ID");
+        }
+
         [Test]
         [Category("ImportExport")]
         public async Task RoundTripAsync()

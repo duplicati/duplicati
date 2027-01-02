@@ -425,9 +425,8 @@ public class pCloudBackend : IStreamingBackend, IRenameEnabledBackend
             using var request = CreateRequest(string.Empty, HttpMethod.Get);
             request.RequestUri = new Uri(await GetFileLink(remotename, cancellationToken).ConfigureAwait(false));
 
-            using var timeoutStream = output.ObserveWriteTimeout(_Timeouts.ReadWriteTimeout, false, TimeoutMode.Gap);
-            await _HttpClient.DownloadFile(request, timeoutStream, null,
-                cancellationToken).ConfigureAwait(false);
+            await Utility.Utility.WithDownloadTimeout(output, _Timeouts.ReadWriteTimeout, cancellationToken,
+                (timeoutStream, ct) => _HttpClient.DownloadFile(request, timeoutStream, null, ct)).ConfigureAwait(false);
         }
         catch (HttpRequestException wex)
         {

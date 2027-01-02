@@ -189,16 +189,18 @@ public partial class ServerApiIntegrationTests
         await WithAuthenticatedServerAsync(async httpClient =>
         {
             Directory.CreateDirectory(this.DATAFOLDER);
-            var backupId = await CreateBackupAsync(httpClient, "integration-passphrase", extraSettings:
-            [
-                new() { Name = "--send-mail-password", Value = "stored-backup-password" },
-            ]).ConfigureAwait(false);
+            // The mail server is set before the backup is made, as a stored password is only used
+            // with the server it was saved for
             (await httpClient.PatchAsJsonAsync("/api/v1/serversettings", new Dictionary<string, string?>
             {
                 ["--send-mail-to"] = "global@example.com",
                 ["--send-mail-url"] = smtp.Url,
                 ["--send-mail-username"] = "global-user",
             }).ConfigureAwait(false)).EnsureSuccessStatusCode();
+            var backupId = await CreateBackupAsync(httpClient, "integration-passphrase", extraSettings:
+            [
+                new() { Name = "--send-mail-password", Value = "stored-backup-password" },
+            ]).ConfigureAwait(false);
 
             // A backup inherits the global settings, and the password is the masked one the client got
             var result = await SendTestEmailAsync(httpClient, new TestEmailRequestDto

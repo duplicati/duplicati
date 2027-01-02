@@ -486,6 +486,22 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
+        /// <summary>
+        /// Copies the label of a fileset to another, for a fileset that replaces another.
+        /// </summary>
+        /// <param name="fromFilesetId">The fileset to copy from.</param>
+        /// <param name="toFilesetId">The fileset to copy to.</param>
+        /// <param name="cancellationToken">Cancellation token to monitor for cancellation requests.</param>
+        /// <returns>A task that completes when the label is copied.</returns>
+        public Task CopyFilesetLabelAsync(long fromFilesetId, long toFilesetId, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .CopyFilesetLabelAsync(fromFilesetId, toFilesetId, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
         public Task<KeyValuePair<DateTime, string>[]> GetFilesetLabelsAsync(CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
@@ -564,11 +580,11 @@ namespace Duplicati.Library.Main.Operation.Backup
             );
         }
 
-        public Task UpdateChangeJournalDataAsync(IEnumerable<USNJournalDataEntry> journalData, long lastfilesetid, CancellationToken cancellationToken)
+        public Task MoveChangeJournalDataToPreviousFilesetAsync(long filesetid, CancellationToken cancellationToken)
         {
             return RunOnMainAsync(async () =>
                 await m_database
-                    .UpdateChangeJournalDataAsync(journalData, lastfilesetid, cancellationToken)
+                    .MoveChangeJournalDataToPreviousFilesetAsync(filesetid, cancellationToken)
                     .ConfigureAwait(false)
             );
         }
@@ -596,6 +612,15 @@ namespace Duplicati.Library.Main.Operation.Backup
             return RunOnMainAsync(async () =>
                 await m_database
                     .MoveSourceProviderStateToPreviousFilesetAsync(filesetid, cancellationToken)
+                    .ConfigureAwait(false)
+            );
+        }
+
+        public Task<bool> SetPreviousFilesetLabelAsync(long filesetid, string label, CancellationToken cancellationToken)
+        {
+            return RunOnMainAsync(async () =>
+                await m_database
+                    .SetPreviousFilesetLabelAsync(filesetid, label, cancellationToken)
                     .ConfigureAwait(false)
             );
         }

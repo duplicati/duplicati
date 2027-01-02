@@ -87,6 +87,19 @@ namespace Duplicati.Library.Main.Operation
         /// </summary>
         private const string CHANGE_LIST_RETRY_PREFIX = "retry:";
         /// <summary>
+        /// The scope of the paths stored for a backup that uses the USN journal to examine again
+        /// </summary>
+        private const string USN_RETRY_STATE_SCOPE = "usn-journal-retry";
+        /// <summary>
+        /// The key that is always stored, so a fileset without failed paths has state as well.
+        /// Without it, the state of a dropped fileset would not replace that of the fileset before it
+        /// </summary>
+        private const string USN_RETRY_RECORDED_KEY = "recorded";
+        /// <summary>
+        /// The key prefix of a path for a backup that uses the USN journal to examine again
+        /// </summary>
+        private const string USN_RETRY_PREFIX = "retry:";
+        /// <summary>
         /// The number of failed paths above which the next run scans everything instead of retrying them
         /// </summary>
         private const int MAX_RETRY_PATHS = 100000;
@@ -118,7 +131,57 @@ namespace Duplicati.Library.Main.Operation
         public static Task<ISourceProvider> GetSourceProviderAsync(IEnumerable<string> sources, Options options, CancellationToken cancellationToken)
             => SourceProviderFactory.GetSourceProviderAsync(sources, options, cancellationToken);
 
-        public UsnJournalService? GetJournalService(ISourceProvider provider, IFilter? filter, long lastfilesetid)
+        /// <summary>
+        /// Gets the paths the previous backup could not read, which the USN journal does not list again
+        /// </summary>
+        /// <param name="lastfilesetid">The fileset of the previous backup</param>
+        /// <returns>The paths to examine again</returns>
+        private async Task<List<string>> GetUsnRetryPathsAsync(long lastfilesetid)
+        {
+            if (m_options.UsnStrategy == Options.OptimizationStrategy.Off || lastfilesetid < 0)
+                return [];
+
+            var state = await m_database.GetSourceProviderStateAsync(lastfilesetid, USN_RETRY_STATE_SCOPE, m_taskReader.ProgressToken).ConfigureAwait(false);
+            if (state != null)
+                return state.Rows.Keys
+                    .Where(x => x.StartsWith(USN_RETRY_PREFIX, StringComparison.Ordinal))
+                    .Select(x => x.Substring(USN_RETRY_PREFIX.Length))
+                    .ToList();
+
+            // A fileset made before the paths were stored as state still lists the paths it failed on
+            return await m_database.GetFilesetFailedPathsAsync(lastfilesetid, m_taskReader.ProgressToken)
+                .Select(x => x.Path)
+                .ToListAsync(m_taskReader.ProgressToken)
+                .ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Stores the paths this backup failed on, for the next backup that uses the USN journal to examine again.
+        /// They are stored as state and not read from the paths recorded with the version, as the state
+        /// follows the journal position to the previous fileset when this one is dropped
+        /// </summary>
+        /// <param name="database">The database</param>
+        /// <param name="failedPaths">The paths the run failed on</param>
+        /// <param name="cancellationToken">The cancellation token</param>
+        private static async Task StoreUsnRetryPathsAsync(Backup.BackupDatabase database, Backup.FailedPathRecorder failedPaths, CancellationToken cancellationToken)
+        {
+            var rows = new Dictionary<string, string> { [USN_RETRY_RECORDED_KEY] = string.Empty };
+            foreach (var path in failedPaths.GetPaths())
+                rows[USN_RETRY_PREFIX + path] = string.Empty;
+
+            await database.CreateSourceProviderStateAsync(USN_RETRY_STATE_SCOPE, USN_RETRY_STATE_SCOPE, rows, cancellationToken).ConfigureAwait(false);
+            await database.PruneSourceProviderStateAsync(Backup.ChangeTrackingCoordinator.STATE_FILESETS_TO_KEEP, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Creates the service that lists the changed paths from the USN journal, if it is to be used
+        /// </summary>
+        /// <param name="provider">The source provider</param>
+        /// <param name="filter">The filter of the backup</param>
+        /// <param name="lastfilesetid">The fileset of the previous backup</param>
+        /// <param name="retryPaths">The paths the previous backup could not read, which are examined again</param>
+        /// <returns>The service, or null if the journal is not used</returns>
+        public UsnJournalService? GetJournalService(ISourceProvider provider, IFilter? filter, long lastfilesetid, IReadOnlyCollection<string> retryPaths)
         {
             if (m_options.UsnStrategy == Options.OptimizationStrategy.Off) return null;
             if (!OperatingSystem.IsWindows())
@@ -152,7 +215,7 @@ namespace Duplicati.Library.Main.Operation
             if (m_options.SkipFilesSmallerThan > 0)
                 journalConfiguration = journalConfiguration.Append($"skip-files-smaller-than={m_options.SkipFilesSmallerThan}");
             var service = new UsnJournalService(fileProvider.SnapshotService, filter, m_options.FileAttributeFilter, m_options.SkipFilesLargerThan,
-                journalData, cancellationTokenSource.Token, journalConfiguration);
+                journalData, retryPaths, cancellationTokenSource.Token, journalConfiguration);
 
             foreach (var volumeData in service.VolumeDataList)
             {
@@ -1015,14 +1078,17 @@ namespace Duplicati.Library.Main.Operation
                         var data = journalService.VolumeDataList.Select(p => p.JournalData).WhereNotNull().ToList();
                         if (data.Any())
                         {
+                            // The paths that failed are stored for the next backup to retry.
+                            // Too many are not stored, and zero makes the next backup scan all files instead
+                            if (failedPaths.Overflowed)
+                                foreach (var entry in data)
+                                    entry.NextUsn = 0;
+                            else
+                                await StoreUsnRetryPathsAsync(database, failedPaths, taskreader.ProgressToken).ConfigureAwait(false);
+
                             // always record change journal data for current fileset (entry may be dropped later if nothing is uploaded)
                             await database
                                 .CreateChangeJournalDataAsync(data, taskreader.ProgressToken)
-                                .ConfigureAwait(false);
-
-                            // update the previous fileset's change journal entry to resume at this point in case nothing was backed up
-                            await database
-                                .UpdateChangeJournalDataAsync(data, lastfilesetid, taskreader.ProgressToken)
                                 .ConfigureAwait(false);
                         }
                     }
@@ -1405,6 +1471,11 @@ namespace Duplicati.Library.Main.Operation
                         .TerminatedWithActiveUploadsAsync(m_result.TaskControl.ProgressToken, true)
                         .ConfigureAwait(false);
 
+                // A dry run records what it finds as a backup does, and reads it back to report the changes.
+                // None of it is kept: every commit from here on leaves the transaction open, also the ones
+                // inside the database methods, and the transaction is rolled back when it is no longer needed
+                database.Transaction.SuppressCommits = m_options.Dryrun;
+
                 DateTime? syntheticFilesetTimestamp = null;
                 await using (m_database = database)
                 using (var db = new Backup.BackupDatabase(m_database, m_options))
@@ -1478,7 +1549,7 @@ namespace Duplicati.Library.Main.Operation
 
                             var changeList = await PrepareChangeListAsync(db, source, sources, changeListHandoff, lastfilesetid).ConfigureAwait(false);
 
-                            var journalService = GetJournalService(source, filter, lastfilesetid);
+                            var journalService = GetJournalService(source, filter, lastfilesetid, await GetUsnRetryPathsAsync(lastfilesetid).ConfigureAwait(false));
                             changeTracking = await GetChangeTrackingAsync(source, filter, sources, lastfilesetid, journalService != null).ConfigureAwait(false);
 
                             // Start parallel scan, or use the database. A source that tracks its own

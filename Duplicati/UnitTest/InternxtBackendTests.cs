@@ -106,6 +106,10 @@ public class InternxtBackendTests
         public int RateLimitNextDriveCalls;
         public long? MaxUploadFileSize;
         public Func<FakeObject, byte[]>? CorruptDownload;
+        /// <summary>
+        /// When set, a download stops after the start of the object, without closing the connection
+        /// </summary>
+        public bool StallDownload;
         public string Password = Vectors.Password;
         public string ExpectedClientName = InternxtClient.DefaultClientName;
 
@@ -472,6 +476,8 @@ public class InternxtBackendTests
             {
                 if (!Objects.TryGetValue(m.Groups[1].Value, out var obj))
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
+                if (StallDownload)
+                    return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledDownloadTests.StallingStream(StalledDownloadTests.Received)) };
                 var data = CorruptDownload?.Invoke(obj) ?? obj.Data;
                 return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };
             }
@@ -505,6 +511,19 @@ public class InternxtBackendTests
         var b = new byte[n];
         new Random(42).NextBytes(b);
         return b;
+    }
+
+    [Test]
+    [Category("Backend")]
+    public async Task ADownloadThatStallsTimesOut()
+    {
+        var (backend, server) = Create(extra: new() { ["read-write-timeout"] = "2s" });
+        using var _ = backend;
+        await backend.CreateFolderAsync(CancellationToken.None);
+        await backend.PutAsync("a.aes", new MemoryStream(RandomBytes(100_000)), CancellationToken.None);
+
+        server.StallDownload = true;
+        await StalledDownloadTests.AssertDownloadTimesOutAsync(target => backend.GetAsync("a.aes", target, CancellationToken.None));
     }
 
     [Test]

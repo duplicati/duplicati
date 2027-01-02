@@ -537,6 +537,10 @@ public class FilenClient : IDisposable
         var chunks = await UploadEncryptedChunksAsync(stream, fileUuid, parentFolderUuid, fileKey, uploadKey, cancellationToken).ConfigureAwait(false);
         if (chunks == 0)
             throw new Exception("Failed to upload any chunks");
+
+        // The upload replaces a file with the same name, also if the answer does not reach us,
+        // and the cache would go on answering with the uuid of the old file
+        _cachedFiles.Remove($"{parentFolderUuid}:{remoteName}");
         await CompleteChunkedUploadAsync(fileUuid, remoteName, size, chunks, fileKey, uploadKey, cancellationToken).ConfigureAwait(false);
     }
 
