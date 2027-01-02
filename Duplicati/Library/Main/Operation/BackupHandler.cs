@@ -1471,6 +1471,11 @@ namespace Duplicati.Library.Main.Operation
                         .TerminatedWithActiveUploadsAsync(m_result.TaskControl.ProgressToken, true)
                         .ConfigureAwait(false);
 
+                // A dry run records what it finds as a backup does, and reads it back to report the changes.
+                // None of it is kept: every commit from here on leaves the transaction open, also the ones
+                // inside the database methods, and the transaction is rolled back when it is no longer needed
+                database.Transaction.SuppressCommits = m_options.Dryrun;
+
                 DateTime? syntheticFilesetTimestamp = null;
                 await using (m_database = database)
                 using (var db = new Backup.BackupDatabase(m_database, m_options))
