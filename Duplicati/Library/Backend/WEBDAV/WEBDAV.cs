@@ -116,6 +116,10 @@ namespace Duplicati.Library.Backend
         /// </summary>
         private readonly SslOptionsHelper.SslCertificateOptions m_certificateOptions;
         /// <summary>
+        /// The DSCP value to mark the connections with, if any
+        /// </summary>
+        private readonly DscpOptionsHelper.DscpOptions m_dscpOptions;
+        /// <summary>
         /// Flag indicating if the legacy PROPFIND parsing should be used
         /// </summary>
         private readonly bool m_useLegacyParsing;
@@ -168,6 +172,7 @@ namespace Duplicati.Library.Backend
             m_dnsName = string.Empty;
             m_certificateOptions = null!;
             m_timeouts = null!;
+            m_dscpOptions = null!;
             m_useLegacyParsing = false;
             m_baseUri = null!;
             m_propfindPathPrefixes = null!;
@@ -305,6 +310,7 @@ namespace Duplicati.Library.Backend
             m_sanitizedUrl = new Utility.RelaxedUri(m_certificateOptions.UseSSL ? "https" : "http", u.Host, m_path).ToString();
             m_reverseProtocolUrl = new Utility.RelaxedUri(m_certificateOptions.UseSSL ? "http" : "https", u.Host, m_path).ToString();
             m_timeouts = TimeoutOptionsHelper.Parse(options);
+            m_dscpOptions = DscpOptionsHelper.Parse(options, null);
 
             m_baseUri = new System.Uri(m_url, System.UriKind.Absolute);
             m_propfindPathPrefixes = BuildPropfindPrefixes();
@@ -478,6 +484,33 @@ namespace Duplicati.Library.Backend
         }
 
         /// <summary>
+        /// Creates the handler that marks its connections with the DSCP value.
+        /// Only this kind of handler can open its connections itself, so it is used when the mark is asked for.
+        /// </summary>
+        /// <returns>The handler to use</returns>
+        private SocketsHttpHandler CreateMarkingHandler()
+        {
+            var handler = m_dscpOptions.ConfigureHandler(m_certificateOptions.ConfigureHandler(new SocketsHttpHandler()));
+
+            if (m_clientCertificate != null)
+                handler.SslOptions.ClientCertificates = [m_clientCertificate];
+
+            if (m_useIntegratedAuthentication)
+            {
+                handler.Credentials = CredentialCache.DefaultCredentials;
+            }
+            else if (m_forceDigestAuthentication)
+            {
+                handler.Credentials = new CredentialCache
+                {
+                    { new System.Uri(m_url), "Digest", m_userInfo! }
+                };
+            }
+
+            return handler;
+        }
+
+        /// <summary>
         /// Gets the HTTP client to use for all operations
         /// </summary>
         /// <returns>The HTTP client to use</returns>
@@ -485,28 +518,36 @@ namespace Duplicati.Library.Backend
         {
             if (m_httpClient == null)
             {
-                var httpHandler = new HttpClientHandler();
-                HttpClientHelper.ConfigureHandlerCertificateValidator(httpHandler, m_certificateOptions.AcceptAllCertificates, m_certificateOptions.AcceptSpecificCertificateHashes, m_certificateOptions.IgnoreRevocationFailure);
-
-                if (m_clientCertificate != null)
+                if (m_dscpOptions.IsSet)
                 {
-                    httpHandler.ClientCertificateOptions = ClientCertificateOption.Manual;
-                    httpHandler.ClientCertificates.Add(m_clientCertificate);
+                    m_httpClient = new HttpClient(CreateMarkingHandler());
                 }
+                else
+                {
+                    var httpHandler = new HttpClientHandler();
+                    HttpClientHelper.ConfigureHandlerCertificateValidator(httpHandler, m_certificateOptions.AcceptAllCertificates, m_certificateOptions.AcceptSpecificCertificateHashes, m_certificateOptions.IgnoreRevocationFailure);
 
-                if (m_useIntegratedAuthentication)
-                {
-                    httpHandler.UseDefaultCredentials = true;
-                }
-                else if (m_forceDigestAuthentication)
-                {
-                    httpHandler.Credentials = new CredentialCache
+                    if (m_clientCertificate != null)
                     {
-                        { new System.Uri(m_url), "Digest", m_userInfo! }
-                    };
+                        httpHandler.ClientCertificateOptions = ClientCertificateOption.Manual;
+                        httpHandler.ClientCertificates.Add(m_clientCertificate);
+                    }
+
+                    if (m_useIntegratedAuthentication)
+                    {
+                        httpHandler.UseDefaultCredentials = true;
+                    }
+                    else if (m_forceDigestAuthentication)
+                    {
+                        httpHandler.Credentials = new CredentialCache
+                        {
+                            { new System.Uri(m_url), "Digest", m_userInfo! }
+                        };
+                    }
+
+                    m_httpClient = HttpClientHelper.CreateClient(httpHandler);
                 }
 
-                m_httpClient = HttpClientHelper.CreateClient(httpHandler);
                 m_httpClient.Timeout = Timeout.InfiniteTimeSpan;
 
                 if (!m_useIntegratedAuthentication && !m_forceDigestAuthentication && m_userInfo != null)
@@ -820,7 +861,8 @@ namespace Duplicati.Library.Backend
             new CommandLineArgument(CLIENT_CERTIFICATE_OPTION, CommandLineArgument.ArgumentType.Path, Strings.WEBDAV.DescriptionClientCertificateShort, Strings.WEBDAV.DescriptionClientCertificateLong),
             new CommandLineArgument(CLIENT_CERTIFICATE_PASSWORD_OPTION, CommandLineArgument.ArgumentType.Password, Strings.WEBDAV.DescriptionClientCertificatePasswordShort, Strings.WEBDAV.DescriptionClientCertificatePasswordLong),
             .. SslOptionsHelper.GetOptions(),
-            .. TimeoutOptionsHelper.GetOptions()
+            .. TimeoutOptionsHelper.GetOptions(),
+            .. DscpOptionsHelper.GetOptions(null)
         ];
 
         ///<inheritdoc/>

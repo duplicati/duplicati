@@ -104,6 +104,12 @@ namespace Duplicati.Library.Utility.Strings
         public static string DescriptionUploadCompletionTimeoutLong { get { return LC.L(@"The timeout for an upload to complete after all data has been read from the source. In this phase the remaining data is being sent and the destination is storing it, and no activity can be observed. If the upload has not completed in this interval, a timeout error is raised. Set to 0 to wait without a limit"); } }
         public static string DescriptionUploadCompletionTimeoutShort { get { return LC.L(@"Upload completion timeout"); } }
     }
+    internal static class DscpOptionsHelper
+    {
+        public static string DescriptionShort { get { return LC.L(@"Mark the traffic with a DSCP value"); } }
+        public static string DescriptionLong(string names) { return LC.L(@"Marks the packets sent to the destination with this DSCP value, so routers that look at it can give the traffic another priority than the rest. Use a number from 0 to 63 or one of the names {0}. For example, LE (lower effort) lets other traffic go first. The traffic is not marked if this option is not set. The value only has an effect if the network is set up to use it.", names); }
+        public static string InvalidValueError(string option, string value, int max) { return LC.L(@"The value ""{1}"" for --{0} is not a DSCP value. Use a number from 0 to {2} or a name such as LE, CS1 or AF11.", option, value, max); }
+    }
     internal static class PointInTimeOptionsHelper
     {
         public static string DescriptionShort { get { return LC.L(@"Read the destination as it was at this time"); } }

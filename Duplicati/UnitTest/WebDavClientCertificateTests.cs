@@ -143,16 +143,18 @@ public class WebDavClientCertificateTests
     }
 
     [Test]
-    public async Task PresentsConfiguredClientCertificate()
+    public async Task PresentsConfiguredClientCertificate([Values(null, "le")] string? dscp)
     {
         using var clientCertificate = CreateCertificate("CN=duplicati-webdav-client", "1.3.6.1.5.5.7.3.2");
         var pfxPath = Path.Combine(m_tempFolder, "client.pfx");
         System.IO.File.WriteAllBytes(pfxPath, clientCertificate.Export(X509ContentType.Pfx, PfxPassword));
 
+        // The connections are made by another handler when they are marked
         using var presented = await CreateFolderAndGetPresentedCertificateAsync(new Dictionary<string, string?>
         {
             ["webdav-client-certificate"] = pfxPath,
-            ["webdav-client-certificate-password"] = PfxPassword
+            ["webdav-client-certificate-password"] = PfxPassword,
+            ["dscp"] = dscp
         });
 
         Assert.IsNotNull(presented, "The backend did not present a client certificate");
@@ -160,9 +162,9 @@ public class WebDavClientCertificateTests
     }
 
     [Test]
-    public async Task PresentsNoClientCertificateByDefault()
+    public async Task PresentsNoClientCertificateByDefault([Values(null, "le")] string? dscp)
     {
-        using var presented = await CreateFolderAndGetPresentedCertificateAsync(new Dictionary<string, string?>());
+        using var presented = await CreateFolderAndGetPresentedCertificateAsync(new Dictionary<string, string?> { ["dscp"] = dscp });
         Assert.IsNull(presented, "The backend presented a client certificate without being asked to");
     }
 
