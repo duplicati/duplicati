@@ -63,11 +63,12 @@ public class LvmVolumeReaderTests
         return data;
     }
 
-    private static async Task<LvmVolume[]> ReadAsync(byte[] data)
-        => [.. await LvmVolumeReader.ReadAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data), BlockSize, data.Length, CancellationToken.None)];
+    private static async Task<LvmVolume[]> ReadAsync(byte[] data, bool[]? allocated = null)
+        => [.. await LvmVolumeReader.ReadAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data, allocated), BlockSize, data.Length, CancellationToken.None)];
 
-    [Test]
-    public async Task FilesOfAVolumeInSeveralPartsAreReadAsync()
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task FilesOfAVolumeInSeveralPartsAreReadAsync(bool skipUnusedSpace)
     {
         if (!ExtImageBrowserTests.ToolsExist)
             Assert.Ignore("The test needs mke2fs and debugfs");
@@ -79,11 +80,23 @@ public class LvmVolumeReaderTests
         File.WriteAllBytes(Path.Combine(source, "etc", "big"), content);
         var data = BuildPhysicalVolume(source);
 
-        Assert.That(await LvmVolumeReader.HasLabelAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data), BlockSize, CancellationToken.None), Is.True);
-        var volumes = await ReadAsync(data);
+        bool[]? allocated = null;
+        if (skipUnusedSpace)
+        {
+            // Only the blocks that a backup keeps can be read
+            (_, allocated, _) = await LvmFilesystemTests.ReadAsync(data, BlockSize);
+            const int blocks = LvmFilesystemTests.ExtentSize / BlockSize;
+            bool IsRead(int extent) => allocated.AsSpan((1 + extent) * blocks, blocks).Contains(true);
+            Assert.That(new[] { 9, 13, 14 }.Any(IsRead), Is.False, "The content of swap is skipped");
+            Assert.That(new[] { 1, 2, 21, 22 }.Any(IsRead), Is.False, "Extents without a volume are skipped");
+            Assert.That(RootExtents.All(x => !allocated.AsSpan((1 + x) * blocks, blocks).Contains(false)), Is.False, "The free space of ext4 is skipped");
+        }
+
+        Assert.That(await LvmVolumeReader.HasLabelAsync(new LogicalPartitionReaderTests.MemoryBlockSource(data, allocated), BlockSize, CancellationToken.None), Is.True);
+        var volumes = await ReadAsync(data, allocated);
         Assert.That(volumes.Select(x => (x.Group, x.Name, x.FilesystemType)), Is.EqualTo(new[] { ("vg-0", "swap", FileSystemType.Unknown), ("vg-0", "root", FileSystemType.Ext4) }));
 
-        IImageBlockSource Slice() => new PartitionSliceBlockSource(new LogicalPartitionReaderTests.MemoryBlockSource(data), BlockSize, volumes[1].Ranges);
+        IImageBlockSource Slice() => new PartitionSliceBlockSource(new LogicalPartitionReaderTests.MemoryBlockSource(data, allocated), BlockSize, volumes[1].Ranges);
         var browser = new ExtImageBrowser(Slice(), Slice(), BlockSize);
         await browser.LoadAsync(CancellationToken.None);
         var etc = (await browser.ListFolderAsync(browser.RootRecord, CancellationToken.None)).Single(x => x.Name == "etc");
