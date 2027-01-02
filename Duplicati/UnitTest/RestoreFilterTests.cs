@@ -65,6 +65,18 @@ public class RestoreFilterTests : BasicSetupHelper
 
     [Test]
     [Category("SelectionFilter")]
+    public void AFolderPathCoversItsContents()
+    {
+        var allOfA = new[] { "/a/", "/a/1.txt", "/a/b/", "/a/b/2.txt", "/a/b/c/3.txt", "/a/bb/4.txt" };
+        Assert.That(Select(["/a/"]), Is.EqualTo(allOfA), "A folder path selects the folder and its contents");
+        Assert.That(Select(["/a/b/"]), Is.EqualTo(new[] { "/a/b/", "/a/b/2.txt", "/a/b/c/3.txt" }));
+        Assert.That(Select(["@/a/b/"]), Is.EqualTo(new[] { "/a/b/", "/a/b/2.txt", "/a/b/c/3.txt" }), "A literal folder path covers its contents");
+        Assert.That(Select(["/a/"], "-/a/b/"), Is.EqualTo(new[] { "/a/", "/a/1.txt", "/a/bb/4.txt" }), "An excluded folder still leaves out its contents");
+        Assert.That(Select(["/a/1.txt"]), Is.EqualTo(new[] { "/a/1.txt" }), "A file path is unchanged");
+    }
+
+    [Test]
+    [Category("SelectionFilter")]
     public void FiltersNeverAddPaths()
         => Assert.That(Select(["/a/1.txt"], "+/d/*", "-/a/b/*"), Is.EqualTo(new[] { "/a/1.txt" }));
 
