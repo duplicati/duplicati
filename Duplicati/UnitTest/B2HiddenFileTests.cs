@@ -49,7 +49,10 @@ public class B2HiddenFileTests
     /// </summary>
     private sealed class StubB2(params (string Name, string Action, long Timestamp)[] versions) : HttpMessageHandler
     {
+        public List<string> Copied { get; } = [];
         public List<string> Deleted { get; } = [];
+        public List<string> Downloads { get; } = [];
+        public Dictionary<string, string> CachedByName { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -68,15 +71,22 @@ public class B2HiddenFileTests
                     return Json("{\"bucketId\":\"b1\",\"uploadUrl\":\"https://upload.b2.invalid/upload\",\"authorizationToken\":\"token\"}");
                 case "upload":
                     return Json("{\"fileId\":\"new\",\"fileName\":\"backup/a.zip\",\"contentLength\":3}");
+                case "b2_copy_file":
+                    Copied.Add((await Body())["sourceFileId"]!.GetValue<string>());
+                    return Json("{}");
                 case "b2_delete_file_version":
                     Deleted.Add((await Body())["fileId"]!.GetValue<string>());
                     return Json("{}");
                 case "b2_download_file_by_id":
+                    Downloads.Add(uri.AbsoluteUri);
                     return versions.Any(x => x.Action == "upload" && uri.Query == $"?fileId={Id(x)}")
                         ? new(HttpStatusCode.OK) { Content = new StringContent(uri.Query) }
                         : new(HttpStatusCode.BadRequest);
                 default:
-                    return new(HttpStatusCode.NotFound);
+                    Downloads.Add(uri.AbsoluteUri);
+                    return CachedByName.TryGetValue(uri.AbsolutePath, out var content)
+                        ? new(HttpStatusCode.OK) { Content = new StringContent(content) }
+                        : new(HttpStatusCode.NotFound);
             }
         }
 
@@ -99,7 +109,15 @@ public class B2HiddenFileTests
     }
 
     private static B2 CreateBackend(StubB2 stub)
-        => new("b2://mybucket/backup", new Dictionary<string, string?> { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key" }, stub);
+        => CreateBackend(stub, null);
+
+    private static B2 CreateBackend(StubB2 stub, string? downloadUrl)
+    {
+        var options = new Dictionary<string, string?> { ["b2-accountid"] = "acc", ["b2-applicationkey"] = "key" };
+        if (downloadUrl != null)
+            options["b2-download-url"] = downloadUrl;
+        return new B2("b2://mybucket/backup", options, stub);
+    }
 
     private static async Task<string[]> ListAsync(StubB2 stub)
     {
@@ -107,12 +125,17 @@ public class B2HiddenFileTests
         return await backend.ListAsync(CancellationToken.None).Select(x => $"{x.Name}:{x.Size}").ToArrayAsync();
     }
 
-    private static async Task<string> GetAsync(StubB2 stub, string name)
+    private static async Task<string> GetAsync(B2 backend, string name)
     {
-        using var backend = CreateBackend(stub);
         using var stream = new MemoryStream();
         await backend.GetAsync(name, stream, CancellationToken.None);
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static async Task<string> GetAsync(StubB2 stub, string name)
+    {
+        using var backend = CreateBackend(stub);
+        return await GetAsync(backend, name);
     }
 
     private static StubB2 HiddenFile()
@@ -164,5 +187,64 @@ public class B2HiddenFileTests
         await backend.PutAsync("a.zip", stream, CancellationToken.None);
 
         Assert.That(stub.Deleted, Is.EqualTo(new[] { "a.zip-upload-1", "a.zip-hide-2" }));
+    }
+
+    [Test]
+    public async Task RenamingPreservesUnfinishedLargeFileAsync()
+    {
+        var stub = new StubB2(("a.zip", "start", 2), ("a.zip", "upload", 1));
+        using var backend = CreateBackend(stub);
+
+        await backend.RenameAsync("a.zip", "c.zip", CancellationToken.None);
+
+        Assert.That(stub.Copied, Is.EqualTo(new[] { "a.zip-upload-1" }));
+        Assert.That(stub.Deleted, Is.EqualTo(new[] { "a.zip-upload-1" }));
+    }
+
+    [Test]
+    public async Task RenamingRemovesOlderVersionsWithoutCancellingUnfinishedLargeFileAsync()
+    {
+        var stub = new StubB2(("a.zip", "start", 4), ("a.zip", "upload", 3), ("a.zip", "hide", 2), ("a.zip", "upload", 1));
+        using var backend = CreateBackend(stub);
+
+        await backend.RenameAsync("a.zip", "c.zip", CancellationToken.None);
+
+        Assert.That(stub.Copied, Is.EqualTo(new[] { "a.zip-upload-3" }));
+        Assert.That(stub.Deleted, Is.EqualTo(new[] { "a.zip-upload-1", "a.zip-hide-2", "a.zip-upload-3" }));
+    }
+
+    [TestCase(null)]
+    [TestCase("https://files.example.invalid")]
+    public void AHiddenFileDoesNotFallBackToNameDownload(string? downloadUrl)
+    {
+        var stub = HiddenFile();
+        stub.CachedByName["/backup/a.zip"] = "old content";
+        using var backend = CreateBackend(stub, downloadUrl);
+
+        Assert.ThrowsAsync<FileMissingException>(() => GetAsync(backend, "a.zip"));
+        Assert.That(stub.Downloads, Is.Empty);
+    }
+
+    [Test]
+    public void AnUnfinishedLargeFileWithoutUploadDoesNotFallBackToNameDownload()
+    {
+        var stub = new StubB2(("a.zip", "start", 1), ("b.zip", "upload", 1));
+        stub.CachedByName["/backup/a.zip"] = "old content";
+        using var backend = CreateBackend(stub, "https://files.example.invalid");
+
+        Assert.ThrowsAsync<FileMissingException>(() => GetAsync(backend, "a.zip"));
+        Assert.That(stub.Downloads, Is.Empty);
+    }
+
+    [TestCase(null, "https://f000.b2.invalid/backup/unlisted.zip")]
+    [TestCase("https://files.example.invalid", "https://files.example.invalid/backup/unlisted.zip")]
+    public async Task AnUnlistedFileStillFallsBackToNameDownloadAsync(string? downloadUrl, string expectedUrl)
+    {
+        var stub = HiddenFile();
+        stub.CachedByName["/backup/unlisted.zip"] = "unlisted content";
+        using var backend = CreateBackend(stub, downloadUrl);
+
+        Assert.That(await GetAsync(backend, "unlisted.zip"), Is.EqualTo("unlisted content"));
+        Assert.That(stub.Downloads, Is.EqualTo(new[] { expectedUrl }));
     }
 }
