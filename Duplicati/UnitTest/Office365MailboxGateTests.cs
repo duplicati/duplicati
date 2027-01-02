@@ -127,10 +127,10 @@ public class Office365MailboxGateTests
     /// <summary>
     /// A fake Graph that throttles the first request for /users/u1/messages/m1 and answers all others
     /// </summary>
-    private static RecordingHandler ThrottleFirstRequest(TimeSpan retryAfter)
+    private static RecordingHandler ThrottleFirstRequest(TimeSpan retryAfter, string throttledSuffix)
         => new((url, seen) =>
         {
-            if (url.EndsWith("/users/u1/messages/m1", StringComparison.Ordinal) && seen == 0)
+            if (url.EndsWith(throttledSuffix, StringComparison.Ordinal) && seen == 0)
             {
                 var throttled = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
                 throttled.Headers.RetryAfter = new RetryConditionHeaderValue(retryAfter);
@@ -170,7 +170,11 @@ public class Office365MailboxGateTests
     [TestCase("https://graph.test/v1.0/users/u1/chats", null)]
     [TestCase("https://graph.test/v1.0/users/u1", null)]
     [TestCase("https://graph.test/v1.0/users", null)]
-    [TestCase("https://graph.test/v1.0/chats/c1/messages", null)]
+    [TestCase("https://graph.test/v1.0/chats/c1/messages", "chats/c1")]
+    [TestCase("https://graph.test/v1.0/chats/c1/messages/m1/hostedContents", "chats/c1")]
+    [TestCase("https://graph.test/v1.0/chats/c1/messages/m1/hostedContents/h1/$value", "chats/c1")]
+    [TestCase("https://graph.test/v1.0/chats/c1/members", null)]
+    [TestCase("https://graph.test/v1.0/chats/c1", null)]
     public void MailboxIsFoundFromTheRequest(string url, string? expected)
         => Assert.That(MailboxRequestGate.TryGetMailboxKey(new Uri(url)), Is.EqualTo(expected));
 
@@ -233,7 +237,7 @@ public class Office365MailboxGateTests
     public async Task ThrottlingHoldsBackAllRequestsForTheMailboxAsync()
     {
         var retryAfter = TimeSpan.FromMilliseconds(600);
-        var handler = ThrottleFirstRequest(retryAfter);
+        var handler = ThrottleFirstRequest(retryAfter, "/users/u1/messages/m1");
         using var api = CreateApi(handler);
         var throttleMessages = new List<string>();
         using var _ = CaptureThrottleMessages(throttleMessages);
@@ -262,7 +266,7 @@ public class Office365MailboxGateTests
     public async Task ThrottlingDoesNotHoldBackOtherRequestsAsync()
     {
         // Long enough that a request held back by the throttling cannot get through during the test
-        var handler = ThrottleFirstRequest(TimeSpan.FromSeconds(60));
+        var handler = ThrottleFirstRequest(TimeSpan.FromSeconds(60), "/users/u1/messages/m1");
         using var api = CreateApi(handler);
         var throttleMessages = new List<string>();
         using var _ = CaptureThrottleMessages(throttleMessages);
@@ -287,5 +291,88 @@ public class Office365MailboxGateTests
         cancel.Cancel();
         Assert.That(async () => await heldBack, Throws.InstanceOf<OperationCanceledException>());
         Assert.That(async () => await throttledRequest, Throws.InstanceOf<OperationCanceledException>());
+    }
+
+    [Test]
+    [Category("Office365")]
+    public async Task RequestsForOneChatAreSentOneAtATimeAsync()
+    {
+        var handler = new HoldingHandler();
+        using var api = CreateApi(handler);
+
+        var hostedContents = Enumerable.Range(0, 3)
+            .Select(i => SendAsync(api, $"{GRAPH}/chats/c1/messages/m{i}/hostedContents"))
+            .ToList();
+        var otherChat = SendAsync(api, $"{GRAPH}/chats/c2/messages/m0/hostedContents");
+
+        await WaitForAsync(() => handler.Pending("/chats/c1/") == MailboxRequestGate.MAX_CONCURRENT_CHAT_REQUESTS && handler.Pending("/chats/c2/") == 1, "the requests to be sent");
+        await Task.Delay(100);
+        Assert.That(handler.Pending("/chats/c1/"), Is.EqualTo(1), "Only one request is in flight for the chat, as Graph allows one hosted contents request per second and chat");
+        Assert.That(handler.Pending("/chats/c2/"), Is.EqualTo(1), "Another chat has its own slot");
+
+        var finishing = Task.Run(async () =>
+        {
+            foreach (var task in hostedContents.Append(otherChat))
+                (await task).Dispose();
+        });
+        while (!finishing.IsCompleted)
+        {
+            handler.Complete("/");
+            await Task.Delay(10);
+        }
+        await finishing;
+    }
+
+    [Test]
+    [Category("Office365")]
+    public async Task ThrottlingHoldsBackAllRequestsForTheChatAsync()
+    {
+        var retryAfter = TimeSpan.FromMilliseconds(600);
+        var handler = ThrottleFirstRequest(retryAfter, "/chats/c1/messages/m1/hostedContents");
+        using var api = CreateApi(handler);
+        var throttleMessages = new List<string>();
+        using var _ = CaptureThrottleMessages(throttleMessages);
+
+        var throttledRequest = SendAsync(api, $"{GRAPH}/chats/c1/messages/m1/hostedContents");
+        await WaitForThrottleAsync(throttleMessages);
+
+        // Sent while the chat is throttled, and for another chat that is not
+        var heldBack = SendAsync(api, $"{GRAPH}/chats/c1/messages/m2/hostedContents");
+        using (await SendAsync(api, $"{GRAPH}/chats/c2/messages/m1/hostedContents")) { }
+
+        using (await heldBack) { }
+        using (await throttledRequest) { }
+
+        var throttledAt = handler.Requests[0].At;
+        TimeSpan At(string fragment, int index) => handler.Requests.Where(x => x.Url.Contains(fragment, StringComparison.Ordinal)).ElementAt(index).At;
+
+        // Timers may fire a little early, so leave some slack. A slow machine only makes the requests later.
+        var earliest = throttledAt + retryAfter - TimeSpan.FromMilliseconds(50);
+        Assert.That(At("/chats/c1/messages/m2/hostedContents", 0), Is.GreaterThanOrEqualTo(earliest), "Another request for the throttled chat waits, instead of spending its own retries");
+        Assert.That(At("/chats/c1/messages/m1/hostedContents", 1), Is.GreaterThanOrEqualTo(earliest), "The throttled request is retried after the wait");
+        Assert.That(handler.Requests.Count(x => x.Url.Contains("/chats/c1/messages/m2/hostedContents", StringComparison.Ordinal)), Is.EqualTo(1), "The held back request is not throttled itself");
+        Assert.That(At("/chats/c2/messages/m1/hostedContents", 0), Is.LessThan(earliest), "Another chat is not held back");
+    }
+
+    [Test]
+    [Category("Office365")]
+    public async Task RequestsForOneChatArePacedAsync()
+    {
+        // Answers at once, so only the pacing can space the requests out
+        var handler = new RecordingHandler((_, _) => Ok());
+        using var api = CreateApi(handler);
+
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m1/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c2/messages/m1/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m2/hostedContents")) { }
+        using (await SendAsync(api, $"{GRAPH}/chats/c1/messages/m3/hostedContents")) { }
+
+        TimeSpan At(string fragment) => handler.Requests.Single(x => x.Url.Contains(fragment, StringComparison.Ordinal)).At;
+
+        // Timers may fire a little early, so leave some slack. A slow machine only makes the requests later.
+        var interval = MailboxRequestGate.CHAT_REQUEST_INTERVAL - TimeSpan.FromMilliseconds(50);
+        Assert.That(At("/chats/c2/messages/m1/hostedContents") - At("/chats/c1/messages/m1/hostedContents"), Is.LessThan(interval), "Another chat is not paced by the first chat");
+        Assert.That(At("/chats/c1/messages/m2/hostedContents") - At("/chats/c1/messages/m1/hostedContents"), Is.GreaterThanOrEqualTo(interval), "The second request for the chat starts at least a second after the first, even though the first was answered at once");
+        Assert.That(At("/chats/c1/messages/m3/hostedContents") - At("/chats/c1/messages/m2/hostedContents"), Is.GreaterThanOrEqualTo(interval), "The third request for the chat is paced from the second");
     }
 }
