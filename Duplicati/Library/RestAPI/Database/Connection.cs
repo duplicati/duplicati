@@ -373,6 +373,9 @@ namespace Duplicati.Server.Database
                 if (backup.ID != null)
                     throw new ArgumentException("Backup is already active, cannot make temporary");
 
+                // A temporary backup gets the options of the server as well
+                SecretDestinations.RequireSameForNewBackup(Settings, backup.Settings);
+
                 // Detach from input
                 var bk = ((Backup)backup).Clone();
                 var sc = ((Schedule?)schedule)?.Clone();
@@ -828,6 +831,11 @@ namespace Duplicati.Server.Database
         {
             // Checked here as well as in ValidateBackup, as not every caller validates first
             Library.Utility.OAuthServerAllowList.RequireAllowed(FindDisallowedOAuthServer(item));
+
+            // A new backup gets the options of the server, and must not send the secrets in them elsewhere.
+            // A change to a backup is checked where it is made, as only there it is known what was entered.
+            if (item.ID == null)
+                SecretDestinations.RequireSameForNewBackup(Settings, item.Settings);
             AddOrUpdateBackup(item, true, schedule);
         }
 

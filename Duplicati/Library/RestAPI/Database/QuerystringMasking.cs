@@ -283,7 +283,54 @@ public static class QuerystringMasking
         "oauth-url",
         // Rclone
         "rclone-executable",
+        // Azure blob storage, where the account is the first part of the name of the server
+        "azure-account-name",
+        "azure-blob-endpoint",
+        // Tencent COS, where the region is a part of the name of the server
+        "cos-region",
+        // Office 365
+        "office365-graph-base-url",
     };
+
+    /// <summary>
+    /// The options that select the server for one backend only, by the scheme of the backend.
+    /// For other backends the option has another meaning, and a change of it does not change the server.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, IReadOnlySet<string>> SchemeDestinationOptions = new Dictionary<string, IReadOnlySet<string>>(StringComparer.OrdinalIgnoreCase)
+    {
+        // The user name is another name for the account
+        ["azure"] = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "auth-username" },
+    };
+
+    /// <summary>
+    /// The schemes of the backends that read the user name of the URL as a part of the name of the server
+    /// </summary>
+    private static readonly IReadOnlySet<string> SchemesWithUsernameAsServer = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "azure" };
+
+    /// <summary>
+    /// The names of the options that select a server for any backend
+    /// </summary>
+    public static IReadOnlySet<string> DestinationOptionNames => DestinationOptions;
+
+    /// <summary>
+    /// Gets the scheme of a URL
+    /// </summary>
+    /// <param name="url">The URL</param>
+    /// <returns>The scheme, or an empty string if there is none</returns>
+    private static string GetScheme(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return "";
+
+        var ix = url.IndexOf("://", StringComparison.Ordinal);
+        return ix <= 0 ? "" : url.Substring(0, ix);
+    }
+
+    /// <summary>
+    /// Checks if an option selects the server for the backend with a scheme
+    /// </summary>
+    private static bool IsDestinationOptionForScheme(string name, string scheme)
+        => DestinationOptions.Contains(name) || (SchemeDestinationOptions.TryGetValue(scheme, out var options) && options.Contains(name));
 
     /// <summary>
     /// The schemes of the backends that connect to a fixed service, or to a server selected by one of the
@@ -341,6 +388,9 @@ public static class QuerystringMasking
                 return false;
         }
 
+        if (SchemesWithUsernameAsServer.Contains(uri.Scheme ?? "") && !string.Equals(uri.Username ?? "", otherUri.Username ?? "", StringComparison.OrdinalIgnoreCase))
+            return false;
+
         return GetDestinationOptions(url).SequenceEqual(GetDestinationOptions(otherUrl), StringComparer.Ordinal);
     }
 
@@ -354,10 +404,12 @@ public static class QuerystringMasking
         if (!TrySplitQuery(url, out _, out var parameters))
             return [];
 
+        var scheme = GetScheme(url);
+
         // The order of the entries of a repeated key is kept, as it decides which entry a backend reads
         return parameters
             .Select(x => (Key: GetKey(x).TrimStart('-').ToLowerInvariant(), Value: Library.Utility.UrlEncoding.UrlDecode(GetEncodedValue(x))))
-            .Where(x => DestinationOptions.Contains(x.Key))
+            .Where(x => IsDestinationOptionForScheme(x.Key, scheme))
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .Select(x => x.Key + "=" + x.Value)
             .ToList();
@@ -395,9 +447,10 @@ public static class QuerystringMasking
     /// Such an option can be in the URL, but also among the settings of a backup or the options of a secondary destination.
     /// </summary>
     /// <param name="name">The name of the option, with or without the leading dashes</param>
+    /// <param name="url">The URL of the destination the option is used with, as some options select the server for one backend only</param>
     /// <returns><c>true</c> if the option selects the server; <c>false</c> otherwise</returns>
-    public static bool IsDestinationOption(string? name)
-        => !string.IsNullOrEmpty(name) && DestinationOptions.Contains(name.TrimStart('-'));
+    public static bool IsDestinationOption(string? name, string? url)
+        => !string.IsNullOrEmpty(name) && IsDestinationOptionForScheme(name.TrimStart('-'), GetScheme(url));
 
     /// <summary>
     /// Counts the entries for a key in the query parameters.
