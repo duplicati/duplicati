@@ -1,10 +1,10 @@
-using Newtonsoft.Json;
+using System.Text.Json.Serialization;
 
 namespace Duplicati.Library.Backend.Box;
 
 public class MiniUser : IDReference
 {
-    [JsonProperty("type")] public string? Type { get; set; }
-    [JsonProperty("name")] public string? Name { get; set; }
-    [JsonProperty("login")] public string? Login { get; set; }
+    [JsonPropertyName("type")] public string? Type { get; set; }
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("login")] public string? Login { get; set; }
 }

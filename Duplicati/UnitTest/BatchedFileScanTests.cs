@@ -49,7 +49,7 @@ public class BatchedFileScanTests : BasicSetupHelper
     /// </summary>
     private const int FEW_FILES = 5;
 
-    private async Task<IBackupResults> BackupAsync(Dictionary<string, string> options)
+    private async Task<IBackupResults> BackupAsync(Dictionary<string, string?> options)
     {
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var results = await c.BackupAsync([DATAFOLDER]);
@@ -58,12 +58,12 @@ public class BatchedFileScanTests : BasicSetupHelper
         return results;
     }
 
-    private async Task AssertRestoreMatchesSourceAsync(Dictionary<string, string> options)
+    private async Task AssertRestoreMatchesSourceAsync(Dictionary<string, string?> options)
     {
         if (Directory.Exists(RESTOREFOLDER))
             Directory.Delete(RESTOREFOLDER, true);
 
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(options) { ["restore-path"] = RESTOREFOLDER }, null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(options) { ["restore-path"] = RESTOREFOLDER }, null);
         var results = await c.RestoreAsync(null);
         Assert.That(results.Errors, Is.Empty, string.Join("\n", results.Errors));
         Assert.That(results.Warnings, Is.Empty, string.Join("\n", results.Warnings));

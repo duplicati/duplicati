@@ -54,7 +54,7 @@ namespace Duplicati.UnitTest
         [TestCase(false)]
         public async Task TheParityFilesAreLeftOut(bool encrypted)
         {
-            var options = new Dictionary<string, string>(TestOptions);
+            var options = new Dictionary<string, string?>(TestOptions);
             if (!encrypted)
             {
                 options.Remove("passphrase");

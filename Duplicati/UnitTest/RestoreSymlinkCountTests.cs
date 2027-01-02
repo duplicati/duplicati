@@ -60,7 +60,7 @@ public class RestoreSymlinkCountTests : BasicSetupHelper
             Assert.Ignore($"Symbolic links cannot be made here: {ex.Message}");
         }
 
-        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string>(this.TestOptions), null);
+        using var c = new Controller("file://" + this.TARGETFOLDER, new Dictionary<string, string?>(this.TestOptions), null);
         TestUtils.AssertResults(await c.BackupAsync([this.DATAFOLDER]));
     }
 
@@ -80,7 +80,7 @@ public class RestoreSymlinkCountTests : BasicSetupHelper
     /// <returns>The results of the restore.</returns>
     private async Task<IRestoreResults> RestoreAsync(bool legacy, params string[] paths)
     {
-        var options = new Dictionary<string, string>(this.TestOptions) { ["restore-legacy"] = legacy ? "true" : "false" };
+        var options = new Dictionary<string, string?>(this.TestOptions) { ["restore-legacy"] = legacy ? "true" : "false" };
         using var c = new Controller("file://" + this.TARGETFOLDER, options, null);
         var r = await c.RestoreAsync(paths);
         Assert.That(r.Errors, Is.Empty, "the restore should not fail");

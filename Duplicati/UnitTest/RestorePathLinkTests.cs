@@ -119,7 +119,7 @@ public class RestorePathLinkTests : BasicSetupHelper
     /// </summary>
     private async Task BackupAsync()
     {
-        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string>(TestOptions), null);
+        using var c = new Controller("file://" + TARGETFOLDER, new Dictionary<string, string?>(TestOptions), null);
         var results = await c.BackupAsync([Source]);
         Assert.That(results.Errors, Is.Empty);
     }
@@ -133,7 +133,7 @@ public class RestorePathLinkTests : BasicSetupHelper
     /// <returns>The errors and warnings</returns>
     private async Task<string[]> RestoreAsync(bool legacy, bool overwrite = true, int version = 0)
     {
-        var options = new Dictionary<string, string>(TestOptions)
+        var options = new Dictionary<string, string?>(TestOptions)
         {
             ["restore-path"] = RESTOREFOLDER,
             ["restore-legacy"] = legacy.ToString(),

@@ -384,7 +384,8 @@ public class BackupGet : IEndpointV1
         => connection.Settings
             .Where(x => !string.IsNullOrWhiteSpace(x.Name) && x.Name.StartsWith("--", StringComparison.Ordinal))
             .Where(x => exportPasswords || !Connection.PasswordFieldNames.Contains(x.Name))
-            .Select(x => new Setting { Name = x.Name, Value = x.Value, Filter = x.Filter })
+            // An address to report to is exported, but not the user name and password in it
+            .Select(x => new Setting { Name = x.Name, Value = exportPasswords ? x.Value : QuerystringMasking.RemoveFromUrlOption(x.Name, x.Value, Connection.PasswordFieldNames) ?? "", Filter = x.Filter })
             .ToArray();
 
     private static (byte[] Data, string Filename) ExecuteGetExport(Connection connection, IBackup backup, bool exportPasswords, string? passphrase)

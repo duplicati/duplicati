@@ -19,8 +19,6 @@
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 // DEALINGS IN THE SOFTWARE.
 
-#nullable enable
-
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -46,7 +44,7 @@ namespace Duplicati.Library.Main.Operation
             m_result = result;
         }
 
-        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter filter)
+        public async Task RunAsync(IBackendManager backendManager, Library.Utility.IFilter? filter)
         {
             if (!System.IO.File.Exists(m_options.Dbpath))
                 throw new UserInformationException(string.Format("Database file does not exist: {0}", m_options.Dbpath), "DatabaseDoesNotExist");
@@ -67,14 +65,22 @@ namespace Duplicati.Library.Main.Operation
             if (sets == null)
                 return;
 
+            var unusedVolumesRemoved = false;
             if (sets.Length == 0)
             {
                 if (missing == null)
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenFilesets", "Found no broken filesets");
                 else if (missing.Count == 0)
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenFilesetsOrMissingFiles", "Found no broken filesets and no missing remote files");
+                else if ((m_options.Version != null || m_options.Time.Ticks > 0) && await db.GetBrokenFilesetsAsync(new DateTime(0, DateTimeKind.Utc), null, ignoreReplaceableMetadata: false, m_result.TaskControl.ProgressToken).AnyAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false))
+                    Logging.Log.WriteWarningMessage(LOGTAG, "BrokenFilesetsOutsideSelection", null, "The selected versions are not broken, but other versions are, and {0} remote files are missing. Nothing was purged. Run {1} without {2} and {3} to purge all versions.", missing.Count, "purge-broken-files", "--version", "--time");
+                else if (m_options.Dryrun)
+                    Logging.Log.WriteDryrunMessage(LOGTAG, "WouldPurgeMissingRemoteFiles", "Found no broken filesets, but {0} missing remote files. Would purge them from the database.", missing.Count);
                 else
+                {
                     Logging.Log.WriteInformationMessage(LOGTAG, "NoBrokenSetsButMissingRemoteFiles", string.Format("Found no broken filesets, but {0} missing remote files. Purging from database.", missing.Count));
+                    unusedVolumesRemoved = true;
+                }
             }
             else
             {
@@ -120,7 +126,7 @@ namespace Duplicati.Library.Main.Operation
                     }
                 }
 
-                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string>(), m_options);
+                var emptymetadata = Utility.WrapMetadata(new Dictionary<string, string?>(), m_options);
                 // The volumes that are missing cannot supply blocks, so a blockset that depends on them
                 // is no more restorable than the metadata we are replacing.
                 var unavailableVolumeIds = (missing ?? []).Select(x => x.ID).ToArray();
@@ -220,26 +226,29 @@ namespace Duplicati.Library.Main.Operation
                     m_result.OperationProgressUpdater.UpdateProgress(pgoffset);
                 }
 
-                if (replaceMetadata)
-                {
-                    // Obtain the replacement only now: the delete above removes filesets, and everything that
-                    // is no longer referenced with them, which would take a freshly created blockset with it.
-                    replacementMetadataBlocksetId = await EnsureReplacementMetadataBlocksetAsync(backendManager, db, emptymetadata, unavailableVolumeIds)
-                        .ConfigureAwait(false);
-
-                    // The probe above said a replacement could be obtained, so this means an upload failed
-                    // and there was nothing left to fall back to. Stop rather than fall back to removing the
-                    // files, which would silently do something the projected counts no longer describe.
-                    if (replacementMetadataBlocksetId < 0)
-                        throw new UserInformationException($"Failed to obtain replacement metadata for the files that cannot be restored. Set the option --disable-replace-missing-metadata=true to remove those files instead.", "FailedToLocateEmptyMetadataBlockset");
-                }
-
                 if (to_purge.Length > 0)
                 {
                     m_result.PurgeResults = new PurgeFilesResults(m_result);
 
                     foreach (var bs in to_purge)
                     {
+                        var recoverFiles = replaceMetadata && bs.RecoverCount > 0;
+                        // A dry run rolls back after each fileset, and the replacement with it
+                        if (recoverFiles && (replacementMetadataBlocksetId < 0 || m_options.Dryrun))
+                        {
+                            // Obtain the replacement only now: the delete above, and each purge of a fileset that
+                            // does not use it, removes everything that is no longer referenced, which would take
+                            // a freshly created blockset with it.
+                            replacementMetadataBlocksetId = await EnsureReplacementMetadataBlocksetAsync(backendManager, db, emptymetadata, unavailableVolumeIds)
+                                .ConfigureAwait(false);
+
+                            // The probe above said a replacement could be obtained, so this means an upload failed
+                            // and there was nothing left to fall back to. Stop rather than fall back to removing the
+                            // files, which would silently do something the projected counts no longer describe.
+                            if (replacementMetadataBlocksetId < 0)
+                                throw new UserInformationException($"Failed to obtain replacement metadata for the files that cannot be restored. Set the option --disable-replace-missing-metadata=true to remove those files instead.", "FailedToLocateEmptyMetadataBlockset");
+                        }
+
                         Logging.Log.WriteInformationMessage(LOGTAG, "PurgingFiles", "Purging {0} file(s) from fileset {1}, recovering {2} file(s) with replacement metadata", bs.RemoveCount, bs.Timestamp.ToLocalTime(), bs.RecoverCount);
                         var opts = new Options(new Dictionary<string, string?>(m_options.RawOptions));
 
@@ -265,7 +274,7 @@ namespace Duplicati.Library.Main.Operation
 
                                 // Update entries that would be removed because of missing metadata
                                 var updatedEntries = 0;
-                                if (replaceMetadata)
+                                if (recoverFiles)
                                 {
                                     await db.ReplaceMetadataAsync(filesetid, replacementMetadataBlocksetId, m_result.TaskControl.ProgressToken);
 
@@ -278,7 +287,8 @@ namespace Duplicati.Library.Main.Operation
                                     updatedEntries = (int)bs.RecoverCount;
                                 }
 
-                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: replaceMetadata, m_result.TaskControl.ProgressToken);
+                                // Only a fileset that got the replacement keeps the files that needed it
+                                await db.InsertBrokenFileIDsIntoTableAsync(filesetid, tablename, "FileID", ignoreReplaceableMetadata: recoverFiles, m_result.TaskControl.ProgressToken);
                                 return updatedEntries;
                             }).ConfigureAwait(false);
                         }
@@ -305,10 +315,15 @@ namespace Duplicati.Library.Main.Operation
             }
             else
             {
-                await db.Transaction.RollBackAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
+                if (!unusedVolumesRemoved)
+                    await db.Transaction.RollBackAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
                 await db
                     .VerifyConsistencyAsync(m_options.Blocksize, m_options.BlockhashSize, true, m_result.TaskControl.ProgressToken)
                     .ConfigureAwait(false);
+
+                // No fileset was rewritten, so nothing else has stored the removal of the missing volumes
+                if (unusedVolumesRemoved)
+                    await db.Transaction.CommitAsync(m_result.TaskControl.ProgressToken).ConfigureAwait(false);
             }
 
             m_result.OperationProgressUpdater.UpdateProgress(1.0f);

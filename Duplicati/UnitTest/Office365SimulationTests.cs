@@ -911,10 +911,10 @@ public class Office365SimulationTests : BasicSetupHelper
 
     #endregion
 
-    private Dictionary<string, string> Prepare()
+    private Dictionary<string, string?> Prepare()
     {
         Library.DynamicLoader.SourceProviderLoader.AddSourceProvider(new SourceProvider());
-        return new Dictionary<string, string>(TestOptions)
+        return new Dictionary<string, string?>(TestOptions)
         {
             ["no-encryption"] = "true",
             ["store-metadata-content-in-database"] = "true",
@@ -930,7 +930,7 @@ public class Office365SimulationTests : BasicSetupHelper
         + "&office365-graph-base-url=" + Uri.EscapeDataString(GRAPH)
         + "&office365-included-root-types=Users%2CSites&office365-included-user-types=Mailbox";
 
-    private async Task<HashSet<string>> BackupAndListAsync(Dictionary<string, string> options, IEnumerable<string> ignoredWarnings)
+    private async Task<HashSet<string>> BackupAndListAsync(Dictionary<string, string?> options, IEnumerable<string> ignoredWarnings)
     {
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
         {
@@ -966,7 +966,7 @@ public class Office365SimulationTests : BasicSetupHelper
         Assert.Fail(sb.ToString());
     }
 
-    private async Task AssertRestoredContentsAsync(Dictionary<string, string> options, Dictionary<string, byte[]> expected, string context)
+    private async Task AssertRestoredContentsAsync(Dictionary<string, string?> options, Dictionary<string, byte[]> expected, string context)
     {
         if (Directory.Exists(RESTOREFOLDER))
             Directory.Delete(RESTOREFOLDER, true);

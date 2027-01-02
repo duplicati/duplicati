@@ -54,13 +54,15 @@ public class EnvironmentSecretProvider : ISecretProvider
     public Task<Dictionary<string, string>> ResolveSecretsAsync(IEnumerable<string> keys, CancellationToken cancellationToken)
     {
         var env = Environment.GetEnvironmentVariables(EnvironmentVariableTarget.Process);
-        var envLookup = env.Keys.Cast<string>().ToDictionary(k => k, k => env[k] as string, StringComparer.OrdinalIgnoreCase);
+        // Names can differ only by case on Linux and macOS, such as http_proxy and HTTP_PROXY, so the exact name is preferred
+        var envLookup = env.Keys.Cast<string>().ToLookup(k => k, StringComparer.OrdinalIgnoreCase);
         return Task.FromResult(
             keys.ToDictionary(
                 k => k,
                 k =>
                 {
-                    var value = envLookup.GetValueOrDefault(k);
+                    var name = env.Contains(k) ? k : envLookup[k].Order(StringComparer.Ordinal).FirstOrDefault();
+                    var value = name == null ? null : env[name] as string;
                     if (string.IsNullOrWhiteSpace(value))
                         throw new UserInformationException($"The key '{k}' was not found", "KeyNotFound");
                     return value;

@@ -209,7 +209,7 @@ public class ImapUidValidityTests : BasicSetupHelper
         // INBOX is opened when it is listed, and again when its message is read
         server.UidValidities["INBOX"] = [7, 8];
 
-        var options = new Dictionary<string, string>(TestOptions) { ["no-encryption"] = "true" };
+        var options = new Dictionary<string, string?>(TestOptions) { ["no-encryption"] = "true" };
         using var c = new Controller("file://" + TARGETFOLDER, options, null);
         var result = await c.BackupAsync([$"@/mail|imap://127.0.0.1:{server.Port}/?auth-username=user&auth-password=secret"]);
 

@@ -103,7 +103,7 @@ public class RestoreUnknownTimestampTests : BasicSetupHelper
         File.SetLastWriteTimeUtc(file, KnownTime);
 
         var mountpoint = OperatingSystem.IsWindows() ? @"Z:\remote" : "/remote";
-        var options = new Dictionary<string, string>(TestOptions) { ["restore-legacy"] = legacyRestore.ToString() };
+        var options = new Dictionary<string, string?>(TestOptions) { ["restore-legacy"] = legacyRestore.ToString() };
         using (var c = new Controller("file://" + TARGETFOLDER, options, null))
             TestUtils.AssertResults(await c.BackupAsync([$"@{mountpoint}|file://{DATAFOLDER}"]));
 

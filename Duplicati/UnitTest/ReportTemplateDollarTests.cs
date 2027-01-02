@@ -106,13 +106,13 @@ namespace Duplicati.UnitTest
         /// <summary>
         /// Runs a backup of <see cref="SourceFolder"/> and returns the single report body received
         /// </summary>
-        private async Task<string> BackupAndReceiveAsync(Dictionary<string, string> reportOptions, bool form, string fileName = DOLLAR_TEXT + ".txt")
+        private async Task<string> BackupAndReceiveAsync(Dictionary<string, string?> reportOptions, bool form, string fileName = DOLLAR_TEXT + ".txt")
         {
             Directory.CreateDirectory(SourceFolder);
             File.WriteAllText(Path.Combine(SourceFolder, fileName), "content");
 
             using var receiver = new Receiver();
-            var options = new Dictionary<string, string>(TestOptions)
+            var options = new Dictionary<string, string?>(TestOptions)
             {
                 [form ? "send-http-form-urls" : "send-http-json-urls"] = receiver.Url,
                 ["send-http-level"] = "All",
@@ -148,7 +148,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task DuplicatiFormatResultKeepsDollarSequences()
         {
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>(), form: true);
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>(), form: true);
 
             Assert.That(body, Does.Contain(DOLLAR_TEXT + ".txt"), "The log line with the file name should arrive literally");
         }
@@ -156,7 +156,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateKeysKeepDollarSequences()
         {
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>
             {
                 ["send-http-message"] = "name=[%backup-name%] extra=[%custom-key%] path=[%localpath%]",
                 ["backup-name"] = DOLLAR_TEXT,
@@ -169,7 +169,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateFormatResultKeepsDollarSequences()
         {
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>
             {
                 ["send-http-result-output-format"] = "Template",
             }, form: true);
@@ -182,7 +182,7 @@ namespace Duplicati.UnitTest
         {
             // A template key and a '%...%' pair inside a log line of the result
             const string fileName = "percent-%backup-name%-50%-x%-end.txt";
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>
             {
                 ["backup-name"] = "expanded",
             }, form: true, fileName: fileName);
@@ -193,7 +193,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task TemplateKeysWithRegexCharactersMatchLiterally()
         {
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>
             {
                 ["send-http-message"] = "paren=[%a(b%] dot=[%a.c%] other=[%abc%]",
                 ["send-http-extra-parameters"] = "{\"a(b\": \"paren\", \"a.c\": \"dot\"}",
@@ -205,7 +205,7 @@ namespace Duplicati.UnitTest
         [Test]
         public async Task JsonFormatKeepsDollarSequences()
         {
-            var body = await BackupAndReceiveAsync(new Dictionary<string, string>
+            var body = await BackupAndReceiveAsync(new Dictionary<string, string?>
             {
                 ["backup-name"] = DOLLAR_TEXT,
             }, form: false);

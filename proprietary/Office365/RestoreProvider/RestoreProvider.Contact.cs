@@ -226,22 +226,13 @@ partial class RestoreProvider
             var filter = string.Join(" or ", filters);
             var url = $"{baseUrl}/v1.0/users/{user}/contactFolders/{folder}/contacts?$filter={filter}";
 
-            async Task<HttpRequestMessage> requestFactory(CancellationToken rct)
-            {
-                var req = new HttpRequestMessage(HttpMethod.Get, new Uri(url));
-                req.Headers.Authorization = await provider.GetAuthenticationHeaderAsync(false, rct).ConfigureAwait(false);
-                return req;
-            }
+            // All pages are read, because the caller tells the contacts that were there before
+            // the restore from the ones it created, and the first page can hold only the latter
+            var results = new List<GraphContact>();
+            await foreach (var contact in provider.GetAllGraphItemsAsync<GraphContact>(url, ct).ConfigureAwait(false))
+                results.Add(contact);
 
-            using var resp = await provider.SendWithRetryShortAsync(
-                requestFactory,
-                ct).ConfigureAwait(false);
-
-            await APIHelper.EnsureOfficeApiSuccessAsync(resp, ct).ConfigureAwait(false);
-
-            using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-            var page = await JsonSerializer.DeserializeAsync<GraphPage<GraphContact>>(stream, cancellationToken: ct).ConfigureAwait(false);
-            return page?.Value ?? [];
+            return results;
         }
 
         public async Task<List<GraphContactGroup>> FindContactGroupsAsync(

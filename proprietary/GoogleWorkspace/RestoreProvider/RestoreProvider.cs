@@ -107,7 +107,7 @@ public partial class RestoreProvider : IRestoreDestinationProviderModule
         _restorePath = uri.HostAndPath;
 
         var parsedOptions = OptionsHelper.ParseOptions(options);
-        _apiHelper = new APIHelper(parsedOptions, isRestoreOperation: true);
+        _apiHelper = SourceProvider.CreateApiHelper(parsedOptions, true);
 
         _ignoreExisting = Utility.ParseBoolOption(options, OptionsHelper.GOOGLE_IGNORE_EXISTING_OPTION);
         _hasSetOverwriteOption = Utility.ParseBoolOption(options, "overwrite");

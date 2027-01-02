@@ -40,7 +40,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class RepairDlistOrderTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private async Task<(long Version, DateTime Time, string IsFull)[]> GetFilesetsAsync()
     {

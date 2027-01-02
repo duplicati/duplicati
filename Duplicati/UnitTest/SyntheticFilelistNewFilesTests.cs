@@ -36,7 +36,7 @@ namespace Duplicati.UnitTest;
 /// </summary>
 public class SyntheticFilelistNewFilesTests : BasicSetupHelper
 {
-    private Dictionary<string, string> Options => TestOptions.Expand(new { no_encryption = true });
+    private Dictionary<string, string?> Options => TestOptions.Expand(new { no_encryption = true });
 
     private async Task<string> DescribeVersionsAsync()
     {
@@ -82,7 +82,7 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
             => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(Options) { ["number-of-retries"] = "0" }, null);
             Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
         }
         finally
@@ -112,6 +112,52 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
     }
 
     /// <summary>
+    /// The synthetic version keeps the name that was given to the interrupted backup, also when the
+    /// local database is recreated, and the versions next to it do not get it.
+    /// </summary>
+    [Test]
+    [Category("Targeted")]
+    public async Task SyntheticFilelistKeepsTheVersionNameOfTheInterruptedBackupAsync()
+    {
+        async Task<string?[]> GetLabelsAsync()
+        {
+            using var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null);
+            return (await c.ListAsync()).Filesets.OrderBy(x => x.Version).Select(x => x.Label).ToArray();
+        }
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "a.txt"), "a");
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        Thread.Sleep(1100);
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "b.txt"), "b");
+        Library.DynamicLoader.BackendLoader.AddBackend(new DeterministicErrorBackend());
+        var target = new DeterministicErrorBackend().ProtocolKey + "://" + TARGETFOLDER;
+        DeterministicErrorBackend.ErrorGenerator = (action, remotename)
+            => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
+        try
+        {
+            using var c = new Library.Main.Controller(target, Options.Expand(new { number_of_retries = 0, version_name = "before the upgrade" }), null);
+            Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
+        }
+        finally
+        {
+            DeterministicErrorBackend.ErrorGenerator = null;
+        }
+        Thread.Sleep(1100);
+
+        File.WriteAllText(Path.Combine(DATAFOLDER, "c.txt"), "c");
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null))
+            TestUtils.AssertResults(await c.BackupAsync([DATAFOLDER]));
+        Assert.That(await GetLabelsAsync(), Is.EqualTo(new[] { null, "before the upgrade", null }));
+
+        File.Delete(DBFILE);
+        using (var c = new Library.Main.Controller("file://" + TARGETFOLDER, Options, null))
+            TestUtils.AssertResults(await c.RepairAsync());
+        Assert.That(await GetLabelsAsync(), Is.EqualTo(new[] { null, "before the upgrade", null }), "after a recreate");
+    }
+
+    /// <summary>
     /// A complete backup of a.txt, then a.txt is changed and a backup is interrupted after its
     /// data is uploaded (the dlist upload fails), then a.txt is changed again and the next backup
     /// uploads the synthetic dlist. The synthetic version must hold a.txt as the interrupted
@@ -134,7 +180,7 @@ public class SyntheticFilelistNewFilesTests : BasicSetupHelper
             => action == DeterministicErrorBackend.BackendAction.PutBefore && remotename.Contains(".dlist.", StringComparison.Ordinal);
         try
         {
-            using var c = new Library.Main.Controller(target, new Dictionary<string, string>(Options) { ["number-of-retries"] = "0" }, null);
+            using var c = new Library.Main.Controller(target, new Dictionary<string, string?>(Options) { ["number-of-retries"] = "0" }, null);
             Assert.ThrowsAsync<DeterministicErrorBackend.DeterministicErrorBackendException>(async () => await c.BackupAsync([DATAFOLDER]));
         }
         finally

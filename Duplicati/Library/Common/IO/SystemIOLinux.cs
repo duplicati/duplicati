@@ -546,6 +546,89 @@ namespace Duplicati.Library.Common.IO
         }
 
         /// <summary>
+        /// The permissions of a file that only its owner can access
+        /// </summary>
+        private const UnixFileMode OwnerOnlyFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+        /// <summary>
+        /// The permissions a new file gets, which is 0666 less the umask of the process, or -1 until it is known.
+        /// It is an integer so that the threads of a restore read and write it whole.
+        /// </summary>
+        private static int m_defaultFileMode = -1;
+
+        /// <inheritdoc />
+        public FileStream FileOpenReadWriteOwnerOnly(PathString path, bool mustCreate, out Exception? limitError)
+        {
+            var stream = RawPathIO.IsRaw(path.Path)
+                ? RawPathIO.OpenReadWriteOwnerOnly(path.Path, mustCreate)
+                : new FileStream(path.Path, new FileStreamOptions
+                {
+                    // CreateNew maps to O_EXCL, which refuses a file that is put at the path by someone else
+                    Mode = mustCreate ? FileMode.CreateNew : FileMode.OpenOrCreate,
+                    Access = FileAccess.ReadWrite,
+                    Share = FileShare.None,
+                    UnixCreateMode = OwnerOnlyFileMode
+                });
+
+            try
+            {
+                // The mode only applies to a file that is created, and one that was there keeps what it had.
+                // Set through the handle, the permissions are not set on another file that is put at the path.
+                if (File.GetUnixFileMode(stream.SafeFileHandle) != OwnerOnlyFileMode)
+                    File.SetUnixFileMode(stream.SafeFileHandle, OwnerOnlyFileMode);
+                limitError = File.GetUnixFileMode(stream.SafeFileHandle) == OwnerOnlyFileMode
+                    ? null
+                    : new IOException("The filesystem does not keep the permissions");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                limitError = ex;
+            }
+
+            // A filesystem without permissions, such as FAT, refuses the change or does not keep it
+            if (limitError != null)
+                Log.WriteVerboseMessage(LOGTAG, "OwnerOnlyPermissionsNotSet", limitError, "Failed to limit \"{0}\" to its owner: {1}", path.Path, limitError.Message);
+
+            return stream;
+        }
+
+        /// <inheritdoc />
+        public void FileSetPermissionDefault(PathString path)
+        {
+            // Threads that get here together each find the same permissions
+            var mode = System.Threading.Volatile.Read(ref m_defaultFileMode);
+            if (mode < 0)
+                System.Threading.Volatile.Write(ref m_defaultFileMode, mode = (int)ProbeDefaultFileMode(path));
+
+            PosixFile.SetPermissions(path, mode);
+        }
+
+        /// <summary>
+        /// Finds the permissions a new file gets by creating one. The umask can only be read by setting it,
+        /// which would change the permissions of the files that other threads create at that moment.
+        /// </summary>
+        /// <param name="path">A file in a folder that can be written to, used if the temporary folder cannot.</param>
+        /// <returns>The permissions of a new file.</returns>
+        private static UnixFileMode ProbeDefaultFileMode(PathString path)
+        {
+            static UnixFileMode Probe(string folder)
+            {
+                var probe = Path.Combine(folder, ".duplicati-probe-" + Guid.NewGuid().ToString("N"));
+                using var stream = new FileStream(probe, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                return File.GetUnixFileMode(stream.SafeFileHandle);
+            }
+
+            try
+            {
+                return Probe(Path.GetTempPath());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return Probe(Path.GetDirectoryName(path.Path) ?? throw new IOException($"No folder to find the default permissions in for \"{path.Path}\"", ex));
+            }
+        }
+
+        /// <summary>
         /// Sets the permission to read-write only for the current user.
         /// </summary>
         /// <param name="path">The directory to set permissions on.</param>

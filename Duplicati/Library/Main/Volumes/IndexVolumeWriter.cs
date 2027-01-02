@@ -29,8 +29,8 @@ namespace Duplicati.Library.Main.Volumes
 {
     public class IndexVolumeWriter : VolumeWriterBase
     {
-        private StreamWriter m_streamwriter = null;
-        private JsonWriter m_writer = null;
+        private StreamWriter? m_streamwriter = null;
+        private JsonWriter? m_writer = null;
 #if DEBUG
         private readonly HashSet<string> m_knownBlocklisthashes = new();
         private bool m_disposed = false;
@@ -70,16 +70,17 @@ namespace Duplicati.Library.Main.Volumes
 
         public void AddBlock(string hash, long size)
         {
-            m_writer.WriteStartObject();
-            m_writer.WritePropertyName("hash");
-            m_writer.WriteValue(hash);
-            m_writer.WritePropertyName("size");
-            m_writer.WriteValue(size);
-            m_writer.WriteEndObject();
+            var writer = m_writer ?? throw new InvalidOperationException("Call StartVolume before adding blocks");
+            writer.WriteStartObject();
+            writer.WritePropertyName("hash");
+            writer.WriteValue(hash);
+            writer.WritePropertyName("size");
+            writer.WriteValue(size);
+            writer.WriteEndObject();
             m_blocks++;
         }
 
-        public void FinishVolume(string volumehash, long volumesize)
+        public void FinishVolume(string? volumehash, long volumesize)
         {
 #if DEBUG
             if (m_disposed)
